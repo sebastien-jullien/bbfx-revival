@@ -2400,7 +2400,7 @@ Ce chapitre s'ajoute à celui de la 3.5.3, qui reste valable sauf ce qui suit.
 - **`AnimationNode::showTargets`** écrit dans le réglage `target_entity`, en lecture seule, les objets reliés au nœud.
 
 ### Qualité
-- `src/` se compile au niveau 4 sans avertissement ; un nouvel avertissement arrête la compilation (`BBFX_WARNINGS_AS_ERRORS`).
+- `src/` se compile au niveau 4 sans avertissement ; un nouvel avertissement arrête la compilation avec Visual Studio 2019 (`BBFX_WARNINGS_AS_ERRORS`) ; un compilateur plus récent le montre et continue.
 - `tools/lint.ps1` passe clang-tidy ; `.github/workflows/ci.yml` compile et passe les essais sans rendu.
 
 ## v3.6.1 — Corrective

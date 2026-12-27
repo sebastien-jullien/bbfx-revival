@@ -12,6 +12,8 @@ Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé
 
 `vcpkg.json` les demande, et sa ligne `builtin-baseline` fige leur version. La première configuration les compile.
 
+Une seule recette vient du dépôt, dans `vcpkg-ports/kubazip` : l'auteur de cette bibliothèque, dont assimp a besoin, a réécrit l'historique de son dépôt, et l'empreinte connue de vcpkg ne correspond plus à l'archive en ligne. Les fichiers sont les mêmes. `vcpkg-configuration.json` indique ce dossier ; les deux se retirent quand `builtin-baseline` passe à une version de vcpkg plus récente.
+
 | Bibliothèque | Version | Emploi |
 |---|---|---|
 | OGRE (avec `overlay`) | 14.5.2 | Rendu 3D, par OpenGL |

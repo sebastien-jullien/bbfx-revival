@@ -513,7 +513,7 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     std::map<std::string, const json*> originals;
     for (const auto& n : member(member(mOriginal, "graph"), "nodes")) originals[n.value("id", std::string())] = &n;
     for (auto& n : j["graph"]["nodes"]) {
-        if (const auto it = originals.find(n["id"].get<std::string>()); it != originals.end() && it->second->value("type", std::string()) == n["type"]) {
+        if (const auto it = originals.find(n["id"].get<std::string>()); it != originals.end() && n["type"] == it->second->value("type", std::string())) {
             const json& original = *it->second;
             if (!n.contains("position") && original.contains("position")) n["position"] = original["position"];
             if (n.contains("params")) keepUnknown(n["params"], member(original, "params"), {});
@@ -531,7 +531,7 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     keepUnknown(j, mOriginal, {"outputs", "music", "score", "render"});
     for (auto& chord : j["chords"])
         for (const auto& original : member(mOriginal, "chords"))
-            if (original.value("name", std::string()) == chord["name"]) {
+            if (chord["name"] == original.value("name", std::string())) {
                 keepUnknown(chord, original, {"snapshot", "transitionBeats"});
                 break;
             }

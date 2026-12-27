@@ -97,6 +97,7 @@ Corrections only.
 - Community catalogue: each entry gives an `https` address and its SHA-256, written by the continuous integration when a plugin is merged.
 - `gem.obj`, the model of an import example, was missing from the repository.
 - Windows installer (NSIS): the file associations are written with their exact registry keys.
+- The project compiles again on a PC that has never compiled it: the recipe of `kubazip`, a library whose author re-issued the 0.3.6 archive, is in `vcpkg-ports`.
 
 ## [3.6.0] - 2026-12-25 — Showtime
 

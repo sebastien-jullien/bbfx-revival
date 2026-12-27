@@ -64,7 +64,7 @@ Puis :
 
 Le ZIP arrive dans `build/windows-release`. Il contient tout ce qu'il faut pour un autre ordinateur, sans les essais. Un installateur est aussi fabriqué si NSIS est présent.
 
-Un avertissement du compilateur arrête la compilation. Pour un essai local seulement, ajoute `-DBBFX_WARNINGS_AS_ERRORS=OFF` à la configuration.
+Avec Visual Studio 2019, un avertissement du compilateur arrête la compilation. Pour un essai local seulement, ajoute `-DBBFX_WARNINGS_AS_ERRORS=OFF` à la configuration. Un compilateur plus récent a d'autres avertissements : il les montre et continue.
 
 ## Refaire les contenus
 

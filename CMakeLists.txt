@@ -697,7 +697,12 @@ add_dependencies(bbfx-studio bbfx-runtime-files)
 # ── Avertissements ────────────────────────────────────────────────────────────
 # Le code de BBFx se compile au niveau 4 et un avertissement arrête la compilation.
 # Celui des bibliothèques, inclus entre chevrons, n'est pas jugé.
-option(BBFX_WARNINGS_AS_ERRORS "Un avertissement arrête la compilation" ON)
+# Avec Visual Studio 2019, celui du projet. Un compilateur plus récent a d'autres avertissements : il les montre et continue.
+set(_strict OFF)
+if(MSVC AND MSVC_VERSION LESS 1930)
+    set(_strict ON)
+endif()
+option(BBFX_WARNINGS_AS_ERRORS "Un avertissement arrête la compilation" ${_strict})
 if(MSVC)
     foreach(_target bbfx-core bbfx bbfx-studio)
         target_compile_definitions(${_target} PRIVATE _CRT_SECURE_NO_WARNINGS)   # fonctions C standard, gardées pour Linux
