@@ -45,7 +45,6 @@ public:
     void update() override;
     void setEnabled(bool en) override;
     void rebuildFromParams() override;
-    bool isSuspended() const { return mSuspended; }
 
     /// Type déclaré sous ce nom, créé s'il n'existe pas encore.
     static std::shared_ptr<PluginNodeType> type(const std::string& typeName);

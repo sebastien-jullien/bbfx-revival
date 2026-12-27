@@ -11,6 +11,9 @@ local function exists(path) local f = io.open(path, "rb"); if f then f:close() e
 local function delivered()
     T.check("PKG-001 le Studio se place dans son dossier", exists("resources.cfg") and exists("lua/helpers.lua"))
     T.check("PKG-002 sans les essais", not exists("lua/tests/harness.lua"))
+    for _, copy in ipairs({ "bombe_clean.ogg", "bombe_original.ogg.bak", "bombe_reverse_q63.ogg", "bombe_with_dups.ogg.bak", "theora.dll" }) do
+        T.check("PKG-004 sans la copie de travail " .. copy, not exists("resources/video/" .. copy))
+    end
     T.check("PKG-003 licence et historique livrés", exists("LICENSE") and exists("CHANGELOG.md"))
     T.check("PKG-010 le Studio s'ouvre sur une scène montée", #T.nodes() > 0)
     dbg.new(); T.wait(10)

@@ -1,6 +1,9 @@
 #include "ViewportPanel.h"
 #include "../../core/Animator.h"
 #include "../../core/ParamSpec.h"
+#include "../../core/Stage.h"
+#include "../../core/Meter.h"
+#include "../nodes/SceneNode.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../ResourceEnumerator.h"
 #include "../SettingsManager.h"
@@ -15,6 +18,7 @@
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
 #include <OgreMaterial.h>
+#include "../nodes/ShotNode.h"
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -27,23 +31,64 @@ namespace bbfx {
 ViewportPanel::ViewportPanel(StudioEngine* engine)
     : mEngine(engine)
 {
-    auto* sm  = engine->getSceneManager();
-    auto* cam = sm ? sm->getCamera("MainCamera") : nullptr;
-    if (sm && cam) {
-        mCameraController = std::make_unique<ViewportCameraController>(sm, cam);
-        mPicker = std::make_unique<ViewportPicker>(sm, cam);
-        mGrid = std::make_unique<ViewportGrid>(sm);
-        mGizmo = std::make_unique<ViewportGizmo>(sm, cam);
-    }
+    // Les outils d'un décor partent avant lui : ils ont des objets dedans.
+    Stage::sGoing = [this](const Stage& stage) {
+        mViews.erase(&stage);
+        if (mViewed != &stage) return;
+        mCameraController = nullptr; mPicker = nullptr; mGrid = nullptr; mGizmo = nullptr;
+        followStage();
+    };
+    followStage();
 }
+
+ViewportPanel::~ViewportPanel() { Stage::sGoing = nullptr; }
+
+void ViewportPanel::followStage() {
+    const auto& stages = Stages::instance();
+    const auto shown = stages.getMix().to;
+    if (mViewed != shown.get() || !mCameraController) {
+        const std::string selected = mPicker ? mPicker->getSelectedNodeName() : std::string();
+        if (mPicker) mPicker->selectByDAGName({});
+        if (mGizmo) mGizmo->clearTarget();
+        mViewed = shown.get();
+        auto& view = mViews[mViewed];
+        if (!view.camera) {
+            auto* camera = mEngine->getShownCamera();
+            auto* scene = camera->getSceneManager();
+            view.camera = std::make_unique<ViewportCameraController>(scene, camera);
+            view.picker = std::make_unique<ViewportPicker>(scene, camera);
+            view.grid = std::make_unique<ViewportGrid>(scene);
+            view.gizmo = std::make_unique<ViewportGizmo>(scene, camera);
+            view.camera->setMode(mCameraMode);
+            view.picker->setSelectionCallback([this](const std::string& name) { if (mSelectionFn) mSelectionFn(name); });
+            if (const auto* node = shown ? SceneNode::find(shown->getName()) : nullptr)
+                view.camera->setView(node->getParamSpec()->getParam("view")->stringVal);
+        }
+        mCameraController = view.camera.get();
+        mPicker = view.picker.get();
+        mGrid = view.grid.get();
+        mGizmo = view.gizmo.get();
+        const auto* node = selected.empty() ? nullptr : Animator::instance()->getRegisteredNode(selected);
+        if (node && node->getStage() == shown) showSelected(selected);
+    }
+    if (const auto* scene = shown ? SceneNode::find(shown->getName()) : nullptr)
+        scene->getParamSpec()->getParam("view")->stringVal = mCameraController->getView();
+}
+
+void ViewportPanel::setCameraMode(ViewportCameraController::Mode mode) {
+    mCameraMode = mode;
+    for (auto& [stage, view] : mViews) if (view.camera) view.camera->setMode(mode);
+}
+
+void ViewportPanel::setSelectionCallback(std::function<void(const std::string&)> fn) { mSelectionFn = std::move(fn); }
 
 void ViewportPanel::updateOgreRender() {
     if (!mEngine) return;
+    followStage();
     syncSize();
 
     auto* root = Ogre::Root::getSingletonPtr();
-    auto* rt = mEngine->getRenderTarget();
-    if (!root || !rt || rt->getNumViewports() == 0) return;
+    if (!root) return;
 
     Ogre::FrameEvent evt;
     const auto* time = RootTimeNode::instance();
@@ -62,17 +107,12 @@ void ViewportPanel::syncSize() {
     // The viewport panel displays the RT in "cover" mode (see render()).
     int winW = 0, winH = 0;
     SDL_GetWindowSize(mEngine->getSDLWindow(), &winW, &winH);
-    const float scale = std::clamp(SettingsManager::instance().get().viewportScale, 0.25f, 2.0f);
+    const auto& settings = SettingsManager::instance().get();
+    float scale = std::clamp(settings.viewportScale, 0.25f, 2.0f);
+    if (settings.adaptiveScale) scale *= mAdaptive.advance(Meter::instance().getGpu(), ImGui::GetIO().DeltaTime);
+    else mAdaptive.reset();
     const auto w = static_cast<uint32_t>(static_cast<float>(winW > 0 ? winW : 1280) * scale);
     const auto h = static_cast<uint32_t>(static_cast<float>(winH > 0 ? winH : 720) * scale);
-    // Call every frame, not only on size change. resizeRenderTexture() early-returns
-    // cheaply when nothing changed, and it is the *only* place that consumes
-    // StudioEngine::mForceRTRebuild. loadProject() (and other callers) do
-    // invalidateFBOCache() — which sets mForceRTRebuild and resets mCachedFBO to -1 —
-    // without resizing the window; if the rebuild never runs, the next render
-    // re-captures mCachedFBO as framebuffer 0 and OGRE then draws the scene into the
-    // window backbuffer instead of the StudioRenderTexture, leaving the viewport
-    // frozen on its last good frame after a project load.
     mEngine->resizeRenderTexture(w, h);
     mLastWidth  = w;
     mLastHeight = h;
@@ -101,6 +141,16 @@ void ViewportPanel::render() {
 
     // Render toolbar at the top
     mToolbar.render();
+
+    // Un plan existe dans ce décor : qui conduit la caméra ?
+    auto& show = ShowCamera::instance();
+    if (const auto* shot = show.getShot(mEngine->getShownCamera()->getSceneManager())) {
+        ImGui::SameLine();
+        const std::string label = (show.isFree() ? std::string("Free camera") : "Shot: " + shot->getName()) + "###show_camera";
+        if (ImGui::SmallButton(label.c_str())) show.setFree(!show.isFree());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", show.isFree() ? "You are holding the camera. Click to see what the show sees."
+                                                                          : "The show holds the camera. Click, or move the view, to take it.");
+    }
 
     // Sync toolbar state to grid
     if (mGrid) {
@@ -225,7 +275,7 @@ void ViewportPanel::render() {
                     gizmoConsumed = mGizmo->handleMouseMove(nx, ny, dx, dy, io.KeyCtrl);
                 }
                 if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && mGizmo->isDragging()) {
-                    mGizmo->handleMouseUp(nx, ny, 0);
+                    mGizmo->handleMouseUp(0);
                     gizmoConsumed = true;
                 }
             }
@@ -290,7 +340,7 @@ void ViewportPanel::render() {
                     mCameraController->setLockOnCenter(hit->getParentSceneNode()->_getDerivedPosition());
                 } else {
                     // Nothing hit — lock onto ground plane intersection
-                    auto* cam = mEngine->getSceneManager()->getCamera("MainCamera");
+                    auto* cam = mCameraController->getCamera();
                     if (cam) {
                         auto ray = cam->getCameraToViewportRay(0.5f, 0.5f);
                         if (std::abs(ray.getDirection().y) > 0.001f) {
@@ -322,7 +372,7 @@ void ViewportPanel::render() {
 
     // ── Axis indicator (bottom-left corner) ──────────────────────────────────
     if (mToolbar.areOverlaysOn() && mCameraController) {
-        auto* cam = mEngine->getSceneManager()->getCamera("MainCamera");
+        auto* cam = mCameraController->getCamera();
         if (cam) {
             ImVec2 rectMin = ImGui::GetItemRectMin();
             ImVec2 rectMax = ImGui::GetItemRectMax();
@@ -374,7 +424,7 @@ void ViewportPanel::render() {
             Debugger::queuePreset(static_cast<const char*>(payload->Data), objectUnderDrop(mImgRectMin, mImgRectMax));
         // Une texture, une matière ou un shader se pose sur l'objet visé.
         for (const auto& [kind, type] : {std::pair{"TEXTURE_NAME", "TextureNode"}, {"MATERIAL_NAME", "MaterialNode"},
-                                         {"SHADER_NAME", "ShaderFxNode"}})
+                                         {"SHADER_NAME", "ShaderFxNode"}, {"VIDEO_NAME", "TheoraClipNode"}})
             if (auto* payload = ImGui::AcceptDragDropPayload(kind)) {
                 const std::string file(static_cast<const char*>(payload->Data));
                 const std::string object = objectUnderDrop(mImgRectMin, mImgRectMax);
@@ -441,8 +491,7 @@ void ViewportPanel::render() {
     placeMenu();
     if (ImGui::BeginPopup("ViewportAddMenu")) {
         if (ImGui::BeginMenu("Add Object")) {
-            auto meshes = ResourceEnumerator::listMeshes();
-            for (auto& mesh : meshes) {
+            for (const auto& mesh : ResourceEnumerator::listMeshes()) {
                 if (ImGui::MenuItem(mesh.c_str())) {
                     const auto dropPos = viewportDropPosition(mMenuAt.x, mMenuAt.y);
                     if (mCreateSceneObjectFn)
@@ -477,16 +526,17 @@ void ViewportPanel::render() {
 }
 
 void ViewportPanel::showSelected(const std::string& nodeName) {
-    if (mPicker) mPicker->selectByDAGName(nodeName);
     auto* node = nodeName.empty() ? nullptr : Animator::instance()->getRegisteredNode(nodeName);
-    auto* sceneNode = sceneNodeOf(node);
+    if (mPicker) mPicker->selectByDAGName(node && node->getStage().get() != mViewed ? std::string() : nodeName);
+    // Un objet d'une autre scène est choisi, sans poignées : il n'est pas à l'image.
+    auto* sceneNode = node && node->getStage().get() == mViewed ? sceneNodeOf(node) : nullptr;
     if (mGizmo && sceneNode) mGizmo->setTarget(sceneNode, node);
     else if (mGizmo) mGizmo->clearTarget();
     if (mCameraController) mCameraController->setOrbitLockTarget(sceneNode);
 }
 
 Ogre::Vector3 ViewportPanel::getCameraPosition() const {
-    return mEngine->getSceneManager()->getCamera("MainCamera")->getDerivedPosition();
+    return mEngine->getShownCamera()->getDerivedPosition();
 }
 
 void ViewportPanel::focusSelected() {
@@ -509,9 +559,7 @@ void ViewportPanel::openMenu(const ImVec2& at, const ImVec2& imageMin, const ImV
 }
 
 Ogre::Vector3 ViewportPanel::viewportDropPosition(float nx, float ny) const {
-    auto* sm = mEngine->getSceneManager();
-    if (!sm) return Ogre::Vector3::ZERO;
-    auto* cam = sm->getCamera("MainCamera");
+    auto* cam = mEngine->getShownCamera();
     if (!cam) return Ogre::Vector3::ZERO;
 
     auto ray = cam->getCameraToViewportRay(nx, ny);

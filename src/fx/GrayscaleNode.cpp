@@ -1,203 +1,56 @@
 #include "GrayscaleNode.h"
-#include <OgreTextureManager.h>
-#include <OgreHardwarePixelBuffer.h>
-#include <OgrePixelFormat.h>
+#include "Picture.h"
+#include "../core/KeptGlState.h"
+#include "../core/NodeSettings.h"
+
 #include <algorithm>
-#include <cmath>
-#include <cstring>
-#include <vector>
 
 namespace bbfx {
 
-int GrayscaleNode::sCounter = 0;
-
-GrayscaleNode::GrayscaleNode(const std::string& name)
-    : AnimationNode(name)
-{
-    sCounter++;
-    mTexName = "Grayscale/" + std::to_string(sCounter) + "/" + getName();
-
-    ParamDef srcDef;
-    srcDef.name = "source_texture"; srcDef.label = "Source Texture";
-    srcDef.type = ParamType::TEXTURE;
-    srcDef.stringVal = "";
-    srcDef.tooltip = "Input texture name to desaturate. "
-                     "Can be a file texture, an RTT (Noise/Spectrogram/Theora), or any "
-                     "OGRE-managed Texture.";
-    mSpec.addParam(srcDef);
-
-    ParamDef mixDef;
-    mixDef.name = "mix"; mixDef.label = "Mix (color↔gray)";
-    mixDef.type = ParamType::FLOAT;
-    mixDef.floatVal = 1.0f; mixDef.minVal = 0.0f; mixDef.maxVal = 1.0f;
-    mixDef.tooltip = "0.0 = full color identity, 1.0 = full grayscale. "
-                     "Animable via DAG port — link to a beat detector for color↔gray pulses.";
-    mSpec.addParam(mixDef);
-
-    ParamDef intDef;
-    intDef.name = "intensity"; intDef.label = "Intensity";
-    intDef.type = ParamType::FLOAT;
-    intDef.floatVal = 1.0f; intDef.minVal = 0.0f; intDef.maxVal = 4.0f;
-    intDef.tooltip = "Post-desaturation multiplier. >1 brightens, <1 darkens.";
-    mSpec.addParam(intDef);
-
-    // Read-only mirror exposing the generated RTT name. Consumed by
-    // MaterialBridgeNode (Lot T) and any Lua code that wants to chain.
-    ParamDef outDef;
-    outDef.name = "texture_out"; outDef.label = "Texture (out)";
-    outDef.type = ParamType::STRING;
-    outDef.stringVal = mTexName;
-    outDef.readOnly = true;
-    outDef.tooltip = "Read-only: name of the generated grayscale RTT. "
-                     "Consumable by MaterialBridgeNode auto-wrap.";
-    mSpec.addParam(outDef);
-
+GrayscaleNode::GrayscaleNode(const std::string& name) : AnimationNode(name) {
+    static int sCounter = 0;
+    mTexName = "Grayscale/" + std::to_string(++sCounter) + "/" + getName();
+    NodeSettings(*this, mSpec)
+        .text("source_texture", "Source texture", "", "Picture to turn grey. A node linked to the source input takes its place", ParamType::TEXTURE)
+        .link("source", "Link a video, a noise, a spectrum...: its picture turns grey")
+        .number("mix", "Mix (color to gray)", 1.0f, 0.0f, 1.0f, "0: the colors. 1: grey. Link a beat detector for pulses")
+        .number("intensity", "Intensity", 1.0f, 0.0f, 4.0f, "Above 1 brightens, below darkens");
+    ParamDef out;
+    out.name = "texture_out"; out.label = "Texture (out)"; out.type = ParamType::STRING;
+    out.stringVal = mTexName; out.readOnly = true; out.tooltip = "The grey picture, for the nodes linked to this one.";
+    mSpec.addParam(out);
     setParamSpec(&mSpec);
-
-    // Le nom annoncé existe tout de suite ; la taille suivra celle de la source.
-    mTex.ensure(mTexName, 4, 4);
-
-    // DAG ports: mix is animable; texture_ready pulses 1.0 each successful render.
-    addInput(new AnimationPort("mix", 1.0f));
+    mTex.ensure(mTexName, 4, 4);        // le nom annoncé existe tout de suite ; la taille suivra la source
     addOutput(new AnimationPort("texture_ready", 0.0f));
-
-    setPortTooltip("mix",
-        "Animable mix (color↔gray). Overrides the ParamSpec mix when connected.");
-    setPortTooltip("texture_ready",
-        "Pulses 1.0 each frame the grayscale render path executed (0.0 idle).");
+    setPortTooltip("texture_ready", "1 while there is a picture.");
 }
 
-GrayscaleNode::~GrayscaleNode() {
-    cleanup();
-}
-
-
-void GrayscaleNode::renderToTexture() {
-    auto* srcParam = mSpec.getParam("source_texture");
-    if (!srcParam || srcParam->stringVal.empty()) {
-        mLastRendered = false;
-        return;
-    }
-    const std::string srcName = srcParam->stringVal;
-
-    auto srcTex = Ogre::TextureManager::getSingleton().getByName(srcName);
-    if (srcTex.isNull()) {
-        mLastRendered = false;
-        return;
-    }
-
-    const unsigned w = srcTex->getWidth();
-    const unsigned h = srcTex->getHeight();
-    if (w == 0 || h == 0) {
-        mLastRendered = false;
-        return;
-    }
-    mTex.ensure(mTexName, w, h);
-    if (!mTex) {
-        mLastRendered = false;
-        return;
-    }
-
-    // Read-back source pixels as RGBA8.
-    std::vector<unsigned char> srcBuf(static_cast<size_t>(w) * h * 4, 0);
-    Ogre::PixelBox srcBox(w, h, 1, Ogre::PF_BYTE_RGBA, srcBuf.data());
-    try {
-        srcTex->getBuffer()->blitToMemory(srcBox);
-    } catch (const Ogre::Exception&) {
-        // Some textures (write-only RTTs, compressed, in-flight uploads) may not
-        // support blit-back. Bail gracefully — the test harness checks
-        // wasRendered() rather than pixel content.
-        mLastRendered = false;
-        return;
-    }
-
-    // Apply BT.709 + mix + intensity per-pixel into our RTT.
-    auto* mixParam = mSpec.getParam("mix");
-    auto* intParam = mSpec.getParam("intensity");
-    auto& inputs = getInputs();
-    auto itMix = inputs.find("mix");
-
-    float mixVal = mixParam ? mixParam->floatVal : 1.0f;
-    if (itMix != inputs.end()) mixVal = itMix->second->getValue();
-    mixVal = std::max(0.0f, std::min(1.0f, mixVal));
-
-    float intVal = intParam ? intParam->floatVal : 1.0f;
-    intVal = std::max(0.0f, std::min(4.0f, intVal));
-
-    auto pb = mTex.get()->getBuffer();
-    pb->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-    const Ogre::PixelBox& dstBox = pb->getCurrentLock();
-    auto* dst = static_cast<unsigned char*>(dstBox.data);
-    const size_t rowSrcBytes = static_cast<size_t>(w) * 4;
-    for (unsigned y = 0; y < h; ++y) {
-        const unsigned char* srow = srcBuf.data() + y * rowSrcBytes;
-        unsigned char*       drow = dst + y * dstBox.rowPitch * 4;
-        for (unsigned x = 0; x < w; ++x) {
-            float r = srow[x * 4 + 0] / 255.0f;
-            float g = srow[x * 4 + 1] / 255.0f;
-            float b = srow[x * 4 + 2] / 255.0f;
-            float a = srow[x * 4 + 3] / 255.0f;
-            float gy = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-            float or_ = (r * (1.0f - mixVal) + gy * mixVal) * intVal;
-            float og  = (g * (1.0f - mixVal) + gy * mixVal) * intVal;
-            float ob  = (b * (1.0f - mixVal) + gy * mixVal) * intVal;
-            or_ = std::max(0.0f, std::min(1.0f, or_));
-            og  = std::max(0.0f, std::min(1.0f, og));
-            ob  = std::max(0.0f, std::min(1.0f, ob));
-            drow[x * 4 + 0] = static_cast<unsigned char>(or_ * 255.0f + 0.5f);
-            drow[x * 4 + 1] = static_cast<unsigned char>(og  * 255.0f + 0.5f);
-            drow[x * 4 + 2] = static_cast<unsigned char>(ob  * 255.0f + 0.5f);
-            drow[x * 4 + 3] = static_cast<unsigned char>(a   * 255.0f + 0.5f);
-        }
-    }
-    pb->unlock();
-
-    mPrevSource    = srcName;
-    mPrevMix       = mixVal;
-    mPrevIntensity = intVal;
-    mLastRendered  = true;
-
-    // Mirror the output name (always our RTT name — kept stable for downstream
-    // consumers such as MaterialBridgeNode that capture the value once).
-    auto* outMir = mSpec.getParam("texture_out");
-    if (outMir) outMir->stringVal = mTexName;
-}
+GrayscaleNode::~GrayscaleNode() { cleanup(); }
 
 void GrayscaleNode::update() {
-    auto* srcParam = mSpec.getParam("source_texture");
-    auto* mixParam = mSpec.getParam("mix");
-    auto* intParam = mSpec.getParam("intensity");
-
-    std::string src = srcParam ? srcParam->stringVal : std::string();
-    auto& inputs = getInputs();
-    auto itMix = inputs.find("mix");
-    float mixVal = mixParam ? mixParam->floatVal : 1.0f;
-    if (itMix != inputs.end()) mixVal = itMix->second->getValue();
-    float intVal = intParam ? intParam->floatVal : 1.0f;
-
-    bool dirty = false;
-    if (src != mPrevSource) dirty = true;
-    if (std::abs(mixVal - mPrevMix) > 0.005f) dirty = true;
-    if (std::abs(intVal - mPrevIntensity) > 0.005f) dirty = true;
-
-    if (dirty) {
-        renderToTexture();
+    auto name = linkedPicture(*this, "source");
+    if (name.empty()) name = mSpec.getParam("source_texture")->stringVal;
+    const auto source = pictureTexture(name);
+    mRendered = false;
+    if (source && source != mTex.get()) {
+        mLastMix = std::clamp(valueOf(*this, "mix"), 0.0f, 1.0f);
+        mLastIntensity = std::clamp(valueOf(*this, "intensity"), 0.0f, 4.0f);
+        mTex.ensure(mTexName, source->getWidth(), source->getHeight());
+        const KeptGlState kept;
+        gl::drawInto(gl::idOf(mTex.get()), static_cast<int>(source->getWidth()), static_cast<int>(source->getHeight()));
+        if (mProgram.use()) {
+            mProgram.read("imageTex", gl::idOf(source)).set("look", mLastMix, mLastIntensity);
+            gl::drawScreen();
+            mRendered = true;
+        }
     }
-
-    auto& outputs = getOutputs();
-    auto itReady = outputs.find("texture_ready");
-    if (itReady != outputs.end()) {
-        itReady->second->setValue(mLastRendered ? 1.0f : 0.0f);
-    }
+    mOutputs.at("texture_ready")->setValue(mRendered ? 1.0f : 0.0f);
 }
 
 void GrayscaleNode::cleanup() {
     mTex.release();
-    mPrevSource.clear();
-    mPrevMix       = -1.0f;
-    mPrevIntensity = -1.0f;
-    mPrevW = mPrevH = 0;
-    mLastRendered = false;
+    mProgram.release();
+    mRendered = false;
 }
 
 } // namespace bbfx

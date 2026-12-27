@@ -9,23 +9,8 @@
 
 namespace bbfx {
 
-/// Async WebSocket client.
-///
-/// Lot E scope:
-///  - ws://  (plain)      : supported
-///  - wss:// (TLS)        : supported when websocketpp's TLS transport is
-///                          present (built with websocketpp[tls] in vcpkg
-///                          and linking OpenSSL). The current build ships
-///                          without TLS transport to keep dependencies
-///                          minimal; wss:// connect() then returns a
-///                          Connection in `Error` state with a descriptive
-///                          `lastError()`. Lot F can flip the feature on
-///                          by adding `openssl` to vcpkg.json and rebuilding.
-///
-/// Callbacks fire on a dedicated IO thread. The engine pumps them onto the
-/// main thread via `HttpClient::pumpMainThread()`'s queue (shared main
-/// queue — see connect()). For now we prefer the simplicity of having each
-/// callback be responsible for thread-safety in user code.
+/// Connexions WebSocket demandées par un script ou un plugin. BBFx n'en contient pas le transport :
+/// connect() rend une connexion qui le dit (`isSupported()` faux, raison dans `lastError()`).
 class WebSocketConnection;
 
 struct WebSocketCallbacks {

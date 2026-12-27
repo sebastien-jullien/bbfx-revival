@@ -125,7 +125,7 @@ void ArtnetInput::parsePacket(const uint8_t* data, size_t len) {
 
     std::lock_guard<std::mutex> lock(mMutex);
     mLastChannels[q.universe] = q.data;
-    mPendingQueue.push_back(std::move(q));
+    mPendingQueue.push_back(q);
 }
 
 void ArtnetInput::tick() {

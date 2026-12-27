@@ -94,6 +94,17 @@ bool LearnPanel::passesFilters(const PortRef& p) const {
     }
 }
 
+const std::vector<PortRef>& LearnPanel::listPorts() {
+    const auto* animator = Animator::instance();
+    const auto wanted = std::to_string(animator ? animator->getChanges() : 0) + (mFilterFloat ? 'f' : '-') + (mFilterInt ? 'i' : '-') +
+                        (mFilterBool ? 'b' : '-') + (mFilterTrigger ? 't' : '-') + mFilterNodeName + '\n' + mSearch;
+    if (wanted == mRowsFor) return mRows;
+    mRowsFor = wanted;
+    mRows = collectPorts();
+    std::erase_if(mRows, [this](const PortRef& p) { return !passesFilters(p); });
+    return mRows;
+}
+
 void LearnPanel::playPerformance(const std::string& command, float value, float before) const {
     if (command.starts_with("fader")) {
         if (onFader) onFader(std::atoi(command.c_str() + 5) - 1, std::clamp(value, 0.0f, 1.0f));
@@ -225,10 +236,7 @@ void LearnPanel::render() {
     // ── Toolbar ──────────────────────────────────────────────────────────
     if (ImGui::Button("Auto-map all")) {
         // Snapshot the visible port list and start sequentially.
-        mAutoMapList.clear();
-        for (auto& p : collectPorts()) {
-            if (passesFilters(p)) mAutoMapList.push_back(p);
-        }
+        mAutoMapList = listPorts();
         if (!mAutoMapList.empty()) {
             mAutoMapAll = true;
             mAutoMapIndex = 0;
@@ -295,10 +303,12 @@ void LearnPanel::render() {
         ImGui::TableHeadersRow();
 
         auto& mgr = LearnBindingManager::instance();
-        auto ports = collectPorts();
-        for (const auto& p : ports) {
-            if (!passesFilters(p)) continue;
-            ImGui::TableNextRow();
+        const auto& ports = listPorts();
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>(ports.size()), ImGui::GetFrameHeightWithSpacing());
+        while (clipper.Step()) for (int line = clipper.DisplayStart; line < clipper.DisplayEnd; ++line) {
+            const auto& p = ports[line];
+            ImGui::TableNextRow(ImGuiTableRowFlags_None, ImGui::GetFrameHeightWithSpacing());
 
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(p.node.c_str());
@@ -316,7 +326,7 @@ void LearnPanel::render() {
             ImGui::TableNextColumn();
             if (mLearning == p) {
                 // Pulse the row to show capture is active.
-                float t = ImGui::GetTime();
+                const auto t = static_cast<float>(ImGui::GetTime());
                 float pulse = 0.5f + 0.5f * std::sin(t * 6.0f);
                 ImGui::TextColored(ImVec4(1.0f, 0.7f * pulse, 0.0f, 1.0f),
                                    "Listening...");

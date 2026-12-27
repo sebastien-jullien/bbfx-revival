@@ -15,9 +15,9 @@
 --          défaut · Snowfall + Examples/Swarm · 120 BPM.
 
 return {
-    name = "BBFx Studio Base (cleaned)",
+    name = "Studio Base",
     bpm = 120,
-    description = "Re-bake nettoyée de la référence — sans shell/1, oscillator branché sur ColorShift, Snowfall pulsée par BeatTrigger (Lot AT). Stamp v3.5.2.",
+    description = "Every basic link in one small graph: an oscillator, a beat trigger, a colour shift, falling snow.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(120) end

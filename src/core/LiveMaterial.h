@@ -33,7 +33,7 @@ inline Ogre::MaterialPtr copyMaterial(const Ogre::MaterialPtr& source, const std
                                       const std::string& group = Ogre::RGN_DEFAULT) {
     source->load();
     auto copy = source->clone(name, group);
-    for (auto i = copy->getNumTechniques(); i-- > 0;)
+    for (auto i = static_cast<unsigned short>(copy->getNumTechniques()); i-- > 0;)
         if (copy->getTechnique(i)->getSchemeName() == Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME) copy->removeTechnique(i);
     copy->compile();
     return copy;

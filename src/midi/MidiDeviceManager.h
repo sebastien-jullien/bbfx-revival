@@ -42,7 +42,6 @@ public:
     /// Une entrée ouverte l'est de nouveau à chaque retour de l'appareil.
     bool openInput(int id);
     void closeInput(int id);
-    bool isInputOpen(int id) const;
     /// Ouvre toutes les entrées, et celles qui seront branchées plus tard.
     void openAll();
 

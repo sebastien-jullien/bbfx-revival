@@ -18,11 +18,6 @@ LuaAnimationNode::LuaAnimationNode(const string& name, sol::function update)
     // Entity input port — multi-link: accepts N SceneObjectNode connections
     AnimationNode::addInput(new AnimationPort("entity", 0.0f, true));
 
-    // ParamSpec with target_entity (same pattern as FX nodes)
-    ParamDef targetDef;
-    targetDef.name = "target_entity";
-    targetDef.type = ParamType::STRING;
-    mSpec.addParam(targetDef);
     setParamSpec(&mSpec);
 }
 
@@ -135,7 +130,7 @@ std::vector<Ogre::SceneNode*> LuaAnimationNode::getTargetSceneNodes() const {
 
 // ── AnimableValuePort ───────────────────────────────────────────────────────
 
-AnimableValuePort::AnimableValuePort(const string& name, Ogre::AnimableValuePtr target)
+AnimableValuePort::AnimableValuePort(const string& name, const Ogre::AnimableValuePtr& target)
     : AnimationPort(name), mTarget(target) {}
 
 AnimableValuePort::~AnimableValuePort() = default;
@@ -357,6 +352,7 @@ void RootTimeNode::seekToBeat(float beat) {
     mTotalTime = mBeat * 60.0 / getBPM();
     mPreviousBeat = std::nextafter(static_cast<float>(mBeat), -1.0f);
     mSought = true;
+    ++mSeeks;
     mLastTime = std::chrono::steady_clock::now();
     mFrameTimePort->setValue(0.0f);
     publishBeat();
@@ -406,13 +402,40 @@ void RootTimeNode::idle() {
     mFrameTimePort->setValue(frameTime(elapsed()));
 }
 
+void RootTimeNode::startAt(double beat) {
+    seekToBeat(static_cast<float>(beat));
+    mBeat = beat;
+    mTotalTime = beat * 60.0 / getBPM();
+    mPreviousBeat = std::nextafter(static_cast<float>(beat), -1e9f);
+    mHold = true;
+    publishBeat();
+}
+
 void RootTimeNode::advance(float seconds) {
     if (!mSought) mPreviousBeat = mBeat;
     mSought = false;
-    mTotalTime += seconds;
     mLastBPM = getBPM();
-    mBeat += seconds * mLastBPM / 60.0;
+    if (!std::exchange(mHold, false)) {
+        mTotalTime += seconds;
+        mBeat += seconds * mLastBPM / 60.0;
+    }
     mFrameTimePort->setValue(frameTime(seconds));
+    publishBeat();
+}
+
+void RootTimeNode::follow(double beat) {
+    if (!mSought) mPreviousBeat = mBeat;
+    mSought = false;
+    mLastBPM = getBPM();
+    mBeat = std::max(0.0, beat);
+    mTotalTime = mBeat * 60.0 / mLastBPM;
+    mFrameTimePort->setValue(frameTime(elapsed()));
+    publishBeat();
+}
+
+void RootTimeNode::continueAt(double beat) {
+    mBeat = mPreviousBeat = std::max(0.0, beat);
+    mTotalTime = mBeat * 60.0 / getBPM();
     publishBeat();
 }
 

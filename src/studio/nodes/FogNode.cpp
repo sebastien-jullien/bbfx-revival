@@ -1,58 +1,63 @@
 #include "FogNode.h"
+#include "../../core/Engine.h"
+
+#include <algorithm>
+
 namespace bbfx {
 
-FogNode::FogNode(const std::string& name, Ogre::SceneManager* scene)
-    : AnimationNode(name), mScene(scene) {
-    ParamDef typeDef; typeDef.name = "fog_type"; typeDef.label = "Type"; typeDef.type = ParamType::ENUM;
-    typeDef.stringVal = "none"; typeDef.choices = {"none", "linear", "exp", "exp2"};
-    mSpec.addParam(typeDef);
-    ParamDef colDef; colDef.name = "color"; colDef.label = "Color"; colDef.type = ParamType::COLOR;
-    colDef.colorVal[0] = 0.5f; colDef.colorVal[1] = 0.5f; colDef.colorVal[2] = 0.5f;
-    mSpec.addParam(colDef);
-    ParamDef densDef; densDef.name = "density"; densDef.label = "Density"; densDef.type = ParamType::FLOAT;
-    densDef.floatVal = 0.001f; densDef.minVal = 0; densDef.maxVal = 0.1f; densDef.stepVal = 0.001f;
-    mSpec.addParam(densDef);
-    ParamDef startDef; startDef.name = "start"; startDef.label = "Start"; startDef.type = ParamType::FLOAT;
-    startDef.floatVal = 50; startDef.minVal = 0; startDef.maxVal = 1000;
-    mSpec.addParam(startDef);
-    ParamDef endDef; endDef.name = "end"; endDef.label = "End"; endDef.type = ParamType::FLOAT;
-    endDef.floatVal = 500; endDef.minVal = 0; endDef.maxVal = 5000;
-    mSpec.addParam(endDef);
+FogNode::FogNode(const std::string& name, Ogre::SceneManager* scene) : AnimationNode(name), mScene(scene) {
+    NodeSettings(*this, mSpec)
+        .choice("fog_type", "Type", "none", {"none", "linear", "exp", "exp2"}, "Mist that thickens with distance")
+        .color("color", "Color", Ogre::ColourValue(0.5f, 0.5f, 0.5f))
+        .number("density", "Density", 0.001f, 0.0f, 0.1f, "For exp and exp2")
+        .number("start", "Start", 50.0f, 0.0f, 1000.0f, "For linear")
+        .number("end", "End", 500.0f, 0.0f, 5000.0f, "For linear")
+        .number("ground", "Ground mist", 0.0f, 0.0f, 0.2f, "HDR only: mist that lies on the ground")
+        .number("ground_height", "Mist height", 8.0f, 0.5f, 80.0f)
+        .number("patches", "Patches", 0.7f, 0.0f, 1.0f, "From an even layer to separate wisps")
+        .number("drift", "Drift", 1.0f, 0.0f, 10.0f, "Speed of the mist")
+        .number("dust", "Dust", 1.0f, 0.0f, 4.0f, "HDR only: how much every light beam shows");
     setParamSpec(&mSpec);
-
-    addInput(new AnimationPort("density", 0.001f));
-    addInput(new AnimationPort("start", 50.0f));
-    addInput(new AnimationPort("end", 500.0f));
+    mColor = std::make_unique<ColorSetting>(*this, mSpec, "color");
 }
 
 void FogNode::update() {
     if (!mScene) return;
-    auto& in = getInputs();
-    auto* typeDef = mSpec.getParam("fog_type");
-    auto* colDef = mSpec.getParam("color");
-    if (!typeDef) return;
+    const auto& type = mSpec.getParam("fog_type")->stringVal;
+    const auto color = mColor->read();
+    const float density = std::max(valueOf(*this, "density"), 0.0f), start = valueOf(*this, "start"), end = valueOf(*this, "end");
+    auto* engine = Engine::instance();
+    const bool own = engine->drawsAir();        // l'air est alors dessiné sur l'image, pas dans chaque matière
+    mScene->setFog(own || type == "none" ? Ogre::FOG_NONE : type == "linear" ? Ogre::FOG_LINEAR : type == "exp" ? Ogre::FOG_EXP : Ogre::FOG_EXP2,
+                   color, density, start, end);
+    auto& air = engine->settingOf(mScene).air;
+    air.airColor = color;
+    // Une brume linéaire est presque opaque à sa fin : trois fois la longueur caractéristique.
+    air.density = type == "none" ? 0.0f : type == "linear" ? 3.0f / std::max(end - start, 1.0f) : density;
+    air.start = type == "linear" ? std::max(start, 0.0f) : 0.0f;
+    air.ground = std::max(valueOf(*this, "ground"), 0.0f);
+    air.groundHeight = valueOf(*this, "ground_height");
+    air.patches = std::clamp(valueOf(*this, "patches"), 0.0f, 1.0f);
+    air.drift = valueOf(*this, "drift");
+    air.dust = std::max(valueOf(*this, "dust"), 0.0f);
+}
 
-    Ogre::FogMode mode = Ogre::FOG_NONE;
-    if (typeDef->stringVal == "linear") mode = Ogre::FOG_LINEAR;
-    else if (typeDef->stringVal == "exp") mode = Ogre::FOG_EXP;
-    else if (typeDef->stringVal == "exp2") mode = Ogre::FOG_EXP2;
-
-    Ogre::ColourValue col(0.5f, 0.5f, 0.5f);
-    if (colDef) col = Ogre::ColourValue(colDef->colorVal[0], colDef->colorVal[1], colDef->colorVal[2]);
-
-    mScene->setFog(mode, col, in.at("density")->getValue(),
-                   in.at("start")->getValue(), in.at("end")->getValue());
+void FogNode::clear() {
+    if (!mScene) return;
+    mScene->setFog(Ogre::FOG_NONE);
+    auto& air = Engine::instance()->settingOf(mScene).air;
+    air.density = air.ground = 0.0f;
+    air.dust = 1.0f;
 }
 
 void FogNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (!en && mScene) mScene->setFog(Ogre::FOG_NONE);
+    if (!en) clear();
 }
 
 void FogNode::cleanup() {
-    if (mScene) {
-        mScene->setFog(Ogre::FOG_NONE);
-        mScene = nullptr;
-    }
+    clear();
+    mScene = nullptr;
 }
+
 } // namespace bbfx

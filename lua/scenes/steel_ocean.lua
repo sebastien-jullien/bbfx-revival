@@ -1,0 +1,18 @@
+-- Dix mille colonnes d'acier roulent comme la mer et jouent le spectre.
+local st, stage = require("show").stage("Steel Ocean", { about = "Ten thousand steel columns roll like a sea and play the spectrum", colors = { "ice", "ember", "violet", "acid" } })
+stage:add("EnvironmentNode", "ground", { surroundings = "studio_rim", strength = 0.35, ambient = { 0.004, 0.006, 0.01 }, floor = "Black Mirror", floor_height = 0, floor_size = 700, floor_mirror = 0.8 })
+stage:add("FogNode", "mist", { fog_type = "exp2", density = 0.0011, ground = 0.004, ground_height = 8 })
+stage:add("SwarmNode", "columns", { mesh = "cube.mesh", layout = "grid", count = 10000, size = 330, copy_size = 2.35, copy_height = 1.6, order = "centre", moves = "height", material = "Matter/Brushed Steel",
+    noise_size = 46, color = { 0.2, 0.23, 0.28 }, gradient = "movement", glow_moves = 9, glow_place = "their tips" })
+stage:add("LightRigNode", "rig", { layout = "circle", count = 12, position = { 0, 130, 0 }, size = 150, tilt = 28, angle = 17, reach = 420, sweep = 16, speed = 0.125, spread = 1, beam = 0.25, lamp_size = 5, gradient = 1 })
+stage:camera(260, 130, 96, 40, { look = { 0, 14, 0 } })
+st:drive("controls.energy", "columns.sound", 26)
+st:drive("controls.speed", "columns.noise_speed", 1.2)
+st:drive("controls.density", "columns.copy_size", 2.4, 1.1)
+st:drive("controls.light", "rig.power", 11)
+st:drive("controls.deform", "columns.noise", 16)
+st:hit("music.kick", "controls.surprise", "columns.burst", 60)
+st:tint("colors.main", "columns.second", "rig.color")
+st:tint("colors.accent", "rig.second")
+st:tint("colors.deep", "mist.color")
+return st:pack("Scenes", { "swarm", "metal", "spectrum", "techno" })

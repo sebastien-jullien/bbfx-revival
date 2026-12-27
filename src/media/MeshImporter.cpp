@@ -46,7 +46,8 @@ std::string MeshImporter::import(const std::string& path) {
 
     Assimp::Importer importer;
     unsigned flags = aiProcess_Triangulate | aiProcess_GenSmoothNormals |
-                     aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs;
+                     aiProcess_JoinIdenticalVertices | aiProcess_FlipUVs |
+                     aiProcess_PreTransformVertices;     // chaque partie à sa place dans le modèle
     const aiScene* scene = importer.ReadFile(path, flags);
     if (!scene || !scene->HasMeshes()) {
         std::cerr << "[MeshImporter] import(" << path << ") failed: "
@@ -89,6 +90,15 @@ std::string MeshImporter::import(const std::string& path) {
         auto mesh = mo.convertToMesh(meshName,
                       Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
         if (mesh) {
+            // Chaque partie garde le nom de sa matière dans le modèle.
+            unsigned short part = 0;
+            for (unsigned i = 0; i < scene->mNumMeshes; ++i) {
+                const aiMesh* m = scene->mMeshes[i];
+                if (!m || m->mNumVertices == 0) continue;
+                const std::string name = scene->mMaterials[m->mMaterialIndex]->GetName().C_Str();
+                if (!name.empty() && !mesh->getSubMeshNameMap().contains(name)) mesh->nameSubMesh(name, part);
+                ++part;
+            }
             cache()[path] = meshName;
             return meshName;
         }

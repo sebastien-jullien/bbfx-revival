@@ -1,4 +1,5 @@
 #pragma once
+#include <string>
 #include <OgreSceneManager.h>
 #include <OgreCamera.h>
 #include <OgreSceneNode.h>
@@ -41,11 +42,9 @@ public:
 
     void setMode(Mode m) { mMode = m; }
     Mode getMode() const { return mMode; }
-    Ogre::Vector3 getFocusPoint() const { return mOrbitCenter; }
 
     /// Adjust FPS move speed via mouse wheel (scroll up = faster, down = slower).
     void adjustMoveSpeed(float wheelDelta);
-    float getMoveSpeed() const { return mMoveSpeed; }
 
     /// Lock-on mode: mouse orbits around target, W/S dolly, unified single path.
     /// entering=true on the first frame of lock-on (syncs orbit params once).
@@ -55,6 +54,8 @@ public:
     void setOrbitLockTarget(Ogre::SceneNode* node) { mLockTarget = node; }
     Ogre::SceneNode* getLockTarget() const { return mLockTarget; }
 
+    Ogre::Camera* getCamera() const { return mCamera; }
+
     /// Force the orbit center to a specific world position (e.g. ground plane hit).
     void setLockOnCenter(const Ogre::Vector3& pt) { mOrbitCenter = pt; }
 
@@ -63,6 +64,9 @@ public:
         float yaw, pitch, distance;
         Ogre::Vector3 center;
     };
+    /// Place de la caméra en une ligne, telle qu'une scène la garde ; setView ignore un texte illisible.
+    std::string getView() const;
+    void setView(const std::string& text);
     OrbitState getOrbitState() const { return {mOrbitYaw, mOrbitPitch, mOrbitDistance, mOrbitCenter}; }
     void setOrbitState(const OrbitState& s) {
         mOrbitYaw = s.yaw; mOrbitPitch = s.pitch;
@@ -101,6 +105,8 @@ private:
     Ogre::SceneNode* mLockTarget = nullptr;
 
     void applyOrbit();
+    /// Le show conduisait la caméra : l'éditeur la reprend là où elle est.
+    void takeOver();
 };
 
 } // namespace bbfx

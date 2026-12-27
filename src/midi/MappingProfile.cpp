@@ -46,10 +46,6 @@ void MappingProfile::apply() {
     std::cout << "[MappingProfile] Applied " << midiBindings.size() << " MIDI bindings" << std::endl;
 }
 
-void MappingProfile::captureFromManager() {
-    midiBindings = MidiLearnManager::instance().getBindings();
-}
-
 json MappingProfile::toJson() const {
     json j;
     j["name"] = name;

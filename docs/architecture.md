@@ -1380,7 +1380,7 @@ Tous dans `src/studio/nodes/` :
 | SceneObjectNode | SceneObjectNode.h/.cpp | Entity + SceneNode | position.xyz, scale.xyz, rotation.xyz, visible | Scene |
 | LightNode | LightNode.h/.cpp | Light + SceneNode | power, position.xyz, diffuse.rgb | Scene |
 | ParticleNode | ParticleNode.h/.cpp | ParticleSystem + SceneNode | emission_rate, position.xyz, enabled | Scene |
-| CameraNode | CameraNode.h/.cpp | Camera + SceneNode | fov, orbit_radius/speed/height | Scene |
+| CameraNode | CameraNode.h/.cpp | Camera + SceneNode | fov, orbit_radius/speed/height ; vise un objet ou l'origine (`look_at`) | Scene |
 | SkyboxNode | SkyboxNode.h/.cpp | Scene::setSkyBox | rotation | Environment |
 | FogNode | FogNode.h/.cpp | Scene::setFog | density, start, end | Environment |
 | CompositorNode | CompositorNode.h/.cpp | CompositorManager chain | enabled | PostProcess |
@@ -2211,6 +2211,7 @@ Ce chapitre décrit le fonctionnement actuel. Là où un chapitre plus ancien di
 | `Documents\BBFx\{projects,presets,mappings,exports,recordings,screenshots,plugins,autosave}` | fichiers de l'utilisateur |
 | `%APPDATA%\BBFx` | `settings.json`, `imgui.ini`, favoris, `bbfx.log` |
 | `BBFX_USER_DIR` | variable d'environnement qui déplace les deux précédents (essais) |
+| `BBFX_COMMAND_PORT` | variable d'environnement qui remplace le port 33195 (essais à côté d'un Studio ouvert) |
 
 ### Export et prises
 - `ExportDialog` règle un pas fixe, verrouille la taille du rendu (`StudioEngine::lockRenderSize`) et enregistre chaque image après le rendu (`saveFrame`). Les vidéos passent en décodage synchrone.
@@ -2234,3 +2235,64 @@ Ce chapitre décrit le fonctionnement actuel. Là où un chapitre plus ancien di
 
 ### Essais
 - `bbfx-tests.ps1` à la racine lance toute la recette. Les suites sont dans `lua/tests/v353_*.lua` (moteur : `tests/lua/`), les vrais clics dans les essais ImGui Test Engine. Préréglage `windows-asan` pour les contrôles mémoire.
+
+---
+
+## v3.6.0 — Showtime
+
+Ce chapitre s'ajoute à celui de la 3.5.3, qui reste valable sauf ce qui suit.
+
+### Temps et musique
+- **`Transport`** (`src/core/Transport`) porte la position : lecture, saut à la mesure, boucle, suivi d'un temps venu d'ailleurs. `RootTimeNode` le lit.
+- **`Music`** (`src/audio/Music`) joue le morceau et sert d'horloge : la position de l'image est celle du son entendu, latence comprise. `AudioClip` décode (WAV, FLAC, MP3 par `dr_libs`, Ogg par `stb_vorbis`), `MusicPlayer` remplit la carte son depuis un fil à part.
+- **`TrackMap`** analyse le morceau hors ligne : tempo, premier temps, grosses caisses, caisses claires, charlestons, sections, énergie. Le résultat est gardé sur disque ; un `.map.json` posé à côté du morceau passe avant.
+- **`Sound`** est la seule entrée des nœuds qui bougent en musique : le morceau s'il joue, sinon le micro ouvert.
+- **`OutsideClock`** : une horloge MIDI ou un autre BBFx conduisent le `Transport`, qui rattrape un petit écart en 0,2 s et saute au-delà de 0,25 s.
+
+### Partition et scènes
+- **`Score`** : sections (mesures, scène, transition, plans, motifs) et actions. **`ScoreRunner`** les exécute, et retrouve l'état exact après un déplacement.
+- **`SceneNode`** possède son propre `Ogre::SceneManager`. **`Stages`** décide lesquelles sont calculées et dessinées ; une scène endormie ne coûte rien. Une transition dessine deux scènes et les mélange.
+- **`StepSequencerNode`**, **`ShotNode`**, **`ControlsNode`** et **`PaletteNode`** sont les briques des shows.
+
+### Rendu
+- **`HdrChain`** dessine une scène en flottants avec sa profondeur, puis : ombre de contact, brume et faisceaux (avant les objets transparents), flou de profondeur et de mouvement, halo, réglage des couleurs, grain, lissage. Un ancien projet garde le rendu classique.
+- **`MeshNormals`** refait, au chargement et seulement en haute définition de lumière, les normales des modèles dont le fichier est faux (`cube.mesh`, `geosphere4500.mesh`, `geosphere8000.mesh`). Il garde celles d'origine et les rend à un projet en rendu classique. `dbg.mesh_normals(modèle)` mesure l'accord entre les normales et la surface : 1 = juste.
+- **`StageLight::prepare`** relève les lampes, dessine les ombres et le reflet du sol, et remplit le bloc `BbfxScene` que lisent les shaders (`scene.glsl`).
+- **`Matter`** : une matière physique est une passe `BBFx/MatterFragment` ; ses réglages sont des constantes, changées en direct. Les 31 matières livrées sont dans `bbfx_matters.material`.
+- **`PostProcessStack`** existe pour chaque scène et pour l'image finie.
+- **Dessin direct** : `Gl`, `KeptGlState` (rend à OGRE l'état qu'il croit avoir), `Drawable`.
+- **Un seul décor à l'image** : `Stages::getMix().to`. Un nouveau décor passe par `Engine::prepareScene`.
+
+### Contenus
+- **`lua/show.lua`** est la façon courte d'écrire effets (`Show.new … :pack`), scènes (`Show.stage`) et shows (`:document`). Les presets de version 3 donnent une table `nodes`.
+- **`ShowRoom`** ouvre la galerie, joue, explique et ajoute. **`Contents`** liste ce qui existe, **`Previews`** montre les aperçus de `resources/pack/thumbs/`.
+- Le pack est dans `resources/pack/` ; chaque fichier est nommé dans `resources/LICENSES.md`, ce qu'un essai contrôle.
+
+### Export
+- **`ShowExporter`** rend un `Job` image par image, à pas fixe, le son écrit à part ; **`VideoEncoder`** lance `ffmpeg`. Sans `ffmpeg`, il reste les images et un `.wav`.
+- `--render` fait la même chose sans interface.
+
+### Réseau
+- **`CommandPort`** : commandes depuis ce PC, et depuis un autre avec un mot de passe prouvé sans être envoyé (`Secret`), chaque ligne signée. Cinq échecs bloquent l'adresse une minute (`DoorLock`).
+- **`ShowLink`** et **`SharedShow`** : un BBFx mène, quatre suivent au plus. `LinkClock` accorde les horloges par UDP 33196 ; les ordres passent par TCP 33198.
+- **`Takes`** : une prise est une suite de gestes, une ligne JSON par geste.
+
+### Vitesse
+- **`Preload`** lit et décode les images dans un autre fil, puis les donne à la carte une par image. Un nœud garde ce qu'il montre tant que `ready(…)` répond non. `Surroundings` étale de même le calcul d'une ambiance. Un export et l'ouverture d'un projet lisent tout sur place (`setAtOnce`). **`ClipOpening`** ouvre une vidéo de la même façon : lecture, index et première image dans un autre fil. L'index se fait sans décoder les images (`TheoraReader::buildSeekMap`).
+- **`Animator`** : `getChanges()` avance à chaque changement du graphe, ce qui évite aux panneaux de le relire ; `nodesOf<T>()` garde la liste des nœuds d'une classe.
+- **`Meter`** mesure chaque nœud, effet, étape et panneau, processeur et carte. **`ShaderCache`** garde les programmes graphiques. **`AdaptiveScale`** baisse la taille du rendu quand la carte ne suit pas.
+- Les nœuds de calcul dont aucune entrée ne change se reposent (`AnimationNode::mayRest`).
+- Pendant un passage, `StudioEngine::updateRenderTarget` ne dessine que les scènes visibles ; `Stages::wake` endort aussi les particules OGRE d'une scène.
+- Dans l'éditeur de nœuds, un texte de moins de 5 pixels devient un trait (`kReadable`).
+- Dans les shaders, une lampe qui n'atteint pas le point est écartée avant tout calcul (`touches`), et le grain d'une matière s'efface quand il devient plus fin qu'un pixel.
+- La conversion des vidéos en couleurs est faite par la carte (`TheoraBlitter`).
+
+### Caméra, horloge et liens
+- **`CameraNode`** vise le milieu du premier objet visible et le suit en deux secondes (`look_at` = `object`), ou l'origine (`scene`). Les distances d'office vont avec des objets d'environ 80 unités de large. `ProjectSerializer::keepCameraDistances` garde le cadrage des projets d'avant la 3.6.0.
+- La vue du Studio montre la caméra de l'éditeur ; `dbg.editor_camera(false)` montre celle de la scène.
+- Il n'y a qu'une horloge : `bbfx.RootTimeNode()` rend celle qui existe déjà.
+- **`AnimationNode::showTargets`** écrit dans le réglage `target_entity`, en lecture seule, les objets reliés au nœud.
+
+### Qualité
+- `src/` se compile au niveau 4 sans avertissement ; un nouvel avertissement arrête la compilation (`BBFX_WARNINGS_AS_ERRORS`).
+- `tools/lint.ps1` passe clang-tidy ; `.github/workflows/ci.yml` compile et passe les essais sans rendu.

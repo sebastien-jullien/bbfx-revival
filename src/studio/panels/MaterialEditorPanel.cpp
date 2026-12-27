@@ -6,12 +6,16 @@
 #include "../ToastSystem.h"
 #include "../commands/CommandManager.h"
 #include "../commands/EditCommands.h"
+#include "../render/Matter.h"
 
 #include <OgreMaterialManager.h>
 #include <OgrePass.h>
 #include <OgreTechnique.h>
 #include <OgreTextureUnitState.h>
 #include <imgui.h>
+
+#include <optional>
+#include <string_view>
 
 namespace bbfx {
 
@@ -22,8 +26,7 @@ void MaterialEditorPanel::render() {
     renderPicker();
     if (!mMaterialName.empty()) {
         if (mRenderer && mRenderer->isInitialized()) ImGui::Image(mRenderer->getMaterialPreview(mMaterialName), {128, 128});
-        renderColours();
-        renderTextures();
+        renderLook();
     } else {
         ImGui::TextWrapped("Choose a material above, or double-click one in the Asset Browser.");
     }
@@ -49,29 +52,127 @@ void MaterialEditorPanel::renderPicker() {
     ImGui::EndCombo();
 }
 
-void MaterialEditorPanel::renderColours() {
+void MaterialEditorPanel::renderLook() {
     auto look = MaterialEdits::read(mMaterialName);
     if (!look) {
         ImGui::TextDisabled("This material no longer exists.");
         return;
     }
-    const MaterialLook before = *look;
-    ImGui::SeparatorText("Colors");
-    const auto follow = [&](bool changed) {
-        if (ImGui::IsItemActivated()) mBefore = before;
-        if (changed) MaterialEdits::instance().apply(mMaterialName, *look);
-        if (!ImGui::IsItemDeactivatedAfterEdit() || *look == mBefore) return;
-        const auto set = [name = mMaterialName](const MaterialLook& wanted) {
-            return [name, wanted] { MaterialEdits::instance().apply(name, wanted); };
-        };
-        CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit material " + mMaterialName, set(*look), set(mBefore)));
+    mShown = *look;
+    if (look->physical) renderPhysical(*look);
+    else {
+        renderClassic(*look);
+        renderTextures();
+    }
+}
+
+void MaterialEditorPanel::follow(const MaterialLook& look, bool changed) {
+    if (ImGui::IsItemActivated()) mBefore = mShown;
+    if (changed) MaterialEdits::instance().apply(mMaterialName, look);
+    if (!ImGui::IsItemDeactivatedAfterEdit() || look == mBefore) return;
+    const auto set = [name = mMaterialName](const MaterialLook& wanted) {
+        return [name, wanted] { MaterialEdits::instance().apply(name, wanted); };
     };
-    follow(ImGui::ColorEdit3("Diffuse", look->diffuse.ptr()));
-    follow(ImGui::ColorEdit3("Specular", look->specular.ptr()));
-    follow(ImGui::ColorEdit3("Ambient", look->ambient.ptr()));
-    follow(ImGui::ColorEdit3("Emissive", look->emissive.ptr()));
-    follow(ImGui::SliderFloat("Shininess", &look->shininess, 0.0f, 128.0f));
-    follow(ImGui::SliderFloat("Alpha", &look->diffuse.a, 0.0f, 1.0f));
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit material " + mMaterialName, set(look), set(mBefore)));
+}
+
+void MaterialEditorPanel::renderClassic(MaterialLook& look) {
+    ImGui::SeparatorText("Colors");
+    follow(look, ImGui::ColorEdit3("Diffuse", look.diffuse.ptr()));
+    follow(look, ImGui::ColorEdit3("Specular", look.specular.ptr()));
+    follow(look, ImGui::ColorEdit3("Ambient", look.ambient.ptr()));
+    follow(look, ImGui::ColorEdit3("Emissive", look.emissive.ptr()));
+    follow(look, ImGui::SliderFloat("Shininess", &look.shininess, 0.0f, 128.0f));
+    follow(look, ImGui::SliderFloat("Alpha", &look.diffuse.a, 0.0f, 1.0f));
+}
+
+void MaterialEditorPanel::renderPhysical(MaterialLook& look) {
+    auto& own = *look.physical;
+    if (mRenderer) ImGui::SameLine();
+    ImGui::TextWrapped("Physical material: its light and reflections come from the scene. It shows in high dynamic range projects.");
+    const auto once = [&](const std::string& what, MaterialLook wanted) {      // un choix : appliqué et annulable d'un coup
+        const auto set = [name = mMaterialName](MaterialLook to) { return [name, to = std::move(to)] { MaterialEdits::instance().apply(name, to); }; };
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>(what + " of " + mMaterialName, set(std::move(wanted)), set(mShown)));
+    };
+    ImGui::SeparatorText("Surface");
+    follow(look, ImGui::ColorEdit3("Color", look.diffuse.ptr()));
+    const auto& settings = matter::settings();
+    for (std::size_t i = 0; i < settings.size(); ++i) {
+        const auto& setting = settings[i];
+        if (std::string_view(setting.name) == "glow") {
+            follow(look, ImGui::SliderFloat(setting.label, &own.values[i], setting.low, setting.high));
+            follow(look, ImGui::ColorEdit3("Glow color", look.emissive.ptr()));
+            continue;
+        }
+        follow(look, ImGui::SliderFloat(setting.label, &own.values[i], setting.low, setting.high));
+        ImGui::SetItemTooltip("%s", setting.tip);
+    }
+    ImGui::SeparatorText("Pattern");
+    const auto& patterns = matter::patterns();
+    if (ImGui::BeginCombo("Pattern", patterns[static_cast<std::size_t>(own.pattern) % patterns.size()])) {
+        for (std::size_t i = 0; i < patterns.size(); ++i)
+            if (ImGui::Selectable(patterns[i], own.pattern == static_cast<int>(i))) {
+                auto wanted = look;
+                wanted.physical->pattern = static_cast<int>(i);
+                once("Pattern", std::move(wanted));
+            }
+        ImGui::EndCombo();
+    }
+    follow(look, ImGui::ColorEdit3("Second color", own.second.ptr()));
+    follow(look, ImGui::SliderFloat("Second color strength", &own.second.a, 0.0f, 1.0f));
+    ImGui::SeparatorText("Pictures");
+    for (std::size_t i = 0; i < own.pictures.size(); ++i) {
+        ImGui::PushID(static_cast<int>(i));
+        renderPicture(look, i);
+        ImGui::PopID();
+    }
+}
+
+void MaterialEditorPanel::renderPicture(MaterialLook& look, std::size_t index) {
+    const auto& picture = matter::pictures()[index];
+    const std::string current = look.physical->pictures[index];
+    std::optional<std::string> chosen;
+    if (mThumbCache && !current.empty()) {
+        ImGui::Image(mThumbCache->getThumbnail(current), {24, 24});
+        ImGui::SameLine();
+    }
+    if (ImGui::Button(((current.empty() ? "(none)" : current) + "##pick").c_str(), {200, 0})) {
+        mSearch[0] = 0;
+        ImGui::OpenPopup("pictures");
+    }
+    ImGui::SameLine();
+    ImGui::TextUnformatted(picture.label);
+    if (!current.empty()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Remove")) chosen = "";
+    }
+    if (ImGui::BeginPopup("pictures")) {
+        ImGui::SetNextItemWidth(300);
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        ImGui::InputTextWithHint("##search", "Search...", mSearch, sizeof(mSearch));
+        std::vector<std::string> shown;
+        for (const auto& name : ResourceEnumerator::listTextures()) if (containsText(name, mSearch)) shown.push_back(name);
+        if (ImGui::BeginChild("list", {300, 260})) {
+            ImGuiListClipper lines;
+            lines.Begin(static_cast<int>(shown.size()), 28.0f);
+            while (lines.Step())
+                for (int i = lines.DisplayStart; i < lines.DisplayEnd; ++i) {
+                    if (mThumbCache) {
+                        ImGui::Image(mThumbCache->getThumbnail(shown[i]), {24, 24});
+                        ImGui::SameLine();
+                    }
+                    if (ImGui::Selectable(shown[i].c_str(), shown[i] == current, 0, {0, 24})) chosen = shown[i];
+                }
+        }
+        ImGui::EndChild();
+        if (chosen) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (!chosen) return;
+    auto wanted = look;
+    wanted.physical->pictures[index] = *chosen;
+    const auto set = [name = mMaterialName](MaterialLook to) { return [name, to = std::move(to)] { MaterialEdits::instance().apply(name, to); }; };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Picture of " + mMaterialName, set(std::move(wanted)), set(mShown)));
 }
 
 void MaterialEditorPanel::renderTextures() {
@@ -95,9 +196,13 @@ void MaterialEditorPanel::renderCreation() {
     ImGui::SetNextItemWidth(200);
     const bool enter = ImGui::InputTextWithHint("##newmat", "Name", mNewName, sizeof(mNewName), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
+    ImGui::SetNextItemWidth(150);
+    ImGui::Combo("##start", &mStart, "Physical\0Classic\0Copy of this one\0");
+    ImGui::SetItemTooltip("What it starts from. The scene lights a physical material; a classic one suits projects from before 3.6.");
+    ImGui::SameLine();
     if (!ImGui::Button("Create") && !enter) return;
     const std::string name = mNewName;
-    if (MaterialEdits::instance().create(name)) {
+    if (MaterialEdits::instance().create(name, mStart == 0 ? std::string(MaterialEdits::kPhysical) : mStart == 1 ? std::string() : mMaterialName)) {
         setMaterial(name);
         mNewName[0] = 0;
     } else {

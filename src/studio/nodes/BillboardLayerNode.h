@@ -27,7 +27,6 @@ public:
 
     Ogre::SceneNode*    getSceneNode()    const { return mSceneNode; }
     Ogre::BillboardSet* getBillboardSet() const { return mBillboardSet; }
-    bool                getFaceCamera()   const { return mFaceCamera; }
 
 private:
     Ogre::SceneManager* mScene = nullptr;

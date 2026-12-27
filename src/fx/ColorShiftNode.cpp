@@ -4,6 +4,7 @@
 #include "../studio/nodes/SceneObjectNode.h"
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 
@@ -47,6 +48,17 @@ Ogre::ColourValue ColorShiftNode::hsvToRgb(float h, float s, float v) {
     else                 { r = c; g = 0; b = x; }
 
     return Ogre::ColourValue(r + m, g + m, b + m, 1.0f);
+}
+
+/// Une matière physique porte sa couleur dans son programme. Rend cette place, nulle pour les autres matières.
+static float* matterColor(Ogre::Pass& pass) {
+    if (!pass.hasFragmentProgram()) return nullptr;
+    const auto& values = pass.getFragmentProgramParameters();
+    const auto* place = values->_findNamedConstantDefinition("color");
+    return place && place->elementSize == 4 ? values->getFloatPointer(place->physicalIndex) : nullptr;
+}
+static void setMatterColor(Ogre::Pass& pass, const Ogre::ColourValue& color) {
+    if (auto* place = matterColor(pass)) std::copy_n(color.ptr(), 3, place);     // la transparence reste
 }
 
 void ColorShiftNode::onLinkChanged() {
@@ -150,6 +162,7 @@ void ColorShiftNode::detachFromEntity() {
                 pass.setEmissive(mOriginalColors[i].emissive);
                 pass.setDiffuse(mOriginalColors[i].diffuse);
                 pass.setAmbient(mOriginalColors[i].ambient);
+                setMatterColor(pass, mOriginalColors[i].matter);
             });
         }
     }
@@ -171,7 +184,9 @@ void ColorShiftNode::update() {
     float sat = inputs.at("saturation")->getValue();
     float bright = inputs.at("brightness")->getValue();
 
-    Ogre::ColourValue col = hsvToRgb(hue, sat, bright);
+    const Ogre::ColourValue col = hsvToRgb(hue, sat, bright);
+    if (mSavedOriginal && col == mShown) return;        // rien n'a bougé : les matières la portent déjà
+    mShown = col;
     for (size_t i = 0; i < mMaterialNames.size(); i++) {
         auto mat = Ogre::MaterialManager::getSingleton().getByName(mMaterialNames[i]);
         if (!mat || mat->getNumTechniques() == 0) continue;
@@ -179,13 +194,16 @@ void ColorShiftNode::update() {
 
         // Save original colors on first update
         if (!mSavedOriginal) {
-            mOriginalColors.push_back({pass->getEmissive(), pass->getDiffuse(), pass->getAmbient()});
+            const auto* matter = matterColor(*pass);
+            mOriginalColors.push_back({pass->getEmissive(), pass->getDiffuse(), pass->getAmbient(),
+                                       matter ? Ogre::ColourValue(matter[0], matter[1], matter[2]) : Ogre::ColourValue::White});
         }
 
         onEveryPass(*mat, [&](Ogre::Pass& shown) {
             shown.setEmissive(col);
             shown.setDiffuse(col);
             shown.setAmbient(col);
+            setMatterColor(shown, col);
         });
     }
     if (!mSavedOriginal && !mMaterialNames.empty()) mSavedOriginal = true;

@@ -225,8 +225,10 @@ local function tutorials()
     dbg.seek(0); T.wait(3)
     local before = dbg.image_stats()
     dbg.seek(1); T.wait(3)
-    T.check("TUT-010 le cube a tourné d'environ un quart de tour", dbg.get("cube", "rotation.y") > 40 and dbg.get("cube", "rotation.y") < 140,
-        dbg.get("cube", "rotation.y"))
+    -- Un quart de tour par temps ; la lecture a pu avancer pendant ces trois images.
+    local angle, beat = dbg.get("cube", "rotation.y"), dbg.get("time", "beat")
+    T.check("TUT-010 le cube tourne d'un quart de tour par temps", beat >= 1 and math.abs(angle - math.min(beat, 4) * 90) < 5,
+        string.format("%.1f degrés au temps %.2f", angle, beat))
     local change = 0
     for i, v in ipairs(dbg.image_stats().thumb) do change = change + math.abs(v - before.thumb[i]) end
     T.check("TUT-011 et l'image le montre", change > 1, change)
@@ -252,12 +254,16 @@ local function tutorials()
     create({ "TheoraClipNode", "clip" }, { "MaterialBridgeNode", "pont" })
     dbg.set_param("clip", "filename", "resources/video/bombe_reverse.ogg")
     link("TUT-040", "clip", "material_ready", "pont", "material_source")
-    link("TUT-041", "sphere", "entity", "pont", "entity"); T.wait(20)
-    --- Changement de l'image en deux secondes de spectacle, image par image.
+    link("TUT-041", "sphere", "entity", "pont", "entity"); T.wait(1); T.ready(19)
+    --- Changement de l'image en deux secondes de spectacle, par grandes cases : le grain fin de l'image s'y annule.
     local function motion()
-        local sum = 0
-        dbg.image_change()
-        for _ = 1, 120 do T.wait(1); sum = sum + dbg.image_change() end
+        local sum, before = 0, dbg.image_stats().thumb
+        for _ = 1, 120 do
+            T.wait(1)
+            local now = dbg.image_stats().thumb
+            for i = 1, #now do sum = sum + math.abs(now[i] - before[i]) / #now end
+            before = now
+        end
         return sum
     end
     local playing = motion()

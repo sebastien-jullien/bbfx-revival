@@ -1,4 +1,6 @@
 #include "AnimationPort.h"
+#include "AnimationNode.h"
+#include <cmath>
 
 namespace bbfx {
 
@@ -13,7 +15,11 @@ const string& AnimationPort::getFullName() const { return mFullName; }
 Ogre::Real AnimationPort::getValue() const { return mValue; }
 
 void AnimationPort::setValue(Ogre::Real value) {
-    mValue = value;
+    // Un nombre impossible (division par zéro, racine d'un négatif) ferait disparaître tout ce qui le reçoit.
+    if (std::isfinite(value)) {
+        if (mInput && value != mValue) mNode->mTouched = true;
+        mValue = value;
+    } else if (mNode) mNode->refuseValue(*this);
 }
 
 } // namespace bbfx

@@ -4,8 +4,8 @@ return {
     description = "Orbit camera shaken by every beat",
     tags = {"camera", "shake", "beat"},
     params = ParamSpec.declare({
-        ParamSpec.float("shake_intensity", 1.0, {min=0, max=3, label="Shake"}),
-        ParamSpec.float("orbit_radius", 90, {min=5, max=200, label="Radius"}),
+        ParamSpec.float("shake_intensity", 2.2, {min=0, max=6, label="Shake"}),
+        ParamSpec.float("orbit_radius", 220, {min=5, max=500, label="Radius"}),
         ParamSpec.float("orbit_speed", 0.3, {min=0, max=4, label="Speed"}),
     }),
     build = function(params)
@@ -13,7 +13,7 @@ return {
             type = "CompositionNode",
             primary = "cam",
             nodes = {
-                {name="cam",   type="CameraNode",      params={mode="shake", orbit_radius=params.orbit_radius, orbit_speed=params.orbit_speed, orbit_height=20}},
+                {name="cam",   type="CameraNode",      params={mode="shake", orbit_radius=params.orbit_radius, orbit_speed=params.orbit_speed, orbit_height=40}},
                 {name="beat",  type="BeatTriggerNode", params={attack=0.005, decay=0.3}},
                 {name="level", type="MapperNode",      params={out_max=params.shake_intensity}},
             },

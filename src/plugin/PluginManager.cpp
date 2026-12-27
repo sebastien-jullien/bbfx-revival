@@ -140,7 +140,7 @@ void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
         if (ec) break;
         if (!entry.is_directory()) continue;
         // Export en cours ou interrompu.
-        if (entry.path().filename().string().rfind(".", 0) == 0) continue;
+        if (entry.path().filename().string().starts_with('.')) continue;
         auto info = readPlugin(entry.path(), isBuiltin);
         if (!info) continue;
         // If we already saw this id from user dir, prefer the user version
@@ -588,7 +588,7 @@ void PluginManager::installFromUrl(const std::string& url,
     req.destPath = tmpZip.string();
     req.expectedSha256 = expectedSha256;
     req.timeoutSeconds = 300;
-    req.onComplete = [this, tmpZip, onComplete](bool ok, std::string path, std::string error) {
+    req.onComplete = [this, tmpZip, onComplete](bool ok, const std::string& path, const std::string& error) {
         if (!ok) {
             std::error_code ec2;
             std::filesystem::remove(tmpZip, ec2);

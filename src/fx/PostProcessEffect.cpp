@@ -20,16 +20,6 @@ std::vector<std::string> PostProcessEffect::parseUniforms(const std::string& fra
     return result;
 }
 
-std::vector<std::string> PostProcessEffect::getParamNames() const {
-    std::vector<std::string> names;
-    names.reserve(params.size());
-    for (auto& [k, v] : params) {
-        names.push_back(k);
-    }
-    std::sort(names.begin(), names.end());
-    return names;
-}
-
 std::string effectMaterial(const std::string& name) {
     if (name == "Old TV") return "BBFx/OldTV";
     if (name == "B&W") return "BBFx/BlackAndWhite";
@@ -38,6 +28,7 @@ std::string effectMaterial(const std::string& name) {
 
 std::vector<PostProcessCatalogueEntry> getAvailableEffects() {
     return {
+        {"Look",                "BBFx/Look"},
         {"Vignette",            "BBFx/Vignette"},
         {"FilmGrain",           "BBFx/FilmGrain"},
         {"Invert",              "BBFx/Invert"},
@@ -67,6 +58,8 @@ std::vector<PostProcessCatalogueEntry> getAvailableEffects() {
         {"RadialBlur",          "BBFx/RadialBlur"},
         {"FeedbackZoom",        "BBFx/FeedbackZoom"},
         {"MotionTrailFB",       "BBFx/MotionTrailFB"},
+        {"Glitch",              "BBFx/Glitch"},
+        {"Comic",               "BBFx/Comic"},
     };
 }
 

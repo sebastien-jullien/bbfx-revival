@@ -81,6 +81,14 @@ fs::path UserPaths::programDir() {
     return file.empty() ? fs::current_path() : file.parent_path();
 }
 
+void UserPaths::keepErrorsInLog() {
+#ifdef _MSC_VER
+    if (!isOverridden()) return;
+    _set_error_mode(_OUT_TO_STDERR);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG);
+#endif
+}
+
 void UserPaths::enterProgramDir() {
     launchDir();
     fs::current_path(programDir());
@@ -91,6 +99,11 @@ std::string UserPaths::fromCommandLine(const std::string& argument) {
     const fs::path given = argument;
     if (given.is_relative() && fs::exists(launchDir() / given, ec)) return (launchDir() / given).lexically_normal().string();
     return argument;
+}
+
+std::string UserPaths::outputFromCommandLine(const std::string& argument) {
+    const fs::path given = argument;
+    return (given.is_relative() ? launchDir() / given : given).lexically_normal().string();
 }
 
 fs::path UserPaths::settingsFile(const std::string& name) {

@@ -22,42 +22,6 @@ const ParamDef* ParamSpec::getParam(const std::string& name) const {
     return nullptr;
 }
 
-static std::string paramTypeToString(ParamType t) {
-    switch (t) {
-        case ParamType::FLOAT:      return "float";
-        case ParamType::INT:        return "int";
-        case ParamType::BOOL:       return "bool";
-        case ParamType::STRING:     return "string";
-        case ParamType::ENUM:       return "enum";
-        case ParamType::COLOR:      return "color";
-        case ParamType::VEC3:       return "vec3";
-        case ParamType::MESH:       return "mesh";
-        case ParamType::TEXTURE:    return "texture";
-        case ParamType::MATERIAL:   return "material";
-        case ParamType::SHADER:     return "shader";
-        case ParamType::PARTICLE:   return "particle";
-        case ParamType::COMPOSITOR: return "compositor";
-    }
-    return "float";
-}
-
-static ParamType paramTypeFromString(const std::string& s) {
-    if (s == "float")      return ParamType::FLOAT;
-    if (s == "int")        return ParamType::INT;
-    if (s == "bool")       return ParamType::BOOL;
-    if (s == "string")     return ParamType::STRING;
-    if (s == "enum")       return ParamType::ENUM;
-    if (s == "color")      return ParamType::COLOR;
-    if (s == "vec3")       return ParamType::VEC3;
-    if (s == "mesh")       return ParamType::MESH;
-    if (s == "texture")    return ParamType::TEXTURE;
-    if (s == "material")   return ParamType::MATERIAL;
-    if (s == "shader")     return ParamType::SHADER;
-    if (s == "particle")   return ParamType::PARTICLE;
-    if (s == "compositor") return ParamType::COMPOSITOR;
-    return ParamType::FLOAT;
-}
-
 nlohmann::json ParamSpec::toJson() const {
     nlohmann::json j = nlohmann::json::object();
     for (auto& p : mParams) {
@@ -104,6 +68,7 @@ void ParamSpec::fromJson(const nlohmann::json& j) {
     for (auto& p : mParams) {
         // Un miroir en lecture seule décrit le nœud vivant : une valeur enregistrée est périmée.
         if (p.readOnly || !j.contains(p.name)) continue;
+        p.given = true;
         const auto& v = j[p.name];
         switch (p.type) {
             case ParamType::FLOAT:

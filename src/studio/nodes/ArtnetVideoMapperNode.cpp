@@ -166,7 +166,7 @@ void ArtnetVideoMapperNode::pullSourceFromUpstream() {
         if (!spec) continue;
         for (const char* mirror : {"texture_out", "current_texture", "texture"}) {
             if (auto* p = spec->getParam(mirror); p && !p->stringVal.empty()) {
-                if (!Ogre::TextureManager::getSingleton().getByName(p->stringVal).isNull()) {
+                if (Ogre::TextureManager::getSingleton().getByName(p->stringVal)) {
                     texName = p->stringVal; break;
                 }
             }
@@ -176,7 +176,7 @@ void ArtnetVideoMapperNode::pullSourceFromUpstream() {
     if (texName.empty()) return;
 
     auto tex = Ogre::TextureManager::getSingleton().getByName(texName);
-    if (tex.isNull()) return;
+    if (!tex) return;
 
     const int W = std::clamp(mPixelCountX, 1, 512);
     const int H = std::clamp(mPixelCountY, 1, 512);

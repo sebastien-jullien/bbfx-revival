@@ -34,9 +34,4 @@ inline void RichTooltip(const char* text, const char* shortcut = nullptr) {
     }
 }
 
-/// Reset tooltip timer for a widget (call when not hovered)
-inline void RichTooltipReset(ImGuiID id) {
-    // No-op — handled by checking IsItemHovered above
-}
-
 } // namespace bbfx

@@ -71,9 +71,14 @@ private:
         float value = 0.0f;
         float minVal = 0.0f;
         float maxVal = 1.0f;
+        /// Nom d'une commande de la scène à l'image, prêtée tant que le fader n'est attribué à rien.
+        std::string lent;
     };
     FaderSlot mFaders[8];
+    /// Prête aux faders libres les commandes (`ControlsNode`) de ce qui est à l'image.
+    void lendControls();
     int mHoveredFader = -1;
+    int mChosenFader = 0;           // fader que les flèches du clavier poussent
     static MidiLearnTarget midiTarget(const char* type, int index);
     /// « CC 7 ch 1 », ou rien si la cible n'est reliée à aucun contrôle.
     static std::string midiSource(const MidiLearnTarget& target);
@@ -274,6 +279,9 @@ public:
     void nextTriggerPage() { if (!mTriggerPages.empty()) mCurrentTriggerPage = (mCurrentTriggerPage + 1) % static_cast<int>(mTriggerPages.size()); }
     /// Commence, ou abandonne, l'apprentissage MIDI du fader survolé.
     void learnHoveredFader() { if (mHoveredFader >= 0) toggleFaderLearn(mHoveredFader); }
+    /// Au clavier : passe au fader voisin, ou pousse le fader choisi d'une part de sa course.
+    void chooseFader(int step) { mChosenFader = (mChosenFader + step + 8) % 8; }
+    void nudgeFader(float part);
     auto& getFaders() { return mFaders; }
     const auto& getFaders() const { return mFaders; }
     auto& getWheelPresets() { return mWheelPresets; }
@@ -288,6 +296,14 @@ public:
         mCrossfadeActive = true;
     }
     float getCrossfadePos() const { return mCrossfadePos; }
+    bool isCrossfaderOn() const { return mCrossfadeActive; }
+    /// Pose le fondu A/B tel quel (relecture d'une prise).
+    void setCrossfader(bool on, float pos) {
+        if (on != mCrossfadeActive) mAppliedPos = -1.0f;
+        mCrossfadeActive = on;
+        mCrossfadePos = pos;
+        mAutoFading = false;
+    }
     bool isCrossfading() const { return mAutoFading; }
     /// Mémorise l'état de la scène sur le côté A ou B du fondu.
     void captureCrossfade(bool sideB);
@@ -299,6 +315,10 @@ public:
         if (page >= 0 && page < static_cast<int>(mTriggerPages.size())) mCurrentTriggerPage = page;
     }
     bool isMacroRunning() const { return mMacroRunner.running; }
+    void setSceneGrid(int beats) { mSceneGrid = beats; }
+private:
+    int mSceneGrid = 4;
+public:
 };
 
 } // namespace bbfx

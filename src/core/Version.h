@@ -16,11 +16,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 #define BBFX_VERSION_MAJOR 3
-#define BBFX_VERSION_MINOR 5
-#define BBFX_VERSION_PATCH 3
+#define BBFX_VERSION_MINOR 6
+#define BBFX_VERSION_PATCH 0
 
-#define BBFX_VERSION_STRING "3.5.3"
-#define BBFX_VERSION_NAME   "Stabilisation"
+#define BBFX_VERSION_STRING "3.6.0"
+#define BBFX_VERSION_NAME   "Showtime"
 
 #ifndef RC_INVOKED   // aussi lu par src/bbfx.rc
 namespace bbfx {

@@ -5,6 +5,7 @@
 #include "../nodes/SceneObjectNode.h"
 #include "../../core/Animator.h"
 #include "../../core/PrimitiveNodes.h"
+#include "../../core/Stage.h"
 
 #include <OgreMaterialManager.h>
 #include <OgreMesh.h>
@@ -91,6 +92,7 @@ json captureNode(const AnimationNode& node) {
         if (json offsets = captureOffsets(*object); !offsets.is_null()) n["offsets"] = std::move(offsets);
     if (!node.isUserVisible()) n["visible"] = false;
     if (node.isLocked()) n["locked"] = true;
+    if (const auto& stage = node.getStage()) n["scene"] = stage->getName();
     return n;
 }
 
@@ -113,7 +115,57 @@ void applyNodeState(AnimationNode& node, const json& saved) {
     if (flag("locked", false)) node.setLocked(true);
 }
 
+/// Décor où refaire un nœud : le sien ; celui en cours s'il n'en dit rien ou si sa scène n'existe plus.
+/// Un nom vide désigne le décor commun.
+static std::shared_ptr<Stage> stageOf(const json& saved) {
+    const auto it = saved.find("scene");
+    if (it == saved.end() || !it->is_string()) return Stage::current();
+    if (it->get<std::string>().empty()) return nullptr;
+    const auto wanted = Stages::instance().find(it->get<std::string>());
+    return wanted ? wanted : Stage::current();
+}
+
+/// Forme courte des nœuds écrits à la main : `settings = { size = 10, position = {0, 5, 0} }`.
+/// Chaque nom désigne un réglage, une entrée, ou ses parties `.x .y .z` ou `.r .g .b`.
+static json withSettings(json saved) {
+    for (const auto& [name, value] : saved["settings"].items()) {
+        saved["params"][name] = value;
+        if (value.is_number()) saved["ports"][name] = value;
+        if (!value.is_array() || value.size() < 3) continue;
+        for (int i = 0; i < 3; ++i)
+            for (const char* parts : {"xyz", "rgb"}) saved["ports"][name + '.' + parts[i]] = value[i];
+    }
+    return saved;
+}
+
+static void checkSettings(const AnimationNode& node, const json& settings) {
+    const auto* spec = node.getParamSpec();
+    for (const auto& [name, value] : settings.items()) {
+        const auto* param = spec ? spec->getParam(name) : nullptr;
+        if (param && param->type == ParamType::ENUM && value.is_string()
+            && std::find(param->choices.begin(), param->choices.end(), value.get<std::string>()) == param->choices.end())
+            throw std::runtime_error("\"" + name + "\" cannot be \"" + value.get<std::string>() + "\"");
+        if (param) continue;
+        const auto& inputs = node.getInputs();
+        if (!inputs.count(name) && !inputs.count(name + ".x") && !inputs.count(name + ".r"))
+            throw std::runtime_error("it has no setting called \"" + name + "\"");
+    }
+}
+
 AnimationNode* createNode(const json& saved, const std::string& name, sol::state& lua) {
+    if (const auto settings = saved.find("settings"); settings != saved.end() && settings->is_object()) {
+        const auto full = withSettings(saved);
+        const auto stage = stageOf(full);
+        const StageScope scope(stage);
+        auto* node = NodeTypeRegistry::instance().create(full.value("type", std::string()), name, lua, full);
+        if (!node) return nullptr;
+        applyNodeState(*node, full);
+        try { checkSettings(*node, *settings); }
+        catch (const std::exception& e) { node->setErrorText(e.what()); }
+        return node;
+    }
+    const auto stage = stageOf(saved);
+    const StageScope scope(stage);
     auto* node = NodeTypeRegistry::instance().create(saved.value("type", std::string()), name, lua, saved);
     if (node) applyNodeState(*node, saved);
     return node;
@@ -132,6 +184,8 @@ AnimationNode* restoreNode(const json& saved, const std::string& name, sol::stat
         problem = "could not be created";
     }
     auto* animator = Animator::instance();
+    const auto stage = stageOf(saved);
+    const StageScope scope(stage);
     auto* node = new MissingNode(animator ? animator->uniqueNodeName(name) : name, saved, problem);
     if (animator) {
         node->setListener(animator);
@@ -142,6 +196,8 @@ AnimationNode* restoreNode(const json& saved, const std::string& name, sol::stat
     return node;
 }
 
+bool canShareEntity(const AnimationNode& a, const AnimationNode& b) { return a.getStage() == b.getStage(); }
+
 bool restoreLink(const std::string& fromNode, const std::string& fromPort,
                  const std::string& toNode, const std::string& toPort) {
     auto* animator = Animator::instance();
@@ -151,6 +207,7 @@ bool restoreLink(const std::string& fromNode, const std::string& fromPort,
     const auto out = from->getOutputs().find(fromPort);
     const auto in = to->getInputs().find(toPort);
     if (out == from->getOutputs().end() || in == to->getInputs().end()) return false;
+    if (fromPort == "entity" && toPort == "entity" && !canShareEntity(*from, *to)) return false;
     animator->link(out->second, in->second);
     if (fromPort == "entity" && toPort == "entity") to->onLinkChanged();
     return true;

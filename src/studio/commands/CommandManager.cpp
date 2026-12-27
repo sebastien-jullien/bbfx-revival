@@ -48,16 +48,16 @@ void CommandManager::redo() {
     mUndoStack.push_back(std::move(cmd));
 }
 
+void CommandManager::withdraw(const Revision& before) {
+    if (mUndoStack.empty()) return;
+    const auto previous = mUndoStack.size() > 1 ? mUndoStack[mUndoStack.size() - 2]->mSerial : mBase;
+    if (previous != before.command) return;
+    mUndoStack.back()->undo();
+    mUndoStack.pop_back();
+}
+
 bool CommandManager::canUndo() const { return !mUndoStack.empty(); }
 bool CommandManager::canRedo() const { return !mRedoStack.empty(); }
-
-std::string CommandManager::undoDescription() const {
-    return mUndoStack.empty() ? "" : mUndoStack.back()->description();
-}
-
-std::string CommandManager::redoDescription() const {
-    return mRedoStack.empty() ? "" : mRedoStack.back()->description();
-}
 
 void CommandManager::clear() {
     mBase = revision().command;

@@ -1,4 +1,5 @@
 #include "FFmpegBridge.h"
+#include "../record/VideoEncoder.h"
 
 #include <chrono>
 #include <cstring>
@@ -38,33 +39,7 @@ FFmpegBridge::FFmpegBridge() { mFfmpegPath = findFFmpegBinary(); }
 
 FFmpegBridge::~FFmpegBridge() { close(); }
 
-std::string FFmpegBridge::findFFmpegBinary() {
-#ifdef _WIN32
-    static const char* kFallbacks[] = {
-        "ffmpeg.exe",
-        "C:\\ffmpeg\\bin\\ffmpeg.exe",
-        "C:\\Program Files\\ffmpeg\\bin\\ffmpeg.exe",
-        "C:\\Program Files (x86)\\ffmpeg\\bin\\ffmpeg.exe",
-    };
-#else
-    static const char* kFallbacks[] = {
-        "ffmpeg",
-        "/usr/bin/ffmpeg",
-        "/usr/local/bin/ffmpeg",
-        "/opt/homebrew/bin/ffmpeg",
-    };
-#endif
-    for (auto* p : kFallbacks) {
-        if (fileExists(p)) return p;
-    }
-    // Fallback to the name — OS will search PATH when CreateProcess /
-    // execvp runs.
-#ifdef _WIN32
-    return "ffmpeg.exe";
-#else
-    return "ffmpeg";
-#endif
-}
+std::string FFmpegBridge::findFFmpegBinary() { return VideoEncoder::findFFmpeg(); }
 
 bool FFmpegBridge::open(const std::string& source, int width, int height, double fps) {
     close();
@@ -93,13 +68,8 @@ bool FFmpegBridge::open(const std::string& source, int width, int height, double
         std::cerr << "[FFmpegBridge] texture create failed: " << e.what() << std::endl;
     }
 
-    if (!fileExists(mFfmpegPath) && mFfmpegPath.find('\\') == std::string::npos &&
-        mFfmpegPath.find('/') == std::string::npos) {
-        // `mFfmpegPath` is just a name — let the OS resolve via PATH
-        // when we spawn. Nothing to do here.
-    } else if (!fileExists(mFfmpegPath)) {
-        std::cerr << "[FFmpegBridge] ffmpeg binary not found at '"
-                   << mFfmpegPath << "' — the clip will not play." << std::endl;
+    if (mFfmpegPath.empty()) {
+        std::cerr << "[FFmpegBridge] ffmpeg is not installed: the clip will not play" << std::endl;
         return false;
     }
 

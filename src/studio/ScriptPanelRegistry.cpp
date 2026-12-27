@@ -90,15 +90,4 @@ std::vector<std::string> ScriptPanelRegistry::titles() const {
     return out;
 }
 
-bool ScriptPanelRegistry::toggleVisible(const std::string& title) {
-    std::lock_guard<std::mutex> lock(mMutex);
-    for (auto& e : mPanels) {
-        if (e.title == title) {
-            e.visible = !e.visible;
-            return e.visible;
-        }
-    }
-    return false;
-}
-
 } // namespace bbfx

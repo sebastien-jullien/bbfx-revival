@@ -89,7 +89,6 @@ void ZoneSnapshot::apply(const ZoneSnapshot& a, const ZoneSnapshot& b, float t,
                          SurfaceMap& map, OutputManager& mgr, Ogre::Camera* cam)
 {
     // Optimisation: t == 0 → apply A directly, t == 1 → apply B directly
-    const ZoneSnapshot& src = (t <= 0.f) ? a : (t >= 1.f) ? b : a; // just for camera shortcut
     float tClamped = clampf(t, 0.f, 1.f);
 
     // Collect all unique zone IDs from both snapshots

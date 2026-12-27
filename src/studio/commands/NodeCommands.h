@@ -29,7 +29,11 @@ int flushPendingDeletes();
 void setNodeEditorForCommands(NodeEditorPanel* panel);
 NodeEditorPanel* nodeEditorForCommands();
 
-/// Supprime ces nœuds en une seule commande annulable. L'horloge, unique, reste.
+/// Ces nœuds, et ceux des scènes qui s'y trouvent.
+std::vector<std::string> withSceneMembers(const std::vector<std::string>& names);
+
+/// Supprime ces nœuds en une seule commande annulable. L'horloge, unique, reste. Une scène
+/// part avec ses nœuds.
 void deleteNodes(const std::vector<std::string>& names, sol::state& lua);
 
 /// Copie ces nœuds en une seule commande annulable ; un objet de la scène arrive à côté de
@@ -41,7 +45,8 @@ void toggleNodesVisible(const std::vector<std::string>& names);
 
 class CreateNodeCommand : public Command {
 public:
-    /// `saved` : état du nœud à obtenir (voir captureNode), même incomplet.
+    /// `saved` : état du nœud à obtenir (voir captureNode), même incomplet. S'il ne nomme pas
+    /// de scène, le nœud va dans celle qui est à l'image : ce qu'on voit est ce qu'on modifie.
     CreateNodeCommand(const std::string& typeName, const std::string& nodeName,
                       sol::state& lua, nlohmann::json saved = nullptr);
     void execute() override;
@@ -56,6 +61,7 @@ private:
     std::string mNodeName;
     sol::state& mLua;
     nlohmann::json mSaved;
+    std::string mScene;                   // vide : décor commun
     bool mCreated = false;
     std::vector<std::string> mCompanions; // nœuds créés avec lui (chaîne audio)
     float mSavedPosX = 0, mSavedPosY = 0;

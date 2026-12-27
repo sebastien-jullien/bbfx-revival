@@ -1,39 +1,54 @@
 #include "TheoraBlitter.h"
-#include <OgreHardwarePixelBuffer.h>
+#include "../core/KeptGlState.h"
+
 #include <OgreMaterialManager.h>
 #include <OgrePass.h>
 #include <OgreTechnique.h>
-#include <OgreTextureManager.h>
+
 #include <algorithm>
 
 namespace bbfx {
 
-namespace {
-
-/// Contributions de chaque composante, en virgule fixe (13 bits), d'après la norme BT.601.
-struct Tables {
-    int y[256], rv[256], gu[256], gv[256], bu[256];
-    Tables() {
-        for (int i = 0; i < 256; ++i) {
-            y[i]  = static_cast<int>( 1.164f * (i - 16)  * 8192.0f);
-            rv[i] = static_cast<int>( 1.596f * (i - 128) * 8192.0f);
-            gu[i] = static_cast<int>(-0.391f * (i - 128) * 8192.0f);
-            gv[i] = static_cast<int>(-0.813f * (i - 128) * 8192.0f);
-            bu[i] = static_cast<int>( 2.018f * (i - 128) * 8192.0f);
-        }
+void VideoPlanes::copy(const th_ycbcr_buffer planes) {
+    std::size_t size = 0;
+    for (int i = 0; i < 3; ++i) {
+        width[i] = planes[i].width;
+        height[i] = planes[i].height;
+        size += static_cast<std::size_t>(width[i]) * height[i];
     }
-};
+    bytes.resize(size);
+    auto* to = bytes.data();
+    for (int i = 0; i < 3; ++i)
+        for (int row = 0; row < height[i]; ++row, to += width[i])
+            std::copy_n(planes[i].data + static_cast<std::ptrdiff_t>(planes[i].stride) * row, width[i], to);
+}
 
-std::uint8_t channel(int value) { return static_cast<std::uint8_t>(std::clamp(value >> 13, 0, 255)); }
+std::size_t VideoPlanes::offset(int plane) const {
+    std::size_t at = 0;
+    for (int i = 0; i < plane; ++i) at += static_cast<std::size_t>(width[i]) * height[i];
+    return at;
+}
 
-} // namespace
+std::array<float, 3> VideoPlanes::mean() const {
+    // Un point sur 61 suffit, sans tomber sur un motif régulier.
+    std::array<double, 3> sum{};
+    for (int i = 0; i < 3; ++i) {
+        const auto* from = bytes.data() + offset(i);
+        const int size = width[i] * height[i];
+        long long total = 0;
+        int count = 0;
+        for (int at = 0; at < size; at += 61, ++count) total += from[at];
+        sum[i] = count ? static_cast<double>(total) / count : 128.0;
+    }
+    const double y = 1.164 * (sum[0] - 16.0), cb = sum[1] - 128.0, cr = sum[2] - 128.0;
+    const auto part = [](double v) { return static_cast<float>(std::clamp(v / 255.0, 0.0, 1.0)); };
+    return {part(y + 1.596 * cr), part(y - 0.391 * cb - 0.813 * cr), part(y + 2.018 * cb)};
+}
 
 TheoraBlitter::TheoraBlitter(const std::string& textureName, int width, int height)
     : mTextureName(textureName), mMaterialName(textureName + "_mat"), mWidth(width), mHeight(height)
 {
-    mTexture = Ogre::TextureManager::getSingleton().createManual(
-        mTextureName, "General", Ogre::TEX_TYPE_2D, width, height, 0, Ogre::PF_BYTE_RGBA,
-        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
+    mTexture.rebuild(mTextureName, static_cast<unsigned>(width), static_cast<unsigned>(height), Ogre::PF_BYTE_RGBA, Ogre::TU_RENDERTARGET);
     auto material = Ogre::MaterialManager::getSingleton().create(mMaterialName, "General");
     auto* pass = material->getTechnique(0)->getPass(0);
     pass->createTextureUnitState(mTextureName);
@@ -41,36 +56,38 @@ TheoraBlitter::TheoraBlitter(const std::string& textureName, int width, int heig
 }
 
 TheoraBlitter::~TheoraBlitter() {
-    // OGRE garde ses ressources tant qu'on ne les retire pas : le même fichier ne pourrait pas se rouvrir.
-    auto& textures = Ogre::TextureManager::getSingleton();
-    if (textures.getByName(mTextureName)) textures.remove(mTextureName);
+    if (mBuffer) gl::DeleteBuffers(1, &mBuffer);
+    // OGRE garde ses matières tant qu'on ne les retire pas : le même fichier ne pourrait pas se rouvrir.
     auto& materials = Ogre::MaterialManager::getSingleton();
     if (materials.getByName(mMaterialName)) materials.remove(mMaterialName);
 }
 
-void TheoraBlitter::convert(const th_ycbcr_buffer ycbcr, int left, int top, int width, int height,
-                            std::vector<std::uint8_t>& rgba) {
-    static const Tables t;
-    rgba.resize(static_cast<std::size_t>(width) * height * 4);
-    // La couleur peut être enregistrée à demi-définition, dans un sens ou dans les deux.
-    const int halfX = ycbcr[1].width < ycbcr[0].width, halfY = ycbcr[1].height < ycbcr[0].height;
-    auto* out = rgba.data();
-    for (int row = top; row < top + height; ++row) {
-        const auto* luma = ycbcr[0].data + static_cast<std::ptrdiff_t>(ycbcr[0].stride) * row;
-        const auto* blue = ycbcr[1].data + static_cast<std::ptrdiff_t>(ycbcr[1].stride) * (row >> halfY);
-        const auto* red  = ycbcr[2].data + static_cast<std::ptrdiff_t>(ycbcr[2].stride) * (row >> halfY);
-        for (int column = left; column < left + width; ++column, out += 4) {
-            const int y = t.y[luma[column]], cb = blue[column >> halfX], cr = red[column >> halfX];
-            out[0] = channel(y + t.rv[cr]);
-            out[1] = channel(y + t.gu[cb] + t.gv[cr]);
-            out[2] = channel(y + t.bu[cb]);
-            out[3] = 255;
-        }
+void TheoraBlitter::upload(const VideoPlanes& image, int left, int top) {
+    const KeptGlState kept;
+    // Les octets partent dans un tampon neuf : la carte les prend quand elle veut, on ne l'attend pas.
+    if (!mBuffer) gl::GenBuffers(1, &mBuffer);
+    gl::BindBuffer(GL_PIXEL_UNPACK_BUFFER, mBuffer);
+    gl::BufferData(GL_PIXEL_UNPACK_BUFFER, static_cast<GLsizeiptr>(image.bytes.size()), image.bytes.data(), GL_STREAM_DRAW);
+    GLint alignment = 4;
+    glGetIntegerv(GL_UNPACK_ALIGNMENT, &alignment);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    for (int i = 0; i < 3; ++i) {
+        // `ensure` remplit une texture neuve de noir : le tampon ne doit pas être actif à ce moment-là.
+        gl::BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
+        mPlanes[i].ensure(image.width[i], image.height[i], GL_R8);
+        gl::BindBuffer(GL_PIXEL_UNPACK_BUFFER, mBuffer);
+        glBindTexture(GL_TEXTURE_2D, mPlanes[i].id());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, image.width[i], image.height[i], GL_RED, GL_UNSIGNED_BYTE, reinterpret_cast<const void*>(image.offset(i)));
     }
-}
+    glPixelStorei(GL_UNPACK_ALIGNMENT, alignment);
+    gl::BindBuffer(GL_PIXEL_UNPACK_BUFFER, 0);
 
-void TheoraBlitter::upload(std::vector<std::uint8_t>& rgba) {
-    mTexture->getBuffer()->blitFromMemory(Ogre::PixelBox(mWidth, mHeight, 1, Ogre::PF_BYTE_RGBA, rgba.data()));
+    gl::drawInto(gl::idOf(mTexture.get()), mWidth, mHeight);
+    if (!mProgram.use()) return;
+    mProgram.read("lumaTex", mPlanes[0].id()).read("blueTex", mPlanes[1].id()).read("redTex", mPlanes[2].id())
+        .set("corner", static_cast<float>(left), static_cast<float>(top))
+        .set("lumaSize", static_cast<float>(image.width[0]), static_cast<float>(image.height[0]));
+    gl::drawScreen();
 }
 
 } // namespace bbfx

@@ -286,12 +286,15 @@ local function leftovers()
     end
     dirty()
     T.check("PRJ-070 le projet de contrôle remplit l'état", dbg.state_json("") ~= fresh)
+    local asked = os.clock()
     new()
+    local beat = dbg.get("time", "beat")
+    local most = (os.clock() - asked) * 2 + 0.05   -- 120 battements par minute, depuis la demande
     T.equal("PRJ-071 Nouveau : rien ne reste", dbg.state_json(""), fresh)
     T.equal("PRJ-072 Nouveau : historique d'annulation vide", dbg.undo_depth() + dbg.redo_depth(), 0)
     T.equal("PRJ-073 Nouveau : plus de nœuds", #T.nodes(), 0)
     T.equal("PRJ-074 Nouveau : plus de sélection", dbg.selected(), "")
-    T.check("PRJ-075 Nouveau : la lecture repart du début", dbg.get("time", "beat") < 2)
+    T.check("PRJ-075 Nouveau : la lecture repart du début", beat >= 0 and beat <= most, string.format("battement %.2f, au plus %.2f", beat, most))
 
     -- Mêmes scènes, ouvertes depuis une scène vide puis depuis une scène pleine.
     local other = sample("autre")
@@ -464,7 +467,7 @@ local function escape_key()
     T.check("PRJ-127 dix appuis de plus : le Studio reste ouvert", dbg.is_running() and not dbg.asking_to_leave())
 end
 
---- Synchro entre deux BBFx : masquée, aucun port ouvert, réglages du projet conservés.
+--- À plusieurs BBFx : rien ne s'ouvre sans qu'on le demande, et le projet garde ce qu'il partage.
 local function network()
     bbfx.osc.listen(9131)
     T.check("PRJ-129 un port écouté est bien vu occupé", not dbg.udp_port_free(9131))
@@ -472,16 +475,17 @@ local function network()
     for _, port in ipairs({ 33196, 33197, 33198 }) do T.check("PRJ-130 port " .. port .. " fermé", dbg.udp_port_free(port)) end
     local path = sample("network")
     local text = read_text(path)
-    local role, count = text:gsub('"knownPeers":%s*%[%s*%]', '"knownPeers":[{"hostname":"régie","ip":"192.168.1.20"}]')
-    role = role:gsub('"role":%s*"%a+"', '"role":"slave"')
+    -- Le deuxième fader est partagé ; à côté, les réglages d'une version d'avant.
+    local shared, count = text:gsub('"sharedFaders":%s*%[%s*%]', '"sharedFaders":[2],"role":"slave","knownPeers":[{"hostname":"régie","ip":"192.168.1.20"}]')
     T.equal("PRJ-131 le projet a ses réglages réseau", count, 1)
-    write_text(path, role)
+    write_text(path, shared)
+    local errors = #dbg.frame_errors()
     open(path)
     local again = T.tmp("network2.bbfx-project")
     dbg.save(again)
     local saved = read_text(again)
-    T.check("PRJ-132 rôle conservé", saved:find('"role":%s*"slave"') ~= nil)
-    T.check("PRJ-133 postes conservés", saved:find("192.168.1.20", 1, true) ~= nil and saved:find("régie", 1, true) ~= nil)
+    T.check("PRJ-132 le fader partagé est conservé", saved:find('"sharedFaders":%s*%[%s*2%s*%]') ~= nil)
+    T.check("PRJ-133 un projet d'avant s'ouvre quand même", T.exists("calc") and #dbg.frame_errors() == errors)
     for _, port in ipairs({ 33196, 33197, 33198 }) do T.check("PRJ-134 ouvrir ce projet n'ouvre pas " .. port, dbg.udp_port_free(port)) end
     new()
 end

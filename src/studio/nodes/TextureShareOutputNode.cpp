@@ -1,5 +1,6 @@
 #include "TextureShareOutputNode.h"
 #include "../../core/AnimationPort.h"
+#include "../StudioEngine.h"
 #include <iostream>
 
 namespace bbfx {
@@ -60,8 +61,9 @@ void TextureShareOutputNode::update() {
     }
 
     // Send texture each frame when enabled
-    if (shouldEnable && mSender && mSender->isInitialised() && mGetTexture) {
-        unsigned int texId = mGetTexture();
+    const auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
+    if (shouldEnable && mSender && mSender->isInitialised() && engine) {
+        const auto texId = static_cast<unsigned int>(engine->getRenderTextureID());
         if (texId && !mSender->sendTexture(texId, w, h)) {
             std::cout << "[TextureShareOutputNode] sendTexture failed" << std::endl;
         }

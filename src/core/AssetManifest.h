@@ -62,11 +62,6 @@ public:
                                        const std::string& expectedHash,
                                        std::string& outError);
 
-    /// Maximum allowed download size, in bytes. Hard limit to avoid runaway
-    /// downloads. Configurable via setter; default 500 MB.
-    static size_t getMaxDownloadBytes();
-    static void   setMaxDownloadBytes(size_t bytes);
-
     /// Resolve a logical asset name to its OGRE-friendly filename (the
     /// `filename` field of the manifest entry). The Engine registers the
     /// AssetCache directory as a recursive FileSystem ResourceLocation, so
@@ -84,7 +79,6 @@ public:
 
     // CRUD
     void addEntry(const Entry& e);
-    bool removeEntry(const std::string& name);
     const Entry* getEntry(const std::string& name) const;
     size_t entryCount() const { return mEntries.size(); }
     void clearAll();

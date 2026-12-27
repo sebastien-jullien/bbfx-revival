@@ -1,65 +1,25 @@
 #include "StudioEngine.h"
+#include "../core/MeshNormals.h"
+#include "../core/Meter.h"
+#include "ShowCamera.h"
+#include "nodes/ParticleNode.h"
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
+#include "../core/Score.h"
 #include "../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
 
 #include <algorithm>
+#include <OgreMaterialManager.h>
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreCamera.h>
 #include <OgreViewport.h>
 #include <OgreColourValue.h>
 #include <OgreRoot.h>
-#include <OgreCompositorManager.h>
-#include <OgreCompositorChain.h>
-
-#include <imgui.h>
-#include <backends/imgui_impl_sdl3.h>
-#include <backends/imgui_impl_opengl3.h>
-
-// OpenGL — use the loader provided by imgui_impl_opengl3 (already included above)
-// On Windows this resolves to the system opengl32.lib. For GL function calls
-// we rely on the loader; raw legacy calls (glViewport etc.) are in opengl32.
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#  include <GL/gl.h>
-#else
-#  include <GL/gl.h>
-#endif
 
 #include <iostream>
 
 namespace bbfx {
-
-// ── GLStateGuard RAII ──────────────────────────────────────────────────────
-
-#ifdef _WIN32
-using PFN_glBindFramebuffer = void(APIENTRY*)(unsigned int, unsigned int);
-static PFN_glBindFramebuffer sGLBindFBO = nullptr;
-static void ensureGLStateGuardFuncs() {
-    if (!sGLBindFBO)
-        sGLBindFBO = reinterpret_cast<PFN_glBindFramebuffer>(wglGetProcAddress("glBindFramebuffer"));
-}
-#endif
-
-GLStateGuard::GLStateGuard() {
-#ifdef _WIN32
-    ensureGLStateGuardFuncs();
-    glGetIntegerv(0x8CA6 /*GL_FRAMEBUFFER_BINDING*/, &mSavedFBO);
-    glGetIntegerv(GL_VIEWPORT, mSavedViewport);
-#endif
-}
-
-GLStateGuard::~GLStateGuard() {
-#ifdef _WIN32
-    if (sGLBindFBO)
-        sGLBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mSavedFBO));
-    glViewport(mSavedViewport[0], mSavedViewport[1], mSavedViewport[2], mSavedViewport[3]);
-#endif
-}
 
 StudioEngine::StudioEngine(sol::state& lua)
     // Phase 1: SDL3 init + window with OpenGL flag, defer OGRE init.
@@ -94,18 +54,10 @@ StudioEngine::StudioEngine(sol::state& lua)
         mRenderWindow->removeAllViewports();
     }
 
-    // Create the initial RenderTexture at default resolution.
-    initRenderTexture(mRTWidth, mRTHeight);
-
-    // Create OutputManager (v3.4 — multi-output).
+    mSceneManager->getCamera("MainCamera")->setAutoAspectRatio(false);
+    mPostProcessStack = std::make_unique<PostProcessStack>();
     mOutputManager = std::make_unique<OutputManager>(mGLContext, mWindow);
-    mOutputManager->setSourceTexture(mRenderTex.get());
-
-    // Create PostProcessStack (v3.5.1 — replaces OGRE CompositorManager in Studio).
-    if (mSceneManager) {
-        mPostProcessStack = std::make_unique<PostProcessStack>(mSceneManager);
-        mPostProcessStack->init(mRTWidth, mRTHeight);
-    }
+    initRenderTexture(mRTWidth, mRTHeight);
 
     // Set window title and resize to a comfortable default for the Studio.
     // v3.5.2 Sprint S8 Lot AU — pull version from BBFX_VERSION_STRING (was "v3.4" hardcoded).
@@ -119,14 +71,22 @@ StudioEngine::StudioEngine(sol::state& lua)
 }
 
 StudioEngine::~StudioEngine() {
-    // Destroy PostProcessStack before scene manager is destroyed.
-    mPostProcessStack.reset();
-
-    // Destroy output windows before GL context is destroyed.
+    Stages::instance().reset();
     mOutputManager.reset();
-
-    mRenderTarget = nullptr;
-    mRenderTex.release();   // tant que son contexte graphique existe
+    mPostProcessStack.reset();
+    // Les textures partent tant que leur contexte graphique existe.
+    mShownImage.reset();
+    mMixed.release();
+    mMasterBuffers.release();
+    mChain.release();
+    mWarmingChain.release();
+    mStageLight.release();
+    for (auto* image : {&mImages[0], &mImages[1], &mWarmingImage}) {
+        image->scene.release();
+        image->buffers.release();
+        image->history.release();
+    }
+    gl::releaseShared();
 
     if (mGLContext) {
         SDL_GL_DestroyContext(mGLContext);
@@ -135,45 +95,12 @@ StudioEngine::~StudioEngine() {
 }
 
 void StudioEngine::initRenderTexture(uint32_t width, uint32_t height) {
-    if (!mRoot) return;
-
     // Ensure main GL context is current before any OGRE texture operations.
     SDL_GL_MakeCurrent(mWindow, mGLContext);
-
-    mRenderTarget = nullptr;
-    if (mOutputManager) mOutputManager->setSourceTexture(nullptr);
     mRTWidth  = width;
     mRTHeight = height;
-
-    // ── RT1: Scene RenderTexture (no compositors) ─────────────────────────
-    mRenderTex.rebuild("StudioRenderTexture", width, height, Ogre::PF_R8G8B8A8, Ogre::TU_RENDERTARGET);
-    mRenderTarget = mRenderTex.target();
-    if (!mRenderTarget) {
-        throw std::runtime_error("[StudioEngine] Failed to get RenderTarget from RenderTexture");
-    }
-    mRenderTarget->setAutoUpdated(false);
-
-    // Attach main camera to RT1 viewport.
-    if (mSceneManager && mSceneManager->hasCamera("MainCamera")) {
-        Ogre::Camera* cam = mSceneManager->getCamera("MainCamera");
-        auto* vp = mRenderTarget->addViewport(cam);
-        vp->setBackgroundColour(Ogre::ColourValue(0.12f, 0.12f, 0.12f));
-        vp->setOverlaysEnabled(true);
-        cam->setAutoAspectRatio(false);
-        Ogre::Real ar = static_cast<Ogre::Real>(width) / static_cast<Ogre::Real>(height);
-        cam->setAspectRatio(ar);
-    }
-
-    // Update OutputManager's source texture reference (it blits this to output windows).
-    if (mOutputManager)
-        mOutputManager->setSourceTexture(mRenderTex.get());
-
-    // Resize PostProcessStack RTTs.
-    if (mPostProcessStack)
-        mPostProcessStack->resize(width, height);
-
-    std::cout << "[StudioEngine] initRenderTexture " << width << "x" << height
-              << std::endl;
+    updateRenderTarget(false);
+    std::cout << "[StudioEngine] initRenderTexture " << width << "x" << height << std::endl;
 }
 
 void StudioEngine::lockRenderSize(uint32_t width, uint32_t height) {
@@ -181,9 +108,36 @@ void StudioEngine::lockRenderSize(uint32_t width, uint32_t height) {
     mLockedHeight = height;
 }
 
+void StudioEngine::setHdr(bool on) {
+    mHdr = on;
+    ParticleNode::setBounded(on);
+    MeshNormals::instance().straighten(on);
+}
+
 Ogre::TexturePtr StudioEngine::getShownImage() const {
-    const auto treated = mPostProcessStack ? mPostProcessStack->getOutput() : Ogre::TexturePtr{};
-    return treated ? treated : mRenderTex.get();
+    return mShownImage;
+}
+
+std::vector<unsigned char> StudioEngine::copyFrame() const {
+    const auto image = getShownImage();
+    if (!image) throw std::runtime_error("nothing to capture");
+    auto* target = image->getBuffer()->getRenderTarget();
+    std::vector<unsigned char> pixels(static_cast<size_t>(target->getWidth()) * target->getHeight() * 3);
+    target->copyContentsToMemory(Ogre::Box(0, 0, target->getWidth(), target->getHeight()), Ogre::PixelBox(target->getWidth(), target->getHeight(), 1, Ogre::PF_BYTE_RGB, pixels.data()));
+    return pixels;
+}
+
+Ogre::RenderTarget* StudioEngine::getPictureTarget() const {
+    const auto image = getShownImage();
+    return image ? image->getBuffer()->getRenderTarget() : nullptr;
+}
+
+bool StudioEngine::setImageEffect(const std::string& name, bool on) {
+    const std::string material = effectMaterial(name), key = "script/" + name;
+    if (!Ogre::MaterialManager::getSingleton().resourceExists(material, Ogre::RGN_AUTODETECT))
+        return setCompositor(mImages[0].scene ? mImages[0].scene.target() : nullptr, name, on);     // un effet ajouté par un script
+    if (!on) return mPostProcessStack->removeEffect(key), true;
+    return mPostProcessStack->findEffect(key) || mPostProcessStack->addEffect(key, material);
 }
 
 void StudioEngine::saveFrame(const std::string& path) {
@@ -201,76 +155,144 @@ void StudioEngine::resizeRenderTexture(uint32_t width, uint32_t height) {
     // (e.g. ImGui panels can report 16×1 during layout).
     if (width  < 64) width  = 64;
     if (height < 64) height = 64;
-    if (!mForceRTRebuild && width == mRTWidth && height == mRTHeight) return;
-    mForceRTRebuild = false;
-    initRenderTexture(width, height);
-    mCachedFBO = -1;       // new FBO — must re-discover ID
+    if (width != mRTWidth || height != mRTHeight) initRenderTexture(width, height);
+}
+
+void StudioEngine::forgetScene(Ogre::SceneManager* scene) {
+    mStageLight.forget(scene);
+    ShowCamera::instance().forgetScene(scene);
+}
+
+Ogre::Camera* StudioEngine::getShownCamera() const {
+    const auto& shown = Stages::instance().getMix().to;
+    return shown ? shown->getCamera() : mSceneManager->getCamera("MainCamera");
+}
+
+StudioEngine::StageImage& StudioEngine::imageOf(const std::shared_ptr<Stage>& stage, const StageImage* other) {
+    const auto shows = [&](const StageImage& image) { return stage ? !image.common && image.stage.lock() == stage : image.common; };
+    for (auto& image : mImages)
+        if (&image != other && shows(image)) return image;
+    auto& image = &mImages[0] == other ? mImages[1] : mImages[0];
+    image.stage = stage;
+    image.common = !stage;
+    image.buffers.remember({});         // les traînées d'un autre décor ne le suivent pas
+    image.history.fresh = true;
+    return image;
+}
+
+Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, StageImage& image,
+                                         uint32_t width, uint32_t height, bool keep) {
+    auto* scene = stage ? stage->getScene() : mSceneManager;
+    auto* camera = stage ? stage->getCamera() : mSceneManager->getCamera("MainCamera");
+    if (!image.scene || image.scene->getWidth() != width || image.scene->getHeight() != height) {
+        image.scene.rebuild(image.name, width, height, Ogre::PF_R8G8B8A8, Ogre::TU_RENDERTARGET);
+        image.scene.target()->setAutoUpdated(false);
+        image.scene.target()->addViewport(camera);
+    }
+    auto* viewport = image.scene.target()->getViewport(0);
+    if (viewport->getCamera() != camera) viewport->setCamera(camera);
+    viewport->setBackgroundColour(stage ? stage->background : mHdr ? Ogre::ColourValue::Black : Ogre::ColourValue(0.12f, 0.12f, 0.12f));
+    camera->setAspectRatio(static_cast<Ogre::Real>(width) / static_cast<Ogre::Real>(height));
+    scene->setVisibilityMask(mAidsShown ? ~0u : ~kEditorAids);
+    const auto& setting = mSettings[scene];
+    const auto& effects = stage ? stage->getEffects() : *mPostProcessStack;
+    const auto look = effects.lookOver(mLook);
+    const HdrChain::View view{*scene, *camera, viewport->getBackgroundColour(), look, setting.air, setting.lens, mTime, mDt, keep};
+    if (mHdr) {
+        auto& chain = &image == &mWarmingImage ? mWarmingChain : mChain;
+        if (!chain.beforeScene) {
+            chain.beforeScene = [this](const HdrChain::View& v, uint32_t w, uint32_t h) { mStageLight.prepare(v, w, h); };
+            chain.haze = [this](const HdrChain::View& v, const HdrChain::Buffers& b) { return mStageLight.haze(v, b); };
+            chain.afterHaze = [this] { mStageLight.mistIsLaid(); };
+        }
+        chain.draw(view, image.history, image.scene);
+    } else {
+        auto& meter = Meter::instance();
+        meter.mark(Meter::Steps, "Shadows and mirror");
+        mStageLight.prepare(view, width, height);       // les matières physiques lisent aussi ces lumières
+        meter.mark(Meter::Steps, "Scene");
+        image.scene.target()->update();
+        meter.stop(Meter::Objects);
+        meter.stop(Meter::Steps);
+    }
+    return stage ? stage->getEffects().apply(image.scene.get(), image.buffers, keep) : image.scene.get();
+}
+
+Ogre::TexturePtr StudioEngine::mixStages(const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming) {
+    const auto& kinds = transitionNames();
+    const auto kind = std::find(kinds.begin(), kinds.end(), mix.how.kind) - kinds.begin();
+    auto& textures = Ogre::TextureManager::getSingleton();
+    const std::string mask = mix.how.mask.empty() ? "transition_mask.png" : mix.how.mask;
+    const auto& group = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
+    const auto shape = textures.resourceExists(mask, group) ? textures.getByName(mask, group) : textures.load(mask, group);
+    Meter::instance().mark(Meter::Steps, "Transition");
+    makeDrawable(mMixed, "StudioMixedTexture", mRTWidth, mRTHeight);
+    drawFullscreen(mMixed, "BBFx/StageTransition", {leaving, coming, shape},
+                   {{"part", mix.part()}, {"kind", static_cast<float>(kind)}, {"beats", static_cast<float>(mix.elapsed)},
+                    {"aspect", static_cast<float>(mRTWidth) / static_cast<float>(mRTHeight)}});
+    Meter::instance().stop(Meter::Steps);
+    return mMixed.get();
 }
 
 void StudioEngine::updateRenderTarget(bool keep) {
-    if (!mRenderTarget || mRenderTarget->getNumViewports() == 0) return;
-
+    if (!mPostProcessStack) return;
     // Ensure we're on the main window GL context before OGRE rendering.
     // OutputManager::updateAll() may have switched to an output window context.
     SDL_GL_MakeCurrent(mWindow, mGLContext);
 
-
-
-    // Force correct aspect ratio every frame.
-    auto* vp = mRenderTarget->getViewport(0);
-    if (vp && vp->getCamera()) {
-        vp->getCamera()->setAspectRatio(
-            static_cast<Ogre::Real>(mRTWidth) / static_cast<Ogre::Real>(mRTHeight));
-    }
-
-    // OGRE GL3Plus caches both mActiveRenderTarget and the GL viewport/FBO state.
-    // Between frames, ImGui renders to framebuffer 0 with the full window viewport.
-    // We must force-bind the correct FBO AND reset glViewport before OGRE renders.
-#ifdef _WIN32
-    if (mCachedFBO < 0) {
-        // First render after creation/resize: let OGRE bind normally, then capture FBO ID.
-        mRenderTarget->update();
-        glGetIntegerv(0x8CA6 /*GL_FRAMEBUFFER_BINDING*/, &mCachedFBO);
+    auto& stages = Stages::instance();
+    if (keep)
+        if (const auto& warming = stages.getWarming()) drawStage(warming, mWarmingImage, 320, 180, false);
+    const auto& mix = stages.getMix();
+    if (mix.part() >= 1.0f) {
+        mShownImage = drawStage(mix.to, imageOf(mix.to, nullptr), mRTWidth, mRTHeight, keep);
     } else {
-        // Subsequent renders: force-bind the FBO and viewport that ImGui clobbered.
-        using BindFBOFunc = void(APIENTRY*)(unsigned int, unsigned int);
-        static auto sBindFBO = reinterpret_cast<BindFBOFunc>(wglGetProcAddress("glBindFramebuffer"));
-        if (sBindFBO)
-            sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mCachedFBO));
-        glViewport(0, 0, static_cast<int>(mRTWidth), static_cast<int>(mRTHeight));
-        mRenderTarget->update();
+        // Certains passages ne montrent qu'une des deux scènes à la fois : l'autre n'est pas dessinée (voir stage_transition.frag).
+        const auto& kind = mix.how.kind;
+        const float part = mix.part();
+        const bool leaves = kind != "flash" && !(kind == "fade_black" && part >= 0.5f) && !(kind == "zoom" && part >= 0.75f);
+        const bool comes = !(kind == "fade_black" && part < 0.5f) && !(kind == "zoom" && part <= 0.35f);
+        auto& coming = imageOf(mix.to, nullptr);
+        const auto before = leaves ? drawStage(mix.from, imageOf(mix.from, &coming), mRTWidth, mRTHeight, keep) : nullptr;
+        const auto after = comes ? drawStage(mix.to, coming, mRTWidth, mRTHeight, keep) : before;
+        mShownImage = mixStages(mix, before ? before : after, after);
     }
-#else
-    mRenderTarget->update();
-#endif
+    mShownImage = mPostProcessStack->apply(mShownImage, mMasterBuffers, keep);
+}
 
-    // Re-bind our FBO after render (compositors may have changed it)
-#ifdef _WIN32
-    if (mCachedFBO >= 0) {
-        using BindFBOFunc = void(APIENTRY*)(unsigned int, unsigned int);
-        static auto sBindFBO2 = reinterpret_cast<BindFBOFunc>(wglGetProcAddress("glBindFramebuffer"));
-        if (sBindFBO2)
-            sBindFBO2(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mCachedFBO));
+void StudioEngine::advanceEffects(float dt) {
+    mTime += dt;
+    mDt = dt;
+    mPostProcessStack->advance(dt);
+    const auto& mix = Stages::instance().getMix();
+    for (const auto& stage : {mix.from, mix.to})
+        if (stage) stage->getEffects().advance(dt);
+}
+
+void StudioEngine::startEffects(float seconds) {
+    mTime = seconds;
+    mPostProcessStack->startAt(seconds);
+    for (const auto& stage : Stages::instance().all()) stage->getEffects().startAt(seconds);
+    for (auto& image : mImages) {
+        image.buffers.remember({});
+        image.history.fresh = true;
     }
-#endif
-    if (mPostProcessStack) mPostProcessStack->apply(mRenderTex.get(), keep);
+    mMasterBuffers.remember({});
 }
 
 bool StudioEngine::captureFrame(const std::string& path) {
-    if (!mRenderTarget) return false;
     updateRenderTarget(false);
     saveFrame(path);
     return true;
 }
 
 std::vector<unsigned char> StudioEngine::readFrame(int& width, int& height) {
-    if (!mRenderTarget) return {};
     updateRenderTarget(false);
     auto* shown = getShownImage()->getBuffer()->getRenderTarget();
     width = static_cast<int>(shown->getWidth());
     height = static_cast<int>(shown->getHeight());
     std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 3);
-    shown->copyContentsToMemory(Ogre::PixelBox(width, height, 1, Ogre::PF_BYTE_RGB, pixels.data()));
+    shown->copyContentsToMemory(Ogre::Box(0, 0, width, height), Ogre::PixelBox(width, height, 1, Ogre::PF_BYTE_RGB, pixels.data()));
     return pixels;
 }
 
@@ -282,71 +304,12 @@ ImTextureID StudioEngine::getRenderTextureID() const {
     return static_cast<ImTextureID>(glId);
 }
 
-// ── Combined ImGui + OGRE render loop ────────────────────────────────────────
-// This is overridden by StudioApp which provides the full UI.
-// StudioEngine::startRendering() is a minimal fallback.
-void StudioEngine::startRendering() {
-    // ImGui init (minimal — StudioApp does the real setup)
-    IMGUI_CHECKVERSION();
-    ImGui::CreateContext();
-    ImGui_ImplSDL3_InitForOpenGL(mWindow, mGLContext);
-    ImGui_ImplOpenGL3_Init("#version 330 core");
-
-    mStopQueued = false;
-    SDL_Event evt;
-    auto* animator = Animator::instance();
-    auto* time = RootTimeNode::instance();
-    if (time) time->reset();
-
-    while (!mStopQueued) {
-        while (SDL_PollEvent(&evt)) {
-            ImGui_ImplSDL3_ProcessEvent(&evt);
-            if (mInputManager) mInputManager->handleSDLEvent(evt);
-            if (evt.type == SDL_EVENT_QUIT) mStopQueued = true;
-            if (evt.type == SDL_EVENT_KEY_DOWN && evt.key.key == SDLK_ESCAPE) mStopQueued = true;
-        }
-
-        if (time) time->update();
-        if (animator) animator->renderOneFrame();
-
-        // Render OGRE to RenderTexture (off-screen).
-        if (mRenderTarget) mRenderTarget->update();
-
-        // ImGui frame
-        ImGui_ImplOpenGL3_NewFrame();
-        ImGui_ImplSDL3_NewFrame();
-        ImGui::NewFrame();
-
-        // Minimal viewport (fullscreen image of the OGRE render)
-        ImGui::SetNextWindowPos({0, 0});
-        ImGui::SetNextWindowSize(ImGui::GetIO().DisplaySize);
-        ImGui::Begin("##main", nullptr,
-            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-            ImGuiWindowFlags_NoBringToFrontOnFocus);
-        ImGui::Image(getRenderTextureID(), ImGui::GetContentRegionAvail());
-        ImGui::End();
-
-        ImGui::Render();
-        int w, h;
-        SDL_GetWindowSize(mWindow, &w, &h);
-        glViewport(0, 0, w, h);
-        glClearColor(0.1f, 0.1f, 0.1f, 1.0f);
-        glClear(GL_COLOR_BUFFER_BIT);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        SDL_GL_SwapWindow(mWindow);
-    }
-
-    ImGui_ImplOpenGL3_Shutdown();
-    ImGui_ImplSDL3_Shutdown();
-    ImGui::DestroyContext();
-}
-
 // ── Output Manager delegates (v3.4 — replaces dual output v3.3) ─────────────
 
 bool StudioEngine::openOutputWindow(int width, int height) {
     if (!mOutputManager) return false;
     if (mOutputManager->count() > 0) return true; // already open
-    return mOutputManager->addOutput(width, height, mSceneManager) >= 0;
+    return mOutputManager->addOutput(width, height) >= 0;
 }
 
 void StudioEngine::closeOutputWindow() {
@@ -369,15 +332,6 @@ void StudioEngine::setOutputResolution(int w, int h) {
     mOutputManager->setResolution(mOutputManager->getAllSlots().front().id, w, h);
 }
 
-void StudioEngine::setOutputMonitor(int idx) {
-    if (!mOutputManager || mOutputManager->count() == 0) return;
-    mOutputManager->setMonitor(mOutputManager->getAllSlots().front().id, idx);
-}
-
-void StudioEngine::showEditorAids(bool show) {
-    if (mSceneManager) mSceneManager->setVisibilityMask(show ? ~0u : ~kEditorAids);
-}
-
 bool StudioEngine::hasAudience() const {
     if (!mOutputManager) return false;
     const auto& slots = mOutputManager->getAllSlots();
@@ -388,11 +342,6 @@ void StudioEngine::updateOutputTarget() {
     if (!mOutputManager) return;
     mOutputManager->setSourceTexture(getShownImage());
     mOutputManager->updateAll();
-}
-
-ImTextureID StudioEngine::getOutputTextureID() const {
-    if (!mOutputManager || mOutputManager->count() == 0) return 0;
-    return mOutputManager->getTextureID(mOutputManager->getAllSlots().front().id);
 }
 
 } // namespace bbfx

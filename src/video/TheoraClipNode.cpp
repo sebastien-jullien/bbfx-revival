@@ -1,98 +1,230 @@
 #include "TheoraClipNode.h"
+#include "../core/PrimitiveNodes.h"
+
+#include <OgreTextureManager.h>
+
 #include <algorithm>
 #include <cmath>
 
 namespace bbfx {
 
-TheoraClipNode::TheoraClipNode(const std::string& filename)
-    : TheoraClipNode("TheoraClipNode", filename) {}
+static constexpr const char* kVideos = "Ogg Theora video (*.ogv;*.ogg)\0*.ogv;*.ogg\0All Files\0*.*\0";
+static const std::vector<std::string> kGrid = {"none", "1/4", "1/2", "1", "2", "4", "8"};
+static constexpr double kGridBeats[] = {0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0};
+static const std::vector<std::string> kKeys = {"none", "color", "dark", "light"};
+static const std::vector<std::string> kScreens = {"none", "tube", "diodes"};
 
-TheoraClipNode::TheoraClipNode(const std::string& name, const std::string& filename)
-    : AnimationNode(name)
-{
+static int placeIn(const std::vector<std::string>& choices, const std::string& value) {
+    return static_cast<int>(std::max<std::ptrdiff_t>(std::find(choices.begin(), choices.end(), value) - choices.begin(), 0) % static_cast<std::ptrdiff_t>(choices.size()));
+}
+
+TheoraClipNode::TheoraClipNode(const std::string& filename) : TheoraClipNode("TheoraClipNode", filename) {}
+
+TheoraClipNode::TheoraClipNode(const std::string& name, const std::string& filename) : AnimationNode(name) {
     open(filename);
 
-    addInput(new AnimationPort("dt", 0.016f));
-    addInput(new AnimationPort("time_control", 0.0f));
-    addOutput(new AnimationPort("playing", 0.0f));
-    addOutput(new AnimationPort("frame_ready", 0.0f));
+    for (const auto& [port, value] : {std::pair{"dt", 0.016f}, std::pair{"time_control", 0.0f}, std::pair{"play", 1.0f},
+                                      std::pair{"loop", 1.0f}, std::pair{"speed", 1.0f}, std::pair{"reverse", 0.0f}})
+        addInput(new AnimationPort(port, value));
+    for (const char* port : {"playing", "frame_ready", "material_ready", "color.r", "color.g", "color.b", "brightness"})
+        addOutput(new AnimationPort(port, 0.0f));
 
-    // Matériau de la vidéo, que MaterialBridgeNode pose sur un objet.
-    ParamDef matOutDef;
-    matOutDef.name = "material_out";
-    matOutDef.label = "Material (out)";
-    matOutDef.type  = ParamType::STRING;
-    matOutDef.stringVal = mClip ? mClip->getMaterialName() : std::string();
-    matOutDef.readOnly = true;
-    matOutDef.tooltip = "Read-only: live material name from the Theora blitter. "
-                        "Consumable by MaterialBridgeNode (Sprint S5 Lot T).";
-    mSpec.addParam(matOutDef);
-    ParamDef fileDef;
-    fileDef.name = "filename";
-    fileDef.label = "Video file";
-    fileDef.type = ParamType::STRING;
-    fileDef.stringVal = filename;
-    static constexpr const char* kVideos = "Ogg Theora video (*.ogv;*.ogg)\0*.ogv;*.ogg\0All Files\0*.*\0";
-    fileDef.fileFilter = kVideos;
-    fileDef.tooltip = "Ogg Theora video to play (.ogv or .ogg)";
-    mSpec.addParam(fileDef);
+    const auto readOnly = [this](const char* port, const char* label, const std::string& value, const char* tip) {
+        ParamDef def;
+        def.name = port; def.label = label; def.type = ParamType::STRING;
+        def.stringVal = value; def.readOnly = true; def.tooltip = tip;
+        mSpec.addParam(def);
+    };
+    const auto file = [this](const char* param, const char* label, const std::string& value, const char* tip) {
+        ParamDef def;
+        def.name = param; def.label = label; def.type = ParamType::STRING;
+        def.stringVal = value; def.fileFilter = kVideos; def.tooltip = tip;
+        mSpec.addParam(def);
+    };
+    readOnly("material_out", "Material (out)", mClip ? mClip->getMaterialName() : std::string(), "Material that shows the video, for the nodes linked to it.");
+    readOnly("texture_out", "Texture (out)", mClip ? mClip->getTextureName() : std::string(), "Picture of the video, for the nodes linked to it.");
+    file("filename", "Video file", filename, "Ogg Theora video to play (.ogv or .ogg). Drop any other video on the window to convert it.");
+    NodeSettings(*this, mSpec)
+        .number("beats", "Length in beats", 0.0f, 0.0f, 64.0f, "The video lasts this many beats, at any tempo. 0: its own length")
+        .choice("quantize", "Gestures wait for", "1", kGrid, "Jump, Repeat and Reverse start on the next beat, half beat... none: at once")
+        .input("jump", 0.0f, "Every rise jumps to the place given by jump_to")
+        .number("jump_to", "Jump to", 0.0f, 0.0f, 1.0f, "Place in the video, from its start to its end")
+        .input("repeat", 0.0f, "While it is 0.5 or more, the same piece plays again and again")
+        .number("repeat_beats", "Repeat length", 0.5f, 0.0625f, 8.0f, "Length of the piece, in beats")
+        .choice("key", "Make transparent", "none", kKeys, "A color, the dark parts, or the light parts")
+        .color("key_color", "Color to remove", Ogre::ColourValue(0.0f, 1.0f, 0.0f))
+        .number("key_reach", "Reach", 0.25f, 0.0f, 1.0f, "How much is removed")
+        .number("key_soft", "Softness", 0.1f, 0.0f, 0.5f, "Of the edges")
+        .choice("screen", "Screen", "none", kScreens, "Tube: an old television. Diodes: a wall of lights")
+        .number("screen_lines", "Screen lines", 120.0f, 16.0f, 1080.0f, "Rows of the screen")
+        .number("screen_strength", "Screen strength", 1.0f, 0.0f, 1.0f);
+    file("reverse_filename", "Reverse file", "", "Optional: the same video with its frames in reverse order. Without it, playing backwards costs a little more.");
     setParamSpec(&mSpec);
+    mKeyColor = std::make_unique<ColorSetting>(*this, mSpec, "key_color");
 
-    addOutput(new AnimationPort("material_ready", 0.0f));
-    addInput(new AnimationPort("play",    1.0f));
-    addInput(new AnimationPort("loop",    1.0f));
-    addInput(new AnimationPort("speed",   1.0f));
-    addInput(new AnimationPort("reverse", 0.0f));
-
-    ParamDef revFileDef;
-    revFileDef.name = "reverse_filename"; revFileDef.label = "Reverse file";
-    revFileDef.type  = ParamType::STRING;
-    revFileDef.fileFilter = kVideos;
-    revFileDef.tooltip = "Same video with its frames in reverse order (tools/theora_reverse, or "
-                         "ffmpeg -i clip.ogg -vf reverse clip_reverse.ogg). Needed to play backwards.";
-    mSpec.addParam(revFileDef);
-
-    setPortTooltip("dt", "Time delta from RootTimeNode — auto-driven, normally not user-set.");
+    setPortTooltip("dt", "Time of the frame, given by the clock.");
     setPortTooltip("time_control", "Jumps to this position, in seconds, each time the value changes.");
-    setPortTooltip("play", "Playback gate: >= 0.5 plays (default), < 0.5 pauses. Wire a trigger/joystick toggle to control it.");
-    setPortTooltip("loop", "Loop gate: >= 0.5 loops the clip (default), < 0.5 plays once.");
-    setPortTooltip("speed", "Playback rate (default 1.0). 0 = pause, 2 = fast-forward 2×, 0.5 = slow-motion.");
-    setPortTooltip("reverse", ">= 0.5 plays backwards from the frame on screen. Needs `reverse_filename`.");
-    setPortTooltip("playing",
-        "1.0 while clip is playing, 0.0 when paused/stopped. Useful for triggering downstream nodes.");
-    setPortTooltip("frame_ready", "Pulses 1.0 each new decoded frame is ready to be displayed.");
-    setPortTooltip("material_ready",
-        "1.0 while the clip is playing. "
-        "Link to MaterialBridgeNode.material_source to route video onto a mesh.");
+    setPortTooltip("play", "0.5 or more plays (default), less pauses.");
+    setPortTooltip("loop", "0.5 or more loops the video (default), less plays it once.");
+    setPortTooltip("speed", "Playback rate (default 1). 0 pauses, 2 plays twice as fast.");
+    setPortTooltip("reverse", "0.5 or more plays backwards from the picture on screen.");
+    setPortTooltip("playing", "1 while the video plays.");
+    setPortTooltip("frame_ready", "1 each time a new picture is shown.");
+    setPortTooltip("material_ready", "1 while the video plays.");
+    for (const char* port : {"color.r", "color.g", "color.b"}) setPortTooltip(port, "Average color of the picture: link it to a light.");
+    setPortTooltip("brightness", "Average brightness of the picture, from 0 to 1.");
 }
 
 TheoraClipNode::~TheoraClipNode() = default;
 
 void TheoraClipNode::open(const std::string& filename) {
     mLoadedFile = filename;
-    mClip.reset();
-    mLastPlay = mLastReverse = false;
-    mLoadedReverseFile.clear();
-    mLastTimeControl = -1.0f;
+    if (mClip && mClip->getFilename() == filename) {     // revenu à la vidéo montrée avant que l'autre arrive
+        mOpening.cancel();
+        setErrorText("");
+        return;
+    }
+    mOpening.start(filename);
+    receive();
+}
+
+void TheoraClipNode::receive() {
+    if (!mOpening.isActive()) return;
+    std::unique_ptr<TheoraClip> clip;
     // Vidéo absente, vide ou abîmée : le nœud existe, ses sorties restent à zéro et il
     // affiche la cause (OBJ-353-132).
     try {
-        mClip = std::make_unique<TheoraClip>(filename, getName());   // nom du nœud : ressources OGRE uniques
+        clip = mOpening.take(getName());        // nom du nœud : ressources OGRE uniques
+        if (!clip) return;
         setErrorText("");
     } catch (const std::exception& e) {
         setErrorText(e.what());
     }
+    mLook.reset();
+    mClip = std::move(clip);
+    mLastPlay = mWasLocked = mRepeating = mBackwards = false;
+    mJump = mRepeat = mTurn = {};
+    mLoadedReverseFile.clear();
+    mLastTimeControl = -1.0f;
+}
+
+bool TheoraClipNode::Gesture::due(bool on, double beat, double before, double grid, double& at) {
+    if (on && !wanted) waiting = true;
+    wanted = on;
+    if (!waiting) return false;
+    if (grid <= 0.0) at = beat;
+    else {
+        at = std::floor(beat / grid) * grid;
+        // Juste sur un temps, ou un temps franchi depuis l'image d'avant.
+        if (std::floor(before / grid) * grid >= at && beat - at > 1e-6) return false;
+    }
+    waiting = false;
+    return true;
+}
+
+/// Position de la vidéo d'après le temps en cours, gestes compris.
+void TheoraClipNode::follow(double beat, double secondsPerBeat, bool locked) {
+    const auto in = [this](const char* port) { return getInputs().at(port)->getValue(); };
+    const double duration = mClip->getDuration();
+    const auto within = [duration](double t) { t = std::fmod(t, duration); return t < 0.0 ? t + duration : t; };
+
+    // Retour en arrière sur la ligne de temps : la vidéo se recale sur le début du morceau.
+    if (locked && (!mWasLocked || beat < mBeatBefore - 1e-6)) {
+        mFromBeat = mFromTime = 0.0;
+        mBackwards = mRepeating = false;
+        mBeatBefore = beat - 1e-9;
+    }
+    if (locked && mWasLocked && secondsPerBeat != mPace) {      // durée ou vitesse changée : on repart de l'image montrée
+        mFromTime = placeAtBeat(beat, mPace);
+        mFromBeat = beat;
+    }
+    mWasLocked = locked;
+    mPace = secondsPerBeat;
+    if (!locked) { mFromBeat = beat; mFromTime = mClip->getTime(); }
+
+    const double grid = kGridBeats[placeIn(kGrid, mSpec.getParam("quantize")->stringVal)];
+    double at = beat;
+    if (mJump.due(in("jump") >= 0.5f, beat, mBeatBefore, grid, at)) {
+        mFromBeat = at;
+        mFromTime = std::clamp(in("jump_to"), 0.0f, 1.0f) * duration;
+        mRepeating = false;
+        if (!locked) mClip->setTime(static_cast<float>(mFromTime + (beat - at) * secondsPerBeat));
+    }
+    const bool backwards = in("reverse") >= 0.5f;
+    if (backwards == mBackwards) mTurn = {};
+    else if (mTurn.due(true, beat, mBeatBefore, grid, at)) {
+        mFromTime = placeAtBeat(at, secondsPerBeat);
+        mFromBeat = at;
+        mBackwards = backwards;
+        if (!locked) mClip->setReverse(backwards);
+    }
+
+    const bool repeat = in("repeat") >= 0.5f;
+    if (mRepeat.due(repeat, beat, mBeatBefore, grid, at)) {
+        mRepeating = true;
+        mRepeatBeat = at;
+        mRepeatTime = placeAtBeat(at, secondsPerBeat);
+    }
+    if (!repeat && mRepeating) {
+        mRepeating = false;
+        // La vidéo reprend là où elle en serait sans la répétition.
+        if (!locked) mClip->setTime(static_cast<float>(within(mRepeatTime + (mBackwards ? -1.0 : 1.0) * (beat - mRepeatBeat) * secondsPerBeat)));
+    }
+
+    if (mRepeating) {
+        const double piece = std::max(static_cast<double>(in("repeat_beats")), 0.0625);
+        const double t = mRepeatTime + (mBackwards ? -1.0 : 1.0) * std::fmod(beat - mRepeatBeat, piece) * secondsPerBeat;
+        mClip->place(within(t), mBackwards);
+    } else if (locked) {
+        const double t = placeAtBeat(beat, secondsPerBeat);
+        mClip->place(in("loop") >= 0.5f ? within(t) : std::clamp(t, 0.0, duration), mBackwards);
+    }
+    mBeatBefore = beat;
+}
+
+void TheoraClipNode::showPicture() {
+    const auto in = [this](const char* port) { return getInputs().at(port)->getValue(); };
+    PictureLook::Setting wanted;
+    wanted.key = placeIn(kKeys, mSpec.getParam("key")->stringVal);
+    const auto color = mKeyColor->read();
+    wanted.color = Ogre::Vector3(color.r, color.g, color.b);
+    wanted.reach = in("key_reach");
+    wanted.soft = in("key_soft");
+    wanted.screen = placeIn(kScreens, mSpec.getParam("screen")->stringVal);
+    wanted.lines = in("screen_lines");
+    wanted.strength = in("screen_strength");
+
+    auto &material = mSpec.getParam("material_out")->stringVal, &texture = mSpec.getParam("texture_out")->stringVal;
+    if (wanted.isPlain()) {
+        mLook.reset();
+        material = mClip->getMaterialName();
+        texture = mClip->getTextureName();
+        return;
+    }
+    const bool fresh = !mLook;
+    if (fresh) mLook = std::make_unique<PictureLook>(mClip->getTextureName());
+    // Un écran cathodique vit même quand l'image ne change pas.
+    if (fresh || mClip->isFrameReady() || !(wanted == mLooked) || wanted.screen == PictureLook::kTube) {
+        const auto* time = RootTimeNode::instance();
+        const auto source = Ogre::TextureManager::getSingleton().getByName(mClip->getTextureName(), Ogre::RGN_DEFAULT);
+        if (source) mLook->draw(source, wanted, time ? std::fmod(time->getTotalTime(), 1000.0f) : 0.0f);
+        mLooked = wanted;
+    }
+    material = mLook->getMaterialName();
+    texture = mLook->getTextureName();
 }
 
 void TheoraClipNode::update() {
     if (const auto& wanted = mSpec.getParam("filename")->stringVal; wanted != mLoadedFile) open(wanted);
-    if (!mClip) {   // en erreur : sorties à zéro, aucun matériau
+    receive();
+    if (!mClip) {   // en erreur : sorties à zéro, aucune image
         for (const auto& [name, port] : getOutputs()) port->setValue(0.0f);
         mSpec.getParam("material_out")->stringVal.clear();
+        mSpec.getParam("texture_out")->stringVal.clear();
         return;
     }
     const auto in = [this](const char* port) { return getInputs().at(port)->getValue(); };
-    const auto out = [this](const char* port, bool on) { getOutputs().at(port)->setValue(on ? 1.0f : 0.0f); };
+    const auto out = [this](const char* port, float value) { getOutputs().at(port)->setValue(value); };
 
     mClip->setLoop(in("loop") >= 0.5f);
 
@@ -101,28 +233,35 @@ void TheoraClipNode::update() {
     if (play != mLastPlay) play ? mClip->play() : mClip->pause();
     mLastPlay = play;
 
-    const auto& twin = mSpec.getParam("reverse_filename")->stringVal;
-    if (twin != mLoadedReverseFile) {
+    if (const auto& twin = mSpec.getParam("reverse_filename")->stringVal; twin != mLoadedReverseFile) {
         mClip->loadReverseStream(twin);
         mLoadedReverseFile = twin;
     }
-    const bool reverse = in("reverse") >= 0.5f;
-    if (reverse != mLastReverse) mClip->setReverse(reverse);
-    mLastReverse = reverse;
-
     const float position = in("time_control");
     if (position > 0.0f && std::abs(position - mLastTimeControl) > 0.001f) {
         mClip->setTime(position);
         mLastTimeControl = position;
     }
 
-    mClip->setTargetSpeed(std::max(0.0f, in("speed")));     // à l'envers : entrée `reverse`
+    const float speed = std::max(0.0f, in("speed")), beats = std::max(0.0f, in("beats"));
+    mClip->setTargetSpeed(speed);
+    const auto* time = RootTimeNode::instance();
+    const bool locked = beats > 0.0f && time;
+    if (play || !locked) {
+        const double perBeat = locked ? static_cast<double>(mClip->getDuration()) / beats * speed : 60.0 / std::max(time ? time->getBPM() : 120.0f, 1.0f) * speed;
+        follow(time ? time->getExactBeat() : 0.0, perBeat, locked);
+    }
     mClip->frameUpdate(in("dt"));
+    showPicture();
 
-    mSpec.getParam("material_out")->stringVal = mClip->getMaterialName();
     out("playing", mClip->isPlaying());
     out("frame_ready", mClip->isFrameReady());
     out("material_ready", mClip->isPlaying());
+    const auto& mean = mClip->getMeanColor();
+    out("color.r", mean[0]);
+    out("color.g", mean[1]);
+    out("color.b", mean[2]);
+    out("brightness", 0.2126f * mean[0] + 0.7152f * mean[1] + 0.0722f * mean[2]);
 }
 
 } // namespace bbfx

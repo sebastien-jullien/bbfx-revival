@@ -22,10 +22,9 @@
 -- 120 BPM.
 
 return {
-    name = "Animation Joystick (mesh animé piloté manette)",
+    name = "Animated Character",
     bpm = 120,
-    description = "Ninja animé (clip Walk) dont le SENS et la VITESSE de lecture sont pilotés au stick gauche "
-               .. "(haut = avant rapide, bas = arrière, repos = marche avant). Teste AnimationStateNode en auto-advance.",
+    description = "A rigged character walks: the left stick of a gamepad sets the direction and the speed of the clip.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(120) end
@@ -40,12 +39,10 @@ return {
         dbg.create("CameraNode",         "cam_orbit")
         _dbg_process_pending()
 
-        -- Mesh riggé. ninja.mesh a son origine aux pieds (y=0) et ~100 u de haut ;
-        -- on l'abaisse pour CENTRER le corps sur l'origine (la caméra orbit regarde
-        -- (0,0,0)) → le ninja entier est cadré, plus de troncature en haut.
+        -- Mesh riggé. ninja.mesh a son origine aux pieds (y=0) ; la caméra vise le milieu du corps.
         dbg.set_param("ninja", "mesh_file", "ninja.mesh")
         dbg.set("ninja", "scale.x", 0.4); dbg.set("ninja","scale.y",0.4); dbg.set("ninja","scale.z",0.4)
-        dbg.set("ninja", "position.y", -20.0)   -- pieds à -20, centre ~0, tête ~+20
+        dbg.set("ninja", "position.y", -20.0)
         dbg.set("ninja", "rotation.y", 180.0)   -- ninja.mesh regarde +Z par défaut → 180° pour faire FACE à la caméra (sinon on voit son dos)
 
         -- AnimationStateNode : clip "Walk", loop. (Le port dt est auto-lié par la factory.)
@@ -59,9 +56,9 @@ return {
         dbg.set("speed_add", "b", 1.7)           -- 1.7× au repos
         -- Repos = 1.7× ; stick HAUT = jusqu'à 6.7× avant ; stick BAS = ralentit, s'arrête, repart en ARRIÈRE jusqu'à -3.3×.
 
-        -- Caméra en orbite (regarde l'origine = le centre du ninja recentré) + lumières.
+        -- Caméra en orbite autour du ninja + lumières.
         dbg.set_param("cam_orbit", "mode", "orbit")
-        dbg.set("cam_orbit", "orbit_radius", 80.0)
+        dbg.set("cam_orbit", "orbit_radius", 130.0)
         dbg.set("cam_orbit", "orbit_speed",   0.24)
         dbg.set("cam_orbit", "orbit_height",  18.0)
         dbg.set("light_key",  "position.x", 100.0); dbg.set("light_key","position.y",120.0); dbg.set("light_key","position.z",100.0)

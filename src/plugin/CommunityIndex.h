@@ -73,7 +73,6 @@ public:
 
     bool isLoaded() const { return mLoaded; }
     const std::string& lastError() const { return mLastError; }
-    std::chrono::system_clock::time_point lastUpdated() const { return mLastUpdated; }
 
     // ── lifecycle ─────────────────────────────────────────────────────────
     // Tries to load the cached index from disk. Returns true if a fresh
@@ -102,7 +101,6 @@ public:
     // ── paths ─────────────────────────────────────────────────────────────
     std::string cacheDir() const;
     std::string cacheIndexPath() const;
-    std::string thumbnailCachePath(const std::string& id) const;
 
     // Populate a mock index from a raw JSON string (tests use this to avoid
     // hitting the network).
@@ -115,7 +113,6 @@ private:
     std::vector<CommunityIndexEntry> mEntries;
     bool mLoaded = false;
     std::string mLastError;
-    std::chrono::system_clock::time_point mLastUpdated{};
 
     std::string mIndexUrl =
         "https://raw.githubusercontent.com/bonneballefx/"

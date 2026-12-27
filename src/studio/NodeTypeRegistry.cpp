@@ -2,6 +2,7 @@
 
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
+#include "../core/Stage.h"
 #include "../plugin/PluginRegistry.h"
 
 #include <iostream>
@@ -90,6 +91,9 @@ AnimationNode* NodeTypeRegistry::create(const std::string& typeName,
             nlohmann::json previous;
             ~Restore() { state = std::move(previous); }
         } restore{mCreationState, std::exchange(mCreationState, saved)};
+        // Une scène ne vit pas dans une autre : elle doit rester calculée quand elles dorment.
+        const auto stage = typeName == "SceneNode" ? Stage::common() : Stage::current();
+        const StageScope scope(stage);
         node = info.factory(name, lua);
     }
     if (!node) return nullptr;

@@ -28,6 +28,7 @@
 #include "panels/ViewportPanel.h"
 #include "../audio/AudioCapture.h"
 #include "../bindings/LuaJson.h"
+#include "../core/MeshNormals.h"
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
 #include "../input/InputManager.h"
@@ -240,6 +241,9 @@ void TestHooks::beforeInterface() {
     if (sMouse.frames <= 0) return;
     --sMouse.frames;
     auto& io = ImGui::GetIO();
+    // Un double-clic d'essai se compte en images : sur un PC chargé, deux images durent plus que son délai.
+    constexpr float kDoubleClick = 0.3f;
+    io.MouseDoubleClickTime = sMouse.frames > 0 ? std::max(kDoubleClick, io.DeltaTime * 4.0f) : kDoubleClick;
     io.AddFocusEvent(true);
     io.AddMousePosEvent(sMouse.x, sMouse.y);
     io.AddMouseButtonEvent(0, sMouse.down);
@@ -439,6 +443,11 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         auto* node = dynamic_cast<SceneObjectNode*>(Animator::instance()->getRegisteredNode(name));
         return node && node->getEntity() ? node->getEntity()->getSubEntity(0)->getMaterialName() : std::string();
     };
+    // Accord des normales d'un modèle avec sa surface : 1 quand la lumière y tombe juste.
+    dbg["mesh_normals"] = [](const std::string& name) -> sol::optional<float> {
+        const auto mesh = Ogre::MeshManager::getSingleton().getByName(name, Ogre::RGN_AUTODETECT);
+        return mesh && mesh->isLoaded() ? sol::optional<float>(MeshNormals::agreement(*mesh)) : sol::nullopt;
+    };
     // Écart moyen, point par point, avec l'image de l'appel précédent (0 à 255).
     dbg["image_change"] = [app]() {
         static std::vector<unsigned char> last;
@@ -531,6 +540,8 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         else if (gesture == "exit") app->requestExit();
         else throw std::runtime_error("unknown gesture '" + gesture + "'");
     };
+    dbg["modified_by"] = [app] { return app->modifiedBy(); };
+    dbg["document_text"] = [app] { return app->documentText().first; };
     dbg["zone_output"] = [app](int zone) {
         const auto* found = app->getSurfaceMap()->getZone(zone);
         return found ? found->outputSlotId : -2;
@@ -566,12 +577,24 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["state_json"] = [app](const std::string& pointer) { return jsonAt(app->documentState(), pointer); };
     // ── Export et réglages ─────────────────────────────────────────────
     dbg["export_start"] = [app](const std::string& folder, int width, int height, int fps, int seconds) {
-        return app->getExportDialog().start(*app->getEngine(), {width, height, fps, seconds, folder});
+        const auto* time = RootTimeNode::instance();
+        const double from = time->getExactBeat();
+        return app->getExporter().start(*app->getEngine(), {folder, false, width, height, fps, from, from + seconds * time->getBPM() / 60.0});
     };
-    dbg["export_stop"] = [app] { app->getExportDialog().stop(*app->getEngine()); };
-    dbg["exporting"] = [app] { return app->getExportDialog().isExporting(); };
-    dbg["export_frames"] = [app] { return app->getExportDialog().getFrameCount(); };
-    dbg["export_error"] = [app] { return app->getExportDialog().getError(); };
+    // Export d'une partie en battements : { target, width, height, fps, from, to, loop }. Une fin en .mp4 fait une vidéo.
+    dbg["export_part"] = [app](const sol::table& t) {
+        const std::string target = t["target"];
+        ShowExporter::Job job{target, target.ends_with(".mp4"), t.get_or("width", 320), t.get_or("height", 180),
+            t.get_or("fps", 30), t.get_or("from", 0.0), t.get_or("to", 16.0), t.get_or("loop", false)};
+        if (const sol::optional<std::string> take = t["take"]) job.take = std::make_shared<const Take>(Take::read(*take));
+        return app->getExporter().start(*app->getEngine(), job);
+    };
+    dbg["export_total"] = [app] { return app->getExporter().getTotal(); };
+    dbg["ffmpeg"] = [] { return VideoEncoder::findFFmpeg(); };
+    dbg["export_stop"] = [app] { app->getExporter().stop(*app->getEngine()); };
+    dbg["exporting"] = [app] { return app->getExporter().isExporting(); };
+    dbg["export_frames"] = [app] { return app->getExporter().getFrameCount(); };
+    dbg["export_error"] = [app] { return app->getExporter().getError(); };
     dbg["render_size"] = [app] {
         return std::make_tuple(app->getEngine()->getRenderWidth(), app->getEngine()->getRenderHeight());
     };
@@ -582,6 +605,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         else if (name == "fontSize") settings.fontSize = static_cast<int>(value);
         else if (name == "communityCacheTTL") settings.communityCacheTTL = static_cast<int>(value);
         else if (name == "defaultBPM") settings.defaultBPM = value;
+        else if (name == "adaptiveScale") settings.adaptiveScale = value > 0.5f;
         else throw std::runtime_error("unknown setting '" + name + "'");
         SettingsManager::instance().set(settings);
         app->applySettings();
@@ -616,6 +640,10 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         auto* panel = ImGui::FindWindowByName(name.c_str());
         if (panel) ImGui::FocusWindow(panel);
         return panel != nullptr;
+    };
+    dbg["panel_rect"] = [](const std::string& name) {      // x, y, largeur, hauteur dans la fenêtre
+        const auto* panel = ImGui::FindWindowByName(name.c_str());
+        return panel ? std::make_tuple(panel->Pos.x, panel->Pos.y, panel->Size.x, panel->Size.y) : std::make_tuple(0.0f, 0.0f, 0.0f, 0.0f);
     };
     dbg["show_panel"] = [app](const std::string& name, bool on) { return app->showPanel(name, on); };
     dbg["panel_visible"] = [](const std::string& name) {
@@ -775,7 +803,9 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         return out;
     };
     dbg["fader_auto"] = [app] { app->getPerformanceModePanel()->autoAssignAllFaders(); };
-    dbg["fader"] = [app](int i) {
+    /// Lit un fader ; avec une part de 0 à 1, le déplace d'abord comme le ferait la souris.
+    dbg["fader"] = [app](int i, const sol::optional<float>& part) {
+        if (part) app->getPerformanceModePanel()->moveFader(i, *part);
         const auto& f = app->getPerformanceModePanel()->getFaders()[i];
         return std::make_tuple(f.nodeName, f.portName, f.value);
     };
@@ -1024,6 +1054,13 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         const auto orbit = app->getViewportPanel()->getCameraController()->getOrbitState();
         return lua.create_table_with("distance", orbit.distance, "x", orbit.center.x, "y", orbit.center.y, "z", orbit.center.z);
     };
+    // Caméra d'un CameraNode : distance au centre du décor, et inclinaison de l'horizon en degrés.
+    dbg["camera_node"] = [&lua](const std::string& name) {
+        const auto* node = dynamic_cast<CameraNode*>(Animator::instance()->getRegisteredNode(name));
+        if (!node) throw std::runtime_error("no camera node '" + name + "'");
+        const float side = (node->getOrientation() * Ogre::Vector3::UNIT_X).y;
+        return lua.create_table_with("distance", node->getPosition().length(), "tilt", Ogre::Math::ASin(side).valueDegrees());
+    };
     // Geste des poignées : outil, axe (0 à 2) et mouvement de la souris en pixels. Rend faux sans cible.
     dbg["handle_drag"] = [app](const std::string& tool, int axis, float dx, float dy) {
         auto* gizmo = app->getViewportPanel()->getGizmo();
@@ -1084,6 +1121,22 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         for (std::size_t i = 0; i < samples.size(); ++i)
             samples[i] = amplitude * std::sin(6.2831853f * hertz * static_cast<float>(i) / capture->getSampleRate());
         capture->write(samples.data(), static_cast<int>(samples.size()));
+    };
+
+    // Part du processeur prise par les autres programmes depuis l'appel précédent, de 0 à 1.
+    dbg["other_load"] = [idleBefore = 0ull, allBefore = 0ull, mineBefore = 0ull, last = 0.0]() mutable {
+        const auto ticks = [](const FILETIME& t) { return (static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
+        FILETIME idle, kernel, user, born, dead, myKernel, myUser;
+        if (!GetSystemTimes(&idle, &kernel, &user) || !GetProcessTimes(GetCurrentProcess(), &born, &dead, &myKernel, &myUser)) return 0.0;
+        const auto idleNow = ticks(idle), allNow = ticks(kernel) + ticks(user), mineNow = ticks(myKernel) + ticks(myUser);
+        const double all = static_cast<double>(allNow - allBefore);
+        if (all < 8.0e7) return last;          // trop peu de temps écoulé pour en juger
+        const double others = all - static_cast<double>(idleNow - idleBefore) - static_cast<double>(mineNow - mineBefore);
+        idleBefore = idleNow;
+        allBefore = allNow;
+        mineBefore = mineNow;
+        last = std::clamp(others / all, 0.0, 1.0);
+        return last;
     };
 
     // ── Annulation ─────────────────────────────────────────────────────

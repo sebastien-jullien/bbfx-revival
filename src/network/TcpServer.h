@@ -36,9 +36,12 @@ namespace bbfx {
 /// programme ne lui parle que par les deux files protégées et les compteurs atomiques.
 class TcpServer {
 public:
+    enum class Kind { Line, Arrived, Left };
     struct Message {
         int clientId;
         std::string text;
+        std::string address;            ///< d'où vient ce client
+        Kind kind = Kind::Line;
     };
 
     static constexpr const char* LOCAL_ONLY = "127.0.0.1";
@@ -57,6 +60,10 @@ public:
 
     /// Send a response to a specific client.
     void send(int clientId, const std::string& msg);
+    /// Ferme cette connexion, une fois envoyé ce qui l'attendait.
+    void disconnect(int clientId);
+    /// `poll()` donne aussi les arrivées et les départs. À régler avant `start()`.
+    void reportVisits(bool on) { mReportVisits = on; }
 
     bool isRunning() const { return mRunning.load(); }
     int clientCount() const { return mClientCount.load(); }
@@ -66,6 +73,7 @@ private:
     struct Client {
         SocketType socket = INVALID_SOCK;
         int id = 0;
+        std::string address;
         std::string lineBuffer;
         std::string outBuffer;      // réponse en cours d'envoi
         bool greeted = false;       // première ligne examinée
@@ -79,10 +87,12 @@ private:
     bool receive(Client& client);
     bool flush(Client& client);
     void queueLines(Client& client);
+    void report(const Client& client, Kind kind);
 
     int mPort;
     int mMaxClients;
     std::string mBindAddress;
+    bool mReportVisits = false;
     SocketType mListenSocket = INVALID_SOCK;
     std::atomic<bool> mRunning{false};
     std::thread mThread;
@@ -96,7 +106,7 @@ private:
     std::queue<Message> mInQueue;  // client → main thread
 
     std::mutex mOutMutex;
-    std::queue<Message> mOutQueue; // main thread → client
+    std::queue<Message> mOutQueue; // main thread → client ; Left : fermer
 
 #ifdef _WIN32
     static bool sWsaInitialized;

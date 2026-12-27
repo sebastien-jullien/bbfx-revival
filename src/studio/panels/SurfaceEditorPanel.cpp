@@ -4,6 +4,7 @@
 #include "../OutputManager.h"
 #include "../StudioEngine.h"
 #include "../ToastSystem.h"
+#include "../commands/CommandManager.h"
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <SDL3/SDL.h>
@@ -15,6 +16,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <tuple>
 
 // stb_image for background image loading (header-only; implementation
 // lives in src/media/stb_image_impl.cpp so multiple TUs can share it).
@@ -63,6 +65,8 @@ SurfaceEditorPanel::~SurfaceEditorPanel() {
 #  define GL_CLAMP_TO_EDGE 0x812F
 #endif
 
+constexpr const char* kAssignFirst = "(assign the zone to an output to see these)";
+
 // ── Background texture loading ────────────────────────────────────────────────
 
 /// Load (or reload) the background image into a GL texture.
@@ -86,6 +90,23 @@ static ImTextureID loadBgTexture(const std::string& path) {
     stbi_image_free(data);
     std::cout << "[SurfaceEditor] Background loaded: " << path << " (" << w << "x" << h << ")" << std::endl;
     return static_cast<ImTextureID>(texId);
+}
+
+// ── Gestes annulables ─────────────────────────────────────────────────────────
+
+void SurfaceEditorPanel::endGesture(const Zone& zone) {
+    const auto place = [](const Zone& z) { return std::tie(z.name, z.x, z.y, z.width, z.height); };
+    if (zone.id != mBefore.id || place(zone) == place(mBefore)) return;
+    const auto put = [map = mSurfaceMap](const Zone& wanted) {
+        if (auto* z = map->getZone(wanted.id)) std::tie(z->name, z->x, z->y, z->width, z->height) = std::tie(wanted.name, wanted.x, wanted.y, wanted.width, wanted.height);
+    };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit zone '" + zone.name + "'",
+        [put, after = zone] { put(after); }, [put, before = mBefore] { put(before); }));
+}
+
+void SurfaceEditorPanel::fieldGesture(const Zone& before, const Zone& zone) {
+    if (ImGui::IsItemActivated()) beginGesture(before);
+    if (ImGui::IsItemDeactivatedAfterEdit()) endGesture(zone);
 }
 
 // ── Main render ───────────────────────────────────────────────────────────────
@@ -116,8 +137,9 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
 
     // Split: canvas on left, properties on right.
     float availW = ImGui::GetContentRegionAvail().x;
-    float propW  = (mSelectedZoneId >= 0) ? 240.f : 0.f;
-    float canvW  = availW - propW - (propW > 0 ? 8.f : 0.f);
+    // La colonne des réglages garde sa place même vide : le plan ne bouge pas sous la souris quand une zone est choisie.
+    const float propW = ImGui::CalcTextSize(kAssignFirst).x + 8.f;
+    const float canvW = std::max(availW - propW - 8.f, 160.f);
     float canvH  = std::max(200.f, ImGui::GetContentRegionAvail().y - 30.f);
 
     ImVec2 canvasPos  = ImGui::GetCursorScreenPos();
@@ -125,13 +147,10 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
 
     renderCanvas(canvasPos, canvasSize);
     ImGui::SetCursorScreenPos({canvasPos.x + canvW + 8.f, canvasPos.y});
-    ImGui::SetNextItemWidth(propW);
-
-    if (mSelectedZoneId >= 0 && propW > 0.f) {
-        ImGui::BeginGroup();
-        renderProperties(engine);
-        ImGui::EndGroup();
-    }
+    ImGui::BeginGroup();
+    if (mSelectedZoneId >= 0) renderProperties(engine);
+    else ImGui::TextDisabled("%s", mSurfaceMap->size() > 0 ? "Click a zone to set it" : "Add a zone to begin");
+    ImGui::EndGroup();
 
     // Dimensions label.
     ImGui::SetCursorScreenPos({canvasPos.x, canvasPos.y + canvH + 4.f});
@@ -194,8 +213,8 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
                     snprintf(label, sizeof(label), "%s%s", name.c_str(), hasScene ? " (has scene)" : "");
                     if (ImGui::MenuItem(label)) {
                         Ogre::Camera* cam = nullptr;
-                        if (engine && engine->getSceneManager()->hasCamera("MainCamera"))
-                            cam = engine->getSceneManager()->getCamera("MainCamera");
+                        if (engine)
+                            cam = engine->getShownCamera();
                         mPerfPanel->captureChordZoneSnapshot(name, *mSurfaceMap, cam);
                         ToastSystem::instance().toast("Scene captured for chord '" + name + "' (" +
                             std::to_string(mSurfaceMap->size()) + " zones)");
@@ -427,6 +446,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
                         float ddx = normPos.x - hx[i];
                         float ddy = normPos.y - hy[i];
                         if (ddx*ddx + ddy*ddy < hitRadius*hitRadius) {
+                            beginGesture(*selZone);
                             mResizing     = true;
                             mResizeHandle = i;
                             mDragOriginX  = normPos.x;
@@ -448,6 +468,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
                 if (hitId >= 0) {
                     auto* zone = mSurfaceMap->getZone(hitId);
                     if (zone) {
+                        beginGesture(*zone);
                         mDragging    = true;
                         mDragOriginX = normPos.x;
                         mDragOriginY = normPos.y;
@@ -509,6 +530,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
         }
     }
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        if (const auto* zone = mDragging || mResizing ? mSurfaceMap->getZone(mSelectedZoneId) : nullptr) endGesture(*zone);
         mDragging = false;
         mResizing = false;
         mResizeHandle = -1;
@@ -524,29 +546,33 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
     ImGui::PushID(mSelectedZoneId);
     ImGui::TextDisabled("Zone Properties");
     ImGui::Separator();
+    const Zone before = *zone;      // telle qu'elle était au début de cette image
 
     // Name.
     char nameBuf[128];
     std::strncpy(nameBuf, zone->name.c_str(), sizeof(nameBuf) - 1);
     nameBuf[sizeof(nameBuf) - 1] = '\0';
-    ImGui::SetNextItemWidth(220.f);
-    if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf))) {
-        zone->name = nameBuf;
-    }
+    ImGui::SetNextItemWidth(208.f);
+    if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf))) zone->name = nameBuf;
+    fieldGesture(before, *zone);
 
     // Position.
     ImGui::SetNextItemWidth(100.f);
     ImGui::DragFloat("X##zx", &zone->x, 0.005f, 0.f, 1.f - zone->width, "%.3f");
+    fieldGesture(before, *zone);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(100.f);
     ImGui::DragFloat("Y##zy", &zone->y, 0.005f, 0.f, 1.f - zone->height, "%.3f");
+    fieldGesture(before, *zone);
 
     // Size.
     ImGui::SetNextItemWidth(100.f);
     ImGui::DragFloat("W##zw", &zone->width, 0.005f, 0.05f, 1.f, "%.3f");
+    fieldGesture(before, *zone);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(100.f);
     ImGui::DragFloat("H##zh", &zone->height, 0.005f, 0.05f, 1.f, "%.3f");
+    fieldGesture(before, *zone);
     zone->x = std::clamp(zone->x, 0.f, 1.f - zone->width);
     zone->y = std::clamp(zone->y, 0.f, 1.f - zone->height);
 
@@ -613,7 +639,7 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
 void SurfaceEditorPanel::renderZoneProjection(Zone& zone) {
     if (!mOutputManager) return;
     const auto* slot = mOutputManager->getSlot(zone.outputSlotId);
-    if (!slot) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "(assign the zone to an output to see these)");
+    if (!slot) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "%s", kAssignFirst);
 
     // Un réglage encore neutre part de celui de la sortie : cocher la case ne fait rien sauter à l'écran.
     ImGui::TextDisabled("Per-Zone Warp:");

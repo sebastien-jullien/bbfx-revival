@@ -2,6 +2,7 @@
 
 #include "../core/AnimationNode.h"
 #include "../core/ParamSpec.h"
+#include "Picture.h"
 #include <OgreMaterial.h>
 #include <string>
 
@@ -36,6 +37,7 @@ private:
     ParamSpec mSpec;
     Ogre::MaterialPtr mGeneratedMaterial;
     std::string mGeneratedMaterialName;
+    std::unique_ptr<MaterialPicture> mPicture;
 
     // Cached previous values — delta detection avoids per-frame OGRE re-apply.
     std::string mPrevTexA, mPrevTexB, mPrevMask;

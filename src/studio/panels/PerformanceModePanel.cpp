@@ -6,6 +6,11 @@
 #include "../StudioEngine.h"
 #include "../commands/CommandManager.h"
 #include "../nodes/PostProcessNode.h"
+#include "../nodes/ControlsNode.h"
+#include "../nodes/SceneNode.h"
+#include "../../core/Score.h"
+#include "../../core/Transport.h"
+#include "../../core/Stage.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
@@ -102,6 +107,25 @@ void PerformanceModePanel::assign(FaderSlot& fader, const std::string& node, con
     fader.minVal = input.min;
     fader.maxVal = input.max;
     fader.value = input.value;
+    fader.lent.clear();
+}
+
+void PerformanceModePanel::lendControls() {
+    auto* animator = Animator::instance();
+    if (!animator) return;
+    const auto& shown = Stages::instance().getMix().to;
+    std::vector<std::tuple<std::string, const ControlsNode::Knob*>> knobs;
+    for (const auto* controls : animator->nodesOf<ControlsNode>())
+        if (controls->getStage() == shown)
+            for (const auto& knob : controls->getKnobs()) knobs.emplace_back(controls->getName(), &knob);
+    auto next = knobs.begin();
+    for (auto& fader : mFaders) {
+        if (!fader.nodeName.empty() && fader.lent.empty()) continue;
+        if (next == knobs.end()) { fader = {}; continue; }
+        const auto& [node, knob] = *next++;
+        if (fader.nodeName == node && fader.portName == knob->id) continue;
+        fader = {node, knob->id, knob->value, 0.0f, 1.0f, knob->label};
+    }
 }
 
 /// Raccourcit un texte à la largeur donnée.
@@ -196,6 +220,12 @@ void PerformanceModePanel::moveFader(int index, float part) {
     writeFader(fader, true);
 }
 
+void PerformanceModePanel::nudgeFader(float part) {
+    const auto& fader = mFaders[mChosenFader];
+    if (fader.maxVal > fader.minVal)
+        moveFader(mChosenFader, std::clamp((fader.value - fader.minVal) / (fader.maxVal - fader.minVal) + part, 0.0f, 1.0f));
+}
+
 void PerformanceModePanel::holdTrigger(int slot, bool pressed) {
     if (mTriggerPages.empty() || slot < 0 || slot >= static_cast<int>(mTriggerPages[mCurrentTriggerPage].size())) return;
     if (pressed) {
@@ -216,6 +246,7 @@ void PerformanceModePanel::noteItem(const char* name) { note(name, ImGui::GetIte
 
 void PerformanceModePanel::update(float beat) {
     mCurrentBeat = beat;
+    lendControls();
     followAwaitedPresets();
     advanceMacro();
     advanceCrossfade();
@@ -269,13 +300,13 @@ void PerformanceModePanel::render(StudioEngine* engine) {
     renderFaders();
     ImGui::Separator();
     renderCrossfader();
+    ImGui::Separator();
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("1 to 9, then the row below: pads. Left, Right: choose a fader. Up, Down: move it. Tab: next pads. Space: pause.");
+    ImGui::PopTextWrapPos();
     ImGui::EndChild();
 
     // Bottom overlays (drawn over the viewport)
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 winPos    = ImGui::GetWindowPos();
-    ImVec2 winSize   = ImGui::GetWindowSize();
-
     renderVUMeters();
     renderBPMOverlay();
 
@@ -341,6 +372,19 @@ void PerformanceModePanel::renderTriggerGrid() {
     ImGui::SameLine();
     if (ImGui::SmallButton("+##addPage")) {
         mTriggerPages.push_back(std::array<TriggerSlot, 16>{});
+    }
+
+    // Le calage n'a de sens que si le projet a des scènes.
+    if (!Animator::instance()->nodesOf<SceneNode>().empty()) {
+        static constexpr std::pair<const char*, int> kGrids[] = {{"now", 0}, {"on the beat", 1}, {"on the bar", 4}, {"every 4 bars", 16}};
+        const auto* chosen = std::find_if(std::begin(kGrids), std::end(kGrids), [&](const auto& g) { return g.second == mSceneGrid; });
+        ImGui::SetNextItemWidth(-FLT_MIN);
+        if (ImGui::BeginCombo("##sceneGrid", chosen == std::end(kGrids) ? "scenes" : ("Scenes: " + std::string(chosen->first)).c_str())) {
+            for (const auto& [label, beats] : kGrids)
+                if (ImGui::Selectable(label, beats == mSceneGrid)) mSceneGrid = beats;
+            ImGui::EndCombo();
+        }
+        noteItem("scene_grid");
     }
 
     auto& page = mTriggerPages[mCurrentTriggerPage];
@@ -471,6 +515,28 @@ void PerformanceModePanel::renderTriggerGrid() {
                     }
                     ImGui::EndMenu();
                 }
+                if (ImGui::BeginMenu("Go to Scene")) {
+                    bool any = false;
+                    for (const auto& name : animator->getVisibleNodeNames()) {
+                        if (!SceneNode::find(name)) continue;
+                        any = true;
+                        if (ImGui::MenuItem(name.c_str())) {
+                            trig.action = "scene:" + name;
+                            trig.label = name;
+                        }
+                    }
+                    if (!any) ImGui::TextDisabled("(this project has no scene)");
+                    ImGui::EndMenu();
+                }
+                if (ImGui::BeginMenu("Go to Section")) {
+                    for (const auto& section : Score::instance().sections)
+                        if (ImGui::MenuItem(section.name.c_str())) {
+                            trig.action = "section:" + section.name;
+                            trig.label = section.name;
+                        }
+                    if (Score::instance().sections.empty()) ImGui::TextDisabled("(the score is empty)");
+                    ImGui::EndMenu();
+                }
                 // Set Param sub-menu
                 if (ImGui::BeginMenu("Set Param")) {
                     for (auto& nodeName : animator->getVisibleNodeNames()) {
@@ -548,7 +614,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     trig.macroActions.push_back("enable:");
                 }
                 ImGui::Separator();
-                ImGui::TextDisabled("Types: chord: enable: disable: preset: reset: compositor: set_param: wait:");
+                ImGui::TextDisabled("Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:");
                 if (!trig.macroActions.empty()) {
                     trig.label = "M:" + std::to_string(trig.macroActions.size());
                 }
@@ -579,9 +645,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     if (ImGui::MenuItem("Capture Scene")) {
                         if (mCurrentEngine && mCurrentEngine->getOutputManager() &&
                             mCurrentEngine->getOutputManager()->getSurfaceMap()) {
-                            Ogre::Camera* cam = nullptr;
-                            if (mCurrentEngine->getSceneManager()->hasCamera("MainCamera"))
-                                cam = mCurrentEngine->getSceneManager()->getCamera("MainCamera");
+                            Ogre::Camera* cam = mCurrentEngine->getShownCamera();
                             captureChordZoneSnapshot(chordName,
                                 *mCurrentEngine->getOutputManager()->getSurfaceMap(), cam);
                         }
@@ -636,7 +700,10 @@ void PerformanceModePanel::renderFaders() {
         if (const auto* port = findInput({slot.nodeName, slot.portName})) slot.value = port->getValue();
 
         ImGui::BeginGroup();
+        if (i == mChosenFader) ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_FrameBgHovered));
         ImGui::VSliderFloat(lbl.c_str(), {cell, 100}, &slot.value, slot.minVal, slot.maxVal, "");
+        if (i == mChosenFader) ImGui::PopStyleColor();
+        if (ImGui::IsItemActive()) mChosenFader = i;
         noteItem("fader");
         if (ImGui::IsItemHovered()) mHoveredFader = i;
 
@@ -659,11 +726,11 @@ void PerformanceModePanel::renderFaders() {
         }
         // Nœud, puis entrée ; les noms entiers au survol.
         const bool assigned = !slot.portName.empty();
-        ImGui::TextDisabled("%s", assigned ? fitText(slot.nodeName, cell).c_str() : "---");
+        ImGui::TextDisabled("%s", !assigned ? "---" : fitText(slot.lent.empty() ? slot.nodeName : slot.lent, cell).c_str());
         noteItem("fader");
         if (assigned && ImGui::IsItemHovered()) ImGui::SetTooltip("%s / %s", slot.nodeName.c_str(), slot.portName.c_str());
         ImGui::TextColored(assigned ? ImVec4(0.2f, 0.8f, 0.2f, 1.0f) : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s",
-                           assigned ? fitText(slot.portName, cell).c_str() : "");
+                           assigned && slot.lent.empty() ? fitText(slot.portName, cell).c_str() : "");
         noteItem("fader");
         ImGui::EndGroup();
 
@@ -702,11 +769,7 @@ void PerformanceModePanel::renderFaders() {
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Clear")) {
-                slot.nodeName.clear();
-                slot.portName.clear();
-                slot.value = 0.0f;
-                slot.minVal = 0.0f;
-                slot.maxVal = 1.0f;
+                slot = {};
             }
             ImGui::EndPopup();
         }
@@ -717,22 +780,14 @@ void PerformanceModePanel::renderVUMeters() {
     // Try to read bands from AudioAnalyzerNode in DAG
     auto* animator = Animator::instance();
     bool foundAnalyzer = false;
-    if (animator) {
-        for (auto& name : animator->getVisibleNodeNames()) {
-            auto* node = animator->getRegisteredNode(name);
-            if (node && node->getTypeName() == "AudioAnalyzerNode") {
-                auto* analyzerNode = dynamic_cast<AudioAnalyzerNode*>(node);
-                if (analyzerNode) {
-                    // Average bands into low (0-2), mid (3-5), high (6-7)
-                    mBands[0] = (analyzerNode->getBand(0) + analyzerNode->getBand(1) + analyzerNode->getBand(2)) / 3.0f;
-                    mBands[1] = (analyzerNode->getBand(3) + analyzerNode->getBand(4) + analyzerNode->getBand(5)) / 3.0f;
-                    mBands[2] = (analyzerNode->getBand(6) + analyzerNode->getBand(7)) / 2.0f;
-                    mRMS = analyzerNode->getRMS();
-                    foundAnalyzer = true;
-                }
-                break;
-            }
-        }
+    if (animator && !animator->nodesOf<AudioAnalyzerNode>().empty()) {
+        const auto* analyzerNode = animator->nodesOf<AudioAnalyzerNode>().front();
+        // Average bands into low (0-2), mid (3-5), high (6-7)
+        mBands[0] = (analyzerNode->getBand(0) + analyzerNode->getBand(1) + analyzerNode->getBand(2)) / 3.0f;
+        mBands[1] = (analyzerNode->getBand(3) + analyzerNode->getBand(4) + analyzerNode->getBand(5)) / 3.0f;
+        mBands[2] = (analyzerNode->getBand(6) + analyzerNode->getBand(7)) / 2.0f;
+        mRMS = analyzerNode->getRMS();
+        foundAnalyzer = true;
     }
 
     if (!foundAnalyzer) {
@@ -1059,7 +1114,9 @@ void PerformanceModePanel::followAwaitedPresets() {
     std::erase_if(mAwaitedPresets, [this](int id) {
         const auto* inst = PresetLoader::find(id);
         if (inst && inst->state == PresetLoader::State::Pending) return false;
-        if (inst && inst->state == PresetLoader::State::Loaded) autoAssignFaders(inst->nodes);
+        // Un preset qui apporte ses commandes les prête lui-même (`lendControls`).
+        const auto ready = [](const std::string& n) { return dynamic_cast<ControlsNode*>(Animator::instance()->getRegisteredNode(n)) != nullptr; };
+        if (inst && inst->state == PresetLoader::State::Loaded && std::ranges::none_of(inst->nodes, ready)) autoAssignFaders(inst->nodes);
         return true;
     });
 }
@@ -1142,6 +1199,11 @@ int PerformanceModePanel::executeTriggerAction(const std::string& action) {
         }
     } else if (prefix == "compositor") {
         if (auto* node = Animator::instance()->getRegisteredNode(target)) node->setEnabled(!node->isEnabled());
+    } else if (prefix == "scene") {
+        if (const auto* scene = SceneNode::find(target)) scene->show(mSceneGrid);
+    } else if (prefix == "section") {
+        const auto& score = Score::instance();
+        if (const int index = score.find(target); index >= 0) Transport::instance().jump(score.sections[index].start());
     } else if (prefix == "preset") {
         const int id = Debugger::queuePreset(target);
         mAwaitedPresets.push_back(id);
@@ -1218,7 +1280,7 @@ void PerformanceModePanel::autoAssignFaders(const std::vector<std::string>& node
             if (assigned == 4) return;
             const bool taken = std::any_of(std::begin(mFaders), std::end(mFaders),
                 [&](const auto& f) { return f.nodeName == name && f.portName == input.port; });
-            const auto free = std::find_if(std::begin(mFaders), std::end(mFaders), [](const auto& f) { return f.nodeName.empty(); });
+            const auto free = std::find_if(std::begin(mFaders), std::end(mFaders), [](const auto& f) { return f.nodeName.empty() || !f.lent.empty(); });
             if (taken || free == std::end(mFaders)) continue;
             assign(*free, name, input);
             ++assigned;
@@ -1263,8 +1325,8 @@ void PerformanceModePanel::renderPresetWheel() {
 
     if (ImGui::IsItemHovered()) {
         float scroll = ImGui::GetIO().MouseWheel;
-        if (scroll > 0) mWheelSelection = (mWheelSelection + 1) % n;
-        if (scroll < 0) mWheelSelection = (mWheelSelection - 1 + n) % n;
+        if (scroll > 0) mWheelSelection = mWheelSelection + 1 < n ? mWheelSelection + 1 : 0;
+        if (scroll < 0) mWheelSelection = mWheelSelection > 0 ? mWheelSelection - 1 : n - 1;
 
         if (ImGui::IsMouseClicked(0) && mWheelSelection >= 0 && mWheelSelection < n) {
             executeTriggerAction("preset:" + mWheelPresets[mWheelSelection]);

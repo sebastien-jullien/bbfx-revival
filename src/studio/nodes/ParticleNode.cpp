@@ -1,4 +1,5 @@
 #include "ParticleNode.h"
+#include "../../core/Meter.h"
 #include "../../core/LiveMaterial.h"
 #include "SceneObjectNode.h"
 #include <OgreParticleEmitter.h>
@@ -11,6 +12,8 @@
 #include <algorithm>
 namespace bbfx {
 static int sPsysCounter = 0;
+static bool sBounded = false;
+static const std::string kCopies = "Particles/";
 
 ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
     : AnimationNode(name), mScene(scene) {
@@ -54,6 +57,7 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
         try {
             mPsys = mScene->createParticleSystem("psys_" + id, mTemplateName);
             mSceneNode = mScene->getRootSceneNode()->createChildSceneNode("psyssn_" + id);
+            Meter::own(*mSceneNode, *this);
             mSceneNode->attachObject(mPsys);
             showColours(*mPsys);
             // Store original template values for multiplier mode
@@ -76,14 +80,30 @@ void ParticleNode::showColours(Ogre::ParticleSystem& system) {
     // le demande. Une matière du catalogue peut aussi habiller un objet : les particules en ont une copie.
     auto& materials = Ogre::MaterialManager::getSingleton();
     const auto source = materials.getByName(system.getMaterialName(), Ogre::RGN_AUTODETECT);
-    if (!source || source->getName().rfind("Particles/", 0) == 0) return;
-    const std::string name = "Particles/" + source->getName();
+    if (!source || source->getName().starts_with(kCopies)) return;
+    const std::string name = kCopies + source->getName();
     auto coloured = materials.getByName(name, Ogre::RGN_DEFAULT);
     if (!coloured) {
         coloured = copyMaterial(source, name);
         for (auto* pass : coloured->getTechnique(0)->getPasses()) pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
+        boundLight(*coloured);
     }
     system.setMaterialName(name, Ogre::RGN_DEFAULT);
+}
+
+void ParticleNode::boundLight(Ogre::Material& material) {
+    onEveryPass(material, [](Ogre::Pass& pass) {
+        const auto source = pass.getSourceBlendFactor();
+        if (pass.getDestBlendFactor() == Ogre::SBF_ONE && (source == Ogre::SBF_ONE || source == Ogre::SBF_ONE_MINUS_DEST_COLOUR))
+            pass.setSceneBlending(sBounded ? Ogre::SBF_ONE_MINUS_DEST_COLOUR : Ogre::SBF_ONE, Ogre::SBF_ONE);
+    });
+}
+
+void ParticleNode::setBounded(bool on) {
+    if (on == sBounded) return;
+    sBounded = on;
+    for (const auto& [handle, resource] : Ogre::MaterialManager::getSingleton().getResourceIterator())
+        if (resource->getName().starts_with(kCopies)) boundLight(static_cast<Ogre::Material&>(*resource));
 }
 
 void ParticleNode::update() {
@@ -156,7 +176,7 @@ void ParticleNode::update() {
             // Remove colour-related affectors that fight our override.
             // This is done once per override activation.
             if (!mAffectorsRemoved) {
-                for (int i = (int)mPsys->getNumAffectors() - 1; i >= 0; --i) {
+                for (auto i = static_cast<unsigned short>(mPsys->getNumAffectors()); i-- > 0;) {
                     std::string atype = mPsys->getAffector(i)->getType();
                     if (atype == "ColourFader" || atype == "ColourFader2"
                         || atype == "ColourImage" || atype == "ColourInterpolator") {
@@ -245,12 +265,14 @@ void ParticleNode::resolveTarget() {
                         mSceneNode->setPosition(0, 0, 0);
                     }
                     mTargetNodeName = srcNode->getName();
+                    showTargets({mTargetNodeName});
                     return;
                 }
             }
         }
     }
     // No target: reparent to root
+    showTargets({});
     if (!mTargetNodeName.empty() && mSceneNode) {
         auto* oldParent = mSceneNode->getParentSceneNode();
         if (oldParent && oldParent != mScene->getRootSceneNode()) {

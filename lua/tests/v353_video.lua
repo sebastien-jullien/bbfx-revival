@@ -3,7 +3,7 @@ local T = require 'tests.harness'
 
 local function create(name, file)
     dbg.create_with_param("TheoraClipNode", name, "filename", file)
-    T.wait(3)
+    T.wait(2); T.ready(1)
 end
 
 local FORWARD, REVERSE = "resources/video/bombe.ogg", "resources/video/bombe_reverse.ogg"
@@ -229,15 +229,24 @@ return function()
     -- ── Autre fichier dans le même nœud ──────────────────────────────────
     create("clip", FORWARD); T.wait(10)
     local material = dbg.get_param("clip", "material_out")
-    dbg.set_param("clip", "filename", REVERSE); T.wait(20)
+    dbg.set_param("clip", "filename", REVERSE); T.wait(1); T.ready(19)
     T.check("VID-030 un nœud change de vidéo", dbg.get("clip", "playing") == 1 and dbg.get_param("clip", "material_out") ~= material
         and shown("clip") > 0, dbg.get_param("clip", "material_out"))
-    dbg.set_param("clip", "filename", "absente.ogv"); T.wait(4)
+    dbg.set_param("clip", "filename", "absente.ogv"); T.wait(1); T.ready(3)
     T.check("VID-031 un fichier absent est signalé, sorties à zéro", dbg.node_error("clip") ~= "" and dbg.get("clip", "playing") == 0)
     dbg.forget_errors("absente")
-    dbg.set_param("clip", "filename", FORWARD); T.wait(20)
+    dbg.set_param("clip", "filename", FORWARD); T.wait(1); T.ready(19)
     T.check("VID-032 un bon fichier remet le nœud en marche", dbg.node_error("clip") == "" and dbg.get("clip", "playing") == 1)
     T.clear()
+
+    -- Sa jumelle inversée arrive avant que la première image soit décodée.
+    local still = 0
+    for _ = 1, 5 do
+        dbg.open_demo("demo_video_wall"); T.wait(3)
+        if not T.wait_until(function() return shown("clip") > 0 end, 90) then still = still + 1 end
+        dbg.new(); T.wait(3)
+    end
+    T.equal("VID-033 une vidéo inversée donnée aussitôt ne fige pas la lecture", still, 0)
 
     playback()
     accurate_jumps()

@@ -51,7 +51,7 @@ Ogre::MaterialPtr MaterialAnimNode::resolveMaterial() {
 
 Ogre::TextureUnitState* MaterialAnimNode::resolveTUS(Ogre::MaterialPtr& outMat) {
     outMat = resolveMaterial();
-    if (outMat.isNull()) return nullptr;
+    if (!outMat) return nullptr;
     if (outMat->getNumTechniques() == 0) return nullptr;
     auto* tech = outMat->getTechnique(0);
     if (tech->getNumPasses() == 0) return nullptr;
@@ -64,7 +64,7 @@ void MaterialAnimNode::captureBackupIfNeeded() {
     if (mBackupCaptured) return;
     Ogre::MaterialPtr mat;
     auto* tus = resolveTUS(mat);
-    if (!tus || mat.isNull()) return;
+    if (!tus || !mat) return;
     auto* pass = mat->getTechnique(0)->getPass(0);
     mBackupMaterialRef = mat;
     mBackupLayerIndex = mLayerIndex;
@@ -84,7 +84,7 @@ void MaterialAnimNode::captureBackupIfNeeded() {
 }
 
 void MaterialAnimNode::restoreBackup() {
-    if (!mBackupCaptured || mBackupMaterialRef.isNull()) return;
+    if (!mBackupCaptured || !mBackupMaterialRef) return;
     if (mBackupLayerIndex < 0) return;
     moveLayer(*mBackupMaterialRef, static_cast<unsigned short>(mBackupLayerIndex), [this](Ogre::TextureUnitState& layer) {
         layer.setTextureScroll(mBackupTexUScroll, mBackupTexVScroll);
@@ -119,7 +119,7 @@ void MaterialAnimNode::update() {
         // Material changed -> restore previous, capture new
         restoreBackup();
         mTargetMaterial = matParam->stringVal;
-        mBackupMaterialRef.setNull();
+        mBackupMaterialRef.reset();
         mBackupCaptured = false;
     }
     auto* layerParam = mSpec.getParam("layer_index");
@@ -131,7 +131,7 @@ void MaterialAnimNode::update() {
 
     Ogre::MaterialPtr mat;
     auto* tus = resolveTUS(mat);
-    if (!tus || mat.isNull()) return;
+    if (!tus || !mat) return;
 
     captureBackupIfNeeded();
 

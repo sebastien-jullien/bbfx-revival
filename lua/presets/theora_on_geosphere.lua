@@ -18,7 +18,7 @@ return {
     name = "theora_on_geosphere",
     version = 1,
     category = "VJ",
-    description = "TheoraClipNode -> MaterialBridgeNode -> Geosphere : video bombe.ogg appliquee sur sphere 3D via DAG pure (Sprint S5 demo)",
+    description = "A video wrapped around a sphere",
     tags = {"vj", "video", "mesh", "demo", "lot_v", "material_bridge", "theora"},
     params = ParamSpec.declare({
         ParamSpec.enum("lighting_mode", "unlit", {"unlit", "lit", "emissive"},

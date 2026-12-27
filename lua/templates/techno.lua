@@ -13,6 +13,7 @@ return {
         dbg.create("PerlinFxNode", "perlin")
         dbg.create("ColorShiftNode", "color")
         dbg.create("CameraNode", "cam")
+        dbg.set_param("cam", "look_at", "scene")
         dbg.create("LightNode", "light")
         -- Le cube au centre, l'anneau et la boule de part et d'autre.
         dbg.set("mesh2", "position.x", -95); dbg.set("mesh2", "position.z", -60); dbg.set("mesh2", "rotation.x", 60)

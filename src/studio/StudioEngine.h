@@ -4,6 +4,9 @@
 #include "OutputManager.h"
 #include "../fx/OwnedTexture.h"
 #include "../fx/PostProcessStack.h"
+#include "../core/Stage.h"
+#include "render/HdrChain.h"
+#include "render/StageLight.h"
 #include <OgreTexture.h>
 #include <OgreRenderTexture.h>
 #include <SDL3/SDL.h>
@@ -11,17 +14,6 @@
 #include <memory>
 
 namespace bbfx {
-
-/// RAII guard that saves and restores GL state (FBO, viewport) around OGRE renders.
-/// Prevents ImGui/OGRE GL state conflicts.
-class GLStateGuard {
-public:
-    GLStateGuard();
-    ~GLStateGuard();
-private:
-    int mSavedFBO = 0;
-    int mSavedViewport[4] = {};
-};
 
 /// Engine subclass for bbfx-studio.
 ///
@@ -36,13 +28,10 @@ public:
     explicit StudioEngine(sol::state& lua);
     ~StudioEngine() override;
 
-    // Override: runs the ImGui + OGRE combined render loop.
-    void startRendering() override;
-
     // ── RenderTexture API (used by ViewportPanel) ─────────────────────────────
     void initRenderTexture(uint32_t width, uint32_t height);
     void resizeRenderTexture(uint32_t width, uint32_t height);
-    /// Dessine la scène, puis ses effets d'image. `keep` : l'image compte pour les effets de
+    /// Dessine le décor montré, ou les deux d'un passage, puis les effets d'image. `keep` : l'image compte pour les effets de
     /// traînée ; faux quand la même image est redessinée.
     void updateRenderTarget(bool keep = true);
     /// Image montrée partout, effets compris : vue du Studio, mode Performance, sorties, captures, export.
@@ -54,33 +43,67 @@ public:
     /// Impose la taille du rendu pendant un export ; 0, 0 la rend à la fenêtre.
     void lockRenderSize(uint32_t width, uint32_t height);
     /// Enregistre l'image déjà rendue, effets d'écran compris. Lève une exception en cas d'échec.
+    /// Octets rouge, vert et bleu de l'image finie, telle qu'elle vient d'être dessinée.
+    std::vector<unsigned char> copyFrame() const;
     void saveFrame(const std::string& path);
     /// Capture the current RenderTexture contents to a PNG file.
     bool captureFrame(const std::string& path);
     /// Dessine la scène et rend ses pixels RVB. Vide si rien n'est prêt.
     std::vector<unsigned char> readFrame(int& width, int& height);
-    /// Returns the OGRE RenderTexture (for debug/FBO access).
-    Ogre::RenderTexture* getRenderTarget() const { return mRenderTarget; }
-    Ogre::RenderTarget* getPictureTarget() const override { return mRenderTarget; }
+    SDL_GLContext getGLContext() const { return mGLContext; }
+    Ogre::RenderTarget* getPictureTarget() const override;
+    bool setImageEffect(const std::string& name, bool on) override;
     void savePicture(const std::string& path) override { saveFrame(path); }
 
-    SDL_GLContext getGLContext() const { return mGLContext; }
+    // ── Rendu final du projet ──
+    /// Rendu à grande plage de lumière, avec ses réglages. Sans lui, l'image est celle de la 3.5.
+    void setHdr(bool on);
+    bool isHdr() const { return mHdr; }
+    bool drawsAir() const override { return mHdr; }
+    StageLight& getStageLight() { return mStageLight; }
+    Look& getLook() { return mLook; }
 
-    /// Must be called when compositor chain changes invalidate the FBO state.
-    /// Forces full RT rebuild on next resize (even if same dimensions).
-    void invalidateFBOCache() { mCachedFBO = -1; mForceRTRebuild = true; }
+    /// Fait avancer les effets animés de tous les décors.
+    void advanceEffects(float dt);
+    /// Remet l'horloge des effets à cet instant et oublie les images d'avant : le même passage redonne la même image.
+    void startEffects(float seconds);
 
 private:
     SDL_GLContext mGLContext = nullptr;
 
-    OwnedTexture mRenderTex;
-    Ogre::RenderTexture* mRenderTarget = nullptr;
+    /// Un décor dessiné, et de quoi lui passer ses effets.
+    struct StageImage {
+        explicit StageImage(const std::string& name) : name(name), buffers(name + "_Effects") {}
+        std::string name;
+        OwnedTexture scene;
+        ImageBuffers buffers;
+        std::weak_ptr<Stage> stage;     // celui dont `buffers` garde l'image précédente
+        bool common = true;             // le décor commun
+        HdrHistory history;
+    };
+    StageImage mImages[2] = {StageImage("StudioRenderTexture"), StageImage("StudioLeavingTexture")};
+    StageImage mWarmingImage{"StudioWarmingTexture"};
+    OwnedTexture mMixed;                // les deux décors d'un passage, mélangés
+    ImageBuffers mMasterBuffers{"StudioMaster"};
+    Ogre::TexturePtr mShownImage;
+    bool mAidsShown = true;
+
+    bool mHdr = false;
+    Look mLook;
+    void forgetScene(Ogre::SceneManager* scene) override;
+
+    HdrChain mChain{"StudioHdr"}, mWarmingChain{"StudioWarmingHdr"};
+    StageLight mStageLight;
+    float mTime = 0.0f, mDt = 0.0f;
+
+    /// Image réservée à ce décor, en laissant à l'autre la sienne.
+    StageImage& imageOf(const std::shared_ptr<Stage>& stage, const StageImage* other);
+    Ogre::TexturePtr drawStage(const std::shared_ptr<Stage>& stage, StageImage& image, uint32_t width, uint32_t height, bool keep);
+    Ogre::TexturePtr mixStages(const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming);
 
     uint32_t mRTWidth = 1280;
     uint32_t mRTHeight = 720;
     uint32_t mLockedWidth = 0, mLockedHeight = 0;
-    int mCachedFBO = -1;        // cached GL FBO ID for the RenderTexture
-    bool mForceRTRebuild = false; // force initRenderTexture even if same size
 
     // ── Output Manager (v3.4 — replaces dual output v3.3) ──────────────────
 public:
@@ -90,22 +113,26 @@ public:
     bool isOutputOpen() const;
     void toggleOutputFullscreen();
     void setOutputResolution(int w, int h);
-    void setOutputMonitor(int monitorIndex);
     void updateOutputTarget();
 
     /// Repères de l'éditeur (grille, poignées, contour de sélection) : visibles pour qui travaille,
     /// jamais pour le public. Les objets concernés portent ce seul bit de visibilité.
     static constexpr unsigned kEditorAids = 1u << 31;
-    void showEditorAids(bool show);
+    void showEditorAids(bool show) { mAidsShown = show; }
     /// Vrai si une fenêtre de sortie montre l'image en ce moment.
     bool hasAudience() const;
-    ImTextureID getOutputTextureID() const;
 
     /// Access the OutputManager for multi-output (v3.4).
     OutputManager* getOutputManager() { return mOutputManager.get(); }
 
-    /// Access the PostProcessStack (v3.5.1).
-    PostProcessStack* getPostProcessStack() { return mPostProcessStack.get(); }
+    /// Caméra du décor qui est à l'image.
+    Ogre::Camera* getShownCamera() const;
+
+    /// Effets du décor en cours (Stage) ; ceux du décor commun s'appliquent à l'image finie.
+    PostProcessStack* getPostProcessStack() {
+        const auto& stage = Stage::current();
+        return stage ? &stage->getEffects() : mPostProcessStack.get();
+    }
 
 private:
     std::unique_ptr<OutputManager> mOutputManager;

@@ -6,14 +6,10 @@
 
 namespace bbfx {
 
-/// v3.5 Lot G — Plugin Manager UI panel.
-///
-/// Replaces the inline Lot-D placeholder window inside StudioApp. Two tabs:
-///   - "Installed" : full list + per-plugin actions (toggle enable, context
-///     menu with Check Update / Uninstall / Open Folder / Fork & Remix),
-///     badges, sort, search, storage readout, bulk enable/disable.
-///   - "Community" : placeholder until Lot H lands the full VS Code
-///     Marketplace-style browser.
+/// Plugin Manager panel. Two tabs:
+///   - "Installed": every plugin with its actions (enable, check update, uninstall, open folder, fork), badges, sort,
+///     search and size on disk.
+///   - "Community": opens the CommunityBrowserPanel.
 class PluginManagerPanel {
 public:
     PluginManagerPanel() = default;
@@ -21,10 +17,6 @@ public:
     /// Draw the panel. The window is decorated with a close button; caller
     /// owns the visibility bool via `open`.
     void render(bool* open);
-
-    /// Which tab is currently active. 0 = Installed, 1 = Community.
-    int  activeTab() const { return mActiveTab; }
-    void setActiveTab(int tab) { mActiveTab = tab; }
 
     /// Callback to open the dedicated CommunityBrowserPanel.
     void setOpenCommunityBrowserCb(std::function<void()> cb) { mOpenCommunityBrowser = std::move(cb); }

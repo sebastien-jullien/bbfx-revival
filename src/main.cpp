@@ -46,6 +46,7 @@ std::filesystem::path resolveLuaScriptPath(const std::filesystem::path& projectR
 
 int main(int argc, char* argv[]) {
     try {
+        bbfx::UserPaths::keepErrorsInLog();
         bbfx::UserPaths::enterProgramDir();
         auto projectRoot = findProjectRoot(std::filesystem::current_path());
         sol::state lua;

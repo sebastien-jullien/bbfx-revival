@@ -48,7 +48,7 @@ public:
 private:
     void ensureLoaded();
     void renderSidebar();
-    void renderGrid(float gridWidth);
+    void renderGrid();
     void renderDetails(float detailWidth);
     void renderCard(const CommunityIndexEntry& e);
     void startInstall(const CommunityIndexEntry& e);

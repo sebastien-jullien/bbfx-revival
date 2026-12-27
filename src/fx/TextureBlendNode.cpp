@@ -54,6 +54,9 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     matOutDef.readOnly = true;
     matOutDef.tooltip = "Read-only: live material name produced by this blend. Routable to MaterialBridgeNode.";
     mSpec.addParam(matOutDef);
+    matOutDef.name = "texture_out"; matOutDef.label = "Texture (out)";
+    matOutDef.tooltip = "The mix as one picture, for the nodes linked to this one.";
+    mSpec.addParam(matOutDef);
 
     setParamSpec(&mSpec);
 
@@ -145,7 +148,7 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
 }
 
 void TextureBlendNode::buildMaterialIfNeeded() {
-    if (!mGeneratedMaterial.isNull()) return;
+    if (mGeneratedMaterial) return;
 
     auto& mm = Ogre::MaterialManager::getSingleton();
     // Create the material FRESH in the DEFAULT ("General") resource group — NOT by cloning
@@ -156,7 +159,7 @@ void TextureBlendNode::buildMaterialIfNeeded() {
     // textures (the resource locations are there) and is fixed-function (proven render path,
     // same as MaterialBridge/FSO auto-wrap).
     mGeneratedMaterial = mm.getByName(mGeneratedMaterialName);
-    if (mGeneratedMaterial.isNull()) {
+    if (!mGeneratedMaterial) {
         mGeneratedMaterial = mm.create(mGeneratedMaterialName,
                                        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
     }
@@ -176,7 +179,7 @@ void TextureBlendNode::buildMaterialIfNeeded() {
 }
 
 void TextureBlendNode::applyBlendMode() {
-    if (mGeneratedMaterial.isNull()) return;
+    if (!mGeneratedMaterial) return;
     auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
     if (pass->getNumTextureUnitStates() < 3) return;
     using namespace Ogre;
@@ -216,7 +219,7 @@ void TextureBlendNode::applyTUSTransforms(int tusIndex,
                                           float& prevU, float& prevV, float& prevR,
                                           float& prevSU, float& prevSV)
 {
-    if (mGeneratedMaterial.isNull()) return;
+    if (!mGeneratedMaterial) return;
     if (scrollU == prevU && scrollV == prevV && rotate == prevR && scaleU == prevSU && scaleV == prevSV) return;
     moveLayer(*mGeneratedMaterial, static_cast<unsigned short>(tusIndex), [&](Ogre::TextureUnitState& layer) {
         layer.setTextureScroll(scrollU, scrollV);
@@ -232,7 +235,7 @@ void TextureBlendNode::update() {
     if (!mEnabled) return;
 
     buildMaterialIfNeeded();
-    if (mGeneratedMaterial.isNull()) return;
+    if (!mGeneratedMaterial) return;
 
     const auto setLayer = [this](unsigned short layer, const std::string& texture) {
         const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
@@ -391,13 +394,21 @@ void TextureBlendNode::update() {
     auto* miParam = mSpec.getParam("mask_invert");
     bool invert = (miParam ? miParam->boolVal : false);
     if (invert != mPrevMaskInvert) {
-        Ogre::TextureUnitState::UVWAddressingMode am{};
+        Ogre::Sampler::UVWAddressingMode am{};
         am.u = invert ? Ogre::TextureUnitState::TAM_MIRROR : Ogre::TextureUnitState::TAM_WRAP;
         am.v = am.u;
         am.w = am.u;
         onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(1)->setTextureAddressingMode(am); });
         mPrevMaskInvert = invert;
     }
+
+    // Le mélange à plat, à la taille de sa plus grande couche.
+    if (!mPicture) mPicture = std::make_unique<MaterialPicture>(mGeneratedMaterialName + "/picture");
+    unsigned width = 256, height = 256;
+    for (const auto& name : {mPrevTexA, mPrevTexB})
+        if (const auto texture = pictureTexture(name)) { width = std::max(width, texture->getWidth()); height = std::max(height, texture->getHeight()); }
+    mPicture->draw(mGeneratedMaterial, width, height);
+    mSpec.getParam("texture_out")->stringVal = mPicture->getName();
 
     // Material ready flag
     auto& out = getOutputs();
@@ -406,9 +417,10 @@ void TextureBlendNode::update() {
 }
 
 void TextureBlendNode::cleanup() {
-    if (!mGeneratedMaterial.isNull()) {
+    if (mPicture) mPicture->release();
+    if (mGeneratedMaterial) {
         Ogre::MaterialManager::getSingleton().remove(mGeneratedMaterialName);
-        mGeneratedMaterial.setNull();
+        mGeneratedMaterial.reset();
     }
 }
 

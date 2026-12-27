@@ -30,7 +30,7 @@ void PerlinVertexShader::_applyNoise(VertexData* data, const CpuMeshData& cpuDat
     float* dstPos = mDstPos.data();
     const float tScaled = (timeDensity > 1e-4f) ? (time / timeDensity) : time;
     for (size_t i = 0; i < needed; i += 3) {
-        float nv = 1.0f + displacement * noise3(
+        float nv = 1.0f + displacement * softNoise(
             srcPos[i]   / density + tScaled,
             srcPos[i+1] / density + tScaled,
             srcPos[i+2] / density + tScaled);

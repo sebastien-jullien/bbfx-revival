@@ -38,7 +38,7 @@ struct Event {
 class Animator : public AnimationNodeListener {
 public:
     Animator();
-    virtual ~Animator();
+    ~Animator() override;
     static Animator* instance();
     void notifyPortAdded(AnimationPort* port) override { add(port); }
     void notifyPortRemoved(AnimationPort* port) override { remove(port); }
@@ -68,6 +68,21 @@ public:
     /// Les nœuds à montrer à l'utilisateur.
     std::vector<std::string> getVisibleNodeNames() const;
     AnimationNode* getRegisteredNode(const std::string& name) const;
+    /// Les nœuds d'une classe, par nom. La liste n'est refaite que si le graphe a changé ; ne rien
+    /// ajouter ni retirer en la parcourant.
+    template <class T> const std::vector<T*>& nodesOf() const {
+        static std::vector<T*> found;
+        static const Animator* owner = nullptr;
+        static unsigned long seen = 0;
+        Lock guard(mMutex);
+        if (owner == this && seen == mChanges) return found;
+        owner = this;
+        seen = mChanges;
+        found.clear();
+        for (const auto& [name, node] : mRegisteredNodes)
+            if (auto* one = dynamic_cast<T*>(node)) found.push_back(one);
+        return found;
+    }
     void exportDOT(const string& filename) const;
     /// Écarts entre les nœuds inscrits et le graphe : port sans nœud inscrit, port
     /// inscrit absent du graphe. Vide quand tout concorde. Pour les tests.
@@ -94,6 +109,12 @@ public:
     unsigned long getOrderBuilds() const { return mOrderBuilds; }
     double getLastPassMs() const { return mLastPassMs; }
 
+    /// Avance dès qu'un nœud, un port, un nom ou un lien change : ce qui montre le graphe ne
+    /// refait ses listes qu'à ce moment-là.
+    unsigned long getChanges() const { return mChanges; }
+    std::size_t getLinkCount() const;
+    std::size_t getNodeCount() const { return mRegisteredNodes.size(); }
+
 protected:
     struct Source { AnimationPort* port; unsigned long serial; };
     struct PortLinks {
@@ -114,9 +135,16 @@ protected:
 
     std::vector<AnimationNode*> mOrder;         // nul : nœud retiré depuis le dernier calcul d'ordre
     bool mOrderStale = true;
+    unsigned long mChanges = 0;
+    void noteChange() { mOrderStale = true; ++mChanges; }
     unsigned long mOrderBuilds = 0;
     double mLastPassMs = 0.0;
     void rebuildOrder();
+    /// Ce que reçoit chaque nœud de `mOrder` avant son calcul : la valeur d'une sortie, ou le temps de l'image (`from` nul).
+    struct Pull { AnimationPort* to; const AnimationPort* from; };
+    std::vector<Pull> mPulls;
+    std::vector<std::size_t> mPullsEnd;         // fin de ceux du nœud de même rang
+    void listPulls();
     void pullInputs(AnimationNode& node, float dt);
 
     void erasePort(AnimationPort* port); // verrou déjà pris

@@ -12,7 +12,7 @@ using namespace Ogre;
 class WaveVertexShader : public SoftwareVertexShader, public AnimationNode {
 public:
     WaveVertexShader(const String& meshName, const String& cloneName, const std::string& nodeName = "WaveVertexShader");
-    virtual ~WaveVertexShader();
+    ~WaveVertexShader() override;
     void renderOneFrame(Real dt) override;
     void update() override;
     void setEnabled(bool en) override;
@@ -25,14 +25,8 @@ public:
         mStudioSceneNodeName = snName;
     }
 
-    float getAmplitude() const { return amplitude; }
-    void setAmplitude(float v) { amplitude = v; }
-    float getFrequency() const { return frequency; }
-    void setFrequency(float v) { frequency = v; }
     float getSpeed() const { return speed; }
     void setSpeed(float v) { speed = v; }
-    int getAxis() const { return axis; }
-    void setAxis(int v) { axis = v; }
 
 protected:
     float time = 0.0f;

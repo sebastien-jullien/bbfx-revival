@@ -2,9 +2,12 @@
 
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include "../render/OwnMatter.h"
 #include <OgreSceneManager.h>
 #include <OgreSceneNode.h>
 #include <OgreEntity.h>
+
+#include <memory>
 
 namespace bbfx {
 
@@ -59,7 +62,6 @@ public:
     /// FX override: hides the original entity while an FX clone replaces it.
     /// Separate from mUserVisible so isNodeVisible() still returns the intended state.
     void setFxHidden(bool h) { mFxHidden = h; }
-    bool isFxHidden() const { return mFxHidden; }
 
 private:
     Ogre::SceneManager* mScene;
@@ -69,6 +71,9 @@ private:
     std::string mCurrentMesh;
     std::string mMeshError;     // maillage qui n'a pas pu être lu
     std::string mCurrentMaterial;
+    std::unique_ptr<OwnMatter> mPainted;    ///< matière qui montre l'image reliée à `material_source`
+    int mPaintedVersion = -1;
+    int mPaintedPart = 0;
     Ogre::Vector3 mOffsetPos   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetRot   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetScale = Ogre::Vector3::UNIT_SCALE;
@@ -90,7 +95,13 @@ private:
     void createDefaultObject();
     std::string wantedMesh() const;
     void fitDisplayScale();
+    void dress();
+    /// Place l'image reliée : dépliage du modèle, projection ou enveloppe.
+    void layPicture();
+    void wearOwnMaterials(Ogre::Entity& entity, const std::string& chosen);
     Ogre::Entity* createEntity(const std::string& name, const std::string& mesh);
+    /// Faux tant que les images de ce maillage se lisent : l'objet montré reste en place.
+    static bool isMeshReady(const std::string& mesh);
 };
 
 } // namespace bbfx

@@ -2,6 +2,7 @@
 #include "../core/Animator.h"
 #include "../studio/nodes/SceneObjectNode.h"
 #include "../core/Engine.h"
+#include "../core/Meter.h"
 #include <OgreMeshManager.h>
 #include <OgreEntity.h>
 #include <OgreSceneManager.h>
@@ -41,13 +42,13 @@ void WaveVertexShader::createDeferredEntity() {
     if (mEntityCreated || mStudioEntityName.empty()) return;
     auto cloneMesh = Ogre::MeshManager::getSingleton().getByName(mCloneMeshName);
     if (!cloneMesh) return;
-    auto* engine = Engine::instance();
-    auto* sceneMgr = engine ? engine->getSceneManager() : nullptr;
+    auto* sceneMgr = getScene();
     if (!sceneMgr) return;
     try {
         auto* entity = sceneMgr->createEntity(mStudioEntityName, mCloneMeshName);
         auto* sceneNode = sceneMgr->getRootSceneNode()->createChildSceneNode(mStudioSceneNodeName);
         sceneNode->attachObject(entity);
+        Meter::own(*sceneNode, *this);
         mEntityCreated = true;
     } catch (...) {}
 }
@@ -69,8 +70,7 @@ void WaveVertexShader::cleanup() {
     if (sceneObj && sceneObj->isEnabled() && sceneObj->getSceneNode())
         sceneObj->getSceneNode()->setVisible(true);
     // Destroy FX clone OGRE objects (not just hide)
-    auto* engine = Engine::instance();
-    auto* sceneMgr = engine ? engine->getSceneManager() : nullptr;
+    auto* sceneMgr = getScene();
     if (sceneMgr && !mStudioSceneNodeName.empty()) {
         try {
             if (sceneMgr->hasSceneNode(mStudioSceneNodeName)) {
@@ -89,8 +89,7 @@ void WaveVertexShader::cleanup() {
 
 void WaveVertexShader::setFxVisible(bool vis) {
     if (mStudioSceneNodeName.empty()) return;
-    auto* engine = Engine::instance();
-    auto* sceneMgr = engine ? engine->getSceneManager() : nullptr;
+    auto* sceneMgr = getScene();
     if (!sceneMgr) return;
     try {
         if (sceneMgr->hasSceneNode(mStudioSceneNodeName))
@@ -120,6 +119,8 @@ void WaveVertexShader::resolveTarget() {
                 targetName = sources[0]->getName();
         }
     }
+
+    showTargets({targetName});
 
     // Target removed (link deleted) → hide FX clone, restore original mesh
     if (targetName.empty()) {
@@ -162,8 +163,7 @@ void WaveVertexShader::resolveTarget() {
     sceneObj->getSceneNode()->setVisible(false);
 
     // Sync transform
-    auto* engine = Engine::instance();
-    auto* sceneMgr = engine ? engine->getSceneManager() : nullptr;
+    auto* sceneMgr = getScene();
     if (!sceneMgr || mStudioSceneNodeName.empty()) return;
     try {
         if (sceneMgr->hasSceneNode(mStudioSceneNodeName)) {

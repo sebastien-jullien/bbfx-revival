@@ -1,6 +1,8 @@
 #include "ShaderPreviewRenderer.h"
 #include "../core/Engine.h"
 #include "../fx/ShaderFxNode.h"
+#include "render/Matter.h"
+#include "render/StageLight.h"
 #include <Ogre.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreHighLevelGpuProgramManager.h>
@@ -27,6 +29,7 @@ ShaderPreviewRenderer::ShaderPreviewRenderer() {}
 
 ShaderPreviewRenderer::~ShaderPreviewRenderer() {
     invalidate();
+    mStage.reset();
     if (mPlaceholder) {
         GLuint id = static_cast<GLuint>(mPlaceholder);
         glDeleteTextures(1, &id);
@@ -62,7 +65,7 @@ void ShaderPreviewRenderer::initialize(Ogre::Root* root) {
 
     try {
         mSceneMgr = root->createSceneManager("DefaultSceneManager", "ShaderPreviewScene");
-        Engine::releaseShadersAfterDrawing(*mSceneMgr);
+        Engine::watchDrawing(*mSceneMgr);
         mSceneMgr->setAmbientLight(Ogre::ColourValue(0.3f, 0.3f, 0.3f));
 
         mCamera = mSceneMgr->createCamera("PreviewCamera");
@@ -75,6 +78,15 @@ void ShaderPreviewRenderer::initialize(Ogre::Root* root) {
         camNode->attachObject(mCamera);
         camNode->setPosition(0, 0, 3);
         camNode->lookAt(Ogre::Vector3(0, 0, 0), Ogre::Node::TS_WORLD);
+
+        mBallCamera = mSceneMgr->createCamera("PreviewBallCamera");
+        mBallCamera->setNearClipDistance(1.0f);
+        mBallCamera->setFarClipDistance(500.0f);
+        mBallCamera->setAutoAspectRatio(false);
+        mBallCamera->setAspectRatio(1.0f);
+        auto* ballNode = mSceneMgr->getRootSceneNode()->createChildSceneNode(Ogre::Vector3(0, 0, 3 * kBallScale));
+        ballNode->attachObject(mBallCamera);
+        ballNode->lookAt(Ogre::Vector3(0, 0, 0), Ogre::Node::TS_WORLD);
 
         mLight = mSceneMgr->createLight("PreviewLight");
         mLight->setType(Ogre::Light::LT_DIRECTIONAL);
@@ -110,13 +122,13 @@ void ShaderPreviewRenderer::createPreviewRTT(const std::string& name, const std:
         Ogre::RenderTexture* rt = tex->getBuffer()->getRenderTarget();
         rt->setAutoUpdated(false);
 
-        Ogre::Viewport* vp = rt->addViewport(mCamera);
+        Ogre::Viewport* vp = rt->addViewport(isSphere ? mBallCamera : mCamera);
         vp->setBackgroundColour(Ogre::ColourValue(0.1f, 0.1f, 0.1f));
         vp->setOverlaysEnabled(false);
 
         // Create a mesh entity in the preview scene
         std::string entityName = "PreviewEntity_" + name;
-        std::string meshName = isSphere ? "geosphere4500.mesh" : "bbfx_plane.mesh";
+        std::string meshName = isSphere ? "sphere.mesh" : "bbfx_plane.mesh";
 
         Ogre::Entity* entity = nullptr;
         try {
@@ -135,8 +147,8 @@ void ShaderPreviewRenderer::createPreviewRTT(const std::string& name, const std:
             node->attachObject(entity);
             const float half = std::tan(mCamera->getFOVy().valueRadians() / 2.0f) * 3.0f;
             if (isSphere) {
-                const float radius = entity->getMesh()->getBoundingSphereRadius();
-                if (radius > 0.0f) node->setScale(Ogre::Vector3(half * 0.85f / radius));
+                const float radius = entity->getMesh()->getBounds().getHalfSize().x;
+                if (radius > 0.0f) node->setScale(Ogre::Vector3(half * kBallScale * 0.85f / radius));
             } else {
                 node->pitch(Ogre::Degree(90));  // le plan livré est couché : il fait face à la caméra
                 node->setScale(Ogre::Vector3(half * 2.0f));
@@ -182,10 +194,9 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
 
     try {
         std::string vertPath = vertFile.empty() ? "passthrough.vert" : vertFile;
-        std::string fragPath = fragFile;
 
         std::string vertSource = openShader(vertPath);
-        std::string fragSource = openShader(fragPath);
+        std::string fragSource = openShader(fragFile);
 
         static int sCounter = 0;
         std::string uid = std::to_string(++sCounter);
@@ -228,7 +239,7 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
             }
 
         std::cout << "[ShaderPreviewRenderer] Built preview material '" << matName
-                  << "' from " << vertPath << " + " << fragPath << std::endl;
+                  << "' from " << vertPath << " + " << fragFile << std::endl;
         mShaderMaterials[fragFile] = matName;
         return matName;
     } catch (const std::exception& e) {
@@ -267,8 +278,20 @@ void ShaderPreviewRenderer::update(float deltaTime) {
     if (mUpdateTimer < kUpdateInterval) return;
     mUpdateTimer = 0.0f;
 
+    bool lit = false;
     for (auto& [name, entry] : mPreviews) {
         if (!entry.renderTarget || !entry.entity || entry.asked < ImGui::GetFrameCount() - 1) continue;
+
+        // Une matière physique lit sa lumière dans le décor : celui de l'aperçu a son propre studio.
+        if (!lit && matter::is(entry.materialName)) {
+            lit = true;
+            if (!mStage) mStage = std::make_unique<StageLight>();
+            static const Look look;
+            Atmosphere air;
+            air.given = true;
+            air.around = "studio_softbox";
+            mStage->prepare({*mSceneMgr, *mBallCamera, Ogre::ColourValue(0.1f, 0.1f, 0.1f), look, air, {}, mTime, kUpdateInterval}, kPreviewSize, kPreviewSize);
+        }
 
         // Update time uniform on the material if it has gpu params
         try {

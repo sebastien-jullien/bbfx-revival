@@ -91,15 +91,6 @@ bool writeEntryContents(void* reader, const fs::path& outPath,
 
 } // anonymous
 
-bool ZipExtractor::isValidZip(const fs::path& zipPath) {
-    void* reader = mz_zip_reader_create();
-    if (!reader) return false;
-    bool ok = mz_zip_reader_open_file(reader, zipPath.string().c_str()) == MZ_OK;
-    if (ok) mz_zip_reader_close(reader);
-    mz_zip_reader_delete(&reader);
-    return ok;
-}
-
 bool ZipExtractor::extract(const fs::path& zipPath,
                            const fs::path& destDir,
                            const Options& opts,
@@ -199,12 +190,13 @@ bool ZipExtractor::extract(const fs::path& zipPath,
     err = mz_zip_reader_goto_first_entry(reader);
     while (err == MZ_OK) {
         mz_zip_file* info = nullptr;
-        if (mz_zip_reader_entry_get_info(reader, &info) != MZ_OK || !info) break;
+        err = mz_zip_reader_entry_get_info(reader, &info);
+        if (err != MZ_OK || !info) break;
 
         std::string rawName = info->filename ? std::string(info->filename) : std::string();
         std::string safe = sanitizeEntryName(rawName, opts);
         // sanitize already passed in the validation pass — sanity.
-        if (safe.empty()) { err = MZ_END_OF_LIST; break; }
+        if (safe.empty()) { err = MZ_FORMAT_ERROR; break; }
 
         fs::path out = destDir / safe;
 
@@ -227,7 +219,8 @@ bool ZipExtractor::extract(const fs::path& zipPath,
 
     mz_zip_reader_close(reader);
     mz_zip_reader_delete(&reader);
-    return true;
+    if (err != MZ_END_OF_LIST) errorMessage = "the archive is damaged";
+    return err == MZ_END_OF_LIST;
 }
 
 } // namespace bbfx

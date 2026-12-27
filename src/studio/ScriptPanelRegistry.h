@@ -41,10 +41,6 @@ public:
     /// List titles (for the Windows menu so the user can toggle panels).
     std::vector<std::string> titles() const;
 
-    /// Toggle visibility of a panel — returns the new state, or false
-    /// if the panel was not found.
-    bool toggleVisible(const std::string& title);
-
 private:
     ScriptPanelRegistry() = default;
     ScriptPanelRegistry(const ScriptPanelRegistry&) = delete;

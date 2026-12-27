@@ -327,11 +327,11 @@ void GamepadPanel::renderTouchpad(GamepadManager& g) {
     dl->AddRect(p, { p.x + padW, p.y + padH },
                 IM_COL32(100, 100, 110, 255), 4.0f, 0, 1.5f);
     // finger colors
-    ImU32 cols[2] = {
+    const ImU32 cols[2] = {
         IM_COL32( 90, 170, 255, 230),
         IM_COL32(255, 100, 120, 230),
     };
-    for (int i = 0; i < n; ++i) {
+    for (int i = 0; i < std::min(n, 2); ++i) {
         if (!f[i].down) continue;
         ImVec2 fp{ p.x + f[i].x * padW, p.y + f[i].y * padH };
         float r = 8.0f + f[i].pressure * 18.0f;

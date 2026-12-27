@@ -1,0 +1,48 @@
+# Analyse statique du code de BBFx : `clang-tidy -p <dossier de construction> src/...`, ou tools\lint.ps1.
+# Seules les familles qui montrent des fautes sont retenues : ni style, ni mise en forme.
+# Écartées parce qu'elles visent ici autre chose que des fautes : les constantes de Windows écrites comme des nombres
+# (no-int-to-ptr), deux classes du même nom dans BBFx et OGRE (forward-declaration-namespace), dr_libs et stb inclus
+# comme sources (suspicious-include), des graduations dessinées à pas décimal (FloatLoopCounter).
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  concurrency-*,
+  performance-*,
+  misc-redundant-expression,
+  misc-unused-using-decls,
+  modernize-use-override,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-reserved-identifier,
+  -bugprone-exception-escape,
+  -bugprone-branch-clone,
+  -bugprone-forward-declaration-namespace,
+  -bugprone-suspicious-include,
+  -concurrency-mt-unsafe,
+  -clang-analyzer-optin.cplusplus.VirtualCall,
+  -clang-analyzer-optin.performance.Padding,
+  -clang-analyzer-security.FloatLoopCounter,
+  -performance-enum-size,
+  -performance-no-int-to-ptr,
+  -performance-no-automatic-move,
+  -performance-inefficient-string-concatenation,
+  -performance-avoid-endl
+# Alertes graves : elles arrêtent l'analyse.
+WarningsAsErrors: >
+  bugprone-use-after-move,
+  bugprone-dangling-handle,
+  bugprone-infinite-loop,
+  bugprone-sizeof-*,
+  bugprone-suspicious-memset-usage,
+  bugprone-undefined-memory-manipulation,
+  bugprone-unused-raii,
+  clang-analyzer-core.*,
+  clang-analyzer-cplusplus.*
+HeaderFilterRegex: '.*[/\\]src[/\\].*'
+CheckOptions:
+  # Les objets de sol2 se passent par valeur, comme le veut sol2 ; une suite à donner (std::function) est gardée.
+  - key: performance-unnecessary-value-param.AllowedTypes
+    value: '.*(sol::|basic_table|table_core|basic_lua_table|basic_object|basic_function|protected_function|optional|std::function|function|HttpResponse|shared_ptr|SharedPtr).*'
+FormatStyle: none

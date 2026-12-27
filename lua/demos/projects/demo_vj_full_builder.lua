@@ -13,9 +13,9 @@
 -- Layout : caméra MOBILE (orbit) · vidéo PLEIN ÉCRAN (backdrop) · 120 BPM.
 
 return {
-    name = "Full VJ Show",
+    name = "Full VJ Graph",
     bpm = 120,
-    description = "Kitchen-sink VJ : geosphere Perlin + knot Wave/ColorShift + Galaxy/Confetti + vidéo backdrop + TextureBlend + gamepad toggle overlay — caméra orbit.",
+    description = "Meshes, particles, a video backdrop, a texture blend and gamepad buttons in a single graph.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(120) end
@@ -72,6 +72,7 @@ return {
         dbg.set_param("router_toggle", "button_index", "0"); dbg.set_param("router_toggle","mode","toggle")
 
         dbg.set_param("cam", "mode", "orbit")
+        dbg.set_param("cam", "look_at", "scene")
         dbg.set("cam","orbit_radius",220.0); dbg.set("cam","orbit_speed",0.24); dbg.set("cam","orbit_height",50.0)
 
         dbg.set("light_key","position.x",100.0); dbg.set("light_key","position.y",120.0); dbg.set("light_key","position.z",100.0)

@@ -1,4 +1,5 @@
 #include "AudioCapture.h"
+#include "Music.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
@@ -18,8 +19,11 @@ AudioCapture::~AudioCapture() {
     stop();
 }
 
+static std::weak_ptr<AudioCapture> sShared;
+
+std::shared_ptr<AudioCapture> AudioCapture::open() { return sShared.lock(); }
+
 std::shared_ptr<AudioCapture> AudioCapture::shared() {
-    static std::weak_ptr<AudioCapture> sShared;
     static bool sWarned = false;
     auto capture = sShared.lock();
     if (!capture) {
@@ -140,6 +144,12 @@ AudioCaptureNode::AudioCaptureNode(const string& name, std::shared_ptr<AudioCapt
     addOutput(new AnimationPort("samples_ready"));
     setPortTooltip("audio", "Audio stream. Link it to an AudioAnalyzerNode or a SpectrogramTextureNode.");
     setPortTooltip("samples_ready", "1.0 on the frames where new samples arrived.");
+    ParamDef source;
+    source.name = "source"; source.label = "Listen to"; source.type = ParamType::ENUM;
+    source.stringVal = "microphone"; source.choices = {"microphone", "music"};
+    source.tooltip = "microphone: what the PC hears. music: the project's track, exactly as it plays.";
+    mSpec.addParam(source);
+    setParamSpec(&mSpec);
 }
 
 AudioCaptureNode::AudioCaptureNode(const string& name, AudioCapture* capture)
@@ -151,8 +161,23 @@ bool AudioCaptureNode::isReceiving() const {
     return mSerial > 0 && SDL_GetTicks() - mLastDataTick < 500;
 }
 
+bool AudioCaptureNode::readMusic() {
+    const auto& music = Music::instance();
+    if (!music.isSounding()) {
+        // Le silence s'entend une fois : l'analyseur retombe à zéro.
+        if (mHeard < 0.0) return false;
+        mHeard = -1.0;
+        std::fill(mSamples.begin(), mSamples.end(), 0.0f);
+        return true;
+    }
+    if (music.getSeconds() == mHeard) return false;
+    mHeard = music.getSeconds();
+    mSamples = music.getClip()->monoBefore(mHeard, static_cast<int>(mSamples.size()));
+    return true;
+}
+
 void AudioCaptureNode::update() {
-    mFreshData = mCapture && mCapture->poll(mSamples, mSeen);
+    mFreshData = mSpec.getParam("source")->stringVal == "music" ? readMusic() : mCapture && mCapture->poll(mSamples, mSeen);
     if (mFreshData) {
         ++mSerial;
         mLastDataTick = SDL_GetTicks();

@@ -1,6 +1,9 @@
 #include "FullscreenOverlayNode.h"
+#include "../../core/Meter.h"
 #include "MaterialOpacity.h"
+#include "../../core/NodeSettings.h"
 #include "../../core/Animator.h"
+#include <OgreCamera.h>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -11,6 +14,25 @@
 namespace bbfx {
 
 int FullscreenOverlayNode::sCounter = 0;
+
+/// Un rectangle tenu devant l'œil à une distance donnée, aux bonnes dimensions pour la vue qui le
+/// dessine : il suit la caméra à l'image près, mouvement et focale compris.
+class CameraPicture : public Ogre::Rectangle2D {
+public:
+    CameraPicture() : Ogre::Rectangle2D(true) { setUseIdentityProjection(false); }
+    void place(float distance, float size) { mDistance = distance; mSize = size; }
+    void _notifyCurrentCamera(Ogre::Camera* camera) override {
+        Ogre::Rectangle2D::_notifyCurrentCamera(camera);
+        const float half = Ogre::Math::Tan(camera->getFOVy() * 0.5f) * mDistance * mSize;
+        mPlace = Ogre::Matrix4(half * camera->getAspectRatio(), 0, 0, 0, 0, half, 0, 0, 0, 0, 1, -mDistance, 0, 0, 0, 1);
+    }
+    void getWorldTransforms(Ogre::Matrix4* out) const override { *out = mPlace; }
+    Ogre::Real getSquaredViewDepth(const Ogre::Camera*) const override { return mDistance * mDistance; }
+
+private:
+    float mDistance = 100.0f, mSize = 1.0f;
+    Ogre::Matrix4 mPlace = Ogre::Matrix4::IDENTITY;
+};
 
 FullscreenOverlayNode::FullscreenOverlayNode(const std::string& name, Ogre::SceneManager* scene)
     : AnimationNode(name), mScene(scene)
@@ -24,7 +46,8 @@ FullscreenOverlayNode::FullscreenOverlayNode(const std::string& name, Ogre::Scen
     ParamDef modeDef;
     modeDef.name = "mode"; modeDef.label = "Mode"; modeDef.type = ParamType::ENUM;
     modeDef.stringVal = "screen_aligned";
-    modeDef.choices = {"screen_aligned"};
+    modeDef.choices = {"screen_aligned", "camera_locked"};
+    modeDef.tooltip = "Screen: in front of everything. Camera: it follows the camera, with a real depth.";
     mSpec.addParam(modeDef);
 
     setParamSpec(&mSpec);
@@ -32,6 +55,9 @@ FullscreenOverlayNode::FullscreenOverlayNode(const std::string& name, Ogre::Scen
     // Ports DAG
     addInput(new AnimationPort("alpha", 1.0f));
     addInput(new AnimationPort("visible", 1.0f));
+    NodeSettings(*this, mSpec)
+        .number("distance", "Distance", 100.0f, 0.5f, 2000.0f, "Camera mode: what is closer than this hides the picture")
+        .number("size", "Size", 1.0f, 0.01f, 4.0f, "Camera mode. 1 fills the view");
     addInput(new AnimationPort("material_source", 0.0f, true));   // v3.5.2 Sprint S8 Lot AC — entity-link consumer (Pattern 3)
 
     // v3.5.2 Sprint S8 Lot AC — `entity` OUTPUT exposes this overlay as a target
@@ -83,7 +109,7 @@ void FullscreenOverlayNode::update() {
                      ? matParam->stringVal : std::string("BaseWhite");
         requestedLive = false;
     }
-    if (requestedMat != mCurrentMaterialName || mClonedMaterial.isNull()) {
+    if (requestedMat != mCurrentMaterialName || !mClonedMaterial) {
         applyMaterial(requestedMat, requestedLive);
     }
 
@@ -92,7 +118,7 @@ void FullscreenOverlayNode::update() {
     auto itAlpha = in.find("alpha");
     if (itAlpha != in.end()) alpha = itAlpha->second->getValue();
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
-    if (!mClonedMaterial.isNull() && alpha != mPrevAlpha) {
+    if (mClonedMaterial && alpha != mPrevAlpha) {
         setUnlitOpacity(*mClonedMaterial, alpha);
         mPrevAlpha = alpha;
     }
@@ -102,15 +128,17 @@ void FullscreenOverlayNode::update() {
     auto itVis = in.find("visible");
     if (itVis != in.end()) visiblePortOk = (itVis->second->getValue() > 0.5f);
     bool finalVisible = mEnabled && mUserVisible && visiblePortOk;
-    if (mScreenQuad)   mScreenQuad->setVisible(finalVisible);
-
-    if (!mScreenQuad) rebuildScreenQuad();
+    const bool locked = mSpec.getParam("mode")->stringVal == "camera_locked";
+    if (!mScreenQuad || locked != mLocked) rebuildScreenQuad();
+    if (!mScreenQuad) return;
+    if (mLocked) static_cast<CameraPicture*>(mScreenQuad)->place(std::max(valueOf(*this, "distance"), 0.01f), valueOf(*this, "size"));
+    mScreenQuad->setVisible(finalVisible);
 }
 
 void FullscreenOverlayNode::cleanup() {
     destroyScreenQuad();
 
-    if (!mClonedMaterial.isNull()) {
+    if (mClonedMaterial) {
         // Only destroy clones we own. Live producer aliases (mOwnsClone=false)
         // belong to the upstream node (TextureBlend, TheoraClip, …) and must
         // outlive this overlay — removing them would yank the producer's
@@ -118,7 +146,7 @@ void FullscreenOverlayNode::cleanup() {
         if (mOwnsClone && !mClonedMaterialName.empty()) {
             Ogre::MaterialManager::getSingleton().remove(mClonedMaterialName);
         }
-        mClonedMaterial.setNull();
+        mClonedMaterial.reset();
         mClonedMaterialName.clear();
         mOwnsClone = false;
     }
@@ -130,23 +158,25 @@ void FullscreenOverlayNode::rebuildScreenQuad() {
 
     const std::string uid = "fso_quad_" + std::to_string(sCounter) + "_" + getName();
 
-    mScreenQuad = new Ogre::Rectangle2D(true);
+    mLocked = mSpec.getParam("mode")->stringVal == "camera_locked";
+    mScreenQuad = mLocked ? new CameraPicture() : new Ogre::Rectangle2D(true);
     mScreenQuad->setCorners(-1.0f, 1.0f, 1.0f, -1.0f); // NDC fullscreen
     mScreenQuad->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
-    mScreenQuad->setRenderQueueGroup(Ogre::RENDER_QUEUE_OVERLAY);
+    mScreenQuad->setRenderQueueGroup(static_cast<Ogre::uint8>(mLocked ? Ogre::RENDER_QUEUE_MAIN : Ogre::RENDER_QUEUE_OVERLAY));
 
-    if (!mClonedMaterial.isNull()) {
+    if (mClonedMaterial) {
         mScreenQuad->setMaterial(mClonedMaterial);
     } else {
         auto* matParam = mSpec.getParam("material");
         const std::string& matName = (matParam && !matParam->stringVal.empty())
                                    ? matParam->stringVal : std::string("BaseWhite");
         auto matPtr = Ogre::MaterialManager::getSingleton().getByName(matName);
-        if (!matPtr.isNull()) mScreenQuad->setMaterial(matPtr);
+        if (matPtr) mScreenQuad->setMaterial(matPtr);
         mCurrentMaterialName = matName;
     }
 
     mScreenQuadNode = mScene->getRootSceneNode()->createChildSceneNode(uid + "_node");
+    Meter::own(*mScreenQuadNode, *this);
     mScreenQuadNode->attachObject(mScreenQuad);
 
     mScreenQuad->setVisible(mEnabled && mUserVisible);
@@ -229,15 +259,15 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
 }
 
 void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
-    if (name == mCurrentMaterialName && !mClonedMaterial.isNull()) return;
+    if (name == mCurrentMaterialName && mClonedMaterial) return;
 
     // Drop previous clone if WE owned it. Live aliases must not be removed —
     // they belong to the upstream producer.
-    if (!mClonedMaterial.isNull()) {
+    if (mClonedMaterial) {
         if (mOwnsClone && !mClonedMaterialName.empty()) {
             Ogre::MaterialManager::getSingleton().remove(mClonedMaterialName);
         }
-        mClonedMaterial.setNull();
+        mClonedMaterial.reset();
         mClonedMaterialName.clear();
         mOwnsClone = false;
     }
@@ -248,7 +278,7 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
     }
 
     auto base = Ogre::MaterialManager::getSingleton().getByName(name);
-    if (base.isNull()) {
+    if (!base) {
         mCurrentMaterialName = name; // accept reference even if not loaded yet
         return;
     }

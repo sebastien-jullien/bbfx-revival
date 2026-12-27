@@ -28,13 +28,9 @@ public:
     void update() override;
     void cleanup() override;
 
-    /// Called by OutputManager/StudioApp to provide the GL texture to send.
-    void setTextureCallback(std::function<unsigned int()> fn) { mGetTexture = std::move(fn); }
-
 private:
     ParamSpec  mSpec;
     std::unique_ptr<TextureShareSender> mSender;
-    std::function<unsigned int()> mGetTexture;
     bool mWasEnabled = false;
 };
 

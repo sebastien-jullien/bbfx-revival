@@ -81,7 +81,7 @@ public:
     ~OutputManager();
 
     /// Create a new output window at the specified resolution. Returns the slot id.
-    int addOutput(int width, int height, Ogre::SceneManager* sceneMgr);
+    int addOutput(int width, int height);
     /// Destroy an output window by id.
     void removeOutput(int id);
 
@@ -134,7 +134,7 @@ public:
     static SDL_Rect windowRect(const OutputSlot& slot);
 
     /// Get the GL texture ID for ImGui preview of a slot.
-    ImTextureID getTextureID(int id) const;
+    ImTextureID getTextureID() const;
 
     /// Attach a SurfaceMap for zone camera lookup during rendering.
     void setSurfaceMap(SurfaceMap* sm) { mSurfaceMap = sm; }
@@ -162,16 +162,14 @@ public:
 
     /// Show / hide an output window (v3.5.1 — MasterView toggle).
     void setOutputVisible(int id, bool visible);
-    bool isOutputVisible(int id) const;
 
     /// Enable / disable texture sharing on a slot (v3.4 Lot H, cross-platform Lot N).
     void enableTextureShare(int id, const std::string& sourceName = "");
     void disableTextureShare(int id);
-    bool isTextureShareEnabled(int id) const;
 
     /// JSON serialisation for project save/load.
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j, Ogre::SceneManager* sceneMgr);
+    void fromJson(const nlohmann::json& j);
 
 private:
     SurfaceMap* mSurfaceMap = nullptr;      ///< Optional, for zone camera lookup (Lot E)

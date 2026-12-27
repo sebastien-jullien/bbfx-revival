@@ -1,4 +1,6 @@
 #include "OutputManager.h"
+#include "../core/Meter.h"
+#include "../core/KeptGlState.h"
 #include "SurfaceMap.h"
 #include "TextureShareSender.h"
 #include <iterator>
@@ -297,60 +299,9 @@ static void ensureGL3Funcs() {
     }
 }
 
-/// Peindre une sortie change l'état de la carte graphique. OGRE garde le sien en mémoire et ne le
-/// réécrit pas : sans cette remise en place, une scène à un seul matériau disparaît.
-class KeptGlState {
-public:
-    KeptGlState() {
-        ensureGL3Funcs();
-        glGetIntegerv(0x8CA6 /*GL_DRAW_FRAMEBUFFER_BINDING*/, &mFramebuffer);
-        glGetIntegerv(0x8B8D /*GL_CURRENT_PROGRAM*/, &mProgram);
-        glGetIntegerv(0x85B5 /*GL_VERTEX_ARRAY_BINDING*/, &mVertexArray);
-        glGetIntegerv(0x8894 /*GL_ARRAY_BUFFER_BINDING*/, &mArrayBuffer);
-        glGetIntegerv(0x84E0 /*GL_ACTIVE_TEXTURE*/, &mActiveUnit);
-        sActiveTexture(0x84C0 /*GL_TEXTURE0*/);
-        glGetIntegerv(GL_TEXTURE_BINDING_2D, &mTexture);
-        glGetIntegerv(0x8919 /*GL_SAMPLER_BINDING*/, &mSampler);
-        glGetIntegerv(GL_VIEWPORT, mViewport);
-        glGetIntegerv(GL_POLYGON_MODE, mPolygonMode);
-        glGetBooleanv(GL_DEPTH_WRITEMASK, &mDepthMask);
-        glGetBooleanv(GL_COLOR_WRITEMASK, mColorMask);
-        glGetFloatv(GL_COLOR_CLEAR_VALUE, mClearColor);
-        for (std::size_t i = 0; i < std::size(kSwitches); ++i) {
-            mSwitches[i] = glIsEnabled(kSwitches[i]);
-            glDisable(kSwitches[i]);
-        }
-        sBindSampler(0, 0);
-        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-        glDepthMask(GL_FALSE);
-    }
-    ~KeptGlState() {
-        for (std::size_t i = 0; i < std::size(kSwitches); ++i)
-            if (mSwitches[i]) glEnable(kSwitches[i]);
-        glClearColor(mClearColor[0], mClearColor[1], mClearColor[2], mClearColor[3]);
-        glColorMask(mColorMask[0], mColorMask[1], mColorMask[2], mColorMask[3]);
-        glDepthMask(mDepthMask);
-        glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(mPolygonMode[0]));
-        glViewport(mViewport[0], mViewport[1], mViewport[2], mViewport[3]);
-        sBindSampler(0, static_cast<unsigned int>(mSampler));
-        glBindTexture(GL_TEXTURE_2D, static_cast<unsigned int>(mTexture));
-        sActiveTexture(static_cast<unsigned int>(mActiveUnit));
-        sBindBuffer(0x8892 /*GL_ARRAY_BUFFER*/, static_cast<unsigned int>(mArrayBuffer));
-        sBindVertexArray(static_cast<unsigned int>(mVertexArray));
-        sUseProgram(static_cast<unsigned int>(mProgram));
-        sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mFramebuffer));
-    }
-    KeptGlState(const KeptGlState&) = delete;
-    KeptGlState& operator=(const KeptGlState&) = delete;
+} // namespace
 
-private:
-    static constexpr GLenum kSwitches[] = {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST};
-    int mFramebuffer = 0, mProgram = 0, mVertexArray = 0, mArrayBuffer = 0, mActiveUnit = 0, mTexture = 0, mSampler = 0;
-    int mViewport[4] = {}, mPolygonMode[2] = {};
-    float mClearColor[4] = {};
-    GLboolean mDepthMask = GL_TRUE, mColorMask[4] = {}, mSwitches[5] = {};
-};
+namespace {
 
 /// Check shader compilation status and log errors.
 static bool checkShaderCompile(unsigned int shader, const char* label) {
@@ -468,7 +419,7 @@ OutputManager::~OutputManager() {
 #endif
 }
 
-int OutputManager::addOutput(int width, int height, Ogre::SceneManager* sceneMgr) {
+int OutputManager::addOutput(int width, int height) {
     OutputSlot slot;
     slot.id = mNextId++;
     slot.width = static_cast<uint32_t>(width);
@@ -574,12 +525,14 @@ void OutputManager::updateAll() {
         if (!makeNativeWindowCurrent(slot))
             continue;
 
+        Meter::instance().mark(Meter::Outputs, "Output " + std::to_string(slot.id));
         if (slot.testPattern.active) {
             renderTestPattern(slot);
         } else if (srcTexId) {
             blitToWindow(slot, srcTexId);
         }
 
+        Meter::instance().stop(Meter::Outputs);
         swapNativeWindow(slot);
 #else
         // Non-Windows: use SDL windows (no AMD FBO bug).
@@ -633,11 +586,6 @@ void OutputManager::setOutputVisible(int id, bool vis) {
               << (vis ? " shown" : " hidden") << std::endl;
 }
 
-bool OutputManager::isOutputVisible(int id) const {
-    const auto* slot = getSlot(id);
-    return slot ? slot->visible : false;
-}
-
 void OutputManager::enableTextureShare(int id, const std::string& sourceName) {
     auto* slot = getSlot(id);
     if (!slot) return;
@@ -657,11 +605,6 @@ void OutputManager::disableTextureShare(int id) {
     slot->textureShareEnabled = false;
     if (slot->textureSender) slot->textureSender->release();
     std::cout << "[OutputManager] Texture sharing disabled on slot " << id << std::endl;
-}
-
-bool OutputManager::isTextureShareEnabled(int id) const {
-    const auto* slot = getSlot(id);
-    return slot && slot->textureShareEnabled;
 }
 
 namespace {
@@ -942,7 +885,7 @@ std::vector<OutputManager::BlendSuggestion> OutputManager::detectAdjacentOutputs
     return suggestions;
 }
 
-ImTextureID OutputManager::getTextureID(int id) const {
+ImTextureID OutputManager::getTextureID() const {
     // All outputs share the same source texture (main scene RT).
     if (!mSourceTexture) return 0;
     unsigned int glId = 0;
@@ -958,7 +901,7 @@ nlohmann::json OutputManager::toJson() const {
     return arr;
 }
 
-void OutputManager::fromJson(const nlohmann::json& j, Ogre::SceneManager* sceneMgr) {
+void OutputManager::fromJson(const nlohmann::json& j) {
     // Close existing outputs.
     while (!mSlots.empty()) {
         removeOutput(mSlots.back().id);
@@ -968,7 +911,7 @@ void OutputManager::fromJson(const nlohmann::json& j, Ogre::SceneManager* sceneM
 
     for (const auto& slotJson : j) {
         // L'identifiant enregistré est gardé : les zones désignent leur sortie par lui.
-        auto* slot = getSlot(addOutput(slotJson.value("width", 1920), slotJson.value("height", 1080), sceneMgr));
+        auto* slot = getSlot(addOutput(slotJson.value("width", 1920), slotJson.value("height", 1080)));
         const int fresh = slot->id;
         slot->fromJson(slotJson);
         const auto twins = std::count_if(mSlots.begin(), mSlots.end(), [&](const OutputSlot& s) { return s.id == slot->id; });

@@ -76,6 +76,10 @@ private:
 
     // ── UI helpers ───────────────────────────────────────────────────────
     std::vector<PortRef> collectPorts() const;
+    /// Les entrées qui passent les filtres, refaites quand le graphe ou les filtres changent.
+    const std::vector<PortRef>& listPorts();
+    std::vector<PortRef> mRows;
+    std::string mRowsFor;
     bool passesFilters(const PortRef& p) const;
     /// Pousse une commande du mode Performance ; `before` est sa valeur précédente.
     void playPerformance(const std::string& command, float value, float before) const;

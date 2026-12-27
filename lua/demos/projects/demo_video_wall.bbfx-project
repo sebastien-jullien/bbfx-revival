@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-24T06:03:37Z",
+  "created": "2026-12-25T03:29:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -51,6 +51,7 @@
       "pitch": 15.0,
       "yaw": 0.0
     },
+    "clock": "manual",
     "effectRack": {
       "gamepadBindings": {},
       "keyBindings": {}
@@ -60,8 +61,7 @@
       "version": 2
     },
     "network": {
-      "knownPeers": [],
-      "role": "standalone"
+      "sharedFaders": []
     },
     "nodeEditor": {
       "collapsed": [],
@@ -172,30 +172,75 @@
       {
         "id": "clip",
         "inputNames": [
+          "beats",
           "dt",
           "enabled",
+          "jump",
+          "jump_to",
+          "key_color.b",
+          "key_color.g",
+          "key_color.r",
+          "key_reach",
+          "key_soft",
           "loop",
           "play",
+          "repeat",
+          "repeat_beats",
           "reverse",
+          "screen_lines",
+          "screen_strength",
           "speed",
           "time_control"
         ],
         "outputNames": [
+          "brightness",
+          "color.b",
+          "color.g",
+          "color.r",
           "frame_ready",
           "material_ready",
           "playing"
         ],
         "params": {
+          "beats": 0.0,
           "filename": "resources/video/bombe.ogg",
+          "jump_to": 0.0,
+          "key": "none",
+          "key_color": [
+            0.0,
+            1.0,
+            0.0,
+            1.0
+          ],
+          "key_reach": 0.25,
+          "key_soft": 0.10000000149011612,
           "material_out": "theora_resources_video_bombe_ogg_clip_mat",
-          "reverse_filename": "resources/video/bombe_reverse.ogg"
+          "quantize": "1",
+          "repeat_beats": 0.5,
+          "reverse_filename": "resources/video/bombe_reverse.ogg",
+          "screen": "none",
+          "screen_lines": 120.0,
+          "screen_strength": 1.0,
+          "texture_out": "theora_resources_video_bombe_ogg_clip"
         },
         "ports": {
-          "dt": 0.016339300200343132,
+          "beats": 0.0,
+          "dt": 0.013880100101232529,
           "enabled": 1.0,
+          "jump": 0.0,
+          "jump_to": 0.0,
+          "key_color.b": 0.0,
+          "key_color.g": 1.0,
+          "key_color.r": 0.0,
+          "key_reach": 0.25,
+          "key_soft": 0.10000000149011612,
           "loop": 1.0,
           "play": 1.0,
+          "repeat": 0.0,
+          "repeat_beats": 0.5,
           "reverse": 0.0,
+          "screen_lines": 120.0,
+          "screen_strength": 1.0,
           "speed": 1.0,
           "time_control": 0.0
         },
@@ -373,21 +418,27 @@
         "id": "overlay",
         "inputNames": [
           "alpha",
+          "distance",
           "enabled",
           "material_source",
+          "size",
           "visible"
         ],
         "outputNames": [
           "entity"
         ],
         "params": {
+          "distance": 100.0,
           "material": "BaseWhite",
-          "mode": "screen_aligned"
+          "mode": "screen_aligned",
+          "size": 1.0
         },
         "ports": {
           "alpha": 1.0,
+          "distance": 100.0,
           "enabled": 1.0,
           "material_source": 1.0,
+          "size": 1.0,
           "visible": 1.0
         },
         "position": {
@@ -702,5 +753,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.3"
+  "version": "3.6.0"
 }

@@ -82,7 +82,8 @@ jobs:
             core.exportVariable('ACTIONS_RUNTIME_TOKEN', process.env.ACTIONS_RUNTIME_TOKEN || '');
 
       - name: Configure
-        run: cmake --preset windows-release
+        # Le préréglage nomme Visual Studio 2019, celui du poste de travail ; la machine de GitHub a la version 2022.
+        run: cmake --preset windows-release -G "Visual Studio 17 2022"
         working-directory: bbfx-revival
 
       - name: Build

@@ -2,6 +2,7 @@
 #include "PanelText.h"
 #include "../../core/UserPaths.h"
 #include "../ResourceEnumerator.h"
+#include "../../record/VideoImport.h"
 #include "../TextureThumbnailCache.h"
 #include "../../core/AssetManifest.h"
 #include <algorithm>
@@ -47,6 +48,7 @@ void AssetBrowserPanel::toggleFavorite(const AssetInfo& a) {
     else
         mFavorites.insert(key);
     saveFavorites();
+    mNeedsFilter = true;
 }
 
 void AssetBrowserPanel::loadFavorites() {
@@ -130,6 +132,15 @@ void AssetBrowserPanel::refreshAssets() {
         mAllAssets.push_back(std::move(a));
     }
 
+    for (const auto& path : VideoImport::list()) {
+        AssetInfo a;
+        a.name = path;
+        a.type = "Video";
+        a.description = "Video";
+        a.tags = {"video"};
+        mAllAssets.push_back(std::move(a));
+    }
+
     for (const auto& name : ResourceEnumerator::listPresets()) {
         AssetInfo a;
         a.name = name;
@@ -159,7 +170,9 @@ void AssetBrowserPanel::refreshAssets() {
     }
 
     // Collect all tags
+    mCounts.clear();
     for (auto& a : mAllAssets) {
+        ++mCounts[a.type];
         for (auto& t : a.tags) mAllTags.insert(t);
     }
 
@@ -169,52 +182,38 @@ void AssetBrowserPanel::refreshAssets() {
 
 // ── Filtering ────────────────────────────────────────────────────────────
 
+std::string AssetBrowserPanel::typeOf(Category category) {
+    switch (category) {
+        case Category::Meshes:    return "Mesh";
+        case Category::Textures:  return "Texture";
+        case Category::Materials: return "Material";
+        case Category::Shaders:   return "Shader";
+        case Category::Particles: return "Particle";
+        case Category::Effects:   return "Effect";
+        case Category::Videos:    return "Video";
+        case Category::Presets:   return "Preset";
+        case Category::Templates: return "Template";
+        default:                  return {};
+    }
+}
+
 int AssetBrowserPanel::countByCategory(Category cat) const {
-    if (cat == Category::All) return (int)mAllAssets.size();
-    const char* type = nullptr;
-    switch (cat) {
-        case Category::Meshes:    type = "Mesh";     break;
-        case Category::Textures:  type = "Texture";  break;
-        case Category::Materials: type = "Material"; break;
-        case Category::Shaders:   type = "Shader";   break;
-        case Category::Particles: type = "Particle"; break;
-        case Category::Effects:   type = "Effect";   break;
-        case Category::Presets:   type = "Preset";   break;
-        case Category::Templates: type = "Template"; break;
-        default: return 0;
-    }
-    int count = 0;
-    for (auto& a : mAllAssets) {
-        if (a.type == type) ++count;
-    }
-    return count;
+    if (cat == Category::All) return static_cast<int>(mAllAssets.size());
+    const auto known = mCounts.find(typeOf(cat));
+    return known == mCounts.end() ? 0 : known->second;
 }
 
 void AssetBrowserPanel::applyFilters() {
     mFilteredAssets.clear();
 
-    std::string search(mSearchBuf);
+    const std::string search(mSearchBuf), wanted = typeOf(mSelectedCategory);
 
     // Separate favorites and non-favorites
     std::vector<const AssetInfo*> favs, normals;
 
     for (auto& a : mAllAssets) {
         // Category filter
-        if (mSelectedCategory != Category::All) {
-            const char* type = nullptr;
-            switch (mSelectedCategory) {
-                case Category::Meshes:    type = "Mesh";     break;
-                case Category::Textures:  type = "Texture";  break;
-                case Category::Materials: type = "Material"; break;
-                case Category::Shaders:   type = "Shader";   break;
-                case Category::Particles: type = "Particle"; break;
-                case Category::Effects:   type = "Effect";   break;
-                case Category::Presets:   type = "Preset";   break;
-                case Category::Templates: type = "Template"; break;
-                default: break;
-            }
-            if (type && a.type != type) continue;
-        }
+        if (!wanted.empty() && a.type != wanted) continue;
 
         // Search filter (name, description, tags)
         if (!search.empty()) {
@@ -247,6 +246,7 @@ void AssetBrowserPanel::applyFilters() {
     }
 
     // Favorites first, then normal
+    mShownFavorites = favs.size();
     mFilteredAssets.reserve(favs.size() + normals.size());
     for (auto* p : favs) mFilteredAssets.push_back(p);
     for (auto* p : normals) mFilteredAssets.push_back(p);
@@ -256,6 +256,8 @@ void AssetBrowserPanel::applyFilters() {
 
 void AssetBrowserPanel::render() {
     if (mNeedsRefresh) refreshAssets();
+    else if (mNeedsFilter) applyFilters();
+    mNeedsFilter = false;
 
     ImGui::SetNextWindowSizeConstraints({400, 300}, {2000, 1500});
     if (!ImGui::Begin("Asset Browser")) {
@@ -276,6 +278,8 @@ void AssetBrowserPanel::render() {
     // Main area
     ImGui::BeginChild("##ABMain", {0, 0});
     renderToolbar();
+    if (auto& videos = VideoImport::instance(); videos.isBusy())
+        ImGui::ProgressBar(videos.getProgress(), {-1.0f, 0.0f}, ("Converting " + videos.getCurrent()).c_str());
     ImGui::Separator();
     if (mGridView)
         renderGrid();
@@ -301,6 +305,7 @@ void AssetBrowserPanel::renderSidebar() {
         {Category::Shaders,   "Shaders"},
         {Category::Particles, "Particles"},
         {Category::Effects,   "Effects"},
+        {Category::Videos,    "Videos"},
         {Category::Presets,   "Presets"},
         {Category::Templates, "Templates"},
     };
@@ -385,21 +390,24 @@ void AssetBrowserPanel::renderHeritageSection() {
         ImGui::EndCombo();
     }
 
-    // Group entries by category (post-filter)
-    std::map<std::string, std::vector<const AssetManifest::Entry*>> byCat;
-    bool catAll = (std::strcmp(mHeritageCategoryFilter, "all") == 0);
-    for (auto& [name, e] : mf.getEntries()) {
-        if (!catAll && e.category != mHeritageCategoryFilter) continue;
-        std::string k = e.category.empty() ? "uncategorized" : e.category;
-        byCat[k].push_back(&e);
+    if (total != mHeritageGrouped || mHeritageGroupedBy != mHeritageCategoryFilter) {
+        mHeritageGrouped = total;
+        mHeritageGroupedBy = mHeritageCategoryFilter;
+        mHeritageGroups.clear();
+        for (const auto& [name, entry] : mf.getEntries())
+            if (mHeritageGroupedBy == "all" || entry.category == mHeritageGroupedBy)
+                mHeritageGroups[entry.category.empty() ? "uncategorized" : entry.category].push_back(name);
     }
 
     size_t rendered = 0;
-    for (auto& [cat, entries] : byCat) {
+    for (const auto& [cat, names] : mHeritageGroups) {
         char treeLabel[128];
-        std::snprintf(treeLabel, sizeof(treeLabel), "%s (%zu)", cat.c_str(), entries.size());
+        std::snprintf(treeLabel, sizeof(treeLabel), "%s (%zu)", cat.c_str(), names.size());
         if (ImGui::TreeNode(treeLabel)) {
-            for (auto* e : entries) {
+            for (const auto& name : names) {
+                const auto found = mf.getEntries().find(name);
+                if (found == mf.getEntries().end()) continue;
+                const auto* e = &found->second;
                 ImGui::Selectable(e->name.c_str());
                 ++rendered;
 
@@ -472,37 +480,38 @@ void AssetBrowserPanel::renderToolbar() {
 
 // ── Grid view ────────────────────────────────────────────────────────────
 
-void AssetBrowserPanel::renderGrid() {
-    float thumbSize = 64.0f;
-    float cellWidth = thumbSize + 16.0f;
-    float availWidth = ImGui::GetContentRegionAvail().x;
-    int cols = std::max(1, (int)(availWidth / cellWidth));
-
-    // Favorites separator
-    bool hasFavs = false;
-    for (auto* a : mFilteredAssets) {
-        if (isFavorite(*a)) { hasFavs = true; break; }
+/// Les favoris, un trait, puis le reste ; seules les lignes visibles sont dessinées.
+void AssetBrowserPanel::renderRows(int columns, const std::function<void(const AssetInfo&, bool)>& item) {
+    const auto rows = [&](std::size_t first, std::size_t count) {
+        ImGuiListClipper clipper;
+        clipper.Begin(static_cast<int>((count + columns - 1) / columns));
+        while (clipper.Step())
+            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
+                for (int column = 0; column < columns; ++column) {
+                    const auto place = first + static_cast<std::size_t>(row) * columns + column;
+                    if (place >= first + count || place >= mFilteredAssets.size()) break;
+                    if (column > 0) ImGui::SameLine();
+                    item(*mFilteredAssets[place], first == 0 && place < mShownFavorites);
+                }
+    };
+    const std::size_t favorites = mShownFavorites, all = mFilteredAssets.size();
+    if (favorites > 0) {
+        rows(0, favorites);
+        ImGui::Separator();
+        ImGui::TextDisabled("All Assets");
+        ImGui::Separator();
     }
+    rows(favorites, all - favorites);
+}
 
-    int idx = 0;
-    bool favSeparatorDrawn = false;
+void AssetBrowserPanel::renderGrid() {
+    constexpr float thumbSize = 64.0f;
+    const int columns = std::max(1, static_cast<int>(ImGui::GetContentRegionAvail().x / (thumbSize + 16.0f)));
 
     ImGui::BeginChild("##ABGridScroll", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
 
-    for (auto* a : mFilteredAssets) {
-        bool fav = isFavorite(*a);
-        if (hasFavs && !fav && !favSeparatorDrawn) {
-            // End the favorites row
-            if (idx % cols != 0) ImGui::NewLine();
-            ImGui::Separator();
-            ImGui::TextDisabled("All Assets");
-            ImGui::Separator();
-            favSeparatorDrawn = true;
-            idx = 0;
-        }
-
-        if (idx > 0 && idx % cols != 0) ImGui::SameLine();
-
+    renderRows(columns, [&](const AssetInfo& asset, bool fav) {
+        const auto* a = &asset;
         ImGui::BeginGroup();
         {
             // Thumbnail placeholder (colored rect based on type)
@@ -513,6 +522,7 @@ void AssetBrowserPanel::renderGrid() {
             if (a->type == "Shader")   col = {0.2f, 0.8f, 0.4f, 1.0f};
             if (a->type == "Particle") col = {0.9f, 0.4f, 0.3f, 1.0f};
             if (a->type == "Effect")   col = {0.5f, 0.7f, 0.9f, 1.0f};
+            if (a->type == "Video")    col = {0.8f, 0.3f, 0.5f, 1.0f};
             if (a->type == "Preset")   col = {0.9f, 0.8f, 0.2f, 1.0f};
             if (a->type == "Template") col = {0.4f, 0.8f, 0.8f, 1.0f};
 
@@ -569,12 +579,10 @@ void AssetBrowserPanel::renderGrid() {
                     {pos.x + thumbSize - 14, pos.y + 2}, IM_COL32(255, 215, 0, 255), "*");
             }
 
-            ImGui::TextUnformatted(fitText(a->name, thumbSize).c_str());
+            ImGui::TextUnformatted(fitText(a->label(), thumbSize).c_str());
         }
         ImGui::EndGroup();
-
-        ++idx;
-    }
+    });
 
     ImGui::EndChild();
 }
@@ -582,29 +590,14 @@ void AssetBrowserPanel::renderGrid() {
 // ── List view ────────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::renderList() {
-    // Favorites separator
-    bool hasFavs = false;
-    for (auto* a : mFilteredAssets) {
-        if (isFavorite(*a)) { hasFavs = true; break; }
-    }
-
-    bool favSeparatorDrawn = false;
-
     ImGui::BeginChild("##ABListScroll", {0, 0}, ImGuiChildFlags_None, ImGuiWindowFlags_AlwaysVerticalScrollbar);
 
-    for (auto* a : mFilteredAssets) {
-        bool fav = isFavorite(*a);
-        if (hasFavs && !fav && !favSeparatorDrawn) {
-            ImGui::Separator();
-            ImGui::TextDisabled("All Assets");
-            ImGui::Separator();
-            favSeparatorDrawn = true;
-        }
-
+    renderRows(1, [&](const AssetInfo& asset, bool fav) {
+        const auto* a = &asset;
         // Row: [type] name - description
         char rowText[512];
         std::snprintf(rowText, sizeof(rowText), "[%s] %s - %s%s",
-                      a->type.c_str(), a->name.c_str(), a->description.c_str(),
+                      a->type.c_str(), a->label().c_str(), a->description.c_str(),
                       fav ? " *" : "");
 
         ImGui::Selectable(rowText, false, ImGuiSelectableFlags_AllowDoubleClick);
@@ -625,7 +618,7 @@ void AssetBrowserPanel::renderList() {
             renderContextMenu(*a);
             ImGui::EndPopup();
         }
-    }
+    });
 
     ImGui::EndChild();
 }
@@ -682,6 +675,7 @@ void AssetBrowserPanel::beginDragDrop(const AssetInfo& a) {
         if (a.type == "Shader")   payloadType = "SHADER_NAME";
         if (a.type == "Particle") payloadType = "PARTICLE_NAME";
         if (a.type == "Material") payloadType = "MATERIAL_NAME";
+        if (a.type == "Video")    payloadType = "VIDEO_NAME";
         if (a.type == "Preset")   payloadType = "PRESET_NAME";
         if (a.type == "Effect")   payloadType = "COMPOSITOR_NAME";
         if (a.type == "Template") payloadType = "TEMPLATE_NAME";

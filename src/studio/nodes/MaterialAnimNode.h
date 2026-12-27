@@ -28,9 +28,7 @@ public:
     std::string getTypeName() const override { return "MaterialAnimNode"; }
 
     const std::string& getTargetMaterial() const { return mTargetMaterial; }
-    int  getLayerIndex() const { return mLayerIndex; }
     float getScrollUOffset() const { return mScrollUOffset; }
-    float getScrollVOffset() const { return mScrollVOffset; }
     float getRotateOffset()  const { return mRotateOffset;  }
 
 private:

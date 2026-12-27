@@ -51,11 +51,16 @@ public:
     /// Callback for creating nodes from drops (texture, material) with optional entity link.
     using CreateNodeFn = std::function<void(const std::string& nodeType, const std::string& paramValue,
                                              const std::string& targetNode)>;
-    void setCreateNodeCallback(CreateNodeFn fn) { mCreateNodeFn = std::move(fn); }
     /// Ouverture d'un modèle de projet lâché sur l'éditeur.
     void setOpenTemplateCallback(std::function<void(const std::string&)> fn) { mOpenTemplateFn = std::move(fn); }
+    void setCreateNodeCallback(CreateNodeFn fn) { mCreateNodeFn = std::move(fn); }
 
-    /// Nouvelle scène : plus de sélection, de groupes, de commentaires ni de vues mémorisées.
+    /// Exécute une action entre deux images, quand aucun nœud n'est en cours de calcul.
+    void setBetweenFrames(std::function<void(std::function<void()>)> fn) { mBetweenFrames = std::move(fn); }
+    /// Enregistre une scène dans un fichier choisi par l'utilisateur.
+    void setSaveSceneCallback(std::function<void(const std::string&)> fn) { mSaveSceneFn = std::move(fn); }
+
+    /// Nouveau projet : plus de sélection, de groupes, de commentaires ni de vues mémorisées.
     void reset();
     /// Groupes, commentaires et nœuds repliés, enregistrés avec le projet.
     nlohmann::json annotationsToJson() const;
@@ -65,6 +70,8 @@ public:
     void clearSelection();
     /// Sélectionne ces nœuds, dans l'éditeur aussi, dès qu'il les a dessinés.
     void setSelection(std::set<std::string> names) { mWantedSelection = std::move(names); mWantedFor = 0; }
+    /// Choisit ces nœuds et amène la vue sur eux.
+    void showNodes(std::set<std::string> names) { setSelection(std::move(names)); mShowWanted = true; }
 
     // Gestes sur la sélection, communs au menu, aux raccourcis et aux essais.
     enum class Edge { Top, Bottom, Left, Right };
@@ -130,6 +137,8 @@ public:
 
 private:
     void syncLinksFromDAG();
+    unsigned long mSeenChanges = 0;     ///< état du graphe à la dernière mise à jour
+    bool mResync = true;
     void handleLinkCreation();
     void handleDeletion(); // handles both link and node deletion in one BeginDelete scope
     void showNodeContextMenu();
@@ -172,8 +181,10 @@ public:
 private:
 
     ax::NodeEditor::EditorContext* mEditorContext = nullptr;
+    int mPresetCallback = -1;
 
     struct NodeData {
+        std::vector<float> widths;      ///< largeur de chaque ligne la dernière fois qu'elle a été dessinée
         std::string name;
         std::string typeName;
         ax::NodeEditor::NodeId id;
@@ -207,10 +218,21 @@ private:
     std::function<void(const std::string&)> mSelectionCallback;
     CreateNodeFn mCreateNodeFn;
     std::function<void(const std::string&)> mOpenTemplateFn;
+    std::function<void(std::function<void()>)> mBetweenFrames;
+    std::function<void(const std::string&)> mSaveSceneFn;
 
     // Cached node rects + mouse canvas pos for hit-test during drag-drop
     struct NodeRect { float x, y, w, h; };
     std::map<std::string, NodeRect> mCachedNodeRects;
+    /// Cadre, à l'écran, autour de ces nœuds et de sa barre de titre. Faux si aucun n'est dessiné.
+    bool frameAround(const std::vector<std::string>& names, ImVec2& topLeft, ImVec2& bottomRight, float around = 0.0f) const;
+    void drawNotes() const;
+    void drawFrame(ImVec2 topLeft, ImVec2 bottomRight, float hue, float strength, const std::string& title, const std::string& note) const;
+    void drawScenes() const;
+    /// Entrées de menu d'une scène, et de la sélection face aux scènes.
+    void sceneMenu(const std::string& scene);
+    void sceneMenuOfSelection();
+
     // Cached screen→canvas transform
     ImVec2 mCanvasRef0 = {0, 0};
     ImVec2 mCanvasRef1 = {1, 0};
@@ -285,6 +307,7 @@ private:
     /// Place des nœuds au moment où le bouton de la souris a été enfoncé.
     std::map<std::string, ImVec2> mPressedPositions;
     int mFitViewIn = 3;   // images avant de cadrer le graphe
+    bool mShowWanted = false;   // la sélection demandée doit aussi venir sous les yeux
 
     // Collapsed nodes (v3.2.5 — I-689)
     std::set<std::string> mCollapsedNodes;

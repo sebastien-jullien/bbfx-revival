@@ -2,7 +2,9 @@
 #include "../../core/PrimitiveNodes.h"
 #include <iostream>
 #include <sstream>
+#include <utility>
 #include <algorithm>
+#include <cmath>
 
 namespace bbfx {
 
@@ -42,6 +44,9 @@ VideoLibraryNode::VideoLibraryNode(const std::string& name)
     matMir.type = ParamType::STRING; matMir.stringVal = "";
     matMir.readOnly = true;
     matMir.tooltip = "Read-only: live material name from the currently-selected library clip.";
+    mSpec.addParam(matMir);
+    matMir.name = "texture_out"; matMir.label = "Texture (out)";
+    matMir.tooltip = "Picture of the video on screen, for the nodes linked to this one.";
     mSpec.addParam(matMir);
 
     setParamSpec(&mSpec);
@@ -88,41 +93,54 @@ std::string VideoLibraryNode::basename(const std::string& path) {
     return name;
 }
 
-std::string VideoLibraryNode::parentDir(const std::string& path) {
-    size_t lastSlash = path.find_last_of("/\\");
-    return (lastSlash == std::string::npos) ? std::string() : path.substr(0, lastSlash);
-}
-
 void VideoLibraryNode::parseClipsIfChanged() {
     auto* clipsParam = mSpec.getParam("clips");
     if (!clipsParam) return;
     if (clipsParam->stringVal == mPrevClipsCsv) return;
 
-    // Drop existing clips (let unique_ptr destructors free TheoraReader/Blitter).
-    mClips.clear();
+    // Une vidéo restée à la même place garde sa lecture.
+    auto before = std::exchange(mClips, {});
     mPrevClipsCsv = clipsParam->stringVal;
 
     std::istringstream iss(mPrevClipsCsv);
     std::string token;
     while (std::getline(iss, token, ';')) {
         if (token.empty()) continue;
+        const std::size_t place = mClips.size();
+        if (place < before.size() && before[place].fullPath == token) {
+            mClips.push_back(std::move(before[place]));
+            continue;
+        }
         ClipEntry e;
         e.fullPath = token;
         e.filename = basename(token);
-        try {
-            // Tag with library node name + index so 2 libraries referencing
-            // the same file produce distinct OGRE texture/material names.
-            e.clip = std::make_unique<TheoraClip>(
-                token, getName() + "_" + std::to_string(mClips.size()));
-            e.loaded = true;
-        } catch (...) {
-            std::cerr << "[VideoLibraryNode] Failed to load clip: " << token
-                      << " - entry kept as placeholder" << std::endl;
-            e.loaded = false;
-        }
+        e.opening.start(token);
         mClips.push_back(std::move(e));
     }
+    if (const auto shown = static_cast<std::size_t>(mCurrentIndex); shown < before.size() && before[shown].clip) mLeaving = std::move(before[shown].clip);
     if (mCurrentIndex >= (int)mClips.size()) mCurrentIndex = 0;
+}
+
+void VideoLibraryNode::receive() {
+    for (std::size_t i = 0; i < mClips.size(); ++i) {
+        auto& e = mClips[i];
+        if (!e.opening.isActive()) continue;
+        try {
+            // Le nom du nœud et la place distinguent deux bibliothèques du même fichier.
+            e.clip = e.opening.take(getName() + "_" + std::to_string(i));
+            e.loaded = e.clip != nullptr;
+            if (e.loaded && mStartOnArrival && static_cast<int>(i) == mCurrentIndex) e.clip->play();
+        } catch (const std::exception& problem) {
+            std::cerr << "[VideoLibraryNode] Failed to load clip: " << e.fullPath << " (" << problem.what() << ") - entry kept as placeholder" << std::endl;
+        }
+    }
+    if (mClips.empty() || !mClips[mCurrentIndex].opening.isActive()) mLeaving.reset();
+}
+
+const TheoraClip* VideoLibraryNode::shownClip() const {
+    const bool valid = mCurrentIndex >= 0 && mCurrentIndex < static_cast<int>(mClips.size());
+    if (valid && mClips[mCurrentIndex].loaded) return mClips[mCurrentIndex].clip.get();
+    return mLeaving.get();
 }
 
 void VideoLibraryNode::switchTo(int newIdx) {
@@ -136,10 +154,9 @@ void VideoLibraryNode::switchTo(int newIdx) {
     }
 
     mCurrentIndex = newIdx;
+    mStartOnArrival = true;
 
     if (mClips[mCurrentIndex].clip && mClips[mCurrentIndex].loaded) {
-        mClips[mCurrentIndex].clip->setLoop(mPlayMode == PlayMode::Loop
-                                          || mPlayMode == PlayMode::PingPong);
         mClips[mCurrentIndex].clip->play();
     }
 }
@@ -153,10 +170,8 @@ const std::string& VideoLibraryNode::getCurrentName() const {
 
 const std::string& VideoLibraryNode::getCurrentMaterialName() const {
     static const std::string empty;
-    if (mClips.empty() || mCurrentIndex < 0 || mCurrentIndex >= (int)mClips.size()
-     || !mClips[mCurrentIndex].clip || !mClips[mCurrentIndex].loaded)
-        return empty;
-    return mClips[mCurrentIndex].clip->getMaterialName();
+    const auto* clip = shownClip();
+    return clip ? clip->getMaterialName() : empty;
 }
 
 bool VideoLibraryNode::isCurrentPlaying() const {
@@ -170,6 +185,7 @@ void VideoLibraryNode::update() {
     if (!mEnabled) return;
 
     parseClipsIfChanged();
+    receive();
 
     // Sync ParamSpec
     auto* pmParam = mSpec.getParam("play_mode");
@@ -191,7 +207,7 @@ void VideoLibraryNode::update() {
     float dt = getf("dt", 0.0f);
 
     // External index port (delta-detected to avoid stuck-at-0 reset)
-    int requestedIdx = static_cast<int>(getf("index", 0.0f) + 0.5f);
+    int requestedIdx = static_cast<int>(std::lround(getf("index", 0.0f)));
     if (requestedIdx != mPrevIndexInput) {
         if (requestedIdx >= 0 && requestedIdx < (int)mClips.size()) {
             switchTo(requestedIdx);
@@ -213,26 +229,29 @@ void VideoLibraryNode::update() {
         int n = (int)mClips.size();
         if (n > 0) switchTo((mCurrentIndex - 1 + n) % n);
     }
-    int gIdx = static_cast<int>(getf("goto_index", -1.0f) + 0.5f);
+    int gIdx = static_cast<int>(std::lround(getf("goto_index", -1.0f)));
     if (gIdx >= 0 && gIdx != mPrevGotoIndex) {
         switchTo(gIdx);
         mPrevGotoIndex = gIdx;
     }
     if (edge(getf("play", 0.0f), mPrevPlayState)) {
+        mStartOnArrival = true;
         if (!mClips.empty() && mClips[mCurrentIndex].clip) mClips[mCurrentIndex].clip->play();
     }
     if (edge(getf("pause", 0.0f), mPrevPauseState)) {
+        mStartOnArrival = false;
         if (!mClips.empty() && mClips[mCurrentIndex].clip) mClips[mCurrentIndex].clip->pause();
     }
     if (edge(getf("stop", 0.0f), mPrevStopState)) {
+        mStartOnArrival = false;
         if (!mClips.empty() && mClips[mCurrentIndex].clip) mClips[mCurrentIndex].clip->stop();
     }
     float seek = getf("seek", -1.0f);
     if (seek >= 0.0f && std::abs(seek - mPrevSeek) > 1e-4f) {
         if (!mClips.empty() && mClips[mCurrentIndex].clip) {
             mClips[mCurrentIndex].clip->setTime(seek); // direct time set; absolute seconds.
+            mPrevSeek = seek;
         }
-        mPrevSeek = seek;
     }
 
     // Vidéo suivante au tempo : une toutes les deux temps.
@@ -246,7 +265,11 @@ void VideoLibraryNode::update() {
 
     // Frame-update the active clip (lets video play forward).
     if (!mClips.empty() && mClips[mCurrentIndex].clip && mClips[mCurrentIndex].loaded) {
-        mClips[mCurrentIndex].clip->frameUpdate(dt);
+        auto& clip = *mClips[mCurrentIndex].clip;
+        clip.setLoop(mPlayMode == PlayMode::Loop);
+        clip.setBounce(mPlayMode == PlayMode::PingPong);
+        if (mPlayMode != PlayMode::PingPong) clip.setReverse(false);
+        clip.frameUpdate(dt);
     }
 
     // Update outputs + ParamSpec mirrors
@@ -273,10 +296,12 @@ void VideoLibraryNode::update() {
     if (nameMir) nameMir->stringVal = getCurrentName();
     auto* matMir = mSpec.getParam("material_out");
     if (matMir) matMir->stringVal = getCurrentMaterialName();
+    mSpec.getParam("texture_out")->stringVal = shownClip() ? shownClip()->getTextureName() : std::string();
 }
 
 void VideoLibraryNode::cleanup() {
     mClips.clear();
+    mLeaving.reset();
     mPrevClipsCsv.clear();
 }
 

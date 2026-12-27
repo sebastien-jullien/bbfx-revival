@@ -199,7 +199,7 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
     pluginTbl["getResourceGroup"]  = [resourceGroup]()   -> std::string { return resourceGroup; };
 
     pluginTbl["registerNodeType"] = [&lua, info](const std::string& typeId, sol::table spec) {
-        registerNodeTypeImpl(lua, info, typeId, spec);
+        registerNodeTypeImpl(lua, info, typeId, std::move(spec));
     };
 
     pluginTbl["registerPreset"] = [&lua, info](const std::string& presetId, sol::table preset) {
@@ -283,6 +283,8 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         if (key == "ui")             return PluginPermission::UI;
         if (key == "scene")          return PluginPermission::SCENE;
         if (key == "output")         return PluginPermission::SCENE;
+        if (key == "score")          return PluginPermission::SCENE;
+        if (key == "music")          return PluginPermission::AUDIO;
         if (key == "assets")         return PluginPermission::NETWORK;
         if (key == "models")         return PluginPermission::MODELS;
         // v3.5 Lot Q — bbfx.media / bbfx.images / bbfx.sequences are

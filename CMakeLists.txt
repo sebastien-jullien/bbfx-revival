@@ -207,7 +207,8 @@ find_package(asio       CONFIG QUIET)              # async I/O — optional
 # multi-frame GIF decoding. Both optional: the factories in
 # src/media/*.cpp fall back to a Null path when the SDK is absent.
 find_package(assimp     CONFIG QUIET)
-find_path(STB_INCLUDE_DIR stb_image.h)
+find_path(STB_INCLUDE_DIR stb_image.h REQUIRED)
+find_path(DRLIBS_INCLUDE_DIR dr_flac.h REQUIRED)       # WAV, FLAC et MP3
 # websocketpp and fastnoiselite are not in the current vcpkg baseline.
 # - WebSocket: WebSocketClient.cpp ships a clean Unsupported stub; flipping
 #   it on requires a baseline bump or vendoring websocketpp headers.
@@ -218,9 +219,17 @@ find_package(PkgConfig QUIET)
 find_path(THEORA_INCLUDE_DIR theora/theoradec.h)
 find_library(THEORA_LIBRARY NAMES theora)
 find_library(THEORADEC_LIBRARY NAMES theoradec)
+find_library(THEORAENC_LIBRARY NAMES theoraenc REQUIRED)
 
 # ── Core library ─────────────────────────────────────────────────────────────
 add_library(bbfx-core
+    src/core/Gl.cpp
+    src/core/KeptGlState.cpp
+    src/core/MeshNormals.cpp
+    src/core/Meter.cpp
+    src/core/Preload.cpp
+    src/core/GraphicsMemory.cpp
+    src/core/ShaderCache.cpp
     src/core/AnimationPort.cpp
     src/core/PortRef.cpp
     src/core/AnimationNode.cpp
@@ -232,6 +241,8 @@ add_library(bbfx-core
     src/fx/SoftwareVertexShader.cpp
     src/fx/PerlinVertexShader.cpp
     src/fx/PerlinFxNode.cpp
+    src/fx/MeshFxNode.cpp
+    src/fx/DeformNode.cpp
     src/fx/TextureBlitter.cpp
     src/fx/OwnedTexture.cpp
     src/fx/TextureBlitterNode.cpp
@@ -240,6 +251,7 @@ add_library(bbfx-core
     src/fx/ShaderFxNode.cpp
     src/fx/PostProcessEffect.cpp
     src/fx/PostProcessStack.cpp
+    src/fx/Look.cpp
     src/fx/TextureBlendNode.cpp
     src/fx/TextureFeedbackNode.cpp
     src/fx/NoiseTextureNode.cpp
@@ -247,6 +259,8 @@ add_library(bbfx-core
     src/fx/GrayscaleNode.cpp
     src/bindings/bbfx_bindings.cpp
     src/bindings/LuaJson.cpp
+    src/bindings/ScoreScript.cpp
+    src/bindings/show_bindings.cpp
     src/core/ParamSpec.cpp
     src/core/AssetManifest.cpp
     src/core/Sha256.cpp
@@ -261,6 +275,7 @@ add_library(bbfx-core
     src/input/InputManager.cpp
     src/input/StdinReader.cpp
     src/network/TcpServer.cpp
+    src/network/Secret.cpp
     src/network/HttpClient.cpp
     src/network/WebSocketClient.cpp
     src/network/ZipExtractor.cpp
@@ -281,6 +296,7 @@ add_library(bbfx-core
     src/midi/MidiDeviceManager.cpp
     src/midi/MidiDriver.cpp
     src/midi/MidiLearnManager.cpp
+    src/midi/MidiClock.cpp
     src/midi/MidiClockGenerator.cpp
     src/midi/MappingProfile.cpp
     # v3.5 Lot M — Texture sharing receiver. OGRE-only dependency, fits in
@@ -310,16 +326,33 @@ add_library(bbfx-core
     src/audio/AudioCapture.cpp
     src/audio/AudioAnalyzer.cpp
     src/audio/BeatDetector.cpp
+    # Morceau de musique : lecture, analyse, transport et partition.
+    src/audio/AudioClip.cpp
+    src/audio/MusicPlayer.cpp
+    src/audio/TrackMap.cpp
+    src/audio/TrackAnalysis.cpp
+    src/audio/Music.cpp
+    src/audio/MusicNode.cpp
+    src/audio/Sound.cpp
+    src/core/Transport.cpp
+    src/core/Stage.cpp
+    src/core/Score.cpp
     src/video/OggReader.cpp
     src/video/TheoraSeekMap.cpp
     src/video/TheoraReader.cpp
+    src/video/TheoraWriter.cpp
     src/video/TheoraBlitter.cpp
     src/video/TheoraClip.cpp
+    src/video/ClipOpening.cpp
     src/video/TextureCrossfader.cpp
     src/video/TheoraClipNode.cpp
+    src/video/PictureLook.cpp
+    src/fx/Picture.cpp
     src/record/InputRecorder.cpp
     src/record/InputPlayer.cpp
     src/record/VideoExporter.cpp
+    src/record/VideoEncoder.cpp
+    src/record/VideoImport.cpp
     src/plugin/PluginManifest.cpp
     src/plugin/PluginValidator.cpp
     src/plugin/PluginManager.cpp
@@ -351,6 +384,7 @@ add_library(bbfx-core
     # in core even though the file sits under src/studio/nodes/ for
     # historical reasons.
     src/studio/nodes/SceneObjectNode.cpp
+    src/studio/render/Matter.cpp
     src/studio/nodes/EntityRef.cpp
     # NodeTypeRegistry is needed in core because the plugin sandbox API
     # (src/plugin/PluginSandboxApi.cpp) has to register custom node types
@@ -383,6 +417,9 @@ target_link_libraries(bbfx-core PUBLIC
     # v3.5 Lot M — MIDI now lives in bbfx-core (bindings reference it).
     RtMidi::rtmidi
 )
+if(WIN32)
+    target_link_libraries(bbfx-core PUBLIC opengl32)        # core/Gl.cpp dessine sans passer par OGRE
+endif()
 if(TARGET asio::asio)
     target_link_libraries(bbfx-core PUBLIC asio::asio)
 endif()
@@ -397,15 +434,11 @@ if(TARGET assimp::assimp)
 else()
     message(STATUS "BBFx: assimp disabled (3D model import = Null fallback)")
 endif()
-if(STB_INCLUDE_DIR)
-    target_include_directories(bbfx-core PUBLIC ${STB_INCLUDE_DIR})
-    target_compile_definitions(bbfx-core PUBLIC BBFX_HAS_STB)
-    message(STATUS "BBFx: stb enabled (GIF decode)")
-else()
-    message(STATUS "BBFx: stb disabled (GIF decode = Null fallback)")
-endif()
+target_include_directories(bbfx-core PUBLIC ${STB_INCLUDE_DIR})
+target_include_directories(bbfx-core PRIVATE ${DRLIBS_INCLUDE_DIR})
+target_compile_definitions(bbfx-core PUBLIC BBFX_HAS_STB)
 if(THEORA_LIBRARY AND THEORADEC_LIBRARY)
-    target_link_libraries(bbfx-core PUBLIC ${THEORA_LIBRARY} ${THEORADEC_LIBRARY})
+    target_link_libraries(bbfx-core PUBLIC ${THEORA_LIBRARY} ${THEORADEC_LIBRARY} ${THEORAENC_LIBRARY})
     target_include_directories(bbfx-core PRIVATE ${THEORA_INCLUDE_DIR})
 endif()
 
@@ -418,7 +451,7 @@ target_link_libraries(bbfx PRIVATE bbfx-core)
 
 # ── Windows-specific link libraries ──────────────────────────────────────────
 if(WIN32)
-    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32)
+    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32 dxgi)
 endif()
 
 # ── BBFx Studio (ImGui GUI application) ───────────────────────────────────────
@@ -460,6 +493,23 @@ add_executable(bbfx-studio
     # MeshGenerator.cpp moved to bbfx-core (v3.5 Lot R).
     # SceneObjectNode.cpp moved to bbfx-core above
     src/studio/nodes/LightNode.cpp
+    src/studio/render/HdrChain.cpp
+    src/studio/render/ShadowMaterials.cpp
+    src/studio/render/StageLight.cpp
+    src/studio/render/Surroundings.cpp
+    src/studio/nodes/EnvironmentNode.cpp
+    src/studio/nodes/LightRigNode.cpp
+    src/studio/nodes/SwarmNode.cpp
+    src/studio/nodes/GpuParticleNode.cpp
+    src/studio/nodes/TextNode.cpp
+    src/studio/nodes/ControlsNode.cpp
+    src/studio/nodes/PaletteNode.cpp
+    src/studio/nodes/RibbonNode.cpp
+    src/studio/nodes/SculptNode.cpp
+    src/studio/render/Fonts.cpp
+    src/studio/render/Shapes.cpp
+    src/studio/nodes/ShotNode.cpp
+    src/studio/ShowCamera.cpp
     src/studio/nodes/FullscreenOverlayNode.cpp
     src/studio/nodes/TextureCycleNode.cpp
     src/studio/nodes/TextureSetNode.cpp
@@ -485,6 +535,19 @@ add_executable(bbfx-studio
     src/studio/nodes/MapperNode.cpp
     src/studio/nodes/TriggerNode.cpp
     src/studio/nodes/SplitterNode.cpp
+    src/studio/nodes/StepSequencerNode.cpp
+    src/studio/nodes/SceneNode.cpp
+    src/studio/ScoreRunner.cpp
+    src/studio/ShowConsole.cpp
+    src/studio/gallery/Contents.cpp
+    src/studio/gallery/Previews.cpp
+    src/studio/gallery/GalleryPanel.cpp
+    src/studio/gallery/GuidePanel.cpp
+    src/studio/gallery/ShowRoom.cpp
+    src/studio/panels/ScoreTrack.cpp
+    src/studio/panels/MusicPanel.cpp
+    src/studio/panels/MeterPanel.cpp
+    src/studio/panels/LookPanel.cpp
     src/studio/nodes/MissingNode.cpp
     src/studio/commands/CommandManager.cpp
     src/studio/commands/NodeCommands.cpp
@@ -522,7 +585,17 @@ add_executable(bbfx-studio
     src/studio/nodes/TextureShareOutputNode.cpp
     src/studio/nodes/ArtnetOutputNode.cpp
     src/studio/nodes/ArtnetInputNode.cpp
-    src/network/SyncManager.cpp
+    src/network/Door.cpp
+    src/network/LineClient.cpp
+    src/network/LinkClock.cpp
+    src/network/ShowLink.cpp
+    src/studio/CommandPort.cpp
+    src/studio/SharedShow.cpp
+    src/studio/NetworkConsole.cpp
+    src/studio/StageState.cpp
+    src/studio/Takes.cpp
+    src/studio/panels/TakesMenu.cpp
+    src/record/Take.cpp
     src/studio/nodes/WarpNode.cpp
     src/studio/nodes/BlendNode.cpp
     src/studio/panels/OscBrowserPanel.cpp
@@ -543,6 +616,7 @@ add_executable(bbfx-studio
     src/studio/project/NodeState.cpp
     src/studio/project/ProjectSerializer.cpp
     src/studio/project/ExportDialog.cpp
+    src/studio/project/ShowExporter.cpp
     # imgui-node-editor (compiled directly — FetchContent target unreliable)
     ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
     ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
@@ -614,6 +688,22 @@ add_custom_target(bbfx-runtime-files
 )
 add_dependencies(bbfx bbfx-runtime-files)
 add_dependencies(bbfx-studio bbfx-runtime-files)
+
+# ── Avertissements ────────────────────────────────────────────────────────────
+# Le code de BBFx se compile au niveau 4 et un avertissement arrête la compilation.
+# Celui des bibliothèques, inclus entre chevrons, n'est pas jugé.
+option(BBFX_WARNINGS_AS_ERRORS "Un avertissement arrête la compilation" ON)
+if(MSVC)
+    foreach(_target bbfx-core bbfx bbfx-studio)
+        target_compile_definitions(${_target} PRIVATE _CRT_SECURE_NO_WARNINGS)   # fonctions C standard, gardées pour Linux
+        target_compile_options(${_target} PRIVATE /W4 /external:anglebrackets /external:W0 $<$<BOOL:${BBFX_WARNINGS_AS_ERRORS}>:/WX>)
+        target_include_directories(${_target} SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp ${imgui_node_editor_SOURCE_DIR})
+    endforeach()
+    set_source_files_properties(
+        ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+        ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp
+        PROPERTIES COMPILE_OPTIONS "/W0;/WX-")
+endif()
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()

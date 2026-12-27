@@ -1,4 +1,7 @@
 #include "OscInputNode.h"
+#include "SceneNode.h"
+#include "../../core/Score.h"
+#include "../../core/Transport.h"
 #include "../../core/PortRef.h"
 #include "../../osc/OscReceiver.h"
 #include "../../core/AnimationPort.h"
@@ -94,6 +97,19 @@ void OscInputNode::runCommand(OscMessage& msg) {
     } else if (address == "/bbfx/bpm") {
         const float bpm = msg.getFloat(0);
         if (auto* time = RootTimeNode::instance(); time && bpm >= 20.0f && bpm <= 300.0f) time->setBPM(bpm);
+    } else if (address == "/bbfx/play") {               // sans valeur, ou autre que 0 : lecture
+        Transport::instance().setPaused(!msg.args.empty() && msg.getFloat(0) == 0.0f);
+    } else if (address == "/bbfx/stop") {
+        Transport::instance().setPaused(true);
+        Transport::instance().rewind();
+    } else if (address == "/bbfx/section") {            // nom, ou rang compté à partir de 1
+        const auto& score = Score::instance();
+        const std::string name = msg.getString(0);
+        const int index = name.empty() ? msg.getInt(0) - 1 : score.find(name);
+        if (index >= 0 && index < static_cast<int>(score.sections.size()))
+            Transport::instance().jump(score.sections[index].start(), Score::kBeatsPerBar);
+    } else if (address == "/bbfx/scene") {              // nom, puis 0 (tout de suite), 1 (temps) ou 4 (mesure)
+        if (const auto* scene = SceneNode::find(msg.getString(0))) scene->show(std::max(0, msg.getInt(1)));
     }
 }
 

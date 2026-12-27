@@ -33,9 +33,10 @@ private:
     std::string mTargetNodeName;
     int mEntityVersion = -1;       // SceneObjectNode entity version when last attached
     std::vector<std::string> mMaterialNames;    // per sub-entity material names
-    struct SavedColors { Ogre::ColourValue emissive, diffuse, ambient; };
+    struct SavedColors { Ogre::ColourValue emissive, diffuse, ambient, matter; };
     std::vector<SavedColors> mOriginalColors;
     bool mSavedOriginal = false;
+    Ogre::ColourValue mShown;      // dernière couleur posée
 };
 
 } // namespace bbfx

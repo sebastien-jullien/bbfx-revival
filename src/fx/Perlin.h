@@ -50,7 +50,7 @@ inline float perlin_grad(int hash, float x, float y, float z) {
     return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
 }
 
-inline float noise3(float x, float y, float z) {
+inline float softNoise(float x, float y, float z) {
     int X = static_cast<int>(std::floor(x)) & 255;
     int Y = static_cast<int>(std::floor(y)) & 255;
     int Z = static_cast<int>(std::floor(z)) & 255;

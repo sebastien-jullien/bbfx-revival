@@ -1,33 +1,17 @@
 #pragma once
 
 #include "../core/AnimationNode.h"
+#include "../core/Gl.h"
 #include "../core/ParamSpec.h"
 #include "OwnedTexture.h"
-#include <OgreTexture.h>
+
 #include <string>
 
 namespace bbfx {
 
-/// GrayscaleNode — runtime BT.709 luminance desaturation of a source texture
-/// (Lot U, v3.5.2 S5).
-///
-/// Reads `source_texture` (any OGRE Texture — file-loaded, RTT, or live like
-/// NoiseTextureNode/SpectrogramTextureNode/TheoraClipNode) and produces a
-/// dynamic RTT-style texture containing the desaturated copy.
-///
-///   gray = dot(rgb, vec3(0.2126, 0.7152, 0.0722))    // Rec.709 luminance
-///   out  = mix(rgb, vec3(gray), u_mix) * u_intensity
-///
-/// Render-once pattern : re-renders only when source name, mix value, or
-/// intensity value changes. Output texture name exposed via the `texture_out`
-/// ParamSpec mirror — directly consumable by MaterialBridgeNode (Lot T) which
-/// auto-wraps texture names into materials.
-///
-/// CPU runtime path : the RTT is filled CPU-side via `blitToMemory` + `lock`.
-/// The GPU shader path that was scaffolded in v3.5.2 Lot U was REMOVED in
-/// Sprint S7 Lot AA (BBFx/Grayscale material + grayscale.frag deleted) — the
-/// CPU path covers the typical VJ scope and the GPU material was never
-/// branched. Re-introduction is deferred to v3.6+ if profiling proves a need.
+/// Une image passée au gris (luminance BT.709), par la carte graphique. La source est une texture
+/// choisie, ou l'image d'un nœud relié à `source` : vidéo, bruit, spectre… Elle est recalculée à
+/// chaque image, puisque la source peut bouger.
 class GrayscaleNode : public AnimationNode {
 public:
     explicit GrayscaleNode(const std::string& name);
@@ -40,29 +24,17 @@ public:
     Ogre::TexturePtr getTexture() const { return mTex.get(); }
     const std::string& getTextureName() const { return mTexName; }
 
-    // Test hook — exposes the most-recent (mix, intensity, sourceName) used
-    // for a render. Lets dbg.test() prove the render path executed without
-    // requiring a pixel-readback in headless mode.
-    bool   wasRendered() const { return mLastRendered; }
-    float  lastMix() const { return mPrevMix; }
-    float  lastIntensity() const { return mPrevIntensity; }
-    const std::string& lastSourceName() const { return mPrevSource; }
+    /// Dernier calcul fait. Pour les essais.
+    bool wasRendered() const { return mRendered; }
+    float lastMix() const { return mLastMix; }
 
 private:
-    void renderToTexture();
-
-    ParamSpec        mSpec;
+    ParamSpec mSpec;
     OwnedTexture mTex;
-    std::string      mTexName;
-
-    // Last rendered state (used for dirty-tracking: re-render only on change).
-    std::string mPrevSource;
-    float       mPrevMix       = -1.0f;
-    float       mPrevIntensity = -1.0f;
-    unsigned    mPrevW = 0, mPrevH = 0;
-    bool        mLastRendered = false;
-
-    static int sCounter;
+    std::string mTexName;
+    float mLastMix = -1.0f, mLastIntensity = -1.0f;
+    bool mRendered = false;
+    gl::Program mProgram{"grayscale.frag"};
 };
 
 } // namespace bbfx

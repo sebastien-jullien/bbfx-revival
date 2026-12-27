@@ -48,7 +48,7 @@ axe 0 = beta crossfade.
 
 ```lua
 dbg.preset("feedback_organic")           -- texture feedback + noise procedural
-dbg.preset("video_scrub_loop")           -- la vidéo va et vient ; bouton A + stick gauche pour la pousser
+dbg.preset("video_scrub_loop")           -- scrub video via gamepad axis
 ```
 
 ### Sprint S4 — show complet
@@ -125,7 +125,10 @@ Au démarrage, le Studio charge automatiquement `lua/assets/heritage_pack.lua` e
 `lua/assets/video_library.lua` dans `bbfx.assets` — vides tant que le pipeline
 n'a pas été exécuté, peuplés après.
 
-Les médias d'un projet sont résolus à son ouverture ; il n'y a pas d'option de lancement pour cela.
+CLI standalone (resolution batch) :
+```sh
+./bbfx.exe --resolve-assets project.bbfx
+```
 
 ---
 

@@ -1,4 +1,9 @@
 #include "SceneObjectNode.h"
+#include "../../core/Preload.h"
+#include "../../core/Meter.h"
+#include "Placed.h"
+#include "../render/Matter.h"
+#include "../../fx/Picture.h"
 #include "../../fx/MeshTexCoords.h"
 #include "EntityRef.h"
 #include "../../core/Animator.h"
@@ -9,6 +14,7 @@
 #include <OgreMesh.h>
 #include <OgreMaterialManager.h>
 #include <OgreMeshManager.h>
+#include <OgreTextureManager.h>
 #include <cmath>
 #include <iostream>
 
@@ -55,6 +61,16 @@ SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* sc
     addInput(new AnimationPort("visible", 1.0f));
     addInput(new AnimationPort("mesh_source", 0.0f, true));
 
+    NodeSettings(*this, mSpec)
+        .link("material_source", "Link a video, a texture or a mix: it covers the object")
+        .count("picture_part", "Picture on part", 0, 0, 32, "0: the whole object. 1, 2...: only that part, the screen of a television for example")
+        .choice("picture_place", "Picture on", "model", {"model", "projected", "wrapped"},
+                "Model: as the object was unfolded. Projected: thrown on it like a slide. Wrapped: from three sides")
+        .number("picture_size", "Picture size", 0.0f, 0.0f, 500.0f, "Projected or wrapped. 0: the size of the object")
+        .number("picture_repeat", "Picture repeat", 1.0f, 0.1f, 20.0f)
+        .link("projector", "Link an object or a light: the projected picture comes from there")
+        .number("screen", "Screen light", 1.2f, 0.0f, 10.0f, "0: the picture is painted on. Above: it shines like a screen");
+
     // Entity output — used as visual link anchor for FX nodes
     addOutput(new AnimationPort("entity", 0.0f));
 
@@ -70,22 +86,32 @@ Ogre::Entity* SceneObjectNode::createEntity(const std::string& name, const std::
     return mScene->createEntity(name, mesh);
 }
 
+bool SceneObjectNode::isMeshReady(const std::string& mesh) {
+    auto& preload = Preload::instance();
+    if (preload.isAtOnce()) return true;
+    try {
+        return preload.ready(*Ogre::MeshManager::getSingleton().load(mesh, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME));
+    } catch (const Ogre::Exception&) {
+        return true;        // introuvable ou illisible : createEntity le dira
+    }
+}
+
 void SceneObjectNode::createDefaultObject() {
     if (!mScene) return;
     std::string id = std::to_string(++sSceneObjCounter);
     std::string meshName = "geosphere4500.mesh";
     auto* meshParam = mSpec.getParam("mesh_file");
     if (meshParam && !meshParam->stringVal.empty()) meshName = meshParam->stringVal;
+    mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(getName() + "_sn_" + id);
+    Meter::own(*mSceneNode, *this);
+    if (!isMeshReady(meshName)) return;         // `update` le posera
     mCurrentMesh = meshName;
 
     try {
-        std::string entityName = getName() + "_entity_" + id;
-        std::string snName = getName() + "_sn_" + id;
-        auto* entity = createEntity(entityName, meshName);
+        auto* entity = createEntity(getName() + "_entity_" + id, meshName);
         mMovable = entity;
         EntityRef::born(entity);
         ++mEntityVersion;
-        mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(snName);
         mSceneNode->attachObject(entity);
         fitDisplayScale();
     } catch (const std::exception& e) {
@@ -131,7 +157,7 @@ void SceneObjectNode::update() {
         const auto mesh = Ogre::MeshManager::getSingleton().getByName(wanted);
         changed = mesh && mesh->isManuallyLoaded() && mesh->getHandle() != getEntity()->getMesh()->getHandle();
     }
-    if (changed && mScene) {
+    if (changed && mScene && isMeshReady(wanted)) {
         // Destroy old entity and create new one
         if (mMovable && mSceneNode) {
             mSceneNode->detachObject(mMovable);
@@ -156,21 +182,7 @@ void SceneObjectNode::update() {
         }
     }
 
-    // Une matière choisie couvre tout l'objet ; sans choix, chaque partie retrouve celle du maillage.
-    const auto* material = mSpec.getParam("material");
-    // Une matière introuvable est signalée, l'objet garde la sienne ; elle est posée dès qu'elle existe.
-    const bool missing = material && !material->stringVal.empty() && material->stringVal != mCurrentMaterial
-        && !Ogre::MaterialManager::getSingleton().getByName(material->stringVal, Ogre::RGN_AUTODETECT);
-    setErrorText(mMeshError.empty() && missing ? "Material not found: " + material->stringVal : mMeshError);
-    if (auto* entity = getEntity(); entity && material && !missing && material->stringVal != mCurrentMaterial) {
-        mCurrentMaterial = material->stringVal;
-        for (unsigned s = 0; s < entity->getNumSubEntities(); ++s) {
-            auto* part = entity->getSubEntity(s);
-            if (!mCurrentMaterial.empty()) part->setMaterialName(mCurrentMaterial);
-            else if (const auto own = part->getSubMesh()->getMaterial()) part->setMaterial(own);
-        }
-    }
-
+    dress();
     if (!mSceneNode) return;
 
     // Periodically refresh which ports are DAG-linked
@@ -254,6 +266,85 @@ void SceneObjectNode::update() {
     mSceneNode->setVisible(visible->getValue() >= 0.5f && mEnabled && mUserVisible && !mFxHidden);
 }
 
+void SceneObjectNode::dress() {
+    auto* entity = getEntity();
+    if (!entity) {
+        setErrorText(mMeshError);
+        return;
+    }
+    // Une matière introuvable est signalée, l'objet garde la sienne ; elle est posée dès qu'elle existe.
+    const auto& wanted = mSpec.getParam("material")->stringVal;
+    const bool missing = !wanted.empty() && wanted != mCurrentMaterial
+        && !Ogre::MaterialManager::getSingleton().getByName(wanted, Ogre::RGN_AUTODETECT);
+    setErrorText(mMeshError.empty() && missing ? "Material not found: " + wanted : mMeshError);
+    const std::string chosen = missing || (wanted != mCurrentMaterial && !Preload::instance().ready(wanted)) ? mCurrentMaterial : wanted;
+    if (const auto picture = linkedPicture(*this, "material_source"); !picture.empty()) {
+        if (!mPainted) {
+            mPainted = std::make_unique<OwnMatter>("BBFx/PlainMatter");
+            mPaintedVersion = -1;
+        }
+        mPainted->wear(chosen, picture, std::max(valueOf(*this, "screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
+        layPicture();
+        const int part = mSpec.getParam("picture_part")->intVal, count = static_cast<int>(entity->getNumSubEntities());
+        if (mPaintedVersion != mEntityVersion || mPaintedPart != part || mCurrentMaterial != chosen) {
+            wearOwnMaterials(*entity, chosen);
+            if (part <= 0 || part > count) entity->setMaterial(mPainted->get());
+            else entity->getSubEntity(part - 1)->setMaterial(mPainted->get());
+        }
+        mPaintedVersion = mEntityVersion;
+        mPaintedPart = part;
+        return;
+    }
+    if (chosen != mCurrentMaterial || mPainted) wearOwnMaterials(*entity, chosen);
+    mPainted.reset();
+}
+
+/// Une matière choisie couvre tout l'objet ; sans choix, chaque partie retrouve celle du maillage.
+void SceneObjectNode::wearOwnMaterials(Ogre::Entity& entity, const std::string& chosen) {
+    mCurrentMaterial = chosen;
+    for (unsigned s = 0; s < entity.getNumSubEntities(); ++s) {
+        auto* part = entity.getSubEntity(s);
+        if (!chosen.empty()) part->setMaterialName(chosen);
+        else if (const auto own = part->getSubMesh()->getMaterial()) part->setMaterial(own);
+    }
+}
+
+void SceneObjectNode::layPicture() {
+    const auto& place = mSpec.getParam("picture_place")->stringVal;
+    const auto& bounds = getEntity()->getWorldBoundingBox(true);
+    const auto whole = bounds.isFinite() ? bounds.getSize() : Ogre::Vector3(1.0f);
+    const float asked = valueOf(*this, "picture_size"), size = asked > 0.0f ? asked : std::max({whole.x, whole.y, whole.z, 0.01f});
+    const float repeat = std::max(valueOf(*this, "picture_repeat"), 0.01f);
+    auto& material = *mPainted->get();
+    matter::set(material, "laid", {place == "projected" ? 1.0f : place == "wrapped" ? 2.0f : 0.0f, size, 0.0f, 0.0f});
+    matter::set(material, "tiles", {repeat, repeat, 0.0f, 0.0f});
+    if (place != "projected") return;
+
+    // Du monde vers l'image : vue de face, ou depuis le projecteur relié. L'image garde ses proportions.
+    const auto texture = Ogre::TextureManager::getSingleton().getByName(linkedPicture(*this, "material_source"), Ogre::RGN_AUTODETECT);
+    const float shape = texture && texture->getHeight() ? static_cast<float>(texture->getWidth()) / texture->getHeight() : 1.0f;
+    const auto middle = bounds.isFinite() ? bounds.getCenter() : mSceneNode->_getDerivedPosition();
+    Ogre::Matrix4 from = Ogre::Matrix4::ZERO;
+    const auto lamp = linkedPlace(*this, "projector");
+    const auto row = [&from](int line, const Ogre::Vector3& way, float rest) { for (int i = 0; i < 3; ++i) from[line][i] = way[i]; from[line][3] = rest; };
+    if (lamp && (*lamp - middle).length() > 0.01f) {
+        auto ahead = middle - *lamp;
+        const float distance = ahead.normalise(), open = distance / size;
+        auto right = ahead.crossProduct(std::abs(ahead.y) > 0.99f ? Ogre::Vector3::UNIT_Z : Ogre::Vector3::UNIT_Y);
+        right.normalise();
+        const auto up = right.crossProduct(ahead);
+        const auto across = right * open + ahead * 0.5f, down = up * -open * shape + ahead * 0.5f;
+        row(0, across, -across.dotProduct(*lamp));
+        row(1, down, -down.dotProduct(*lamp));
+        row(3, ahead, -ahead.dotProduct(*lamp));
+    } else {
+        row(0, Ogre::Vector3(1.0f / size, 0.0f, 0.0f), 0.5f - middle.x / size);
+        row(1, Ogre::Vector3(0.0f, -shape / size, 0.0f), 0.5f + middle.y * shape / size);
+        from[3][3] = 1.0f;
+    }
+    mPainted->pass()->getFragmentProgramParameters()->setNamedConstant("laidFrom", from);
+}
+
 void SceneObjectNode::onLinkChanged() {
     auto* animator = Animator::instance();
     if (!animator) return;
@@ -311,6 +402,7 @@ void SceneObjectNode::cleanup() {
         mSceneNode = nullptr;
         mMovable = nullptr;
     }
+    mPainted.reset();
 }
 
 } // namespace bbfx

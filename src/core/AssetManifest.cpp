@@ -104,10 +104,6 @@ void AssetManifest::addEntry(const Entry& e) {
     mEntries[e.name] = e;
 }
 
-bool AssetManifest::removeEntry(const std::string& name) {
-    return mEntries.erase(name) > 0;
-}
-
 const AssetManifest::Entry* AssetManifest::getEntry(const std::string& name) const {
     auto it = mEntries.find(name);
     return (it == mEntries.end()) ? nullptr : &it->second;
@@ -119,9 +115,6 @@ void AssetManifest::clearAll() { mEntries.clear(); }
 namespace {
     std::atomic<size_t> sMaxDownloadBytes{500ull * 1024ull * 1024ull}; // 500 MB default
 }
-
-size_t AssetManifest::getMaxDownloadBytes() { return sMaxDownloadBytes.load(); }
-void   AssetManifest::setMaxDownloadBytes(size_t bytes) { sMaxDownloadBytes.store(bytes); }
 
 std::string AssetManifest::downloadToCache(const std::string& url,
                                             const std::string& expectedHash,
@@ -169,7 +162,7 @@ std::string AssetManifest::downloadToCache(const std::string& url,
             // a non-zero return; HttpClient handles size guards if needed.
         }
     };
-    req.onComplete = [&](bool ok, std::string /*path*/, std::string err) {
+    req.onComplete = [&](bool ok, const std::string& /*path*/, const std::string& err) {
         {
             std::lock_guard lk(errMtx);
             finalError = err;

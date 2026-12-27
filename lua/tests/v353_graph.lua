@@ -42,6 +42,7 @@ local function once_per_frame()
     dbg.link("gauche", "out", "bas", "a"); dbg.link("droite", "out", "bas", "b")
     dbg.link("time", "beat", "c1", "a"); dbg.link("c1", "out", "c2", "a"); dbg.link("c1", "out", "c2", "b")
     dbg.link("c2", "out", "c3", "a"); dbg.link("time", "dt", "c3", "b")
+    dbg.link("time", "total", "seul", "a")      -- un nœud dont rien ne change se repose
     T.wait(3)
     local names = { "seul", "haut", "gauche", "droite", "bas", "c1", "c2", "c3" }
     for name, n in pairs(counted(names, 50)) do T.equal("GRA-001 " .. name .. " : un calcul par image", n, 50) end
@@ -151,9 +152,14 @@ local function outside_values()
     T.wait(2)
     local before = {}
     for i = 1, 3 do before[i] = dbg.get("total" .. i, "sum") end
-    local beat = math.floor(dbg.get("time", "beat"))
-    T.wait(90)
-    local beats = math.floor(dbg.get("time", "beat")) - beat
+    -- Une impulsion par image où un temps commence, même si cette image, trop longue, en contient deux.
+    local beat, beats = math.floor(dbg.get("time", "beat")), 0
+    for _ = 1, 90 do
+        T.wait(1)
+        local now = math.floor(dbg.get("time", "beat"))
+        if now > beat then beats = beats + 1 end
+        beat = now
+    end
     for i = 1, 3 do
         T.equal("GRA-031 impulsion vue une fois par le compteur " .. i, dbg.get("total" .. i, "sum") - before[i], beats)
     end
@@ -209,9 +215,11 @@ local function pause()
     T.wait(20)
     T.equal("GRA-050 en pause le battement ne bouge pas", dbg.get("time", "beat"), beat)
     T.check("GRA-051 les animations continuent", dbg.get("onde", "out") ~= value)
+    local before = os.clock()
+    T.wait(1)
     dbg.timeline_paused(false); T.wait(1)
-    local jump = dbg.get("time", "beat") - beat
-    T.check("GRA-052 la reprise ne saute pas", jump >= 0 and jump < 0.5, jump)
+    local jump, most = dbg.get("time", "beat") - beat, (os.clock() - before) * 2 + 0.05   -- deux images, à 120 battements par minute
+    T.check("GRA-052 la reprise ne saute pas", jump >= 0 and jump <= most, string.format("%.3f battement, au plus %.3f", jump, most))
 end
 
 -- ── Timeline ──────────────────────────────────────────────────────────────
@@ -277,8 +285,10 @@ local function timeline()
     local x, y = dbg.timeline_point(4)      -- zoom au plus large, pour voir le temps 16
     for _ = 1, 4 do dbg.mouse(x, y, false); dbg.mouse_wheel(-5); T.wait(1) end
     T.wait(2)
+    local asked = os.clock()
     click_beat(16)
-    T.near("TML-021 un clic au temps 16 y amène", dbg.get("time", "beat"), 16, 0.2)
+    local beat, most = dbg.get("time", "beat"), 16.2 + (os.clock() - asked) * 4   -- la lecture continue, à 240 battements par minute
+    T.check("TML-021 un clic au temps 16 y amène", beat >= 15.8 and beat <= most, string.format("battement %.2f, entre 15,8 et %.2f", beat, most))
     seek(49.9); reach(50.1); T.wait(60)
     T.check("TML-022 chord: joue le fondu d'un accord de la timeline", dbg.get("calc", "a") > 1.5, dbg.get("calc", "a"))
 end

@@ -1,8 +1,10 @@
 #include "TextureNode.h"
+#include "../../core/Preload.h"
 #include "SceneObjectNode.h"
 #include "MaterialNode.h"
 #include "MaterialBridgeNode.h"
 #include "../SettingsManager.h"
+#include "../../core/Preload.h"
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
 #include <OgreMaterialManager.h>
@@ -114,12 +116,7 @@ void TextureNode::resolveTargets() {
     mCurrentTargets = newTargets;
     mReenabling = false;
 
-    // N1 — peuple le mirror read-only target_entity avec la liste résolue.
-    if (auto* mir = mSpec.getParam("target_entity")) {
-        std::string joined;
-        for (auto& t : mCurrentTargets) { if (!joined.empty()) joined += ", "; joined += t; }
-        mir->stringVal = joined;
-    }
+    showTargets(mCurrentTargets);
 }
 
 void TextureNode::applyToEntity(const std::string& targetName) {
@@ -297,7 +294,7 @@ void TextureNode::update() {
     std::string newLightMode = lightParam ? lightParam->stringVal : "lit";
 
     bool needReapply = false;
-    if (texParam && texParam->stringVal != mTextureName && !texParam->stringVal.empty()) {
+    if (texParam && texParam->stringVal != mTextureName && !texParam->stringVal.empty() && Preload::instance().readyPicture(texParam->stringVal)) {
         mTextureName = texParam->stringVal;
         needReapply = true;
     }

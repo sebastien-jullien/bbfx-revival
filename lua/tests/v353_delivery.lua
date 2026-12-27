@@ -14,18 +14,21 @@ local function clock()
     local place = folder()
     local before = dbg.get("time", "total")
     T.check("DLV-001 l'export démarre", dbg.export_start(place, 160, 90, 60, 10), dbg.export_error())
-    -- Une image du programme = une image exportée.
-    local rises, frames, last = 0, 0, dbg.get("onde", "out")
+    -- L'export rejoue d'abord ce qui précède, sans l'écrire ; ensuite, une image du programme = une image exportée.
+    T.wait_until(function() return dbg.export_frames() > 0 or not dbg.exporting() end, 1000)
+    local rises, frames, last, reached = 0, 0, dbg.get("onde", "out"), before
     while dbg.exporting() and frames < 2000 do
         T.wait(1)
         frames = frames + 1
         local value = dbg.get("onde", "out")
         if last <= 0 and value > 0 then rises = rises + 1 end
         last = value
+        reached = math.max(reached, dbg.get("time", "total"))
     end
     T.equal("DLV-002 10 s à 60 images/s : 600 images", dbg.export_frames(), 600)
-    T.near("DLV-003 et dix secondes de spectacle", dbg.get("time", "total") - before, 10, 0.05)
-    T.equal("DLV-004 dix périodes d'une onde à 1 Hz", rises, 10)
+    T.near("DLV-003 et dix secondes de spectacle", reached - before, 10, 0.05)
+    T.near("DLV-019 puis le show revient où il était", dbg.get("time", "total"), before, 0.1)
+    T.near("DLV-004 dix périodes d'une onde à 1 Hz", rises, 9.5, 0.5)     -- 9 ou 10 selon le point de l'onde où commence le compte
     T.check("DLV-005 toutes les images sont écrites", image(place, 1) and image(place, 600) and not image(place, 601))
     local w, h = png_size(image(place, 600))
     T.check("DLV-006 à la taille demandée", w == 160 and h == 90, w .. "x" .. h)
@@ -39,7 +42,7 @@ end
 
 local function films()
     dbg.new(); T.wait(6)
-    dbg.create_with_param("TheoraClipNode", "film", "filename", "resources/video/bombe.ogg"); T.wait(10)
+    dbg.create_with_param("TheoraClipNode", "film", "filename", "resources/video/bombe.ogg"); T.wait(1); T.ready(9)
     dbg.create("FullscreenOverlayNode", "ecran"); T.wait(3)
     dbg.link("film", "material_ready", "ecran", "material_source"); T.wait(6)
     local length, total = dbg.video_duration("film"), dbg.video_total_frames("film")
@@ -47,7 +50,7 @@ local function films()
     dbg.export_start(place, 160, 90, 25, 3)
     T.wait_until(function() return not dbg.exporting() end, 400)
     T.equal("DLV-020 trois secondes à 25 images/s", dbg.export_frames(), 75)
-    local elapsed = dbg.get("time", "total") - start
+    local elapsed = 3 + math.min(start, 16 * 60 / dbg.get("time", "bpm"))      -- l'export rejoue d'abord ce qui précède, sans l'écrire
     local expected = (before + elapsed) % length
     local gap = math.abs(dbg.video_time("film") - expected); gap = math.min(gap, length - gap)
     T.check("DLV-021 la vidéo a avancé d'autant", gap < 0.09, gap)
@@ -61,7 +64,8 @@ end
 local function interrupted()
     dbg.new(); T.wait(6)
     local place = folder()
-    dbg.export_start(place, 160, 90, 60, 10); T.wait(20)
+    dbg.export_start(place, 160, 90, 60, 10)
+    T.wait_until(function() return dbg.export_frames() >= 10 end, 1000)
     dbg.export_stop(); T.wait(2)
     T.check("DLV-040 arrêté en route", not dbg.exporting() and dbg.export_frames() > 0 and dbg.export_frames() < 600, dbg.export_frames())
     T.check("DLV-041 ce qui est fait est gardé", image(place, dbg.export_frames()) ~= nil)
@@ -77,12 +81,14 @@ local function editor_aids()
     dbg.performance_mode(true); T.wait(4)
     T.equal("DLV-046 mais pas en spectacle", dbg.image_stats().busy, 0)
     dbg.performance_mode(false); T.wait(4)
+    dbg.hdr(false); T.wait(4)      -- sans le grain fin du rendu HDR, une image vide est un aplat
     local place = folder()
     dbg.export_start(place, 320, 180, 25, 1)
     while dbg.exporting() do T.wait(1) end
     T.wait(4)
     local bytes = image(place, 3)
     T.check("DLV-047 ni dans un export", bytes and #bytes < 1500, bytes and #bytes)
+    dbg.hdr(true); T.wait(4)
     local id = dbg.output_add(320, 180); T.wait(8)
     T.check("DLV-048 la vue de travail garde la grille quand une sortie est ouverte", dbg.image_stats().busy > 0.005)
     dbg.output_remove(id); T.wait(4)
@@ -95,6 +101,7 @@ local function image_effect()
     dbg.create("SceneObjectNode", "objet"); T.wait(3); dbg.set_param("objet", "mesh_file", "cube.mesh"); T.wait(6)
     local function third()
         local place = folder()
+        dbg.seek(0)                                    -- le grain fin de l'image suit le temps du show
         dbg.export_start(place, 320, 180, 25, 1)
         while dbg.exporting() do T.wait(1) end
         T.wait(4)

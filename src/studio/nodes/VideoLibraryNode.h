@@ -3,7 +3,7 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
-#include "../../video/TheoraClip.h"
+#include "../../video/ClipOpening.h"
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,12 +47,15 @@ private:
         std::string filename;        // basename without extension
         std::string fullPath;        // path used to load (e.g. "video/foo.ogg")
         std::unique_ptr<TheoraClip> clip;
+        ClipOpening opening;
         bool loaded = false;
     };
 
     ParamSpec mSpec;
     std::vector<ClipEntry> mClips;
+    std::unique_ptr<TheoraClip> mLeaving;   ///< vidéo d'avant, montrée jusqu'à ce que la nouvelle soit ouverte
     int  mCurrentIndex = 0;
+    bool mStartOnArrival = false;           ///< une vidéo choisie pendant son ouverture part dès qu'elle est là
     PlayMode mPlayMode = PlayMode::Loop;
     bool mBpmSync = false;
 
@@ -73,9 +76,11 @@ private:
     std::string mPrevClipsCsv;
 
     void parseClipsIfChanged();
+    void receive();
+    /// Vidéo à montrer ; nul s'il n'y en a pas.
+    const TheoraClip* shownClip() const;
     void switchTo(int newIdx);
     static std::string basename(const std::string& path);
-    static std::string parentDir(const std::string& path);
 };
 
 } // namespace bbfx

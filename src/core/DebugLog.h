@@ -30,6 +30,6 @@ inline bool debugLogEnabled() {
 #define BBFX_DLOG(expr)                                            \
     do {                                                          \
         if (::bbfx::debugLogEnabled()) {                          \
-            std::cout << expr << std::endl;                       \
+            std::cout << expr << std::endl; /* NOLINT */          \
         }                                                         \
     } while (0)

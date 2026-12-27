@@ -11,6 +11,8 @@ namespace bbfx {
 
 /// Image plein écran posée devant la scène, quelle que soit la caméra : un rectangle à la taille
 /// de l'écran. Sa matière est copiée pour que l'opacité ne vaille que pour ce nœud.
+/// Attachée à la caméra (`camera_locked`), l'image garde sa place dans la vue mais tient une vraie
+/// profondeur : ce qui est plus près que `distance` passe devant elle.
 class FullscreenOverlayNode : public AnimationNode {
 public:
     FullscreenOverlayNode(const std::string& name, Ogre::SceneManager* scene);
@@ -33,6 +35,7 @@ private:
     std::string         mClonedMaterialName;
     bool                mOwnsClone = false;     // v3.5.2 Lot AU.25 — false when mClonedMaterial aliases a live upstream producer material (must NOT MaterialManager::remove() it).
 
+    bool        mLocked = false;
     ParamSpec   mSpec;
     std::string mCurrentMaterialName;
     float       mPrevAlpha = -1.0f;        // -1 forces first apply

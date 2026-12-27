@@ -170,19 +170,6 @@ void SurfaceMap::destroyCameraForZone(int zoneId, Ogre::SceneManager* sm) {
     zone->customCamera = false;
 }
 
-void SurfaceMap::destroyAllCameras(Ogre::SceneManager* sm) {
-    if (!sm) return;
-    for (auto& zone : mZones) {
-        if (!zone.cameraName.empty()) {
-            std::string nodeName = zone.cameraName + "_Node";
-            if (sm->hasCamera(zone.cameraName)) sm->destroyCamera(zone.cameraName);
-            if (sm->hasSceneNode(nodeName))     sm->destroySceneNode(nodeName);
-        }
-        zone.cameraName.clear();
-        zone.customCamera = false;
-    }
-}
-
 // ── Zone/slot linkage ─────────────────────────────────────────────────────────
 
 void SurfaceMap::assignZoneToSlot(int zoneId, int outputSlotId) {
@@ -191,24 +178,6 @@ void SurfaceMap::assignZoneToSlot(int zoneId, int outputSlotId) {
         zone->outputSlotId = outputSlotId;
         std::cout << "[SurfaceMap] Zone " << zoneId
                   << " assigned to output " << outputSlotId << std::endl;
-    }
-}
-
-void SurfaceMap::unassignZone(int zoneId) {
-    auto* zone = getZone(zoneId);
-    if (zone) {
-        zone->outputSlotId = -1;
-        std::cout << "[SurfaceMap] Zone " << zoneId << " unassigned." << std::endl;
-    }
-}
-
-void SurfaceMap::onSlotRemoved(int outputSlotId) {
-    for (auto& zone : mZones) {
-        if (zone.outputSlotId == outputSlotId) {
-            zone.outputSlotId = -1;
-            std::cout << "[SurfaceMap] Zone " << zone.id
-                      << " unassigned (slot " << outputSlotId << " removed)." << std::endl;
-        }
     }
 }
 

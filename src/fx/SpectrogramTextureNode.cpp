@@ -1,330 +1,111 @@
 #include "SpectrogramTextureNode.h"
-#include "../core/Animator.h"
 #include "../audio/AudioCapture.h"
-#include <OgreTextureManager.h>
-#include <OgreHardwarePixelBuffer.h>
+#include "../audio/kiss_fft.h"
+#include "../core/Animator.h"
+#include "../core/KeptGlState.h"
+#include "../core/NodeSettings.h"
+
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 
 namespace bbfx {
 
-// N9 — vraie FFT (radix-2 itérative, fenêtre de Hann) sur les échantillons audio.
-// Remplit `mags` avec la demi-bande de magnitudes (fréquence linéaire 0..Nyquist).
-// Avant, le spectrogramme moyennait l'amplitude temporelle par tranches → ce n'était
-// pas un spectre fréquentiel.
-static void computeFftMagnitudes(const std::vector<float>& samples, std::vector<float>& mags) {
-    int N = 1;
-    while (N * 2 <= static_cast<int>(samples.size()) && N < 4096) N *= 2;
-    if (N < 2) { mags.clear(); return; }
-    std::vector<float> re(N), im(N, 0.0f);
-    const float PI = 3.14159265358979323846f;
-    for (int i = 0; i < N; ++i) {
-        float w = 0.5f * (1.0f - std::cos(2.0f * PI * i / (N - 1))); // Hann
-        re[i] = samples[i] * w;
-    }
-    // bit-reversal
-    for (int i = 1, j = 0; i < N; ++i) {
-        int bit = N >> 1;
-        for (; j & bit; bit >>= 1) j ^= bit;
-        j ^= bit;
-        if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
-    }
-    for (int len = 2; len <= N; len <<= 1) {
-        float ang = -2.0f * PI / len;
-        float wlenRe = std::cos(ang), wlenIm = std::sin(ang);
-        for (int i = 0; i < N; i += len) {
-            float wRe = 1.0f, wIm = 0.0f;
-            for (int k = 0; k < len / 2; ++k) {
-                float uRe = re[i + k],         uIm = im[i + k];
-                float vRe = re[i + k + len/2] * wRe - im[i + k + len/2] * wIm;
-                float vIm = re[i + k + len/2] * wIm + im[i + k + len/2] * wRe;
-                re[i + k]         = uRe + vRe; im[i + k]         = uIm + vIm;
-                re[i + k + len/2] = uRe - vRe; im[i + k + len/2] = uIm - vIm;
-                float nwRe = wRe * wlenRe - wIm * wlenIm;
-                wIm = wRe * wlenIm + wIm * wlenRe; wRe = nwRe;
-            }
-        }
-    }
-    int half = N / 2;
-    mags.resize(half);
-    float norm = 2.0f / N;
-    for (int i = 0; i < half; ++i)
-        mags[i] = std::sqrt(re[i] * re[i] + im[i] * im[i]) * norm;
-}
+static const std::vector<std::string> kScales = {"linear", "log", "mel"};
+static const std::vector<std::string> kIntensities = {"linear", "log", "db"};
+static const std::vector<std::string> kColors = {"grayscale", "viridis", "plasma", "magma"};
 
-int SpectrogramTextureNode::sCounter = 0;
-
-SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name)
-    : AnimationNode(name)
-{
-    sCounter++;
-    mTexName = "Spectrogram/" + std::to_string(sCounter) + "/" + getName();
-
-    ParamDef wDef;
-    wDef.name = "width"; wDef.label = "Width (frequency)";
-    wDef.type = ParamType::INT;
-    wDef.intVal = 256; wDef.minVal = 64; wDef.maxVal = 1024;
-    mSpec.addParam(wDef);
-
-    ParamDef hDef;
-    hDef.name = "height"; hDef.label = "Height (history)";
-    hDef.type = ParamType::INT;
-    hDef.intVal = 128; hDef.minVal = 64; hDef.maxVal = 1024;
-    mSpec.addParam(hDef);
-
-    ParamDef fDef;
-    fDef.name = "frequency_scale"; fDef.label = "Frequency Scale";
-    fDef.type = ParamType::ENUM;
-    fDef.stringVal = "log";
-    fDef.choices = {"linear", "log", "mel"};
-    mSpec.addParam(fDef);
-
-    ParamDef iDef;
-    iDef.name = "intensity_scale"; iDef.label = "Intensity Scale";
-    iDef.type = ParamType::ENUM;
-    iDef.stringVal = "db";
-    iDef.choices = {"linear", "log", "db"};
-    mSpec.addParam(iDef);
-
-    ParamDef cDef;
-    cDef.name = "colormap"; cDef.label = "Colormap";
-    cDef.type = ParamType::ENUM;
-    cDef.stringVal = "grayscale";
-    cDef.choices = {"grayscale", "viridis", "plasma", "magma"};
-    mSpec.addParam(cDef);
-
-    // v3.5.2 cleanup post-Sprint S5: expose the RTT name so MaterialBridgeNode
-    // (Lot T) can pull it dynamically via `material_source` port. Pattern aligned
-    // with GrayscaleNode (Lot U) and NoiseTextureNode.
-    ParamDef outDef;
-    outDef.name = "texture_out"; outDef.label = "Texture (out)";
-    outDef.type = ParamType::STRING;
-    outDef.stringVal = mTexName;
-    outDef.readOnly = true;
-    outDef.tooltip = "Read-only: name of the spectrogram waterfall RTT. Routable to MaterialBridgeNode.";
-    mSpec.addParam(outDef);
-
+SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name) : AnimationNode(name) {
+    static int sCounter = 0;
+    mTexName = "Spectrogram/" + std::to_string(++sCounter) + "/" + getName();
+    NodeSettings(*this, mSpec)
+        .count("width", "Width (frequency)", 256, 64, 1024)
+        .count("height", "Height (history)", 128, 64, 1024)
+        .choice("frequency_scale", "Frequency Scale", "log", kScales)
+        .choice("intensity_scale", "Intensity Scale", "db", kIntensities)
+        .choice("colormap", "Colormap", "grayscale", kColors);
+    ParamDef out;
+    out.name = "texture_out"; out.label = "Texture (out)"; out.type = ParamType::STRING;
+    out.stringVal = mTexName; out.readOnly = true; out.tooltip = "The spectrum, for the nodes linked to this one.";
+    mSpec.addParam(out);
     setParamSpec(&mSpec);
-    mTex.ensure(mTexName, mWidth, mHeight);   // le nom annoncé existe tout de suite
-
-    addInput(new AnimationPort("audio",       0.0f, true)); // N9 — entity-link (marqueur) vers AudioCaptureNode
-    addInput(new AnimationPort("time_offset", 0.0f));
-
-    // v3.5.2 Sprint S7 Lot AA — texture_ready output (border pulse green when active).
+    mTex.ensure(mTexName, 256, 128);    // le nom annoncé existe tout de suite
+    NodeSettings(*this, mSpec)
+        .link("audio", "Link an AudioCaptureNode: its sound is shown.")
+        .input("time_offset", 0.0f, "Without sound, moves the test pattern along.");
     addOutput(new AnimationPort("texture_ready", 0.0f));
-
-    // v3.5.2 Sprint S7 Lot Z — port tooltips
-    setPortTooltip("audio",         "Entity-link to an AudioCaptureNode. Pulls FFT magnitudes for the spectrogram column.");
-    setPortTooltip("time_offset",   "Adds to the time axis used for the scrolling spectrogram (animate for parallax).");
-    setPortTooltip("texture_ready", "Pulses 1.0 each frame the spectrogram column was redrawn (always 1.0 when enabled).");
+    setPortTooltip("texture_ready", "1 while the picture is drawn.");
 }
 
-SpectrogramTextureNode::~SpectrogramTextureNode() {
-    cleanup();
-}
+SpectrogramTextureNode::~SpectrogramTextureNode() { cleanup(); }
 
-
-void SpectrogramTextureNode::applyColormap(float intensity, Colormap cm,
-                                            uint8_t& r, uint8_t& g, uint8_t& b) {
-    intensity = std::clamp(intensity, 0.0f, 1.0f);
-    uint8_t i = static_cast<uint8_t>(intensity * 255.0f);
-    switch (cm) {
-    case Colormap::Grayscale:
-        r = g = b = i; break;
-    case Colormap::Viridis: {
-        // Approximate Viridis: dark blue/purple -> teal -> green -> yellow.
-        float t = intensity;
-        r = static_cast<uint8_t>((0.267f + t * (0.992f - 0.267f)) * 255.0f);
-        g = static_cast<uint8_t>((0.005f + t * (0.906f - 0.005f)) * 255.0f);
-        b = static_cast<uint8_t>((0.329f + t * (0.144f - 0.329f)) * 255.0f);
-        break;
-    }
-    case Colormap::Plasma: {
-        float t = intensity;
-        r = static_cast<uint8_t>((0.050f + t * (0.940f - 0.050f)) * 255.0f);
-        g = static_cast<uint8_t>((0.030f + t * (0.975f - 0.030f)) * 255.0f);
-        b = static_cast<uint8_t>((0.530f + t * (0.131f - 0.530f)) * 255.0f);
-        break;
-    }
-    case Colormap::Magma: {
-        float t = intensity;
-        r = static_cast<uint8_t>((0.001f + t * (0.987f - 0.001f)) * 255.0f);
-        g = static_cast<uint8_t>((0.001f + t * (0.997f - 0.001f)) * 255.0f);
-        b = static_cast<uint8_t>((0.013f + t * (0.749f - 0.013f)) * 255.0f);
-        break;
-    }
-    }
-}
-
-AnimationNode* SpectrogramTextureNode::resolveAudio() {
-    auto* animator = Animator::instance();
-    if (!animator) return nullptr;
-    auto& in = getInputs();
-    auto it = in.find("audio");
-    if (it == in.end()) return nullptr;
-    auto sources = animator->getSourceNodes(it->second);
-    for (auto* s : sources) {
-        if (auto* a = dynamic_cast<AudioCaptureNode*>(s)) return a;
-    }
+AudioCaptureNode* SpectrogramTextureNode::findAudio() {
+    for (auto* source : Animator::instance()->getSourceNodes(getInputs().at("audio")))
+        if (auto* audio = dynamic_cast<AudioCaptureNode*>(source)) return audio;
     return nullptr;
 }
 
-void SpectrogramTextureNode::buildSyntheticBins(int height, std::vector<float>& bins, float timeOffset) {
-    bins.resize(height);
-    for (int i = 0; i < height; ++i) {
-        float freq = (float)i / std::max(1, height - 1);
-        // Pseudo-spectrum: low frequencies pulse, mid/high decay with time offset.
-        float bass = std::max(0.0f, std::sin(timeOffset * 2.0f + freq * 12.0f) * (1.0f - freq));
-        float noise = 0.5f * std::abs(std::sin(timeOffset * 5.7f + freq * 31.7f));
-        bins[i] = std::clamp(bass + noise * (0.3f + 0.7f * freq), 0.0f, 1.0f);
+/// Force de chaque fréquence, de la plus grave à la plus aiguë, en `count` valeurs de 0 à 1.
+static std::vector<float> spectrumOf(const std::vector<float>& samples, int count) {
+    std::vector<float> levels(count, 0.0f);
+    std::size_t size = 1;
+    while (size * 2 <= std::min<std::size_t>(samples.size(), 4096)) size *= 2;
+    if (size < 2) return levels;
+    std::vector<float> shaped(size);
+    for (std::size_t i = 0; i < size; ++i)
+        shaped[i] = samples[i] * (0.5f - 0.5f * std::cos(6.2831853f * static_cast<float>(i) / static_cast<float>(size - 1)));
+    const auto lines = kiss_fft::magnitude_spectrum(shaped);
+    const int known = static_cast<int>(lines.size());
+    for (int i = 0; i < count; ++i) {
+        const int from = std::clamp(i * known / count, 0, known - 1), to = std::clamp((i + 1) * known / count, from + 1, known);
+        float sum = 0.0f;
+        for (int k = from; k < to; ++k) sum += lines[k];
+        levels[i] = std::clamp(sum / static_cast<float>(to - from) * 8.0f, 0.0f, 1.0f);
     }
+    return levels;
 }
 
-void SpectrogramTextureNode::writeColumn(int /*colX*/, const std::vector<float>& bins) {
-    if (!mTex) return;
-
-    // v3.5.2 final: ring-buffer pointer + per-instance shadow.
-    // Each frame we shift the write pointer (mScrollOffset) and rasterize
-    // with a "virtual scroll" — UV.x is offset by mScrollOffset/width when
-    // sampling the shadow. The shadow is per-instance (not thread_local)
-    // so multiple SpectrogramTextureNodes coexist correctly.
-    // Réallouer si la hauteur OU la largeur a changé : ne vérifier que la hauteur
-    // laissait les sous-vecteurs à l'ancienne largeur → accès hors-bornes quand
-    // mWidth augmente (writeCol / ringCol >= ancienne largeur).
-    if ((int)mShadow.size() != mHeight ||
-        (mHeight > 0 && (int)mShadow[0].size() != mWidth)) {
-        mShadow.assign(mHeight, std::vector<float>(mWidth, 0.0f));
-        mScrollOffset = 0;
+/// Un signal d'essai : des graves qui battent, des aigus qui grésillent.
+static std::vector<float> patternAt(float time, int count) {
+    std::vector<float> levels(count);
+    for (int i = 0; i < count; ++i) {
+        const float high = static_cast<float>(i) / static_cast<float>(std::max(1, count - 1));
+        const float bass = std::max(0.0f, std::sin(time * 2.0f + high * 12.0f) * (1.0f - high));
+        const float noise = 0.5f * std::abs(std::sin(time * 5.7f + high * 31.7f));
+        levels[i] = std::clamp(bass + noise * (0.3f + 0.7f * high), 0.0f, 1.0f);
     }
-    if (mWidth <= 0 || mHeight <= 0) return;
-    // Write the latest bins at the ring head (no shift — ring pointer advances).
-    int writeCol = mScrollOffset % mWidth;
-    for (int y = 0; y < mHeight && y < (int)bins.size(); ++y) {
-        mShadow[y][writeCol] = bins[y];
-    }
-
-    auto buf = mTex.get()->getBuffer();
-    buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-    const auto& pb = buf->getCurrentLock();
-    auto* dst = static_cast<uint8_t*>(pb.data);
-
-    // Rasterize: column X of the texture maps to ring slot (writeCol + 1 + X) % width.
-    // The newly-written column lands on the rightmost edge.
-    int W = mWidth;
-    int H = mHeight;
-    for (int y = 0; y < H; ++y) {
-        // Frequency-scale: remap row index Y to a source row in mShadow.
-        float freq01 = (float)y / std::max(1, H - 1);
-        if (mFreqScale == FreqScale::Log) {
-            freq01 = std::log10(1.0f + 9.0f * freq01);
-        } else if (mFreqScale == FreqScale::Mel) {
-            freq01 = std::log10(1.0f + 9.0f * freq01) * 0.91f;
-        }
-        int srcY = std::clamp((int)std::round(freq01 * (H - 1)), 0, H - 1);
-
-        uint8_t* row = dst + y * pb.rowPitch * 4;
-        const auto& shadowRow = mShadow[srcY];
-        for (int x = 0; x < W; ++x) {
-            // Map output X to ring slot: oldest is just-after writeCol, newest is writeCol.
-            int ringIdx = (writeCol + 1 + x) % W;
-            float v = shadowRow[ringIdx];
-            if (mIntensityScale == IntensityScale::Log) {
-                v = std::log10(1.0f + 9.0f * std::clamp(v, 0.0f, 1.0f));
-            } else if (mIntensityScale == IntensityScale::Db) {
-                v = std::clamp(v, 1e-4f, 1.0f);
-                v = std::clamp((20.0f * std::log10(v) + 60.0f) / 60.0f, 0.0f, 1.0f);
-            }
-            uint8_t r, g, b;
-            applyColormap(v, mColormap, r, g, b);
-            row[x * 4 + 0] = r;
-            row[x * 4 + 1] = g;
-            row[x * 4 + 2] = b;
-            row[x * 4 + 3] = 255;
-        }
-    }
-    buf->unlock();
-
-    // Advance ring pointer
-    mScrollOffset = (mScrollOffset + 1) % std::max(1, W);
+    return levels;
 }
 
 void SpectrogramTextureNode::update() {
-    if (!mEnabled) return;
+    const int width = std::clamp(mSpec.getParam("width")->intVal, 64, 1024), height = std::clamp(mSpec.getParam("height")->intVal, 64, 1024);
+    const auto placeOf = [this](const char* setting, const std::vector<std::string>& choices, int otherwise) {
+        const auto at = std::find(choices.begin(), choices.end(), mSpec.getParam(setting)->stringVal);
+        return at == choices.end() ? otherwise : static_cast<int>(at - choices.begin());
+    };
+    const int scale = placeOf("frequency_scale", kScales, 1), intensity = placeOf("intensity_scale", kIntensities, 2);
+    mColormap = static_cast<Colormap>(placeOf("colormap", kColors, 0));
 
-    auto* wParam = mSpec.getParam("width");
-    auto* hParam = mSpec.getParam("height");
-    if (wParam) mWidth  = std::clamp(wParam->intVal, 64, 1024);
-    if (hParam) mHeight = std::clamp(hParam->intVal, 64, 1024);
+    const auto* audio = findAudio();
+    const auto levels = audio ? spectrumOf(audio->getSamples(), height) : patternAt(getInputs().at("time_offset")->getValue(), height);
 
-    auto* fParam = mSpec.getParam("frequency_scale");
-    if (fParam) {
-        if      (fParam->stringVal == "linear") mFreqScale = FreqScale::Linear;
-        else if (fParam->stringVal == "mel")    mFreqScale = FreqScale::Mel;
-        else                                     mFreqScale = FreqScale::Log;
+    mTex.ensure(mTexName, static_cast<unsigned>(width), static_cast<unsigned>(height));
+    const KeptGlState kept;
+    if (mLevels.ensure(width, height, GL_R32F, 1, GL_NEAREST)) mScrollOffset = 0;
+    glBindTexture(GL_TEXTURE_2D, mLevels.id());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, mScrollOffset, 0, 1, height, GL_RED, GL_FLOAT, levels.data());
+    gl::drawInto(gl::idOf(mTex.get()), width, height);
+    if (mProgram.use()) {
+        mProgram.read("levelsTex", mLevels.id()).set("newest", mScrollOffset).set("scale", scale).set("intensity", intensity).set("colors", static_cast<int>(mColormap));
+        gl::drawScreen();
     }
-    auto* iParam = mSpec.getParam("intensity_scale");
-    if (iParam) {
-        if      (iParam->stringVal == "linear") mIntensityScale = IntensityScale::Linear;
-        else if (iParam->stringVal == "log")    mIntensityScale = IntensityScale::Log;
-        else                                     mIntensityScale = IntensityScale::Db;
-    }
-    auto* cParam = mSpec.getParam("colormap");
-    if (cParam) {
-        if      (cParam->stringVal == "viridis") mColormap = Colormap::Viridis;
-        else if (cParam->stringVal == "plasma")  mColormap = Colormap::Plasma;
-        else if (cParam->stringVal == "magma")   mColormap = Colormap::Magma;
-        else                                      mColormap = Colormap::Grayscale;
-    }
-
-    if (mTex.ensure(mTexName, mWidth, mHeight)) mScrollOffset = 0;
-
-    // Build the new bin column: from audio source if present, else synthetic.
-    std::vector<float> bins;
-    auto* audio = dynamic_cast<AudioCaptureNode*>(resolveAudio());
-    if (audio) {
-        const auto& samples = audio->getSamples();
-        // N9 — vraie magnitude FFT (spectre fréquentiel) ré-échantillonnée sur mHeight
-        // lignes (ligne basse = basse fréquence). writeColumn applique ensuite le
-        // remap d'échelle (log/mel) à l'affichage.
-        bins.resize(mHeight, 0.0f);
-        if (!samples.empty()) {
-            std::vector<float> mags;
-            computeFftMagnitudes(samples, mags);
-            int specN = static_cast<int>(mags.size());
-            if (specN > 0) {
-                for (int i = 0; i < mHeight; ++i) {
-                    int b0 = std::clamp(i * specN / mHeight, 0, specN - 1);
-                    int b1 = std::clamp((i + 1) * specN / mHeight, b0 + 1, specN);
-                    float acc = 0.0f;
-                    for (int b = b0; b < b1; ++b) acc += mags[b];
-                    // gain ×4 pour rendre les magnitudes visibles (clamp [0,1]).
-                    bins[i] = std::clamp(acc / (b1 - b0) * 4.0f, 0.0f, 1.0f);
-                }
-            }
-        }
-    } else {
-        float to = 0.0f;
-        auto& in = getInputs();
-        auto it = in.find("time_offset");
-        if (it != in.end()) to = it->second->getValue();
-        buildSyntheticBins(mHeight, bins, to);
-    }
-
-    writeColumn(mWidth - 1, bins);
-
-    // Refresh `texture_out` mirror (consumed by MaterialBridgeNode auto-wrap).
-    if (auto* outMir = mSpec.getParam("texture_out")) outMir->stringVal = mTexName;
-
-    // v3.5.2 Sprint S7 Lot AA — pulse texture_ready 1.0 (column written each update).
-    auto& outs = getOutputs();
-    if (auto it = outs.find("texture_ready"); it != outs.end()) {
-        it->second->setValue(1.0f);
-    }
+    mScrollOffset = (mScrollOffset + 1) % width;
+    getOutputs().at("texture_ready")->setValue(1.0f);
 }
 
 void SpectrogramTextureNode::cleanup() {
     mTex.release();
+    mLevels.release();
+    mProgram.release();
 }
 
 } // namespace bbfx

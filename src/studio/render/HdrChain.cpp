@@ -1,0 +1,317 @@
+#include "HdrChain.h"
+#include "../../core/Meter.h"
+#include "../../core/KeptGlState.h"
+
+#include <OgreCamera.h>
+#include <OgreImage.h>
+#include <OgreRenderSystem.h>
+#include <OgreRenderQueue.h>
+#include <OgreRenderQueueListener.h>
+#include <OgreRenderTexture.h>
+#include <OgreResourceGroupManager.h>
+#include <OgreRoot.h>
+#include <OgreSceneManager.h>
+#include <OgreViewport.h>
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <sstream>
+#include <vector>
+
+namespace bbfx {
+
+static constexpr int kGlowLevels = 7;
+
+// ── Table de couleurs ───────────────────────────────────────────────────────
+
+struct ColorTable { int size = 0; std::vector<float> colors; };     // le rouge varie le plus vite
+
+static ColorTable readTable(const std::string& file) {
+    auto& groups = Ogre::ResourceGroupManager::getSingleton();
+    const auto& any = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
+    ColorTable table;
+    if (file.size() > 5 && file.compare(file.size() - 5, 5, ".cube") == 0) {
+        std::istringstream lines(groups.openResource(file, any)->getAsString());
+        for (std::string line; std::getline(lines, line);) {
+            std::istringstream words(line);
+            float r, g, b;
+            if (line.rfind("LUT_3D_SIZE", 0) == 0) { std::string word; words >> word >> table.size; }
+            else if (words >> r >> g >> b) table.colors.insert(table.colors.end(), {r, g, b});
+        }
+    } else {
+        // Une bande de carrés côte à côte, le bleu croissant de gauche à droite.
+        Ogre::Image strip;
+        strip.load(file, any);
+        table.size = static_cast<int>(strip.getHeight());
+        if (strip.getWidth() == strip.getHeight() * strip.getHeight())
+            for (int b = 0; b < table.size; ++b)
+                for (int g = 0; g < table.size; ++g)
+                    for (int r = 0; r < table.size; ++r) {
+                        const auto c = strip.getColourAt(static_cast<size_t>(b) * table.size + r, g, 0);
+                        table.colors.insert(table.colors.end(), {c.r, c.g, c.b});
+                    }
+    }
+    if (table.size < 2 || table.size > 128 || table.colors.size() != static_cast<size_t>(table.size) * table.size * table.size * 3)
+        throw std::runtime_error("not a color table");
+    return table;
+}
+
+GLuint HdrChain::colorTable(const std::string& file) {
+    if (file == mTableName) return mTable;
+    if (mTable) glDeleteTextures(1, &mTable);
+    mTable = 0;
+    mTableName = file;
+    if (file.empty()) return 0;
+    try {
+        const auto table = readTable(file);
+        glGenTextures(1, &mTable);
+        glBindTexture(GL_TEXTURE_3D, mTable);
+        gl::TexImage3D(GL_TEXTURE_3D, 0, GL_RGB16F, table.size, table.size, table.size, 0, GL_RGB, GL_FLOAT, table.colors.data());
+        for (const GLenum edge : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R}) glTexParameteri(GL_TEXTURE_3D, edge, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    } catch (const std::exception& problem) {
+        std::cerr << "[Image] Color table '" << file << "': " << problem.what() << std::endl;
+    }
+    return mTable;
+}
+
+// ── Cible de rendu ──────────────────────────────────────────────────────────
+
+void HdrChain::dropTarget() {
+    if (mTarget) Ogre::Root::getSingleton().getRenderSystem()->destroyRenderTarget(mTarget->getName());
+    mTarget = nullptr;
+}
+
+void HdrChain::release() {
+    dropTarget();
+    mColor.release();
+    mDepth.release();
+    for (auto* texture : {&mLinear[0], &mLinear[1], &mShade[0], &mShade[1], &mBloom, &mGraded, &mReady, &mBlurred}) texture->release();
+    for (auto* program : {&mShadeProgram, &mSoftenProgram, &mResolve, &mBack, &mStreak, &mFocusReady, &mFocus, &mFocusMix, &mDown, &mUp, &mMeter, &mGrade, &mFinish}) program->release();
+    if (mTable) glDeleteTextures(1, &mTable);
+    mTable = 0;
+    mTableName.clear();
+}
+
+void HdrChain::fit(uint32_t width, uint32_t height, Ogre::Camera& camera) {
+    if (!mTarget || mTarget->getWidth() != width || mTarget->getHeight() != height) {
+        dropTarget();
+        mColor.rebuild(mName + "_Light", width, height, Ogre::PF_FLOAT16_RGBA, Ogre::TU_RENDERTARGET);
+        mDepth.rebuild(mName + "_Depth", width, height, Ogre::PF_DEPTH32F, Ogre::TU_RENDERTARGET);
+        for (auto* texture : {&mColor, &mDepth}) texture->target()->setAutoUpdated(false);
+        mTarget = Ogre::Root::getSingleton().getRenderSystem()->createMultiRenderTarget(mName + "_Scene");
+        mTarget->setAutoUpdated(false);
+        mTarget->bindSurface(0, dynamic_cast<Ogre::RenderTexture*>(mColor.target()));
+        mTarget->bindSurface(1, dynamic_cast<Ogre::RenderTexture*>(mDepth.target()));
+        mTarget->addViewport(&camera);
+    }
+    auto* viewport = mTarget->getViewport(0);
+    if (viewport->getCamera() != &camera) viewport->setCamera(&camera);
+}
+
+// ── Une image ───────────────────────────────────────────────────────────────
+
+/// Passage du monde à l'écran, tel que les textures le rangent : la première ligne est le haut.
+static Ogre::Matrix4 storedProjection(const Ogre::Camera& camera) {
+    Ogre::Matrix4 projection = camera.getProjectionMatrixWithRSDepth();
+    for (int i = 0; i < 4; ++i) projection[1][i] = -projection[1][i];
+    return projection;
+}
+
+namespace {
+
+/// Fait un travail entre les objets pleins et les transparents d'une vue.
+class BeforeTransparents : public Ogre::RenderQueueListener {
+public:
+    BeforeTransparents(Ogre::SceneManager& scene, std::function<void()> work) : mScene(scene), mWork(std::move(work)) { mScene.addRenderQueueListener(this); }
+    ~BeforeTransparents() override { mScene.removeRenderQueueListener(this); }
+    void renderQueueStarted(Ogre::uint8 group, const Ogre::String&, bool&) override {
+        if (mDone || group < Ogre::RENDER_QUEUE_TRANSPARENTS) return;
+        mDone = true;
+        mWork();
+    }
+    bool isDone() const { return mDone; }
+
+private:
+    Ogre::SceneManager& mScene;
+    std::function<void()> mWork;
+    bool mDone = false;
+};
+
+} // namespace
+
+void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target) {
+    const uint32_t width = target->getWidth(), height = target->getHeight();
+    auto& meter = Meter::instance();
+    meter.mark(Meter::Steps, "Shadows and mirror");
+    if (beforeScene) beforeScene(view, width, height);
+    meter.mark(Meter::Steps, "Scene");
+    fit(width, height, view.camera);
+    mTarget->getViewport(0)->setBackgroundColour(view.background);
+
+    gl::load();
+    const auto& look = view.look;
+    const int w = static_cast<int>(width), h = static_cast<int>(height), halfW = std::max(1, w / 2), halfH = std::max(1, h / 2);
+    const GLuint color = gl::idOf(mColor.get()), depth = gl::idOf(mDepth.get());
+    const auto projection = storedProjection(view.camera);
+    const Ogre::Matrix4 viewProj = projection * Ogre::Matrix4(view.camera.getViewMatrix());
+
+    int turn = 0;
+    const auto linear = [&](int which) -> gl::Texture& { mLinear[which].ensure(w, h, GL_RGBA16F); return mLinear[which]; };
+
+    // Ombre de contact et brume, d'après la profondeur des objets pleins : le résultat va dans mLinear[0].
+    const auto settle = [&] {
+        meter.mark(Meter::Steps, "Contact shade");
+        const float shade = look.get("occlusion");
+        if (shade > 0.0f) {
+            mShade[0].ensure(halfW, halfH, GL_RG16F);
+            mShade[1].ensure(halfW, halfH, GL_RG16F);
+            gl::drawInto(mShade[0]);
+            if (mShadeProgram.use()) {
+                mShadeProgram.read("depthTex", depth).set("invProj", projection.inverse()).set("texel", 1.0f / w, 1.0f / h)
+                    .set("reach", look.get("occlusion_size")).set("scale", static_cast<float>(std::abs(projection[1][1])) * h * 0.5f);
+                gl::drawScreen();
+            }
+            gl::drawInto(mShade[1]);
+            if (mSoftenProgram.use()) { mSoftenProgram.read("shadeTex", mShade[0].id()); gl::drawScreen(); }
+        }
+
+        meter.mark(Meter::Steps, "Beams and mist");
+        const GLuint mist = haze ? haze(view, {color, depth, w, h, viewProj.inverse()}) : 0;
+        gl::drawInto(linear(0));
+        if (mResolve.use()) {
+            mResolve.read("sceneTex", color).read("shadeTex", mShade[1].id()).read("hazeTex", mist).set("shade", shade).set("hazy", mist ? 1.0f : 0.0f);
+            gl::drawScreen();
+        }
+    };
+
+    // Une lumière flottante n'a pas de profondeur : posée après elle, la brume l'effacerait dès qu'il n'y a rien derrière.
+    bool settled = false;
+    {
+        const BeforeTransparents split(view.scene, [&] {
+            const KeptGlState kept;
+            settle();
+            gl::drawInto(color, w, h);
+            if (mBack.use()) { mBack.read("colorTex", mLinear[0].id()); gl::drawScreen(); }
+            if (afterHaze) afterHaze();
+            meter.mark(Meter::Steps, "Scene");
+        });
+        mTarget->update();
+        settled = split.isDone();
+    }
+    meter.stop(Meter::Objects);
+    const KeptGlState kept;
+    if (!settled) settle();
+    else {
+        gl::drawInto(linear(0));
+        if (mResolve.use()) { mResolve.read("sceneTex", color).read("shadeTex", 0).read("hazeTex", 0).set("shade", 0.0f).set("hazy", 0.0f); gl::drawScreen(); }
+    }
+    meter.mark(Meter::Steps, "Lens");
+
+    // Filé de la caméra, seulement si l'image précédente est connue.
+    if (view.lens.motionBlur > 0.0f && !history.fresh && mStreak.use()) {
+        gl::drawInto(linear(1 - turn));
+        mStreak.use();
+        mStreak.read("colorTex", mLinear[turn].id()).read("depthTex", depth).set("toBefore", history.viewProj * viewProj.inverse()).set("shutter", view.lens.motionBlur);
+        gl::drawScreen();
+        turn = 1 - turn;
+    }
+    if (view.lens.aperture > 0.0f && mFocusReady.use()) {
+        mReady.ensure(halfW, halfH, GL_RGBA16F);
+        mBlurred.ensure(halfW, halfH, GL_RGBA16F);
+        gl::drawInto(mReady);
+        mFocusReady.use();
+        mFocusReady.read("colorTex", mLinear[turn].id()).read("depthTex", depth).set("planes", view.camera.getNearClipDistance(), view.camera.getFarClipDistance())
+            .set("focus", view.lens.focus).set("strength", view.lens.aperture * h / 45.0f);
+        gl::drawScreen();
+        gl::drawInto(mBlurred);
+        if (mFocus.use()) { mFocus.read("readyTex", mReady.id()); gl::drawScreen(); }
+        gl::drawInto(linear(1 - turn));
+        if (mFocusMix.use()) { mFocusMix.read("colorTex", mLinear[turn].id()).read("blurTex", mBlurred.id()); gl::drawScreen(); }
+        turn = 1 - turn;
+    }
+
+    meter.mark(Meter::Steps, "Glow");
+    // Halo : l'image réduite de moitié en moitié, puis remontée en se mélangeant.
+    for (auto& texture : history.exposure)
+        if (texture.ensure(1, 1, GL_R16F, 1, GL_NEAREST)) {
+            const float neutral[4] = {1.0f, 0.0f, 0.0f, 1.0f};
+            gl::drawInto(texture);
+            gl::ClearBufferfv(GL_COLOR, 0, neutral);
+        }
+    const float exposure = look.get("exposure");
+    int levels = 1;
+    while (levels < kGlowLevels && std::min(halfW, halfH) >> levels >= 4) ++levels;
+    mBloom.ensure(halfW, halfH, GL_RGBA16F, levels);
+    const auto only = [&](int level) {      // lire et écrire deux niveaux d'une même texture : un seul est visible
+        glBindTexture(GL_TEXTURE_2D, mBloom.id());
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, level);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level);
+    };
+    for (int level = 0; level < levels && mDown.use(); ++level) {
+        if (level > 0) { gl::ActiveTexture(GL_TEXTURE0); only(level - 1); }
+        gl::drawInto(mBloom, level);
+        mDown.read("colorTex", level == 0 ? mLinear[turn].id() : mBloom.id()).read("exposureTex", history.exposure[history.turn].id())
+            .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", look.get("bloom_threshold"));
+        gl::drawScreen();
+    }
+    const float automatic = look.get("auto_exposure");
+    if (view.keep || history.fresh) {
+        gl::ActiveTexture(GL_TEXTURE0);
+        only(levels - 1);
+        const int next = 1 - history.turn;
+        gl::drawInto(history.exposure[next]);
+        if (mMeter.use()) {
+            mMeter.read("measureTex", mBloom.id()).read("beforeTex", history.exposure[history.turn].id()).set("automatic", automatic)
+                .set("speed", history.fresh ? 1.0f : 1.0f - std::exp(-view.dt * 2.5f));
+            gl::drawScreen();
+            history.turn = next;
+        }
+    }
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    for (int level = levels - 1; level > 0 && mUp.use(); --level) {
+        gl::ActiveTexture(GL_TEXTURE0);
+        only(level);
+        gl::drawInto(mBloom, level - 1);
+        mUp.read("colorTex", mBloom.id()).set("part", 0.35f + 0.6f * look.get("bloom_radius"));
+        gl::drawScreen();
+    }
+    glDisable(GL_BLEND);
+    gl::ActiveTexture(GL_TEXTURE0);
+    only(0);
+
+    meter.mark(Meter::Steps, "Film and colors");
+    // Courbe de film et couleurs, puis lissage des contours.
+    const GLuint table = colorTable(look.table);
+    auto mood = moodAt(look.get("mood"));
+    const float amount = look.get("mood_amount");
+    const auto part = [amount](const auto& neutral, const auto& value) { return neutral + (value - neutral) * amount; };
+    mGraded.ensure(w, h, GL_RGB10_A2);
+    gl::drawInto(mGraded);
+    if (mGrade.use()) {
+        mGrade.read("colorTex", mLinear[turn].id()).read("bloomTex", mBloom.id()).read("exposureTex", history.exposure[history.turn].id()).read("tableTex", table, GL_TEXTURE_3D)
+            .set("exposure", exposure).set("bloom", look.get("bloom")).set("aberration", look.get("aberration")).set("vignette", look.get("vignette"))
+            .set("aspect", static_cast<float>(w) / h).set("temperature", look.get("temperature")).set("tint", look.get("tint"))
+            .set("contrast", look.get("contrast")).set("saturation", look.get("saturation"))
+            .set("shadows", part(Ogre::Vector3::ZERO, mood.shadows)).set("mids", part(Ogre::Vector3::UNIT_SCALE, mood.mids)).set("lights", part(Ogre::Vector3::UNIT_SCALE, mood.lights))
+            .set("moodContrast", part(1.0f, mood.contrast)).set("moodSaturation", part(1.0f, mood.saturation)).set("fade", part(0.0f, mood.fade))
+            .set("tableAmount", table ? look.get("table_amount") : 0.0f);
+        gl::drawScreen();
+    }
+    gl::drawInto(gl::idOf(target.get()), w, h);
+    if (mFinish.use()) {
+        mFinish.read("imageTex", mGraded.id()).set("smoothing", look.get("antialias")).set("grain", look.get("grain"))
+            .set("seed", std::fmod(std::floor(view.time * 60.0f + 0.5f), 1021.0f));
+        gl::drawScreen();
+    }
+    gl::BindSampler(0, 0);
+    glBlendFunc(GL_ONE, GL_ZERO);
+    if (view.keep || history.fresh) history.viewProj = viewProj;
+    history.fresh = false;
+    meter.stop(Meter::Steps);
+}
+
+} // namespace bbfx

@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-24T06:03:36Z",
+  "created": "2026-12-25T03:29:34Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -51,6 +51,7 @@
       "pitch": 15.0,
       "yaw": 0.0
     },
+    "clock": "manual",
     "effectRack": {
       "gamepadBindings": {},
       "keyBindings": {}
@@ -60,8 +61,7 @@
       "version": 2
     },
     "network": {
-      "knownPeers": [],
-      "role": "standalone"
+      "sharedFaders": []
     },
     "nodeEditor": {
       "collapsed": [],
@@ -225,9 +225,9 @@
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.3543544113636017,
-          "beatFrac": 0.3543544113636017,
-          "dt": 0.024993199855089188,
+          "beat": 0.2594867944717407,
+          "beatFrac": 0.2594867944717407,
+          "dt": 0.019151000306010246,
           "enabled": 1.0
         },
         "position": {
@@ -250,7 +250,7 @@
           "brightness": 2.3429999351501465,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 20.8190975189209,
+          "hue_shift": 15.395072937011719,
           "saturation": 0.5519999861717224
         },
         "position": {
@@ -263,16 +263,21 @@
         "id": "geosphere",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -282,20 +287,30 @@
           "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 0.0,
           "position.y": -10.0,
           "position.z": 0.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
           "rotation.y": 0.0,
           "rotation.z": 0.0,
           "scale.x": 0.05000000074505806,
           "scale.y": 0.05000000074505806,
           "scale.z": 0.05000000074505806,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
@@ -320,7 +335,7 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.34698495268821716,
+          "a": 0.2565845549106598,
           "b": 60.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -328,7 +343,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 764.0
+          "y": 874.0
         },
         "type": "MathNode"
       },
@@ -348,7 +363,7 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.3543544113636017,
+          "a": 0.2594867944717407,
           "b": 0.0,
           "enabled": 1.0,
           "operation": 12.0,
@@ -374,12 +389,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "geosphere"
         },
         "ports": {
           "density": 4.0,
           "displacement": 0.15000000596046448,
-          "dt": 0.024993199855089188,
+          "dt": 0.019151000306010246,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.6699999570846558
@@ -415,10 +430,10 @@
           "template": "BBFx/Snowfall"
         },
         "ports": {
-          "color.a": 0.3543544113636017,
-          "color.b": 0.3543544113636017,
-          "color.g": 0.17717720568180084,
-          "color.r": 0.024993199855089188,
+          "color.a": 0.2594867944717407,
+          "color.b": 0.2594867944717407,
+          "color.g": 0.12974339723587036,
+          "color.r": 0.019151000306010246,
           "emission_rate": -1.0,
           "enabled": 0.0,
           "entity": 0.0,
@@ -440,16 +455,21 @@
         "id": "studio_head",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -459,42 +479,64 @@
           "material": "",
           "mesh_file": "ogrehead.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 0.0,
           "position.y": 20.0,
           "position.z": 0.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.3543544113636017,
+          "rotation.y": 0.2594867944717407,
           "rotation.z": 0.0,
           "scale.x": 1.0,
           "scale.y": 1.0,
           "scale.z": 1.0,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
           "x": 1020.0,
-          "y": 970.0
+          "y": 1080.0
         },
         "type": "SceneObjectNode"
       },
       {
         "id": "studio_light",
         "inputNames": [
+          "angle",
+          "beam",
           "diffuse.b",
           "diffuse.g",
           "diffuse.r",
+          "direction.x",
+          "direction.y",
+          "direction.z",
           "enabled",
           "position.x",
           "position.y",
           "position.z",
-          "power"
+          "power",
+          "reach",
+          "softness",
+          "target"
         ],
-        "outputNames": [],
+        "outputNames": [
+          "entity"
+        ],
         "params": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse": [
             1.0,
             1.0,
@@ -502,21 +544,33 @@
             1.0
           ],
           "light_type": "point",
-          "power": 1.0
+          "pattern": "none",
+          "power": 1.0,
+          "reach": 0.0,
+          "shadow": false,
+          "softness": 0.3330000042915344
         },
         "ports": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse.b": 1.0,
           "diffuse.g": 1.0,
           "diffuse.r": 1.0,
+          "direction.x": 0.0,
+          "direction.y": -1.0,
+          "direction.z": 0.0,
           "enabled": 1.0,
           "position.x": 50.0,
           "position.y": 80.0,
           "position.z": 120.0,
-          "power": 1.0
+          "power": 1.0,
+          "reach": 0.0,
+          "softness": 0.3330000042915344,
+          "target": 0.0
         },
         "position": {
           "x": 1020.0,
-          "y": 1330.0
+          "y": 1550.0
         },
         "type": "LightNode"
       },
@@ -545,11 +599,11 @@
           "template": "Examples/Swarm"
         },
         "ports": {
-          "color.a": 0.3543544113636017,
+          "color.a": 0.2594867944717407,
           "color.b": -1.0,
-          "color.g": 0.17717720568180084,
+          "color.g": 0.12974339723587036,
           "color.r": -1.0,
-          "emission_rate": 0.3543544113636017,
+          "emission_rate": 0.2594867944717407,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -562,7 +616,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 1602.0
+          "y": 1998.0
         },
         "type": "ParticleNode"
       },
@@ -820,5 +874,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.3"
+  "version": "3.6.0"
 }

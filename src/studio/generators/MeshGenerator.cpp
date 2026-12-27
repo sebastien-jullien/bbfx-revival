@@ -37,8 +37,7 @@ static MeshPtr createMeshFromData(const std::string& name,
         ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
 
     auto* sub = mesh->createSubMesh();
-    size_t nVerts = positions.size() / 3;
-    size_t nIdx = indices.size();
+    const auto nVerts = static_cast<uint32_t>(positions.size() / 3), nIdx = static_cast<uint32_t>(indices.size());
 
     // Vertex data
     auto* vd = new VertexData();
@@ -137,8 +136,6 @@ MeshPtr MeshGenerator::generateTorus(float majorRadius, float minorRadius, int r
         for (int j = 0; j <= segments; j++) {
             float v = (float)j / segments;
             float phi = v * 2.0f * Math::PI;
-            float cx = majorRadius * std::cos(theta);
-            float cz = majorRadius * std::sin(theta);
             float px = (majorRadius + minorRadius * std::cos(phi)) * std::cos(theta);
             float py = minorRadius * std::sin(phi);
             float pz = (majorRadius + minorRadius * std::cos(phi)) * std::sin(theta);
@@ -189,30 +186,6 @@ MeshPtr MeshGenerator::generateCylinder(float radius, float height, int segments
     return createMeshFromData(name, pos, norm, uv, idx);
 }
 
-MeshPtr MeshGenerator::generateCone(float radius, float height, int segments) {
-    std::string name = "proc_cone_" + std::to_string(++sMeshGenCounter);
-    std::vector<float> pos, norm, uv;
-    std::vector<uint32_t> idx;
-
-    // Apex
-    pos.push_back(0); pos.push_back(height); pos.push_back(0);
-    norm.push_back(0); norm.push_back(1); norm.push_back(0);
-    uv.push_back(0.5f); uv.push_back(0);
-
-    for (int i = 0; i <= segments; i++) {
-        float u = (float)i / segments;
-        float theta = u * 2.0f * Math::PI;
-        float nx = std::cos(theta), nz = std::sin(theta);
-        pos.push_back(radius*nx); pos.push_back(0); pos.push_back(radius*nz);
-        norm.push_back(nx); norm.push_back(0.5f); norm.push_back(nz);
-        uv.push_back(u); uv.push_back(1);
-    }
-    for (int i = 0; i < segments; i++) {
-        idx.push_back(0); idx.push_back(i+1); idx.push_back(i+2);
-    }
-    return createMeshFromData(name, pos, norm, uv, idx);
-}
-
 MeshPtr MeshGenerator::generatePlane(float width, float height, int segX, int segY, std::string name) {
     if (name.empty()) name = "proc_plane_" + std::to_string(++sMeshGenCounter);
     std::vector<float> pos, norm, uv;
@@ -236,113 +209,6 @@ MeshPtr MeshGenerator::generatePlane(float width, float height, int segX, int se
         }
     }
     return createMeshFromData(name, pos, norm, uv, idx);
-}
-
-MeshPtr MeshGenerator::generateTorusKnot(int p, int q, float radius, float tubeRadius) {
-    // Simplified torus knot: parametric curve
-    std::string name = "proc_torusknot_" + std::to_string(++sMeshGenCounter);
-    int tubeSegments = 64;
-    int tubeSides = 16;
-    std::vector<float> pos, norm, uv;
-    std::vector<uint32_t> idx;
-
-    auto knotPos = [&](float t) -> Vector3 {
-        float r = 2.0f + std::cos(q * t);
-        return Vector3(r * std::cos(p * t), r * std::sin(p * t), -std::sin(q * t)) * radius;
-    };
-
-    for (int i = 0; i <= tubeSegments; i++) {
-        float t = (float)i / tubeSegments * 2.0f * Math::PI;
-        Vector3 center = knotPos(t);
-        Vector3 next = knotPos(t + 0.01f);
-        Vector3 tangent = (next - center).normalisedCopy();
-        Vector3 up = Vector3::UNIT_Y;
-        Vector3 binormal = tangent.crossProduct(up).normalisedCopy();
-        Vector3 normal = binormal.crossProduct(tangent).normalisedCopy();
-
-        for (int j = 0; j <= tubeSides; j++) {
-            float phi = (float)j / tubeSides * 2.0f * Math::PI;
-            Vector3 pt = center + tubeRadius * (std::cos(phi) * normal + std::sin(phi) * binormal);
-            Vector3 n = (pt - center).normalisedCopy();
-            pos.push_back(pt.x); pos.push_back(pt.y); pos.push_back(pt.z);
-            norm.push_back(n.x); norm.push_back(n.y); norm.push_back(n.z);
-            uv.push_back((float)i/tubeSegments); uv.push_back((float)j/tubeSides);
-        }
-    }
-    for (int i = 0; i < tubeSegments; i++) {
-        for (int j = 0; j < tubeSides; j++) {
-            uint32_t a = i * (tubeSides + 1) + j;
-            uint32_t b = a + tubeSides + 1;
-            idx.push_back(a); idx.push_back(b); idx.push_back(a + 1);
-            idx.push_back(b); idx.push_back(b + 1); idx.push_back(a + 1);
-        }
-    }
-    return createMeshFromData(name, pos, norm, uv, idx);
-}
-
-MeshPtr MeshGenerator::generateGeoEllipse(int frequency, float eccentricity) {
-    // Geosphere with eccentricity applied to Y axis
-    auto mesh = generateGeosphere(frequency);
-    // Note: actual eccentricity deformation would need vertex modification
-    // For now, returns a standard geosphere (user can scale Y via SceneNode)
-    return mesh;
-}
-
-MeshPtr MeshGenerator::generateCube(float size, int segments) {
-    std::string name = "proc_cube_" + std::to_string(++sMeshGenCounter);
-    std::vector<float> pos, norm, uv;
-    std::vector<uint32_t> idx;
-    float h = size * 0.5f;
-
-    // 6 faces: +Y, -Y, +X, -X, +Z, -Z
-    struct Face { Vector3 normal; Vector3 right; Vector3 up; };
-    Face faces[] = {
-        {{ 0, 1, 0}, { 1, 0, 0}, { 0, 0,-1}},  // +Y (top)
-        {{ 0,-1, 0}, { 1, 0, 0}, { 0, 0, 1}},  // -Y (bottom)
-        {{ 1, 0, 0}, { 0, 0,-1}, { 0, 1, 0}},  // +X (right)
-        {{-1, 0, 0}, { 0, 0, 1}, { 0, 1, 0}},  // -X (left)
-        {{ 0, 0, 1}, { 1, 0, 0}, { 0, 1, 0}},  // +Z (front)
-        {{ 0, 0,-1}, {-1, 0, 0}, { 0, 1, 0}},  // -Z (back)
-    };
-
-    for (auto& f : faces) {
-        uint32_t base = static_cast<uint32_t>(pos.size() / 3);
-        for (int sy = 0; sy <= segments; sy++) {
-            for (int sx = 0; sx <= segments; sx++) {
-                float u = (float)sx / segments;
-                float v = (float)sy / segments;
-                Vector3 p = f.normal * h
-                    + f.right * ((u - 0.5f) * size)
-                    + f.up * ((v - 0.5f) * size);
-                pos.push_back(p.x); pos.push_back(p.y); pos.push_back(p.z);
-                norm.push_back(f.normal.x); norm.push_back(f.normal.y); norm.push_back(f.normal.z);
-                uv.push_back(u); uv.push_back(v);
-            }
-        }
-        for (int sy = 0; sy < segments; sy++) {
-            for (int sx = 0; sx < segments; sx++) {
-                uint32_t a = base + sy * (segments + 1) + sx;
-                uint32_t b = a + segments + 1;
-                idx.push_back(a); idx.push_back(b); idx.push_back(a + 1);
-                idx.push_back(b); idx.push_back(b + 1); idx.push_back(a + 1);
-            }
-        }
-    }
-    return createMeshFromData(name, pos, norm, uv, idx);
-}
-
-// Helper to create a named mesh, skipping if already exists in MeshManager.
-static MeshPtr createNamedMesh(const std::string& name,
-    const std::vector<float>& positions,
-    const std::vector<float>& normals,
-    const std::vector<float>& uvs,
-    const std::vector<uint32_t>& indices)
-{
-    if (MeshManager::getSingleton().resourceExists(name,
-            ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME))
-        return MeshManager::getSingleton().getByName(name,
-            ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-    return createMeshFromData(name, positions, normals, uvs, indices);
 }
 
 void MeshGenerator::registerDefaults() {

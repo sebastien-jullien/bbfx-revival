@@ -1,5 +1,6 @@
 #include "VideoSlicerNode.h"
 #include "../../core/Animator.h"
+#include "../../fx/Picture.h"
 #include "../../video/TheoraClipNode.h"
 #include "../../video/TheoraClip.h"
 #include <algorithm>
@@ -39,6 +40,9 @@ VideoSlicerNode::VideoSlicerNode(const std::string& name)
     matMir.type = ParamType::STRING; matMir.stringVal = "";
     matMir.readOnly = true;
     matMir.tooltip = "Read-only: sliced/scrubbed video material name. Routable to MaterialBridgeNode.";
+    mSpec.addParam(matMir);
+    matMir.name = "texture_out"; matMir.label = "Texture (out)";
+    matMir.tooltip = "Picture of the video, for the nodes linked to this one.";
     mSpec.addParam(matMir);
 
     setParamSpec(&mSpec);
@@ -128,12 +132,13 @@ void VideoSlicerNode::update() {
         if (mInternalPlayhead >= 1.0f) mInternalPlayhead -= std::floor(mInternalPlayhead);
         if (mInternalPlayhead <  0.0f) mInternalPlayhead += std::ceil(-mInternalPlayhead);
         float t = mInPoint + mInternalPlayhead * segLen;
-        mClip->setTime(t * dur);
+        mClip->place(t * dur, mPlaybackSpeed < 0.0f);
     } // else freeze (no time update)
 
     mLastMaterialName = mClip->getMaterialName();
     auto* mirror = mSpec.getParam("material_out");
     if (mirror) mirror->stringVal = mLastMaterialName;
+    mSpec.getParam("texture_out")->stringVal = pictureOf(*mPrevClipNode);
 
     if (out.count("playhead_normalized")) out.at("playhead_normalized")->setValue(mInternalPlayhead);
     if (out.count("material_ready"))      out.at("material_ready")->setValue(1.0f);

@@ -2,31 +2,51 @@
 
 #include "OwnedTexture.h"
 #include "PostProcessEffect.h"
+#include "Look.h"
 #include <OgreTexture.h>
 #include <OgreRenderTexture.h>
-#include <OgreRectangle2D.h>
-#include <OgreSceneManager.h>
-#include <vector>
+#include <map>
 #include <string>
-#include <memory>
+#include <vector>
 
 namespace bbfx {
 
-/// Fullscreen post-process pipeline that replaces OGRE's broken CompositorManager
-/// for off-screen RenderTextures (Studio mode).
+/// Une image dessinée passe après passe : deux textures lues et écrites tour à tour, et
+/// l'image précédente pour les effets de traînée. Créées au premier usage.
+class ImageBuffers {
+public:
+    /// `name` : préfixe des textures, unique dans le programme.
+    explicit ImageBuffers(std::string name) : mName(std::move(name)) {}
+
+    /// Met tout à cette taille ; sans effet si elle n'a pas changé.
+    void fit(uint32_t width, uint32_t height);
+    /// Texture où écrire la passe suivante.
+    OwnedTexture& next();
+    const Ogre::TexturePtr& previous() const { return mPrevious.get(); }
+    /// Garde l'image pour les traînées de la suivante ; vide, elles repartent de noir.
+    void remember(const Ogre::TexturePtr& image);
+    void release();
+
+private:
+    std::string mName;
+    OwnedTexture mPing, mPong, mPrevious;
+    uint32_t mWidth = 0, mHeight = 0;
+    bool mToPing = true;
+};
+
+/// Dessine un matériau sur toute une texture. `images` : textures lues par ses premières unités.
+void drawFullscreen(OwnedTexture& target, const std::string& material,
+                    const std::vector<Ogre::TexturePtr>& images,
+                    const std::map<std::string, float>& settings, float time = 0.0f);
+/// Prépare une texture où dessiner.
+void makeDrawable(OwnedTexture& texture, const std::string& name, uint32_t width, uint32_t height);
+
+/// Une suite d'effets d'image, dans un ordre choisi.
 ///
-/// Uses ping-pong RTTs and OGRE's Rectangle2D with existing BBFx/* materials
-/// to chain effects without corrupting FBO state shared with ImGui.
+/// Remplace le CompositorManager d'OGRE, qui ne sait pas travailler hors de la fenêtre
+/// principale sans abîmer l'état partagé avec ImGui.
 class PostProcessStack {
 public:
-    explicit PostProcessStack(Ogre::SceneManager* sm);
-    ~PostProcessStack();
-
-    /// Create/recreate the ping-pong RTTs at the given resolution.
-    void init(uint32_t width, uint32_t height);
-
-    /// Resize RTTs if dimensions changed.
-    void resize(uint32_t width, uint32_t height);
 
     // ── Effect management ────────────────────────────────────────────────────
 
@@ -59,10 +79,11 @@ public:
 
     /// Passe l'image de la scène dans les effets actifs, puis dans le voile. `keep` : l'image
     /// compte pour les effets de traînée ; faux quand la même image est redessinée.
-    void apply(const Ogre::TexturePtr& source, bool keep = true);
+    /// Rend l'image traitée, ou `source` si rien n'est actif.
+    Ogre::TexturePtr apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep = true);
 
-    /// Image traitée, ou rien si aucun effet ni voile n'est actif.
-    Ogre::TexturePtr getOutput() const { return mOutputTex; }
+    /// Rendu final du décor : celui de son effet « Look » s'il en a un, sinon celui du projet.
+    Look lookOver(const Look& project) const;
 
     /// Returns true if any effects are active.
     bool hasActiveEffects() const;
@@ -81,45 +102,16 @@ public:
 
     /// Fait avancer les effets animés (grain, vieille télévision…) de la durée d'une image.
     void advance(float dt) { mTime += dt; }
+    void startAt(float seconds) { mTime = seconds; }
 
 private:
-    Ogre::SceneManager* mSceneMgr = nullptr;
-
-    // Ping-pong render textures
-    OwnedTexture mPingTex;
-    OwnedTexture mPongTex;
-    Ogre::RenderTexture* mPingRT = nullptr;
-    Ogre::RenderTexture* mPongRT = nullptr;
-
-    // Feedback RTT — stores previous frame's output for temporal effects
-    OwnedTexture mPrevFrameTex;
-    Ogre::RenderTexture* mPrevFrameRT = nullptr;
-
     OwnedTexture mHeldTex;                  // image gardée, pour un fondu enchaîné
     float mHeldPart = 0.0f, mBlackPart = 0.0f;
-
-    uint32_t mWidth = 0;
-    uint32_t mHeight = 0;
-
-    // Output reference (points to either ping, pong, or source)
-    Ogre::TexturePtr mOutputTex;
-
-    // Fullscreen quad for rendering effects
-    std::unique_ptr<Ogre::Rectangle2D> mQuad;
-    Ogre::SceneNode* mQuadNode = nullptr;
 
     // Effect chain
     std::vector<PostProcessEffect> mEffects;
 
     float mTime = 0.0f;
-
-    /// `second` : deuxième image lue par le matériau, s'il en demande une.
-    void renderQuad(Ogre::RenderTexture* target, Ogre::TexturePtr source,
-                    const std::string& materialName,
-                    const std::map<std::string, float>& params,
-                    const Ogre::TexturePtr& second = {});
-
-    void destroyRTTs();
 };
 
 } // namespace bbfx

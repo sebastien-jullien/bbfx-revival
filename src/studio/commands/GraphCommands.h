@@ -34,15 +34,52 @@ public:
     std::string description() const override { return mTitle; }
     /// Éléments qui n'ont pas pu être mis en place.
     const std::vector<std::string>& problems() const { return mProblems; }
+    /// Nœuds créés, sous le nom qu'ils ont reçu.
+    const std::vector<std::string>& created() const { return mCreated; }
 private:
-    std::vector<std::string> build(const nlohmann::json& graph);
-
     std::string mTitle;
     nlohmann::json mGraph, mBefore;
     bool mAdd;
     sol::state& mLua;
     std::vector<std::string> mCreated, mProblems;
 };
+
+/// Refait des nœuds à partir de leur état modifié, sous leur nom et avec tous leurs liens. Sert à
+/// ce qu'un nœud garde de sa création : le faire passer d'une scène à l'autre. À exécuter entre
+/// deux images.
+class RebuildNodesCommand : public Command {
+public:
+    /// `edit` reçoit le graphe {nodes, links} de ces nœuds et le modifie ; il peut en ajouter.
+    using Edit = std::function<void(nlohmann::json&)>;
+    RebuildNodesCommand(std::string title, std::set<std::string> names, Edit edit, sol::state& lua)
+        : mTitle(std::move(title)), mNames(std::move(names)), mEdit(std::move(edit)), mLua(lua) {}
+    void execute() override;
+    void undo() override;
+    std::string description() const override { return mTitle; }
+private:
+    std::string mTitle;
+    std::set<std::string> mNames, mBuilt;
+    Edit mEdit;
+    sol::state& mLua;
+    nlohmann::json mBefore;
+};
+
+// ── Scènes (voir SceneNode) ── Toutes annulables, à appeler entre deux images.
+
+/// Met ces nœuds dans une nouvelle scène, avec les objets, matières et effets qui s'y rattachent
+/// par un lien d'objet 3D. Rend le nom de la scène, vide s'il n'y a rien à y mettre.
+std::string makeScene(const std::vector<std::string>& nodes, const std::string& name, sol::state& lua);
+/// Fait passer ces nœuds, et ce qui s'y rattache, dans une scène ; dans le décor commun si `scene`
+/// est vide.
+void moveToScene(const std::vector<std::string>& nodes, const std::string& scene, sol::state& lua);
+/// Retire une scène en gardant ses nœuds, dans le décor commun.
+void dissolveScene(const std::string& scene, sol::state& lua);
+
+/// Une scène comme fichier réutilisable (`.bbfx-scene`) : ses nœuds, ses liens et ses réglages.
+nlohmann::json captureSceneFile(const std::string& scene);
+/// Ajoute une scène lue dans un fichier. Rend le nom qu'elle a reçu ; `problems` reçoit ce qui
+/// manque. Lève une exception si le document n'est pas une scène.
+std::string addSceneFile(const nlohmann::json& document, sol::state& lua, std::vector<std::string>* problems = nullptr);
 
 /// Remplace les sorties.
 class ApplyOutputsCommand : public Command {

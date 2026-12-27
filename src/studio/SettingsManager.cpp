@@ -27,6 +27,7 @@ void SettingsManager::load(const std::string& path) {
         if (j.contains("autoSaveInterval")) mSettings.autoSaveInterval = j["autoSaveInterval"];
         if (j.contains("defaultBPM"))       mSettings.defaultBPM = j["defaultBPM"];
         if (j.contains("viewportScale"))    mSettings.viewportScale = j["viewportScale"];
+        mSettings.adaptiveScale = j.value("adaptiveScale", mSettings.adaptiveScale);
         if (j.contains("fontSize"))         mSettings.fontSize = j["fontSize"];
         if (j.contains("lastProjectPath"))  mSettings.lastProjectPath = j["lastProjectPath"];
         if (j.contains("recentProjects")) {
@@ -40,6 +41,14 @@ void SettingsManager::load(const std::string& path) {
         if (j.contains("pluginsLastScanAt")) mSettings.pluginsLastScanAt = j["pluginsLastScanAt"];
         if (j.contains("communityCacheTTL")) mSettings.communityCacheTTL = j["communityCacheTTL"];
         if (j.contains("commandPortEnabled")) mSettings.commandPortEnabled = j["commandPortEnabled"];
+        mSettings.remoteCommands = j.value("remoteCommands", mSettings.remoteCommands);
+        mSettings.remoteFullAccess = j.value("remoteFullAccess", mSettings.remoteFullAccess);
+        mSettings.remoteKey = j.value("remoteKey", mSettings.remoteKey);
+        mSettings.sharedShow = j.value("sharedShow", mSettings.sharedShow);
+        mSettings.showName = j.value("showName", mSettings.showName);
+        mSettings.musicDevice = j.value("musicDevice", mSettings.musicDevice);
+        mSettings.musicMuted = j.value("musicMuted", mSettings.musicMuted);
+        mSettings.galleryAtStart = j.value("galleryAtStart", mSettings.galleryAtStart);
         if (j.contains("defaultLightingMode")) mSettings.defaultLightingMode = j["defaultLightingMode"];
         // v3.5.2 — Window geometry
         if (j.contains("windowX"))      mSettings.windowX = j["windowX"];
@@ -60,6 +69,7 @@ void SettingsManager::save() const {
         j["autoSaveInterval"] = mSettings.autoSaveInterval;
         j["defaultBPM"] = mSettings.defaultBPM;
         j["viewportScale"] = mSettings.viewportScale;
+        j["adaptiveScale"] = mSettings.adaptiveScale;
         j["fontSize"] = mSettings.fontSize;
         j["lastProjectPath"] = mSettings.lastProjectPath;
         j["recentProjects"] = mSettings.recentProjects;
@@ -67,6 +77,14 @@ void SettingsManager::save() const {
         j["pluginsLastScanAt"] = mSettings.pluginsLastScanAt;
         j["communityCacheTTL"] = mSettings.communityCacheTTL;
         j["commandPortEnabled"] = mSettings.commandPortEnabled;
+        j["remoteCommands"] = mSettings.remoteCommands;
+        j["remoteFullAccess"] = mSettings.remoteFullAccess;
+        j["remoteKey"] = mSettings.remoteKey;
+        j["sharedShow"] = mSettings.sharedShow;
+        j["showName"] = mSettings.showName;
+        j["musicDevice"] = mSettings.musicDevice;
+        j["musicMuted"] = mSettings.musicMuted;
+        j["galleryAtStart"] = mSettings.galleryAtStart;
         j["defaultLightingMode"] = mSettings.defaultLightingMode;
         // v3.5.2 — Window geometry
         j["windowX"]      = mSettings.windowX;

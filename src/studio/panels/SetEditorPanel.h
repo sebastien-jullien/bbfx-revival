@@ -46,7 +46,6 @@ public:
     /// choisit celui d'où la lecture partira.
     void step(int direction);
 
-    const std::vector<Segment>& getSegments() const { return mSegments; }
     int getCurrentSegment() const { return mCurrent; }
     double getElapsedBeats() const { return mElapsed; }
 

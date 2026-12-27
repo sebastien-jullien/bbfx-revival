@@ -32,6 +32,8 @@ public:
     /// Capture commune à tous les nœuds audio du Studio, ouverte à la première
     /// demande. Le micro se libère avec le dernier nœud qui la tient (OBJ-353-121).
     static std::shared_ptr<AudioCapture> shared();
+    /// La capture commune si quelqu'un la tient ; nulle sinon, sans ouvrir le micro.
+    static std::shared_ptr<AudioCapture> open();
 
     /// Rend faux si aucun micro n'est utilisable ; `getError()` dit pourquoi.
     bool start();
@@ -70,7 +72,7 @@ private:
     std::string mError;
 };
 
-/// Nœud de capture : lit le micro à chaque image.
+/// Nœud de capture : lit à chaque image le micro, ou le morceau du projet (réglage `source`).
 /// Sorties : `audio` (à relier à un analyseur ou à un spectrogramme) et
 /// `samples_ready` (1 quand de nouveaux échantillons sont arrivés).
 class AudioCaptureNode : public AnimationNode {
@@ -100,6 +102,9 @@ private:
     bool mFreshData = false;
     uint64_t mSerial = 0;
     uint64_t mLastDataTick = 0;
+    ParamSpec mSpec;
+    double mHeard = -1.0;        ///< dernier instant du morceau rendu
+    bool readMusic();
 };
 
 } // namespace bbfx

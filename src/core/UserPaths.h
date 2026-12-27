@@ -37,12 +37,17 @@ public:
     /// Le programme lui-même.
     static std::filesystem::path programFile();
 
+    /// Pendant les essais, une erreur fatale s'écrit au journal au lieu d'ouvrir une fenêtre qui attend un clic.
+    static void keepErrorsInLog();
+
     /// Se place dans le dossier du programme, quel que soit l'endroit d'où il est lancé.
     static void enterProgramDir();
 
     /// Chemin reçu en ligne de commande : relatif au dossier de lancement s'il y existe,
     /// sinon au dossier du programme.
     static std::string fromCommandLine(const std::string& argument);
+    /// Fichier à écrire, demandé en ligne de commande : relatif au dossier de lancement.
+    static std::string outputFromCommandLine(const std::string& argument);
 
     /// Cache et historique de console : `~\.bbfx`, ou `<BBFX_USER_DIR>\cache`.
     static std::filesystem::path cacheDir();

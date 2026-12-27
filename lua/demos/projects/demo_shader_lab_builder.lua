@@ -16,7 +16,7 @@
 return {
     name = "Shader Lab",
     bpm = 100,
-    description = "WaveVertexShader (sphere + knot) + PerlinFx (cube + column) + ColorShift hue cycle — caméra crane.",
+    description = "Four objects, three vertex shaders and a colour cycle to take apart.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(100) end
@@ -56,6 +56,7 @@ return {
         dbg.set("hue_anim","operation",2.0); dbg.set("hue_anim","b",180.0)
 
         dbg.set_param("cam", "mode", "crane")
+        dbg.set_param("cam", "look_at", "scene")
         dbg.set("cam","crane_amplitude",60.0); dbg.set("cam","crane_speed",0.4)
         dbg.set("light_key","position.x",80.0); dbg.set("light_key","position.y",110.0); dbg.set("light_key","position.z",80.0)
         dbg.set("light_fill","position.x",-80.0); dbg.set("light_fill","position.y",-20.0); dbg.set("light_fill","position.z",-50.0)

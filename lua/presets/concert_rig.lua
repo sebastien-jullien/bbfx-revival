@@ -1,0 +1,16 @@
+-- Une rampe de projecteurs mobiles au-dessus de la scène.
+local fx = require("show").new("Concert Rig", { about = "A line of moving heads that swing on the beat and flash with the kick" })
+fx:knobs { { "Power", 0.45 }, { "Swing", 0.4 }, { "Fan", 0.6 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.25 })
+fx:add("LightRigNode", "rig", { layout = "line", count = 10, position = { 0, 62, -34 }, size = 130, tilt = 22, angle = 13, softness = 0.5, reach = 260, beam = 1.4, speed = 0.25, gradient = 1, shadow = true })
+fx:add("MathNode", "hit", { operation = 2 })
+fx:link("music.kick", "hit.a")
+fx:link("controls.kick", "hit.b")
+fx:add("MixerNode", "power", { mode = 3 })
+fx:drive("controls.power", "power.in_1", 9)
+fx:drive("hit.out", "power.in_2", 9)
+fx:link("power.out", "rig.power")
+fx:drive("controls.swing", "rig.sweep", 70)
+fx:drive("controls.fan", "rig.fan", 90)
+fx:colors({ "neon", "ember", "ice", "sunset" }, { main = { "rig.color" }, accent = { "rig.second" } })
+return fx:pack("Light", { "light", "beams", "concert", "kick" })

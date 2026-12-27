@@ -51,21 +51,22 @@ class CommandManager {
 public:
     static CommandManager& instance();
 
-    void execute(std::unique_ptr<Command> cmd);
-    void undo();
-    void redo();
-    bool canUndo() const;
-    bool canRedo() const;
-    std::string undoDescription() const;
-    std::string redoDescription() const;
-    void clear();
-
     /// Repère de l'état du document : change à chaque commande et revient à sa valeur quand on
     /// annule jusque-là.
     struct Revision {
         std::uint64_t command = 0, edits = 0;
         bool operator==(const Revision&) const = default;
     };
+
+    void execute(std::unique_ptr<Command> cmd);
+    void undo();
+    void redo();
+    /// Retire la dernière commande, comme si elle n'avait pas eu lieu. Sans effet si `before` n'est pas l'état juste avant elle.
+    void withdraw(const Revision& before);
+    bool canUndo() const;
+    bool canRedo() const;
+    void clear();
+
     Revision revision() const { return {mUndoStack.empty() ? mBase : mUndoStack.back()->mSerial, mEdits}; }
     /// Signale une modification du projet qui n'est pas une commande annulable.
     void touch() { ++mEdits; }

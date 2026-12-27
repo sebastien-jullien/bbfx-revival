@@ -9,6 +9,11 @@ namespace bbfx {
 
 // M11 — snapshot d'une valeur de ParamSpec (toutes les variantes de type).
 struct ParamValueSnapshot {
+    /// Valeur du moment d'un réglage, et retour à cette valeur.
+    static ParamValueSnapshot of(const ParamDef& param);
+    void putInto(ParamDef& param) const;
+    bool operator==(const ParamValueSnapshot&) const = default;
+
     ParamType type = ParamType::FLOAT;
     float f = 0.0f; int i = 0; bool b = false;
     std::string s;
@@ -17,9 +22,7 @@ struct ParamValueSnapshot {
 };
 
 // M11 — édition undoable d'un paramètre ParamSpec depuis l'Inspector. Capture la
-// valeur avant/après et la ré-applique (+ sync vers le port DAG de même nom pour
-// FLOAT/INT/ENUM, comme le fait l'Inspector). Avant, ces éditions étaient hors
-// CommandManager → non annulables.
+// valeur avant/après et la ré-applique, avec les entrées du même nom.
 class EditParamCommand : public Command {
 public:
     EditParamCommand(const std::string& nodeName, const std::string& paramName,

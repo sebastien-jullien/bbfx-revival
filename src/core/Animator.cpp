@@ -1,4 +1,6 @@
 #include "Animator.h"
+#include "Meter.h"
+#include "Stage.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>
@@ -26,7 +28,7 @@ Animator* Animator::instance() {
 
 void Animator::add(AnimationPort* port) {
     Lock guard(mMutex);
-    if (mPorts.try_emplace(port).second) mOrderStale = true;
+    if (mPorts.try_emplace(port).second) noteChange();
 }
 
 void Animator::remove(AnimationPort* port) {
@@ -44,7 +46,14 @@ void Animator::erasePort(AnimationPort* port) {
     for (auto* target : links.targets)
         if (auto t = mPorts.find(target); t != mPorts.end())
             std::erase_if(t->second.sources, [port](const Source& s) { return s.port == port; });
-    mOrderStale = true;
+    noteChange();
+}
+
+std::size_t Animator::getLinkCount() const {
+    Lock guard(mMutex);
+    std::size_t count = 0;
+    for (const auto& [port, links] : mPorts) count += links.targets.size();
+    return count;
 }
 
 bool Animator::contains(AnimationPort* port) const {
@@ -59,7 +68,7 @@ void Animator::link(AnimationPort* s, AnimationPort* t) {
     if (std::any_of(sources.begin(), sources.end(), [s](const Source& known) { return known.port == s; })) return;
     sources.push_back({s, ++mNextLink});
     mPorts[s].targets.push_back(t);
-    mOrderStale = true;
+    noteChange();
 }
 
 void Animator::unlink(AnimationPort* s, AnimationPort* t) {
@@ -69,7 +78,7 @@ void Animator::unlink(AnimationPort* s, AnimationPort* t) {
     if (si == mPorts.end() || ti == mPorts.end()) return;
     std::erase(si->second.targets, t);
     std::erase_if(ti->second.sources, [s](const Source& known) { return known.port == s; });
-    mOrderStale = true;
+    noteChange();
 }
 
 void Animator::schedule(const Operation& op, TimeStamp time) {
@@ -98,7 +107,7 @@ void Animator::removeNode(AnimationNode* node) {
     }
     // Le nœud peut être retiré pendant le calcul d'une image : sa place est vidée, pas supprimée.
     std::replace(mOrder.begin(), mOrder.end(), node, static_cast<AnimationNode*>(nullptr));
-    mOrderStale = true;
+    noteChange();
 
     node->setListener(nullptr);
     // Seulement si le nom désigne bien ce nœud : un homonyme jamais inscrit ne doit
@@ -119,7 +128,7 @@ void Animator::registerNode(AnimationNode* node) {
                   << node->getName() << "'" << std::endl;
     }
     mRegisteredNodes[node->getName()] = node;
-    mOrderStale = true;
+    noteChange();
 }
 
 std::string Animator::uniqueNodeName(const std::string& wanted) const {
@@ -149,7 +158,7 @@ void Animator::setNodeName(AnimationNode* node, const std::string& name) {
 void Animator::unregisterNode(const std::string& name) {
     Lock guard(mMutex); // C1
     mRegisteredNodes.erase(name);
-    mOrderStale = true;
+    noteChange();
 }
 
 bool Animator::renameNode(const std::string& oldName, const std::string& newName) {
@@ -161,7 +170,7 @@ bool Animator::renameNode(const std::string& oldName, const std::string& newName
     mRegisteredNodes.erase(it);
     setNodeName(node, newName);
     mRegisteredNodes[newName] = node;
-    mOrderStale = true;
+    noteChange();
     return true;
 }
 
@@ -315,8 +324,23 @@ void Animator::rebuildOrder() {
         if (!fed[i]) visit(i);
     for (size_t i = 0; i < nodes.size(); ++i) visit(i);
     std::reverse(mOrder.begin(), mOrder.end());
+    listPulls();
 }
 
+void Animator::listPulls() {
+    mPulls.clear();
+    mPullsEnd.clear();
+    for (const auto* node : mOrder) {
+        for (const auto& [name, port] : node->getInputs()) {
+            const auto it = mPorts.find(port);
+            if (it != mPorts.end() && !it->second.sources.empty()) mPulls.push_back({port, it->second.sources.back().port});
+            else if (name == "dt") mPulls.push_back({port, nullptr});
+        }
+        mPullsEnd.push_back(mPulls.size());
+    }
+}
+
+/// La même chose, en regardant les liens un par un : le graphe vient de changer pendant l'image.
 void Animator::pullInputs(AnimationNode& node, float dt) {
     for (const auto& [name, port] : node.getInputs()) {
         auto it = mPorts.find(port);
@@ -342,10 +366,13 @@ void Animator::renderOneFrame() {
     // Un nœud ou un lien ajouté en route compte à l'image suivante.
     for (size_t i = 0; i < mOrder.size(); ++i) {
         AnimationNode* node = mOrder[i];
-        if (!node) continue;
-        pullInputs(*node, dt);
+        if (!node || (node->getStage() && !node->getStage()->isAwake())) continue;
+        Meter::instance().mark(Meter::Nodes, node->getName());
+        if (mOrderStale) pullInputs(*node, dt);
+        else for (std::size_t p = i ? mPullsEnd[i - 1] : 0; p < mPullsEnd[i]; ++p) mPulls[p].to->setValue(mPulls[p].from ? mPulls[p].from->getValue() : dt);
         if (node != time) node->tick();     // le temps a déjà avancé
     }
+    Meter::instance().stop(Meter::Nodes);
     mLastPassMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 

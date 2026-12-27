@@ -13,10 +13,6 @@ PluginHotReloader& PluginHotReloader::instance() {
     return inst;
 }
 
-void PluginHotReloader::addWatchDir(const fs::path& p) {
-    mExtraDirs.push_back(p);
-}
-
 void PluginHotReloader::invalidateAll() {
     mWatched.clear();
 }

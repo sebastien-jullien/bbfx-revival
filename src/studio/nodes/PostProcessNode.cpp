@@ -76,6 +76,8 @@ int PostProcessNode::getRank() const {
 std::optional<std::pair<float, float>> PostProcessNode::knownRange(const std::string& port) const {
     const auto setting = mSettings.find(port);
     if (setting == mSettings.end()) return AnimationNode::knownRange(port);
+    if (mMaterial == kLookMaterial)
+        if (const auto* known = findLookSetting(port)) return std::pair{known->low, known->high};
     const float value = setting->second;
     if (value == 0.0f) return std::pair{-1.0f, 1.0f};
     if (std::abs(value) <= 1.0f && value != 1.0f) return std::pair{std::min(0.0f, value), 1.0f};

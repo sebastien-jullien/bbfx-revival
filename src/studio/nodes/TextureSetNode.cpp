@@ -1,6 +1,8 @@
 #include "TextureSetNode.h"
+#include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/DebugLog.h"
+#include <cmath>
 #include <iostream>
 #include <sstream>
 
@@ -223,14 +225,14 @@ void TextureSetNode::update() {
         mPrevPrevState = s;
     }
     // goto_index — port défaut -1.0 (sentinel "no request"). Important : NE PAS
-    // appliquer `+0.5f` AVANT le test de signe — `static_cast<int>(-1.0 + 0.5)`
+    // appliquer `+0.5f` AVANT le test de signe — `static_cast<int>(std::lround(-1.0))`
     // = `static_cast<int>(-0.5)` = 0 (troncature vers 0), ce qui ferait un
     // triggerGoto(0) spurieux à chaque update et écraserait mNextIndex.
     auto itGoto = in.find("goto_index");
     if (itGoto != in.end()) {
         float gv = itGoto->second->getValue();
         if (gv >= 0.0f) {
-            int g = static_cast<int>(gv + 0.5f);
+            int g = static_cast<int>(std::lround(gv));
             if (g != mPrevGotoIndex) {
                 triggerGoto(g);
                 mPrevGotoIndex = g;
@@ -265,8 +267,8 @@ void TextureSetNode::update() {
         it->second->setValue(mTransitionProgress);
 
     // ParamSpec mirrors
-    if (auto* p = mSpec.getParam("current_texture_a")) p->stringVal = getCurrentTextureA();
-    if (auto* p = mSpec.getParam("current_texture_b")) p->stringVal = getCurrentTextureB();
+    if (auto* p = mSpec.getParam("current_texture_a")) Preload::instance().follow(p->stringVal, getCurrentTextureA());
+    if (auto* p = mSpec.getParam("current_texture_b")) Preload::instance().follow(p->stringVal, getCurrentTextureB());
     if (auto* p = mSpec.getParam("current_factor"))    p->floatVal  = getCurrentFactor();
     if (auto* p = mSpec.getParam("current_index_param")) p->intVal  = mCurrentIndex;
 }

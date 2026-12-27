@@ -2,6 +2,7 @@
 
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include "../../fx/Picture.h"
 #include "../../video/TextureCrossfader.h"
 #include <memory>
 #include <string>
@@ -36,6 +37,7 @@ private:
     ParamSpec mSpec;
     std::unique_ptr<TextureCrossfader> mCrossfader;
     std::string mGeneratedMaterialName;
+    std::unique_ptr<MaterialPicture> mPicture;
     std::string mPrevTexA, mPrevTexB;
     float mPrevBeta = -1.0f; // -1 forces first apply
 

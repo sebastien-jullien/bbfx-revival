@@ -36,6 +36,9 @@ public:
 
 private:
     void renderParamSpec();
+    /// Grille d'un séquenceur, ou boutons d'une scène ; rien pour les autres nœuds.
+    void renderOwnControls();
+    void renderShot(class ShotNode& shot);
     void renderFloatPorts();
     void renderEnumPorts();
     void renderLuaEditor();

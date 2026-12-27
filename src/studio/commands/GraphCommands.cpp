@@ -6,7 +6,10 @@
 
 #include "../../core/Animator.h"
 #include "../NodeTypeRegistry.h"
+#include "../../core/Stage.h"
+#include "../../core/Version.h"
 #include "../nodes/MissingNode.h"
+#include "../nodes/SceneNode.h"
 #include "../panels/NodeEditorPanel.h"
 #include "NodeCommands.h"
 
@@ -80,11 +83,15 @@ json captureScene(const std::set<std::string>* only) {
 ApplyGraphCommand::ApplyGraphCommand(std::string title, json graph, bool add, sol::state& lua)
     : mTitle(std::move(title)), mGraph(std::move(graph)), mAdd(add), mLua(lua) {}
 
-std::vector<std::string> ApplyGraphCommand::build(const json& graph) {
+/// Construit un graphe et place ses nœuds ; ceux qui ne nomment pas de scène vont dans `stage`.
+/// Rend leurs noms.
+static std::vector<std::string> buildInStage(const std::shared_ptr<Stage>& stage, const std::string& title, const json& graph,
+                                             sol::state& lua, std::vector<std::string>& problems) {
     ProjectSerializer builder;
-    const auto actual = builder.buildGraph(graph, mLua);
-    mProblems = builder.problems();
-    for (const auto& problem : mProblems) std::cerr << "[" << mTitle << "] " << problem << std::endl;
+    const StageScope scope(stage);
+    const auto actual = builder.buildGraph(graph, lua);
+    problems = builder.problems();
+    for (const auto& problem : problems) std::cerr << "[" << title << "] " << problem << std::endl;
 
     std::vector<std::string> created;
     std::vector<NodeEditorPanel::NodePosition> positions;
@@ -99,20 +106,146 @@ std::vector<std::string> ApplyGraphCommand::build(const json& graph) {
     return created;
 }
 
+
 void ApplyGraphCommand::execute() {
     flushPendingDeletes();
     if (!mAdd) {
         mBefore = captureScene();
         for (const auto& name : sceneNodes()) destroyNodeNow(name);
     }
-    mCreated = build(mGraph);
+    // Un graphe qui ne dit rien des scènes va dans celle qui est à l'image.
+    mCreated = buildInStage(Stages::instance().getMix().to, mTitle, mGraph, mLua, mProblems);
 }
 
 void ApplyGraphCommand::undo() {
     flushPendingDeletes();
     for (const auto& name : mCreated) destroyNodeNow(name);
     mCreated.clear();
-    if (!mAdd) build(mBefore);
+    if (!mAdd) buildInStage(Stage::common(), mTitle, mBefore, mLua, mProblems);
+}
+
+// ── Refaire des nœuds ────────────────────────────────────────────────────────
+
+void RebuildNodesCommand::execute() {
+    flushPendingDeletes();
+    mBefore = ProjectSerializer::captureGraph(editorPositions(), &mNames, true);
+    json after = mBefore;
+    mEdit(after);
+    for (const auto& name : mNames) destroyNodeNow(name);
+    std::vector<std::string> problems;
+    const auto built = buildInStage(Stage::common(), mTitle, after, mLua, problems);
+    mBuilt = {built.begin(), built.end()};
+}
+
+void RebuildNodesCommand::undo() {
+    flushPendingDeletes();
+    for (const auto& name : mBuilt) destroyNodeNow(name);
+    std::vector<std::string> problems;
+    buildInStage(Stage::common(), mTitle, mBefore, mLua, problems);
+}
+
+// ── Scènes ───────────────────────────────────────────────────────────────────
+
+/// Ces nœuds et ceux qui partagent un objet 3D avec eux, de proche en proche.
+static std::set<std::string> withTies(const std::vector<std::string>& names) {
+    std::set<std::string> all;
+    std::vector<std::string> waiting;
+    const auto take = [&](const std::string& name) {
+        if (isSceneNode(name) && !SceneNode::find(name) && Animator::instance()->getRegisteredNode(name) && all.insert(name).second)
+            waiting.push_back(name);
+    };
+    for (const auto& name : names) take(name);
+    const auto links = Animator::instance()->getLinks();
+    while (!waiting.empty()) {
+        const std::string name = std::move(waiting.back());
+        waiting.pop_back();
+        for (const auto& l : links) {
+            if (l.fromPort != "entity" || l.toPort != "entity") continue;
+            if (l.fromNode == name) take(l.toNode);
+            if (l.toNode == name) take(l.fromNode);
+        }
+    }
+    return all;
+}
+
+static void setScene(json& graph, const std::string& scene) {
+    for (auto& node : graph["nodes"]) {
+        if (scene.empty()) node.erase("scene");
+        else node["scene"] = scene;
+    }
+}
+
+std::string makeScene(const std::vector<std::string>& nodes, const std::string& name, sol::state& lua) {
+    const auto members = withTies(nodes);
+    if (members.empty()) return {};
+    const std::string scene = Animator::instance()->uniqueNodeName(name.empty() ? "Scene" : name);
+    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>("Make scene '" + scene + "'", members,
+        [scene](json& graph) {
+            setScene(graph, scene);
+            // Au-dessus de ses nœuds.
+            float x = 1e9f, y = 1e9f;
+            for (const auto& node : graph["nodes"])
+                if (const auto p = node.find("position"); p != node.end()) {
+                    x = std::min(x, p->value("x", 0.0f));
+                    y = std::min(y, p->value("y", 0.0f));
+                }
+            json own = {{"id", scene}, {"type", "SceneNode"}};
+            if (x < 1e9f) own["position"] = {{"x", x}, {"y", y - 320.0f}};
+            graph["nodes"].push_back(std::move(own));
+        }, lua));
+    return scene;
+}
+
+void moveToScene(const std::vector<std::string>& nodes, const std::string& scene, sol::state& lua) {
+    if (!scene.empty() && !SceneNode::find(scene)) return;
+    auto members = withTies(nodes);
+    std::erase_if(members, [&](const std::string& name) {
+        const auto& stage = Animator::instance()->getRegisteredNode(name)->getStage();
+        return (stage ? stage->getName() : std::string()) == scene;
+    });
+    if (members.empty()) return;
+    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>(
+        scene.empty() ? "Take out of the scene" : "Move to scene '" + scene + "'", members,
+        [scene](json& graph) { setScene(graph, scene); }, lua));
+}
+
+void dissolveScene(const std::string& scene, sol::state& lua) {
+    if (!SceneNode::find(scene)) return;
+    const auto members = SceneNode::members(scene);
+    std::set<std::string> names(members.begin(), members.end());
+    names.insert(scene);
+    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>("Dissolve scene '" + scene + "'", names,
+        [scene](json& graph) {
+            auto& nodes = graph["nodes"];
+            nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const json& n) { return n["id"] == scene; }), nodes.end());
+            auto& links = graph["links"];
+            links.erase(std::remove_if(links.begin(), links.end(), [&](const json& l) { return l["from_node"] == scene || l["to_node"] == scene; }), links.end());
+            setScene(graph, "");
+        }, lua));
+}
+
+json captureSceneFile(const std::string& scene) {
+    const auto members = SceneNode::members(scene);
+    std::set<std::string> names(members.begin(), members.end());
+    names.insert(scene);
+    return {{"kind", "scene"}, {"version", BBFX_VERSION_STRING}, {"name", scene}, {"graph", captureScene(&names)}};
+}
+
+std::string addSceneFile(const json& document, sol::state& lua, std::vector<std::string>* problems) {
+    if (!document.is_object() || document.value("kind", std::string()) != "scene" || !document.contains("graph"))
+        throw std::runtime_error("this is not a BBFx scene");
+    json graph = graphFromScript(document["graph"]);
+    const auto name = document.value("name", std::string());
+    const auto& nodes = graph["nodes"];
+    if (std::none_of(nodes.begin(), nodes.end(), [&](const json& n) { return n["type"] == "SceneNode" && n["id"] == name; }))
+        throw std::runtime_error("this file has no scene in it");
+    auto command = std::make_unique<ApplyGraphCommand>("Add scene '" + name + "'", std::move(graph), true, lua);
+    auto* done = command.get();
+    CommandManager::instance().execute(std::move(command));
+    if (problems) *problems = done->problems();
+    for (const auto& created : done->created())
+        if (SceneNode::find(created)) return created;
+    return {};
 }
 
 int reviveMissingNodes(sol::state& lua) {

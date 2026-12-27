@@ -93,7 +93,7 @@ void SkyboxNode::ensureGradientMaterial(float r, float g, float b) {
                 const float up = side == 2 ? 1.0f : side == 3 ? -1.0f : -down;
                 const float height = up / std::sqrt(1.0f + across * across + down * down);
                 const float level = 0.625f + 0.375f * height;
-                const auto byte = [level](float c) { return static_cast<uint8_t>(std::clamp(c * level, 0.0f, 1.0f) * 255.0f + 0.5f); };
+                const auto byte = [level](float c) { return static_cast<uint8_t>(std::lround(std::clamp(c * level, 0.0f, 1.0f) * 255.0f)); };
                 uint8_t* px = &face[(static_cast<size_t>(y) * kSize + x) * 4];
                 px[0] = byte(r); px[1] = byte(g); px[2] = byte(b); px[3] = 255;
             }
@@ -153,10 +153,7 @@ void SkyboxNode::update() {
     auto rotIt = ins.find("rotation");
     if (rotIt != ins.end()) {
         float rot = rotIt->second->getValue();
-        if (auto* skyNode = mScene->getSkyBoxNode())
-            skyNode->setOrientation(Ogre::Quaternion(Ogre::Degree(rot), Ogre::Vector3::UNIT_Y));
-        if (auto* domeNode = mScene->getSkyDomeNode())
-            domeNode->setOrientation(Ogre::Quaternion(Ogre::Degree(rot), Ogre::Vector3::UNIT_Y));
+        if (auto* sky = mScene->getSkyNode()) sky->setOrientation(Ogre::Quaternion(Ogre::Degree(rot), Ogre::Vector3::UNIT_Y));
     }
 }
 } // namespace bbfx

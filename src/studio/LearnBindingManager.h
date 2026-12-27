@@ -46,7 +46,6 @@ public:
     size_t bindingCount() const { return mBindings.size(); }
     const Binding& getBinding(size_t i) const { return mBindings.at(i); }
     Binding& getBindingMut(size_t i) { return mBindings.at(i); }
-    const std::vector<Binding>& getAllBindings() const { return mBindings; }
 
     // Apply a raw input value to the matching binding, computing the final
     // remapped value (scale + offset + invert) ready to be pushed onto a port.

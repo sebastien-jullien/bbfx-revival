@@ -23,7 +23,6 @@ public:
     std::string getTypeName() const override { return "VideoSlicerNode"; }
 
     float getInternalPlayhead() const { return mInternalPlayhead; }
-    bool  isPlayheadConnected() const { return mPlayheadConnected; }
     const std::string& getMaterialName() const { return mLastMaterialName; }
 
 private:

@@ -2,16 +2,14 @@
 #include "../StudioEngine.h"
 #include "../OutputManager.h"
 #include "../SurfaceMap.h"
-#include "../../network/SyncManager.h"
-#include "../../network/SyncProtocol.h"
+#include "../../network/ShowLink.h"
 #include <imgui.h>
-#include <numeric>
 
 namespace bbfx {
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
-void MasterViewPanel::render(StudioEngine* engine, SyncManager* sync) {
+void MasterViewPanel::render(StudioEngine* engine, const ShowLink& link) {
     ImGui::SetNextWindowSize(ImVec2(420, 600), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Master View")) {
         ImGui::End();
@@ -20,7 +18,7 @@ void MasterViewPanel::render(StudioEngine* engine, SyncManager* sync) {
 
     OutputManager* outMgr = engine ? engine->getOutputManager() : nullptr;
     renderOutputTiles(outMgr);
-    if (sync) renderNetworkSection(sync);
+    renderNetworkSection(link);
     renderSceneSection();
 
     ImGui::End();
@@ -76,7 +74,7 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
         }
 
         // Thumbnail — zone-cropped to show what the output actually displays
-        ImTextureID texId = mgr->getTextureID(slot.id);
+        ImTextureID texId = mgr->getTextureID();
         if (texId && !hidden) {
             float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
             if (auto* sm = mgr->getSurfaceMap()) {
@@ -174,95 +172,17 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
 
 // ── Network section ───────────────────────────────────────────────────────────
 
-void MasterViewPanel::renderNetworkSection(SyncManager* sync) {
+void MasterViewPanel::renderNetworkSection(const ShowLink& link) {
     ImGui::SeparatorText("Network");
-
-    if (!sync || !sync->isRunning() || sync->getRole() == SyncRole::STANDALONE) {
-        ImGui::TextDisabled("Network: Offline");
-        return;
-    }
-
-    // Role with colored dot
-    SyncRole role = sync->getRole();
-    ImU32 roleDotColor;
-    const char* roleLabel;
-    switch (role) {
-        case SyncRole::MASTER: roleDotColor = IM_COL32(0, 220, 0, 255); roleLabel = "Master"; break;
-        case SyncRole::SLAVE:  roleDotColor = IM_COL32(60, 120, 255, 255); roleLabel = "Slave"; break;
-        default:               roleDotColor = IM_COL32(150, 150, 150, 255); roleLabel = "Standalone"; break;
-    }
-    ImVec2 dotPos = ImGui::GetCursorScreenPos();
-    ImGui::GetWindowDrawList()->AddCircleFilled(
-        ImVec2(dotPos.x + 6, dotPos.y + 8), 5.f, roleDotColor);
-    ImGui::Dummy(ImVec2(16, 0));
-    ImGui::SameLine();
-    ImGui::Text("Role: %s", roleLabel);
-
-    // Peer list
-    const auto& peers = sync->getPeers();
-    if (peers.empty()) {
-        ImGui::TextDisabled("No peers connected");
-        return;
-    }
-
-    for (int i = 0; i < static_cast<int>(peers.size()); ++i) {
-        const auto& peer = peers[i];
-        if (!peer.connected) continue;
-
-        // Latency color
-        ImU32 latColor;
-        if (peer.latencyMs < 50.f)       latColor = IM_COL32(0, 220, 0, 255);
-        else if (peer.latencyMs < 100.f)  latColor = IM_COL32(220, 200, 0, 255);
-        else                              latColor = IM_COL32(220, 0, 0, 255);
-
-        ImGui::PushStyleColor(ImGuiCol_Text, latColor);
-        bool expanded = (mSelectedPeerIdx == i);
-        char peerLabel[128];
-        snprintf(peerLabel, sizeof(peerLabel), "%s (%.0fms)###peer%d",
-            peer.hostname.c_str(), peer.latencyMs, i);
-
-        if (ImGui::Selectable(peerLabel, expanded)) {
-            mSelectedPeerIdx = expanded ? -1 : i; // toggle
-        }
-        ImGui::PopStyleColor();
-
-        // Expanded detail
-        if (mSelectedPeerIdx == i) {
-            ImGui::Indent();
-            ImGui::Text("IP: %s", peer.ip.c_str());
-            ImGui::Text("Role: %s", syncRoleName(peer.role));
-            ImGui::Text("Latency: %.1f ms", peer.latencyMs);
-
-            // Uptime
-            auto now = std::chrono::steady_clock::now();
-            auto uptime = std::chrono::duration_cast<std::chrono::seconds>(now - peer.lastSeen);
-            ImGui::Text("Last seen: %lld s ago", static_cast<long long>(uptime.count()));
-
-            // Record latency for graph
-            auto* hist = findOrCreateHistory(peer.ip);
-            hist->samples.push_back(peer.latencyMs);
-            if (static_cast<int>(hist->samples.size()) > LatencyHistory::kMaxSamples)
-                hist->samples.pop_front();
-
-            // Mini latency graph
-            if (!hist->samples.empty()) {
-                std::vector<float> buf(hist->samples.begin(), hist->samples.end());
-                char overlay[32];
-                snprintf(overlay, sizeof(overlay), "%.0f ms", peer.latencyMs);
-                ImGui::PlotLines("##latency", buf.data(),
-                    static_cast<int>(buf.size()), 0, overlay, 0.f, 200.f, ImVec2(200, 40));
-            }
-
-            // Disconnect button (master only)
-            if (role == SyncRole::MASTER) {
-                if (ImGui::SmallButton("Disconnect")) {
-                    sync->removePeer(peer.ip);
-                    mSelectedPeerIdx = -1;
-                }
-            }
-
-            ImGui::Unindent();
-        }
+    if (link.getRole() == ShowLink::Role::Alone) {
+        ImGui::TextDisabled("This PC plays alone");
+    } else if (link.getRole() == ShowLink::Role::Follower) {
+        ImGui::Text("%s", link.isLinked() ? ("Follows " + link.getLeaderName()).c_str() : "Joining the show...");
+    } else {
+        const auto guests = link.getGuests();
+        ImGui::Text("Leads %d PC", static_cast<int>(guests.size()));
+        for (const auto& guest : guests)
+            ImGui::BulletText("%s: network %.1f ms, beat %+.1f ms", guest.name.c_str(), guest.roundTrip * 1000.0, guest.error * 1000.0);
     }
 }
 
@@ -279,15 +199,6 @@ void MasterViewPanel::renderSceneSection() {
         ImGui::Text("Camera: (%.1f, %.1f, %.1f)  FOV %.0f",
                      mActiveSceneCamX, mActiveSceneCamY, mActiveSceneCamZ, mActiveSceneCamFov);
     }
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-MasterViewPanel::LatencyHistory* MasterViewPanel::findOrCreateHistory(const std::string& ip) {
-    for (auto& h : mLatencyHistories)
-        if (h.ip == ip) return &h;
-    mLatencyHistories.push_back({ip, {}});
-    return &mLatencyHistories.back();
 }
 
 } // namespace bbfx

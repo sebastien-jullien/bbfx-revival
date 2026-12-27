@@ -1,4 +1,6 @@
 #include "PostProcessStack.h"
+#include "../core/Meter.h"
+#include "../core/Engine.h"
 #include <OgreMaterialManager.h>
 #include <OgreMaterial.h>
 #include <OgreGpuProgram.h>
@@ -13,85 +15,92 @@
 #include <OgreViewport.h>
 #include <OgreRoot.h>
 #include <OgreRenderSystem.h>
-#include <OgreRenderOperation.h>
+#include <OgreSceneManager.h>
 #include <algorithm>
 #include <iostream>
 
 namespace bbfx {
 
-PostProcessStack::PostProcessStack(Ogre::SceneManager* sm)
-    : mSceneMgr(sm)
-{
-    // Create a fullscreen quad for rendering effects.
-    // Rectangle2D with texture coordinates, covering [-1,1] clip space.
-    mQuad = std::make_unique<Ogre::Rectangle2D>(true);
-    mQuad->setCorners(-1.0f, 1.0f, 1.0f, -1.0f);
-    mQuad->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
+// ── Images de travail ───────────────────────────────────────────────────────
+
+void makeDrawable(OwnedTexture& texture, const std::string& name, uint32_t width, uint32_t height) {
+    if (texture && texture->getWidth() == width && texture->getHeight() == height) return;
+    texture.rebuild(name, width, height, Ogre::PF_R8G8B8A8, Ogre::TU_RENDERTARGET);
+    auto* target = texture.target();
+    target->setAutoUpdated(false);
+    auto* viewport = target->addViewport(nullptr);
+    viewport->setOverlaysEnabled(false);
+    viewport->setClearEveryFrame(false);
 }
 
-PostProcessStack::~PostProcessStack() {
-    // Detach quad from scene if attached
-    if (mQuadNode && mSceneMgr) {
-        mQuadNode->detachAllObjects();
-        mSceneMgr->destroySceneNode(mQuadNode);
-        mQuadNode = nullptr;
+void drawFullscreen(OwnedTexture& target, const std::string& materialName,
+                    const std::vector<Ogre::TexturePtr>& images,
+                    const std::map<std::string, float>& settings, float time) {
+    auto* engine = Engine::instance();
+    const auto material = Ogre::MaterialManager::getSingleton().getByName(
+        materialName, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
+    if (!engine || !material || !target) return;
+    material->load();
+    auto* technique = material->getBestTechnique();
+    if (!technique || technique->getNumPasses() == 0) return;
+    auto* pass = technique->getPass(0);
+    for (unsigned short i = 0; i < images.size() && i < pass->getNumTextureUnitStates(); ++i)
+        if (images[i]) pass->getTextureUnitState(i)->setTexture(images[i]);
+    if (pass->hasFragmentProgram()) {
+        const auto values = pass->getFragmentProgramParameters();
+        values->setIgnoreMissingParams(true);
+        values->setNamedConstant("time", time);
+        for (const auto& [name, value] : settings) values->setNamedConstant(name, value);
     }
-    mQuad.reset();
-    destroyRTTs();
+
+    // Le rectangle est déjà à l'échelle de l'écran : vue et projection neutres. manualRender envoie
+    // aussi matrices et réglages au programme ; sans eux, rien ne se dessine.
+    auto& quad = engine->getScreenQuad();
+    quad.setMaterial(material);
+    auto* viewport = target.target()->getViewport(0);
+    auto* system = Ogre::Root::getSingleton().getRenderSystem();
+    system->_setViewport(viewport);
+    system->clearFrameBuffer(Ogre::FBT_COLOUR, Ogre::ColourValue::Black);
+    engine->getCommonScene()->manualRender(&quad, pass, viewport, Ogre::Affine3::IDENTITY, Ogre::Matrix4::IDENTITY);
 }
 
-void PostProcessStack::init(uint32_t width, uint32_t height) {
-    mOutputTex.reset();
+void ImageBuffers::fit(uint32_t width, uint32_t height) {
+    if (width == mWidth && height == mHeight) return;
     mWidth = width;
     mHeight = height;
+    // Une texture pas encore demandée attend son premier usage.
+    if (mPing) makeDrawable(mPing, mName + "_Ping", width, height);
+    if (mPong) makeDrawable(mPong, mName + "_Pong", width, height);
+    if (mPrevious) { makeDrawable(mPrevious, mName + "_Previous", width, height); remember({}); }
+}
 
-    const auto make = [&](OwnedTexture& texture, const char* name) {
-        texture.rebuild(name, width, height, Ogre::PF_R8G8B8A8, Ogre::TU_RENDERTARGET);
-        texture.target()->setAutoUpdated(false);
-        return texture.target();
-    };
-    mPingRT = make(mPingTex, "_PostProcess_Ping");
-    mPongRT = make(mPongTex, "_PostProcess_Pong");
-    mPrevFrameRT = make(mPrevFrameTex, "_PostProcess_PrevFrame");   // image précédente, pour les traînées
+OwnedTexture& ImageBuffers::next() {
+    auto& texture = mToPing ? mPing : mPong;
+    if (!texture) makeDrawable(texture, mName + (mToPing ? "_Ping" : "_Pong"), mWidth, mHeight);
+    mToPing = !mToPing;
+    return texture;
+}
 
-    // Add viewports (required for _setViewport during manual rendering).
-    // We use the MainCamera but never call update() on these RTs — rendering is manual.
-    if (mSceneMgr && mSceneMgr->hasCamera("MainCamera")) {
-        auto* cam = mSceneMgr->getCamera("MainCamera");
-        auto* vpPing = mPingRT->addViewport(cam);
-        vpPing->setOverlaysEnabled(false);
-        vpPing->setClearEveryFrame(false);
-
-        auto* vpPong = mPongRT->addViewport(cam);
-        vpPong->setOverlaysEnabled(false);
-        vpPong->setClearEveryFrame(false);
-
-        auto* vpPrev = mPrevFrameRT->addViewport(cam);
-        vpPrev->setOverlaysEnabled(false);
-        vpPrev->setClearEveryFrame(false);
+void ImageBuffers::remember(const Ogre::TexturePtr& image) {
+    if (!mPrevious) {
+        if (!image) return;
+        makeDrawable(mPrevious, mName + "_Previous", mWidth, mHeight);
     }
-
-    std::cout << "[PostProcessStack] init " << width << "x" << height << std::endl;
+    if (image) { mPrevious->getBuffer()->blit(image->getBuffer()); return; }
+    auto* system = Ogre::Root::getSingleton().getRenderSystem();
+    system->_setViewport(mPrevious.target()->getViewport(0));
+    system->clearFrameBuffer(Ogre::FBT_COLOUR, Ogre::ColourValue::Black);
 }
 
-void PostProcessStack::resize(uint32_t width, uint32_t height) {
-    if (width < 64) width = 64;
-    if (height < 64) height = 64;
-    if (width == mWidth && height == mHeight) return;
-    init(width, height);
-}
-
-void PostProcessStack::destroyRTTs() {
-    mPingRT = mPongRT = mPrevFrameRT = nullptr;
-    mOutputTex.reset();
-    for (auto* texture : {&mPingTex, &mPongTex, &mPrevFrameTex, &mHeldTex}) texture->release();
+void ImageBuffers::release() {
+    for (auto* texture : {&mPing, &mPong, &mPrevious}) texture->release();
     mWidth = mHeight = 0;
 }
 
 // ── Effect management ────────────────────────────────────────────────────────
 
 bool PostProcessStack::addEffect(const std::string& name, const std::string& materialName) {
-    if (!Ogre::MaterialManager::getSingleton().resourceExists(materialName,
+    if (materialName != kLookMaterial && !Ogre::MaterialManager::getSingleton().resourceExists(materialName,
             Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME)) {
         std::cerr << "[PostProcessStack] addEffect: material '" << materialName
                   << "' not found" << std::endl;
@@ -197,6 +206,10 @@ bool PostProcessStack::hasActiveEffects() const {
 
 std::map<std::string, float> PostProcessStack::settings(const std::string& materialName) {
     std::map<std::string, float> result;
+    if (materialName == kLookMaterial) {
+        for (const auto& setting : lookSettings()) result[setting.name] = setting.start;
+        return result;
+    }
     const auto material = Ogre::MaterialManager::getSingleton().getByName(
         materialName, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
     if (!material) return result;
@@ -213,33 +226,41 @@ std::map<std::string, float> PostProcessStack::settings(const std::string& mater
 
 // ── Rendering pipeline ───────────────────────────────────────────────────────
 
-void PostProcessStack::apply(const Ogre::TexturePtr& source, bool keep) {
-    if (!source) return;
-
+Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep) {
+    if (!source) return source;
     std::vector<PostProcessEffect> active;
     for (auto& e : getEffects())
-        if (e.enabled) active.push_back(std::move(e));
+        if (e.enabled && e.materialName != kLookMaterial) active.push_back(std::move(e));
     const bool veiled = mHeldPart > 0.0f || mBlackPart > 0.0f;
-    if (active.empty() && !veiled) {
-        mOutputTex.reset();
-        return;
-    }
-    if (!mPingRT || !mPongRT) init(source->getWidth(), source->getHeight());
+    if (active.empty() && !veiled) return source;
 
+    buffers.fit(source->getWidth(), source->getHeight());
+    if (std::any_of(active.begin(), active.end(), [](const auto& e) { return e.needsPrevFrame; }) && !buffers.previous()) buffers.remember(source);
     Ogre::TexturePtr image = source;
-    bool toPing = true;
     const auto pass = [&](const std::string& material, const std::map<std::string, float>& params, const Ogre::TexturePtr& second) {
-        renderQuad(toPing ? mPingRT : mPongRT, image, material, params, second);
-        image = (toPing ? mPingTex : mPongTex).get();
-        toPing = !toPing;
+        auto& target = buffers.next();
+        drawFullscreen(target, material, {image, second}, params, mTime);
+        image = target.get();
     };
-    for (const auto& effect : active)
-        pass(effect.materialName, effect.params, effect.needsPrevFrame ? mPrevFrameTex.get() : Ogre::TexturePtr{});
+    for (const auto& effect : active) {
+        Meter::instance().mark(Meter::Effects, effect.name);
+        pass(effect.materialName, effect.params, effect.needsPrevFrame ? buffers.previous() : Ogre::TexturePtr{});
+    }
+    Meter::instance().stop(Meter::Effects);
 
     // Les effets de traînée relisent l'image précédente, sans le voile.
-    if (keep && !active.empty()) mPrevFrameTex->getBuffer()->blit(image->getBuffer());
+    if (keep && !active.empty()) buffers.remember(image);
     if (veiled) pass("BBFx/Veil", {{"held", mHeldPart}, {"black", mBlackPart}}, mHeldTex ? mHeldTex.get() : source);
-    mOutputTex = image;
+    return image;
+}
+
+Look PostProcessStack::lookOver(const Look& project) const {
+    for (const auto& effect : mEffects) {
+        if (!effect.enabled || effect.materialName != kLookMaterial) continue;
+        Look own{effect.params, project.table};
+        return own;
+    }
+    return project;
 }
 
 void PostProcessStack::hold(const Ogre::TexturePtr& image) {
@@ -252,53 +273,6 @@ void PostProcessStack::setVeil(float held, float black) {
     mHeldPart = std::clamp(held, 0.0f, 1.0f);
     mBlackPart = std::clamp(black, 0.0f, 1.0f);
     if (mHeldPart == 0.0f) mHeldTex.release();
-}
-
-void PostProcessStack::renderQuad(Ogre::RenderTexture* target,
-                                   Ogre::TexturePtr source,
-                                   const std::string& materialName,
-                                   const std::map<std::string, float>& params,
-                                   const Ogre::TexturePtr& second) {
-    if (!target || !source || !mQuad || !mSceneMgr) return;
-
-    auto* rs = Ogre::Root::getSingleton().getRenderSystem();
-    if (!rs) return;
-
-    // Get the material
-    auto mat = Ogre::MaterialManager::getSingleton().getByName(
-        materialName, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-    if (!mat) return;
-    mat->load();
-
-    auto* tech = mat->getBestTechnique();
-    if (!tech || tech->getNumPasses() == 0) return;
-    auto* pass = tech->getPass(0);
-
-    // Bind the source texture to texture unit 0 (RT slot)
-    if (pass->getNumTextureUnitStates() > 0) {
-        auto* tus = pass->getTextureUnitState(0);
-        tus->setTexture(source);
-    }
-
-    if (second && pass->getNumTextureUnitStates() > 1) pass->getTextureUnitState(1)->setTexture(second);
-
-    // Set fragment program parameters (time + user params)
-    if (pass->hasFragmentProgram()) {
-        auto fpParams = pass->getFragmentProgramParameters();
-        if (fpParams) {
-            fpParams->setIgnoreMissingParams(true);
-            fpParams->setNamedConstant("time", mTime);
-            for (auto& [name, value] : params) fpParams->setNamedConstant(name, value);
-        }
-    }
-
-    // Le rectangle est déjà à l'échelle de l'écran : vue et projection neutres. manualRender envoie
-    // aussi matrices et réglages au programme ; sans eux, rien ne se dessine.
-    mQuad->setMaterial(mat);
-    auto* viewport = target->getViewport(0);
-    rs->_setViewport(viewport);
-    rs->clearFrameBuffer(Ogre::FBT_COLOUR, Ogre::ColourValue::Black);
-    mSceneMgr->manualRender(mQuad.get(), pass, viewport, Ogre::Affine3::IDENTITY, Ogre::Matrix4::IDENTITY);
 }
 
 } // namespace bbfx

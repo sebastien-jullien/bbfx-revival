@@ -54,6 +54,8 @@ public:
         nlohmann::json chordZoneSnapshotsJson;                      // nul s'il n'y en a pas
         nlohmann::json midiMappings = nlohmann::json::array();
         nlohmann::json outputsJson;                                 // nul si le projet n'en dit rien
+        nlohmann::json musicJson, scoreJson;                        // nuls sans morceau, sans partition
+        nlohmann::json renderJson;                                  // nul pour l'image classique de la 3.5
         nlohmann::json extraJson = nlohmann::json::object();        // surfaceMap, camera, effectRack…
     };
 
@@ -66,10 +68,14 @@ public:
 
     /// Lit et valide un fichier. Rend false, avec getLastError(), s'il n'est pas utilisable.
     bool read(const std::string& path, Document& document);
+    /// Même chose pour un projet déjà en mémoire : un show écrit en Lua.
+    bool read(nlohmann::json root, Document& document);
 
     /// Nœuds et liens du graphe, dans la forme des projets : {nodes, links}. `only` : ces nœuds
-    /// seulement, avec les liens entre eux et ceux qui leur viennent de l'horloge.
-    static nlohmann::json captureGraph(const std::vector<NodePosition>& positions, const std::set<std::string>* only = nullptr);
+    /// seulement, avec les liens entre eux et ceux qui leur viennent de l'horloge ; `touching`
+    /// garde aussi leurs liens avec le reste du graphe.
+    static nlohmann::json captureGraph(const std::vector<NodePosition>& positions, const std::set<std::string>* only = nullptr,
+                                       bool touching = false);
     /// Vérifie un graphe {nodes, links} et relève la place de ses nœuds. Lève une exception qui
     /// dit ce qui ne va pas.
     static void checkGraph(nlohmann::json& graph, std::vector<NodePosition>& positions);

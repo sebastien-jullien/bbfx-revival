@@ -40,6 +40,10 @@ struct ParamDef {
     bool creationOnly = false; // choisi à la création du nœud (fichier vidéo, shaders) :
                                // enregistré et rendu à la fabrique, plus modifiable ensuite.
 
+    bool given = false;        // écrit par un projet ou un preset, et non laissé à sa valeur d'office.
+
+    bool hidden = false;       // a son propre éditeur : l'Inspecteur ne montre pas le champ brut.
+
     const char* fileFilter = nullptr;  // fichier à choisir sur le disque : filtre de la boîte de dialogue
                                        // (couples « nom\0motif\0 »). La valeur n'est posée qu'entière.
 

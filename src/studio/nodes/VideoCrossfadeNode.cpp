@@ -23,6 +23,9 @@ VideoCrossfadeNode::VideoCrossfadeNode(const std::string& name)
     matOutDef.readOnly = true;
     matOutDef.tooltip = "Read-only: crossfaded video material name. Routable to MaterialBridgeNode.";
     mSpec.addParam(matOutDef);
+    matOutDef.name = "texture_out"; matOutDef.label = "Texture (out)";
+    matOutDef.tooltip = "The mix as one picture, for the nodes linked to this one.";
+    mSpec.addParam(matOutDef);
 
     setParamSpec(&mSpec);
 
@@ -67,8 +70,9 @@ void VideoCrossfadeNode::update() {
     auto* clipA = nodeA ? dynamic_cast<TheoraClipNode*>(nodeA)->getClip() : nullptr;
     auto* clipB = nodeB ? dynamic_cast<TheoraClipNode*>(nodeB)->getClip() : nullptr;
 
-    std::string texA = clipA ? clipA->getTextureName() : std::string();
-    std::string texB = clipB ? clipB->getTextureName() : std::string();
+    // L'image retouchée quand la vidéo l'est (incrustation, écran).
+    std::string texA = clipA ? pictureOf(*nodeA) : std::string();
+    std::string texB = clipB ? pictureOf(*nodeB) : std::string();
 
     // Graceful fallback: if only one clip is resolved, build the crossfader
     // with that texture for both slots so the visible side is always the valid one.
@@ -114,6 +118,13 @@ void VideoCrossfadeNode::update() {
         mPrevBeta = beta;
     }
 
+    // Le fondu à plat, à la taille de la première vidéo.
+    if (const auto first = pictureTexture(mPrevTexA)) {
+        if (!mPicture) mPicture = std::make_unique<MaterialPicture>(mGeneratedMaterialName + "/picture");
+        mPicture->draw(Ogre::MaterialManager::getSingleton().getByName(mGeneratedMaterialName, Ogre::RGN_AUTODETECT), first->getWidth(), first->getHeight());
+        mSpec.getParam("texture_out")->stringVal = mPicture->getName();
+    }
+
     auto& out = getOutputs();
     auto itReady = out.find("material_ready");
     if (itReady != out.end()) itReady->second->setValue(1.0f);
@@ -131,12 +142,13 @@ void VideoCrossfadeNode::_buildWithMockTextures(const std::string& texA,
 }
 
 void VideoCrossfadeNode::cleanup() {
+    if (mPicture) mPicture->release();
     mCrossfader.reset();
     // bbfx::TextureCrossfader's default destructor does not remove the material
     // it created via MaterialManager::create. We do it here to avoid a leak.
     if (!mGeneratedMaterialName.empty()) {
         auto& mm = Ogre::MaterialManager::getSingleton();
-        if (!mm.getByName(mGeneratedMaterialName).isNull()) {
+        if (mm.getByName(mGeneratedMaterialName)) {
             mm.remove(mGeneratedMaterialName);
         }
     }

@@ -22,8 +22,6 @@ public:
     void setFocusCallback(std::function<void(const std::string&)> cb) { mFocusCallback = std::move(cb); }
     void selectNodeFromExternal(const std::string& name);
 
-    const std::string& getSelectedNode() const { return mSelectedNode; }
-
 private:
     Animator* mAnimator;
     std::string mSelectedNode;

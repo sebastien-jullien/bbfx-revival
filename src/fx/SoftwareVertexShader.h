@@ -24,7 +24,7 @@ struct CpuMeshData {
 class SoftwareVertexShader : public Ogre::FrameListener {
 public:
     SoftwareVertexShader(const String& meshName, const String& cloneName);
-    virtual ~SoftwareVertexShader();
+    ~SoftwareVertexShader() override;
 
     bool frameStarted(const Ogre::FrameEvent& e) override;
 

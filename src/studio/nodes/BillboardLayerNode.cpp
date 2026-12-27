@@ -1,4 +1,5 @@
 #include "BillboardLayerNode.h"
+#include "../../core/Meter.h"
 #include "MaterialOpacity.h"
 #include "../../core/Animator.h"
 #include <OgreBillboard.h>
@@ -102,7 +103,7 @@ void BillboardLayerNode::rebuildBillboard() {
     mBillboardSet->setDefaultDimensions(mCurrentWidth, mCurrentHeight);
     mBillboardSet->createBillboard(Ogre::Vector3::ZERO);
 
-    if (!mClonedMaterial.isNull()) {
+    if (mClonedMaterial) {
         mBillboardSet->setMaterialName(mClonedMaterialName);
     } else {
         auto* matParam = mSpec.getParam("material");
@@ -113,6 +114,7 @@ void BillboardLayerNode::rebuildBillboard() {
     }
 
     mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(uid + "_node");
+    Meter::own(*mSceneNode, *this);
     mSceneNode->attachObject(mBillboardSet);
     mBillboardSet->setVisible(mEnabled && mUserVisible);
 }
@@ -181,12 +183,12 @@ std::string BillboardLayerNode::resolveMaterialFromSource(bool& outLive) {
 }
 
 void BillboardLayerNode::applyMaterial(const std::string& name, bool live) {
-    if (name == mCurrentMaterialName && !mClonedMaterial.isNull()) return;
+    if (name == mCurrentMaterialName && mClonedMaterial) return;
     // Ne retirer que les clones que NOUS possédons (un alias live ne nous appartient pas).
-    if (!mClonedMaterial.isNull() && mOwnsClone && !mClonedMaterialName.empty()) {
+    if (mClonedMaterial && mOwnsClone && !mClonedMaterialName.empty()) {
         Ogre::MaterialManager::getSingleton().remove(mClonedMaterialName);
     }
-    mClonedMaterial.setNull();
+    mClonedMaterial.reset();
     mClonedMaterialName.clear();
     mOwnsClone = false;
     if (name.empty()) {
@@ -194,7 +196,7 @@ void BillboardLayerNode::applyMaterial(const std::string& name, bool live) {
         return;
     }
     auto base = Ogre::MaterialManager::getSingleton().getByName(name);
-    if (base.isNull()) {
+    if (!base) {
         mCurrentMaterialName = name;
         return;
     }
@@ -244,7 +246,7 @@ void BillboardLayerNode::update() {
                      ? matParam->stringVal : std::string("BaseWhite");
         requestedLive = false;
     }
-    if (requestedMat != mCurrentMaterialName || mClonedMaterial.isNull()) {
+    if (requestedMat != mCurrentMaterialName || !mClonedMaterial) {
         applyMaterial(requestedMat, requestedLive);
     }
 
@@ -264,7 +266,7 @@ void BillboardLayerNode::update() {
 
     float alpha = in.at("alpha")->getValue();
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
-    if (!mClonedMaterial.isNull() && alpha != mPrevAlpha) {
+    if (mClonedMaterial && alpha != mPrevAlpha) {
         setUnlitOpacity(*mClonedMaterial, alpha);
         mPrevAlpha = alpha;
     }
@@ -276,10 +278,10 @@ void BillboardLayerNode::update() {
 void BillboardLayerNode::cleanup() {
     destroyBillboard();
     // D13 — ne retirer que les clones possédés (un alias live appartient au producteur).
-    if (!mClonedMaterial.isNull() && mOwnsClone && !mClonedMaterialName.empty()) {
+    if (mClonedMaterial && mOwnsClone && !mClonedMaterialName.empty()) {
         Ogre::MaterialManager::getSingleton().remove(mClonedMaterialName);
     }
-    mClonedMaterial.setNull();
+    mClonedMaterial.reset();
     mClonedMaterialName.clear();
     mOwnsClone = false;
 }

@@ -21,7 +21,7 @@ Seeds curés    : `tools/seeds/lot_<E|J|N>.json`.
 
 ## `dbg_send.py`
 
-Helper Python pour envoyer une commande au Studio Debugger via socket UDP local.
+Helper Python pour envoyer une commande au Studio Debugger par le port local 33195.
 Utilisable depuis n'importe quel script externe pour piloter BBFx en marche.
 
 ## `theora_reverse.cpp` + `compile_reverse.bat`
@@ -38,3 +38,22 @@ theora_reverse.exe input.ogv output_reverse.ogv
 ## requirements.txt
 
 Dépendances Python pour `asset_pipeline.py`. Pas requis pour `dbg_send.py`.
+
+## Contenus de la 3.6.0
+
+| Dossier | Ce qu'il produit | Commande |
+|---|---|---|
+| `music/` | Les huit morceaux du pack, leurs pistes séparées et leur partition exacte | `cmake -S tools/music -B <dossier>` puis `bbfx-music` |
+| `loops/` | Les douze boucles vidéo, sans raccord | `cmake -S tools/loops -B <dossier> -DBBFX_LIBRARIES=<vcpkg x64-windows>` puis `loops` |
+| `models/models.py` | Les modèles du pack, à partir des sources de l'annexe A et de formes calculées | `python tools/models/models.py` |
+| `previews/` | Les aperçus animés de la galerie (`resources/pack/thumbs/`) | `tools\previews\previews.ps1 -Studio <bbfx-studio.exe>` |
+| `films/films.py` | Un MP4 par show et la bande-annonce | `python tools/films/films.py --studio <bbfx-studio.exe> --out <dossier>` |
+| `catalogue/` | Le catalogue illustré (`docs/catalogue/`) | `tools\catalogue\catalogue.ps1 -Studio <bbfx-studio.exe>` |
+
+## `lint.ps1`
+
+Analyse statique de `src/` par clang-tidy, réglée par `.clang-tidy`. Rend 1 s'il reste une alerte grave.
+
+```powershell
+.\tools\lint.ps1 -BuildDir build\windows-release
+```

@@ -38,7 +38,7 @@ public:
     /// Input handlers. Return true if the gizmo consumed the event.
     bool handleMouseDown(float vpX, float vpY, int button);
     bool handleMouseMove(float vpX, float vpY, float dx, float dy, bool ctrlDown);
-    bool handleMouseUp(float vpX, float vpY, int button);
+    bool handleMouseUp(int button);
 
     /// Update gizmo position/scale each frame.
     void update();

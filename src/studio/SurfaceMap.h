@@ -76,17 +76,11 @@ public:
     void createCameraForZone(int zoneId, Ogre::SceneManager* sm);
     /// Destroy the OGRE camera for a zone.
     void destroyCameraForZone(int zoneId, Ogre::SceneManager* sm);
-    /// Destroy all zone cameras.
-    void destroyAllCameras(Ogre::SceneManager* sm);
 
     // ── Zone/slot linkage ────────────────────────────────────────────────────
 
     /// Assign a zone to an output slot id.  Clears any previous assignment.
     void assignZoneToSlot(int zoneId, int outputSlotId);
-    /// Unassign a zone.
-    void unassignZone(int zoneId);
-    /// Called when an output slot is removed: clear all references to it.
-    void onSlotRemoved(int outputSlotId);
 
     // ── JSON serialisation ───────────────────────────────────────────────────
 

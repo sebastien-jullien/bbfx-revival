@@ -1,4 +1,5 @@
 #include "ResourceEnumerator.h"
+#include "MaterialEdits.h"
 #include "../fx/PostProcessEffect.h"
 #include "../core/UserPaths.h"
 #include <OgreMeshManager.h>
@@ -10,20 +11,31 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <iterator>
 
 namespace bbfx {
 
-bool ResourceEnumerator::sCacheDirty = true;
-std::vector<std::string> ResourceEnumerator::sMeshes;
-std::vector<std::string> ResourceEnumerator::sTextures;
-std::vector<std::string> ResourceEnumerator::sMaterials;
-std::vector<std::string> ResourceEnumerator::sParticles;
-std::vector<std::string> ResourceEnumerator::sCompositors;
-std::vector<std::string> ResourceEnumerator::sShaders;
-std::vector<std::string> ResourceEnumerator::sPresets;
-std::vector<std::string> ResourceEnumerator::sTemplates;
+namespace {
+int sVersion = 1;       // change à chaque ressource ajoutée ou retirée
 
-void ResourceEnumerator::invalidateCache() { sCacheDirty = true; }
+/// Une liste relevée une fois, refaite seulement quand les ressources ont changé.
+struct Listing {
+    std::vector<std::string> names;
+    int version = 0;
+
+    template <class Read> const std::vector<std::string>& get(const Read& read) {
+        if (version != sVersion) {
+            version = sVersion;
+            names = read();
+            std::sort(names.begin(), names.end());
+            names.erase(std::unique(names.begin(), names.end()), names.end());
+        }
+        return names;
+    }
+};
+} // namespace
+
+void ResourceEnumerator::invalidateCache() { ++sVersion; }
 
 static std::vector<std::string> scanResourceGroup(const std::string& pattern) {
     std::vector<std::string> result;
@@ -45,73 +57,58 @@ static std::vector<std::string> scanResourceGroup(const std::string& pattern) {
     return result;
 }
 
-std::vector<std::string> ResourceEnumerator::listMeshes() {
-    if (sCacheDirty || sMeshes.empty()) {
-        sMeshes = scanResourceGroup("*.mesh");
-        // Also include procedural meshes registered in MeshManager
-        auto it = Ogre::MeshManager::getSingleton().getResourceIterator();
-        while (it.hasMoreElements()) {
-            auto res = it.peekNextValue();
-            if (res) {
-                std::string name = res->getName();
-                if (std::find(sMeshes.begin(), sMeshes.end(), name) == sMeshes.end()) {
-                    sMeshes.push_back(name);
-                }
-            }
-            it.moveNext();
-        }
-        std::sort(sMeshes.begin(), sMeshes.end());
+/// Tous les fichiers de ces sortes, les uns après les autres.
+static std::vector<std::string> scanAll(std::initializer_list<const char*> patterns) {
+    std::vector<std::string> all;
+    for (const char* pattern : patterns) {
+        auto files = scanResourceGroup(pattern);
+        all.insert(all.end(), std::make_move_iterator(files.begin()), std::make_move_iterator(files.end()));
     }
-    return sMeshes;
+    return all;
 }
 
-std::vector<std::string> ResourceEnumerator::listTextures() {
-    if (sCacheDirty || sTextures.empty()) {
-        sTextures.clear();
-        for (auto& ext : {"*.png", "*.jpg", "*.tga", "*.dds", "*.bmp"}) {
-            auto files = scanResourceGroup(ext);
-            sTextures.insert(sTextures.end(), files.begin(), files.end());
-        }
-        std::sort(sTextures.begin(), sTextures.end());
-        sTextures.erase(std::unique(sTextures.begin(), sTextures.end()), sTextures.end());
-    }
-    return sTextures;
+const std::vector<std::string>& ResourceEnumerator::listMeshes() {
+    static Listing listing;
+    return listing.get([] {
+        auto names = scanResourceGroup("*.mesh");
+        // Les formes calculées n'ont pas de fichier.
+        for (const auto& [handle, mesh] : Ogre::MeshManager::getSingleton().getResourceIterator()) names.push_back(mesh->getName());
+        return names;
+    });
 }
 
-std::vector<std::string> ResourceEnumerator::listMaterials() {
-    if (sCacheDirty || sMaterials.empty()) {
-        sMaterials.clear();
-        auto it = Ogre::MaterialManager::getSingleton().getResourceIterator();
-        while (it.hasMoreElements()) {
-            auto res = it.peekNextValue();
-            if (res) sMaterials.push_back(res->getName());
-            it.moveNext();
-        }
-        std::sort(sMaterials.begin(), sMaterials.end());
-    }
-    return sMaterials;
+const std::vector<std::string>& ResourceEnumerator::listTextures() {
+    static Listing listing;
+    return listing.get([] { return scanAll({"*.png", "*.jpg", "*.tga", "*.dds", "*.bmp"}); });
 }
 
-std::vector<std::string> ResourceEnumerator::listParticleTemplates() {
-    if (sCacheDirty || sParticles.empty()) {
-        sParticles.clear();
-        auto it = Ogre::ParticleSystemManager::getSingleton().getTemplateIterator();
-        while (it.hasMoreElements()) {
-            sParticles.push_back(it.peekNextKey());
-            it.moveNext();
-        }
-        std::sort(sParticles.begin(), sParticles.end());
-    }
-    return sParticles;
+const std::vector<std::string>& ResourceEnumerator::listMaterials() {
+    static Listing listing;
+    return listing.get([] {
+        std::vector<std::string> names;
+        // Sans fichier d'origine, c'est une copie qu'un nœud a faite pour lui, sauf ce que l'utilisateur a créé.
+        for (const auto& [handle, material] : Ogre::MaterialManager::getSingleton().getResourceIterator())
+            if (const auto& name = material->getName(); !material->getOrigin().empty() || name == "BaseWhite" || MaterialEdits::instance().isCreated(name)) names.push_back(name);
+        return names;
+    });
 }
 
-std::vector<std::string> ResourceEnumerator::listCompositors() {
-    if (sCacheDirty || sCompositors.empty()) {
-        sCompositors.clear();
-        for (const auto& effect : getAvailableEffects()) sCompositors.push_back(effect.name);
-        std::sort(sCompositors.begin(), sCompositors.end());
-    }
-    return sCompositors;
+const std::vector<std::string>& ResourceEnumerator::listParticleTemplates() {
+    static Listing listing;
+    return listing.get([] {
+        std::vector<std::string> names;
+        for (const auto& [name, system] : Ogre::ParticleSystemManager::getSingleton().getTemplateIterator()) names.push_back(name);
+        return names;
+    });
+}
+
+const std::vector<std::string>& ResourceEnumerator::listCompositors() {
+    static Listing listing;
+    return listing.get([] {
+        std::vector<std::string> names;
+        for (const auto& effect : getAvailableEffects()) names.push_back(effect.name);
+        return names;
+    });
 }
 
 static bool isBBFxShader(const std::string& name) {
@@ -133,20 +130,13 @@ static bool isBBFxShader(const std::string& name) {
     return true;
 }
 
-std::vector<std::string> ResourceEnumerator::listShaders() {
-    if (sCacheDirty || sShaders.empty()) {
-        sShaders.clear();
-        for (auto& ext : {"*.frag", "*.vert", "*.glsl"}) {
-            auto files = scanResourceGroup(ext);
-            for (auto& f : files) {
-                if (isBBFxShader(f)) sShaders.push_back(f);
-            }
-        }
-        std::sort(sShaders.begin(), sShaders.end());
-        sShaders.erase(std::unique(sShaders.begin(), sShaders.end()), sShaders.end());
-    }
-    sCacheDirty = false;
-    return sShaders;
+const std::vector<std::string>& ResourceEnumerator::listShaders() {
+    static Listing listing;
+    return listing.get([] {
+        auto names = scanAll({"*.frag", "*.vert", "*.glsl"});
+        std::erase_if(names, [](const std::string& name) { return !isBBFxShader(name); });
+        return names;
+    });
 }
 
 static std::vector<std::string> scanLuaDir(const std::string& dir) {
@@ -163,18 +153,21 @@ static std::vector<std::string> scanLuaDir(const std::string& dir) {
 }
 
 namespace {
-const std::string kDeliveredPresets = "lua/presets";
+const std::string kDeliveredPresets = "lua/presets", kDeliveredScenes = "lua/scenes";      // effets et scènes jouables
 std::string savedPresets() { return UserPaths::documentsDir("presets").string(); }
 } // namespace
 
 const std::vector<std::string>& ResourceEnumerator::listPresets() {
-    static std::array<std::filesystem::file_time_type, 2> scanned;
+    static std::vector<std::string> sPresets;
+    static std::array<std::filesystem::file_time_type, 3> scanned;
     std::error_code ec;
     const std::array changed{std::filesystem::last_write_time(kDeliveredPresets, ec),
+                             std::filesystem::last_write_time(kDeliveredScenes, ec),
                              std::filesystem::last_write_time(savedPresets(), ec)};
     if (sPresets.empty() || changed != scanned) {
         scanned = changed;
         sPresets = scanLuaDir(kDeliveredPresets);
+        for (auto& name : scanLuaDir(kDeliveredScenes)) sPresets.push_back(std::move(name));
         for (auto& name : scanLuaDir(savedPresets())) sPresets.push_back(std::move(name));
         std::sort(sPresets.begin(), sPresets.end());
         sPresets.erase(std::unique(sPresets.begin(), sPresets.end()), sPresets.end());
@@ -183,31 +176,30 @@ const std::vector<std::string>& ResourceEnumerator::listPresets() {
 }
 
 std::string ResourceEnumerator::presetFile(const std::string& name) {
-    const std::string delivered = kDeliveredPresets + "/" + name + ".lua";
     std::error_code ec;
-    return std::filesystem::exists(delivered, ec) ? delivered : savedPresetFile(name);
+    for (const auto& folder : {kDeliveredPresets, kDeliveredScenes})
+        if (const std::string file = folder + "/" + name + ".lua"; std::filesystem::exists(file, ec)) return file;
+    return savedPresetFile(name);
 }
 
 std::string ResourceEnumerator::savedPresetFile(const std::string& name) {
     return savedPresets() + "/" + name + ".lua";
 }
 
-std::vector<std::string> ResourceEnumerator::listTemplates() {
-    if (sTemplates.empty()) {
-        sTemplates = scanLuaDir("lua/templates");
-    }
-    return sTemplates;
+const std::vector<std::string>& ResourceEnumerator::listTemplates() {
+    static const std::vector<std::string> templates = scanLuaDir("lua/templates");
+    return templates;
 }
 
 std::vector<std::string> ResourceEnumerator::listDemos() {
     const std::string suffix = "_builder";
     std::vector<std::string> demos;
     for (const auto& name : scanLuaDir("lua/demos/projects"))
-        if (name.ends_with(suffix)) demos.push_back(name.substr(0, name.size() - suffix.size()));
+        if (name.starts_with("demo_") && name.ends_with(suffix)) demos.push_back(name.substr(0, name.size() - suffix.size()));
     return demos;
 }
 
-std::vector<std::string> ResourceEnumerator::listPostProcessEffects() {
+const std::vector<std::string>& ResourceEnumerator::listPostProcessEffects() {
     return listCompositors();
 }
 

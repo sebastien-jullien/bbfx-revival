@@ -106,6 +106,15 @@ void convertSettings(json& node) {
     }
 }
 
+/// La caméra visait le centre du décor, et deux de ses modes avaient une distance fixe. Un ancien projet garde tout cela.
+void keepCameraDistances(json& node) {
+    if (node["type"] != "CameraNode") return;
+    if (const auto params = node.find("params"); params != node.end() && params->is_object() && !params->contains("look_at")) (*params)["look_at"] = "scene";
+    for (const auto& [name, value] : {std::pair{"track_distance", 20.0f}, {"crane_radius", 25.0f}})
+        for (const char* part : {"params", "ports"})
+            if (const auto held = node.find(part); held != node.end() && held->is_object() && !held->contains(name)) (*held)[name] = value;
+}
+
 /// Entrées connues du document : sert à redécouper les anciens noms « nœud.port ».
 PortRef::Exists portsOf(const json& nodes) {
     std::map<std::string, std::set<std::string>> known;
@@ -193,9 +202,18 @@ bool ProjectSerializer::read(const std::string& path, Document& document) {
     try {
         std::ifstream file(path, std::ios::binary);
         if (!file) throw std::runtime_error(std::filesystem::exists(path) ? "the file cannot be opened" : "the file does not exist");
+        return read(json::parse(file), document);
+    } catch (const std::exception& e) {
+        mLastError = e.what();
+        return false;
+    }
+}
+
+bool ProjectSerializer::read(json given, Document& document) {
+    try {
         document = {};
         auto& root = document.root;
-        root = json::parse(file);
+        root = std::move(given);
         if (!root.is_object()) throw std::runtime_error("this is not a BBFx project");
         auto& state = document.state;
         document.version = root.value("version", "3.0");
@@ -210,6 +228,8 @@ bool ProjectSerializer::read(const std::string& path, Document& document) {
                 for (auto it = links.begin(); it != links.end();)
                     it = it->is_object() && it->value("to_port", std::string()) == "camera_target" ? links.erase(it) : std::next(it);
             });
+        if (isOlder(document.version, "3.6.0"))
+            section("graph", [&] { for (auto& node : root["graph"]["nodes"]) keepCameraDistances(node); });
         const auto exists = portsOf(root["graph"]["nodes"]);
         section("chords", [&] {
             for (const auto& c : expect(root, "chords", json::value_t::array)) {
@@ -237,6 +257,9 @@ bool ProjectSerializer::read(const std::string& path, Document& document) {
             if (const auto& a = expect(root, "automation", json::value_t::object); !a.is_null()) state.automation.fromJson(a);
         });
         state.outputsJson = expect(root, "outputs", json::value_t::array);
+        state.musicJson = expect(root, "music", json::value_t::object);
+        state.scoreJson = expect(root, "score", json::value_t::object);
+        state.renderJson = expect(root, "render", json::value_t::object);
         if (const auto& extra = expect(root, "extra", json::value_t::object); !extra.is_null()) state.extraJson = extra;
         // Écrites deux fois jusqu'à la 3.5.2.
         for (const json* midi : {&expect(root, "midi_mappings", json::value_t::array), &member(state.extraJson, "midiBindings")})
@@ -254,8 +277,18 @@ std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& gra
     {
         // Le projet contient déjà ses nœuds voisins : les fabriques n'en ajoutent pas.
         NodeTypeRegistry::WithoutCompanions scope;
-        for (const auto& saved : graph["nodes"]) {
-            const auto id = saved["id"].get<std::string>();
+        // Les scènes d'abord : les autres nœuds se créent dedans.
+        std::vector<const json*> order;
+        for (const auto& saved : graph["nodes"]) order.push_back(&saved);
+        std::stable_partition(order.begin(), order.end(), [](const json* n) { return (*n)["type"] == "SceneNode"; });
+        for (const auto* entry : order) {
+            const auto id = (*entry)["id"].get<std::string>();
+            json renamed;
+            if (const auto it = actual.find(entry->value("scene", std::string())); it != actual.end() && it->first != it->second) {
+                renamed = *entry;
+                renamed["scene"] = it->second;
+            }
+            const json& saved = renamed.is_null() ? *entry : renamed;
             if (isRuntimeNode(id)) continue;   // projets d'avant la 3.5.2
             if (saved["type"] == "RootTimeNode") {
                 if (auto* time = RootTimeNode::instance()) {
@@ -389,11 +422,14 @@ json ProjectSerializer::stateToJson(const ProjectState& state) {
 
     j["midi_mappings"] = state.midiMappings;
     if (state.outputsJson.is_array()) j["outputs"] = state.outputsJson;
+    if (state.musicJson.is_object()) j["music"] = state.musicJson;
+    if (state.scoreJson.is_object()) j["score"] = state.scoreJson;
+    if (state.renderJson.is_object()) j["render"] = state.renderJson;
     j["extra"] = state.extraJson;
     return j;
 }
 
-json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, const std::set<std::string>* only) {
+json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, const std::set<std::string>* only, bool touching) {
     auto* animator = Animator::instance();
     std::map<std::string, const NodePosition*> positions;
     for (const auto& p : known) positions[p.name] = &p;
@@ -413,7 +449,8 @@ json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, con
     }
     std::set<std::array<std::string, 4>> seen;
     for (const auto& l : animator->getLinks()) {
-        if (!wanted(l.toNode) || !(wanted(l.fromNode) || isClock(l.fromNode))) continue;
+        if (touching ? !wanted(l.toNode) && !wanted(l.fromNode)
+                     : !wanted(l.toNode) || !(wanted(l.fromNode) || isClock(l.fromNode))) continue;
         if (!seen.insert({l.fromNode, l.fromPort, l.toNode, l.toPort}).second) continue;
         links.push_back({{"from_node", l.fromNode}, {"from_port", l.fromPort}, {"to_node", l.toNode}, {"to_port", l.toPort}});
     }
@@ -432,7 +469,7 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     // ── Graphe ──
     j["graph"] = captureGraph(state.nodePositions);
     static const std::set<std::string> kNodeFields = {"id", "type", "position", "ports", "inputNames", "outputNames",
-        "params", "source", "scripted", "offsets", "visible", "locked"};
+        "params", "source", "scripted", "offsets", "visible", "locked", "scene"};
     std::map<std::string, const json*> originals;
     for (const auto& n : member(member(mOriginal, "graph"), "nodes")) originals[n.value("id", std::string())] = &n;
     for (auto& n : j["graph"]["nodes"]) {
@@ -449,7 +486,9 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     for (const char* part : {"graph", "timeline", "automation"}) keepUnknown(j[part], member(mOriginal, part), {});
     keepUnknown(j["performance"], member(mOriginal, "performance"), {"chordZoneSnapshots"});
     keepUnknown(j["extra"], member(mOriginal, "extra"), {"midiBindings"});
-    keepUnknown(j, mOriginal, {"outputs"});
+    for (const char* part : {"music", "score"})
+        if (j.contains(part)) keepUnknown(j[part], member(mOriginal, part), {"grid"});
+    keepUnknown(j, mOriginal, {"outputs", "music", "score", "render"});
     for (auto& chord : j["chords"])
         for (const auto& original : member(mOriginal, "chords"))
             if (original.value("name", std::string()) == chord["name"]) {

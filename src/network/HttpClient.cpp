@@ -161,11 +161,8 @@ static size_t headerCb(char* ptr, size_t size, size_t nmemb, void* ud) {
     return total;
 }
 
-// La progression + la complétion sont transmises au thread principal via une
-// std::function stockée dans ProgressLink (ci-dessous) ; progressCbLinked pousse
-// un lambda dans la file principale de HttpClient via les pointeurs mainMtx/
-// mainQueue. (Un ancien progressCb/ProgressState « placeholder » a été retiré :
-// code mort qui faisait un reinterpret_cast<std::mutex*> d'un HttpClient* = UB.)
+// La progression et la fin d'un téléchargement passent au fil principal : progressCbLinked pousse une fonction dans
+// la file de HttpClient, atteinte par ProgressLink.
 
 namespace detail {
 struct ProgressLink {

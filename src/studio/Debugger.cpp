@@ -1,5 +1,6 @@
 #include "Debugger.h"
 #include "MaterialEdits.h"
+#include "render/Matter.h"
 #include "StudioApp.h"
 #include "../fx/PostProcessEffect.h"
 #include <sstream>
@@ -21,6 +22,7 @@
 #include "nodes/MaterialNode.h"
 #include "nodes/TextureNode.h"
 #include "../fx/GrayscaleNode.h"
+#include <OgreHardwarePixelBuffer.h>
 #include <OgreEntity.h>
 #include <OgreSkeletonInstance.h>
 #include <OgreBone.h>
@@ -75,8 +77,6 @@
 #include <OgreCompositorInstance.h>
 #include <OgreCompositor.h>
 #include <SDL3/SDL.h>
-#include "../network/SyncManager.h"
-#include "../network/SyncProtocol.h"
 #include "nodes/ArtnetOutputNode.h"
 #include "nodes/ParticleNode.h"
 #include "nodes/MidiOutputNode.h"
@@ -837,14 +837,22 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Node deletion (deferred — same as create) ──
-    dbg["delete"] = [](const std::string& nodeName) -> bool {
+    const auto isClock = [](const std::string& name) {
+        const auto* node = Animator::instance() ? Animator::instance()->getRegisteredNode(name) : nullptr;
+        if (!node || node->getTypeName() != "RootTimeNode") return false;
+        std::cerr << "[dbg] '" << name << "' is the clock of the project: it cannot be deleted" << std::endl;
+        return true;
+    };
+    dbg["delete"] = [isClock](const std::string& nodeName) -> bool {
+        if (isClock(nodeName)) return false;
         sPending.push_back({"delete", nodeName, "", "", "", "", ""});
         std::cout << "[dbg] Queued: delete '" << nodeName << "'" << std::endl;
         return true;
     };
 
     // ── Node deletion via UI path (CommandManager — same as Inspector Delete button) ──
-    dbg["ui_delete"] = [&lua](const std::string& nodeName) -> bool {
+    dbg["ui_delete"] = [&lua, isClock](const std::string& nodeName) -> bool {
+        if (isClock(nodeName)) return false;
         auto* animator = Animator::instance();
         if (!animator) return false;
         auto* node = animator->getRegisteredNode(nodeName);
@@ -1163,8 +1171,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (!scene) return false;
         Ogre::Camera* cam = scene->hasCamera("MainCamera") ? scene->getCamera("MainCamera") : nullptr;
         if (!cam) {
-            auto it = scene->getMovableObjectIterator("Camera");
-            if (it.hasMoreElements()) cam = dynamic_cast<Ogre::Camera*>(it.getNext());
+            const auto& cameras = scene->getMovableObjects("Camera");
+            if (!cameras.empty()) cam = dynamic_cast<Ogre::Camera*>(cameras.begin()->second);
         }
         if (!cam || !cam->getParentSceneNode()) {
             std::cerr << "[dbg] attach_to_camera: caméra non résolue" << std::endl;
@@ -1350,10 +1358,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     break;
                 }
                 case ParamType::ENUM: {
-                    // v3.5.2 Sprint S7 Lot AA — resolve label → index in choices,
-                    // then sync to the float DAG port if one exists with the
-                    // same name as the param (used by nodes that drive their
-                    // mode via setValue(idx)).
                     int idx = -1;
                     for (size_t i = 0; i < p->choices.size(); ++i) {
                         if (p->choices[i] == value) { idx = (int)i; break; }
@@ -1364,11 +1368,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                                   << paramName << " (stringVal still set)" << std::endl;
                     } else {
                         p->intVal = idx;
-                        auto& inputs = node->getInputs();
-                        auto it = inputs.find(paramName);
-                        if (it != inputs.end() && it->second) {
-                            it->second->setValue(static_cast<float>(idx));
-                        }
                     }
                     break;
                 }
@@ -1377,6 +1376,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     // — stringVal is the source of truth, no extra work.
                     break;
             }
+            node->portsFollow(*p);     // comme dans l'Inspecteur
         } catch (const std::exception& e) {
             std::cerr << "[dbg] set_param: '" << value << "' could not be parsed for "
                       << nodeName << "." << paramName << " (type-specific sync skipped): "
@@ -2329,9 +2329,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             auto* engine = sApp ? sApp->getEngine() : nullptr;
             auto* stack = engine ? engine->getPostProcessStack() : nullptr;
             if (stack) {
-                // Verify all 22 BBFx effects are loadable as PostProcessEffects
+                // Chaque effet du catalogue se charge
                 auto catalogue = bbfx::getAvailableEffects();
-                check("catalogue has 29 effects", catalogue.size() == 29);
+                check("catalogue has 32 effects", catalogue.size() == 32);
 
                 bool allOk = true;
                 for (auto& entry : catalogue) {
@@ -2345,7 +2345,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
                 // Verify multi-effect chain
                 auto effects = stack->getEffects();
-                check("29 effects in stack", effects.size() == 29);
+                check("32 effects in stack", effects.size() == 32);
 
                 // Clean up
                 stack->clear();
@@ -2406,7 +2406,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 // Switch to crane
                 const auto crane1 = poseOf("crane"), crane2 = poseOf("crane");
                 check("CameraNode crane goes up and down", std::abs(crane2.y - crane1.y) > 0.1f
-                      && std::abs(flat(crane1) - 25.0f) < 0.01f);
+                      && std::abs(flat(crane1) - camNode->getInputs().at("crane_radius")->getValue()) < 0.1f);
             }
 
             lua.script("dbg.delete('test_cam_d')");
@@ -2550,7 +2550,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             // Test radial_zoom preset loads
             check("radial_zoom preset loads", presetLoads("radial_zoom"));
 
-            // Test catalogue has 29+ effects (22 original + 7 new)
+            // Test catalogue has 29+ effects
             {
                 auto catalogue = bbfx::getAvailableEffects();
                 check("29+ post-process effects available", catalogue.size() >= 29);
@@ -2701,9 +2701,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             check("listPresets() >= 50 presets (got " + std::to_string(presets.size()) + ")",
                   (int)presets.size() >= 50);
 
-            auto particles = ResourceEnumerator::listParticleTemplates();
-            check("listParticleTemplates() >= 13 templates (got " + std::to_string(particles.size()) + ")",
-                  (int)particles.size() >= 13);
+            auto templates = ResourceEnumerator::listParticleTemplates();
+            check("listParticleTemplates() >= 13 templates (got " + std::to_string(templates.size()) + ")",
+                  (int)templates.size() >= 13);
 
             auto effects = ResourceEnumerator::listPostProcessEffects();
             check("listPostProcessEffects() >= 22 effects (got " + std::to_string(effects.size()) + ")",
@@ -2746,7 +2746,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto cloneIt = Ogre::MaterialManager::getSingleton().getResourceIterator();
                 while (cloneIt.hasMoreElements()) {
                     auto matRes = cloneIt.getNext();
-                    auto matPtr = matRes.staticCast<Ogre::Material>();
+                    auto matPtr = Ogre::static_pointer_cast<Ogre::Material>(matRes);
                     if (matPtr->getName().find("FullscreenOverlay/") != std::string::npos
                      && matPtr->getName().find("test_ovr_a") != std::string::npos) {
                         if (matPtr->getNumTechniques() > 0
@@ -2929,7 +2929,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (bld) {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                matExists = !matPtr.isNull();
+                matExists = matPtr != nullptr;
             }
             check("BLD-001 generated material exists in MaterialManager", matExists);
 
@@ -2938,7 +2938,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (bld) {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                if (!matPtr.isNull() && matPtr->getNumTechniques() > 0
+                if (matPtr && matPtr->getNumTechniques() > 0
                  && matPtr->getTechnique(0)->getNumPasses() > 0) {
                     threeTus = (matPtr->getTechnique(0)->getPass(0)->getNumTextureUnitStates() == 3);
                 }
@@ -2952,7 +2952,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 bld->update();
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                if (!matPtr.isNull()) {
+                if (matPtr) {
                     auto* tusB = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(2);
                     blendModeOk = (tusB->getColourBlendMode().operation == Ogre::LBX_ADD);
                 }
@@ -2966,7 +2966,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 bld->update();
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                if (!matPtr.isNull()) {
+                if (matPtr) {
                     auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                     scrollOk = (std::abs(tusA->getTextureUScroll() - 0.42f) < 1e-4f);
                 }
@@ -2980,7 +2980,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 bld->update();
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                if (!matPtr.isNull()) {
+                if (matPtr) {
                     auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                     rotateOk = (std::abs(tusA->getTextureRotate().valueRadians() - 1.5f) < 1e-4f);
                 }
@@ -2996,7 +2996,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 bld->update();
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
-                if (!matPtr.isNull()) {
+                if (matPtr) {
                     auto* tusM = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(1);
                     sweepOk = (std::abs(tusM->getTextureVScroll() - 0.7f) < 1e-4f);
                 }
@@ -3010,7 +3010,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_process_pending()");
             lua.script("_dbg_flush_deletes()");
             bool cleaned = (animator->getRegisteredNode("test_bld") == nullptr)
-                        && (Ogre::MaterialManager::getSingleton().getByName(cloneName).isNull());
+                        && !Ogre::MaterialManager::getSingleton().getByName(cloneName);
             check("BLD-007 cleanup destroys node and generated material", cleaned);
 
             // BLD-008: integration FullscreenOverlay accepts the generated material name.
@@ -3057,7 +3057,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     for (int i = 0; i < 3; ++i) bld3->tick();
                     auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                         bld3->getGeneratedMaterialName());
-                    if (!matPtr.isNull()) {
+                    if (matPtr) {
                         auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                         auto* tusB = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(2);
                         // Each tick integrates dt*speed once. 3 ticks × 0.1 × +1.0 = +0.3 ;  × -0.5 = -0.15.
@@ -3174,7 +3174,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     for (int i = 0; i < 3; ++i) bld->tick();
                     auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                         bld->getGeneratedMaterialName());
-                    if (!matPtr.isNull()) {
+                    if (matPtr) {
                         auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                         auto* tusB = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(2);
                         // A = 3×0.1×1.0 = +0.3 ;  B = 3×0.1×(1.0 × -0.5) = -0.15.
@@ -3201,7 +3201,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     for (int i = 0; i < 3; ++i) bld->tick();
                     auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                         bld->getGeneratedMaterialName());
-                    if (!matPtr.isNull()) {
+                    if (matPtr) {
                         auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                         // 3 × 0.1 × clamp(1.0, ±0.1) = 3 × 0.1 × 0.1 = 0.03.
                         tset5 = std::abs(tusA->getTextureUScroll() - 0.03f) < 1e-4f;
@@ -3352,7 +3352,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (xfd) {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     xfd->getGeneratedMaterialName());
-                xfdMatExists = !matPtr.isNull()
+                xfdMatExists = matPtr != nullptr
                             && matPtr->getNumTechniques() > 0
                             && matPtr->getTechnique(0)->getNumPasses() > 0
                             && matPtr->getTechnique(0)->getPass(0)->getNumTextureUnitStates() >= 2;
@@ -3406,7 +3406,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_process_pending()");
             lua.script("_dbg_flush_deletes()");
             bool xfdCleaned = (animator->getRegisteredNode("xfd_main") == nullptr)
-                          && (Ogre::MaterialManager::getSingleton().getByName(xfdMatName).isNull());
+                          && (!Ogre::MaterialManager::getSingleton().getByName(xfdMatName));
             check("XFD-005 cleanup -> crossfader destroyed and material removed", xfdCleaned);
         }
 
@@ -3528,7 +3528,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             float origUScale = 1, origVScale = 1;
             {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(targetMat);
-                if (!matPtr.isNull() && matPtr->getNumTechniques() > 0
+                if (matPtr && matPtr->getNumTechniques() > 0
                  && matPtr->getTechnique(0)->getNumPasses() > 0
                  && matPtr->getTechnique(0)->getPass(0)->getNumTextureUnitStates() > 0) {
                     auto* tus = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
@@ -3549,7 +3549,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
             auto getTus = [&]() -> Ogre::TextureUnitState* {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(targetMat);
-                if (matPtr.isNull() || matPtr->getNumTechniques() == 0) return nullptr;
+                if (!matPtr || matPtr->getNumTechniques() == 0) return nullptr;
                 auto* p = matPtr->getTechnique(0)->getPass(0);
                 if (p->getNumTextureUnitStates() == 0) return nullptr;
                 return p->getTextureUnitState(0);
@@ -3589,7 +3589,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 man->getInputs().at("alpha")->setValue(0.5f);
                 man->update();
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(targetMat);
-                if (!matPtr.isNull()) {
+                if (matPtr) {
                     auto diff = matPtr->getTechnique(0)->getPass(0)->getDiffuse();
                     alphaOk = (std::abs(diff.a - 0.5f) < 1e-3f);
                 }
@@ -3764,7 +3764,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     auto matRes = rit.getNext();
                     if (matRes->getName().find("BillboardLayer/") != std::string::npos
                      && matRes->getName().find("test_bbl") != std::string::npos) {
-                        auto matPtr = matRes.staticCast<Ogre::Material>();
+                        auto matPtr = Ogre::static_pointer_cast<Ogre::Material>(matRes);
                         if (matPtr->getNumTechniques() > 0
                          && matPtr->getTechnique(0)->getNumPasses() > 0) {
                             auto diff = matPtr->getTechnique(0)->getPass(0)->getDiffuse();
@@ -3892,7 +3892,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (tfb) {
                 auto brightness = [tfb] {
                     double sum = 0.0;
-                    for (size_t i = 0; i < tfb->getTrail().size(); i += 4) sum += tfb->getTrail()[i];
+                    const auto trail = tfb->getTrail();      // relue de la carte graphique : une seule fois
+                    for (size_t i = 0; i < trail.size(); i += 4) sum += trail[i];
                     return sum;
                 };
                 lua.script("dbg.create('NoiseTextureNode', 'test_tfb_src'); _dbg_process_pending()");
@@ -3915,7 +3916,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_process_pending()");
             lua.script("_dbg_flush_deletes()");
             bool tfbCleaned = (animator->getRegisteredNode("test_tfb") == nullptr)
-                          && Ogre::MaterialManager::getSingleton().getByName(matN).isNull();
+                          && !Ogre::MaterialManager::getSingleton().getByName(matN);
             check("TFB-005 cleanup -> material destroyed", tfbCleaned);
         }
 
@@ -4053,7 +4054,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 animator ? animator->getRegisteredNode("test_nse") : nullptr);
             if (nse) nse->update();
             check("NSE-001 NoiseTextureNode -> RTT created",
-                  nse && !nse->getTexture().isNull());
+                  nse && nse->getTexture() != nullptr);
 
             // 4 noise types -> shader compile + RTT non-empty (we just verify the node accepts each enum value)
             bool fourTypes = true;
@@ -4096,7 +4097,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             bool gpuShaderOk = false;
             {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName("BBFx/NoiseGenerator");
-                if (!matPtr.isNull() && matPtr->getNumTechniques() > 0
+                if (matPtr && matPtr->getNumTechniques() > 0
                  && matPtr->getTechnique(0)->getNumPasses() > 0) {
                     auto* p = matPtr->getTechnique(0)->getPass(0);
                     gpuShaderOk = p->hasFragmentProgram();
@@ -4109,7 +4110,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             bool tfbShaderOk = false;
             {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName("BBFx/FeedbackNode");
-                if (!matPtr.isNull() && matPtr->getNumTechniques() > 0
+                if (matPtr && matPtr->getNumTechniques() > 0
                  && matPtr->getTechnique(0)->getNumPasses() > 0) {
                     auto* p = matPtr->getTechnique(0)->getPass(0);
                     tfbShaderOk = p->hasFragmentProgram();
@@ -4135,7 +4136,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (spc) spc->update();
 
             check("SPC-001 SpectrogramTextureNode created + RTT allocated",
-                  spc != nullptr && !spc->getTexture().isNull()
+                  spc != nullptr && spc->getTexture() != nullptr
                   && !spc->getTextureName().empty());
 
             // SPC-002: 4 colormaps — each one applied without crash
@@ -4183,7 +4184,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_process_pending()");
             lua.script("_dbg_flush_deletes()");
             bool spcCleaned = (animator->getRegisteredNode("test_spc") == nullptr)
-                          && Ogre::TextureManager::getSingleton().getByName(spcTex).isNull();
+                          && !Ogre::TextureManager::getSingleton().getByName(spcTex);
             check("SPC-005 cleanup -> texture removed", spcCleaned);
         }
 
@@ -4218,9 +4219,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
             // LRN-005: scale + offset transform
             LBM::Binding bScale{{"x", "x"}, LBM::SourceType::MidiCC, 1, 2.0f, 0.5f, false};
-            float v = LBM::applyTransform(bScale, 0.25f);
+            float scaled = LBM::applyTransform(bScale, 0.25f);
             check("LRN-005 scale=2 + offset=0.5 on raw 0.25 -> 1.0",
-                  std::abs(v - 1.0f) < 1e-4f);
+                  std::abs(scaled - 1.0f) < 1e-4f);
 
             // LRN-006: invert
             LBM::Binding bInv{{"y", "y"}, LBM::SourceType::GamepadAxis, 1, 1.0f, 0.0f, true};
@@ -4406,8 +4407,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             bool replSimple = false;
             try {
                 lua.script("_test_repl_var = 42 + 8");
-                int v = lua["_test_repl_var"].get_or(0);
-                replSimple = (v == 50);
+                int answer = lua["_test_repl_var"].get_or(0);
+                replSimple = (answer == 50);
             } catch (...) {}
             check("RPL-001 lua eval simple arithmetic", replSimple);
 
@@ -4688,7 +4689,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
                 const std::string matA = "BBFx/Chrome";
                 const std::string matB = "BaseWhite";
-                bool matAExists = !Ogre::MaterialManager::getSingleton().getByName(matA).isNull();
+                bool matAExists = Ogre::MaterialManager::getSingleton().getByName(matA) != nullptr;
                 const std::string useA = matAExists ? matA : "BaseWhite";
 
                 if (geo && mat && mbr && geo->getEntity()) {
@@ -4786,7 +4787,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     auto* matA = dynamic_cast<MaterialNode*>(anim->getRegisteredNode("csc2_a"));
                     auto* texB = dynamic_cast<TextureNode*>(anim->getRegisteredNode("csc2_b"));
                     const std::string namedMat = "BBFx/Chrome";
-                    bool namedMatExists = !Ogre::MaterialManager::getSingleton().getByName(namedMat).isNull();
+                    bool namedMatExists = Ogre::MaterialManager::getSingleton().getByName(namedMat) != nullptr;
                     const std::string useA = namedMatExists ? namedMat : "BaseWhite";
                     if (geo && matA && texB && geo->getEntity()) {
                         lua.script("dbg.set_param('csc2_a','material','" + useA + "')");
@@ -4966,10 +4967,10 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
                 // Pick a known-loaded source texture (v3.5.1 fallback).
                 std::string srcTex = "BumpyMetal.jpg";
-                if (Ogre::TextureManager::getSingleton().getByName(srcTex).isNull()) {
+                if (!Ogre::TextureManager::getSingleton().getByName(srcTex)) {
                     srcTex = "BumpyMetal";
                 }
-                bool srcOk = !Ogre::TextureManager::getSingleton().getByName(srcTex).isNull();
+                bool srcOk = Ogre::TextureManager::getSingleton().getByName(srcTex) != nullptr;
 
                 // GRY-002: RTT créé après set source + update (texture name non-empty
                 // dans le mirror texture_out + TextureManager retient l'objet)
@@ -4980,7 +4981,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     auto* outMir = gryA->getParamSpec()->getParam("texture_out");
                     if (outMir && !outMir->stringVal.empty()) {
                         auto t = Ogre::TextureManager::getSingleton().getByName(outMir->stringVal);
-                        rttCreated = !t.isNull() && t->getWidth() > 0;
+                        rttCreated = t && t->getWidth() > 0;
                     }
                 }
                 check("GRY-002 RTT created with texture_out mirror populated", rttCreated);
@@ -5616,8 +5617,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     bool stampOk = false, noShell = false;
                     if (saved) {
                         std::ifstream ifs("output/test_demo_studio_base.bbfx-project");
-                        std::stringstream ss; ss << ifs.rdbuf();
-                        std::string content = ss.str();
+                        std::stringstream text; text << ifs.rdbuf();
+                        std::string content = text.str();
                         stampOk = content.find("\"version\": \"" BBFX_VERSION_STRING "\"") != std::string::npos
                                || content.find("\"version\":\"" BBFX_VERSION_STRING "\"") != std::string::npos;
                         noShell = content.find("\"shell/") == std::string::npos
@@ -5625,6 +5626,17 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     }
                     check("DEMO-012c saved .bbfx-project carries version stamp \"" BBFX_VERSION_STRING "\"", stampOk);
                     check("DEMO-012d saved .bbfx-project contains NO shell/ node (I-2003 fix)", noShell);
+                }
+
+                // Un décor vient d'être détruit : la matière d'un personnage se prépare quand même.
+                {
+                    auto& shaders = Ogre::RTShader::ShaderGenerator::getSingleton();
+                    auto* common = shaders.getActiveSceneManager();
+                    { Stage gone("essai"); shaders._setActiveSceneManager(gone.getScene()); }
+                    bool ready = shaders.getActiveSceneManager() != nullptr;
+                    try { shaders.validateScheme(Ogre::MSN_SHADERGEN); } catch (const Ogre::Exception&) { ready = false; }
+                    check("STG-001 un décor détruit laisse une référence aux matières", ready);
+                    shaders._setActiveSceneManager(common);
                 }
 
                 // DEMO-013 — Lot AZ.2 : démo Animation Joystick. On exécute le builder
@@ -6018,11 +6030,23 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 check("AW-NOISE-001 param lacunarity exposé", getParam("aw_noise","lacunarity") != nullptr);
                 check("AW-NOISE-002 param persistence exposé", getParam("aw_noise","persistence") != nullptr);
                 {
-                    float s1 = NoiseTextureNode::simplexNoise2D(0.3f, 0.7f, 5);
-                    float s2 = NoiseTextureNode::simplexNoise2D(0.3f, 0.7f, 5);
-                    float s3 = NoiseTextureNode::simplexNoise2D(2.9f, 1.1f, 5);
-                    check("AW-NOISE-003 simplex déterministe + valeur ∈ [0,1]", std::abs(s1-s2) < 1e-6f && s1 >= 0.0f && s1 <= 1.0f);
-                    check("AW-NOISE-004 simplex varie selon les coordonnées", std::abs(s1-s3) > 1e-4f);
+                    // Le même réglage rend la même image, et l'image a des nuances.
+                    const auto drawn = [&](int seed) {
+                        auto* noise = dynamic_cast<NoiseTextureNode*>(Animator::instance()->getRegisteredNode("aw_noise"));
+                        if (!noise) return std::vector<std::uint8_t>();
+                        noise->getParamSpec()->getParam("noise_type")->stringVal = "simplex";
+                        noise->getParamSpec()->getParam("seed")->intVal = seed;
+                        noise->tick();
+                        const auto texture = noise->getTexture();
+                        std::vector<std::uint8_t> pixels(static_cast<std::size_t>(texture->getWidth()) * texture->getHeight() * 4);
+                        texture->getBuffer()->blitToMemory(Ogre::PixelBox(texture->getWidth(), texture->getHeight(), 1, Ogre::PF_BYTE_RGBA, pixels.data()));
+                        return pixels;
+                    };
+                    const auto first = drawn(5), other = drawn(6), again = drawn(5);
+                    check("AW-NOISE-003 simplex : même graine, même image", !first.empty() && first == again && first != other);
+                    int low = 255, top = 0;
+                    for (std::size_t i = 0; i < first.size(); i += 4) { low = std::min<int>(low, first[i]); top = std::max<int>(top, first[i]); }
+                    check("AW-NOISE-004 simplex varie selon les coordonnées", top - low > 100);
                 }
 
                 // ── ArtnetVideoMapper : readback_rate_hz + source_texture (C2) ──
@@ -6042,8 +6066,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 // ── FullscreenOverlay : mode camera_locked cassé retiré (D14) ──
                 lua.script("dbg.create('FullscreenOverlayNode','aw_fso'); _dbg_process_pending()", sol::script_pass_on_error);
                 if (auto* mp = getParam("aw_fso","mode")) {
-                    bool onlyScreen = (mp->choices.size() == 1 && mp->choices[0] == "screen_aligned");
-                    check("AW-FSO-001 mode : seul 'screen_aligned' proposé (camera_locked cassé retiré)", onlyScreen);
+                    bool both = mp->choices == std::vector<std::string>{"screen_aligned", "camera_locked"};
+                    check("AW-FSO-001 mode : écran ou caméra", both);
                     check("AW-FSO-002 défaut = screen_aligned", mp->stringVal == "screen_aligned");
                 } else check("AW-FSO-001 param mode présent", false);
 
@@ -6343,6 +6367,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     lua.script("dbg.create('MapperNode','aw_savep'); _dbg_process_pending()", sol::script_pass_on_error);
                     if (auto* sp = node("aw_savep") ? node("aw_savep")->getParamSpec() : nullptr)
                         if (sp->getParam("curve")) sp->getParam("curve")->stringVal = "smooth";
+                    const auto listening = sPresetLoadCallbacks.size();
+                    { NodeEditorPanel passing(lua); }
+                    check("AW-PRESET-005 un éditeur de nœuds fermé n'écoute plus les presets", sPresetLoadCallbacks.size() == listening);
                     NodeEditorPanel nep(lua);
                     bool wrote = nep.savePreset("aw_test_preset", "aw_savep");
                     bool hasParams = false;
@@ -6371,12 +6398,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 // ── SurfaceEditor : push warp/blend zone → slot (D21) ──
                 {
                     auto* outputs = app->getEngine()->getOutputManager();
-                    const int slotId = outputs->addOutput(640, 360, app->getEngine()->getSceneManager());
-                    const int zoneId = app->getSurfaceMap()->addZone("aw", 0.0f, 0.0f, 0.5f, 0.5f);
-                    outputs->assignZone(zoneId, slotId);
+                    const int slotId = outputs->addOutput(640, 360);
+                    const int awZone = app->getSurfaceMap()->addZone("aw", 0.0f, 0.0f, 0.5f, 0.5f);
+                    outputs->assignZone(awZone, slotId);
                     auto* s = outputs->getSlot(slotId);
-                    auto* z = app->getSurfaceMap()->getZone(zoneId);
-                    check("AW-ZONE-000 une zone reliée est montrée par sa sortie", s && z && s->zoneId == zoneId && z->outputSlotId == slotId);
+                    auto* z = app->getSurfaceMap()->getZone(awZone);
+                    check("AW-ZONE-000 une zone reliée est montrée par sa sortie", s && z && s->zoneId == awZone && z->outputSlotId == slotId);
                     s->warpEnabled = true; s->warpProfile.corners[0] = 0.15f;
                     WarpProfile own; own.corners[0] = 0.3f;
                     BlendProfile edges; edges.left = 0.2f;
@@ -6388,7 +6415,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     outputs->setZoneBlend(*z, false, edges);
                     check("AW-ZONE-002 la sortie retrouve les siens", s->warpEnabled && s->warpProfile.corners[0] == 0.15f
                           && !s->blendEnabled && !s->blendProfile.isActive());
-                    outputs->removeZone(zoneId);
+                    outputs->removeZone(awZone);
                     check("AW-ZONE-003 une zone supprimée libère sa sortie", s->zoneId == -1);
                     outputs->removeOutput(slotId);
                 }
@@ -6905,7 +6932,28 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         return lua.create_table_with("r", look->diffuse.r, "g", look->diffuse.g, "b", look->diffuse.b, "shininess", look->shininess);
     };
 
-    dbg["material_create"] = [](const std::string& name) { return MaterialEdits::instance().create(name); };
+    // Sans départ, une matière classique vide ; sinon une copie (« BBFx/PlainMatter » : physique toute simple).
+    dbg["material_create"] = [](const std::string& name, const sol::optional<std::string>& from) { return MaterialEdits::instance().create(name, from.value_or("")); };
+    // Réglage d'une matière physique : son nom dans matter::settings(), « pattern », ou une image.
+    dbg["material_set"] = [](const std::string& name, const std::string& setting, const sol::object& value) {
+        auto look = MaterialEdits::read(name);
+        if (!look || !look->physical) return false;
+        auto& own = *look->physical;
+        bool known = setting == "pattern";
+        if (known) own.pattern = value.as<int>();
+        for (std::size_t i = 0; i < own.values.size(); ++i) if (setting == matter::settings()[i].name) { own.values[i] = value.as<float>(); known = true; }
+        for (std::size_t i = 0; i < own.pictures.size(); ++i) if (setting == matter::pictures()[i].name) { own.pictures[i] = value.as<std::string>(); known = true; }
+        if (known) MaterialEdits::instance().apply(name, *look);
+        return known;
+    };
+    dbg["material_get"] = [&lua](const std::string& name) -> std::optional<sol::table> {
+        const auto look = MaterialEdits::read(name);
+        if (!look || !look->physical) return std::nullopt;
+        sol::table out = lua.create_table_with("pattern", look->physical->pattern, "r", look->diffuse.r, "g", look->diffuse.g, "b", look->diffuse.b);
+        for (std::size_t i = 0; i < look->physical->values.size(); ++i) out[matter::settings()[i].name] = look->physical->values[i];
+        for (std::size_t i = 0; i < look->physical->pictures.size(); ++i) out[matter::pictures()[i].name] = look->physical->pictures[i];
+        return out;
+    };
 
     // ── Shader apply (v3.2.5) ──────────────────────────────────────────
     dbg["shader_apply"] = [&lua](const std::string& fragShader, const std::string& targetNode) {
@@ -7163,8 +7211,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // ── Output commands (v3.4) ─────────────────────────────────────────
     dbg["output_add"] = [app](int w, int h) -> int {
         if (app && app->getEngine() && app->getEngine()->getOutputManager()) {
-            auto* sceneMgr = Engine::instance()->getSceneManager();
-            int id = app->getEngine()->getOutputManager()->addOutput(w, h, sceneMgr);
+            int id = app->getEngine()->getOutputManager()->addOutput(w, h);
             std::cout << "[dbg] output_add(" << w << "x" << h << ") → id=" << id << std::endl;
             return id;
         }
@@ -7352,57 +7399,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
     };
 
-    // ── Network Sync (v3.4 Lot F) ─────────────────────────────────────────────
-
-    dbg["sync_start"] = [app](std::string role) {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync) { std::cout << "[dbg] sync_start: SyncManager not available" << std::endl; return; }
-        SyncRole r = syncRoleFromString(role);
-        sync->setRole(r);
-        sync->start();
-        std::cout << "[dbg] sync_start(\"" << role << "\"): started as " << syncRoleName(r) << std::endl;
-    };
-
-    dbg["sync_stop"] = [app]() {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync) { std::cout << "[dbg] sync_stop: SyncManager not available" << std::endl; return; }
-        sync->stop();
-        std::cout << "[dbg] sync_stop: stopped" << std::endl;
-    };
-
-    dbg["sync_peers"] = [app]() {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync) { std::cout << "[dbg] sync_peers: SyncManager not available" << std::endl; return; }
-        const auto& peers = sync->getPeers();
-        std::cout << "[dbg] sync_peers: " << peers.size() << " peer(s)" << std::endl;
-        for (const auto& p : peers) {
-            std::cout << "  " << p.hostname << " (" << p.ip << ")"
-                      << " role=" << syncRoleName(p.role)
-                      << " " << (p.connected ? "online" : "lost") << std::endl;
-        }
-    };
-
-    dbg["sync_chord"] = [app](std::string name) {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync || !sync->isRunning()) { std::cout << "[dbg] sync_chord: not running" << std::endl; return; }
-        sync->sendChord(name);
-        std::cout << "[dbg] sync_chord(\"" << name << "\"): sent" << std::endl;
-    };
-
-    dbg["sync_panic"] = [app]() {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync || !sync->isRunning()) { std::cout << "[dbg] sync_panic: not running" << std::endl; return; }
-        sync->sendPanic();
-        std::cout << "[dbg] sync_panic: PANIC sent to all slaves" << std::endl;
-    };
-
-    dbg["sync_beat"] = [app](float bpm, int beat) {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync || !sync->isRunning()) { std::cout << "[dbg] sync_beat: not running" << std::endl; return; }
-        sync->pushBeat(bpm, beat);
-        std::cout << "[dbg] sync_beat(" << bpm << ", " << beat << "): sent" << std::endl;
-    };
-
     // ── PANIC ALL (v3.4 Lot M) ───────────────────────────────────────────────
     dbg["panic_all"] = [app]() {
         if (!app) { std::cout << "[dbg] panic_all: no StudioApp" << std::endl; return; }
@@ -7504,14 +7500,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] output_gridwarp_reset: slot=" << id << " reset to identity" << std::endl;
     };
 
-    dbg["sync_role"] = [app]() {
-        auto* sync = app ? app->getSyncManager() : nullptr;
-        if (!sync) { std::cout << "[dbg] sync_role: not available" << std::endl; return; }
-        std::cout << "[dbg] sync_role: " << syncRoleName(sync->getRole())
-                  << " running=" << (sync->isRunning() ? "yes" : "no")
-                  << " clockOffset=" << sync->getClockOffset() << " ms" << std::endl;
-    };
-
     // Master View panel toggle (v3.4 Lot N)
     dbg["master_view"] = [app]() {
         if (!app) return;
@@ -7533,8 +7521,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* surfMap = app->getSurfaceMap();
         Ogre::Camera* cam = nullptr;
         if (app->getEngine() && app->getEngine()->getSceneManager()) {
-            auto it = app->getEngine()->getSceneManager()->getCameraIterator();
-            if (it.hasMoreElements()) cam = it.peekNextValue();
+            const auto& cameras = app->getEngine()->getSceneManager()->getCameras();
+            if (!cameras.empty()) cam = cameras.begin()->second;
         }
         if (!surfMap) {
             std::cout << "[dbg] scene_capture: no surface map" << std::endl;
@@ -7687,13 +7675,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "  dbg.output_gridwarp(id,row,col,x,y)  Move grid control point (row,col) on output id" << std::endl;
         std::cout << "  dbg.output_gridwarp_reset(id)        Reset grid warp to identity on output id" << std::endl;
         std::cout << "--- Network Sync (v3.4 Lot F) ---" << std::endl;
-        std::cout << "  dbg.sync_start(role)                Start sync (role: master/slave/standalone)" << std::endl;
-        std::cout << "  dbg.sync_stop()                     Stop sync" << std::endl;
-        std::cout << "  dbg.sync_peers()                    List discovered peers" << std::endl;
-        std::cout << "  dbg.sync_role()                     Show current role + status" << std::endl;
-        std::cout << "  dbg.sync_chord(name)                Send chord to slaves (master only)" << std::endl;
-        std::cout << "  dbg.sync_beat(bpm, beat)            Push beat to slaves (master only)" << std::endl;
-        std::cout << "  dbg.sync_panic()                    Send PANIC to all slaves (master only)" << std::endl;
+        std::cout << "  dbg.link_lead()                     Lead a show followed by other PCs" << std::endl;
+        std::cout << "  dbg.link_join(address, code)        Follow the show led by another PC" << std::endl;
+        std::cout << "  dbg.link_stop()                     Play alone again" << std::endl;
+        std::cout << "  dbg.link_state()                    Role, code, PCs connected, beat error" << std::endl;
+        std::cout << "  dbg.remote_set(on, password, full)  Commands from other PCs" << std::endl;
+        std::cout << "  dbg.remote_visitors()               Who is connected to port 33195" << std::endl;
         std::cout << "--- Spout Output (v3.4 Lot H) ---" << std::endl;
         std::cout << "  dbg.spout_enable(id, name)          Enable Spout on output slot" << std::endl;
         std::cout << "  dbg.spout_disable(id)               Disable Spout on output slot" << std::endl;

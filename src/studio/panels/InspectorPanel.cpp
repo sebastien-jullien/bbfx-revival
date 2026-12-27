@@ -1,5 +1,6 @@
 #include "../ToastSystem.h"
 #include "InspectorPanel.h"
+#include "PanelText.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
@@ -11,7 +12,11 @@
 #include "../../core/ParamSpec.h"
 #include "../ResourceEnumerator.h"
 #include "../TextureThumbnailCache.h"
+#include "../nodes/SceneNode.h"
 #include "../nodes/SceneObjectNode.h"
+#include "../nodes/ShotNode.h"
+#include "../project/NodeState.h"
+#include "../nodes/StepSequencerNode.h"
 #include "../../midi/MidiLearnManager.h"
 #include "../../plugin/InspectorWidgetRegistry.h"
 
@@ -21,6 +26,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <functional>
 #include <iostream>
 
 namespace bbfx {
@@ -29,17 +35,27 @@ namespace {
 
 constexpr const char* kHandHint = "Double-click: type a value\nRight-click: Timeline, MIDI Learn";
 
+bool sTypingStarted = false;      // un double-clic vient d'ouvrir la saisie, à cette image
+
 /// Dessine un curseur ; un double-clic ouvre la saisie, sur la valeur d'avant le premier clic.
 template<class T, class Draw>
 bool typedOnDoubleClick(T& value, Draw draw) {
     static T before{};
+    static CommandManager::Revision untouched;
+    sTypingStarted = false;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const bool over = ImGui::IsWindowHovered()
         && ImGui::IsMouseHoveringRect(at, {at.x + ImGui::CalcItemWidth(), at.y + ImGui::GetFrameHeight()});
     const bool twice = over && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
-    if (over && !twice && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) before = value;
+    if (over && !twice && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        before = value;
+        untouched = CommandManager::instance().revision();
+    }
     if (!twice) return draw();
+    // Le premier clic avait déplacé le curseur : il ne compte plus, ni ici ni dans l'annulation.
+    CommandManager::instance().withdraw(untouched);
     value = before;
+    sTypingStarted = true;
     // La saisie d'ImGui s'ouvre par Ctrl + clic.
     auto& io = ImGui::GetIO();
     const bool ctrl = std::exchange(io.KeyCtrl, true);
@@ -63,6 +79,7 @@ void rangeTip(const ParamDef& param) {
 InspectorPanel::InspectorPanel(sol::state& lua) : mLua(lua) {}
 
 void InspectorPanel::render() {
+    sTypingStarted = false;
     ImGui::Begin("Inspector");
 
     if (mSelectedNode.empty()) {
@@ -153,6 +170,8 @@ void InspectorPanel::render() {
         ImGui::PopStyleColor();
     }
     ImGui::Separator();
+
+    renderOwnControls();
 
     // If the node has a ParamSpec, render typed widgets instead of generic float sliders
     if (node->getParamSpec() && !node->getParamSpec()->empty()) {
@@ -312,6 +331,122 @@ void InspectorPanel::render() {
     ImGui::End();
 }
 
+void InspectorPanel::renderShot(ShotNode& shot) {
+    if (ImGui::Button("Play")) shot.cue(0.0);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shows this shot now, even while paused.");
+    const auto& kind = shot.getParamSpec()->getParam("kind")->stringVal;
+    // Reprendre la vue : tout ce que le geste change revient d'un seul Ctrl+Z.
+    const auto change = [&](const char* title, const std::function<void(ShotNode&)>& act) {
+        const auto before = captureNode(shot);
+        act(shot);
+        const auto after = captureNode(shot);
+        const auto put = [name = shot.getName()](const nlohmann::json& state) {
+            return [name, state] { if (auto* node = Animator::instance()->getRegisteredNode(name)) applyNodeState(*node, state); };
+        };
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>(title, put(after), put(before)));
+    };
+    const auto take = [&](const char* label, ShotNode::Take which, const char* tip) {
+        ImGui::SameLine();
+        if (ImGui::Button(label)) {
+            const auto* camera = shot.getScene()->getCamera("MainCamera");
+            change("Take the view", [&](ShotNode& s) {
+                s.takeView(camera->getDerivedPosition(), camera->getDerivedDirection(), camera->getFOVy().valueDegrees(), which);
+            });
+        }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+    };
+    if (kind == "path") {
+        take("Add this view", ShotNode::Take::Point, "The path goes through where the 3D view is now.");
+        const auto points = shot.getPoints();
+        ImGui::SameLine();
+        ImGui::BeginDisabled(points.empty());
+        if (ImGui::Button("Clear")) change("Clear the path", [](ShotNode& s) { s.clearPoints(); });
+        ImGui::EndDisabled();
+        ImGui::TextDisabled("%d points", static_cast<int>(points.size()));
+        return;
+    }
+    take("Take this view", ShotNode::Take::Start, "The shot starts where the 3D view is now.");
+    if (kind != "fixed" && kind != "top") take("End here", ShotNode::Take::End, "The shot ends where the 3D view is now.");
+}
+
+void InspectorPanel::renderOwnControls() {
+    auto* node = Animator::instance()->getRegisteredNode(mSelectedNode);
+    if (const auto* scene = dynamic_cast<SceneNode*>(node)) {
+        const bool shown = scene->isShown();
+        ImGui::BeginDisabled(shown || !scene->isEnabled());
+        if (ImGui::Button("Show now")) scene->show();
+        ImGui::SameLine();
+        if (ImGui::Button("On the next bar")) scene->show(4);
+        ImGui::EndDisabled();
+        const auto members = SceneNode::members(mSelectedNode);
+        ImGui::TextDisabled("%s, %d nodes", shown ? "On screen" : "Not on screen", static_cast<int>(members.size()));
+        return;
+    }
+    if (auto* shot = dynamic_cast<ShotNode*>(node)) { renderShot(*shot); return; }
+    auto* sequencer = dynamic_cast<StepSequencerNode*>(node);
+    if (!sequencer) return;
+
+    const std::string playing = sequencer->getPattern();
+    static std::string edited, owner;
+    if (owner != mSelectedNode) { owner = mSelectedNode; edited = playing; }
+    ImGui::TextDisabled("Pattern (the one that plays is underlined)");
+    for (const auto& name : StepSequencerNode::patternNames()) {
+        if (ImGui::Selectable(name.c_str(), name == edited, 0, {18.0f, 0.0f})) edited = name;
+        if (name == playing) {
+            const ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+            ImGui::GetWindowDrawList()->AddLine({a.x, b.y}, b, IM_COL32(0, 255, 255, 255), 2.0f);
+        }
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+
+    const int steps = sequencer->getSteps();
+    const auto change = [this, sequencer](int track, int step, int force) {
+        const std::string before = sequencer->getText(edited);
+        sequencer->setStep(edited, track, step, force);
+        const std::string after = sequencer->getText(edited);
+        const auto put = [node = mSelectedNode, pattern = edited](const std::string& text) {
+            return [node, pattern, text] {
+                if (auto* s = dynamic_cast<StepSequencerNode*>(Animator::instance()->getRegisteredNode(node))) s->setText(pattern, text);
+            };
+        };
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>("Pattern " + edited, put(after), put(before)));
+    };
+    auto* draw = ImGui::GetWindowDrawList();
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    constexpr float kLabel = 14.0f, kRow = 18.0f;
+    const float cell = std::max(6.0f, (ImGui::GetContentRegionAvail().x - kLabel) / static_cast<float>(steps));
+    for (int track = 0; track < StepSequencerNode::kTracks; ++track) {
+        const float y = corner.y + static_cast<float>(track) * kRow;
+        const std::string number = std::to_string(track + 1);
+        draw->AddText({corner.x, y + 1.0f}, IM_COL32(150, 150, 150, 255), number.c_str());
+        for (int step = 0; step < steps; ++step) {
+            const float x = corner.x + kLabel + static_cast<float>(step) * cell;
+            const int force = sequencer->getStep(edited, track, step);
+            const bool now = edited == playing && step == sequencer->getPlayedStep();
+            draw->AddRectFilled({x + 1, y + 1}, {x + cell - 1, y + kRow - 1}, step / 4 % 2 ? IM_COL32(58, 58, 64, 255) : IM_COL32(42, 42, 48, 255), 2.0f);
+            if (force > 0) {
+                const float h = (kRow - 2.0f) * static_cast<float>(force) / 9.0f;
+                draw->AddRectFilled({x + 1, y + kRow - 1 - h}, {x + cell - 1, y + kRow - 1}, now ? IM_COL32(255, 255, 255, 255) : IM_COL32(0, 190, 190, 255), 2.0f);
+            }
+            if (now) draw->AddRect({x + 1, y + 1}, {x + cell - 1, y + kRow - 1}, IM_COL32(255, 255, 255, 160), 2.0f);
+        }
+    }
+    ImGui::InvisibleButton("##steps", {kLabel + cell * static_cast<float>(steps), kRow * StepSequencerNode::kTracks});
+    if (ImGui::IsItemHovered()) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const int step = static_cast<int>((mouse.x - corner.x - kLabel) / cell), track = static_cast<int>((mouse.y - corner.y) / kRow);
+        if (mouse.x >= corner.x + kLabel && step < steps && track < StepSequencerNode::kTracks) {
+            const int force = sequencer->getStep(edited, track, step);
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) change(track, step, force > 0 ? 0 : 9);
+            const float wheel = ImGui::GetIO().MouseWheel;
+            if (wheel != 0.0f && force > 0) change(track, step, std::clamp(force + (wheel > 0.0f ? 1 : -1), 1, 9));
+            ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+            ImGui::SetTooltip("Track %d, step %d: force %d\nClick: on or off. Wheel: force.", track + 1, step + 1, force);
+        }
+    }
+}
+
 void InspectorPanel::renderParamSpec() {
     auto* animator = Animator::instance();
     auto* node = animator->getRegisteredNode(mSelectedNode);
@@ -328,6 +463,7 @@ void InspectorPanel::renderParamSpec() {
     column = std::min(column, std::max(120.0f, 0.55f * ImGui::GetWindowWidth()));
 
     for (auto& param : spec->getParams()) {
+        if (param.hidden) continue;
         const std::string& label = param.displayLabel();
         std::string id = "##ps_" + param.name;
 
@@ -365,12 +501,7 @@ void InspectorPanel::renderParamSpec() {
 
         // M11 — snapshot de la valeur AVANT le widget (= valeur au début du frame,
         // avant toute mutation). Sert d'« old » pour l'EditParamCommand (undo).
-        ParamValueSnapshot preEdit;
-        preEdit.type = param.type;
-        preEdit.f = param.floatVal; preEdit.i = param.intVal; preEdit.b = param.boolVal;
-        preEdit.s = param.stringVal;
-        for (int _k = 0; _k < 4; ++_k) preEdit.col[_k] = param.colorVal[_k];
-        for (int _k = 0; _k < 3; ++_k) preEdit.v3[_k]  = param.vec3Val[_k];
+        const auto preEdit = ParamValueSnapshot::of(param);
 
         switch (param.type) {
             case ParamType::FLOAT: {
@@ -379,16 +510,8 @@ void InspectorPanel::renderParamSpec() {
                 ImGui::SetNextItemWidth(-1.0f);
                 if (typedOnDoubleClick(param.floatVal, [&] {
                         return ImGui::SliderFloat(id.c_str(), &param.floatVal, param.minVal, param.maxVal); })) {
-                    // Sync to DAG port if exists (tooltip shown below)
-                    auto& inputs = node->getInputs();
-                    auto it = inputs.find(param.name);
-                    if (it != inputs.end()) {
-                        it->second->setValue(param.floatVal);
-                        // Record to automation if recording
-                        if (mIsRecording && mRecordValueCb) {
-                            mRecordValueCb(mSelectedNode, param.name, param.floatVal, mCurrentBeat);
-                        }
-                    }
+                    if (mIsRecording && mRecordValueCb && node->getInputs().contains(param.name))
+                        mRecordValueCb(mSelectedNode, param.name, param.floatVal, mCurrentBeat);
                 }
                 rangeTip(param);
                 portMenu(*node, param.name, param.minVal, param.maxVal);
@@ -400,17 +523,8 @@ void InspectorPanel::renderParamSpec() {
                 ImGui::SetNextItemWidth(-1.0f);
                 if (typedOnDoubleClick(param.intVal, [&] {
                         return ImGui::SliderInt(id.c_str(), &param.intVal, static_cast<int>(param.minVal), static_cast<int>(param.maxVal)); })) {
-                    // M11 — sync INT param → port DAG du même nom (parité avec FLOAT
-                    // ligne 343 et ENUM). Avant, seuls FLOAT/ENUM synchronisaient ;
-                    // les nodes lisant un port INT (WarpNode/BlendNode `output_id`)
-                    // ne recevaient jamais la valeur éditée → contrôle mort (D9/D10).
-                    auto& inputs = node->getInputs();
-                    auto it = inputs.find(param.name);
-                    if (it != inputs.end()) {
-                        it->second->setValue(static_cast<float>(param.intVal));
-                        if (mIsRecording && mRecordValueCb)
-                            mRecordValueCb(mSelectedNode, param.name, it->second->getValue(), mCurrentBeat);
-                    }
+                    if (mIsRecording && mRecordValueCb && node->getInputs().contains(param.name))
+                        mRecordValueCb(mSelectedNode, param.name, static_cast<float>(param.intVal), mCurrentBeat);
                 }
                 rangeTip(param);
                 portMenu(*node, param.name, param.minVal, param.maxVal);
@@ -472,7 +586,7 @@ void InspectorPanel::renderParamSpec() {
                 }
                 if (ImGui::BeginPopup(popupId.c_str())) {
                     ImGui::InputTextWithHint("##texSearch", "Search...", mPickerSearch, sizeof(mPickerSearch));
-                    auto textures = ResourceEnumerator::listTextures();
+                    const auto& textures = ResourceEnumerator::listTextures();
                     std::string query = mPickerSearch;
                     std::transform(query.begin(), query.end(), query.begin(), ::tolower);
                     bool anyHovered = false;
@@ -566,32 +680,21 @@ void InspectorPanel::renderParamSpec() {
                 }
                 if (ImGui::BeginPopup(popId.c_str())) {
                     ImGui::InputTextWithHint("##pickSearch", "Search...", mPickerSearch, sizeof(mPickerSearch));
-                    std::vector<std::string> items;
-                    if (param.type == ParamType::MATERIAL) items = ResourceEnumerator::listMaterials();
-                    else if (param.type == ParamType::PARTICLE) items = ResourceEnumerator::listParticleTemplates();
-                    else items = ResourceEnumerator::listCompositors();
+                    const auto& items = param.type == ParamType::MATERIAL ? ResourceEnumerator::listMaterials()
+                                      : param.type == ParamType::PARTICLE ? ResourceEnumerator::listParticleTemplates() : ResourceEnumerator::listCompositors();
                     std::string q = mPickerSearch;
                     std::transform(q.begin(), q.end(), q.begin(), ::tolower);
-                    if (param.type == ParamType::MATERIAL) items.insert(items.begin(), std::string());
                     ImGui::BeginChild("##pickList", {250, 200});
-                    for (auto& item : items) {
-                        if (!q.empty()) {
-                            std::string lower = item;
-                            std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
-                            if (lower.find(q) == std::string::npos) continue;
-                        }
-                        bool sel = (item == param.stringVal);
-                        if (ImGui::Selectable(item.empty() ? nothing : item.c_str(), sel)) {
-                            // Commit via EditParamCommand (undoable). Le picker material/
-                            // particle/compositor ne fait pas de preview live → param.stringVal
-                            // vaut encore l'original au moment du clic.
-                            ParamValueSnapshot oldS; oldS.type = param.type; oldS.s = param.stringVal;
-                            ParamValueSnapshot newS; newS.type = param.type; newS.s = item;
-                            CommandManager::instance().execute(std::make_unique<EditParamCommand>(
-                                mSelectedNode, param.name, oldS, newS));
-                            ImGui::CloseCurrentPopup();
-                        }
-                    }
+                    const auto offer = [&](const std::string& item) {
+                        if (!q.empty() && !containsText(item, q)) return;
+                        if (!ImGui::Selectable(item.empty() ? nothing : item.c_str(), item == param.stringVal)) return;
+                        ParamValueSnapshot oldS; oldS.type = param.type; oldS.s = param.stringVal;
+                        ParamValueSnapshot newS; newS.type = param.type; newS.s = item;
+                        CommandManager::instance().execute(std::make_unique<EditParamCommand>(mSelectedNode, param.name, oldS, newS));
+                        ImGui::CloseCurrentPopup();
+                    };
+                    if (param.type == ParamType::MATERIAL) offer({});
+                    for (const auto& item : items) offer(item);
                     ImGui::EndChild();
                     ImGui::EndPopup();
                 }
@@ -685,24 +788,21 @@ void InspectorPanel::renderParamSpec() {
             }
         }
 
+        // Quel que soit son genre, un réglage touché entraîne ses entrées.
+        if (ParamValueSnapshot::of(param) != preEdit) node->portsFollow(param);
+
         // M11 — pousse une EditParamCommand undoable quand l'édition du widget se
         // termine. IsItemActivated capture l'« old » (le snapshot pré-frame) une
         // seule fois (coalesce un drag de slider) ; IsItemDeactivatedAfterEdit
         // commit le « new ». Les widgets instantanés (checkbox/combo) déclenchent
         // les deux le même frame → old=pré-mutation, new=valeur courante.
         if (ImGui::IsItemActivated()) {
-            mParamEditOld = preEdit;
+            mParamEditOld = sTypingStarted ? ParamValueSnapshot::of(param) : preEdit;
             mParamEditing = true;
         }
         if (mParamEditing && ImGui::IsItemDeactivatedAfterEdit()) {
-            ParamValueSnapshot nw;
-            nw.type = param.type;
-            nw.f = param.floatVal; nw.i = param.intVal; nw.b = param.boolVal;
-            nw.s = param.stringVal;
-            for (int _k = 0; _k < 4; ++_k) nw.col[_k] = param.colorVal[_k];
-            for (int _k = 0; _k < 3; ++_k) nw.v3[_k]  = param.vec3Val[_k];
             CommandManager::instance().execute(std::make_unique<EditParamCommand>(
-                mSelectedNode, param.name, mParamEditOld, nw));
+                mSelectedNode, param.name, mParamEditOld, ParamValueSnapshot::of(param)));
             mParamEditing = false;
         }
     }
@@ -829,7 +929,7 @@ void InspectorPanel::portField(const std::string& portName, AnimationPort& port,
     const float before = port.getValue();
     float value = before;
     const bool changed = field(value);
-    if (ImGui::IsItemActivated()) mCoalescing = {true, mSelectedNode, portName, before};
+    if (ImGui::IsItemActivated()) mCoalescing = {true, mSelectedNode, portName, sTypingStarted ? value : before};
     if (changed) port.setValue(value);
     if (changed && mIsRecording && mRecordValueCb) mRecordValueCb(mSelectedNode, portName, value, mCurrentBeat);
     if (!ImGui::IsItemDeactivatedAfterEdit() || !mCoalescing.active) return;
@@ -933,7 +1033,7 @@ void InspectorPanel::renderLuaEditor() {
             auto* target = dynamic_cast<LuaAnimationNode*>(Animator::instance()->getRegisteredNode(name));
             if (target) mLuaError = target->setSource(mLua, source) ? std::string() : target->getErrorText();
         };
-        const std::string before = luaNode->getSource();
+        const std::string before = luaNode->getSource();    // NOLINT : une copie, `apply` le remplace
         apply(mLuaSource);
         if (mLuaError.empty())
             CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit code of '" + mSelectedNode + "'",

@@ -261,15 +261,17 @@ local function live_materials()
 
     reset()
     dbg.create_with_param("TheoraClipNode", "clip_a", "filename", "resources/video/bombe.ogg")
-    dbg.create_with_param("TheoraClipNode", "clip_b", "filename", "resources/video/bombe_reverse.ogg"); T.wait(6)
+    dbg.create_with_param("TheoraClipNode", "clip_b", "filename", "resources/video/bombe_reverse.ogg"); T.wait(1); T.ready(5)
     dbg.set("clip_a", "play", 0); dbg.set("clip_b", "play", 0)
     create("VideoCrossfadeNode", "fondu")
     dbg.link("clip_a", "material_ready", "fondu", "clip_a"); dbg.link("clip_b", "material_ready", "fondu", "clip_b")
     overlay("fondu", "material_ready")
     steady("EFF-107", "le fondu vidéo avance", function(t) dbg.set("fondu", "beta", t) end)
+    local shown = dbg.image_stats()
     dbg.set("ecran", "alpha", 0); T.wait(6); local gone = dbg.image_stats()
-    dbg.set("ecran", "alpha", 1); T.wait(6)
-    T.check("EFF-108 l'opacité de l'incrustation agit sur le fondu", gap(gone, dbg.image_stats()) > 1, gap(gone, dbg.image_stats()))
+    dbg.set("ecran", "enabled", 0); T.wait(6); local without = dbg.image_stats()
+    T.check("EFF-108 l'opacité de l'incrustation agit sur le fondu : à zéro, elle n'est plus là",
+        gap(gone, without) < 0.1 and gap(shown, without) > 0.4, gap(gone, without) .. " ; " .. gap(shown, without))
 
     for _, type in ipairs({ "NdiOutputNode", "TextureShareOutputNode" }) do
         create(type, "sortie"); dbg.set("sortie", "enabled", 1); T.wait(6)
@@ -307,7 +309,9 @@ local function live_materials()
         dbg.set("anim", "scroll_u_speed", 0.5); T.wait(4)
         steady("EFF-112", "elle défile (" .. mode .. ")", function() end)
         dbg.set("anim", "alpha", 0); T.wait(6); local clear = dbg.image_stats()
-        T.check("EFF-113 matière " .. mode .. " : elle devient transparente", gap(still, clear) > 2, gap(still, clear))
+        dbg.set("boule", "enabled", 0); T.wait(6); local without = dbg.image_stats(); dbg.set("boule", "enabled", 1); T.wait(6)
+        T.check("EFF-113 matière " .. mode .. " : transparente, l'objet n'est plus là", gap(clear, without) < 0.1 and gap(still, without) > 1,
+            gap(clear, without) .. " ; " .. gap(still, without))
         dbg.delete("anim"); T.wait(6)
         T.check("EFF-114 matière " .. mode .. " : le nœud retiré, l'allure d'origine revient", gap(still, dbg.image_stats()) < 0.3, gap(still, dbg.image_stats()))
     end

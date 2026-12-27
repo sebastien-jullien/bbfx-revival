@@ -1,4 +1,5 @@
 #include "TimelinePanel.h"
+#include "../../audio/Music.h"
 #include "PerformanceModePanel.h"
 #include "../StudioEngine.h"
 #include "../../core/PrimitiveNodes.h"
@@ -7,7 +8,10 @@
 #include "../ToastSystem.h"
 #include "../../audio/AudioAnalyzer.h"
 #include "../../audio/BeatDetector.h"
-#include "../../record/InputRecorder.h"
+#include "../../midi/MidiClock.h"
+#include "../Takes.h"
+#include "TakesMenu.h"
+#include "../../timing/TempoManager.h"
 #include "../commands/CommandManager.h"
 #include "../commands/ChordCommands.h"
 #include "../commands/AutomationCommands.h"
@@ -23,9 +27,10 @@ namespace bbfx {
 
 void TimelinePanel::reset() {
     if (mRecording) stopRecording();
-    mPaused = false;
+    setPaused(false);
     mChordBlocks = {{"Intro", 0.0f, 4.0f, 0.5f}, {"Verse", 4.0f, 12.0f, 0.6f}, {"Chorus", 12.0f, 20.0f, 0.0f},
                     {"Bridge", 20.0f, 24.0f, 0.8f}, {"Drop", 24.0f, 32.0f, 0.3f}};
+    mScoreTrack.reset();
     mAutomation = {};   // vidée sur place : le moteur d'automation la désigne
     mScrollX = mLaneScrollY = 0.0f;
     mSelectedLane = mSelectedCue = mContextChordIdx = mDraggedBlock = -1;
@@ -39,8 +44,8 @@ void TimelinePanel::reset() {
 }
 
 void TimelinePanel::stop() {
-    mPaused = true;
-    if (auto* t = RootTimeNode::instance()) t->reset();
+    setPaused(true);
+    Transport::instance().rewind();
 }
 
 void TimelinePanel::renameNode(const std::string& from, const std::string& to) {
@@ -70,18 +75,19 @@ void TimelinePanel::renameChord(size_t index, const std::string& name) {
 }
 
 void TimelinePanel::togglePause() {
-    mPaused = !mPaused;
+    setPaused(!isPaused());
 }
 
 // Colonne des noms, à gauche des accords comme des pistes : un battement est partout à la même place.
 static constexpr float kHeaderWidth = 100.0f;
 static constexpr float kRulerHeight = 20.0f, kChordHeight = 35.0f;
 
-void TimelinePanel::render(StudioEngine* engine) {
+void TimelinePanel::render() {
     ImGui::Begin("Timeline", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::SetScrollX(0.0f);   // seul le temps défile (mScrollX) : une section plus large que le panneau ne le fait pas glisser
     mFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
-    renderTransport(engine);
+    renderTransport();
     ImGui::SameLine(0, 10);
 
     // "+" button to add chord block
@@ -104,32 +110,15 @@ void TimelinePanel::render(StudioEngine* engine) {
     renderBPMDisplay();
     renderAudioSpectrum();
 
-    if (auto* time = RootTimeNode::instance()) {
-        // Feed the recorder with time advancement and beat events
-        if (mRecording && mRecorder) {
-            float dt = time->getOutputs().at("dt")->getValue();
-            mRecorder->advanceTime(dt);
-            // Record a beat event when beatFrac wraps around (crosses zero)
-            // Use edge detection: only fire once per beat transition
-            float beatFrac = time->getOutputs().at("beatFrac")->getValue();
-            static bool beatFired = false;
-            if (beatFrac < 0.05f && !beatFired && dt > 0.0f) {
-                mRecorder->recordBeat();
-                beatFired = true;
-            } else if (beatFrac >= 0.05f) {
-                beatFired = false;
-            }
-        }
-    }
-
     ImGui::Separator();
 
     const float currentBeat = RootTimeNode::instance() ? RootTimeNode::instance()->getBeat() : 0.0f;
 
     // Règle et accords, à hauteur fixe : le reste du panneau est aux pistes.
     const ImVec2 corner = ImGui::GetCursorScreenPos();
-    const ImVec2 canvasSize{std::max(ImGui::GetContentRegionAvail().x - kHeaderWidth, 40.0f), kRulerHeight + kChordHeight + 5.0f};
+    const ImVec2 canvasSize{std::max(ImGui::GetContentRegionAvail().x - kHeaderWidth, 40.0f), kRulerHeight + mScoreTrack.height() + kChordHeight + 5.0f};
     const ImVec2 canvasPos = mCanvasPos = {corner.x + kHeaderWidth, corner.y};
+    mChordTop = canvasPos.y + kRulerHeight + mScoreTrack.height();
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
     ImGui::SetCursorScreenPos({corner.x + 2.0f, corner.y + 2.0f});
@@ -141,11 +130,12 @@ void TimelinePanel::render(StudioEngine* engine) {
         CommandManager::instance().execute(std::make_unique<AddLaneCommand>(&mAutomation, newLane));
     }
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add automation lane");
-    draw->AddText({corner.x + 4.0f, corner.y + kRulerHeight + 10.0f}, IM_COL32(150, 150, 150, 220), "Chords");
+    draw->AddText({corner.x + 4.0f, mChordTop + 10.0f}, IM_COL32(150, 150, 150, 220), "Chords");
+    mScoreTrack.render({{canvasPos.x, canvasPos.y + kRulerHeight}, canvasSize.x, kHeaderWidth, mPixelsPerBeat, mScrollX});
 
     ImGui::PushClipRect(canvasPos, {canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y}, true);
     renderMarkers(canvasSize.x, canvasSize.y);
-    renderChordBlocks(mPixelsPerBeat);
+    renderChordBlocks();
     renderCueMarkers(canvasSize.y);
     renderLoopRegion();
     draw->AddLine({beatX(currentBeat), canvasPos.y}, {beatX(currentBeat), canvasPos.y + canvasSize.y}, IM_COL32(0, 255, 255, 220), 2.0f);
@@ -155,13 +145,12 @@ void TimelinePanel::render(StudioEngine* engine) {
     ImGui::SetCursorScreenPos(canvasPos);
     ImGui::InvisibleButton("##timeline_canvas", canvasSize);
 
-    // Zoom: mouse wheel over canvas
-    if (ImGui::IsItemHovered()) {
-        float wheel = ImGui::GetIO().MouseWheel;
-        if (wheel != 0.0f) {
-            mPixelsPerBeat *= (1.0f + wheel * 0.1f);
-            mPixelsPerBeat = std::clamp(mPixelsPerBeat, 10.0f, 200.0f);
-        }
+    // La molette change l'échelle autour de la souris, même au-dessus d'une section. Au plus loin, tout le spectacle tient.
+    if (const float wheel = ImGui::GetIO().MouseWheel; wheel != 0.0f && ImGui::IsWindowHovered()
+        && ImGui::IsMouseHoveringRect(canvasPos, {canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y})) {
+        const float under = beatAtMouse(), farthest = std::clamp((canvasSize.x - kHeaderWidth) * 0.98f / std::max(lastBeat(), 1.0f), 0.5f, 10.0f);
+        mPixelsPerBeat = std::clamp(mPixelsPerBeat * (1.0f + wheel * 0.1f), farthest, 200.0f);
+        mScrollX = std::max(0.0f, under * mPixelsPerBeat - (ImGui::GetMousePos().x - mCanvasPos.x));
     }
 
     // Scroll: middle mouse drag or Ctrl+left drag
@@ -176,6 +165,7 @@ void TimelinePanel::render(StudioEngine* engine) {
     const bool pressed = ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (pressed && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift && beatAtMouse() >= 0.0f) {
         mSelectedCue = -1;
+        Transport::instance().cancelJump();
         if (auto* time = RootTimeNode::instance()) time->seekToBeat(beatAtMouse());
     }
 
@@ -282,9 +272,9 @@ void TimelinePanel::render(StudioEngine* engine) {
     ImGui::End();
 }
 
-void TimelinePanel::renderTransport(StudioEngine* engine) {
+void TimelinePanel::renderTransport() {
     // Play/Pause
-    if (ImGui::Button(mPaused ? ">" : "||", {32, 0})) {
+    if (ImGui::Button(isPaused() ? ">" : "||", {32, 0})) {
         togglePause();
     }
     ImGui::SameLine();
@@ -320,6 +310,15 @@ void TimelinePanel::renderTransport(StudioEngine* engine) {
                                                                 : "Overdub: the take is added to what the lanes already hold");
     }
 
+    if (mTakesMenu && !mRecording) {
+        ImGui::SameLine();
+        mTakesMenu->render();
+    }
+
+    ImGui::SameLine(0, 10);
+    if (ImGui::Button("Music") && onMusicWindow) onMusicWindow();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Track of the project: choose it, check its tempo, make the sections of the show");
+
     // Loop indicator
     ImGui::SameLine(0, 10);
     if (mAutomation.loopRegion.active) {
@@ -340,6 +339,8 @@ static constexpr float kMinTempo = 20.0f, kMaxTempo = 1200.0f;
 static void setTempo(RootTimeNode& time, float bpm) {
     bpm = std::clamp(bpm, kMinTempo, kMaxTempo);
     if (bpm == time.getBPM()) return;
+    // Avec un morceau, le tempo est le sien : le changer corrige sa grille.
+    if (auto& music = Music::instance(); music.isReady()) music.setGrid(bpm, music.getMap().firstBeat);
     time.setBPM(bpm);
     CommandManager::instance().touch();
 }
@@ -347,8 +348,27 @@ static void setTempo(RootTimeNode& time, float bpm) {
 void TimelinePanel::renderBPMDisplay() {
     auto* time = RootTimeNode::instance();
     if (!time) return;
+    // Qui bat la mesure : ce projet, un appareil MIDI, ou le BBFx qui mène le spectacle.
+    auto& tempo = TempoManager::instance();
+    const bool midi = tempo.getSource() == TempoManager::Source::MIDI_CLOCK, follows = Transport::instance().isFollowing();
+    ImGui::SetNextItemWidth(100.0f);
+    if (ImGui::BeginCombo("##clock", midi ? "MIDI clock" : "Own tempo")) {
+        if (ImGui::Selectable("Own tempo", !midi)) tempo.setSource(TempoManager::Source::MANUAL);
+        if (ImGui::Selectable("MIDI clock", midi)) tempo.setSource(TempoManager::Source::MIDI_CLOCK);
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(midi && !MidiClock::instance().isHeard() ? "No clock received yet: start it on the device or the software that sends it"
+                                                                  : "MIDI clock: tempo, start and stop come from another device or software");
+    ImGui::SameLine();
+    if (midi && !follows) {
+        ImGui::TextColored({1.0f, 0.55f, 0.35f, 1.0f}, "waiting");
+        ImGui::SameLine();
+    }
+    ImGui::BeginDisabled(follows);
     ImGui::SetNextItemWidth(80.0f);
     const bool changed = ImGui::InputFloat("BPM", &mBpmEdit, 1.0f, 5.0f, "%.1f");
+    ImGui::EndDisabled();
     // Un tempo tapé s'applique à la validation, les boutons + et - tout de suite.
     if (ImGui::IsItemDeactivatedAfterEdit() || (changed && !ImGui::GetIO().WantTextInput))
         setTempo(*time, mBpmEdit);
@@ -358,6 +378,16 @@ void TimelinePanel::renderBPMDisplay() {
 void TimelinePanel::changeBPM(float delta) {
     if (auto* time = RootTimeNode::instance())
         setTempo(*time, time->getBPM() + delta);
+}
+
+/// Fin du spectacle : la partition, le morceau ou les pistes, au plus loin des trois.
+float TimelinePanel::lastBeat() const {
+    double last = 0.0;
+    if (const auto& sections = Score::instance().sections; !sections.empty()) last = sections.back().start() + sections.back().length();
+    if (const auto& music = Music::instance(); music.isReady()) last = std::max(last, music.getMap().duration * music.getMap().bpm / 60.0);
+    for (const auto& lane : mAutomation.lanes)
+        if (!lane.keyframes.empty()) last = std::max(last, static_cast<double>(lane.keyframes.back().beat));
+    return static_cast<float>(last);
 }
 
 void TimelinePanel::renderMarkers(float width, float height) {
@@ -371,6 +401,7 @@ void TimelinePanel::renderMarkers(float width, float height) {
     for (int b = first; b <= last; ++b) {
         const float x = beatX(static_cast<float>(b));
         const bool isBar = b % 4 == 0;
+        if (!isBar && mPixelsPerBeat < 6.0f) continue;
         draw->AddLine({x, top}, {x, top + height}, isBar ? IM_COL32(180, 180, 180, 180) : IM_COL32(100, 100, 100, 120), isBar ? 1.5f : 1.0f);
         if (isBar && (b / 4) % labelled == 0) {
             char label[16];
@@ -382,7 +413,7 @@ void TimelinePanel::renderMarkers(float width, float height) {
 
 std::optional<ImVec2> TimelinePanel::chordPoint(const std::string& name, float beat) const {
     for (const auto& chord : mChordBlocks)
-        if (chord.name == name) return ImVec2{beatX(beat), mCanvasPos.y + kRulerHeight + kChordHeight / 2};
+        if (chord.name == name) return ImVec2{beatX(beat), mChordTop + kChordHeight / 2};
     return std::nullopt;
 }
 
@@ -425,7 +456,7 @@ void TimelinePanel::dragChord(size_t index, bool left, bool right) {
     }
 }
 
-void TimelinePanel::renderChordBlocks(float pixelsPerBeat) {
+void TimelinePanel::renderChordBlocks() {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     constexpr float EDGE_GRAB_WIDTH = 6.0f;
 
@@ -433,7 +464,7 @@ void TimelinePanel::renderChordBlocks(float pixelsPerBeat) {
         auto& cb = mChordBlocks[i];
         float x0 = beatX(cb.startBeat);
         float x1 = beatX(cb.endBeat);
-        float y0 = mCanvasPos.y + kRulerHeight;
+        float y0 = mChordTop;
         float y1 = y0 + kChordHeight;
 
         // Color from hue
@@ -488,7 +519,7 @@ void TimelinePanel::renderAudioSpectrum() {
     AudioAnalyzerNode* analyzer = nullptr;
     if (animator)
         for (const auto& name : animator->getRegisteredNodeNames())
-            if ((analyzer = dynamic_cast<AudioAnalyzerNode*>(animator->getRegisteredNode(name)))) break;
+            if (analyzer = dynamic_cast<AudioAnalyzerNode*>(animator->getRegisteredNode(name)); analyzer) break;
     if (!analyzer) return;
 
     static const char* bandNames[] = {"Sub", "Bass", "Low", "Low mid", "Mid", "High mid", "High", "Air"};
@@ -527,7 +558,7 @@ void TimelinePanel::renderCueMarkers(float height) {
             draw->AddLine({x, y}, {x, std::min(y + 3.0f, top + height)}, col, 1.0f);
         draw->AddTriangleFilled({x - 5, top}, {x + 5, top}, {x, top + 8}, col);
         // Le nom sous la règle, pour ne pas couvrir les numéros de mesure.
-        draw->AddText({x + 4, top + kRulerHeight + kChordHeight - 14.0f}, col, cue.name.c_str());
+        draw->AddText({x + 4, mChordTop + kChordHeight - 14.0f}, col, cue.name.c_str());
 
         ImGui::SetCursorScreenPos({x - 6.0f, top});
         ImGui::InvisibleButton(("##cue_" + std::to_string(i)).c_str(), {12.0f, 10.0f});
@@ -809,9 +840,6 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
 
                 // Bezier tangent handles (render + drag when selected and in bezier mode)
                 if (selected && kfs[ki].mode == InterpolationMode::Bezier) {
-                    float valRange = lane.maxVal - lane.minVal;
-                    if (valRange <= 0) valRange = 1.0f;
-                    float graphH = graphB - graphT;
 
                     // Out handle (right side)
                     float hOutX = cx + kfs[ki].tangentOutBeat * pixelsPerBeat;
@@ -1208,6 +1236,14 @@ void TimelinePanel::toggleLoop() {
     CommandManager::instance().execute(std::make_unique<LambdaCommand>("Toggle loop", toggle, toggle));
 }
 
+void TimelinePanel::loopOver(double from, double to) {
+    LoopRegion region = mAutomation.loopRegion;
+    region.startBeat = static_cast<float>(from);
+    region.endBeat = static_cast<float>(to);
+    region.active = true;
+    CommandManager::instance().execute(std::make_unique<SetLoopRegionCommand>(&mAutomation, region));
+}
+
 void TimelinePanel::goToCue(int direction) {
     int best = -1;
     const auto& cues = mAutomation.cueMarkers;
@@ -1304,14 +1340,10 @@ void TimelinePanel::renderQuantize() {
 
 void TimelinePanel::startRecording() {
     const auto file = UserPaths::datedFile(UserPaths::documentsDir("recordings"), ".bbfx-session").string();
-    auto recorder = std::make_unique<InputRecorder>();
-    recorder->start(file);
-    if (!recorder->isRecording()) {
+    if (!mTakes || !mTakes->record(file)) {
         ToastSystem::instance().toast("Cannot record to " + file, ToastSeverity::Error, 6.0f);
         return;
     }
-    mRecorder = std::move(recorder);
-    mRecordingFile = file;
     mRecording = true;
     mLastRecorded.clear();
     mLanesBefore.clear();
@@ -1320,11 +1352,8 @@ void TimelinePanel::startRecording() {
 
 void TimelinePanel::stopRecording() {
     mRecording = false;
-    if (mRecorder) {
-        mRecorder->stop();
-        mRecorder.reset();
-        ToastSystem::instance().toast("Take saved: " + mRecordingFile, ToastSeverity::Info, 5.0f);
-    }
+    mTakes->finishRecording();
+    ToastSystem::instance().toast("Take saved. Find it under \"Takes\", next to REC.", ToastSeverity::Info, 5.0f);
     // Les pistes jouées par la prise, allégées de leurs points inutiles ; toute la prise s'annule d'un coup.
     const auto* time = RootTimeNode::instance();
     std::map<std::string, std::vector<Keyframe>> before, after;
@@ -1350,6 +1379,17 @@ void TimelinePanel::stopRecording() {
 
 void TimelinePanel::eraseBetween(AutomationLane& lane, float from, float to) {
     std::erase_if(lane.keyframes, [&](const Keyframe& k) { return k.beat > from && k.beat <= to; });
+}
+
+void TimelinePanel::setTracks(const std::string& title, std::vector<AutomationLane> lanes, std::vector<TriggerEvent> events) {
+    const auto put = [this](const std::vector<AutomationLane>& l, const std::vector<TriggerEvent>& e) {
+        mAutomation.lanes = l;
+        mAutomation.triggerEvents = e;
+        mSelectedLane = -1;
+        mSelectedKeyframes.clear();
+    };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(title, [put, lanes = std::move(lanes), events = std::move(events)] { put(lanes, events); },
+        [put, lanesBefore = mAutomation.lanes, eventsBefore = mAutomation.triggerEvents] { put(lanesBefore, eventsBefore); }));
 }
 
 // ── Add lane from Inspector ─────────────────────────────────────────────────

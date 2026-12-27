@@ -32,10 +32,6 @@ public:
     std::string getTypeName() const override { return "JoystickRouterNode"; }
 
     RouterMode getMode() const { return mMode; }
-    int getButtonIndex() const { return mButtonIndex; }
-    int getAxisIndex()   const { return mAxisIndex; }
-    float getLastButtonValue() const { return mLastButton; }
-    float getLastAxisValue()   const { return mLastAxis; }
     float getGatedValue() const { return mLastGated; }
     float getTrigger()    const { return mLastTrigger; }
     float getToggled()    const { return mLastToggled; }

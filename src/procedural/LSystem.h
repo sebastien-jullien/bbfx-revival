@@ -31,7 +31,6 @@ public:
 
     void setAxiom(const std::string& s) { mAxiom = s; }
     void addRule(char from, const std::string& to) { mRules[from] = to; }
-    void clearRules() { mRules.clear(); }
     void setIterations(int n) { mIterations = n; }
     void setAngleDegrees(float d) { mAngleDeg = d; }
     void setStepLength(float s) { mStep = s; }

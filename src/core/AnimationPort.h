@@ -38,6 +38,7 @@ protected:
     Ogre::Real mStart = 0.0f;
     bool mMultiLink = false;
     bool mLinkOnly = false;
+    bool mInput = false;        ///< entrée du nœud : un changement le réveille
 };
 
 } // namespace bbfx

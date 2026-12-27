@@ -1,5 +1,6 @@
 #include "NdiOutputNode.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/Engine.h"
 #include <OgreRenderTexture.h>
 #include <iostream>
 #include <vector>
@@ -203,12 +204,11 @@ void NdiOutputNode::update() {
 
     if (!sNdiGLLoaded || !mPBO[0]) return;
 
-    // Read FBO from RenderTexture if accessor available
-    if (mGetRenderTexture) {
-        auto* rt = mGetRenderTexture();
-        if (rt) {
+    // L'image envoyée est celle que montre le Studio.
+    if (const auto* engine = Engine::instance()) {
+        if (auto* picture = engine->getPictureTarget()) {
             unsigned int fboId = 0;
-            rt->getCustomAttribute("FBO", &fboId);
+            picture->getCustomAttribute("GL_FBOID", &fboId);
             if (fboId) {
                 // Bind the read framebuffer
                 typedef void (APIENTRY* PFNGLBINDFRAMEBUFFERPROC)(GLenum, GLuint);

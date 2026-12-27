@@ -1007,3 +1007,113 @@ material BBFx/Veil
         }
     }
 }
+
+// Scene change: two scenes drawn in the same frame, mixed by a mask shape.
+fragment_program BBFx/StageTransition_fp glsl
+{
+    source stage_transition.frag
+    default_params
+    {
+        param_named leavingTex int 0
+        param_named comingTex int 1
+        param_named maskTex int 2
+        param_named part float 0
+        param_named kind float 1
+        param_named beats float 0
+        param_named aspect float 1.777
+    }
+}
+
+material BBFx/StageTransition
+{
+    technique
+    {
+        pass
+        {
+            depth_check off
+            vertex_program_ref StdQuad_vp_glsl {}
+            fragment_program_ref BBFx/StageTransition_fp {}
+            texture_unit Leaving
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+            texture_unit Coming
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+            texture_unit Mask
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+        }
+    }
+}
+
+// Glitch — image cassée au son
+fragment_program BBFx/Glitch_fp glsl
+{
+    source glitch.frag
+    default_params
+    {
+        param_named tex0 int 0
+        param_named_auto time time
+        param_named intensity float 0.5
+        param_named block_size float 48.0
+        param_named color_shift float 0.5
+        param_named speed float 12.0
+    }
+}
+
+material BBFx/Glitch
+{
+    technique
+    {
+        pass
+        {
+            depth_check off
+            vertex_program_ref StdQuad_vp_glsl {}
+            fragment_program_ref BBFx/Glitch_fp {}
+            texture_unit RT
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+        }
+    }
+}
+
+// Comic — aplats, points d'encre et contours sur du papier
+fragment_program BBFx/Comic_fp glsl
+{
+    source comic.frag
+    default_params
+    {
+        param_named tex0 int 0
+        param_named dot_size float 7.0
+        param_named angle float 28.0
+        param_named levels float 4.0
+        param_named ink float 1.0
+        param_named paper float 0.35
+    }
+}
+
+material BBFx/Comic
+{
+    technique
+    {
+        pass
+        {
+            depth_check off
+            vertex_program_ref StdQuad_vp_glsl {}
+            fragment_program_ref BBFx/Comic_fp {}
+            texture_unit RT
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+        }
+    }
+}

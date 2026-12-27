@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.21)
+project(bbfx_music CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_executable(bbfx-music main.cpp Dsp.cpp Synth.cpp Song.cpp SongsLot1.cpp SongsLot5.cpp)
+target_compile_definitions(bbfx-music PRIVATE NOMINMAX _USE_MATH_DEFINES)
+if(MSVC)
+  target_compile_options(bbfx-music PRIVATE /W4 /utf-8 /fp:fast)
+endif()

@@ -1,0 +1,170 @@
+// The twelve scanned models of the pack. Sources and licences: resources/LICENSES.md.
+import BBFx/Matter from "bbfx_matters.material"
+
+material "Model/Marble Bust" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "0"
+	set $occlusion "0"
+	set $pictures "1 1 1 0"
+	set $colorPicture "marble_bust_01_diff.jpg"
+	set $reliefPicture "marble_bust_01_nor_gl.jpg"
+	set $partsPicture "marble_bust_01_rough.jpg"
+}
+
+material "Model/Gothic Statue" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "0"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "gothic_statue_diff.jpg"
+	set $reliefPicture "gothic_statue_nor_gl.jpg"
+	set $partsPicture "gothic_statue_arm.jpg"
+}
+
+material "Model/Horse Statue" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "0"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "horse_statue_01_diff.jpg"
+	set $reliefPicture "horse_statue_01_nor_gl.jpg"
+	set $partsPicture "horse_statue_01_arm.jpg"
+}
+
+material "Model/Horse Statue Base" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "0"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "horse_statue_01_diff.jpg"
+	set $reliefPicture "horse_statue_01_nor_gl.jpg"
+	set $partsPicture "horse_statue_01_arm.jpg"
+}
+
+material "Model/Horse Head" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "horse_head_diff.jpg"
+	set $reliefPicture "horse_head_nor_gl.jpg"
+	set $partsPicture "horse_head_arm.jpg"
+}
+
+material "Model/Bull Head" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "bull_head_diff.jpg"
+	set $reliefPicture "bull_head_nor_gl.jpg"
+	set $partsPicture "bull_head_arm.jpg"
+}
+
+material "Model/Lion Head" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "lion_head_diff.jpg"
+	set $reliefPicture "lion_head_nor_gl.jpg"
+	set $partsPicture "lion_head_arm.jpg"
+}
+
+material "Model/Cat Statue" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "concrete_cat_statue_diff.jpg"
+	set $reliefPicture "concrete_cat_statue_nor_gl.jpg"
+	set $partsPicture "concrete_cat_statue_arm.jpg"
+}
+
+material "Model/Gas Mask" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "old_gas_mask_diff.jpg"
+	set $reliefPicture "old_gas_mask_nor_gl.jpg"
+	set $partsPicture "old_gas_mask_arm.jpg"
+}
+
+material "Model/Moon Rock" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "0"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "moon_rock_01_diff.jpg"
+	set $reliefPicture "moon_rock_01_nor_gl.jpg"
+	set $partsPicture "moon_rock_01_arm.jpg"
+}
+
+material "Model/Boombox" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "boombox_diff.jpg"
+	set $reliefPicture "boombox_nor_gl.jpg"
+	set $partsPicture "boombox_arm.jpg"
+}
+
+material "Model/Boombox Speakers" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $cutout "0.5"
+	set $pictures "1 0 1 0"
+	set $colorPicture "boombox_speakers_diff.jpg"
+	set $partsPicture "boombox_speakers_arm.jpg"
+}
+
+material "Model/Old TV" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "television_01_diff.jpg"
+	set $reliefPicture "television_01_nor_gl.jpg"
+	set $partsPicture "television_01_arm.jpg"
+}
+
+material "Model/Small TV" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $metal "1"
+	set $occlusion "1"
+	set $pictures "1 1 1 0"
+	set $colorPicture "television_02_diff.jpg"
+	set $reliefPicture "television_02_nor_gl.jpg"
+	set $partsPicture "television_02_arm.jpg"
+}

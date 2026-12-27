@@ -31,10 +31,9 @@
 -- 120 BPM.
 
 return {
-    name = "Video Wall (Theora plein écran + reverse + gamepad)",
+    name = "Video Wall",
     bpm  = 120,
-    description = "Overlay plein-écran. Bouton A=play/pause, B=reverse (swap reader 2006 ReversableClip), "
-               .. "X=hide, R2=accélérer 1→4×, L2=ralentir 1→0.2×. UN SEUL décodage actif → FPS OK.",
+    description = "A full-screen video with play, pause, reverse and speed on the buttons of a gamepad.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(120) end

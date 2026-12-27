@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../SurfaceMap.h"
 #include <imgui.h>
 #include <functional>
 #include <string>
@@ -7,11 +8,9 @@
 
 namespace bbfx {
 
-class SurfaceMap;
 class OutputManager;
 class StudioEngine;
 class PerformanceModePanel;
-struct Zone;
 struct OutputSlot;
 
 /// 2D surface zone editor (v3.4 Lot E).
@@ -41,6 +40,11 @@ private:
     /// Déformation et fondu propres à la zone.
     void renderZoneProjection(Zone& zone);
     void removeSelectedZone();
+    /// Un geste commence sur une zone, puis se termine : ce qu'il a déplacé s'annule d'un coup.
+    void beginGesture(const Zone& zone) { mBefore = zone; }
+    void endGesture(const Zone& zone);
+    /// À appeler après chaque champ de la zone.
+    void fieldGesture(const Zone& before, const Zone& zone);
 
     // ── Zone interaction ─────────────────────────────────────────────────────
     /// Returns zone id at canvas-local position, -1 if none.
@@ -62,6 +66,7 @@ private:
     float mDragOriginX = 0.f, mDragOriginY = 0.f;
     float mDragZoneX   = 0.f, mDragZoneY   = 0.f;
     float mDragZoneW   = 0.f, mDragZoneH   = 0.f;
+    Zone  mBefore;               ///< Zone au début du geste en cours
 
     // Background image (optional preview).
     std::string mLoadedBgPath;

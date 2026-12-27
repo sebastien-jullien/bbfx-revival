@@ -5,9 +5,11 @@
 #include "../viewport/ViewportGrid.h"
 #include "../viewport/ViewportGizmo.h"
 #include "../viewport/ViewportToolbar.h"
+#include "../render/AdaptiveScale.h"
 #include <cstdint>
 #include <memory>
 #include <functional>
+#include <map>
 #include <string>
 
 namespace bbfx {
@@ -17,6 +19,7 @@ namespace bbfx {
 class ViewportPanel {
 public:
     explicit ViewportPanel(StudioEngine* engine);
+    ~ViewportPanel();
 
     /// Called once per frame before ImGui rendering: syncs size + triggers OGRE render.
     void updateOgreRender();
@@ -28,19 +31,23 @@ public:
     void invalidateSize() { mLastWidth = 0; mLastHeight = 0; }
 
     /// Access to the camera controller for external actions (focus, reset, etc.).
-    ViewportCameraController* getCameraController() { return mCameraController.get(); }
+    ViewportCameraController* getCameraController() { return mCameraController; }
+    /// Celle du décor commun, que le projet enregistre ; chaque scène garde la sienne.
+    ViewportCameraController* getCommonCameraController() { return mViews[nullptr].camera.get(); }
+    /// La caméra de travail, ou celle du graphe, dans toutes les scènes.
+    void setCameraMode(ViewportCameraController::Mode mode);
 
     /// Access to the picker for external selection sync.
-    ViewportPicker* getPicker() { return mPicker.get(); }
+    ViewportPicker* getPicker() { return mPicker; }
 
     /// Access to the gizmo for tool switching from StudioApp.
-    ViewportGizmo* getGizmo() { return mGizmo.get(); }
+    ViewportGizmo* getGizmo() { return mGizmo; }
+
+    /// Choix d'un objet dans la vue, quelle que soit la scène montrée.
+    void setSelectionCallback(std::function<void(const std::string&)> fn);
 
     /// Access to the toolbar.
     ViewportToolbar& getToolbar() { return mToolbar; }
-
-    /// Check if viewport is currently hovered by mouse.
-    bool isHovered() const { return mIsHovered; }
 
     /// Check if FPS camera mode is active (RMB held, cursor locked).
     bool isFpsCaptured() const { return mFpsCaptured; }
@@ -73,6 +80,7 @@ public:
 
 private:
     void syncSize();
+    AdaptiveScale mAdaptive;
 
     StudioEngine* mEngine;
     uint32_t mLastWidth  = 0;
@@ -89,11 +97,25 @@ private:
     float mLookTravel = 0, mLookTime = 0;   // mouvement et durée depuis l'appui
     ImVec2 mMenuPos{0, 0}, mMenuAt{0.5f, 0.5f};   // menu du clic droit : à l'écran, puis dans l'image (0 à 1)
 
-    // Sub-systems
-    std::unique_ptr<ViewportCameraController> mCameraController;
-    std::unique_ptr<ViewportPicker> mPicker;
-    std::unique_ptr<ViewportGrid> mGrid;
-    std::unique_ptr<ViewportGizmo> mGizmo;
+    /// Outils de travail dans un décor.
+    struct View {
+        std::unique_ptr<ViewportCameraController> camera;
+        std::unique_ptr<ViewportPicker> picker;
+        std::unique_ptr<ViewportGrid> grid;
+        std::unique_ptr<ViewportGizmo> gizmo;
+    };
+    std::map<const Stage*, View> mViews;        // nul : décor commun
+    const Stage* mViewed = nullptr;
+    ViewportCameraController::Mode mCameraMode = ViewportCameraController::Mode::Editor;
+    std::function<void(const std::string&)> mSelectionFn;
+    /// Prend les outils du décor montré, et range la place de sa caméra dans sa scène.
+    void followStage();
+
+    // Outils du décor montré.
+    ViewportCameraController* mCameraController = nullptr;
+    ViewportPicker* mPicker = nullptr;
+    ViewportGrid* mGrid = nullptr;
+    ViewportGizmo* mGizmo = nullptr;
     ViewportToolbar mToolbar;
 
     // Callbacks for scene operations

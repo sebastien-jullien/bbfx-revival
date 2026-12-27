@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-24T06:03:35Z",
+  "created": "2026-12-25T03:29:32Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -51,6 +51,7 @@
       "pitch": 15.0,
       "yaw": 0.0
     },
+    "clock": "manual",
     "effectRack": {
       "gamepadBindings": {},
       "keyBindings": {}
@@ -60,8 +61,7 @@
       "version": 2
     },
     "network": {
-      "knownPeers": [],
-      "role": "standalone"
+      "sharedFaders": []
     },
     "nodeEditor": {
       "collapsed": [],
@@ -159,13 +159,13 @@
         ],
         "ports": {
           "audio": 0.0,
-          "dt": 0.01657620072364807,
+          "dt": 0.018004899844527245,
           "enabled": 1.0,
           "sensitivity": 0.5
         },
         "position": {
           "x": 1020.0,
-          "y": 272.0
+          "y": 0.0
         },
         "type": "BeatDetectorNode"
       },
@@ -226,16 +226,21 @@
         "id": "geosphere",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -245,25 +250,35 @@
           "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
           "rotation.y": 0.0,
           "rotation.z": 0.0,
           "scale.x": 0.07000000029802322,
           "scale.y": 0.07000000029802322,
           "scale.z": 0.07000000029802322,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
           "x": 1020.0,
-          "y": 456.0
+          "y": 184.0
         },
         "type": "SceneObjectNode"
       },
@@ -293,17 +308,29 @@
       {
         "id": "light",
         "inputNames": [
+          "angle",
+          "beam",
           "diffuse.b",
           "diffuse.g",
           "diffuse.r",
+          "direction.x",
+          "direction.y",
+          "direction.z",
           "enabled",
           "position.x",
           "position.y",
           "position.z",
-          "power"
+          "power",
+          "reach",
+          "softness",
+          "target"
         ],
-        "outputNames": [],
+        "outputNames": [
+          "entity"
+        ],
         "params": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse": [
             0.699999988079071,
             0.800000011920929,
@@ -311,21 +338,33 @@
             1.0
           ],
           "light_type": "point",
-          "power": 1.0
+          "pattern": "none",
+          "power": 1.0,
+          "reach": 0.0,
+          "shadow": false,
+          "softness": 0.3330000042915344
         },
         "ports": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse.b": 1.0,
           "diffuse.g": 0.800000011920929,
           "diffuse.r": 0.699999988079071,
+          "direction.x": 0.0,
+          "direction.y": -1.0,
+          "direction.z": 0.0,
           "enabled": 1.0,
           "position.x": 0.0,
           "position.y": 120.0,
           "position.z": 0.0,
-          "power": 1.0
+          "power": 1.0,
+          "reach": 0.0,
+          "softness": 0.3330000042915344,
+          "target": 0.0
         },
         "position": {
           "x": 1020.0,
-          "y": 0.0
+          "y": 654.0
         },
         "type": "LightNode"
       },
@@ -338,6 +377,9 @@
           "audio",
           "samples_ready"
         ],
+        "params": {
+          "source": "microphone"
+        },
         "ports": {
           "enabled": 1.0
         },
@@ -361,12 +403,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "geosphere"
         },
         "ports": {
           "density": 5.0,
           "displacement": 0.25,
-          "dt": 0.01657620072364807,
+          "dt": 0.018004899844527245,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.0
@@ -442,7 +484,7 @@
           "width": 256
         },
         "ports": {
-          "audio": 0.0,
+          "audio": 1.0,
           "enabled": 1.0,
           "time_offset": 0.0
         },
@@ -640,5 +682,5 @@
     "bpm": 90.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.3"
+  "version": "3.6.0"
 }

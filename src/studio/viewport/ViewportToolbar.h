@@ -23,8 +23,6 @@ public:
 
     void setTool(Tool t)  { mTool = t; }
     void setSpace(Space s) { mSpace = s; }
-    void toggleGrid()     { mGridOn = !mGridOn; }
-    void toggleOverlays() { mOverlaysOn = !mOverlaysOn; }
 
 private:
     Tool  mTool      = Tool::Translate;

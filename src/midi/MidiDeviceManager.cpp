@@ -154,10 +154,6 @@ void MidiDeviceManager::closeInput(int id) {
     close(mInputs[id]);
 }
 
-bool MidiDeviceManager::isInputOpen(int id) const {
-    return id >= 0 && id < static_cast<int>(mInputs.size()) && mInputs[id].opened;
-}
-
 void MidiDeviceManager::openAll() {
     mOpenNew = true;
     for (size_t i = 0; i < mInputs.size(); ++i) openInput(static_cast<int>(i));

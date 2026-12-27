@@ -45,7 +45,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
     ImGui::Text("Outputs: %d", static_cast<int>(slots.size()));
     ImGui::SameLine();
     if (ImGui::Button("Add Output")) {
-        mgr->addOutput(1920, 1080, engine->getSceneManager());
+        mgr->addOutput(1920, 1080);
         ToastSystem::instance().toast("Output added");
     }
     ImGui::SameLine();
@@ -103,7 +103,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         ImGui::TextDisabled("Preview:");
         for (size_t i = 0; i < slots.size(); ++i) {
             const auto& slot = slots[i];
-            ImTextureID tex = mgr->getTextureID(slot.id);
+            ImTextureID tex = mgr->getTextureID();
             if (tex) {
                 float thumbW = 160.0f;
                 float thumbH = thumbW * 9.0f / 16.0f;
@@ -153,6 +153,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
 
     // ── Per-output details ──────────────────────────────────────────────────
     std::vector<int> slotIds;
+    slotIds.reserve(slots.size());
     for (const auto& s : slots) slotIds.push_back(s.id);
 
     for (int slotId : slotIds) {
@@ -277,7 +278,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
 
                     // Background preview — zone-cropped
-                    ImTextureID tex = mgr->getTextureID(slotId);
+                    ImTextureID tex = mgr->getTextureID();
                     if (tex) {
                         float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
                         if (auto* sm = mgr->getSurfaceMap()) {
@@ -440,7 +441,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
 
                     // Background preview — zone-cropped
-                    ImTextureID tex = mgr->getTextureID(slotId);
+                    ImTextureID tex = mgr->getTextureID();
                     if (tex) {
                         float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
                         if (auto* sm = mgr->getSurfaceMap()) {

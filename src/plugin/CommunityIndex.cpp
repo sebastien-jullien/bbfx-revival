@@ -67,10 +67,6 @@ std::string CommunityIndex::cacheIndexPath() const {
     return (fs::path(cacheDir()) / "index.json").string();
 }
 
-std::string CommunityIndex::thumbnailCachePath(const std::string& id) const {
-    return (fs::path(cacheDir()) / "thumbnails" / (id + ".png")).string();
-}
-
 bool CommunityIndex::loadCached() {
     mLastError.clear();
     auto path = cacheIndexPath();
@@ -93,14 +89,13 @@ bool CommunityIndex::loadCached() {
     buf << f.rdbuf();
     if (parse(buf.str())) {
         mLoaded = true;
-        mLastUpdated = sctp;
         return fresh;
     }
     return false;
 }
 
 void CommunityIndex::refresh(std::function<void(bool)> onComplete) {
-    HttpClient::instance().get(mIndexUrl, [this, onComplete](HttpResponse r) mutable {
+    HttpClient::instance().get(mIndexUrl, [this, onComplete](const HttpResponse& r) {
         if (r.status != 200 || !r.error.empty()) {
             mLastError = r.error.empty()
                 ? ("HTTP " + std::to_string(r.status))
@@ -118,7 +113,6 @@ void CommunityIndex::refresh(std::function<void(bool)> onComplete) {
         std::ofstream out(cacheIndexPath(), std::ios::binary | std::ios::trunc);
         if (out.is_open()) out << r.body;
         mLoaded = true;
-        mLastUpdated = std::chrono::system_clock::now();
         mLastError.clear();
         if (onComplete) onComplete(true);
     }, 30);
@@ -138,7 +132,6 @@ bool CommunityIndex::loadFromJsonString(const std::string& jsonText, std::string
         return false;
     }
     mLoaded = true;
-    mLastUpdated = std::chrono::system_clock::now();
     return true;
 }
 

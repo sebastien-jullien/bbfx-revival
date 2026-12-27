@@ -9,14 +9,12 @@ using namespace Ogre;
 class PerlinVertexShader : public SoftwareVertexShader {
 public:
     PerlinVertexShader(const String& meshName, const String& cloneName);
-    virtual ~PerlinVertexShader();
+    ~PerlinVertexShader() override;
     void renderOneFrame(Real dt) override;
 
     float getDisplacement() const { return displacement; }
     void setDisplacement(float v) { displacement = v; }
-    float getDensity() const { return density; }
     void setDensity(float v) { density = v; }
-    float getTimeDensity() const { return timeDensity; }
     void setTimeDensity(float v) { timeDensity = v; }
 
 protected:

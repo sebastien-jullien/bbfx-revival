@@ -32,9 +32,6 @@ public:
     /// Apply this profile: push MIDI bindings to MidiLearnManager.
     void apply();
 
-    /// Capture current state from MidiLearnManager into this profile.
-    void captureFromManager();
-
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);
 };

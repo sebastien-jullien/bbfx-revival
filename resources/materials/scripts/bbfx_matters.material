@@ -1,0 +1,941 @@
+// Physical matters: metal, stone, glass, light, wet floors. Every one is BBFx/Matter with other values;
+// the shaders are in resources/shaders/show. Their light, shadows and reflections come from the scene.
+
+vertex_program BBFx/MatterVertex glsl
+{
+	source pbr.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+	}
+}
+
+fragment_program BBFx/MatterFragment glsl
+{
+	source pbr.frag
+	default_params
+	{
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+// OGRE keeps one value per name for the two programs of a pass and takes the one of the vertex program:
+// those that read scene.glsl give the places of its pictures too.
+
+// Nodes that draw themselves (swarms, texts, sculpted shapes) wear the same matters.
+vertex_program BBFx/SwarmVertex glsl
+{
+	source swarm.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+	}
+}
+
+vertex_program BBFx/SwarmShadowVertex glsl
+{
+	source swarm_shadow.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+vertex_program BBFx/TextVertex glsl
+{
+	source text.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+		param_named glowing float 1
+	}
+}
+
+vertex_program BBFx/TextShadowVertex glsl
+{
+	source text_shadow.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+fragment_program BBFx/TintedFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines TINTED=1
+	default_params
+	{
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+vertex_program BBFx/SculptVertex glsl
+{
+	source sculpt.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+fragment_program BBFx/SculptFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines SCULPTED=1
+	default_params
+	{
+		param_named_auto viewProj viewproj_matrix
+		param_named_auto world world_matrix
+		param_named_auto inverseWorld inverse_world_matrix
+		param_named_auto inverseViewProj inverse_viewproj_matrix
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+fragment_program BBFx/SculptShadowFragment glsl
+{
+	source sculpt_shadow.frag
+	default_params
+	{
+		param_named_auto viewProj viewproj_matrix
+		param_named_auto world world_matrix
+		param_named_auto inverseWorld inverse_world_matrix
+		param_named_auto inverseViewProj inverse_viewproj_matrix
+	}
+}
+
+vertex_program BBFx/ParticleVertex glsl
+{
+	source particles.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto viewProj viewproj_matrix
+		param_named_auto projection projection_matrix
+		param_named_auto eye camera_position
+		param_named placeTex int 0
+		param_named speedTex int 1
+		param_named colorATex int 2
+		param_named colorBTex int 3
+	}
+}
+
+fragment_program BBFx/ParticleFragment glsl
+{
+	source particles.frag
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+vertex_program BBFx/RibbonVertex glsl
+{
+	source ribbon.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto viewProj viewproj_matrix
+		param_named_auto eye camera_position
+	}
+}
+
+fragment_program BBFx/RibbonFragment glsl
+{
+	source ribbon.frag
+	default_params
+	{
+	}
+}
+
+// Only the depth, seen from a lamp.
+vertex_program BBFx/ShadowVertex glsl
+{
+	source shadow.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+fragment_program BBFx/ShadowFragment glsl
+{
+	source shadow.frag
+}
+
+material BBFx/Shadow
+{
+	technique
+	{
+		pass
+		{
+			cull_hardware none
+			colour_write off
+			depth_bias 1 2
+			vertex_program_ref BBFx/ShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+// What casts no shadow: smoke, light, panes.
+material BBFx/NoShadow
+{
+	technique
+	{
+		pass
+		{
+			colour_write off
+			depth_write off
+			depth_func always_fail
+			vertex_program_ref BBFx/ShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+// The surroundings behind the scene (EnvironmentNode).
+fragment_program BBFx/SkyAroundFragment glsl
+{
+	source sky_around.frag
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named blur float 0.35
+		param_named strength float 1
+	}
+}
+
+material BBFx/SkyAround
+{
+	technique
+	{
+		pass
+		{
+			depth_check off
+			depth_write off
+			cull_hardware none
+			vertex_program_ref StdQuad_vp_glsl
+			{
+			}
+			fragment_program_ref BBFx/SkyAroundFragment
+			{
+			}
+		}
+	}
+}
+
+// The visible source of a lamp (LightRigNode).
+vertex_program BBFx/LampGlowVertex glsl
+{
+	source lamp_glow.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+fragment_program BBFx/LampGlowFragment glsl
+{
+	source lamp_glow.frag
+	default_params
+	{
+		param_named strength float 6
+	}
+}
+
+material BBFx/LampGlow
+{
+	technique
+	{
+		pass
+		{
+			scene_blend add
+			depth_write off
+			cull_hardware none
+			vertex_program_ref BBFx/LampGlowVertex
+			{
+			}
+			fragment_program_ref BBFx/LampGlowFragment
+			{
+			}
+		}
+	}
+}
+
+abstract material BBFx/Matter
+{
+	set $color "0.8 0.8 0.8 1"
+	set $second "0 0 0 0"
+	set $glow "1 1 1 0"
+	set $metal "0"
+	set $roughness "0.5"
+	set $relief "1"
+	set $occlusion "1"
+	set $varnish "0"
+	set $film "0"
+	set $glass "0"
+	set $mirror "0"
+	set $matter "0"
+	set $matterSize "10"
+	set $tiles "1 1 0 0"
+	set $cutout "0"
+	set $edgeFade "0"
+	set $pictures "0 0 0 0"
+	set $laid "0 0 0 0"
+	set $colorPicture "bbfx_none.png"
+	set $reliefPicture "bbfx_none.png"
+	set $partsPicture "bbfx_none.png"
+	set $glowPicture "bbfx_none.png"
+
+	technique
+	{
+		pass
+		{
+			vertex_program_ref BBFx/MatterVertex
+			{
+			}
+			fragment_program_ref BBFx/MatterFragment
+			{
+				param_named color float4 $color
+				param_named second float4 $second
+				param_named glow float4 $glow
+				param_named metal float $metal
+				param_named roughness float $roughness
+				param_named relief float $relief
+				param_named occlusion float $occlusion
+				param_named varnish float $varnish
+				param_named film float $film
+				param_named glass float $glass
+				param_named mirror float $mirror
+				param_named matter float $matter
+				param_named matterSize float $matterSize
+				param_named tiles float4 $tiles
+				param_named cutout float $cutout
+				param_named edgeFade float $edgeFade
+				param_named pictures float4 $pictures
+				param_named laid float4 $laid
+			}
+			texture_unit Color
+			{
+				texture $colorPicture
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Relief
+			{
+				texture $reliefPicture
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Parts
+			{
+				texture $partsPicture
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Glow
+			{
+				texture $glowPicture
+				filtering anisotropic
+				max_anisotropy 8
+			}
+		}
+	}
+}
+
+material BBFx/SwarmMatter
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref BBFx/SwarmVertex
+			{
+			}
+			fragment_program_ref BBFx/TintedFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware none
+			vertex_program_ref BBFx/SwarmShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+material BBFx/TextMatter
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref BBFx/TextVertex
+			{
+			}
+			fragment_program_ref BBFx/TintedFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware none
+			vertex_program_ref BBFx/TextShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+material BBFx/SculptMatter
+{
+	technique
+	{
+		pass
+		{
+			cull_hardware anticlockwise
+			vertex_program_ref BBFx/SculptVertex
+			{
+			}
+			fragment_program_ref BBFx/SculptFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware anticlockwise
+			vertex_program_ref BBFx/SculptVertex
+			{
+			}
+			fragment_program_ref BBFx/SculptShadowFragment
+			{
+			}
+		}
+	}
+}
+
+material BBFx/Particles
+{
+	technique
+	{
+		pass
+		{
+			scene_blend add
+			depth_write off
+			cull_hardware none
+			vertex_program_ref BBFx/ParticleVertex
+			{
+			}
+			fragment_program_ref BBFx/ParticleFragment
+			{
+			}
+			texture_unit Places
+			{
+				texture bbfx_none.png
+				filtering none
+			}
+			texture_unit Speeds
+			{
+				texture bbfx_none.png
+				filtering none
+			}
+			texture_unit ColorsA
+			{
+				texture bbfx_none.png
+				filtering none
+			}
+			texture_unit ColorsB
+			{
+				texture bbfx_none.png
+				filtering none
+			}
+		}
+	}
+}
+
+material BBFx/Ribbon
+{
+	technique
+	{
+		pass
+		{
+			scene_blend one one
+			depth_write off
+			cull_hardware none
+			vertex_program_ref BBFx/RibbonVertex
+			{
+			}
+			fragment_program_ref BBFx/RibbonFragment
+			{
+			}
+		}
+	}
+}
+
+// -- Metals --
+
+// Plain and white: what an object wears under a video or a picture.
+material BBFx/PlainMatter : BBFx/Matter
+{
+}
+
+material "Matter/Gold" : BBFx/Matter
+{
+	set $color "1 0.77 0.34 1"
+	set $metal "1"
+	set $roughness "0.18"
+}
+
+material "Matter/Copper" : BBFx/Matter
+{
+	set $color "0.95 0.6 0.48 1"
+	set $metal "1"
+	set $roughness "0.25"
+}
+
+material "Matter/Chrome" : BBFx/Matter
+{
+	set $color "0.97 0.97 0.98 1"
+	set $metal "1"
+	set $roughness "0.03"
+}
+
+material "Matter/Brushed Steel" : BBFx/Matter
+{
+	set $color "0.75 0.76 0.78 1"
+	set $metal "1"
+	set $roughness "0.35"
+	set $matter "2"
+	set $matterSize "10"
+}
+
+material "Matter/Hammered Bronze" : BBFx/Matter
+{
+	set $color "0.8 0.52 0.26 1"
+	set $metal "1"
+	set $roughness "0.28"
+	set $relief "0.8"
+	set $matter "10"
+	set $matterSize "6"
+}
+
+material "Matter/Rusted Iron" : BBFx/Matter
+{
+	set $color "0.5 0.48 0.47 1"
+	set $second "0.64 0.35 0.18 0.95"
+	set $metal "0.9"
+	set $roughness "0.5"
+	set $matter "14"
+	set $matterSize "14"
+}
+
+material "Matter/Armor Plates" : BBFx/Matter
+{
+	set $color "0.45 0.48 0.52 1"
+	set $metal "1"
+	set $roughness "0.35"
+	set $relief "0.6"
+	set $matter "7"
+	set $matterSize "8"
+}
+
+// -- Glass and ice --
+
+material "Matter/Clear Glass" : BBFx/Matter
+{
+	set $color "0.95 0.98 1 1"
+	set $roughness "0.03"
+	set $glass "1"
+	set $varnish "1"
+}
+
+material "Matter/Ruby Glass" : BBFx/Matter
+{
+	set $color "0.9 0.05 0.1 1"
+	set $roughness "0.05"
+	set $glass "0.85"
+	set $varnish "1"
+}
+
+material "Matter/Ice" : BBFx/Matter
+{
+	set $color "0.7 0.88 1 1"
+	set $roughness "0.12"
+	set $relief "0.5"
+	set $glass "0.6"
+	set $matter "12"
+	set $matterSize "14"
+}
+
+// -- Stones --
+
+material "Matter/White Marble" : BBFx/Matter
+{
+	set $color "0.92 0.9 0.87 1"
+	set $second "0.25 0.25 0.28 0.8"
+	set $roughness "0.18"
+	set $varnish "0.6"
+	set $matter "3"
+	set $matterSize "14"
+}
+
+material "Matter/Black Marble" : BBFx/Matter
+{
+	set $color "0.03 0.03 0.035 1"
+	set $second "0.95 0.78 0.42 0.9"
+	set $roughness "0.12"
+	set $varnish "0.8"
+	set $matter "3"
+	set $matterSize "14"
+}
+
+material "Matter/Rock" : BBFx/Matter
+{
+	set $color "0.42 0.38 0.34 1"
+	set $roughness "0.85"
+	set $matter "4"
+	set $matterSize "10"
+}
+
+material "Matter/Obsidian" : BBFx/Matter
+{
+	set $color "0.015 0.012 0.02 1"
+	set $roughness "0.06"
+	set $varnish "1"
+}
+
+// -- Plastics and paints --
+
+material "Matter/Glossy Red" : BBFx/Matter
+{
+	set $color "0.8 0.03 0.04 1"
+	set $roughness "0.35"
+	set $varnish "1"
+}
+
+material "Matter/Matte Black" : BBFx/Matter
+{
+	set $color "0.02 0.02 0.022 1"
+	set $roughness "0.75"
+}
+
+material "Matter/White Ceramic" : BBFx/Matter
+{
+	set $color "0.92 0.92 0.9 1"
+	set $roughness "0.3"
+	set $varnish "1"
+}
+
+material "Matter/Carbon Fiber" : BBFx/Matter
+{
+	set $color "0.05 0.05 0.055 1"
+	set $roughness "0.45"
+	set $varnish "1"
+	set $matter "5"
+	set $matterSize "4"
+}
+
+material "Matter/Candy Blue" : BBFx/Matter
+{
+	set $color "0.02 0.12 0.75 1"
+	set $metal "0.85"
+	set $roughness "0.35"
+	set $varnish "1"
+}
+
+// -- Iridescent --
+
+material "Matter/Pearl" : BBFx/Matter
+{
+	set $color "0.9 0.86 0.88 1"
+	set $roughness "0.25"
+	set $film "0.5"
+	set $varnish "0.8"
+}
+
+material "Matter/Soap Bubble" : BBFx/Matter
+{
+	set $color "0.3 0.3 0.3 1"
+	set $metal "1"
+	set $roughness "0.05"
+	set $film "1"
+}
+
+material "Matter/Beetle" : BBFx/Matter
+{
+	set $color "0.1 0.5 0.35 1"
+	set $metal "1"
+	set $roughness "0.22"
+	set $film "0.9"
+}
+
+// -- Light --
+
+material "Matter/Neon Cyan" : BBFx/Matter
+{
+	set $color "0.02 0.02 0.02 1"
+	set $glow "0 0.9 1 6"
+}
+
+material "Matter/Neon Magenta" : BBFx/Matter
+{
+	set $color "0.02 0.02 0.02 1"
+	set $glow "1 0.05 0.7 6"
+}
+
+material "Matter/Embers" : BBFx/Matter
+{
+	set $color "0.05 0.045 0.04 1"
+	set $glow "1 0.28 0.03 10"
+	set $roughness "0.8"
+	set $relief "0.8"
+	set $matter "8"
+	set $matterSize "12"
+}
+
+material "Matter/Circuits" : BBFx/Matter
+{
+	set $color "0.02 0.03 0.04 1"
+	set $glow "0.1 0.8 1 8"
+	set $metal "0.6"
+	set $roughness "0.35"
+	set $matter "9"
+	set $matterSize "7"
+}
+
+material "Matter/Light Bands" : BBFx/Matter
+{
+	set $color "0.03 0.03 0.03 1"
+	set $glow "1 0.3 0.05 8"
+	set $roughness "0.4"
+	set $matter "11"
+	set $matterSize "8"
+}
+
+material "Matter/City Windows" : BBFx/Matter
+{
+	set $color "0.035 0.04 0.05 1"
+	set $glow "1 0.72 0.4 3"
+	set $metal "0.3"
+	set $roughness "0.45"
+	set $matter "13"
+	set $matterSize "2.6"
+}
+
+// -- Floors --
+
+material "Matter/Wet Asphalt" : BBFx/Matter
+{
+	set $color "0.09 0.09 0.095 1"
+	set $roughness "0.92"
+	set $relief "0.5"
+	set $mirror "1"
+	set $matter "6"
+	set $matterSize "10"
+}
+
+material "Matter/Black Mirror" : BBFx/Matter
+{
+	set $color "0.01 0.01 0.012 1"
+	set $roughness "0.04"
+	set $mirror "1"
+}
+
+material "Matter/Polished Concrete" : BBFx/Matter
+{
+	set $color "0.35 0.35 0.34 1"
+	set $roughness "0.3"
+	set $relief "0.15"
+	set $mirror "0.8"
+	set $matter "1"
+	set $matterSize "16"
+}

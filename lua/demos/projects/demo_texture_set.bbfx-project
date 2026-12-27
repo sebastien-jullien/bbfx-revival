@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-24T06:03:37Z",
+  "created": "2026-12-25T03:29:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -51,6 +51,7 @@
       "pitch": 15.0,
       "yaw": 0.0
     },
+    "clock": "manual",
     "effectRack": {
       "gamepadBindings": {},
       "keyBindings": {}
@@ -60,8 +61,7 @@
       "version": 2
     },
     "network": {
-      "knownPeers": [],
-      "role": "standalone"
+      "sharedFaders": []
     },
     "nodeEditor": {
       "collapsed": [],
@@ -221,10 +221,11 @@
           "mask_invert": false,
           "material_out": "TextureBlend/1/blend",
           "tex_a": "BumpyMetal.jpg",
-          "tex_b": "RustySteel.jpg"
+          "tex_b": "RustySteel.jpg",
+          "texture_out": "TextureBlend/1/blend/picture"
         },
         "ports": {
-          "dt": 0.01690860092639923,
+          "dt": 0.015538199804723263,
           "enabled": 1.0,
           "factor": -0.699999988079071,
           "mask_offset_u": 0.0,
@@ -342,21 +343,27 @@
         "id": "overlay",
         "inputNames": [
           "alpha",
+          "distance",
           "enabled",
           "material_source",
+          "size",
           "visible"
         ],
         "outputNames": [
           "entity"
         ],
         "params": {
+          "distance": 100.0,
           "material": "BaseWhite",
-          "mode": "screen_aligned"
+          "mode": "screen_aligned",
+          "size": 1.0
         },
         "ports": {
           "alpha": 1.0,
+          "distance": 100.0,
           "enabled": 1.0,
           "material_source": 1.0,
+          "size": 1.0,
           "visible": 1.0
         },
         "position": {
@@ -532,7 +539,7 @@
           "transition_time": 0.20000000298023224
         },
         "ports": {
-          "dt": 0.01690860092639923,
+          "dt": 0.015538199804723263,
           "enabled": 1.0,
           "goto_index": -1.0,
           "next": 0.0,
@@ -710,5 +717,5 @@
     "bpm": 144.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.3"
+  "version": "3.6.0"
 }

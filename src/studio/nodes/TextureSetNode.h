@@ -41,7 +41,6 @@ public:
 
     // Accesseurs pour les tests (TSET-001..006)
     void setPresets(const std::vector<Preset>& list);
-    const std::vector<Preset>& getPresets() const { return mPresets; }
     int  getCurrentIndex() const { return mCurrentIndex; }
     int  getNextIndex()    const { return mNextIndex; }
     float getCurrentFactor() const;

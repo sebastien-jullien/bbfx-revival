@@ -11,6 +11,9 @@
 #include "../../bindings/LuaJson.h"
 #include "../commands/LinkCommands.h"
 #include "../commands/EditCommands.h"
+#include "../commands/GraphCommands.h"
+#include "../nodes/SceneNode.h"
+#include "../../core/Stage.h"
 #include "../../core/ParamSpec.h"
 #include "../../midi/MidiLearnManager.h"
 #include "../nodes/MaterialBridgeNode.h"
@@ -33,12 +36,15 @@
 #include <cmath>
 #include <functional>
 #include <set>
+#include <tuple>
 
 namespace ned = ax::NodeEditor;
 
 namespace bbfx {
 
 int NodeEditorPanel::sCopyCounter = 0;
+static constexpr float kAsleepAlpha = 0.45f;    // nœuds d'une scène qui dort
+static constexpr float kReadable = 5.0f;        // hauteur d'un texte à l'écran, en points, sous laquelle il ne se lit plus
 
 // ── Color map by node type name ───────────────────────────────────────────────
 static const std::map<std::string, ImVec4> kNodeColors = {
@@ -93,7 +99,8 @@ int NodeEditorPanel::categoryColumn(const std::string& typeName) const {
     static const std::set<std::string> kScene = {
         "SceneObjectNode", "BillboardLayerNode", "FullscreenOverlayNode",
         "MaterialBridgeNode", "MaterialNode", "TextureNode",
-        "CameraNode", "LightNode", "SkyboxNode", "FogNode", "ParticleNode",
+        "CameraNode", "ShotNode", "LightNode", "LightRigNode", "EnvironmentNode", "SkyboxNode", "FogNode", "ParticleNode",
+        "SwarmNode", "GpuParticleNode", "TextNode", "RibbonNode", "SculptNode",
         "VideoCrossfadeNode", "TheoraClipNode", "VideoLibraryNode", "VideoSlicerNode"
     };
     if (kInputs.count(typeName)) return 1;
@@ -372,13 +379,14 @@ NodeEditorPanel::NodeEditorPanel(sol::state& lua) : mLua(lua) {
     mEditorContext = ned::CreateEditor(&cfg);
 
     // v3.5.2 Sprint S6 Lot X — auto-layout fresh preset-loaded nodes.
-    Debugger::registerPresetLoadCallback(
+    mPresetCallback = Debugger::registerPresetLoadCallback(
         [this](const std::vector<std::string>& names) {
             this->autoLayoutNodes(names);
         });
 }
 
 NodeEditorPanel::~NodeEditorPanel() {
+    Debugger::unregisterPresetLoadCallback(mPresetCallback);
     if (mEditorContext) {
         ned::DestroyEditor(mEditorContext);
         mEditorContext = nullptr;
@@ -484,6 +492,9 @@ void NodeEditorPanel::forgetNode(const std::string& name) {
     for (auto& pin : it->second.inputPins) mStalePinIds.push_back(pin);
     for (auto& pin : it->second.outputPins) mStalePinIds.push_back(pin);
     mNodes.erase(it);
+    mResync = true;
+    // Also clean stale links referencing deleted nodes
+    std::erase_if(mLinks, [&](const LinkData& lk) { return lk.fromNode == name || lk.toNode == name; });
     mCachedNodeRects.erase(name);
     std::erase_if(mPendingPositions, [&](const NodePosition& np) { return np.name == name; });
 }
@@ -521,11 +532,8 @@ void NodeEditorPanel::syncFromDAG() {
 
     // Remove nodes no longer in DAG — also track their editor IDs for ned cleanup
     std::vector<std::string> toRemove;
-    for (auto& [name, _] : mNodes) {
-        bool found = false;
-        for (auto& n : names) if (n == name) { found = true; break; }
-        if (!found) toRemove.push_back(name);
-    }
+    for (auto& [name, _] : mNodes)
+        if (!animator->getRegisteredNode(name)) toRemove.push_back(name);
     for (auto& name : toRemove) forgetNode(name);
 
     // Add new nodes (links are synced afterwards in syncLinksFromDAG)
@@ -590,17 +598,16 @@ void NodeEditorPanel::syncLinksFromDAG() {
     auto dagLinks = animator->getLinks();
 
     // Build a set of existing link keys for fast lookup
+    using Key = std::tuple<std::string, std::string, std::string, std::string>;
     auto linkKey = [](const std::string& fn, const std::string& fp,
-                      const std::string& tn, const std::string& tp) {
-        return fn + "\0" + fp + "\0" + tn + "\0" + tp;
-    };
+                      const std::string& tn, const std::string& tp) { return Key(fn, fp, tn, tp); };
 
-    std::set<std::string> existingKeys;
+    std::set<Key> existingKeys;
     for (auto& lk : mLinks)
         existingKeys.insert(linkKey(lk.fromNode, lk.fromPort, lk.toNode, lk.toPort));
 
     // Build a set of DAG keys to detect stale links
-    std::set<std::string> dagKeys;
+    std::set<Key> dagKeys;
     for (auto& dl : dagLinks)
         dagKeys.insert(linkKey(dl.fromNode, dl.fromPort, dl.toNode, dl.toPort));
 
@@ -645,8 +652,11 @@ void NodeEditorPanel::render() {
         return;
     }
 
-    syncFromDAG();
-    syncLinksFromDAG();
+    if (const auto* graph = Animator::instance(); graph && (std::exchange(mResync, false) || mSeenChanges != graph->getChanges())) {
+        mSeenChanges = graph->getChanges();
+        syncFromDAG();
+        syncLinksFromDAG();
+    }
 
     ned::SetCurrentEditor(mEditorContext);
     ned::Begin("DAG", {0, 0});
@@ -659,18 +669,6 @@ void NodeEditorPanel::render() {
     if (!mStalePinIds.empty()) {
         mStalePinIds.clear(); // pins are cleaned with their node
     }
-    // Also clean stale links referencing deleted nodes
-    {
-        std::set<std::string> validNodes;
-        for (auto& [name, _] : mNodes) validNodes.insert(name);
-        mLinks.erase(
-            std::remove_if(mLinks.begin(), mLinks.end(), [&](const LinkData& lk) {
-                return validNodes.find(lk.fromNode) == validNodes.end() ||
-                       validNodes.find(lk.toNode) == validNodes.end();
-            }),
-            mLinks.end());
-    }
-
 
     placeDroppedNodes();
 
@@ -713,8 +711,13 @@ void NodeEditorPanel::render() {
 
     auto* animator = Animator::instance();
 
+    // De loin, un texte haut de quelques points ne se lit pas : un trait de sa longueur le remplace.
+    const bool tiny = ImGui::GetTextLineHeight() < kReadable * ned::GetCurrentZoom();
+
     // ── Draw nodes ────────────────────────────────────────────────────────────
-    for (auto& [name, nd] : mNodes) {
+    for (auto& entry : mNodes) {
+        const std::string& name = entry.first;
+        auto& nd = entry.second;
         auto* node = animator ? animator->getRegisteredNode(name) : nullptr;
 
         ImVec4 col = nodeColor(nd.typeName);
@@ -748,39 +751,65 @@ void NodeEditorPanel::render() {
                 col = ImVec4(0.40f, 1.00f, 0.40f, a);
             }
         }
+        // Un nœud d'une scène qui dort s'efface un peu.
+        const bool asleep = node && node->getStage() && !node->getStage()->isAwake();
+        if (asleep) col.w *= kAsleepAlpha;
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, asleep ? kAsleepAlpha : 1.0f);
         ned::PushStyleColor(ned::StyleColor_NodeBorder, col);
+
+        // Hors de la vue, une ligne garde sa place sans être écrite.
+        const auto place = ned::GetNodePosition(nd.id), size = ned::GetNodeSize(nd.id);
+        const bool away = !nd.widths.empty() && size.x > 1.0f && !ImGui::IsRectVisible(place, {place.x + size.x, place.y + size.y});
+        nd.widths.resize(1 + nd.inputPins.size() + nd.outputPins.size());
+        const auto row = [&nd, away, tiny, &col](std::size_t index, auto&& write) {
+            if (away || (tiny && nd.widths[index] > 0.0f)) {
+                const ImVec2 room{nd.widths[index], ImGui::GetTextLineHeight()};
+                if (!away) {
+                    const auto from = ImGui::GetCursorScreenPos();
+                    const auto ink = index == 0 ? ImGui::GetColorU32(col) : ImGui::GetColorU32(ImGuiCol_TextDisabled);
+                    ImGui::GetWindowDrawList()->AddRectFilled({from.x, from.y + room.y * 0.3f}, {from.x + room.x, from.y + room.y * 0.7f}, ink);
+                }
+                ImGui::Dummy(room);
+                return;
+            }
+            const float left = ImGui::GetCursorScreenPos().x;
+            write();
+            nd.widths[index] = ImGui::GetItemRectMax().x - left;
+        };
         ned::BeginNode(nd.id);
 
         // Title bar
-        ImGui::PushStyleColor(ImGuiCol_Text, col);
-        if (!nodeEnabled) {
-            ImGui::Text("[OFF] %s", nd.typeName.c_str());
-        } else if (node && !node->getErrorText().empty()) {
-            ImGui::Text("[ERROR] %s", nd.typeName.c_str());
-        } else {
-            ImGui::TextUnformatted(nd.typeName.c_str());
-        }
-        ImGui::PopStyleColor();
-        ImGui::SameLine();
-        ImGui::TextDisabled("  %s", name.c_str());
-
-        // FX badge for SceneObjectNode — show count of connected FX nodes
-        if (nd.typeName == "SceneObjectNode" && node) {
-            int fxCount = 0;
-            std::string fxTooltip;
-            for (const auto& link : mLinks) {
-                if (link.fromNode != name || link.fromPort != "entity" || link.toPort != "entity") continue;
-                if (fxCount++) fxTooltip += "\n";
-                fxTooltip += link.toNode;
+        row(0, [&] {
+            ImGui::PushStyleColor(ImGuiCol_Text, col);
+            if (!nodeEnabled) {
+                ImGui::Text("[OFF] %s", nd.typeName.c_str());
+            } else if (node && !node->getErrorText().empty()) {
+                ImGui::Text("[ERROR] %s", nd.typeName.c_str());
+            } else {
+                ImGui::TextUnformatted(nd.typeName.c_str());
             }
-            if (fxCount > 0) {
-                ImGui::SameLine();
-                ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, "FX:%d", fxCount);
-                if (ImGui::IsItemHovered() && !fxTooltip.empty()) {
-                    ImGui::SetTooltip("%s", fxTooltip.c_str());
+            ImGui::PopStyleColor();
+            ImGui::SameLine();
+            ImGui::TextDisabled("  %s", name.c_str());
+
+            // FX badge for SceneObjectNode — show count of connected FX nodes
+            if (nd.typeName == "SceneObjectNode" && node) {
+                int fxCount = 0;
+                std::string fxTooltip;
+                for (const auto& link : mLinks) {
+                    if (link.fromNode != name || link.fromPort != "entity" || link.toPort != "entity") continue;
+                    if (fxCount++) fxTooltip += "\n";
+                    fxTooltip += link.toNode;
+                }
+                if (fxCount > 0) {
+                    ImGui::SameLine();
+                    ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, "FX:%d", fxCount);
+                    if (ImGui::IsItemHovered() && !fxTooltip.empty()) {
+                        ImGui::SetTooltip("%s", fxTooltip.c_str());
+                    }
                 }
             }
-        }
+        });
 
         // Check if node is collapsed — only show connected pins
         bool isCollapsed = mCollapsedNodes.count(name) > 0;
@@ -804,15 +833,17 @@ void NodeEditorPanel::render() {
             ned::PushStyleColor(ned::StyleColor_PinRect,       pcol);
             ned::PushStyleColor(ned::StyleColor_PinRectBorder, pcol);
             ned::BeginPin(nd.inputPins[i], ned::PinKind::Input);
-            ImGui::Text("> %s", nd.inputNames[i].c_str());
-            if (!isCollapsed && node) {
-                auto& inputs = node->getInputs();
-                auto it = inputs.find(nd.inputNames[i]);
-                if (it != inputs.end()) {
-                    ImGui::SameLine();
-                    ImGui::TextDisabled("%.3f", it->second->getValue());
+            row(1 + i, [&] {
+                ImGui::Text("> %s", nd.inputNames[i].c_str());
+                if (!isCollapsed && node) {
+                    auto& inputs = node->getInputs();
+                    auto it = inputs.find(nd.inputNames[i]);
+                    if (it != inputs.end()) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("%.3f", it->second->getValue());
+                    }
                 }
-            }
+            });
             ned::EndPin();
             ned::PopStyleColor(2);
         }
@@ -825,20 +856,23 @@ void NodeEditorPanel::render() {
             ned::PushStyleColor(ned::StyleColor_PinRect,       pcol);
             ned::PushStyleColor(ned::StyleColor_PinRectBorder, pcol);
             ned::BeginPin(nd.outputPins[i], ned::PinKind::Output);
-            ImGui::Text("%s >", nd.outputNames[i].c_str());
-            if (!isCollapsed && node) {
-                auto& outputs = node->getOutputs();
-                auto it = outputs.find(nd.outputNames[i]);
-                if (it != outputs.end()) {
-                    ImGui::SameLine();
-                    ImGui::TextDisabled("%.3f", it->second->getValue());
+            row(1 + nd.inputPins.size() + i, [&] {
+                ImGui::Text("%s >", nd.outputNames[i].c_str());
+                if (!isCollapsed && node) {
+                    auto& outputs = node->getOutputs();
+                    auto it = outputs.find(nd.outputNames[i]);
+                    if (it != outputs.end()) {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("%.3f", it->second->getValue());
+                    }
                 }
-            }
+            });
             ned::EndPin();
             ned::PopStyleColor(2);
         }
 
         ned::EndNode();
+        ImGui::PopStyleVar();
         ned::PopStyleColor(); // NodeBorder
         if (!nodeEnabled) ned::PopStyleColor(); // NodeBg
     }
@@ -924,9 +958,8 @@ void NodeEditorPanel::render() {
     showNodeContextMenu();
 
     // ── Flow animation on links ─────────────────────────────────────────────
-    for (auto& lk : mLinks) {
-        ned::Flow(lk.id);
-    }
+    if (!tiny)
+        for (auto& lk : mLinks) ned::Flow(lk.id);
 
     // ── Ajout rapide : double-clic dans le vide de l'éditeur ─────────────────
     mHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_RootWindow);
@@ -944,6 +977,7 @@ void NodeEditorPanel::render() {
             for (const auto& name : *mWantedSelection)
                 if (const auto it = mNodes.find(name); it != mNodes.end()) ned::SelectNode(it->second.id, true);
             mWantedSelection.reset();
+            if (std::exchange(mShowWanted, false)) ned::NavigateToSelection(false, 0.4f);
         }
     }
     if (!mWantedSelection) {
@@ -987,7 +1021,6 @@ void NodeEditorPanel::render() {
 
     // Cache node rects + mouse canvas position for hit-test during drag-drop
     // (drag-drop target is processed AFTER ned::End, so we can't call ned:: API there)
-    mCachedNodeRects.clear();
     for (auto& [name, nd] : mNodes) {
         auto npos = ned::GetNodePosition(nd.id);
         auto nsz = ned::GetNodeSize(nd.id);
@@ -1048,88 +1081,14 @@ void NodeEditorPanel::render() {
         }
     }
 
-    if (!mNodeGroups.empty()) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        float cScale = mCanvasRef1.x - mCanvasRef0.x;
-        if (std::abs(cScale) > 0.0001f) {
-            float invScale = 1.0f / cScale;
-            auto canvasToScreen = [&](float cx, float cy) -> ImVec2 {
-                return {(cx - mCanvasRef0.x) * invScale, (cy - mCanvasRef0.y) * invScale};
-            };
-
-            for (auto& grp : mNodeGroups) {
-                float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
-                for (auto& name : grp.memberNames) {
-                    auto it = mCachedNodeRects.find(name);
-                    if (it == mCachedNodeRects.end()) continue;
-                    minX = std::min(minX, it->second.x);
-                    minY = std::min(minY, it->second.y);
-                    maxX = std::max(maxX, it->second.x + it->second.w);
-                    maxY = std::max(maxY, it->second.y + it->second.h);
-                }
-                if (minX >= FLT_MAX) continue;
-
-                float pad = 20.0f;
-                ImVec2 p1 = canvasToScreen(minX - pad, minY - pad - 22);
-                ImVec2 p2 = canvasToScreen(maxX + pad, maxY + pad);
-
-                // Body
-                ImVec4 col4 = ImColor::HSV(grp.hue, 0.3f, 0.4f, 0.15f);
-                ImVec4 border4 = ImColor::HSV(grp.hue, 0.5f, 0.6f, 0.5f);
-                dl->AddRectFilled(p1, p2, ImGui::ColorConvertFloat4ToU32(col4), 8.0f);
-                dl->AddRect(p1, p2, ImGui::ColorConvertFloat4ToU32(border4), 8.0f, 0, 1.5f);
-
-                // Title bar
-                ImVec2 titleP2 = {p2.x, p1.y + 20};
-                ImVec4 titleBg = ImColor::HSV(grp.hue, 0.4f, 0.35f, 0.5f);
-                dl->AddRectFilled(p1, titleP2, ImGui::ColorConvertFloat4ToU32(titleBg), 8.0f, ImDrawFlags_RoundCornersTop);
-                ImVec4 textCol = ImColor::HSV(grp.hue, 0.3f, 0.95f, 1.0f);
-                dl->AddText({p1.x + 8, p1.y + 3}, ImGui::ColorConvertFloat4ToU32(textCol), grp.name.c_str());
-                std::string countStr = "(" + std::to_string(grp.memberNames.size()) + ")";
-                ImVec2 countSz = ImGui::CalcTextSize(countStr.c_str());
-                dl->AddText({titleP2.x - countSz.x - 8, p1.y + 3}, IM_COL32(180, 180, 180, 180), countStr.c_str());
-            }
-        }
+    for (const auto& group : mNodeGroups) {
+        ImVec2 p1, p2;
+        if (frameAround(group.memberNames, p1, p2))
+            drawFrame(p1, p2, group.hue, 1.0f, group.name, "(" + std::to_string(group.memberNames.size()) + ")");
     }
+    drawScenes();
 
-    // ── Node comments overlay (yellow bubble above node) ─────────────────
-    if (!mNodeComments.empty()) {
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        ImVec2 winPos = ImGui::GetWindowPos();
-        // Canvas→screen conversion using cached refs
-        // mCanvasRef0 = ScreenToCanvas({0,0}), mCanvasRef1 = ScreenToCanvas({1,0})
-        // scale = mCanvasRef1.x - mCanvasRef0.x (canvas units per screen pixel)
-        float cScale = mCanvasRef1.x - mCanvasRef0.x;
-        if (std::abs(cScale) > 0.0001f) {
-            float invScale = 1.0f / cScale;
-            auto canvasToScreen = [&](float cx, float cy) -> ImVec2 {
-                return {(cx - mCanvasRef0.x) * invScale, (cy - mCanvasRef0.y) * invScale};
-            };
-
-            for (auto& [name, comment] : mNodeComments) {
-                auto it = mCachedNodeRects.find(name);
-                if (it == mCachedNodeRects.end()) continue;
-                auto& rect = it->second;
-                ImVec2 screenPos = canvasToScreen(rect.x, rect.y);
-                // Position bubble above the node
-                float bubbleY = screenPos.y - 30;
-                float bubbleX = screenPos.x;
-
-                // Truncate to first 50 chars
-                std::string display = comment.substr(0, 50);
-                if (comment.size() > 50) display += "...";
-
-                ImVec2 textSz = ImGui::CalcTextSize(display.c_str());
-                float pad = 4;
-                ImVec2 p1 = {bubbleX - pad, bubbleY - pad};
-                ImVec2 p2 = {bubbleX + textSz.x + pad, bubbleY + textSz.y + pad};
-
-                dl->AddRectFilled(p1, p2, IM_COL32(200, 180, 50, 200), 4.0f);
-                dl->AddRect(p1, p2, IM_COL32(180, 160, 30, 255), 4.0f);
-                dl->AddText({bubbleX, bubbleY}, IM_COL32(0, 0, 0, 255), display.c_str());
-            }
-        }
-    }
+    drawNotes();
 
     // ── Minimap (interactive overview in bottom-right corner) ──────────────
     if (!mNodes.empty() && mCachedNodeRects.size() >= 2) {
@@ -1368,7 +1327,7 @@ void NodeEditorPanel::render() {
         }
         // Accept texture → create TextureNode + auto-link to SceneObjectNode under cursor
         for (const auto& [kind, type] : {std::pair{"TEXTURE_NAME", "TextureNode"}, {"MATERIAL_NAME", "MaterialNode"},
-                                         {"SHADER_NAME", "ShaderFxNode"}})
+                                         {"SHADER_NAME", "ShaderFxNode"}, {"VIDEO_NAME", "TheoraClipNode"}})
             if (auto* payload = ImGui::AcceptDragDropPayload(kind)) {
                 const std::string file(static_cast<const char*>(payload->Data));
                 mDropScreenPos = ImGui::GetMousePos();
@@ -1407,6 +1366,157 @@ void NodeEditorPanel::render() {
 // Première ligne d'un preset enregistré depuis le Studio : lui seul peut être remplacé.
 static constexpr const char* kSavedPreset = "-- Preset saved from the Studio";
 
+// ── Scènes ───────────────────────────────────────────────────────────────────
+
+/// Le cadre d'une scène entoure ceux de ses groupes, titre compris.
+static constexpr float kSceneMargin = 30.0f;
+
+bool NodeEditorPanel::frameAround(const std::vector<std::string>& names, ImVec2& topLeft, ImVec2& bottomRight, float around) const {
+    const float scale = mCanvasRef1.x - mCanvasRef0.x;
+    if (std::abs(scale) < 0.0001f) return false;
+    ImRect box(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    for (const auto& name : names)
+        if (const auto it = mCachedNodeRects.find(name); it != mCachedNodeRects.end())
+            box.Add(ImRect(it->second.x, it->second.y, it->second.x + it->second.w, it->second.y + it->second.h));
+    if (box.Min.x >= FLT_MAX) return false;
+    const float pad = 20.0f + around;
+    constexpr float kTitle = 22.0f;
+    const auto toScreen = [&](float x, float y) { return ImVec2{(x - mCanvasRef0.x) / scale, (y - mCanvasRef0.y) / scale}; };
+    topLeft = toScreen(box.Min.x - pad, box.Min.y - pad - kTitle - around * 0.5f);
+    bottomRight = toScreen(box.Max.x + pad, box.Max.y + pad);
+    return true;
+}
+
+void NodeEditorPanel::drawFrame(ImVec2 topLeft, ImVec2 bottomRight, float hue, float strength,
+                                const std::string& title, const std::string& note) const {
+    const auto colour = [&](float saturation, float value, float alpha) {
+        return ImGui::ColorConvertFloat4ToU32(ImColor::HSV(hue, saturation, value, alpha * strength));
+    };
+    auto* dl = ImGui::GetWindowDrawList();
+    // De loin, les titres rapetissent avec le graphe sans devenir illisibles.
+    const float scale = std::abs(mCanvasRef1.x - mCanvasRef0.x);
+    const float size = ImGui::GetFontSize() * std::clamp(1.4f / std::max(scale, 0.0001f), 0.72f, 1.0f), height = size + 6.0f;
+    auto* font = ImGui::GetFont();
+    const auto widthOf = [&](const std::string& text) { return font->CalcTextSizeA(size, FLT_MAX, 0.0f, text.c_str()).x; };
+    dl->AddRectFilled(topLeft, bottomRight, colour(0.3f, 0.4f, 0.15f), 8.0f);
+    dl->AddRect(topLeft, bottomRight, colour(0.5f, 0.6f, 0.5f), 8.0f, 0, 1.5f);
+    dl->AddRectFilled(topLeft, {bottomRight.x, topLeft.y + height}, colour(0.4f, 0.35f, 0.5f), 8.0f, ImDrawFlags_RoundCornersTop);
+    const float noteWidth = widthOf(note);
+    dl->PushClipRect(topLeft, {bottomRight.x - 8.0f, topLeft.y + height}, true);
+    dl->AddText(font, size, {topLeft.x + 8.0f, topLeft.y + 3.0f}, colour(0.3f, 0.95f, 1.0f), title.c_str());
+    if (topLeft.x + 24.0f + widthOf(title) + noteWidth < bottomRight.x)
+        dl->AddText(font, size, {bottomRight.x - noteWidth - 8.0f, topLeft.y + 3.0f}, colour(0.0f, 0.75f, 0.8f), note.c_str());
+    dl->PopClipRect();
+}
+
+/// Note d'un nœud : une étiquette jaune à son coin. Le texte se lit de près, sous la souris ou quand le nœud est choisi.
+void NodeEditorPanel::drawNotes() const {
+    const float scale = mCanvasRef1.x - mCanvasRef0.x;
+    if (std::abs(scale) < 0.0001f) return;
+    const float zoom = 1.0f / scale, line = ImGui::GetFontSize();
+    auto* dl = ImGui::GetWindowDrawList();
+    const ImVec2 windowPos = ImGui::GetWindowPos(), windowSize = ImGui::GetWindowSize();
+    const bool hoverable = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    constexpr ImU32 kPaper = IM_COL32(205, 184, 60, 235), kEdge = IM_COL32(140, 122, 25, 255), kInk = IM_COL32(20, 18, 5, 255);
+    for (const auto& entry : mNodeComments) {
+        const std::string &name = entry.first, &note = entry.second;
+        const auto it = mCachedNodeRects.find(name);
+        if (it == mCachedNodeRects.end()) continue;
+        const ImVec2 corner{(it->second.x - mCanvasRef0.x) * zoom, (it->second.y - mCanvasRef0.y) * zoom};
+        const ImRect tab(corner.x - 6.0f, corner.y - 6.0f, corner.x + 5.0f, corner.y + 5.0f);
+        dl->AddRectFilled(tab.Min, tab.Max, kPaper, 2.0f);
+        dl->AddRect(tab.Min, tab.Max, kEdge, 2.0f);
+        const bool pointed = hoverable && ImGui::IsMouseHoveringRect({tab.Min.x - 3.0f, tab.Min.y - 3.0f}, {tab.Max.x + 3.0f, tab.Max.y + 3.0f});
+        if (zoom < 0.7f && !pointed && mSelectedNodes.count(name) == 0) continue;
+        const float width = std::min(line * 24.0f, std::max(line * 8.0f, windowSize.x - 24.0f));
+        const ImVec2 text = ImGui::CalcTextSize(note.c_str(), nullptr, false, width);
+        // Au-dessus du titre du groupe, sans sortir du panneau.
+        const bool grouped = std::any_of(mNodeGroups.begin(), mNodeGroups.end(), [&](const auto& group) {
+            return std::find(group.memberNames.begin(), group.memberNames.end(), name) != group.memberNames.end();
+        });
+        ImVec2 at{corner.x, corner.y - text.y - 12.0f - (grouped ? 42.0f * zoom : 0.0f)};
+        at.x = std::clamp(at.x, windowPos.x + 8.0f, std::max(windowPos.x + 8.0f, windowPos.x + windowSize.x - text.x - 12.0f));
+        at.y = std::max(at.y, windowPos.y + 8.0f);
+        dl->AddRectFilled({at.x - 6.0f, at.y - 4.0f}, {at.x + text.x + 6.0f, at.y + text.y + 4.0f}, kPaper, 4.0f);
+        dl->AddRect({at.x - 6.0f, at.y - 4.0f}, {at.x + text.x + 6.0f, at.y + text.y + 4.0f}, kEdge, 4.0f);
+        dl->AddText(ImGui::GetFont(), line, at, kInk, note.c_str(), nullptr, width);
+    }
+}
+
+void NodeEditorPanel::drawScenes() const {
+    const auto& mix = Stages::instance().getMix();
+    const auto* asked = Stages::instance().getAsked();
+    for (const auto& [name, nd] : mNodes) {
+        if (nd.typeName != "SceneNode") continue;
+        const auto* scene = SceneNode::find(name);
+        const auto members = SceneNode::members(name);
+        ImVec2 p1, p2;
+        if (!scene || !frameAround(members, p1, p2, kSceneMargin)) continue;
+        const bool shown = scene->isShown(), leaving = !shown && mix.from == scene->getScenery() && mix.part() < 1.0f;
+        const char* state = shown ? "on screen" : leaving ? "leaving" : asked && *asked == name ? "next" : "asleep";
+        // Teinte propre à chaque nom, la même d'une séance à l'autre.
+        unsigned hash = 2166136261u;
+        for (const unsigned char c : name) hash = (hash ^ c) * 16777619u;
+        drawFrame(p1, p2, static_cast<float>(hash % 360) / 360.0f, shown || leaving ? 1.4f : 0.7f, name, state);
+    }
+}
+
+void NodeEditorPanel::sceneMenu(const std::string& name) {
+    const auto* scene = SceneNode::find(name);
+    if (!scene) return;
+    if (ImGui::MenuItem("Show now", nullptr, false, !scene->isShown() && scene->isEnabled())) scene->show();
+    if (ImGui::MenuItem("Show on the next bar", nullptr, false, !scene->isShown() && scene->isEnabled())) scene->show(4);
+    ImGui::Separator();
+    if (ImGui::MenuItem("Select the scene and its nodes")) {
+        const auto members = SceneNode::members(name);
+        std::set<std::string> all(members.begin(), members.end());
+        all.insert(name);
+        setSelection(std::move(all));
+    }
+    if (ImGui::MenuItem("Save as a scene file...") && mSaveSceneFn) mSaveSceneFn(name);
+    if (ImGui::MenuItem("Dissolve (keep its nodes)")) mBetweenFrames([this, name] { dissolveScene(name, mLua); });
+}
+
+void NodeEditorPanel::sceneMenuOfSelection() {
+    if (mSelectedNodes.empty()) return;
+    if (mSelectedNodes.size() == 1 && SceneNode::find(mSelectedNode)) {
+        if (ImGui::BeginMenu("Scene")) {
+            sceneMenu(mSelectedNode);
+            ImGui::EndMenu();
+        }
+        return;
+    }
+    std::vector<std::string> names;
+    bool inScene = false;
+    for (const auto& name : mSelectedNodes) {
+        const auto* node = Animator::instance()->getRegisteredNode(name);
+        if (!node || node->getTypeName() == "RootTimeNode" || node->getTypeName() == "SceneNode") continue;
+        names.push_back(name);
+        inScene |= node->getStage() != nullptr;
+    }
+    if (names.empty() || !ImGui::BeginMenu("Scene")) return;
+    if (ImGui::MenuItem("Make a scene of the selection"))
+        mBetweenFrames([this, names] {
+            if (const auto scene = makeScene(names, "scene", mLua); !scene.empty()) {
+                if (const auto* made = SceneNode::find(scene)) made->show();
+                setSelection({scene});
+            }
+        });
+    if (ImGui::BeginMenu("Move to")) {
+        bool any = false;
+        for (const auto& [name, nd] : mNodes) {
+            if (nd.typeName != "SceneNode") continue;
+            any = true;
+            if (ImGui::MenuItem(name.c_str())) mBetweenFrames([this, names, scene = name] { moveToScene(names, scene, mLua); });
+        }
+        if (!any) ImGui::TextDisabled("No scene yet");
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem("Take out of the scene", nullptr, false, inScene))
+        mBetweenFrames([this, names] { moveToScene(names, "", mLua); });
+    ImGui::EndMenu();
+}
+
 bool NodeEditorPanel::presetNameTaken(const std::string& presetName) {
     std::ifstream file(ResourceEnumerator::presetFile(presetName));
     std::string firstLine;
@@ -1443,6 +1553,7 @@ bool NodeEditorPanel::savePreset(const std::string& presetName, const std::strin
 
     nlohmann::json state = captureNode(*node);
     state.erase("id");
+    state.erase("scene");
     ofs << kSavedPreset << "\n"
         << "return {\n"
         << "    name = " << luaLiteral(presetName) << ", version = 2, category = \"My presets\",\n"
@@ -1506,6 +1617,14 @@ void NodeEditorPanel::handleLinkCreation() {
             }
 
             bool valid = !fromNode.empty() && !toNode.empty() && fromNode != toNode;
+            auto* from = Animator::instance()->getRegisteredNode(fromNode);
+            auto* to = Animator::instance()->getRegisteredNode(toNode);
+            if (valid && from && to && fromPort == "entity" && toPort == "entity" && !canShareEntity(*from, *to)) {
+                valid = false;
+                ned::Suspend();
+                ImGui::SetTooltip("These two nodes are not in the same scene:\na 3D object cannot be shared. Move one of them first.");
+                ned::Resume();
+            }
             if (valid) {
                 // AcceptNewItem returns true only on mouse release (link confirmed)
                 if (ned::AcceptNewItem({0.0f, 1.0f, 0.0f, 1.0f})) {
@@ -1593,40 +1712,25 @@ void NodeEditorPanel::showNodeContextMenu() {
     // Static state for group context menu
     static int sGrpCtxIdx = -1;
     static char sGrpRenameBuf[128] = {};
+    static std::string sSceneMenu;      // scène dont le cadre est sous la souris
 
     if (ned::ShowBackgroundContextMenu()) {
         mCreateMenuPos = ImGui::GetMousePos();
         // Check if right-click is on a group title bar
         sGrpCtxIdx = -1;
-        float cScale = mCanvasRef1.x - mCanvasRef0.x;
-        if (std::abs(cScale) > 0.0001f) {
-            float invScale = 1.0f / cScale;
-            for (int gi = 0; gi < static_cast<int>(mNodeGroups.size()); ++gi) {
-                auto& grp = mNodeGroups[gi];
-                float minX = FLT_MAX, minY = FLT_MAX, maxX = -FLT_MAX, maxY = -FLT_MAX;
-                for (auto& name : grp.memberNames) {
-                    auto it = mCachedNodeRects.find(name);
-                    if (it == mCachedNodeRects.end()) continue;
-                    minX = std::min(minX, it->second.x);
-                    minY = std::min(minY, it->second.y);
-                    maxX = std::max(maxX, it->second.x + it->second.w);
-                    maxY = std::max(maxY, it->second.y + it->second.h);
-                }
-                if (minX >= FLT_MAX) continue;
-                float pad = 20.0f;
-                // Convert group bounds to screen coords
-                ImVec2 gp1 = {(minX - pad - mCanvasRef0.x) * invScale,
-                              (minY - pad - 22 - mCanvasRef0.y) * invScale};
-                ImVec2 gp2 = {(maxX + pad - mCanvasRef0.x) * invScale,
-                              (maxY + pad - mCanvasRef0.y) * invScale};
-                if (mCreateMenuPos.x >= gp1.x && mCreateMenuPos.x <= gp2.x &&
-                    mCreateMenuPos.y >= gp1.y && mCreateMenuPos.y <= gp2.y) {
-                    sGrpCtxIdx = gi;
-                    std::strncpy(sGrpRenameBuf, grp.name.c_str(), sizeof(sGrpRenameBuf) - 1);
-                    break;
-                }
-            }
+        const auto under = [this](const std::vector<std::string>& names, float around = 0.0f) {
+            ImVec2 p1, p2;
+            return frameAround(names, p1, p2, around) && mCreateMenuPos.x >= p1.x && mCreateMenuPos.x <= p2.x &&
+                   mCreateMenuPos.y >= p1.y && mCreateMenuPos.y <= p2.y;
+        };
+        for (int gi = 0; gi < static_cast<int>(mNodeGroups.size()) && sGrpCtxIdx < 0; ++gi) {
+            if (!under(mNodeGroups[gi].memberNames)) continue;
+            sGrpCtxIdx = gi;
+            std::strncpy(sGrpRenameBuf, mNodeGroups[gi].name.c_str(), sizeof(sGrpRenameBuf) - 1);
         }
+        sSceneMenu.clear();
+        for (const auto& [name, nd] : mNodes)
+            if (nd.typeName == "SceneNode" && under(SceneNode::members(name), kSceneMargin)) sSceneMenu = name;
         if (sGrpCtxIdx >= 0) {
             ImGui::OpenPopup("GroupContextMenu");
         } else {
@@ -1634,6 +1738,13 @@ void NodeEditorPanel::showNodeContextMenu() {
         }
     }
     if (ImGui::BeginPopup("NodeCreationMenu")) {
+        if (!sSceneMenu.empty() && SceneNode::find(sSceneMenu)) {
+            if (ImGui::BeginMenu(("Scene: " + sSceneMenu).c_str())) {
+                sceneMenu(sSceneMenu);
+                ImGui::EndMenu();
+            }
+            ImGui::Separator();
+        }
         ImGui::TextDisabled("Create Node");
         ImGui::Separator();
 
@@ -1836,6 +1947,8 @@ void NodeEditorPanel::showNodeContextMenu() {
                 }
             }
         }
+
+        sceneMenuOfSelection();
 
         // Collapse/Expand toggle
         if (!mSelectedNode.empty()) {
@@ -2162,10 +2275,14 @@ void NodeEditorPanel::copySelection() {
     auto* anim = Animator::instance();
     mClipboard = {};
 
+    // Une scène emporte ses nœuds.
+    const auto names = withSceneMembers({mSelectedNodes.begin(), mSelectedNodes.end()});
+    const std::set<std::string> copied(names.begin(), names.end());
+
     // Compute centroid of selected nodes
     float cx = 0, cy = 0;
     int cnt = 0;
-    for (auto& name : mSelectedNodes) {
+    for (auto& name : names) {
         auto it = mNodes.find(name);
         if (it != mNodes.end()) {
             auto pos = ned::GetNodePosition(it->second.id);
@@ -2175,7 +2292,7 @@ void NodeEditorPanel::copySelection() {
     if (cnt > 0) { cx /= cnt; cy /= cnt; }
 
     // Serialize each selected node
-    for (auto& name : mSelectedNodes) {
+    for (auto& name : names) {
         auto it = mNodes.find(name);
         if (it == mNodes.end()) continue;
         NodeSnapshot snap;
@@ -2196,7 +2313,7 @@ void NodeEditorPanel::copySelection() {
     if (anim) {
         auto dagLinks = anim->getLinks();
         for (auto& dl : dagLinks) {
-            if (mSelectedNodes.count(dl.fromNode) && mSelectedNodes.count(dl.toNode)) {
+            if (copied.count(dl.fromNode) && copied.count(dl.toNode)) {
                 mClipboard.links.push_back({dl.fromNode, dl.fromPort, dl.toNode, dl.toPort});
             }
         }
@@ -2226,10 +2343,13 @@ void NodeEditorPanel::paste() {
     auto compound = std::make_unique<CompoundCommand>(
         "Paste " + std::to_string(mClipboard.nodes.size()) + " nodes");
 
-    // Create nodes
-    for (auto& snap : mClipboard.nodes) {
-        compound->add(std::make_unique<CreateNodeCommand>(
-            snap.typeName, nameMap[snap.name], mLua, snap.state));
+    // Les scènes sont à la fin de la copie : elles se créent les premières. Un nœud collé sans sa
+    // scène va dans celle qui est à l'image.
+    for (auto snap = mClipboard.nodes.rbegin(); snap != mClipboard.nodes.rend(); ++snap) {
+        auto state = snap->state;
+        if (const auto scene = nameMap.find(state.value("scene", std::string())); scene != nameMap.end()) state["scene"] = scene->second;
+        else state.erase("scene");
+        compound->add(std::make_unique<CreateNodeCommand>(snap->typeName, nameMap[snap->name], mLua, std::move(state)));
     }
 
     // Create internal links (using remapped names)

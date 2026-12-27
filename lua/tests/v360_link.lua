@@ -1,0 +1,275 @@
+-- v360_link.lua — deux BBFx jouent le même show (OBJ-360-710 à 714).
+--
+-- Lancé deux fois en même temps, avec BBFX_ROLE=leader et BBFX_ROLE=follower et un même dossier
+-- d'échange BBFX_MEET : l'un mène, l'autre suit, chacun note ce qu'il joue et l'autre compare.
+
+package.path = "lua/?.lua;" .. package.path
+local T = require "tests.harness"
+
+local ROLE, MEET = os.getenv("BBFX_ROLE"), os.getenv("BBFX_MEET")
+local HOLD = tonumber(os.getenv("BBFX_HOLD") or "20")       -- secondes de tenue mesurées
+
+local function put(name, text)
+    local file = assert(io.open(MEET .. "/" .. name .. ".part", "w"))
+    file:write(text or "ok")
+    file:close()
+    os.remove(MEET .. "/" .. name)
+    os.rename(MEET .. "/" .. name .. ".part", MEET .. "/" .. name)
+end
+
+local function get(name, seconds)
+    local from, text = dbg.steady(), nil
+    while not text and dbg.steady() - from < (seconds or 60) do
+        local file = io.open(MEET .. "/" .. name, "r")
+        if file then text = file:read("a") file:close() else T.wait(1) end
+    end
+    return text
+end
+
+--- Attend selon l'horloge du PC : les deux n'ont pas la même cadence d'images.
+local function rest(seconds)
+    local from = dbg.steady()
+    while dbg.steady() - from < seconds do T.wait(1) end
+end
+
+--- La même petite scène des deux côtés.
+local function show()
+    dbg.new()
+    T.wait(4)
+    for _, name in ipairs({ "rouge", "bleu" }) do dbg.create("SceneObjectNode", name) end
+    dbg.create("MathNode", "calcul")
+    T.wait(5)
+    dbg.scene_make("Rouge", { "rouge" })
+    T.wait(4)
+    dbg.scene_make("Bleu", { "bleu" })
+    T.wait(4)
+    dbg.fader_assign(0, "calcul", "a")
+    dbg.fader_assign(1, "calcul", "b")
+    T.wait(3)
+end
+
+--- Note battement et heure à chaque image pendant tant de secondes.
+local function follow_beat(seconds)
+    local rows, from = {}, dbg.steady()
+    while dbg.steady() - from < seconds do
+        T.wait(1)
+        local s = dbg.show_state()
+        rows[#rows + 1] = string.format("%.6f %.6f", s.at, s.beat)
+    end
+    return table.concat(rows, "\n")
+end
+
+local function parse(text)
+    local rows = {}
+    for t, b in (text or ""):gmatch("([%d%.%-e]+) ([%d%.%-e]+)") do rows[#rows + 1] = { t = tonumber(t), b = tonumber(b) } end
+    return rows
+end
+
+--- Écart en secondes, image par image : le battement de l'autre au même instant, sur une droite.
+local function gaps(mine, theirs, bpm)
+    local list, j = {}, 1
+    for _, row in ipairs(mine) do
+        while j < #theirs and theirs[j + 1].t < row.t do j = j + 1 end
+        local a, z = theirs[j], theirs[j + 1]
+        if z and a.t <= row.t and z.t - a.t < 0.2 then
+            local there = a.b + (z.b - a.b) * (row.t - a.t) / (z.t - a.t)
+            list[#list + 1] = math.abs(row.b - there) * 60 / bpm
+        end
+    end
+    table.sort(list)
+    return list
+end
+
+-- Réglages écrits jusqu'ici ; un dossier neuf n'en a pas encore.
+local function settings_text()
+    local file = io.open(dbg.settings_path(), "r")
+    if not file then return "" end
+    local text = file:read("a")
+    file:close()
+    return text
+end
+
+local steps = {}
+
+steps.leader = {
+    { "Mener", function()
+        show()
+        dbg.tempo(128)
+        dbg.link_name("Regie")
+        dbg.link_fader(1, true)
+        dbg.link_lead()
+        T.wait_until(function() return dbg.link_state().code ~= "" end, 300)
+        local code = dbg.link_state().code
+        T.check("LNK-001 un code court s'affiche", code:match("^%u[%u%d]+%-[%u%d]+$") ~= nil and #code == 9, code)
+        local settings = settings_text()
+        T.check("LNK-002 le code n'est pas écrit dans les réglages", not settings:find(code, 1, true) and not settings:find(code:gsub("%-", ""), 1, true))
+        put("code", code)
+        T.check("LNK-003 l'autre PC est là", get("inside", 90) ~= nil)
+        T.wait(20)
+        local s = dbg.link_state()
+        T.equal("LNK-004 il est affiché", s.guests[1] and s.guests[1].name, "Salle")
+    end },
+    { "Battement", function()
+        dbg.timeline_paused(false)
+        rest(10)
+        put("measure")
+        put("beats", follow_beat(HOLD))
+        get("beats_read", HOLD + 60)
+    end },
+    { "Ordres", function()
+        dbg.scene_show("Rouge", 0)
+        rest(0.5)
+        put("scene_red")
+        get("scene_red_seen")
+        dbg.scene_show("Bleu", 0)
+        rest(0.5)
+        put("scene_blue")
+        get("scene_blue_seen")
+        dbg.trigger_set_action(0, 3, "chord:Verse")
+        dbg.trigger_fire(0, 3)
+        rest(0.5)
+        put("chord")
+        get("chord_seen")
+        dbg.fader(0, 0.8)
+        dbg.fader(1, 0.8)
+        rest(0.5)
+        put("fader")
+        get("fader_seen")
+        dbg.seek(200)
+        rest(1.0)
+        local there = dbg.show_state()
+        put("jump", there.beat .. " " .. there.at)
+        get("jump_seen")
+        dbg.timeline_paused(true)
+        rest(0.5)
+        put("pause", tostring(dbg.show_state().beat))
+        get("pause_seen")
+        dbg.timeline_paused(false)
+        rest(0.5)
+        dbg.tempo(140)
+        rest(1.5)
+        put("tempo")
+        get("tempo_seen")
+        dbg.panic_all()
+        rest(0.8)
+        put("panic")
+        get("panic_seen")
+    end },
+    { "Coupure", function()
+        dbg.tempo(128)
+        rest(2)
+        local before = dbg.show_state().beat
+        dbg.link_mute(true)                 -- le câble est débranché
+        put("cut", tostring(before))
+        rest(tonumber(os.getenv("BBFX_CUT") or "30"))
+        dbg.link_mute(false)
+        put("back")
+        put("beats2", follow_beat(12))
+        get("beats2_read", 90)
+    end },
+    { "Refus", function()
+        local s = get("refused", 90)
+        T.check("LNK-050 l'autre a fini", s ~= nil)
+        T.wait(20)
+    end },
+}
+
+steps.follower = {
+    { "Suivre", function()
+        show()
+        dbg.tempo(90)
+        dbg.timeline_paused(true)
+        dbg.link_name("Salle")
+        dbg.link_skew(1234.5)               -- l'horloge de l'autre PC n'est pas la nôtre
+        local code = assert(get("code", 90))
+        dbg.link_look(true)
+        T.check("LNK-010 les BBFx du réseau se trouvent", T.wait_until(function() return #dbg.link_state().found > 0 end, 900))
+        dbg.link_look(false)
+        dbg.link_join("127.0.0.1", "AAAA-AAAA")
+        T.check("LNK-011 un mauvais code est refusé", T.wait_until(function() return dbg.link_state().error ~= "" end, 900), dbg.link_state().error)
+        T.check("LNK-012 et aucun ordre ne passe", not dbg.link_state().linked and dbg.show_state().paused and dbg.show_state().bpm == 90)
+        dbg.link_stop()
+        dbg.link_join("127.0.0.1", code:lower():gsub("%-", " "))
+        T.check("LNK-013 le bon code relie, sans tiret ni majuscule", T.wait_until(function() return dbg.link_state().linked end, 900), dbg.link_state().error)
+        put("inside")
+        T.equal("LNK-014 le nom de celui qui mène est affiché", dbg.link_state().leader, "Regie")
+    end },
+    { "Battement", function()
+        get("measure", 60)
+        local mine = parse(follow_beat(HOLD))
+        T.near("LNK-020 le tempo est celui de l'autre", dbg.show_state().bpm, 128, 0.001)
+        T.check("LNK-021 la lecture aussi", not dbg.show_state().paused and dbg.link_state().following)
+        local list = gaps(mine, parse(get("beats", HOLD + 60)), 128)
+        local worst, typical = list[math.max(1, math.floor(#list * 0.99))] or 1, list[math.max(1, #list // 2)] or 1
+        T.check("LNK-022 même battement à 5 ms", #list > 60 and worst < 0.005, string.format("%d images, milieu %.2f ms, 99 %% sous %.2f ms, pire %.2f ms", #list, typical * 1000, worst * 1000, (list[#list] or 1) * 1000))
+        put("beats_read")
+    end },
+    { "Ordres", function()
+        get("scene_red")
+        T.equal("LNK-030 la scène suit", dbg.show_state().scene, "Rouge")
+        put("scene_red_seen")
+        get("scene_blue")
+        T.equal("LNK-031 la suivante aussi", dbg.show_state().scene, "Bleu")
+        put("scene_blue_seen")
+        get("chord")
+        T.check("LNK-032 un accord suit", dbg.chord_active("Verse"))
+        put("chord_seen")
+        get("fader")
+        T.near("LNK-033 un fader partagé suit", dbg.get("calcul", "a"), 0.8, 0.01)
+        T.near("LNK-034 un fader non partagé reste ici", dbg.get("calcul", "b"), 0, 0.01)
+        put("fader_seen")
+        local beat, at = get("jump"):match("(%S+) (%S+)")
+        local here = dbg.show_state()
+        T.near("LNK-035 un saut suit", here.beat, tonumber(beat) + (here.at - tonumber(at)) * 128 / 60, 0.05)
+        put("jump_seen")
+        beat = tonumber(get("pause"))
+        T.check("LNK-036 la pause suit, à la même place", dbg.show_state().paused and math.abs(dbg.show_state().beat - beat) < 0.02, dbg.show_state().beat .. " pour " .. beat)
+        put("pause_seen")
+        get("tempo")
+        T.near("LNK-037 un nouveau tempo suit", dbg.show_state().bpm, 140, 0.001)
+        put("tempo_seen")
+        get("panic")
+        T.check("LNK-038 PANIC suit", not dbg.chord_active("Verse"))
+        put("panic_seen")
+    end },
+    { "Coupure", function()
+        get("cut", 60)
+        rest(5)
+        local a = dbg.show_state()          -- « at » : l'instant exact de ce battement
+        rest(8)
+        local b = dbg.show_state()
+        T.near("LNK-040 le réseau coupé, le show continue au même tempo", (b.beat - a.beat) / (b.at - a.at) * 60, 128, 0.1)
+        get("back", 120)
+        local last, worst = dbg.show_state(), 0
+        local from = dbg.steady()
+        local rows = {}
+        while dbg.steady() - from < 12 do
+            T.wait(1)
+            local s = dbg.show_state()
+            worst = math.max(worst, math.abs(s.beat - last.beat - (s.at - last.at) * 128 / 60))
+            last = s
+            rows[#rows + 1] = { t = s.at, b = s.beat }
+        end
+        T.check("LNK-041 le retour ne fait aucun saut", worst < 0.12, worst)
+        local list = gaps({ table.unpack(rows, math.floor(#rows * 0.6)) }, parse(get("beats2", 60)), 128)
+        T.check("LNK-042 et le battement est de nouveau le même", #list > 20 and list[math.floor(#list * 0.95)] < 0.005, #list > 0 and list[math.floor(#list * 0.95)] * 1000)
+        put("beats2_read")
+    end },
+    { "Refus", function()
+        dbg.link_stop()
+        T.wait(5)
+        dbg.link_version("9.9.9")
+        dbg.link_join("127.0.0.1")
+        T.check("LNK-051 une autre version est refusée, avec la raison", T.wait_until(function() return dbg.link_state().error:find("version", 1, true) ~= nil end, 900), dbg.link_state().error)
+        dbg.link_stop()
+        dbg.link_version(bbfx.version or "3.6.0")
+        dbg.link_join("127.0.0.1")
+        T.check("LNK-052 un PC déjà associé revient sans code", T.wait_until(function() return dbg.link_state().linked end, 900), dbg.link_state().error)
+        local settings = settings_text()
+        T.check("LNK-053 la clé gardée est illisible", settings:find("dpapi:", 1, true) ~= nil)
+        dbg.link_stop()
+        put("refused")
+    end },
+}
+
+T.run(assert(steps[ROLE], "BBFX_ROLE : leader ou follower"))

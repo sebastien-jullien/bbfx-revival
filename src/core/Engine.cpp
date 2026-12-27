@@ -1,10 +1,16 @@
 #include "Engine.h"
+#include "Meter.h"
+#include "ShaderCache.h"
 #include "StatsOverlay.h"
 #include "AssetManifest.h"
 #include "PrimitiveNodes.h"
+#include "Stage.h"
 #include "UserPaths.h"
 #include "../video/TheoraClip.h"
 #include "../record/VideoExporter.h"
+#include "Transport.h"
+#include <OgreCompositorChain.h>
+#include <OgreCompositorManager.h>
 #include <OgreOverlaySystem.h>
 #include <OgreViewport.h>
 #include <OgreCamera.h>
@@ -35,9 +41,8 @@ public:
         if (success) {
             mShaderGen->validateMaterial(schemeName, mat->getName(), mat->getGroup());
             // Return the RTSS-generated technique (last one added), not the original
-            unsigned short numTechs = mat->getNumTechniques();
-            for (short i = (short)numTechs - 1; i >= 0; --i) {
-                Ogre::Technique* tech = mat->getTechnique((unsigned short)i);
+            for (auto i = static_cast<unsigned short>(mat->getNumTechniques()); i-- > 0;) {
+                Ogre::Technique* tech = mat->getTechnique(i);
                 if (tech->getSchemeName() == schemeName) {
                     return tech;
                 }
@@ -57,6 +62,26 @@ public:
         auto* render = Ogre::Root::getSingleton().getRenderSystem();
         for (int type = 0; type < Ogre::GPT_COUNT; ++type)
             render->unbindGpuProgram(static_cast<Ogre::GpuProgramType>(type));
+    }
+};
+
+/// Quand la brume ou les lampes changent, OGRE refait tous les programmes et vide au passage la liste des
+/// techniques de chaque matière. Une matière préparée mais pas encore chargée n'est jamais recompilée :
+/// son objet passerait en blanc, ou le dessin s'arrêterait net.
+class MatterRepair : public Ogre::RenderQueue::RenderableListener {
+public:
+    bool renderableQueued(Ogre::Renderable* rend, Ogre::uint8, Ogre::ushort, Ogre::Technique** technique, Ogre::RenderQueue*) override {
+        const auto& matter = rend->getMaterial();
+        if (matter && matter->getSupportedTechniques().empty()) {
+            matter->compile();
+            if (auto* repaired = rend->getTechnique()) *technique = repaired;
+        }
+        if (!*technique) {
+            auto fallback = Ogre::MaterialManager::getSingleton().getDefaultMaterial(false);
+            fallback->compile();
+            *technique = fallback->getBestTechnique();
+        }
+        return *technique != nullptr;
     }
 };
 
@@ -152,17 +177,16 @@ void Engine::initOGRE(bool externalGLContext) {
     Ogre::NameValuePairList params;
     fillWindowParams(params, externalGLContext);
     mRenderWindow = mRoot->createRenderWindow("BBFx", 800, 600, false, &params);
+    ShaderCache::open();
 
     mSceneManager = mRoot->createSceneManager("OctreeSceneManager");
 
     mOverlaySystem = new Ogre::OverlaySystem();
     mSceneManager->addRenderQueueListener(mOverlaySystem);
-    releaseShadersAfterDrawing(*mSceneManager);
 
     // Initialize RTSS (auto-generates shaders for fixed-function materials)
     if (Ogre::RTShader::ShaderGenerator::initialize()) {
         auto* shaderGen = Ogre::RTShader::ShaderGenerator::getSingletonPtr();
-        shaderGen->addSceneManager(mSceneManager);
         sShaderResolver = std::make_unique<ShaderGeneratorResolver>(shaderGen);
         Ogre::MaterialManager::getSingleton().addListener(sShaderResolver.get());
         // RTSS auto-enregistre déjà la HardwareSkinningFactory ; on règle juste le
@@ -172,14 +196,14 @@ void Engine::initOGRE(bool externalGLContext) {
             hwSkin->setMaxCalculableBoneCount(80);
     }
 
-    Ogre::Camera* cam = mSceneManager->createCamera("MainCamera");
-    cam->setNearClipDistance(0.1f);
+    prepareScene(mSceneManager);
+    auto* cam = mSceneManager->getCamera("MainCamera");
     cam->setAutoAspectRatio(true);
     auto* vp = mRenderWindow->addViewport(cam);
     vp->setBackgroundColour(Ogre::ColourValue(0.2f, 0.2f, 0.4f));
 
     loadResources();
-    new StatsOverlay();
+    mStatsOverlay = std::make_unique<StatsOverlay>();
     mInputManager = new InputManager();
 
     cout << "OGRE " << OGRE_VERSION_MAJOR << "." << OGRE_VERSION_MINOR << "." << OGRE_VERSION_PATCH
@@ -187,7 +211,7 @@ void Engine::initOGRE(bool externalGLContext) {
 }
 
 Engine::~Engine() {
-    delete StatsOverlay::instance();
+    mStatsOverlay.reset();
     delete mInputManager;
     mInputManager = nullptr;
     // OverlaySystem : retirer le listener puis le détruire AVANT mRoot (qui détruit
@@ -197,6 +221,8 @@ Engine::~Engine() {
         delete mOverlaySystem;
         mOverlaySystem = nullptr;
     }
+    mScreenQuad.reset();
+    ShaderCache::save();
     delete mRoot;
     mRoot = nullptr;
     if (mWindow) {
@@ -265,9 +291,11 @@ void Engine::loadResources() {
     Ogre::ResourceGroupManager::getSingleton().initialiseAllResourceGroups();
 }
 
-void Engine::releaseShadersAfterDrawing(Ogre::SceneManager& scene) {
+void Engine::watchDrawing(Ogre::SceneManager& scene) {
     static ShaderRelease release;
+    static MatterRepair repair;
     scene.addRenderQueueListener(&release);
+    scene.getRenderQueue()->setRenderableListener(&repair);
 }
 
 void Engine::fillWindowParams(Ogre::NameValuePairList& params, bool externalGLContext) {
@@ -280,8 +308,44 @@ void Engine::fillWindowParams(Ogre::NameValuePairList& params, bool externalGLCo
     }
 }
 
+void Engine::prepareScene(Ogre::SceneManager* scene) {
+    if (auto* shaders = Ogre::RTShader::ShaderGenerator::getSingletonPtr()) shaders->addSceneManager(scene);
+    watchDrawing(*scene);
+    Meter::watch(*scene);
+    scene->createCamera("MainCamera")->setNearClipDistance(0.1f);
+}
+
 Ogre::SceneManager* Engine::getSceneManager() const {
-    return mSceneManager;
+    const auto& stage = Stage::current();
+    return stage ? stage->getScene() : mSceneManager;
+}
+
+Ogre::SceneManager* Engine::createStageScene() {
+    auto* scene = mRoot->createSceneManager("OctreeSceneManager");
+    prepareScene(scene);
+    scene->getRootSceneNode()->createChildSceneNode(kEditorPlace)->attachObject(scene->getCamera("MainCamera"));
+    scene->setAmbientLight(mSceneManager->getAmbientLight());
+    return scene;
+}
+
+Ogre::Rectangle2D& Engine::getScreenQuad() {
+    if (!mScreenQuad) {
+        mScreenQuad = std::make_unique<Ogre::Rectangle2D>(true);
+        mScreenQuad->setCorners(-1.0f, 1.0f, 1.0f, -1.0f);
+        mScreenQuad->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
+    }
+    return *mScreenQuad;
+}
+
+void Engine::destroyStageScene(Ogre::SceneManager* scene) {
+    forgetScene(scene);
+    mSettings.erase(scene);
+    if (auto* shaders = Ogre::RTShader::ShaderGenerator::getSingletonPtr()) {
+        shaders->removeSceneManager(scene);
+        // Une matière préparée avant la prochaine image a besoin d'un décor de référence.
+        if (!shaders->getActiveSceneManager()) shaders->_setActiveSceneManager(mSceneManager);
+    }
+    mRoot->destroySceneManager(scene);
 }
 
 Ogre::RenderWindow* Engine::getRenderWindow() const {
@@ -337,7 +401,7 @@ void Engine::startRendering() {
         }
 
         if (time) {
-            time->update();
+            Transport::instance().advance(*time);
         }
         if (animator) {
             animator->renderOneFrame();
@@ -396,6 +460,20 @@ void Engine::clearVideoExporter(VideoExporter* exporter) {
 }
 
 Ogre::RenderTarget* Engine::getPictureTarget() const { return mRenderWindow; }
+
+bool Engine::setCompositor(Ogre::RenderTarget* target, const std::string& name, bool on) {
+    auto& manager = Ogre::CompositorManager::getSingleton();
+    if (!target || target->getNumViewports() == 0 || !manager.getByName(name)) return false;
+    auto* view = target->getViewport(0);
+    if (manager.getCompositorChain(view)->getCompositorPosition(name) == Ogre::CompositorChain::NPOS) {
+        if (!on) return true;
+        if (!manager.addCompositor(view, name)) return false;
+    }
+    manager.setCompositorEnabled(view, name, on);
+    return true;
+}
+
+bool Engine::setImageEffect(const std::string& name, bool on) { return setCompositor(getPictureTarget(), name, on); }
 
 void Engine::savePicture(const std::string& path) {
     if (!mRenderWindow) throw std::runtime_error("nothing to capture");

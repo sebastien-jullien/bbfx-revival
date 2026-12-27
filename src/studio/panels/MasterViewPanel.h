@@ -9,8 +9,7 @@ namespace bbfx {
 
 class StudioEngine;
 class OutputManager;
-class SyncManager;
-struct PeerInfo;
+class ShowLink;
 
 /// Unified dashboard panel showing all output thumbnails, network peer
 /// status & latency, and active scene indicator.  Read-only — never
@@ -19,7 +18,7 @@ class MasterViewPanel {
 public:
     MasterViewPanel() = default;
 
-    void render(StudioEngine* engine, SyncManager* sync);
+    void render(StudioEngine* engine, const ShowLink& link);
 
     /// Set the active scene name (called from StudioApp render loop / Lot P).
     void setActiveScene(const std::string& chordName, int zoneCount,
@@ -28,21 +27,10 @@ public:
 
 private:
     void renderOutputTiles(OutputManager* mgr);
-    void renderNetworkSection(SyncManager* sync);
+    void renderNetworkSection(const ShowLink& link);
     void renderSceneSection();
 
     // ── State ────────────────────────────────────────────────────────────────
-    int mSelectedPeerIdx = -1;
-
-    // Latency history per peer (mini graph)
-    struct LatencyHistory {
-        std::string ip;
-        std::deque<float> samples;
-        static constexpr int kMaxSamples = 60;
-    };
-    std::vector<LatencyHistory> mLatencyHistories;
-    LatencyHistory* findOrCreateHistory(const std::string& ip);
-
     // Active scene info (set by Lot P integration)
     std::string mActiveSceneChord;
     int         mActiveSceneZoneCount = 0;

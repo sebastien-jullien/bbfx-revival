@@ -19,10 +19,14 @@ public:
     Ogre::SceneNode* getSceneNode() const { return mSceneNode; }
     Ogre::ParticleSystem* getSystem() const { return mPsys; }
     const std::string& getTemplateName() const { return mTemplateName; }
+    /// Le rendu HDR additionne sans limite : ces particules, faites pour une image bornée, y finiraient en blanc.
+    /// Leur somme s'arrête alors à la pleine lumière, et garde sa couleur.
+    static void setBounded(bool on);
 private:
     void resolveTarget();
     /// Montre les couleurs voulues par le modèle de particules.
     static void showColours(Ogre::ParticleSystem& system);
+    static void boundLight(Ogre::Material& material);
     Ogre::SceneManager* mScene;
     Ogre::SceneNode* mSceneNode = nullptr;
     Ogre::ParticleSystem* mPsys = nullptr;

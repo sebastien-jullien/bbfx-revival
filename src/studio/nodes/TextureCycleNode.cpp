@@ -1,6 +1,8 @@
 #include "TextureCycleNode.h"
+#include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <iostream>
 #include <sstream>
@@ -232,7 +234,7 @@ void TextureCycleNode::update() {
     // (Without delta detection, a port stuck at 0 would constantly reset the cycle.)
     auto itIdx = in.find("index");
     if (itIdx != in.end()) {
-        int requested = static_cast<int>(itIdx->second->getValue() + 0.5f);
+        int requested = static_cast<int>(std::lround(itIdx->second->getValue()));
         if (requested != mPrevIndexInput) {
             if (!mTextures.empty()
              && requested >= 0 && requested < static_cast<int>(mTextures.size())) {
@@ -264,7 +266,7 @@ void TextureCycleNode::update() {
         // vers 0) → triggerGoto(0) spurieux à la frame 1. (réf. TextureSetNode)
         float gv = itGoto->second->getValue();
         if (gv >= 0.0f) {
-            int g = static_cast<int>(gv + 0.5f);
+            int g = static_cast<int>(std::lround(gv));
             if (g != mPrevGotoIndex) {
                 triggerGoto(g);
                 mPrevGotoIndex = g;
@@ -316,9 +318,11 @@ void TextureCycleNode::update() {
     }
 
     auto* curMir = mSpec.getParam("current_texture");
-    if (curMir) curMir->stringVal = getCurrentTexture();
+    if (curMir) Preload::instance().follow(curMir->stringVal, getCurrentTexture());
     auto* nxtMir = mSpec.getParam("next_texture");
-    if (nxtMir) nxtMir->stringVal = getNextTexture();
+    if (nxtMir) Preload::instance().follow(nxtMir->stringVal, getNextTexture());
+    // Celle d'après se lit d'avance : elle sera prête à son tour.
+    if (!mTextures.empty()) Preload::instance().readyPicture(mTextures[static_cast<std::size_t>(mNextIndex + 1) % mTextures.size()]);
 }
 
 } // namespace bbfx

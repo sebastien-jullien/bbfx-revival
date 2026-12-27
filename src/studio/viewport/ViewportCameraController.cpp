@@ -1,7 +1,10 @@
 #include "ViewportCameraController.h"
+#include "../ShowCamera.h"
+#include "../../core/Engine.h"
 #include <OgreMath.h>
 #include <SDL3/SDL_keyboard.h>
 #include <cmath>
+#include <cstdio>
 #include <algorithm>
 
 namespace bbfx {
@@ -15,9 +18,11 @@ static constexpr float kMinDistance       = 1.0f;
 ViewportCameraController::ViewportCameraController(Ogre::SceneManager* sm, Ogre::Camera* cam)
     : mCamera(cam), mScene(sm)
 {
-    mCamNode = mCamera->getParentSceneNode();
-    if (!mCamNode) {
-        mCamNode = mScene->getRootSceneNode()->createChildSceneNode("editor_cam_node");
+    // Le show peut déjà conduire la caméra : la place de l'éditeur est à part.
+    if (mScene->hasSceneNode(Engine::kEditorPlace)) mCamNode = mScene->getSceneNode(Engine::kEditorPlace);
+    else {
+        mCamNode = mScene->getRootSceneNode()->createChildSceneNode(Engine::kEditorPlace);
+        mCamera->detachFromParent();
         mCamNode->attachObject(mCamera);
     }
 
@@ -50,6 +55,7 @@ void ViewportCameraController::handleMouseMove(float dx, float dy,
 {
     if (mMode != Mode::Editor) return;
 
+    if ((rightDown && !altDown) || (altDown && (leftDown || middleDown))) takeOver();
     if (rightDown && !altDown) {
         // FPS look mode — sensitivity scales with move speed
         // so fast strafing doesn't make it impossible to track targets
@@ -87,6 +93,7 @@ void ViewportCameraController::handleMouseWheel(float delta, float /*vpX*/, floa
 {
     if (mMode != Mode::Editor) return;
 
+    takeOver();
     // Zoom — speed proportional to distance
     float zoomAmount = delta * kZoomSpeed * (mOrbitDistance * 0.1f);
     mOrbitDistance -= zoomAmount;
@@ -115,6 +122,7 @@ void ViewportCameraController::handleKeyboard(float dt, bool /*lockOnTarget*/)
     float speed = mMoveSpeed * std::max(mOrbitDistance * 0.1f, 1.0f);
 
     if (move.squaredLength() > 0) {
+        takeOver();
         move.normalise();
         mCamNode->translate(move * speed * dt, Ogre::Node::TS_WORLD);
         auto newFwd = mCamNode->getOrientation() * Ogre::Vector3::NEGATIVE_UNIT_Z;
@@ -126,6 +134,7 @@ void ViewportCameraController::handleLockOn(float dt, float mouseDx, float mouse
 {
     if (mMode != Mode::Editor) return;
 
+    takeOver();
     // ── Determine lock target ──
     Ogre::Vector3 target = mLockTarget
         ? mLockTarget->_getDerivedPosition()
@@ -191,6 +200,21 @@ void ViewportCameraController::adjustMoveSpeed(float wheelDelta)
 }
 
 
+std::string ViewportCameraController::getView() const
+{
+    char text[128];
+    snprintf(text, sizeof(text), "%.3f %.3f %.3f %.3f %.3f %.3f", mOrbitYaw, mOrbitPitch, mOrbitDistance,
+             mOrbitCenter.x, mOrbitCenter.y, mOrbitCenter.z);
+    return text;
+}
+
+void ViewportCameraController::setView(const std::string& text)
+{
+    OrbitState s;
+    if (sscanf(text.c_str(), "%f %f %f %f %f %f", &s.yaw, &s.pitch, &s.distance, &s.center.x, &s.center.y, &s.center.z) == 6
+        && s.distance >= kMinDistance) setOrbitState(s);
+}
+
 void ViewportCameraController::update(float dt)
 {
     if (mTransitioning) {
@@ -210,6 +234,7 @@ void ViewportCameraController::update(float dt)
 void ViewportCameraController::focusOn(Ogre::SceneNode* target)
 {
     if (!target || mMode != Mode::Editor) return;
+    takeOver();
 
     // Taille et centre tels qu'affichés : un maillage peut être très réduit, ou loin de son origine.
     mOrbitCenter = target->_getDerivedPosition();
@@ -231,6 +256,7 @@ void ViewportCameraController::focusOn(Ogre::SceneNode* target)
 void ViewportCameraController::resetCamera()
 {
     if (mMode != Mode::Editor) return;
+    takeOver();
     mOrbitYaw      = mDefaultYaw;
     mOrbitPitch    = mDefaultPitch;
     mOrbitDistance  = mDefaultDistance;
@@ -243,6 +269,7 @@ void ViewportCameraController::setPresetView(int numpadKey, bool ctrlDown)
 {
     if (mMode != Mode::Editor) return;
 
+    takeOver();
     mStartYaw   = mOrbitYaw;
     mStartPitch = mOrbitPitch;
 
@@ -265,6 +292,19 @@ void ViewportCameraController::setPresetView(int numpadKey, bool ctrlDown)
 
     mTransitionTime = 0.0f;
     mTransitioning  = true;
+}
+
+void ViewportCameraController::takeOver()
+{
+    ShowCamera::instance().setFree(true);
+    if (mCamera->getParentSceneNode() == mCamNode) return;
+    const auto place = mCamera->getDerivedPosition();
+    const auto ahead = mCamera->getDerivedDirection();
+    mTransitioning = false;
+    mOrbitCenter = place + ahead * mOrbitDistance;
+    mOrbitYaw   = Ogre::Math::ATan2(-ahead.x, -ahead.z).valueDegrees();
+    mOrbitPitch = Ogre::Math::ASin(std::clamp(-ahead.y, -1.0f, 1.0f)).valueDegrees();
+    applyOrbit();
 }
 
 void ViewportCameraController::applyOrbit()

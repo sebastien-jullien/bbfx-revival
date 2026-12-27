@@ -4,18 +4,23 @@
 #include "../platform.h"
 #include "Animator.h"
 #include "../input/InputManager.h"
+#include "../fx/Atmosphere.h"
 
 #include <sol/sol.hpp>
 #include <SDL3/SDL.h>
 #include <OgreRoot.h>
 #include <OgreRenderWindow.h>
 #include <OgreSceneManager.h>
+#include <OgreRectangle2D.h>
+#include <map>
+#include <memory>
 
 namespace Ogre { class OverlaySystem; }
 
 namespace bbfx {
 
 class VideoExporter;
+class StatsOverlay;
 
 class Engine {
 public:
@@ -33,10 +38,26 @@ public:
     void screenshot();
     void toggleFullscreen();
 
+    /// Gestionnaire du décor en cours (Stage) : celui du nœud qui se crée ou se calcule, sinon
+    /// le décor commun.
     Ogre::SceneManager* getSceneManager() const;
+    Ogre::SceneManager* getCommonScene() const { return mSceneManager; }
+    /// Place de la caméra dans l'éditeur : elle y revient quand ni un plan ni un `CameraNode` ne la tient.
+    static constexpr const char* kEditorPlace = "editor_cam_node";
+    /// Décor d'une scène : un gestionnaire à part, avec sa caméra « MainCamera » à la place de l'éditeur.
+    Ogre::SceneManager* createStageScene();
+    void destroyStageScene(Ogre::SceneManager* scene);
+    /// Alentours, air et mise au point d'un décor, écrits par ses nœuds.
+    SceneSetting& settingOf(Ogre::SceneManager* scene) { return mSettings[scene]; }
+    /// Vrai si l'air est dessiné sur l'image finie, et non par chaque matière.
+    virtual bool drawsAir() const { return false; }
+    /// Rectangle qui couvre l'image, pour les passes d'écran.
+    Ogre::Rectangle2D& getScreenQuad();
     Ogre::RenderWindow* getRenderWindow() const;
-    /// Là où la scène est dessinée : la fenêtre, ou l'image du Studio.
+    /// L'image montrée : celle de la fenêtre, ou du Studio, effets compris. Nulle avant la première.
     virtual Ogre::RenderTarget* getPictureTarget() const;
+    /// Allume ou éteint un effet, par son nom, sur l'image entière. Faux si ce nom n'existe pas.
+    virtual bool setImageEffect(const std::string& name, bool on);
     /// Enregistre l'image montrée. Lève une exception si c'est impossible.
     virtual void savePicture(const std::string& path);
     SDL_Window*         getSDLWindow()    const { return mWindow; }
@@ -52,10 +73,13 @@ public:
 
     /// À appeler pour chaque décor créé : ses shaders sont lâchés dès que le dessin est fini. OGRE garde
     /// sinon l'adresse du dernier employé ; détruit puis remplacé à la même adresse, le nouveau passait
-    /// pour déjà actif et la carte dessinait avec un programme détruit.
-    static void releaseShadersAfterDrawing(Ogre::SceneManager& scene);
+    /// pour déjà actif et la carte dessinait avec un programme détruit. Une matière vidée de ses
+    /// techniques par un changement de brume ou de lampes y est aussi remise en état.
+    static void watchDrawing(Ogre::SceneManager& scene);
 
 protected:
+    /// Le même geste par le CompositorManager d'OGRE, sur ce qui se dessine là.
+    static bool setCompositor(Ogre::RenderTarget* target, const std::string& name, bool on);
     // Two-phase init constructor: SDL3 window created, OGRE deferred.
     // Used by StudioEngine to interleave SDL3 GL context creation before OGRE.
     Engine(sol::state& lua, SDL_WindowFlags extraWindowFlags, bool deferOgreInit);
@@ -66,6 +90,9 @@ protected:
 
     void loadOgrePlugins();
     void loadResources();
+    void prepareScene(Ogre::SceneManager* scene);
+    /// Ce décor va disparaître avec ses caméras.
+    virtual void forgetScene(Ogre::SceneManager* /*scene*/) {}
     void fillWindowParams(Ogre::NameValuePairList& params, bool externalGLContext = false);
 
     volatile bool mStopQueued = false;
@@ -75,8 +102,11 @@ protected:
     Ogre::Root* mRoot = nullptr;
     Ogre::RenderWindow* mRenderWindow = nullptr;
     Ogre::SceneManager* mSceneManager = nullptr;
+    std::unique_ptr<Ogre::Rectangle2D> mScreenQuad;
+    std::map<Ogre::SceneManager*, SceneSetting> mSettings;
     Ogre::OverlaySystem* mOverlaySystem = nullptr; // possédé par Engine — détruit avant mRoot
     InputManager* mInputManager = nullptr;
+    std::unique_ptr<StatsOverlay> mStatsOverlay;
 
     VideoExporter* mVideoExporter = nullptr;
 

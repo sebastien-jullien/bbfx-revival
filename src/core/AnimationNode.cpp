@@ -3,14 +3,16 @@
 #include <cmath>
 #include <iostream>
 #include "Animator.h"
+#include "Engine.h"
+#include "Stage.h"
 
 namespace bbfx {
 
-AnimationNode::AnimationNode() {
-    addEnabledPort();
+AnimationNode::AnimationNode() : AnimationNode(string()) {
 }
 
-AnimationNode::AnimationNode(const string& name) : mName(name) {
+AnimationNode::AnimationNode(const string& name) : mName(name), mStage(Stage::current()) {
+    if (mStage) mStage->needsWarming();
     addEnabledPort();
 }
 
@@ -43,9 +45,18 @@ void AnimationNode::syncEnabledFromPort() {
 
 void AnimationNode::tick() {
     try {
-        syncEnabledFromPort();
-        if (!mEnabled) return;
+        if (mTouched) syncEnabledFromPort();
+        if (!mEnabled) { mStill = 0; return; }
+        if (mGiven) return;
+        const bool touched = std::exchange(mTouched, false);
+        if (restsWhenStill()) {
+            const auto now = fingerprint();
+            if (!touched && now == mStill) return;
+            mStill = now;
+        }
         ++mUpdateCount;
+        mRefused.clear();
+        const StageScope scope(mStage);
         update();
         mUpdateError.clear();
     } catch (const std::exception& e) {
@@ -79,6 +90,56 @@ AnimationNode::Ports& AnimationNode::getOutputs() { return mOutputs; }
 
 void AnimationNode::update() {}
 
+void AnimationNode::refuseValue(const AnimationPort& port) {
+    mRefused = "'" + port.getName() + "' was given an impossible number: the last good value is kept";
+    if (mReported.insert(port.getName()).second)
+        std::cerr << "[" << getTypeName() << "] '" << mName << "' : " << mRefused << std::endl;
+}
+
+void AnimationNode::showTargets(const std::vector<std::string>& names) {
+    auto* shown = getParamSpec() ? getParamSpec()->getParam("target_entity") : nullptr;
+    if (!shown) return;
+    shown->stringVal.clear();
+    for (const auto& name : names) shown->stringVal += (shown->stringVal.empty() ? "" : ", ") + name;
+}
+
+void AnimationNode::portsFollow(const ParamDef& param) {
+    const auto put = [&](const string& name, float value) {
+        if (const auto it = mInputs.find(name); it != mInputs.end()) it->second->setValue(value);
+    };
+    switch (param.type) {
+        case ParamType::FLOAT: put(param.name, param.floatVal); break;
+        case ParamType::INT:   put(param.name, static_cast<float>(param.intVal)); break;
+        case ParamType::BOOL:  put(param.name, param.boolVal ? 1.0f : 0.0f); break;
+        case ParamType::COLOR: for (int i = 0; i < 3; ++i) put(param.name + "." + "rgb"[i], param.colorVal[i]); break;
+        case ParamType::VEC3:  for (int i = 0; i < 3; ++i) put(param.name + "." + "xyz"[i], param.vec3Val[i]); break;
+        case ParamType::ENUM: {
+            const auto place = std::find(param.choices.begin(), param.choices.end(), param.stringVal);
+            if (place != param.choices.end()) put(param.name, static_cast<float>(place - param.choices.begin()));
+            break;
+        }
+        default: break;
+    }
+}
+
+std::size_t AnimationNode::fingerprint() const {
+    std::size_t sum = 1;
+    const auto add = [&sum](std::size_t part) { sum ^= part + 0x9e3779b97f4a7c15ull + (sum << 6) + (sum >> 2); };
+    if (mParamSpec)
+        for (const auto& param : mParamSpec->getParams()) {
+            if (param.readOnly) continue;
+            switch (param.type) {
+                case ParamType::FLOAT: add(std::hash<float>{}(param.floatVal)); break;
+                case ParamType::INT:   add(std::hash<int>{}(param.intVal)); break;
+                case ParamType::BOOL:  add(param.boolVal ? 2 : 1); break;
+                case ParamType::COLOR: for (float part : param.colorVal) add(std::hash<float>{}(part)); break;
+                case ParamType::VEC3:  for (float part : param.vec3Val) add(std::hash<float>{}(part)); break;
+                default:               add(std::hash<string>{}(param.stringVal)); break;
+            }
+        }
+    return sum | 1;     // jamais 0, qui veut dire « à calculer »
+}
+
 AnimationNode::UpdateErrorHook AnimationNode::sOnUpdateError = nullptr;
 
 void AnimationNode::noteUpdateError(const string& what) {
@@ -86,6 +147,12 @@ void AnimationNode::noteUpdateError(const string& what) {
     mUpdateError = what;
     std::cerr << "[" << getTypeName() << "] '" << mName << "' : " << what << std::endl;
     if (sOnUpdateError) sOnUpdateError(what.c_str());
+}
+
+Ogre::SceneManager* AnimationNode::getScene() const {
+    if (mStage) return mStage->getScene();
+    const auto* engine = Engine::instance();
+    return engine ? engine->getCommonScene() : nullptr;
 }
 
 void AnimationNode::setListener(AnimationNodeListener* listener) {
@@ -110,6 +177,8 @@ void AnimationNode::setErrorText(const string& text) {
 
 void AnimationNode::addPort(AnimationPort* port, Ports& ports) {
     port->mNode = this;
+    port->mInput = &ports == &mInputs;
+    mTouched = true;
     setFullName(port);
     ports[port->getName()] = port;
     if (mListener) mListener->notifyPortAdded(port);

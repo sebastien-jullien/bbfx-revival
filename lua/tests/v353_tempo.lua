@@ -53,10 +53,19 @@ return function()
 
     -- ── Une image qui bloque (OBJ-353-424) ───────────────────────────────
     time:setBPM(120); T.wait(2)
-    local beat, clock = dbg.get("time", "beat"), os.clock()
+    -- Le battement d'une image date de son début : il est compris entre la fin de l'image d'avant et maintenant.
+    local function sample()
+        local before = os.clock()
+        T.wait(1)
+        return dbg.get("time", "beat"), before, os.clock()
+    end
+    local beat, before, clock = sample()
     while os.clock() - clock < 2 do end
     T.wait(1)
     T.check("TMP-030 le pas donné aux animations reste à 0,1 s au plus", dbg.get("time", "dt") <= 0.1001, dbg.get("time", "dt"))
-    T.wait(3)
-    T.near("TMP-031 le battement suit le chronomètre", dbg.get("time", "beat") - beat, (os.clock() - clock) * 2, 0.15)
+    T.wait(2)
+    local last, from, to = sample()
+    local least, most = (from - clock) * 2, (to - before) * 2
+    T.check("TMP-031 le battement suit le chronomètre", last - beat >= least - 0.05 and last - beat <= most + 0.05,
+            string.format("%.3f battements, entre %.3f et %.3f au chronomètre", last - beat, least, most))
 end

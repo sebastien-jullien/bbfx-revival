@@ -2,6 +2,95 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.6.0] - 2026-12-25 — Showtime
+
+BBFx plays the music, follows a score, and comes with shows worth watching.
+
+### Watch
+- **Gallery** at startup: eight shows, twenty scenes and forty-eight effects, with moving previews. One click plays them full screen.
+- **"How it's made"** opens the real project of a show, commented step by step. A guided tour explains the program in six steps.
+- **"Your Music"**: drop a track, BBFx writes a whole show for it. `--showcase` plays every show without end.
+- Shows: Ignition, Cathédrale, Néon 2084, X-Ray Day, Nuée, Organique, Régie (played live), Façade (projection mapping).
+
+### Music and score
+- WAV, FLAC, MP3 and Ogg tracks, played by BBFx. The sound card gives the time: picture and music never drift apart.
+- Tempo, first bar, drums and parts are found automatically, and can be corrected by hand.
+- **Score**: colored sections on the Timeline call scenes, transitions, camera shots and patterns, on the bar.
+- **Scenes**: a scene that sleeps costs nothing. Eight transitions. Scenes can be saved and played from the pads.
+- Step sequencer, and actions triggered by a beat or a detected drum hit.
+- The Timeline zooms around the mouse, out to the whole show at once.
+
+### Picture
+- **High dynamic range** rendering: glow, twelve color moods, film grain, vignette, smooth edges. New projects use it; older ones keep their look until you change it.
+- **Physical materials**: metal, roughness, relief, varnish, glass. Thirty-one ready to use, twelve surroundings that light and reflect, a mirror floor. The Material Editor sets them all.
+- Soft shadows, visible light beams, fog on the ground, light rigs of up to sixteen lamps.
+- **Camera shots** chained on the bars: orbit, travel, crane, shoulder, path, with depth of field and motion blur.
+
+### Matter
+- **Swarms** of up to 20,000 objects, **500,000 particles** computed by the graphics card, that take the shape of a model, a text or a picture.
+- 3D text, light ribbons, twelve sculpted shapes, seven deformations, two new image effects (Glitch, Comic).
+- A picture can be projected onto an object from any light or object linked to it.
+- **Video on objects**: beat-synchronized playback, jumps, repeats and reverse, green-screen keying, tube and LED screens. MP4, MOV and WebM files are converted on import.
+
+### Play
+- **Take**: record what you play, replay it, export it as a video or turn it into automation lanes.
+- **MP4 export** with the music: whole show, one section, some bars or a seamless loop. `--render` does it from the command line.
+- **Shared show**: two BBFx, or up to five, find each other on the network and play the same show, paired with a code.
+- Commands from another PC, off by default, with a password that never travels. External MIDI clock.
+
+### Speed
+- Unchanged calculation nodes rest, graphics programs are kept from one start to the next, videos are converted by the graphics card.
+- **Models, materials, pictures, videos and surroundings load in the background**: the show goes on, and what was on screen stays until the new one is ready.
+- The editor itself is lighter: every panel open costs a few milliseconds, with hundreds of nodes too. A graph seen from afar no longer writes what nobody could read.
+- During a transition, a scene that does not show is no longer drawn. The particles of a sleeping scene sleep too.
+- **Performance Meter**: what each node, effect, drawing step and panel costs. Optional adaptive picture size.
+- An impossible number (division by zero) stops at the first input and is reported once.
+
+Processor time of one frame, in milliseconds, measured with the same scenes on the same PC (60 frames per second leave 16.6 ms):
+
+| Scene | Editor, 3.5.3 | Editor, 3.6.0 | Performance Mode, 3.5.3 | Performance Mode, 3.6.0 |
+|---|---|---|---|---|
+| Empty scene | 1.90 | 1.10 | 0.68 | 0.62 |
+| 25 painted textures | 2.22 | 1.49 | 0.42 | 0.61 |
+| Spectrogram | 1.97 | 1.16 | 1.04 | 0.65 |
+| One 1080p video | 1.98 | 1.19 | 0.54 | 0.63 |
+| Four 1080p videos | 4.58 | 1.49 | 3.39 | 0.66 |
+| 500 nodes | 11.91 | 6.84 | 0.56 | 0.70 |
+| 100 objects | 6.58 | 4.74 | 0.55 | 0.95 |
+| `demo_vj_full` | 5.70 | 4.13 | 1.09 | 0.90 |
+| `demo_video_wall` | 4.39 | 2.92 | 0.31 | 0.29 |
+| `demo_shader_lab` | 5.23 | 3.98 | 0.69 | 0.68 |
+
+Without the editor, a light scene can cost a fraction of a millisecond more than before: that is the price of the new rendering chain.
+
+### Behavior changes
+- The lists of materials show only those that come with BBFx, those of a plugin and yours, no longer the copies that nodes make for themselves.
+- The gallery opens at startup (Settings can turn that off). `File > Open Demo` is now `File > Technical Examples`.
+- The Preset Browser shows effects and scenes first; the presets from before 3.6.0 are under "Classics".
+- `Network Sync` is replaced by the `Network` window.
+
+### Fixed
+- Changing the fog or adding a light could turn an object white, or stop the program.
+- A video export plays the bars before the chosen part first, without writing them: trails and particles are already there on the first picture. The show then goes back to where it was. Exporting the same part twice gives exactly the same pictures.
+- Opening a video for the first time no longer stops the picture, and is ten times quicker.
+- A video still being converted no longer appears in the Asset Browser.
+- In the new rendering, the particles from before 3.6.0 keep their colors instead of adding up to white.
+- In the new rendering, light falls where it should on the cube and the two geospheres. Their files have had wrong normals since 2006; older projects keep the picture they had.
+- A new camera node shows the whole object instead of starting inside it, whatever its mode: it looks at the middle of the object, from a distance that fits. `dolly_zoom` really keeps the size of the object while the camera moves. The horizon stays level when the mode changes. Cameras of older projects do not move.
+- The node of the project clock can no longer be deleted from the console, which closed the program. Loading a preset after `dbg.test()` no longer closes it either.
+- `--d3d11` is an option of `bbfx.exe` only: the Studio says so and starts, instead of stopping.
+- `bbfx.RootTimeNode()` returns the clock of the project instead of making a second one. Both Lua examples of the README now run as written.
+- An `AccumulatorNode` made by a script stays in the graph: Lua no longer destroys it on its own.
+- Opening a project with an animated character just after leaving a scene could fail to prepare its material.
+- A video with a reversed twin could stay on a green picture when a technical example was opened again.
+- A long hitch no longer shifts the beat when BBFx follows a MIDI clock.
+- A replayed take pauses at the exact place, even when the PC is too slow for the show.
+- Moving the 3D view, or pressing Home, while a show drives the camera no longer stops the program. A deleted camera node always gives the view back to the editor, even with several of them.
+- The previews of the gallery and of the materials show their own picture, never a piece of the 3D scene.
+- Undo after typing a value with a double-click goes back to the value before the first click.
+- Surface Editor: clicking a zone no longer moves it, its settings fit in the window, and moving, resizing or renaming a zone can be undone.
+- `Target Entity` shows the linked object on every effect, and is gone from the nodes that have no target.
+
 ## [3.5.3] - 2026-12-23 — Stabilization
 
 Corrections only. What was announced and did not work now works; what cannot work yet is no longer offered.
@@ -39,35 +128,6 @@ Corrections only. What was announced and did not work now works; what cannot wor
 - Resizing the window or entering Performance Mode while an image effect is active no longer crashes the program.
 - Outputs: reopened as saved, correct image and corrections, screen unplugged during a show.
 
-- The three shipped gamepad profiles drive the faders and pads of the Performance Mode, in any project.
-- Recording: RPL replaces only what you play, OVR adds to it, a slow move keeps its shape, and a take is undone in one step. [] stops at the start.
-- A "Set Param" pad gives the former value back on its second press.
-- OSC bundles are read. Art-Net sends keep the other channels of the universe.
-- Surface zones carry their warp and blend to the output they are assigned to. Removing an output frees its zone.
-- Gamepads: a control is learned from the Learn Panel or from the Effect Rack, for any input. A gamepad already plugged in is no longer counted twice.
-
-### Working in the Studio
-- **3D view**: a short right click opens a menu for the object under the pointer, holding the button looks around. F frames what is selected, big or small. Lights and particles have handles too; snapping no longer blocks small moves.
-- **Inspector**: shows every input of every node, and the effects linked to an object.
-- The `visible` input of an object decides whether it is drawn: a lane, a link and the Inspector box write the same value.
-- **Timeline** rewritten: names, bars, lanes and spectrum line up at every zoom; loop, markers, chords and keyframes are edited with the mouse and can be undone. Moving the playhead while paused shows the picture of that moment.
-- A template dropped on the node editor opens, like everywhere else.
-- **Gallery, drops, console**: a shader, texture, material or preset dropped on an object or double-clicked goes to that object; a message says so when there is none.
-- **Material Editor**: opens the materials of BBFx, shows the change live, keeps it in the project and undoes it. Leaving the project puts the originals back.
-- **Console**: Tab completes commands, node names, node types and presets.
-- A color or shader preset dropped on an object, or loaded with an object chosen, dresses that object. Presets that announce the tempo or the sound follow them.
-- A missing material or mesh is named on its node; the material is applied as soon as it exists.
-- Handles have their colors again: red, green and blue. A double click on a slider opens the keyboard entry.
-- **Command palette**: finds every action, panel, preset, demo, template and node.
-
-### Image
-- A pixel shader chosen alone no longer makes the object disappear.
-- Settings of materials, layers and shaders follow live, without rebuilding the shader at each frame; this rebuilding ended up stopping the program after about twenty minutes.
-- Sky: plain color and gradient are visible. Fog, sky, camera, warp and blend nodes withdraw their effect when switched off.
-- Opacity of overlays and color of particles work whatever material they use. An object without a material shows its own.
-- NDI and texture sharing outputs, not included in this build, say so.
-- The eight bands of the analyzer follow the ear, and the sensitivity of the beat detector goes the right way.
-
 ### Plugins
 - Nodes, presets and scenes of a plugin are really created. The three shipped plugins work. Subgraph, scene and output template export produce a plugin that reloads.
 - Reinforced sandbox: no file, network or account access without permission.
@@ -82,8 +142,8 @@ Corrections only. What was announced and did not work now works; what cannot wor
 
 ### Behaviour changes
 - Settings that depended on the number of computations per frame were converted: shipped contents keep their look; personal projects that used a node several times per frame can look slower.
-- Network sync between two BBFx is hidden until 3.6, where it comes with a password.
-- Replaying a take in the Studio, video export with sound: 3.6.
+- Network sync between two BBFx is hidden until 3.6.0, where it comes with a password.
+- Replaying a take in the Studio, video export with sound: 3.6.0.
 - Plugin sandbox: classes giving access to files, network or the online account are no longer available; `string.dump` is removed.
 - The scale tool moved from **R** to **T**; duplicates are named `_copy`.
 

@@ -11,6 +11,7 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <netinet/tcp.h>
 #include <fcntl.h>
 #include <errno.h>
 #define closesocket close
@@ -152,7 +153,9 @@ void TcpServer::stop() {
 
 void TcpServer::acceptClients() {
     for (;;) {
-        SocketType sock = accept(mListenSocket, nullptr, nullptr);
+        sockaddr_in from{};
+        socklen_t length = sizeof(from);
+        SocketType sock = accept(mListenSocket, reinterpret_cast<sockaddr*>(&from), &length);
         if (sock == INVALID_SOCK) return;
         setNonBlocking(sock);
         if (static_cast<int>(mClients.size()) >= mMaxClients) {
@@ -165,9 +168,21 @@ void TcpServer::acceptClients() {
         Client client;
         client.socket = sock;
         client.id = mNextClientId++;
+        char address[INET_ADDRSTRLEN] = {};
+        inet_ntop(AF_INET, &from.sin_addr, address, sizeof(address));
+        client.address = address;
+        const int now = 1;      // un ordre court part sans attendre le suivant
+        setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, reinterpret_cast<const char*>(&now), sizeof(now));
+        report(client, Kind::Arrived);
         std::cout << "[TcpServer] Client " << client.id << " connected" << std::endl;
         mClients.push_back(std::move(client));
     }
+}
+
+void TcpServer::report(const Client& client, Kind kind) {
+    if (!mReportVisits) return;
+    std::lock_guard<std::mutex> lock(mInMutex);
+    mInQueue.push({client.id, "", client.address, kind});
 }
 
 void TcpServer::queueLines(Client& client) {
@@ -190,7 +205,7 @@ void TcpServer::queueLines(Client& client) {
             }
         }
         std::lock_guard<std::mutex> lock(mInMutex);
-        mInQueue.push({client.id, std::move(line)});
+        mInQueue.push({client.id, std::move(line), client.address});
     }
     client.lineBuffer.erase(0, begin);
 }
@@ -232,13 +247,17 @@ void TcpServer::listenLoop() {
             for (; !mOutQueue.empty(); mOutQueue.pop()) {
                 const auto& msg = mOutQueue.front();
                 for (auto& client : mClients)
-                    if (client.id == msg.clientId) client.outBuffer += msg.text + "\n";
+                    if (client.id == msg.clientId) {
+                        if (msg.kind == Kind::Left) client.closing = true;
+                        else client.outBuffer += msg.text + "\n";
+                    }
             }
         }
 
         for (auto it = mClients.begin(); it != mClients.end(); ) {
             if (receive(*it) && flush(*it)) { ++it; continue; }
             std::cout << "[TcpServer] Client " << it->id << " disconnected" << std::endl;
+            report(*it, Kind::Left);
             closeSocket(it->socket);
             it = mClients.erase(it);
         }
@@ -265,7 +284,12 @@ std::vector<TcpServer::Message> TcpServer::poll() {
 
 void TcpServer::send(int clientId, const std::string& msg) {
     std::lock_guard<std::mutex> lock(mOutMutex);
-    mOutQueue.push({clientId, msg});
+    mOutQueue.push({clientId, msg, ""});
+}
+
+void TcpServer::disconnect(int clientId) {
+    std::lock_guard<std::mutex> lock(mOutMutex);
+    mOutQueue.push({clientId, "", "", Kind::Left});
 }
 
 } // namespace bbfx

@@ -203,6 +203,8 @@ void ShaderFxNode::resolveTarget() {
         }
     }
 
+    showTargets({targetName});
+
     // Diagnostic log (once per target change)
     static std::string sLastDiag;
     std::string diag = getName() + "→" + targetName;

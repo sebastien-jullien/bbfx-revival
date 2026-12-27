@@ -66,13 +66,13 @@ void renameNode(PortValues& values, const std::string& from, const std::string& 
 }
 
 void renameNodeInAction(std::string& action, const std::string& from, const std::string& to) {
-    for (const std::string kind : {"enable:", "disable:", "compositor:"})
+    for (const char* kind : {"enable:", "disable:", "compositor:", "scene:", "shot:"})
         if (action == kind + from) {
             action = kind + to;
             return;
         }
-    for (const std::string kind : {"set_param:", "reset:"})
-        if (action.starts_with(kind + from + ".")) {
+    for (const std::string_view kind : {"set_param:", "reset:"})
+        if (action.starts_with(std::string(kind) + from + ".")) {
             action.replace(kind.size(), from.size(), to);
             return;
         }

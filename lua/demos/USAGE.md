@@ -1,25 +1,31 @@
 # BBFx Demos
 
-## BBFx Studio v3.5.3 (GUI Application)
+## BBFx Studio v3.6.0 (GUI Application)
 
-Launch the graphical studio interface, from any folder, then **File → Open Demo**:
+Launch the graphical studio interface, from any folder. The Gallery opens: the demos below are its **Technical Examples** page, also under **File → Open Demo**:
 ```
 bbfx-studio.exe
 ```
 
 **CLI arguments:**
-- `--default` or `--reset` — Start fresh: no last project, panels back in place. Settings are kept
-- `--clear` — Erase settings and panel layout for good. Projects are kept
-- `--demo <name>` — Open a demo
+- `--default` — Load default project
+- `--reset` — Reset settings to defaults
+- `--clear` — Start with empty graph
 - `--fullscreen` — Start in fullscreen
-- `--d3d11` — Use Direct3D11 renderer instead of OpenGL 3+
+- `--d3d11` — `bbfx.exe` only: Direct3D 11 instead of OpenGL 3+
+- `--show <name>` — Play a show: ignition, cathedrale, neon, xray, nuee, organique, regie, facade
+- `--showcase` — Every show, one after the other, until **Esc**
+- `--render <show or project> <file.mp4>` — Write a video without opening the interface; `--size 1920x1080`, `--fps 60`, `--section Drop`, `--bars 9-16`, `--loop`
+- `--silent` — No sound
 
 **Panels:**
 - **Viewport** — Live OGRE render, resizable, FPS/resolution/mode overlay
 - **Node Editor** — Interactive DAG: drag pins to create links, Delete to remove, color by type, real-time port values, flow animation on links
 - **Inspector** — Auto-generated widgets from ParamSpec: float sliders, int spinners, bool checkboxes, enum dropdowns, color pickers, vec3 editors, mesh/texture/material/shader/particle/compositor selectors. Rename/delete nodes.
 - **Timeline** — Beat/bar markers, chord state blocks, BPM, transport, 8-band audio spectrum
-- **Preset Browser** — 100 presets grouped by category (Camera, Color, Composition, Geometry, Particle, PostProcess, Shader, VJ), search bar, drag-drop to viewport/node editor. (Assets — Meshes, Textures, Particles, Compositors, Shaders, Materials — live in the separate **Asset Browser**, Ctrl+Shift+A.)
+- **Gallery** — Shows, scenes, effects and technical examples with their moving previews; plays, explains or adds them
+- **Music**, **Look**, **Performance Meter** — The track and its analysis, the final image, what each node costs
+- **Preset Browser** — 48 effects in 8 families, 20 scenes, your own presets, and the 99 earlier presets under **Classics**; search bar, drag-drop to viewport/node editor. (Assets — Meshes, Textures, Particles, Compositors, Shaders, Materials — live in the separate **Asset Browser**, Ctrl+Shift+A.)
 - **Console** — Lua REPL + debugger commands (`dbg.help()`, `dbg.list()`, `dbg.inspect()`, etc.)
 - **Set Editor** — Setlist of the show (View menu)
 - **Compositor Stack** — List of active CompositorNodes, drag-reorder, inline params, solo/bypass
@@ -41,12 +47,13 @@ There are ~30 dockable panels/windows in all. In addition to the above: **Asset 
 
 The full list is in **Help → Keyboard Shortcuts**.
 
-**Node types (64 registered):**
+**Node types:**
 
 The full, authoritative list is the registry in `src/studio/StudioApp.cpp::initNodeTypeRegistry()`. Grouped highlights:
 
+- **Shows (v3.6.0):** SceneNode, ShotNode, MusicNode, StepSequencerNode, ControlsNode, PaletteNode, EnvironmentNode, LightRigNode, SwarmNode, GpuParticleNode, TextNode, RibbonNode, SculptNode, DeformNode
 - **Core:** RootTimeNode, LuaAnimationNode, AccumulatorNode, SubgraphNode
-- **Animation:** AnimationStateNode (joue une anim squelettique/vertex d'un mesh riggé amont — ninja/robot/fish)
+- **Animation:** AnimationStateNode (plays a skeletal or vertex animation of an upstream rigged mesh — ninja/robot/fish)
 - **Temporal:** LFONode, RampNode, DelayNode, EnvelopeFollowerNode
 - **FX:** PerlinFxNode, ShaderFxNode, WaveVertexShader, ColorShiftNode, TextureBlitterNode, PostProcessNode
 - **Scene/Studio:** SceneObjectNode, LightNode, ParticleNode, CameraNode, CompositorNode, SkyboxNode, FogNode, MathNode, MapperNode, MixerNode, SplitterNode, BandSplitNode, TriggerNode, BeatTriggerNode

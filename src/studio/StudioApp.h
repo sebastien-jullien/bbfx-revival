@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ScoreRunner.h"
 #include "StudioEngine.h"
 #include "panels/ViewportPanel.h"
 #include "panels/NodeEditorPanel.h"
@@ -15,6 +16,10 @@
 #include "panels/MaterialEditorPanel.h"
 #include "panels/UndoHistoryPanel.h"
 #include "panels/MidiActivityPanel.h"
+#include "panels/MusicPanel.h"
+#include "panels/LookPanel.h"
+#include "panels/MeterPanel.h"
+#include "gallery/ShowRoom.h"
 #include "panels/MidiMappingPanel.h"
 #include "panels/OutputManagerPanel.h"
 #include "panels/OscBrowserPanel.h"
@@ -26,7 +31,10 @@
 #include "ShaderPreviewRenderer.h"
 #include "WarpWizard.h"
 #include "SurfaceMap.h"
-#include "../network/SyncManager.h"
+#include "CommandPort.h"
+#include "SharedShow.h"
+#include "Takes.h"
+#include "panels/TakesMenu.h"
 #include "../midi/MidiDeviceManager.h"
 #include "Debugger.h"
 #include "commands/CommandManager.h"
@@ -35,6 +43,7 @@
 #include "SettingsManager.h"
 #include "project/ProjectSerializer.h"
 #include "project/ExportDialog.h"
+#include "project/ShowExporter.h"
 #include "TextureThumbnailCache.h"
 #include "../core/AssetManifest.h"
 #include "../core/AutomationEngine.h"
@@ -57,6 +66,9 @@ namespace bbfx {
 /// Orchestrates all panels (Viewport, Node Editor, Inspector, Timeline, Presets, Performance).
 class EffectRackPanel;
 
+/// Le message d'une erreur Lua, sans la pile d'appels.
+std::string luaErrorText(const sol::protected_function_result& result);
+
 class StudioApp {
 public:
     explicit StudioApp(sol::state& lua, const std::string& initialScript = "",
@@ -68,7 +80,6 @@ public:
     void run();
 
     StudioEngine* getEngine() { return mEngine.get(); }
-    ExportDialog& getExportDialog() { return mExportDialog; }
     /// Applique tout de suite les réglages qui viennent d'être enregistrés.
     void applySettings();
     /// Ferme le Studio à la fin de l'image, avec ce code de sortie.
@@ -80,6 +91,8 @@ public:
     NodeEditorPanel* getNodeEditorPanel() { return mNodeEditorPanel.get(); }
     InspectorPanel* getInspectorPanel() { return mInspectorPanel.get(); }
     TimelinePanel* getTimelinePanel() { return mTimelinePanel.get(); }
+    PresetBrowserPanel* getPresetBrowserPanel() { return mPresetBrowserPanel.get(); }
+    MaterialEditorPanel* getMaterialEditorPanel() { return mMaterialEditorPanel.get(); }
     ConsolePanel* getConsolePanel() { return mConsolePanel.get(); }
     SurfaceEditorPanel* getSurfaceEditorPanel() { return mSurfaceEditorPanel.get(); }
     SetEditorPanel* getSetEditorPanel() { return mSetEditorPanel.get(); }
@@ -108,9 +121,15 @@ public:
     /// l'image suivante. Tempo du contenu compris.
     void openTemplate(const std::string& name);
     void openDemo(const std::string& name);
+    /// Ouvre un show de lua/shows/ ; `play` : le lance aussitôt.
+    void openShow(const std::string& name, bool play = false);
     /// Ouvre tout de suite le script d'un modèle ou d'une démo ; rend false s'il est illisible.
     /// À appeler entre deux images.
     bool openSceneScript(const std::string& path, const std::string& title);
+    /// Ouvre un contenu déjà lu : un projet entier écrit en Lua, ou un modèle avec sa fonction `setup`.
+    bool openSceneTable(const sol::table& scene, const std::string& path, const std::string& title);
+    /// Dit à l'écran et au journal pourquoi un contenu ne s'ouvre pas.
+    void reportUnopened(const std::string& title, const std::string& why);
     /// Scène vide, sans nom.
     void newProject();
 
@@ -131,6 +150,9 @@ public:
 
     /// Le projet a changé depuis son ouverture ou son dernier enregistrement.
     bool isModified();
+    /// Ce qui distingue le projet de sa dernière sauvegarde, pour les essais : « commands », « content », « stage ».
+    std::string modifiedBy();
+    std::pair<std::string, std::string> documentText();
     const std::string& getProjectPath() const { return mProjectPath; }
     /// Éléments que la dernière ouverture n'a pas pu rétablir.
     const std::vector<std::string>& loadProblems() const { return mSerializer.problems(); }
@@ -155,9 +177,15 @@ public:
     void showPerformanceMode(bool on) { setPerformanceMode(on); }
     WarpWizard&  getWarpWizard()  { return mWarpWizard; }
     SurfaceMap*  getSurfaceMap()  { return mSurfaceMap.get(); }
-    SyncManager* getSyncManager() { return mSyncManager.get(); }
+    SharedShow& getSharedShow() { return *mSharedShow; }
+    CommandPort& getCommandPort() { return mCommandPort; }
+    Takes& getTakes() { return *mTakes; }
+    /// Rejoue une prise enregistrée avec REC, ou en fait des pistes modifiables.
+    void playTake(const std::string& file);
+    void takeToTracks(const std::string& file);
+    void applyCommandPort();
+    NetworkPanel& getNetworkPanel() { return *mNetworkPanel; }
     bool& showMasterView() { return mShowMasterView; }
-    MasterViewPanel* getMasterViewPanel() { return mMasterViewPanel.get(); }
     /// v3.5.2 Sprint S7 Lot Z — exposes AssetBrowser for ABH-001 assertion.
     AssetBrowserPanel* getAssetBrowserPanel() { return mAssetBrowserPanel.get(); }
 
@@ -171,7 +199,38 @@ public:
     /// shows a toast for success or failure.
     void promptInstallZip(const std::string& zipPath);
 
+    // ── Pour les panneaux et les commandes ──
+    /// Prend ce fichier comme morceau du projet (annulable). La partition reste : elle est en mesures.
+    void loadTrack(const std::string& path);
+    /// Ajoute au projet une scène enregistrée dans un fichier.
+    void addScene(const std::string& path);
+    /// Ajoute une vidéo, convertie d'abord en arrière-plan s'il le faut, sur l'objet choisi s'il y en a un.
+    void addVideo(const std::string& path);
+    /// Export demandé en ligne de commande : fait dès que le projet est prêt, puis le Studio se ferme.
+    struct RenderRequest {
+        std::string target;
+        int width = 1920, height = 1080, fps = 60;
+        std::string section;
+        int firstBar = 0, lastBar = 0;      ///< comptées à partir de 1 ; 0 : tout le show
+        double seconds = 0.0;               ///< durée depuis le début, à la place de tout le show
+        bool loop = false;
+    };
+    void renderAndQuit(RenderRequest request) { mRenderRequest = std::move(request); }
+    /// Le script d'un show ou d'une démo livrés, retrouvé par son nom ; vide si aucun ne le porte.
+    static std::string deliveredScript(const std::string& name);
+    /// Le contenu donné au lancement se joue dès l'ouverture, en mode Performance.
+    void playAtStart() { mPlayAtStart = true; }
+    ShowExporter& getExporter() { return mExporter; }
+    ShowRoom& getShowRoom() { return mShowRoom; }
+    /// La galerie accueille l'utilisateur, si le réglage le veut et si rien d'autre n'est demandé au lancement.
+    void showcaseAtStart() { mShowcaseAtStart = true; }
+    void setFullScreen(bool on);
+    /// Fait ceci entre deux images, là où créer et supprimer des nœuds est permis.
+    void later(std::function<void()> what) { mBetweenFrames.push_back(std::move(what)); }
+
 private:
+    friend class ShowRoom;      // l'accueil conduit l'ouverture, la lecture et le mode Performance
+
     // ── Init ─────────────────────────────────────────────────────────────────
     void initImGui();
     void shutdownImGui();
@@ -217,6 +276,8 @@ private:
     void resetScene();
     /// Lit, valide, puis remplace la scène. Ne change ni le nom ni les projets récents.
     bool openDocument(const std::string& path);
+    /// Pose un projet lu à la place de celui qui est ouvert. `path` : d'où il vient, pour retrouver ses fichiers.
+    void placeDocument(ProjectSerializer::Document& document, const std::string& path);
     ProjectSerializer::ProjectState captureState();
     void applyState(const ProjectSerializer::ProjectState& state);
     void leaveProject(std::function<void()> next);
@@ -225,6 +286,8 @@ private:
     void setPerformanceMode(bool on);
     std::string chooseFile(bool save);
     std::string pickFile(const char* filter, const char* title);
+    /// Enregistre une scène dans un fichier choisi par l'utilisateur.
+    void saveScene(const std::string& scene);
     std::string chooseSetFile(bool save);
     /// Ouvre le projet d'un segment du Set Editor, puis pose son tempo.
     void openSegment(const SetEditorPanel::Segment& segment);
@@ -233,10 +296,17 @@ private:
     /// Remplace la scène par celle que construit un script livré ({ bpm, setup }).
     /// Un détecteur de tempo présent dans la scène donne le sien à chaque nouvelle mesure.
     void followDetectedTempo();
+    /// Avance la lecture d'une image : horloge et morceau, scènes, partition, accords et automation.
+    void playFrame(class RootTimeNode& time);
+    /// Cherche un fichier cité par un projet : à sa place, sinon à côté du projet.
+    static std::string findBeside(const std::string& file, const std::string& project);
     /// Action posée sur la timeline : `chord:`, `chord_jump:`, `preset:`, `enable:`, `disable:`…
     /// `late` : battements écoulés depuis sa position exacte.
     void runTimelineAction(const std::string& action, float late);
     PortFade mChordFade;
+    ScoreRunner mScoreRunner;
+    unsigned mSeeks = 0;            // sauts de l'horloge déjà suivis par la partition
+    bool mPlaying = false;
 
     // État de repos de PANIC : il suit les modifications faites hors spectacle.
     void followRestState();
@@ -261,13 +331,18 @@ private:
     bool mForceDefault = false;
     bool mForceReset = false;
     std::string mInitialScript;
-    std::string mInitialDemo;   // CLI --demo <name> — short-circuits project load
+    std::string mInitialDemo;   // nom d'un show ou d'une démo donné au lancement
+    bool mPlayAtStart = false;
+    bool mShowcaseAtStart = false;
+    void openGalleryAtStart();
+    bool mFullScreen = false;
     std::string mInitialProject;   // projet donné au lancement, à la place du dernier ouvert
     std::string mLayoutFile;       // disposition des panneaux (ImGui en garde l'adresse)
 
     // Project state
-    /// Ouvre ou ferme le port de commande local selon le réglage.
-    void applyCommandPort();
+    /// Une ligne reçue par le port de commande ; `limited` : d'un autre PC sans accès complet.
+    std::string runCommand(const std::string& text, bool limited);
+    void applyMusicOutput();
     std::string mProjectPath;     // vide : projet jamais enregistré
     std::string mTimeSignature = "4/4";   // conservée telle quelle, sans réglage dans l'interface
     bool mSceneReady = false;     // la scène de démarrage est en place
@@ -289,6 +364,7 @@ private:
     std::optional<DocumentMark> mSavedMark, mAutosavedMark;
     std::size_t mStageHash = 0;
     int mSettling = 0;            // images avant de considérer une ouverture comme terminée
+    bool mOpening = true;         // jusqu'à ce que tous les décors du projet soient prêts : tout se lit sur place
     bool mModified = false;       // dernier état connu, pour l'affichage
     bool mInputSeen = false;      // clavier ou souris depuis le dernier contrôle
     std::chrono::steady_clock::time_point mLastModifiedCheck;
@@ -301,7 +377,11 @@ private:
     unsigned mEscapedPopup = 0;   // fenêtre qu'Échap doit fermer à la fin de l'image
     bool mShowLoadReport = false;
     ProjectSerializer mSerializer;
-    ExportDialog mExportDialog;
+    ShowExporter mExporter;
+    ExportDialog mExportDialog{mExporter};
+    std::optional<RenderRequest> mRenderRequest;
+    int mRenderWait = 0;        // images attendues avant l'export demandé ; négatif une fois lancé
+    void tickRender();
 
     // Auto-save
     std::chrono::steady_clock::time_point mLastAutoSave;
@@ -319,7 +399,7 @@ private:
     std::unique_ptr<SetEditorPanel>        mSetEditorPanel;
     std::unique_ptr<SceneHierarchyPanel>  mSceneHierarchyPanel;
     std::unique_ptr<AutomationEngine>     mAutomationEngine;
-    float mShownBeat = 0.0f;               // battement dont l'image montre les pistes
+    double mShownBeat = 0.0;              // battement dont l'image montre les pistes
     std::unique_ptr<TextureThumbnailCache> mThumbCache;
     std::unique_ptr<CompositorStackPanel>  mCompositorStackPanel;
     std::unique_ptr<ShaderGalleryPanel>    mShaderGalleryPanel;
@@ -328,6 +408,13 @@ private:
     std::unique_ptr<MidiDeviceManager> mMidiDeviceManager;
     std::unique_ptr<UndoHistoryPanel>      mUndoHistoryPanel;
     std::unique_ptr<MidiActivityPanel>     mMidiActivityPanel;
+    MusicPanel mMusicPanel;
+    ShowRoom mShowRoom{*this, mLua};
+    LookPanel mLookPanel;
+    MeterPanel mMeterPanel;
+    bool mShowMusic = false;
+    bool mShowLook = false;
+    bool mShowMeter = false;
     std::unique_ptr<MidiMappingPanel>      mMidiMappingPanel;
     std::unique_ptr<EffectRackPanel> mEffectRackPanel;
     std::unique_ptr<OutputManagerPanel>    mOutputManagerPanel;
@@ -341,8 +428,11 @@ private:
     // ── Surface Map (v3.4 Lot E) ───────────────────────────────────────────────
     std::unique_ptr<SurfaceMap>            mSurfaceMap;
 
-    // ── Network Sync (v3.4 Lot F) ─────────────────────────────────────────────
-    std::unique_ptr<SyncManager>           mSyncManager;
+    CommandPort                            mCommandPort;
+    std::unique_ptr<Takes>                 mTakes;
+    std::unique_ptr<TakesMenu>             mTakesMenu;
+    std::shared_ptr<const Take> readTake(const std::string& file);
+    std::unique_ptr<SharedShow>            mSharedShow;
 
     // ── Warp Calibration Wizard (v3.4 Lot D) ─────────────────────────────────
     WarpWizard mWarpWizard;

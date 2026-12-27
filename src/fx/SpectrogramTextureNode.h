@@ -1,23 +1,22 @@
 #pragma once
 
 #include "../core/AnimationNode.h"
+#include "../core/Gl.h"
 #include "../core/ParamSpec.h"
 #include "OwnedTexture.h"
-#include <OgreTexture.h>
+
+#include <array>
 #include <string>
 #include <vector>
 
 namespace bbfx {
 
-/// SpectrogramTextureNode — produces a 2D RTT containing a scrolling waterfall
-/// spectrum of the audio source. Each frame writes the latest column on the
-/// right, shifts older columns left. Colormap LUT is applied CPU-side.
+class AudioCaptureNode;
+
+/// Texture où le spectre du son défile : la colonne de droite est l'instant présent. Le processeur
+/// calcule le spectre du moment et le confie à la carte, qui peint toute l'image.
 ///
-/// Approach: when an AudioCaptureNode is connected via the `audio` entity-link
-/// port, the node reads its sample buffer and computes a simplified magnitude
-/// spectrum (sliding window energy bands). When no source is connected, a
-/// synthetic test signal is generated based on `time_offset` (useful for
-/// dbg.test() automation).
+/// Sans `AudioCaptureNode` relié, un signal d'essai avance avec `time_offset`.
 class SpectrogramTextureNode : public AnimationNode {
 public:
     enum class FreqScale { Linear, Log, Mel };
@@ -33,32 +32,19 @@ public:
 
     Ogre::TexturePtr getTexture() const { return mTex.get(); }
     const std::string& getTextureName() const { return mTexName; }
+    /// Prochaine colonne à remplacer dans l'anneau.
     int getScrollOffset() const { return mScrollOffset; }
-    Colormap getColormap() const { return mColormap; }
 
 private:
+    AudioCaptureNode* findAudio();
+
     ParamSpec mSpec;
     OwnedTexture mTex;
     std::string mTexName;
-
-    int  mWidth = 256;
-    int  mHeight = 128;
-    FreqScale mFreqScale = FreqScale::Log;
-    IntensityScale mIntensityScale = IntensityScale::Db;
+    gl::Texture mLevels;                ///< anneau des spectres : une colonne par image, une ligne par fréquence
+    gl::Program mProgram{"spectrogram.frag"};
     Colormap mColormap = Colormap::Grayscale;
-    int  mScrollOffset = 0;
-
-    // v3.5.2 final: per-instance ring-buffer shadow (replaces thread_local).
-    // Layout: mShadow[row][ringSlot]. Write pointer = mScrollOffset.
-    std::vector<std::vector<float>> mShadow;
-
-    static int sCounter;
-
-    void writeColumn(int colX, const std::vector<float>& bins);
-    static void applyColormap(float intensity, Colormap cm,
-                              uint8_t& r, uint8_t& g, uint8_t& b);
-    AnimationNode* resolveAudio();
-    void buildSyntheticBins(int height, std::vector<float>& bins, float timeOffset);
+    int mScrollOffset = 0;
 };
 
 } // namespace bbfx

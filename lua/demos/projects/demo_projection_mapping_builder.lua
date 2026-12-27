@@ -12,7 +12,7 @@
 return {
     name = "Projection Mapping",
     bpm = 120,
-    description = "Grille de cubes + mesh central — scène lisible pour démontrer le multi-output, les surface zones et le warp/blend (config portée par le .bbfx-project).",
+    description = "A plain scene to learn outputs, surface zones, warping and edge blending.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(120) end

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalogue de BBFx</title>
+<style>
+  body { margin: 0; background: #0d0e11; color: #d9dce2; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header, section { max-width: 1320px; margin: 0 auto; padding: 24px 20px; }
+  h1 { font-size: 34px; margin: 0; }
+  h2 { font-size: 24px; margin: 24px 0 8px; } h2 small { color: #858b98; font-weight: 400; }
+  h3 { font-size: 16px; color: #ffb347; margin: 22px 0 8px; }
+  h4 { font-size: 15px; margin: 8px 0 0; }
+  nav { position: sticky; top: 0; z-index: 1; background: #0d0e11f2; border-bottom: 1px solid #23262d; padding: 10px 20px; text-align: center; }
+  nav a { color: #d9dce2; margin: 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 20px 16px; }
+  article p { margin: 2px 0 0; font-size: 14px; color: #a4aab6; } article span { font-size: 13px; color: #858b98; }
+  .film, .still { width: 100%; border-radius: 6px; background-color: #000; }
+  .still { aspect-ratio: 4 / 3; background-size: cover; background-position: center; }
+  /* Une planche de 25 images : une seule en place, toutes au survol. */
+  .film { aspect-ratio: 16 / 9; background-size: 500% 500%; background-position: 50% 50%; }
+  article:hover .film { animation: across .5s steps(5, jump-none) infinite, down 2.5s steps(5, jump-none) infinite; }
+  @keyframes across { from { background-position-x: 0; } to { background-position-x: 100%; } }
+  @keyframes down { from { background-position-y: 0; } to { background-position-y: 100%; } }
+  @media (prefers-reduced-motion: reduce) { article:hover .film { animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Catalogue de BBFx</h1>
+  <p>Tout ce qui est livré avec la version 3.6.0. Chaque image a été faite par BBFx ; passez la souris dessus pour la voir bouger.</p>
+</header>
+<nav><!--links--></nav>
+<!--contents-->
+</body>
+</html>

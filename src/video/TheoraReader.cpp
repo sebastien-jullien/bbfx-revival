@@ -112,24 +112,27 @@ void TheoraReader::requireSeekMap() {
 }
 
 void TheoraReader::buildSeekMap() {
+    // Presque rien n'est décodé : un paquet est une image, et son premier octet dit laquelle. Seuls les plus
+    // petits passent au décodeur, qui reconnaît celles où rien ne change.
+    constexpr long kTiny = 256;
     ogg_packet packet;
-    double end = 0.0;
+    const double length = mInfo.fps_numerator && mInfo.fps_denominator ? static_cast<double>(mInfo.fps_denominator) / mInfo.fps_numerator : 1.0 / getFrameRate();
+    std::int64_t count = 0;
     try {
         while (true) {
             readPacket(packet);
-            ogg_int64_t granpos = 0;
-            const int ret = th_decode_packetin(mDecoder, &packet, &granpos);
-            if (ret != 0 && ret != TH_DUPFRAME) continue;
-            end = th_granule_time(mDecoder, granpos);
+            if (packet.bytes > 0 && (packet.packet[0] & 0x80)) continue;    // en-tête
+            const int kind = packet.bytes > kTiny ? 0 : th_decode_packetin(mDecoder, &packet, nullptr);
+            if (kind != 0 && kind != TH_DUPFRAME) continue;
+            ++count;
             // Une image répétée prolonge la précédente.
-            if (ret == 0)
-                mSeekMap.addFrame(packetOffset(), static_cast<float>(end - 1.0 / getFrameRate()),
-                                  th_packet_iskeyframe(&packet) == 1);
+            if (kind == 0)
+                mSeekMap.addFrame(packetOffset(), static_cast<float>(static_cast<double>(count - 1) * length), th_packet_iskeyframe(&packet) == 1);
         }
     } catch (const OggEOF&) {
         // tout le fichier est parcouru
     }
-    mSeekMap.finish(static_cast<float>(end), getFrameRate());
+    mSeekMap.finish(static_cast<float>(static_cast<double>(count) * length), getFrameRate());
     rawseek(mDataStartOffset);
     resetDecoder();
     std::cout << "[theora] " << getFilename() << ": " << mSeekMap.size() << " frames indexed" << std::endl;

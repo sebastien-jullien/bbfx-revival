@@ -1,12 +1,15 @@
 #pragma once
 #include <imgui.h>
 #include <OgrePrerequisites.h>
-#include <string>
 #include <map>
+#include <memory>
+#include <string>
 
 namespace Ogre { class RenderTexture; }
 
 namespace bbfx {
+
+class StageLight;
 
 /// Renders animated shader/material previews to off-screen RTTs for ImGui display.
 /// Uses a dedicated Ogre::SceneManager to avoid polluting the main scene.
@@ -55,13 +58,16 @@ private:
     Ogre::Root* mRoot = nullptr;
     Ogre::SceneManager* mSceneMgr = nullptr;
     Ogre::Camera* mCamera = nullptr;
+    Ogre::Camera* mBallCamera = nullptr;
+    std::unique_ptr<StageLight> mStage;            // lumière des matières physiques
     Ogre::Light* mLight = nullptr;
 
     std::map<std::string, PreviewEntry> mPreviews;
     float mTime = 0.0f;
     float mUpdateTimer = 0.0f;
     static constexpr float kUpdateInterval = 1.0f / 15.0f; // 15fps
-    static constexpr int kPreviewSize = 64;
+    static constexpr int kPreviewSize = 128;
+    static constexpr float kBallScale = 20.0f;     ///< une matière se montre sur une boule de la taille d'un objet de la scène
 
     ImTextureID mPlaceholder = 0;
     void createPlaceholder();

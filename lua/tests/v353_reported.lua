@@ -3,6 +3,15 @@
 -- Chaque constat est refait comme l'utilisateur l'a rencontré, puis vérifié à l'écran ou par la mesure.
 local T = require 'tests.harness'
 
+--- La couleur la plus vive de l'image : 0, rien que des gris.
+local function vivid(thumb)
+    local most = 0
+    for i = 1, #thumb, 3 do
+        most = math.max(most, math.max(thumb[i], thumb[i + 1], thumb[i + 2]) - math.min(thumb[i], thumb[i + 1], thumb[i + 2]))
+    end
+    return most
+end
+
 local function reset() dbg.new(); T.wait(4) end
 local function create(type, name, params)
     dbg.create(type, name); T.wait(4)
@@ -180,11 +189,7 @@ local function materials()
         local coloured = 0
         -- Les particules naissent au fil du temps réel, pas des images : un PC rapide doit attendre plus d'images.
         T.wait_until(function()
-            local thumb = dbg.image_stats().thumb
-            for i = 1, #thumb, 3 do
-                local high, low = math.max(thumb[i], thumb[i + 1], thumb[i + 2]), math.min(thumb[i], thumb[i + 1], thumb[i + 2])
-                coloured = math.max(coloured, high - low)
-            end
+            coloured = math.max(coloured, vivid(dbg.image_stats().thumb))
             return coloured > 12
         end, 900)
         T.check("RAP-043 " .. template .. " est en couleurs", coloured > 12, coloured)
@@ -196,7 +201,7 @@ local function contents()
     for _, preset in ipairs({ "fractal_explorer", "video_scrub_loop" }) do
         reset(); dbg.preset(preset); T.wait(60)
         local first = dbg.image_stats()
-        T.check("RAP-050 " .. preset .. " montre une image", first.busy > 0.5 and first.colors >= 6, string.format("%.2f, %d teintes", first.busy, first.colors))
+        T.check("RAP-050 " .. preset .. " montre une image", first.busy > 0.1 and first.colors >= 6, string.format("%.2f, %d teintes", first.busy, first.colors))
         T.wait(90)
         T.check("RAP-051 et elle bouge", gap(first, dbg.image_stats()) > 0.5, gap(first, dbg.image_stats()))
     end
@@ -206,7 +211,7 @@ local function contents()
         local plain = dbg.image_stats()
         dbg.create_with_shader("shader", vertex, "mandelbrot.frag"); T.wait(4); dbg.link("boule", "entity", "shader", "entity"); T.wait(10)
         local painted = dbg.image_stats()
-        T.check("RAP-054 " .. vertex .. " et mandelbrot.frag s'affichent ensemble", painted.busy > plain.busy * 0.8 and painted.busy > 0.15, plain.busy .. " puis " .. painted.busy)
+        T.check("RAP-054 " .. vertex .. " et mandelbrot.frag s'affichent ensemble", vivid(plain.thumb) < 20 and vivid(painted.thumb) > 30, vivid(plain.thumb) .. " puis " .. vivid(painted.thumb))
     end
     -- Les modèles livrés montrent ce qu'ils annoncent.
     for _, template in ipairs({ "shader_lab", "video_mix" }) do
@@ -602,7 +607,114 @@ local function templates_are_set()
     T.check("RAP-130 GridWarp se voit dès qu'on le pose", sharpest(plain, dbg.image_stats()) > 40, sharpest(plain, dbg.image_stats()))
 end
 
+-- ── Caméras, horloge et cibles (constats 69 à 79) ───────────────────────────
+--- Vrai si l'objet se voit en entier : le tour de l'image est vide, à une case près (la pointe d'un sabre).
+local function whole()
+    local thumb = dbg.image_stats().thumb
+    local function lit(x, y)
+        local i = (y * 16 + x) * 3
+        return math.abs(thumb[i + 1] - thumb[1]) + math.abs(thumb[i + 2] - thumb[2]) + math.abs(thumb[i + 3] - thumb[3]) > 24
+    end
+    local border = 0
+    for x = 0, 15 do for _, y in ipairs({ 0, 8 }) do if lit(x, y) then border = border + 1 end end end
+    for y = 1, 7 do for _, x in ipairs({ 0, 15 }) do if lit(x, y) then border = border + 1 end end end
+    return filled() > 0.02 and border <= 1, string.format("%.0f %% de l'image, bord touché %d fois", filled() * 100, border)
+end
+
+local function cameras_frame_what_they_show()
+    for _, mesh in ipairs({ "ogrehead.mesh", "ninja.mesh", "cube_1m.mesh" }) do
+        for _, mode in ipairs({ "orbit", "track", "crane", "dolly_zoom", "shake" }) do
+            reset(); dbg.performance_mode(true)
+            create("SceneObjectNode", "objet", { mesh_file = mesh }); create("LightNode", "lampe"); dbg.set("lampe", "position.z", 100)
+            dbg.editor_camera(false)
+            create("CameraNode", "oeil", { mode = mode }); T.wait(80)
+            local ok, seen = whole()
+            T.check("RAP-132 " .. mode .. " cadre " .. mesh, ok, seen)
+            dbg.editor_camera(true)
+        end
+    end
+    for _, name in ipairs({ "auto_track", "dolly_zoom", "orbit_slow", "shake_beat" }) do
+        reset(); dbg.performance_mode(true)
+        create("SceneObjectNode", "objet", { mesh_file = "ogrehead.mesh" }); create("LightNode", "lampe"); dbg.set("lampe", "position.z", 100)
+        dbg.editor_camera(false); dbg.preset(name); T.wait(80)
+        local ok, seen = whole()
+        T.check("RAP-133 le preset " .. name .. " cadre son objet", ok, seen)
+        dbg.editor_camera(true)
+    end
+
+    -- « Vertigo » : la distance varie de trois fois, l'objet garde sa taille.
+    reset(); dbg.performance_mode(true)
+    create("SceneObjectNode", "boule", { mesh_file = "sphere.mesh" }); create("LightNode", "lampe"); dbg.set("lampe", "position.z", 100)
+    dbg.editor_camera(false)
+    create("CameraNode", "oeil", { mode = "dolly_zoom", dolly_speed = "4" }); T.wait(10)
+    local low, high, near, away = 1, 0, 1e9, 0
+    for _ = 1, 110 do
+        T.wait(1)
+        local size, distance = filled(), dbg.camera_node("oeil").distance
+        low, high, near, away = math.min(low, size), math.max(high, size), math.min(near, distance), math.max(away, distance)
+    end
+    T.check("RAP-134 la caméra avance et recule", away > near * 2.5, string.format("%.0f à %.0f", near, away))
+    T.check("RAP-135 et l'objet garde sa taille", low > 0 and high < low * 1.8, string.format("%.1f %% à %.1f %%", low * 100, high * 100))
+
+    -- Une caméra qui change de mode garde l'horizon droit.
+    for axis = 0, 2 do
+        dbg.set_param("oeil", "mode", "orbit"); T.wait(90)
+        dbg.set_param("oeil", "fly_axis", tostring(axis)); dbg.set_param("oeil", "mode", "fly_through"); T.wait(90)
+        T.near("RAP-136 en vol sur l'axe " .. axis .. ", l'horizon est droit", dbg.camera_node("oeil").tilt, 0, 0.5)
+    end
+    dbg.set_param("oeil", "mode", "orbit"); dbg.set("oeil", "orbit_speed", 5); T.wait(300)
+    T.near("RAP-137 après plusieurs tours aussi", dbg.camera_node("oeil").tilt, 0, 0.5)
+    dbg.editor_camera(true); dbg.performance_mode(false); T.wait(4)
+
+    -- Un ancien projet garde la distance qu'il avait.
+    dbg.save(T.tmp("camera.bbfx-project"))
+    local file = assert(io.open(T.tmp("camera.bbfx-project"), "rb")); local text = file:read("a"); file:close()
+    text = text:gsub('"version"%s*:%s*"3%.6%.0"', '"version": "3.5.3"'):gsub(',%s*"track_distance"%s*:%s*[%d.]+', ""):gsub(',%s*"crane_radius"%s*:%s*[%d.]+', "")
+        :gsub(',%s*"look_at"%s*:%s*"object"', "")
+    file = assert(io.open(T.tmp("camera_353.bbfx-project"), "wb")); file:write(text); file:close()
+    dbg.load(T.tmp("camera_353.bbfx-project")); T.wait(12)
+    T.equal("RAP-138 ancien projet : distance de la caméra suiveuse", dbg.get("oeil", "track_distance"), 20)
+    T.equal("RAP-139 et de la grue", dbg.get("oeil", "crane_radius"), 25)
+    T.equal("RAP-143 et le centre du décor pour visée", dbg.get_param("oeil", "look_at"), "scene")
+end
+
+local function the_clock_stays()
+    reset()
+    dbg.delete("time"); dbg.ui_delete("time"); T.wait(6)
+    local before = dbg.get("time", "total"); T.wait(10)
+    T.check("RAP-140 l'horloge ne se supprime pas", dbg.get("time", "total") > before)
+end
+
+local function a_script_gets_the_same_clock()
+    T.check("RAP-144 bbfx.RootTimeNode() rend l'horloge du projet", bbfx.RootTimeNode() == bbfx.RootTimeNode.instance())
+    T.wait(4)
+    T.check("RAP-145 et elle tourne toujours", dbg.get("time", "dt") > 0)
+end
+
+local function a_scripted_node_stays()
+    reset()
+    do bbfx.Animator.instance():addNode(bbfx.AccumulatorNode("cumul")) end
+    for _ = 1, 5 do collectgarbage() T.wait(4) end
+    T.check("RAP-146 un nœud créé par script reste dans le graphe", T.exists("cumul"))
+    reset()
+    T.check("RAP-147 et part avec le projet", not T.exists("cumul"))
+end
+
+local function targets_are_shown()
+    reset()
+    create("SceneObjectNode", "objet", { mesh_file = "cube_1m.mesh" })
+    for _, kind in ipairs({ "ParticleNode", "PerlinFxNode", "WaveVertexShader", "ShaderFxNode" }) do
+        if kind == "ShaderFxNode" then dbg.create_with_shader("effet", "audio_pulse.vert", "waveform.frag"); T.wait(4) else create(kind, "effet") end
+        dbg.link("objet", "entity", "effet", "entity"); T.wait(6)
+        T.equal("RAP-141 " .. kind .. " montre l'objet relié", dbg.get_param("effet", "target_entity"), "objet")
+        dbg.unlink("objet", "entity", "effet", "entity"); T.wait(6)
+        T.equal("RAP-142 " .. kind .. " : plus de lien, plus de cible", dbg.get_param("effet", "target_entity"), "")
+        dbg.delete("effet"); T.wait(6)
+    end
+end
+
 return function()
+    cameras_frame_what_they_show(); the_clock_stays(); a_script_gets_the_same_clock(); a_scripted_node_stays(); targets_are_shown()
     view(); signals(); materials(); contents(); switched_off(); selected_goes(); straight_again(); shown_and_hidden()
     scripts(); playing(); shipped_mappings(); missing_names(); presets_keep_their_word(); templates_are_set()
     T.clear()

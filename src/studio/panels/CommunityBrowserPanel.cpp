@@ -129,7 +129,7 @@ void CommunityBrowserPanel::render(bool* open) {
 
     ImGui::SameLine();
     ImGui::BeginChild("##cb_grid", { gridW, 0 }, true);
-    renderGrid(gridW);
+    renderGrid();
     ImGui::EndChild();
 
     ImGui::SameLine();
@@ -209,7 +209,7 @@ void CommunityBrowserPanel::renderSidebar() {
                          CommunityIndex::instance().size());
 }
 
-void CommunityBrowserPanel::renderGrid(float gridWidth) {
+void CommunityBrowserPanel::renderGrid() {
     if (!CommunityIndex::instance().isLoaded()) {
         ImGui::TextDisabled("Community index is loading or could not be fetched.");
         if (!CommunityIndex::instance().lastError().empty()) {
@@ -432,7 +432,7 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
                 if (!e->readmeUrl.empty()) {
                     std::string id = e->id;
                     std::string url = e->readmeUrl;
-                    HttpClient::instance().get(url, [this, id](HttpResponse r) {
+                    HttpClient::instance().get(url, [this, id](const HttpResponse& r) {
                         if (r.status == 200 && r.error.empty()) {
                             mReadmeByEntry[id] = r.body;
                         } else {
@@ -483,7 +483,7 @@ void CommunityBrowserPanel::startInstall(const CommunityIndexEntry& e) {
     ToastSystem::instance().toast("Downloading " + e.name + "...",
                                    ToastSeverity::Info, 2.5f);
     PluginManager::instance().installFromUrl(e.downloadUrl, e.sha256,
-        [id](bool ok, std::string installedId, std::string error) {
+        [id](bool ok, const std::string& installedId, const std::string& error) {
             if (!ok) {
                 ToastSystem::instance().toast(
                     "Install failed (" + id + "): " + error,

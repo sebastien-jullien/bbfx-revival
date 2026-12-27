@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-24T06:03:36Z",
+  "created": "2026-12-25T03:29:34Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -51,6 +51,7 @@
       "pitch": 15.0,
       "yaw": 0.0
     },
+    "clock": "manual",
     "effectRack": {
       "gamepadBindings": {},
       "keyBindings": {}
@@ -60,8 +61,7 @@
       "version": 2
     },
     "network": {
-      "knownPeers": [],
-      "role": "standalone"
+      "sharedFaders": []
     },
     "nodeEditor": {
       "collapsed": [],
@@ -179,6 +179,7 @@
         "id": "cam",
         "inputNames": [
           "crane_amplitude",
+          "crane_radius",
           "crane_speed",
           "damping",
           "dolly_speed",
@@ -189,42 +190,48 @@
           "orbit_height",
           "orbit_radius",
           "orbit_speed",
-          "shake_intensity"
+          "shake_intensity",
+          "track_distance"
         ],
         "outputNames": [],
         "params": {
-          "crane_amplitude": 10.0,
+          "crane_amplitude": 60.0,
+          "crane_radius": 200.0,
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
           "fly_axis": 2,
           "fly_speed": 10.0,
           "fov": 45.0,
+          "look_at": "scene",
           "mode": "crane",
-          "orbit_height": 5.0,
-          "orbit_radius": 20.0,
+          "orbit_height": 40.0,
+          "orbit_radius": 220.0,
           "orbit_speed": 0.5,
           "shake_intensity": 0.0,
-          "target_distance": 15.0,
+          "target_distance": 250.0,
+          "track_distance": 200.0,
           "transition_time": 1.0
         },
         "ports": {
           "crane_amplitude": 60.0,
+          "crane_radius": 200.0,
           "crane_speed": 0.4000000059604645,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.02184710092842579,
+          "dt": 0.014739199541509151,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
-          "orbit_height": 5.0,
-          "orbit_radius": 20.0,
-          "orbit_speed": 1.0,
-          "shake_intensity": 0.0
+          "orbit_height": 40.0,
+          "orbit_radius": 220.0,
+          "orbit_speed": 0.5,
+          "shake_intensity": 0.0,
+          "track_distance": 200.0
         },
         "position": {
           "x": 1020.0,
-          "y": 360.0
+          "y": 940.0
         },
         "type": "CameraNode"
       },
@@ -232,16 +239,21 @@
         "id": "column",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -251,20 +263,30 @@
           "material": "Examples/EnvMappedRustySteel",
           "mesh_file": "column.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 95.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.3291483521461487,
+          "rotation.y": 0.4007076621055603,
           "rotation.z": 0.0,
           "scale.x": 0.30000001192092896,
           "scale.y": 0.30000001192092896,
           "scale.z": 0.30000001192092896,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
@@ -277,16 +299,21 @@
         "id": "cube",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -296,25 +323,35 @@
           "material": "Examples/EnvMappedRustySteel",
           "mesh_file": "cube.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": -30.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
           "rotation.y": 0.0,
           "rotation.z": 0.0,
           "scale.x": 0.4000000059604645,
           "scale.y": 0.4000000059604645,
           "scale.z": 0.4000000059604645,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
           "x": 1020.0,
-          "y": 1080.0
+          "y": 1344.0
         },
         "type": "SceneObjectNode"
       },
@@ -334,7 +371,7 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.3291483521461487,
+          "a": 0.4007076621055603,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -360,7 +397,7 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 59.2467041015625,
+          "hue_shift": 72.12738037109375,
           "saturation": 1.0
         },
         "position": {
@@ -383,7 +420,7 @@
           "brightness": 1.2999999523162842,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 59.2467041015625,
+          "hue_shift": 72.12738037109375,
           "saturation": 1.0
         },
         "position": {
@@ -396,16 +433,21 @@
         "id": "knot",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -415,42 +457,64 @@
           "material": "Examples/Chrome",
           "mesh_file": "knot.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": -30.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.3291483521461487,
+          "rotation.y": 0.4007076621055603,
           "rotation.z": 0.0,
           "scale.x": 0.4446605443954468,
           "scale.y": 0.4446605443954468,
           "scale.z": 0.4446605443954468,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
           "x": 1020.0,
-          "y": 720.0
+          "y": 470.0
         },
         "type": "SceneObjectNode"
       },
       {
         "id": "light_fill",
         "inputNames": [
+          "angle",
+          "beam",
           "diffuse.b",
           "diffuse.g",
           "diffuse.r",
+          "direction.x",
+          "direction.y",
+          "direction.z",
           "enabled",
           "position.x",
           "position.y",
           "position.z",
-          "power"
+          "power",
+          "reach",
+          "softness",
+          "target"
         ],
-        "outputNames": [],
+        "outputNames": [
+          "entity"
+        ],
         "params": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse": [
             0.3499999940395355,
             0.4000000059604645,
@@ -458,38 +522,62 @@
             1.0
           ],
           "light_type": "point",
-          "power": 1.0
+          "pattern": "none",
+          "power": 1.0,
+          "reach": 0.0,
+          "shadow": false,
+          "softness": 0.3330000042915344
         },
         "ports": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse.b": 0.800000011920929,
           "diffuse.g": 0.4000000059604645,
           "diffuse.r": 0.3499999940395355,
+          "direction.x": 0.0,
+          "direction.y": -1.0,
+          "direction.z": 0.0,
           "enabled": 1.0,
           "position.x": -80.0,
           "position.y": -20.0,
           "position.z": -50.0,
-          "power": 1.0
+          "power": 1.0,
+          "reach": 0.0,
+          "softness": 0.3330000042915344,
+          "target": 0.0
         },
         "position": {
           "x": 1020.0,
-          "y": 1800.0
+          "y": 2284.0
         },
         "type": "LightNode"
       },
       {
         "id": "light_key",
         "inputNames": [
+          "angle",
+          "beam",
           "diffuse.b",
           "diffuse.g",
           "diffuse.r",
+          "direction.x",
+          "direction.y",
+          "direction.z",
           "enabled",
           "position.x",
           "position.y",
           "position.z",
-          "power"
+          "power",
+          "reach",
+          "softness",
+          "target"
         ],
-        "outputNames": [],
+        "outputNames": [
+          "entity"
+        ],
         "params": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse": [
             1.0,
             1.0,
@@ -497,21 +585,33 @@
             1.0
           ],
           "light_type": "point",
-          "power": 1.0
+          "pattern": "none",
+          "power": 1.0,
+          "reach": 0.0,
+          "shadow": false,
+          "softness": 0.3330000042915344
         },
         "ports": {
+          "angle": 45.0,
+          "beam": 0.0,
           "diffuse.b": 1.0,
           "diffuse.g": 1.0,
           "diffuse.r": 1.0,
+          "direction.x": 0.0,
+          "direction.y": -1.0,
+          "direction.z": 0.0,
           "enabled": 1.0,
           "position.x": 80.0,
           "position.y": 110.0,
           "position.z": 80.0,
-          "power": 1.0
+          "power": 1.0,
+          "reach": 0.0,
+          "softness": 0.3330000042915344,
+          "target": 0.0
         },
         "position": {
           "x": 1020.0,
-          "y": 2072.0
+          "y": 2732.0
         },
         "type": "LightNode"
       },
@@ -529,12 +629,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "column"
         },
         "ports": {
           "density": 3.0,
           "displacement": 0.20000000298023224,
-          "dt": 0.02184710092842579,
+          "dt": 0.014739199541509151,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 0.800000011920929
@@ -559,12 +659,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "cube"
         },
         "ports": {
           "density": 4.0,
           "displacement": 0.30000001192092896,
-          "dt": 0.02184710092842579,
+          "dt": 0.014739199541509151,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.6699999570846558
@@ -579,16 +679,21 @@
         "id": "sphere",
         "inputNames": [
           "enabled",
+          "material_source",
           "mesh_source",
+          "picture_repeat",
+          "picture_size",
           "position.x",
           "position.y",
           "position.z",
+          "projector",
           "rotation.x",
           "rotation.y",
           "rotation.z",
           "scale.x",
           "scale.y",
           "scale.z",
+          "screen",
           "visible"
         ],
         "outputNames": [
@@ -598,25 +703,35 @@
           "material": "Examples/Chrome",
           "mesh_file": "sphere.mesh",
           "parent_node": "",
+          "picture_part": 0,
+          "picture_place": "model",
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
+          "screen": 1.2000000476837158,
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "material_source": 0.0,
           "mesh_source": 0.0,
+          "picture_repeat": 1.0,
+          "picture_size": 0.0,
           "position.x": 0.0,
           "position.y": 30.0,
           "position.z": 0.0,
+          "projector": 0.0,
           "rotation.x": 0.0,
           "rotation.y": 0.0,
           "rotation.z": 0.0,
           "scale.x": 0.4000000059604645,
           "scale.y": 0.4000000059604645,
           "scale.z": 0.4000000059604645,
+          "screen": 1.2000000476837158,
           "visible": 1.0
         },
         "position": {
           "x": 1020.0,
-          "y": 1440.0
+          "y": 1814.0
         },
         "type": "SceneObjectNode"
       },
@@ -657,12 +772,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "knot"
         },
         "ports": {
           "amplitude": 4.0,
           "axis": 1.0,
-          "dt": 0.02184710092842579,
+          "dt": 0.014739199541509151,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 6.0,
@@ -689,12 +804,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "target_entity": ""
+          "target_entity": "sphere"
         },
         "ports": {
           "amplitude": 10.0,
           "axis": 1.0,
-          "dt": 0.02184710092842579,
+          "dt": 0.014739199541509151,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 4.0,
@@ -872,5 +987,5 @@
     "bpm": 100.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.3"
+  "version": "3.6.0"
 }

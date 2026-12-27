@@ -1,9 +1,11 @@
 #include "NodeCommands.h"
 #include "../NodeTypeRegistry.h"
 #include "../panels/NodeEditorPanel.h"
+#include "../nodes/SceneNode.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../project/NodeState.h"
 #include "../../core/Animator.h"
+#include "../../core/Stage.h"
 #include <algorithm>
 #include <iostream>
 
@@ -28,6 +30,8 @@ bool destroyNodeNow(const std::string& name) {
     if (!node) return false;
     if (sNodeDestroyHook) sNodeDestroyHook(*node);
     animator->removeNode(node);
+    const auto stage = node->getStage();        // le nœud y nettoie ses objets
+    const StageScope scope(stage);
     try { node->cleanup(); }
     catch (const std::exception& e) {
         std::cerr << "[NodeCommands] Cleaning '" << name << "': " << e.what() << std::endl;
@@ -53,12 +57,15 @@ CreateNodeCommand::CreateNodeCommand(const std::string& typeName,
                                      sol::state& lua, nlohmann::json saved)
     : mTypeName(typeName), mNodeName(nodeName), mLua(lua), mSaved(std::move(saved)) {
     if (mSaved.is_object()) mSaved["type"] = mTypeName;
+    if (const auto& shown = Stages::instance().getMix().to) mScene = shown->getName();
 }
 
 void CreateNodeCommand::execute() {
     AnimationNode* node = nullptr;
     auto* animator = Animator::instance();
     const auto before = animator ? animator->getRegisteredNodeNames() : std::vector<std::string>{};
+    const auto stage = Stages::instance().find(mScene);
+    const StageScope scope(stage);
     try {
         node = mSaved.is_object() ? createNode(mSaved, mNodeName, mLua)
                                   : NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
@@ -121,6 +128,7 @@ void DeleteNodeCommand::execute() {
     if (!animator) { std::cerr << "[DELETE] no animator" << std::endl; return; }
     auto* node = animator->getRegisteredNode(mNodeName);
     if (!node) { std::cerr << "[DELETE] node not found" << std::endl; return; }
+    if (node->getTypeName() == "RootTimeNode") { std::cerr << "[DELETE] '" << mNodeName << "' is the clock of the project: it stays" << std::endl; return; }
 
     mSaved = captureNode(*node);
 
@@ -152,6 +160,7 @@ void DeleteNodeCommand::execute() {
 }
 
 void DeleteNodeCommand::undo() {
+    if (mSaved.is_null()) return;       // rien n'a été retiré
     // Suppression demandée mais pas encore faite : il suffit d'y renoncer.
     auto waiting = std::find(gPendingDeletes.begin(), gPendingDeletes.end(), mNodeName);
     if (waiting != gPendingDeletes.end()) {
@@ -195,8 +204,19 @@ std::vector<std::string> ordinaryNodes(const std::vector<std::string>& names) {
 
 } // namespace
 
+std::vector<std::string> withSceneMembers(const std::vector<std::string>& names) {
+    std::vector<std::string> all = names;
+    for (const auto& name : names)
+        if (SceneNode::find(name))
+            for (const auto& member : SceneNode::members(name))
+                if (std::find(all.begin(), all.end(), member) == all.end()) all.push_back(member);
+    // Les scènes à la fin : l'annulation, qui va à rebours, les remet avant leurs nœuds.
+    std::stable_partition(all.begin(), all.end(), [](const std::string& name) { return !SceneNode::find(name); });
+    return all;
+}
+
 void deleteNodes(const std::vector<std::string>& names, sol::state& lua) {
-    const auto targets = ordinaryNodes(names);
+    const auto targets = ordinaryNodes(withSceneMembers(names));
     if (targets.empty()) return;
     auto compound = std::make_unique<CompoundCommand>(titleOf("Delete", targets));
     for (const auto& name : targets) compound->add(std::make_unique<DeleteNodeCommand>(name, lua));
@@ -206,8 +226,9 @@ void deleteNodes(const std::vector<std::string>& names, sol::state& lua) {
 std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vector<std::string>& names, sol::state& lua) {
     auto* animator = Animator::instance();
     std::vector<std::pair<std::string, std::string>> copies;
-    const auto sources = ordinaryNodes(names);
+    auto sources = ordinaryNodes(withSceneMembers(names));
     if (sources.empty()) return copies;
+    std::reverse(sources.begin(), sources.end());       // les scènes d'abord
     const auto taken = [&](const std::string& name) {
         return std::any_of(copies.begin(), copies.end(), [&](const auto& c) { return c.second == name; });
     };
@@ -217,7 +238,11 @@ std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vecto
         std::string copy = animator->uniqueNodeName(name + "_copy");
         for (int k = 2; taken(copy); ++k) copy = animator->uniqueNodeName(name + "_copy_" + std::to_string(k));
         auto state = captureNode(*node);
-        if (auto* object = dynamic_cast<SceneObjectNode*>(node); object && object->getSceneNode())
+        const auto scene = std::find_if(copies.begin(), copies.end(), [&](const auto& c) { return c.first == state.value("scene", std::string()); });
+        const bool alone = scene == copies.end();       // sinon, il est copié avec sa scène
+        if (!alone) state["scene"] = scene->second;
+        else if (!node->getStage()) state["scene"] = "";        // la copie reste dans le décor commun
+        if (auto* object = dynamic_cast<SceneObjectNode*>(node); alone && object && object->getSceneNode())
             if (auto& ports = state["ports"]; ports.contains("position.x")) {
                 const auto box = object->getSceneNode()->_getWorldAABB();
                 ports["position.x"] = ports["position.x"].get<float>() + (box.isFinite() ? std::max(2.0f, box.getSize().x) : 2.0f);

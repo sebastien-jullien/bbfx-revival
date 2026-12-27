@@ -1,8 +1,10 @@
 #pragma once
+#include "ScoreTrack.h"
 #include "../commands/ChordCommands.h"
-#include "../../record/InputRecorder.h"
 #include "../../core/AutomationData.h"
+#include "../../core/Transport.h"
 #include <imgui.h>
+#include <functional>
 #include <string>
 #include <vector>
 #include <optional>
@@ -10,22 +12,25 @@
 #include <map>
 #include <memory>
 
-namespace bbfx { class StudioEngine; class PerformanceModePanel; }
+namespace bbfx { class PerformanceModePanel; class Takes; class TakesMenu; }
 
 namespace bbfx {
 
 /// Timeline panel: beat/bar markers, chord blocks, automation lanes, cue markers, loop region.
 class TimelinePanel {
 public:
-    TimelinePanel() { reset(); }
+    TimelinePanel() {
+        mScoreTrack.onLoop = [this](double from, double to) { loopOver(from, to); };
+        reset();
+    }
 
     /// Nouvelle scène : accords d'office, plus de pistes, de repères ni de sélection.
     void reset();
 
-    void render(StudioEngine* engine);
+    void render();
 
-    bool isPaused() const { return mPaused; }
-    void setPaused(bool paused) { mPaused = paused; }
+    bool isPaused() const { return Transport::instance().isPaused(); }
+    void setPaused(bool paused) { Transport::instance().setPaused(paused); }
     /// Battement montré par la tête de lecture, et point de l'écran où cliquer pour aller à
     /// un battement (tests).
     float getShownBeat() const { return mPrevBeat; }
@@ -44,9 +49,11 @@ public:
     /// Une prise qui remplace efface ce qu'elle parcourt ; sinon elle s'ajoute.
     void setRecordReplace(bool on) { mRecordReplace = on; }
     bool isRecording() const { return mRecording; }
+    void setTakes(Takes* takes, TakesMenu* menu) { mTakes = takes; mTakesMenu = menu; }
+    /// Remplace les pistes et les actions. Annulable.
+    void setTracks(const std::string& title, std::vector<AutomationLane> lanes, std::vector<TriggerEvent> events);
     void startRecording();
     void stopRecording();
-    InputRecorder* getRecorder() { return mRecorder.get(); }
 
     const std::vector<bbfx::ChordBlock>& getChordBlocks() const { return mChordBlocks; }
     void setChordBlocks(const std::vector<bbfx::ChordBlock>& blocks) { mChordBlocks = blocks; }
@@ -67,6 +74,14 @@ public:
     // Gestes sur les repères, la boucle et les images clés, à la tête de lecture.
     void addCue();
     void toggleLoop();
+    /// Boucle sur cette partie, en battements. Annulable.
+    void loopOver(double from, double to);
+    ScoreTrack& getScoreTrack() { return mScoreTrack; }
+    /// Montre la timeline à partir de ce battement, à cette échelle.
+    void setView(float beat, float pixelsPerBeat) { mPixelsPerBeat = pixelsPerBeat; mScrollX = beat * pixelsPerBeat; }
+    /// Ouvre ou ferme la fenêtre du morceau.
+    std::function<void()> onMusicWindow;
+    void setLoopActive(bool on) { if (mAutomation.loopRegion.active != on) toggleLoop(); }
     /// Va au repère précédent (-1) ou suivant (+1).
     void goToCue(int direction);
     /// Ces trois-là rendent false s'il n'y a rien à supprimer, à copier ou à coller.
@@ -80,14 +95,15 @@ public:
     bool isFocused() const { return mFocused; }
 
 private:
-    void renderTransport(StudioEngine* engine);
+    void renderTransport();
     void renderBPMDisplay();
     void renderMarkers(float width, float height);
-    void renderChordBlocks(float pixelsPerBeat);
+    void renderChordBlocks();
     void renderCueMarkers(float height);
     void renderLoopRegion();
     /// Place d'un battement à l'écran, la même pour les accords, les repères et les pistes.
     float beatX(float beat) const { return mCanvasPos.x + beat * mPixelsPerBeat - mScrollX; }
+    float lastBeat() const;
     float beatAtMouse() const { return (ImGui::GetMousePos().x - mCanvasPos.x + mScrollX) / mPixelsPerBeat; }
     /// Glisse un accord (`left` et `right`) ou un de ses bords avec le dernier élément dessiné.
     void dragChord(size_t index, bool left, bool right);
@@ -103,11 +119,12 @@ private:
     float mPixelsPerBeat = 40.0f;
     float mScrollX = 0.0f;
     bool  mRecording = false;
-    bool  mPaused    = false;
     ImVec2 mCanvasPos;
+    float mChordTop = 0.0f;        // haut des accords, sous la règle, le morceau et les sections
+    ScoreTrack mScoreTrack;
     bool  mRecordReplace = false;  // false = Overdub, true = Replace
-    std::unique_ptr<InputRecorder> mRecorder;
-    std::string mRecordingFile;
+    Takes* mTakes = nullptr;
+    TakesMenu* mTakesMenu = nullptr;
 
     std::vector<bbfx::ChordBlock> mChordBlocks;
     PerformanceModePanel* mPerfPanel = nullptr;

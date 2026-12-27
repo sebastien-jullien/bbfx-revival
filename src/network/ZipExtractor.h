@@ -45,8 +45,6 @@ public:
                         const Options& opts,
                         std::string& errorMessage);
 
-    /// Lightweight sanity check: does the file open as a ZIP archive?
-    static bool isValidZip(const std::filesystem::path& zipPath);
 };
 
 } // namespace bbfx

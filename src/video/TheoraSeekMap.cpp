@@ -2,6 +2,8 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
+#include <thread>
 
 namespace bbfx {
 
@@ -42,13 +44,21 @@ double TheoraSeekMap::startOf(int index) const {
 }
 
 bool TheoraSeekMap::serialize(const std::string& filepath, std::size_t sourceFileSize) const {
-    std::ofstream out(filepath);
+    // Plusieurs fils ouvrent la même vidéo : la table n'apparaît qu'une fois entière.
+    std::ostringstream unique;
+    unique << filepath << "." << std::this_thread::get_id();
+    std::ofstream out(unique.str());
     out.precision(9);
     out << "v3 " << sourceFileSize << " " << mDuration << "\n" << mEntries.size() << "\n";
     for (const auto& e : mEntries) out << e.fileOffset << " " << e.start << "\n";
     out << mKeyframes.size() << "\n";
     for (int k : mKeyframes) out << k << "\n";
-    return static_cast<bool>(out);
+    out.close();
+    std::error_code failed;
+    if (out) std::filesystem::rename(unique.str(), filepath, failed);
+    if (out && !failed) return true;
+    std::filesystem::remove(unique.str(), failed);
+    return false;
 }
 
 bool TheoraSeekMap::deserialize(const std::string& filepath, std::size_t sourceFileSize) {

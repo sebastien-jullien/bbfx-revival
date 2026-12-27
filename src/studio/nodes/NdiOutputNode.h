@@ -32,11 +32,6 @@ public:
     void update() override;
     std::string getTypeName() const override { return "NdiOutputNode"; }
 
-    /// Provide access to the OGRE RenderTexture for GL readback.
-    void setRenderTextureAccessor(std::function<Ogre::RenderTexture*()> fn) {
-        mGetRenderTexture = std::move(fn);
-    }
-
 private:
     void initPBOs(int w, int h);
     void destroyPBOs();
@@ -60,8 +55,6 @@ private:
 
     // NDI metadata
     int mSentFrames = 0;
-
-    std::function<Ogre::RenderTexture*()> mGetRenderTexture;
 };
 
 } // namespace bbfx

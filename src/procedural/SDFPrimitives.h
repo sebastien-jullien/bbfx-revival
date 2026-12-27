@@ -37,7 +37,7 @@ public:
     /// Builds an OGRE ManualObject mesh and returns its name; empty on
     /// failure.
     static std::string toMesh(const std::string& meshName,
-                                  Field field,
+                                  const Field& field,
                                   float x0, float y0, float z0,
                                   float x1, float y1, float z1,
                                   int resolution);

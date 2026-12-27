@@ -1,6 +1,8 @@
 #include "MultiTextureBankNode.h"
+#include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include <algorithm>
+#include <cmath>
 #include <chrono>
 #include <sstream>
 
@@ -116,7 +118,7 @@ void MultiTextureBankNode::writeMirrors() {
         auto* mir = mSpec.getParam("slot_" + std::to_string(i) + "_texture");
         if (!mir) continue;
         if (i < (int)mSlotCount) {
-            mir->stringVal = getSlotTexture(i);
+            Preload::instance().follow(mir->stringVal, getSlotTexture(i));
         } else {
             mir->stringVal = "";
         }
@@ -142,7 +144,7 @@ void MultiTextureBankNode::update() {
     };
 
     // External index port (delta-detected)
-    int reqIdx = static_cast<int>(getf("preset_index", 0.0f) + 0.5f);
+    int reqIdx = static_cast<int>(std::lround(getf("preset_index", 0.0f)));
     if (reqIdx != mPrevPresetIndexInput) {
         if (!mPresets.empty() && reqIdx >= 0 && reqIdx < (int)mPresets.size()) {
             mPresetIndex = reqIdx;
@@ -170,7 +172,7 @@ void MultiTextureBankNode::update() {
     // (troncature vers 0) → triggerGoto(0) spurieux à la frame 1. (réf. TextureSetNode)
     float gv = getf("goto_index", -1.0f);
     if (gv >= 0.0f) {
-        int g = static_cast<int>(gv + 0.5f);
+        int g = static_cast<int>(std::lround(gv));
         if (g != mPrevGotoIndex) {
             if (!mPresets.empty()) mPresetIndex = std::clamp(g, 0, (int)mPresets.size() - 1);
             mPrevGotoIndex = g;

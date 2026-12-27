@@ -1,0 +1,15 @@
+-- La vidéo flotte en l'air : ses parties sombres sont transparentes.
+local fx = require("show").new("Hologram", { about = "The dark parts of the video vanish; the rest floats in the air" })
+fx:knobs { { "Light", 0.5 }, { "Reach", 0.3 }, { "Lines", 0.35 }, { "Float", 0.4 } }
+fx:add("TheoraClipNode", "video", { filename = "resources/pack/video/kaleido.ogg", key = "dark", key_soft = 0.35, screen = "diodes" })
+fx:add("SceneObjectNode", "picture", { mesh_file = "bbfx_plane.mesh", rotation = { 90, 0, 0 }, scale = { 112, 1, 63 } })
+fx:link("video.material_ready", "picture.material_source")
+fx:drive("controls.light", "picture.screen", 4, 0.3)
+fx:drive("controls.reach", "video.key_reach", 0.2)
+fx:drive("controls.lines", "video.screen_lines", 500, 80)
+fx:add("LFONode", "float", { frequency = 0.25, amplitude = 5, beat_sync = 1 })
+fx:add("MathNode", "height", { operation = 2 })
+fx:link("float.out", "height.a")
+fx:link("controls.float", "height.b")
+fx:link("height.out", "picture.position.y")
+return fx:pack("Video", { "video", "hologram", "transparent", "key" })

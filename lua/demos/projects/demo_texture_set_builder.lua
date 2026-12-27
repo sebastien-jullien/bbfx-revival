@@ -31,12 +31,9 @@
 -- 144 BPM, presets = 3 couples gray/color/factor.
 
 return {
-    name = "Texture Set Classic (Fanions 2006, fidèle, fix RTSS)",
+    name = "Texture Set 2006",
     bpm  = 144,
-    description = "Repro 2006 fidèle : overlay plein écran Rectangle2D, couples {gray, color, factor} "
-               .. "cycliques via TextureSetNode, factor multiplie scroll layer B (négatif = sens opposé), "
-               .. "scrollbutton tenu = stick pilote les vitesses des deux couches, bornes ±u_amp/v_amp. "
-               .. "Bug I-2050 (RTSS material freeze) fixé par invalidateMaterial dans TextureBlendNode.",
+    description = "The 2006 flags set, rebuilt: pairs of textures that scroll, blend and cycle, played with a gamepad.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(144) end

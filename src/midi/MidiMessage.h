@@ -20,6 +20,7 @@ struct MidiMessage {
     bool isNoteOff() const { return type() == NoteOff || (type() == NoteOn && data2 == 0); }
     /// Longueur en octets, une fois envoyé.
     size_t size() const {
+        if (status == SongPosition) return 3;
         if (status >= System) return 1;
         return type() == ProgramChange || type() == ChannelAftertouch ? 2 : 3;
     }
@@ -34,6 +35,7 @@ struct MidiMessage {
     static constexpr uint8_t System        = 0xF0;
 
     // Horloge et transport
+    static constexpr uint8_t SongPosition = 0xF2;   // en doubles croches, sur deux fois sept bits
     static constexpr uint8_t Clock    = 0xF8;
     static constexpr uint8_t Start    = 0xFA;
     static constexpr uint8_t Continue = 0xFB;

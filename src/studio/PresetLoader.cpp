@@ -1,4 +1,5 @@
 #include "PresetLoader.h"
+#include "nodes/SceneNode.h"
 #include "ResourceEnumerator.h"
 #include "../bindings/LuaJson.h"
 #include "ToastSystem.h"
@@ -39,6 +40,7 @@ struct PresetNode {
     nlohmann::json creation = nlohmann::json::object();   // réglages donnés à la fabrique
     nlohmann::json state;                                 // nœud enregistré depuis le Studio
     PresetValues values;                                  // posé une fois les nœuds créés
+    std::string scene;                                    // scène du même preset où il vit ; vide : décor commun
 };
 
 struct PresetLink { std::string from, fromPort, to, toPort; };
@@ -211,6 +213,13 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
         PresetNode node;
         node.type = *type;
         node.localName = *localName;
+        // Effets et scènes du pack : réglages sous leur forme courte (voir NodeState).
+        if (const sol::object settings = (*spec)["settings"]; settings.get_type() == sol::type::table) {
+            node.state = {{"type", node.type}, {"settings", luaToJson(settings)}};
+            node.scene = spec->get_or("scene", std::string());
+            graph.nodes.push_back(std::move(node));
+            continue;
+        }
         if (sol::optional<sol::table> params = (*spec)["params"]) node.values = readValues(*params);
         addTo(node.creation, node.values);
         if (node.type == "ShaderFxNode") {
@@ -251,6 +260,7 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
 }
 
 std::string fullName(const std::string& prefix, const std::string& localName) {
+    if (localName == "time") return localName;      // l'horloge du projet, commune à tous
     return localName.empty() ? prefix : prefix + "_" + localName;
 }
 
@@ -312,9 +322,12 @@ bool PresetLoader::load(int id, sol::state& lua) {
     // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul.
     inst.prefix = freePrefix(*animator, inst.presetName.substr(inst.presetName.rfind('.') + 1), graph);
     auto compound = std::make_unique<CompoundCommand>("Preset '" + inst.prefix + "'");
-    for (const auto& n : graph.nodes) {
+    // Un preset qui apporte ses scènes dit où va chaque nœud ; les autres vont dans la scène à l'image.
+    const bool ownScenes = std::any_of(graph.nodes.begin(), graph.nodes.end(), [](const PresetNode& n) { return n.type == "SceneNode"; });
+    for (auto& n : graph.nodes) {
         const std::string name = fullName(inst.prefix, n.localName);
         inst.nodes.push_back(name);
+        if (ownScenes && n.state.is_object()) n.state["scene"] = n.scene.empty() ? std::string() : fullName(inst.prefix, n.scene);
         compound->add(std::make_unique<CreateNodeCommand>(n.type, name, lua,
             n.state.is_object() ? n.state : nlohmann::json{{"params", n.creation}}));
     }
@@ -379,12 +392,19 @@ bool PresetLoader::load(int id, sol::state& lua) {
         if (!animator->getRegisteredNode(n)) missing.push_back(n);
     inst.state = missing.size() == inst.nodes.size() ? State::Failed : State::Loaded;
     for (const auto& n : missing) inst.problems.push_back("node '" + n + "' not created");
+    for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
+        const auto* node = graph.nodes[i].state.is_object() ? animator->getRegisteredNode(inst.nodes[i]) : nullptr;
+        if (node && !node->getErrorText().empty()) inst.problems.push_back("node '" + inst.nodes[i] + "': " + node->getErrorText());
+    }
     for (const auto& problem : inst.problems)
         std::cerr << "[Preset] '" << inst.prefix << "': " << problem << std::endl;
     if (!inst.problems.empty())
         ToastSystem::instance().toast("Preset " + inst.presetName + ": " + inst.problems.front(), ToastSeverity::Warning, 6.0f);
     if (waiting && inst.problems.empty())
         ToastSystem::instance().toast("Preset " + inst.presetName + " needs an object: link one to its 'entity' input", ToastSeverity::Info, 6.0f);
+    // Une scène de la bibliothèque passe à l'image dès qu'elle est prête.
+    for (const auto& n : inst.nodes)
+        if (const auto* scene = SceneNode::find(n)) { scene->show(); break; }
     if (inst.state == State::Loaded)
         std::cout << "[Preset] '" << inst.presetName << "' loaded as '" << inst.prefix << "' ("
                   << inst.nodes.size() << " nodes, main one " << inst.primary << ")" << std::endl;

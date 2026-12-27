@@ -769,3 +769,13 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **ogre-lua** : révision `v0.1.0-alpha`, prise sur GitHub à la première configuration.
 - **Système** : DPAPI de Windows (`crypt32`) pour le jeton GitHub.
 - **Programme externe** : `ffmpeg.exe` dans le PATH, seulement pour `bbfx.media` et pour assembler un export. BBFx fonctionne sans.
+
+---
+
+## Stack v3.6.0
+
+- **Ajoutée** : `drlibs` (domaine public ou MIT-0), pour lire les WAV, FLAC et MP3. Seule bibliothèque ajoutée.
+- **Plus employées par le Studio** : `glBlitFramebuffer` et la vidéo convertie par le processeur ; la carte s'en charge.
+- **Contenus** : polices, éclairages et modèles repris d'ailleurs sont tous nommés, avec leur licence, dans `resources/LICENSES.md`.
+- **Programme externe** : `ffmpeg.exe`, pour l'export MP4 et l'import de vidéos. Sans lui, l'export laisse les images et le son.
+- **Outils de contenu** (`tools/`) : Python 3 sans bibliothèque, CMake, et `ffmpeg` pour les aperçus.

@@ -198,9 +198,7 @@ void MaterialBridgeNode::resolveTargets() {
     mCurrentTargets = newTargets;
     mReenabling = false;
 
-    // Mirror first target name for quick UI inspection.
-    auto* tgtMirror = mSpec.getParam("target_entity");
-    if (tgtMirror) tgtMirror->stringVal = mCurrentTargets.empty() ? "" : mCurrentTargets.front();
+    showTargets(mCurrentTargets);
 }
 
 void MaterialBridgeNode::applyToEntity(const std::string& targetName) {
@@ -347,8 +345,8 @@ void MaterialBridgeNode::detachFromEntity(const std::string& targetName) {
     for (auto& nn : animator->getRegisteredNodeNames()) {
         auto* on = animator->getRegisteredNode(nn);
         if (!on || on == this || !on->isEnabled()) continue;
-        const auto& tn = on->getTypeName();
-        if (tn != "MaterialBridgeNode" && tn != "TextureNode" && tn != "MaterialNode") continue;
+        const auto& peer = on->getTypeName();
+        if (peer != "MaterialBridgeNode" && peer != "TextureNode" && peer != "MaterialNode") continue;
 
         // Probe via inputs.entity → does this peer target the same entity?
         auto& oi = on->getInputs();

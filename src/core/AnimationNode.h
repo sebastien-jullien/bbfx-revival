@@ -4,11 +4,17 @@
 #include "AnimationPort.h"
 #include "ParamSpec.h"
 #include <map>
+#include <memory>
 #include <optional>
+#include <set>
+
+namespace Ogre { class SceneManager; }
 
 namespace bbfx {
 
 class AnimationNode; // forward
+class NodeSettings;
+class Stage;
 
 class AnimationNodeListener {
 public:
@@ -64,7 +70,26 @@ public:
 
     /// Pourquoi le nœud ne peut pas travailler (vidéo illisible…). Vide si tout va bien.
     /// Affiché en rouge dans l'éditeur et dans l'inspecteur.
-    const string& getErrorText() const { return mErrorText.empty() ? mUpdateError : mErrorText; }
+    const string& getErrorText() const { return !mErrorText.empty() ? mErrorText : !mUpdateError.empty() ? mUpdateError : mRefused; }
+    void setErrorText(const string& text);
+
+    /// Un port de ce nœud a reçu un nombre impossible et garde sa valeur d'avant. Dit une fois par port.
+    void refuseValue(const AnimationPort& port);
+
+    /// Un réglage vient de changer : l'entrée du même nom, ou ses parties (`.r .g .b`, `.x .y .z`), le suivent.
+    void portsFollow(const ParamDef& param);
+    /// Montre dans l'Inspecteur les objets reliés : réglage « target_entity », en lecture seule.
+    void showTargets(const std::vector<std::string>& names);
+
+    /// Vrai si les sorties ne dépendent que des entrées et des réglages : tant que rien n'y bouge, le nœud
+    /// n'est pas recalculé.
+    virtual bool restsWhenStill() const { return false; }
+
+    /// Les sorties sont données par la relecture d'une prise : le nœud ne se calcule plus.
+    void setGiven(bool given) {
+        mGiven = given;
+        mTouched = true;
+    }
 
     /// Nombre de calculs depuis la création du nœud (tests et mesures).
     unsigned long getUpdateCount() const { return mUpdateCount; }
@@ -85,6 +110,11 @@ public:
     virtual void onLinkChanged() {}
 
     void setListener(AnimationNodeListener* listener);
+
+    /// Décor où le nœud a été créé ; nul pour le décor commun. Il n'en change pas : passer
+    /// un nœud d'une scène à l'autre, c'est le recréer là-bas.
+    const std::shared_ptr<Stage>& getStage() const { return mStage; }
+    Ogre::SceneManager* getScene() const;
 
     /// Optional typed parameter spec. If set, Inspector generates widgets automatically.
     void setParamSpec(ParamSpec* spec) { mParamSpec = spec; }
@@ -112,14 +142,13 @@ protected:
     Ports mInputs;
     Ports mOutputs;
     bool mEnabled = true;
+    bool mGiven = false;
     bool mUserVisible = true;
     bool mLocked = false;
 
     /// v3.5.2 Sprint S8 Lot AT — adds the universal `enabled` input port (default 1.0).
     /// Called from the AnimationNode ctors. Idempotent: a subclass may NOT re-add it.
     void addEnabledPort();
-
-    void setErrorText(const string& text);
 
     AnimationPort* addInput(AnimationPort* port);
     AnimationPort* addOutput(AnimationPort* port);
@@ -131,12 +160,20 @@ protected:
     void removeInput(const string& port);
 
     friend class Animator; // for renameNode() access to mName
+    friend class NodeSettings; // déclare les entrées d'un nœud
+    friend class AnimationPort; // signale une entrée qui change
 
 private:
     string mErrorText;      // posée par le nœud lui-même
     string mUpdateError;    // dernière exception de update()
+    string mRefused;        // dernier nombre impossible reçu
+    std::set<string> mReported;     // ports dont le journal a déjà parlé
+    bool mTouched = true;           // une entrée a changé depuis le dernier calcul
+    std::size_t mStill = 0;         // empreinte des réglages au dernier calcul
+    std::size_t fingerprint() const;
     unsigned long mUpdateCount = 0;
     void noteUpdateError(const string& what);
+    const std::shared_ptr<Stage> mStage;
     AnimationNodeListener* mListener = nullptr;
     void addPort(AnimationPort* port, Ports& ports);
     void setFullName(AnimationPort* port) const;

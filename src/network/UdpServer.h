@@ -19,7 +19,6 @@ public:
     bool start(int port);
     void stop();
     bool isRunning() const { return mRunning; }
-    int getPort() const { return mPort; }
 
     /// Drain all pending messages (call from main thread each frame).
     std::vector<OscMessage> poll();

@@ -10,9 +10,9 @@
 --          0 BPM (tout est piloté par l'audio).
 
 return {
-    name = "Audio Reactive (Spectrogram)",
+    name = "Audio Reactive",
     bpm = 90,
-    description = "Micro → SpectrogramTexture → geosphere Perlin + BeatDetector → SparkBurst + ColorShift hue. Caméra fixe.",
+    description = "A live spectrogram painted on a sphere that ripples; each beat throws sparks and turns the colours.",
     setup = function()
         -- NB : bpm > 0 — un bpm de 0 fige l'horloge globale (plus de beat/dt) au
         -- chargement du .bbfx-project. La réactivité audio vient du BeatDetector

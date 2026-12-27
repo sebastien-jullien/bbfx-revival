@@ -2,14 +2,14 @@
 --
 -- Showcase : 6 systèmes de particules de la bibliothèque BBFx répartis en
 -- hexagone, couleurs/émission animées par time + BeatDetector (micro), Confetti
--- pulsé on/off par un BeatTrigger (Lot AT). Caméra en mode fly_through.
+-- pulsé on/off par un BeatTrigger (Lot AT). La caméra tourne autour du jardin.
 --
--- Layout : caméra MOBILE (fly_through) · pas de texture/vidéo caméra · 128 BPM.
+-- Layout : caméra MOBILE (orbite) · pas de texture/vidéo caméra · 128 BPM.
 
 return {
     name = "Particle Garden",
     bpm = 128,
-    description = "6 systèmes (Fire/Galaxy/Snowfall/Confetti/MagicDust/NeonTrail) en hexagone, beat-réactifs, caméra fly-through.",
+    description = "Six classic particle systems in a circle, each one played by the beat.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(128) end
@@ -45,8 +45,9 @@ return {
             dbg.set(name, "position.x", p[1]); dbg.set(name,"position.y",p[2]); dbg.set(name,"position.z",p[3])
         end
 
-        dbg.set_param("cam", "mode", "fly_through")
-        dbg.set("cam", "fly_speed", 24.0)
+        -- La caméra tourne autour des six sources, d'assez loin pour les voir toutes.
+        dbg.set_param("cam", "mode", "orbit"); dbg.set_param("cam", "look_at", "scene")
+        dbg.set("cam", "orbit_radius", 230.0); dbg.set("cam", "orbit_speed", 0.24); dbg.set("cam", "orbit_height", 45.0)
 
         dbg.set("light", "position.x", 0.0); dbg.set("light","position.y",200.0); dbg.set("light","position.z",0.0)
         dbg.set("light", "diffuse.r", 1.0); dbg.set("light","diffuse.g",0.9); dbg.set("light","diffuse.b",0.75)

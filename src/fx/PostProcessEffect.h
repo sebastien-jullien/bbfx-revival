@@ -21,8 +21,6 @@ struct PostProcessEffect {
     /// Returns parameter names (excluding tex0 and time which are auto-bound).
     static std::vector<std::string> parseUniforms(const std::string& fragSource);
 
-    /// Get sorted list of parameter names for this effect.
-    std::vector<std::string> getParamNames() const;
 };
 
 /// Catalogue entry describing an available post-process effect.

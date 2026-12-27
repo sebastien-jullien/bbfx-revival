@@ -24,10 +24,6 @@ public:
     /// to one scan every 500ms.
     void tick();
 
-    /// Watch additional plugins dirs beyond the default userPluginsDir.
-    /// Safe to call before the manager has loaded anything.
-    void addWatchDir(const std::filesystem::path& p);
-
     void setEnabled(bool on) { mEnabled = on; }
     bool isEnabled() const   { return mEnabled; }
 

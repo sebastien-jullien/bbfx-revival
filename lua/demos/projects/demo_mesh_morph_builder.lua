@@ -9,9 +9,9 @@
 -- Layout : caméra MOBILE (orbite) · pas de texture/vidéo caméra · 110 BPM.
 
 return {
-    name = "Mesh & Deformers",
+    name = "Mesh and Deformers",
     bpm = 110,
-    description = "Geosphere déformée Perlin + knot ondulé par WaveVertexShader (hue cycle) + athene rotatif — caméra en orbite.",
+    description = "Noise on a sphere, waves along a knot and a turning bust, seen from an orbiting camera.",
     setup = function()
         local tn = bbfx.RootTimeNode.instance()
         if tn then tn:setBPM(110) end
@@ -57,6 +57,7 @@ return {
 
         -- CameraNode in orbit mode : the view circles the scene.
         dbg.set_param("cam_orbit", "mode", "orbit")
+        dbg.set_param("cam_orbit", "look_at", "scene")
         dbg.set("cam_orbit", "orbit_radius", 200.0)
         dbg.set("cam_orbit", "orbit_speed", 0.3)
         dbg.set("cam_orbit", "orbit_height",  40.0)

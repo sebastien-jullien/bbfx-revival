@@ -277,7 +277,7 @@ bool PluginManifest::semverSatisfies(const std::string& currentVersion) const {
 
     auto reqOpt = parseSemver(constraint);
     if (!reqOpt) return false;
-    auto [reqMaj, reqMin, reqPat] = *reqOpt;
+    const int reqMaj = std::get<0>(*reqOpt), reqMin = std::get<1>(*reqOpt), reqPat = std::get<2>(*reqOpt);
 
     auto cmp = [&](int cM, int cm, int cp) {
         if (cM != reqMaj) return cM < reqMaj ? -1 : 1;

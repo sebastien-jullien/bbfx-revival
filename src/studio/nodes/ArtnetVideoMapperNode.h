@@ -42,11 +42,6 @@ public:
     void cleanup() override;
     std::string getTypeName() const override { return "ArtnetVideoMapperNode"; }
 
-    PixelLayout getPixelLayout() const { return mLayout; }
-    PixelFormat getPixelFormat() const { return mFormat; }
-    int  getPixelCountX() const { return mPixelCountX; }
-    int  getPixelCountY() const { return mPixelCountY; }
-    int  getStartUniverse() const { return mStartUniverse; }
     int  getLastPacketCount() const { return mLastPacketCount; }
     const std::vector<uint8_t>& getLastReorderedBuffer() const { return mLastReordered; }
 

@@ -27,9 +27,9 @@ public:
     /// la prochaine lecture.
     bool getCurrentFrame(th_ycbcr_buffer ycbcr);
 
-    int getCurrentFrameIndex() const { return mFrameIndex; }
     int getTotalFrameCount() const { return mSeekMap.size(); }
     int frameAt(double seconds) const { return mSeekMap.frameAt(seconds); }
+    int keyframeBefore(int index) const { return mSeekMap.keyframeBefore(index); }
     /// Milieu de l'affichage d'une image, à l'abri des arrondis.
     double middleOf(int index) const { return (mSeekMap.startOf(index) + mSeekMap.startOf(index + 1)) / 2.0; }
 

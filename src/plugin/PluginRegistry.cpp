@@ -41,29 +41,9 @@ void PluginRegistry::trackPanel(const std::string& pluginId, const std::string& 
     }
 }
 
-const std::vector<std::string>& PluginRegistry::nodeTypesOf(const std::string& pluginId) const {
-    auto it = mByPlugin.find(pluginId);
-    return it == mByPlugin.end() ? kEmpty : it->second.nodeTypes;
-}
-
 const std::vector<std::string>& PluginRegistry::presetsOf(const std::string& pluginId) const {
     auto it = mByPlugin.find(pluginId);
     return it == mByPlugin.end() ? kEmpty : it->second.presets;
-}
-
-const std::vector<std::string>& PluginRegistry::inspectorWidgetsOf(const std::string& pluginId) const {
-    auto it = mByPlugin.find(pluginId);
-    return it == mByPlugin.end() ? kEmpty : it->second.inspectorWidgets;
-}
-
-const std::vector<std::string>& PluginRegistry::panelsOf(const std::string& pluginId) const {
-    auto it = mByPlugin.find(pluginId);
-    return it == mByPlugin.end() ? kEmpty : it->second.panels;
-}
-
-std::string PluginRegistry::ownerOfNodeType(const std::string& nodeTypeId) const {
-    auto it = mNodeTypeOwner.find(nodeTypeId);
-    return it == mNodeTypeOwner.end() ? std::string() : it->second;
 }
 
 std::string PluginRegistry::ownerOfPreset(const std::string& presetId) const {

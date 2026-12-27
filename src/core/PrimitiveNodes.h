@@ -23,7 +23,7 @@ namespace bbfx {
 class LuaAnimationNode : public AnimationNode {
 public:
     LuaAnimationNode(const string& name, sol::function update);
-    virtual ~LuaAnimationNode();
+    ~LuaAnimationNode() override;
     void addInput(const string& name);
     void addOutput(const string& name);
     void update() override;
@@ -63,8 +63,8 @@ protected:
 
 class AnimableValuePort : public AnimationPort {
 public:
-    AnimableValuePort(const string& name, Ogre::AnimableValuePtr target);
-    virtual ~AnimableValuePort();
+    AnimableValuePort(const string& name, const Ogre::AnimableValuePtr& target);
+    ~AnimableValuePort() override;
     void setValue(Ogre::Real value) override;
 protected:
     Ogre::AnimableValuePtr mTarget;
@@ -110,7 +110,7 @@ protected:
 class RootTimeNode : public AnimationNode {
 public:
     RootTimeNode();
-    virtual ~RootTimeNode();
+    ~RootTimeNode() override;
     static RootTimeNode* instance();
     void update() override;
     void reset();
@@ -125,12 +125,22 @@ public:
     void advance(float seconds);
     /// Durée imposée à chaque image (export), 0 pour suivre le temps réel.
     void setFixedStep(float seconds);
+    /// Se place à ce battement, négatif compris ; l'image suivante le montre exactement (export).
+    void startAt(double beat);
     float getFixedStep() const { return mFixedStep; }
     Ogre::Real getTotalTime() const;
     /// Battement courant. Cumulé : changer de tempo ne le déplace pas.
     float getBeat() const { return static_cast<float>(mBeat); }
+    double getExactBeat() const { return mBeat; }
     /// Battement avant la dernière avance : l'image joue ce qui se trouve entre les deux.
     float getPreviousBeat() const { return static_cast<float>(mPreviousBeat); }
+    double getExactPreviousBeat() const { return mPreviousBeat; }
+    /// Avance jusqu'au battement donné par un morceau : la carte son est alors l'horloge.
+    void follow(double beat);
+    /// Suite d'une boucle ou d'un saut calé : la lecture n'a pas été interrompue.
+    void continueAt(double beat);
+    /// Compteur des positions choisies (seekTo, seekToBeat, reset).
+    unsigned getSeeks() const { return mSeeks; }
     /// Seul endroit où le tempo se change. Valeur nulle ou négative ignorée.
     void setBPM(float bpm);
     float getBPM() const;
@@ -146,6 +156,8 @@ protected:
     double mTotalTime = 0.0;
     double mBeat = 0.0;
     double mPreviousBeat = 0.0;
+    unsigned mSeeks = 0;
+    bool mHold = false;          // l'image suivante ne fait pas avancer le battement
     bool mSought = true;              // la prochaine avance joue aussi le point d'arrivée
     std::chrono::steady_clock::time_point mLastTime;
     float mFixedStep = 0.0f;

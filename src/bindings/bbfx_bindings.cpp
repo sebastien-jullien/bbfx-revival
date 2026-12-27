@@ -19,6 +19,7 @@
 #include "../midi/MidiLearnManager.h"
 #include "../midi/MidiMessage.h"
 #include "../osc/OscBus.h"
+#include "show_bindings.h"
 #include "../osc/OscMessage.h"
 #include "../network/UdpServer.h"
 #include "../network/ArtnetInput.h"
@@ -107,6 +108,7 @@ BbfxBindings::~BbfxBindings() {
 
 void register_bbfx_bindings(sol::state& lua) {
     auto bbfx = lua.create_named_table("bbfx");
+    registerShowBindings(lua);
 
     // ── v3.5.2 Phase 1: bbfx.assets — manifest + content-hash + resolve ─
     {
@@ -276,7 +278,8 @@ void register_bbfx_bindings(sol::state& lua) {
 
     // ── I-030: Animation node bindings ──────────────────────────────────
     lua.new_usertype<RootTimeNode>("bbfx_RootTimeNode",
-        sol::call_constructor, sol::constructors<RootTimeNode()>(),
+        // Le programme crée l'horloge : un script qui en demande une reçoit celle-là, jamais une deuxième.
+        sol::call_constructor, sol::factories([]() -> RootTimeNode* { return RootTimeNode::instance(); }),
         "instance", []() -> RootTimeNode* { return RootTimeNode::instance(); },
         "reset", &RootTimeNode::reset,
         "getTotalTime", &RootTimeNode::getTotalTime,
@@ -315,7 +318,8 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx["LuaAnimationNode"] = lua["bbfx_LuaAnimationNode"];
 
     lua.new_usertype<AccumulatorNode>("bbfx_AccumulatorNode",
-        sol::call_constructor, sol::constructors<AccumulatorNode(), AccumulatorNode(const std::string&)>(),
+        // Le graphe garde le nœud : Lua ne doit pas le détruire en faisant le ménage.
+        sol::call_constructor, sol::factories([]() { return new AccumulatorNode(); }, [](const std::string& name) { return new AccumulatorNode(name); }),
         "update", &AccumulatorNode::update,
         sol::base_classes, sol::bases<AnimationNode>()
     );
@@ -645,7 +649,7 @@ void register_bbfx_bindings(sol::state& lua) {
         target.portName = paramName;
         MidiLearnManager::instance().startLearn(target, [cb = std::move(cb)](const MidiMessage& m) {
             const char* kind = m.type() == MidiMessage::ControlChange ? "cc" : "note";
-            const sol::protected_function call = cb;
+            const sol::protected_function& call = cb;
             if (auto done = call(kind, m.channel(), static_cast<int>(m.data1), m.data2 / 127.0f); !done.valid()) {
                 const sol::error error = done;
                 std::cerr << "[MidiLearn] " << error.what() << std::endl;
@@ -1093,6 +1097,12 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx["StdinReader"] = lua["bbfx_StdinReader"];
 
     // ── v2.6: TcpServer bindings ────────────────────────────────────────
+    // Lignes reçues depuis le dernier appel : { { id = client, text = ligne }, … }
+    const auto received = [&lua](TcpServer& self) {
+        sol::table lines = lua.create_table();
+        for (const auto& message : self.poll()) lines.add(lua.create_table_with("id", message.clientId, "text", message.text));
+        return lines;
+    };
     lua.new_usertype<TcpServer>("bbfx_TcpServer",
         sol::call_constructor, sol::factories(
             [](int port, int maxClients, const std::string& address) { return new TcpServer(port, maxClients, address); },
@@ -1103,21 +1113,8 @@ void register_bbfx_bindings(sol::state& lua) {
         "stop", &TcpServer::stop,
         "isRunning", &TcpServer::isRunning,
         "clientCount", &TcpServer::clientCount,
-        "poll", [](TcpServer& self) -> sol::as_table_t<std::vector<sol::table>> {
-            // Not directly convertible — use wrapper in Lua
-            return sol::as_table(std::vector<sol::table>{});
-        },
-        "pollRaw", [&lua](TcpServer& self) -> sol::table {
-            auto messages = self.poll();
-            sol::table result = lua.create_table();
-            for (size_t i = 0; i < messages.size(); ++i) {
-                sol::table msg = lua.create_table();
-                msg["id"] = messages[i].clientId;
-                msg["text"] = messages[i].text;
-                result[i + 1] = msg;
-            }
-            return result;
-        },
+        "poll", received,
+        "pollRaw", received,
         "send", &TcpServer::send
     );
     bbfx["TcpServer"] = lua["bbfx_TcpServer"];
@@ -1568,7 +1565,7 @@ void register_bbfx_bindings(sol::state& lua) {
         std::string s = sha256.value_or("");
         sol::function cb = onCompleteLua.value_or(sol::function());
         PluginManager::instance().installFromUrl(url, s,
-            [cb](bool ok, std::string id, std::string err) mutable {
+            [cb](bool ok, const std::string& id, const std::string& err) mutable {
                 if (cb.valid()) cb(ok, id, err);
             });
     };
@@ -1655,7 +1652,7 @@ void register_bbfx_bindings(sol::state& lua) {
         }
         if (onComplete) {
             sol::function cf = *onComplete;
-            req.onComplete = [cf](bool ok, std::string path, std::string err) mutable {
+            req.onComplete = [cf](bool ok, const std::string& path, const std::string& err) mutable {
                 if (cf.valid()) cf(ok, path, err);
             };
         }
@@ -2190,20 +2187,9 @@ void register_bbfx_bindings(sol::state& lua) {
     auto compNs = bbfx.get_or("compositor", sol::table(lua, sol::create));
     bbfx["compositor"] = compNs;
 
-    /// Allume ou éteint un effet sur l'image de la scène.
     const auto setEffect = [](const std::string& name, bool on) {
-        auto* eng = Engine::instance();
-        auto* target = eng ? eng->getPictureTarget() : nullptr;
-        auto& manager = Ogre::CompositorManager::getSingleton();
-        if (!target || target->getNumViewports() == 0 || !manager.getByName(name)) return false;
-        auto* view = target->getViewport(0);
-        const auto* chain = manager.getCompositorChain(view);
-        if (chain->getCompositorPosition(name) == Ogre::CompositorChain::NPOS) {
-            if (!on) return true;
-            if (!manager.addCompositor(view, name)) return false;
-        }
-        manager.setCompositorEnabled(view, name, on);
-        return true;
+        auto* engine = Engine::instance();
+        return engine && engine->setImageEffect(name, on);
     };
     compNs["enable"] = [setEffect](const std::string& name) { return setEffect(name, true); };
     compNs["disable"] = [setEffect](const std::string& name) { return setEffect(name, false); };

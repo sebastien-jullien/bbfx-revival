@@ -363,7 +363,7 @@ bool ViewportGizmo::handleMouseMove(float vpX, float vpY, float dx, float dy, bo
     return false;
 }
 
-bool ViewportGizmo::handleMouseUp(float vpX, float vpY, int button)
+bool ViewportGizmo::handleMouseUp(int button)
 {
     if (!mDragging || button != 0) return false;
 

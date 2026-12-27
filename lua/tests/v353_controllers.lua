@@ -166,14 +166,28 @@ local function sending()
     dbg.set("sortie", "send_note", 0); T.wait(3)
     T.equal("CTL-090 une note part sur la première sortie", table.concat(dbg.midi_sent(), "|"), "Synthé: 90 3C 64|Synthé: 80 3C 00")
     dbg.set_param("sortie", "output_device", tostring(1))
+    -- Un message part au milieu d'une image : son heure est comprise entre deux relevés.
+    local asked = os.clock()
     dbg.set("sortie", "bpm", 240); dbg.set_param("sortie", "mode", tostring(1)); T.wait(1)
-    local started = os.clock()
-    T.wait_until(function() return os.clock() - started > 2 end, 2000)
-    dbg.set_param("sortie", "mode", tostring(0)); T.wait(2)
-    local spent, sent = os.clock() - started, dbg.midi_sent()
+    local started, slowest = os.clock(), 0
+    local last, before = started, started
+    while last - started <= 2 do
+        T.wait(1)
+        local now = os.clock()
+        before, last, slowest = last, now, math.max(slowest, now - last)
+    end
+    dbg.set_param("sortie", "mode", tostring(0)); T.wait(1)
+    local stopped = os.clock()
+    T.wait(1)
+    local sent = dbg.midi_sent()
     T.equal("CTL-091 l'horloge commence par un départ, sur la sortie choisie", sent[1], "Boîte: FA")
     T.equal("CTL-092 et finit par un arrêt", sent[#sent], "Boîte: FC")
-    T.near("CTL-093 au tempo de l'entrée bpm", (#sent - 2) / 24 / spent * 60, 240, 8)
+    local ticks, least, most = #sent - 2, (before - started) * 96 - 2, (stopped - asked) * 96 + 2   -- 240 battements par minute, 24 par temps
+    if slowest < 0.3 then
+        T.check("CTL-093 au tempo de l'entrée bpm", ticks >= least and ticks <= most, string.format("%d messages, entre %.0f et %.0f", ticks, least, most))
+    else   -- 32 messages au plus par image : le retard se rattrape ensuite
+        print(string.format("  note : une image de %.2f s, CTL-093 non mesuré", slowest))
+    end
     plug({}, { "Boîte" }); T.wait(40)
     dbg.midi_sent(); dbg.set("sortie", "send_note", 1); T.wait(3)
     T.equal("CTL-094 la sortie suit son appareil", dbg.midi_sent()[1], "Boîte: 90 3C 64")

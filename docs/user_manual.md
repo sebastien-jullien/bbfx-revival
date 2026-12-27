@@ -1,11 +1,27 @@
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.5.3
+> **Manual version:** v3.6.0
 > **Product:** `bbfx-studio.exe`
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English
 
 This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the internal C++ API, implementation choices or architecture — those belong to the CDC, Roadmap and Epics.
+
+---
+
+## What's new in v3.6.0 "Showtime"
+
+- **Gallery** (**Ctrl+Shift+H**, [chapter 20](#20-the-gallery-the-shows-and-your-music)): eight shows, twenty scenes, forty-eight effects. It opens at startup.
+- **Your music**: drop a track, BBFx finds its tempo and its parts and writes a show for it.
+- **Score, scenes and camera shots** on the bars of the music ([chapter 21](#21-the-score-scenes-and-camera-shots)).
+- **High dynamic range picture**, physical materials, surroundings, light rigs ([chapter 22](#22-the-picture-look-materials-and-light)).
+- **Swarms, particles by the hundred thousand, 3D text, ribbons, sculpted shapes, deformations** ([chapter 23](#23-matter-swarms-particles-text-ribbons-and-shapes)).
+- **Video on objects**, MP4 files, playback on the beat ([chapter 12](#12-video)).
+- **Takes** that play again, and **MP4 export** with the music ([chapter 24](#24-takes-and-video-export)).
+- **Several PCs, one show**, commands from another PC, MIDI clock ([chapter 25](#25-several-pcs-one-show)).
+- **Performance Meter**, and a picture size that adapts to a heavy scene ([chapter 26](#26-speed)).
+
+Projects from earlier versions open unchanged, with the same picture. The former demos are under **File → Technical Examples**, the former presets under **Classics**.
 
 ---
 
@@ -21,7 +37,6 @@ v3.5.3 only corrects. What you may notice:
 - **PANIC** and **PANIC ALL** can be undone with **Ctrl+Z**.
 - **Image effects** show everywhere (3D view, Performance Mode, outputs, screenshots, export), and all their settings can be automated.
 - The **Set Editor** opens projects, plays its transitions and saves `.bbfx-set` files.
-- Network sync between two BBFx is hidden until 3.6.
 
 ---
 
@@ -31,7 +46,7 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 
 - **Asset Browser panel** (`Ctrl+Shift+A`, **chapter 9bis**) — 9 categories sidebar (Meshes, Textures, Materials, Shaders, Particles, Effects, Cameras, Presets, Templates) with instant search, AND multi-select tags, persisted favorites, info tooltip, and **8 typed drag&drop payloads** (Mesh/Texture/Material/Shader/Particle/Preset/Compositor/Template) + double-click actions. Ships with the new default layout (tabbed with Timeline).
 - **Effect Rack panel** (`F9`, **section 10.3**) — standalone panel (extracted from Preset Browser) with LED-style green/red feedback per node, undoable bypass via `SetEnabledCommand`, and **MIDI / Gamepad / Keyboard learn buttons per row** (M/G/K) with badges showing the binding. Bindings stay active even when the panel is closed.
-- **Camera with 6 modes** — `orbit` / `fly_through` / `shake` / `dolly_zoom` / `track` / `crane`, with smooth transitions (`transitionTo` smoothstep + Slerp + lerp FOV). DAG ports `target.x/y/z`, `shake_intensity`, `transition_time`, `fly_speed`, `damping`, `crane_amplitude`. 5 ready-to-use camera presets.
+- **Camera with 6 modes** — `orbit` / `fly_through` / `shake` / `dolly_zoom` / `track` / `crane`, with smooth transitions (`transitionTo` smoothstep + Slerp + lerp FOV). Inputs `shake_intensity`, `fly_speed`, `damping`, `crane_amplitude`; settings `look_at` and `transition_time`. 5 ready-to-use camera presets.
 - **Colored particles** — ParticleNode now has 8 DAG ports (`color.r/g/b/a`, `particle_size`, `velocity`, `lifetime`, `emission_rate`). Defaults of `-1.0` preserve the template values; non-negative values override (multiplier mode for size/velocity).
 - **10 new BBFx particle templates** — Fire, ElectricArc, Confetti, MagicDust, NeonTrail, Bubbles, LaserBeam, Galaxy, MatrixRain, and the **signature 2006 ParticleTunnel** (Ring emitter, gamepad-controllable `ring_radius`/`ring_speed`/`ring_density`).
 - **PostProcess in Studio viewport** — 29 effects available via `PostProcessNode` (16 BBFx + 6 OGRE adapted single-pass + 7 new). Effects appear immediately in the Studio Viewport, not just in Performance Mode. Use the `compositor` parameter on a PostProcessNode to pick from: Vignette, FilmGrain, Invert, Posterize, EdgeDetect, Pixelate, Barrel, Kaleidoscope, ChromaticAberration, VHS, HeatDistort, ASCII, MotionTrail, EdgeBlend, QuadWarp, GridWarp, Bloom, DOF, BlackAndWhite, Embossed, OldTV, Glass, Halftone, CrossHatch, OilPaint, ColorLUT, RadialBlur, FeedbackZoom, MotionTrailFB.
@@ -40,7 +55,7 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 - **8 new VJ materials** — `BBFx/Chrome`, `BBFx/Neon`, `BBFx/GlassVJ`, `BBFx/Wireframe`, `BBFx/Hologram`, `BBFx/Emissive`, `BBFx/Gradient`, `BBFx/Reflective` — pick from the Asset Browser or via a MaterialNode.
 - **5 new procedural meshes** — `mobius.mesh`, `lissajous.mesh`, `helix.mesh`, `diamond.mesh`, `star3d.mesh`. Plus the 7 canonical procedural meshes are now reliably available at startup (`torus.mesh`, `cylinder.mesh`, `cone.mesh`, `plane_1m.mesh`, `torusknot.mesh`, `cube_1m.mesh`, `bbfx_plane.mesh`).
 - **5 functional skyboxes** — Stormy, Morning, Evening, EarlyMorning, CloudyNoon (with bundled cubemaps).
-- **14 functional scene templates** — every template in `File → Recent Templates ▶` now creates a complete starting scene (mesh, FX, camera, light, etc.) instead of just setting the BPM. Genre-tuned templates: ambient (BPM 70), hiphop (90), house (124), techno (135), dubstep (140), dnb (172), beat_machine (128), particle_show (140), shader_lab (120), audio_reactive (0), full_performance (≥ 8 nodes), video_mix (120), bonneballe_basic.
+- **14 functional scene templates** — every template in `File → New from Template ▶` now creates a complete starting scene (mesh, FX, camera, light, etc.) instead of just setting the BPM. Genre-tuned templates: ambient (BPM 70), hiphop (90), house (124), techno (135), dubstep (140), dnb (172), beat_machine (128), particle_show (140), shader_lab (120), audio_reactive (0), full_performance (≥ 8 nodes), video_mix (120), bonneballe_basic.
 - **93 curated presets** + 6 backward-compatibility aliases — preset library cleaned up (101 → 93 active), 26 composition presets corrected to the proper `CompositionNode` format, misleading names renamed, phantom parameters removed. Renamed presets keep working through aliases (color_shift, monochrome_fade, perlin_pulse, perlin_breath, geosphere_explode, vertex_noise).
 - **Audio "fallback" without a microphone** — ShaderFxNode shaders that use `bass`/`mid`/`high` uniforms (e.g. `audio_pulse.vert`) now produce a tempo-pulsed envelope automatically when no AudioCaptureNode is connected (quarters/eighths/sixteenths). Plug an AudioCaptureNode and the synthetic values are bypassed.
 - **Persistent docking layout** — your panel arrangement is saved on `Ctrl+S` and restored on next launch (no more reset to default).
@@ -64,7 +79,7 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 9bis. [The Asset Browser (v3.5.1)](#9bis-the-asset-browser-v351)
 10. [Set Editor & Performance Mode](#10-set-editor--performance-mode)
 11. [Audio & MIDI](#11-audio--midi)
-12. [Video (Theora)](#12-video-theora)
+12. [Video](#12-video)
 13. [Shader Gallery & Material Editor](#13-shader-gallery--material-editor)
 14. [Compositor Stack](#14-compositor-stack)
 15. [Console & Debugger](#15-console--debugger)
@@ -72,6 +87,13 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 17. [Workflow tutorials](#17-workflow-tutorials)
 18. [Plugins & Community (v3.5)](#18-plugins--community-v35)
 19. [Gamepad (v3.5)](#19-gamepad-v35)
+20. [The gallery, the shows and your music](#20-the-gallery-the-shows-and-your-music)
+21. [The score, scenes and camera shots](#21-the-score-scenes-and-camera-shots)
+22. [The picture: look, materials and light](#22-the-picture-look-materials-and-light)
+23. [Matter: swarms, particles, text, ribbons and shapes](#23-matter-swarms-particles-text-ribbons-and-shapes)
+24. [Takes and video export](#24-takes-and-video-export)
+25. [Several PCs, one show](#25-several-pcs-one-show)
+26. [Speed](#26-speed)
 
 **Appendices:**
 
@@ -88,7 +110,7 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 
 ### 1.1 First launch
 
-Start `bbfx-studio.exe` from any folder: the workspace opens with your last panel layout. Use **File → New**, **Open...**, **New from Template ▶** or **Open Demo ▶** to begin.
+Start `bbfx-studio.exe` from any folder: the **Gallery** opens (chapter 20). Click a show to watch it, drop a track to get a show of your own, or press **Escape** to reach the workspace, with your last panel layout. The first launch prepares the graphics programs and takes longer than the next ones.
 
 **Where BBFx keeps your files:**
 
@@ -96,8 +118,10 @@ Start `bbfx-studio.exe` from any folder: the workspace opens with your last pane
 |---|---|
 | `Documents\BBFx\projects` | suggested for your projects |
 | `Documents\BBFx\presets` | presets you saved |
+| `Documents\BBFx\scenes` | scenes you saved |
+| `Documents\BBFx\videos` | videos converted on import |
 | `Documents\BBFx\mappings` | your MIDI mappings |
-| `Documents\BBFx\exports` | exported images, one dated folder per export |
+| `Documents\BBFx\exports` | exported videos and images, dated |
 | `Documents\BBFx\recordings` | takes (**REC**), one dated file per take |
 | `Documents\BBFx\screenshots` | screenshots |
 | `Documents\BBFx\plugins` | plugins you installed or made |
@@ -123,6 +147,10 @@ BBFx Studio accepts files dropped on the main window:
 
 - `.bbfx-project` → opens the project (same as **File → Open...**)
 - `.zip` of a plugin → installs it
+- a track (WAV, FLAC, MP3, Ogg) → becomes the music of the project; on the gallery, BBFx writes a show for it
+- a video (MP4, MOV, WebM, OGV) → converted if needed, then shown on the selected object
+- `.bbfx-scene` → adds the scene to the project
+- `.bbfx-session` → opens a take
 - `.lua` → runs the script in the embedded Lua interpreter
 
 ### 1.5 Command-line arguments
@@ -135,7 +163,16 @@ bbfx-studio.exe lua/demos/demo_studio.lua
 bbfx-studio.exe lua/dbg_autotest.lua
 ```
 
-Typically used to load a demo, run a sequence of debug commands at launch, or automate a test run.
+| Option | Effect |
+|---|---|
+| `--show ignition` | Plays a delivered show, full screen |
+| `--showcase` | Plays every show, one after the other, without end |
+| `--render <project or show> film.mp4` | Writes a video and closes (chapter 24) |
+| `--fullscreen` | Starts full screen |
+| `--silent` | No sound at all, whatever the settings |
+| `--default` | Starts with the original panel layout |
+| `--clear` | Forgets every setting and the layout. Your projects are not touched |
+| `--install`, `--uninstall`, `--validate-plugin`, `--list-plugins` | Plugins, without opening the window |
 
 ---
 
@@ -195,12 +232,16 @@ Six menus. All entries are listed below in their on-screen order. Shortcuts appe
 
 | Entry | Shortcut | Action |
 |---|---|---|
+| **Gallery...** | Ctrl+Shift+H | Shows, scenes and effects with their previews (chapter 20). |
 | **New** | Ctrl+N | New empty project: clears non-singleton nodes and resets the project path. |
 | **Open...** | Ctrl+O | Opens a native file picker to load a `.bbfx-project` file. |
 | **Save** | Ctrl+S | Saves to the project path; a project never saved asks where. |
 | **Save As...** | — | Forces a *Save As...* with file picker. |
+| **New from Template ▶** | — | Starts from one of the 17 templates ([Appendix D](#appendix-d--template-catalog)). |
+| **Open Show ▶** | — | Opens the project of a delivered show. |
+| **Technical Examples ▶** | — | Small projects that each explain one part of BBFx (the demos of version 3.5). |
 | **Recent Projects ▶** | — | Submenu listing recently opened projects — click to reload directly. |
-| **Export...** | Ctrl+E | Exports the show as an image sequence (see 16.5). |
+| **Export...** | Ctrl+E | Writes the show as an MP4 video or as images (chapter 24). |
 | **Export Plugin ▶** | — | Makes a plugin from a subgraph, the scene or an output template. |
 | **Settings...** | Ctrl+, | Opens the settings dialog (see 3.7). |
 | **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes. |
@@ -226,11 +267,11 @@ This menu controls visibility of the "general" panels. Each entry is a checkbox:
 | **Timeline** | F4 | Timeline / keyframes / BPM (see chapter 7) |
 | **Preset Browser** | F6 | Preset library (see chapter 9) |
 | **Asset Browser** | Ctrl+Shift+A | Library navigation: meshes, textures, materials, shaders, particles, effects, presets, templates (v3.5.1) |
+| **Learn Panel** | Ctrl+Shift+L | Every control bound by a *Learn*, in one list |
 | **Console** | F2 | Lua REPL and logs (see chapter 15) |
 | **Set Editor** | — | Set editor for live performance (see chapter 10) |
 | **Scene Hierarchy** | F8 | Scene tree (see chapter 8) |
 | **Compositor Stack** | — | Post-processing stack (see chapter 14) |
-| **Effect Rack** | F9 | Standalone effect rack with MIDI/Gamepad/Keyboard learn (v3.5.1, see section 10.3) |
 | **Shader Gallery** | — | Shader catalog (see chapter 13) |
 | **Material Editor** | — | OGRE material editor (see chapter 13) |
 | **Undo History** | — | Clickable undo/redo history |
@@ -243,16 +284,21 @@ Below a separator:
 
 ### 3.4 Connect
 
-Everything related to external interaction (MIDI / OSC):
+What enters the show: the music, the picture settings and the devices.
 
-| Entry | Action |
-|---|---|
-| **MIDI Activity** | Toggles the incoming MIDI activity panel (see chapter 11) |
-| **MIDI Mapping** | Toggles the MIDI mapping panel (learn & bindings table) |
-| **OSC Browser** | Toggles the incoming OSC address browser |
-| **Load Mapping Preset ▶** | Submenu: loads a pre-configured MIDI mapping preset |
-| **Save Mapping As...** | Saves the current mapping as a user preset |
-| **Clear All Bindings** | Clears all active MIDI/OSC bindings |
+| Entry | Shortcut | Action |
+|---|---|---|
+| **Music** | — | Track of the project, tempo, parts, microphone (chapter 20) |
+| **Look** | — | Light, colors and finish of the picture (chapter 22) |
+| **Performance Meter** | — | What each node, effect and panel costs (chapter 26) |
+| **MIDI Activity** | — | Incoming MIDI messages (chapter 11) |
+| **MIDI Mapping** | — | MIDI learn and bindings table |
+| **Effect Rack** | F9 | Effects with MIDI, gamepad and keyboard learn (section 10.3) |
+| **OSC Browser** | — | Incoming OSC addresses |
+| **Load Mapping Preset ▶** | — | Loads a delivered MIDI mapping |
+| **Save Mapping As...** | — | Keeps the current mapping |
+| **Clear All Bindings** | — | Clears every MIDI and OSC binding |
+| **Gamepad...** | Ctrl+Shift+G | Gamepad panel (chapter 19) |
 
 ### 3.5 Stage (v3.4)
 
@@ -262,12 +308,11 @@ Dedicated to multi-output / live / projection mapping:
 |---|---|---|
 | **Output Manager** | Ctrl+Shift+O | Manages output windows (projectors): creation, resolution, monitor, warp, blend |
 | **Surface Editor** | Ctrl+Shift+S | Edits zones (parts of the render sent to each output) |
+| **Network** | Ctrl+Shift+N | One show on several PCs, commands from other PCs (chapter 25) |
 | **Master View** | Ctrl+Shift+M | Unified dashboard (outputs + scene) |
 | **PANIC ALL** | Ctrl+Shift+1 | Emergency: resets all warps, blends, DMX, Spout — no confirmation, undone with Ctrl+Z. |
 
 > ⚠ **PANIC ALL** is an emergency live command. Use it if a calibration goes wrong during a show; it resets *all* warp/blend profiles in one click.
-
-> Sync between two BBFx is not available in 3.5.3: it comes back in 3.6, protected by a password.
 
 ### 3.6 Plugins (v3.5)
 
@@ -275,10 +320,10 @@ Plugin ecosystem management:
 
 | Entry | Shortcut | Action |
 |---|---|---|
-| **Plugin Manager** | Ctrl+Shift+X | Opens the Plugin Manager panel (installed plugins, enable/disable, install) |
-| **Plugin Errors** | Ctrl+Shift+E | Opens the Plugin Errors panel (sandbox violations, load failures) |
-| **Community Browser** | — | Opens the Community Browser (VS Code Marketplace-style, browse/install/rate plugins) |
-| **Command Palette** | Ctrl+Shift+P | Quick command search (type to filter all available commands) |
+| **Manage...** | Ctrl+Shift+X | Opens the Plugin Manager panel (installed plugins, enable/disable, install) |
+| **Errors** | Ctrl+Shift+E | Opens the Plugin Errors panel (sandbox violations, load failures) |
+| **Community Browser...** | Ctrl+Shift+C | Opens the Community Browser (VS Code Marketplace-style, browse/install/rate plugins) |
+| **Command Palette...** | Ctrl+Shift+P | Quick command search (type to filter all available commands) |
 
 ### 3.7 Help
 
@@ -286,6 +331,7 @@ Plugin ecosystem management:
 |---|---|---|
 | **About BBFx Studio** | F1 | Shows the *About* dialog: version, subtitle, authors |
 | **Keyboard Shortcuts** | — | Opens the full shortcut table (mirror of [Appendix B](#appendix-b--all-keyboard-shortcuts)) |
+| **Guided Tour** | — | Your first show in six steps, from the track to the video file |
 
 ### 3.8 Settings dialog
 
@@ -297,13 +343,18 @@ Opened via **File → Settings...** or **Ctrl+,**. Global parameters:
 
 **Rendering**
 - **Render scale** — 0.25 to 2. Below 1: softer and faster. Above 1: sharper and slower.
+- **Lower it when the graphics card falls behind** — keeps 60 images per second on a heavy scene. Off by default; an export always uses its full size.
 - **Default texture lighting** *(v3.5.1)* — `unlit` / `lit` / `emissive`. Sets the default `lighting_mode` for newly created `TextureNode`s. Each TextureNode can override locally via the Inspector. `unlit` = raw texture colours, `lit` = standard lighting/ambient, `emissive` = self-illuminated (texture is never darker than its source).
 
 **Tempo**
 - **Default BPM** — 60 to 240. Tempo of a new project.
 
+**Music**
+- **Output** — sound card that plays the track.
+- **Muted on this PC** — the show keeps following the track, without any sound.
+
 **Remote control**
-- **Local command port (33195)** — lets tools of this PC send commands to BBFx. Never open to the network; untick to close it.
+- **Local command port (33195)** — lets tools of this PC send commands to BBFx. Never open to the network; untick to close it. **Other PCs...** opens the Network window (chapter 25).
 
 **Plugins and links**
 - **Community list cache (min)** — how long the online plugin list is kept.
@@ -617,6 +668,9 @@ Time control panel for the project: playback, recording, BPM, automation lanes, 
 | **[ ]** | Stop — resets time to 0 and pauses |
 | **REC** | Record: captures port modifications on *armed* lanes. Red when active. |
 | **RPL / OVR** (visible while REC) | Toggles *Replace* (overwrite) / *Overdub* (superpose). Tooltip reminds the mode. |
+| **Take: Play / Video / Tracks** (**Takes** button) | Plays a take again, makes a video of it, or turns it into lanes (chapter 24) |
+| **Music** | Opens the Music panel: track, tempo, parts |
+| **Own tempo** / **MIDI clock** | Who gives the tempo: BBFx, or a device that sends a MIDI clock |
 | **LOOP** indicator | Green if automation loop region is active |
 | **"N lanes, N kf"** indicator | Total lane + keyframe count (grey) |
 | **BPM** (InputFloat) | Tempo between 20 and 1200 BPM — editable with mouse, with **+/-** keyboard (Ctrl+/- = ±5) |
@@ -625,7 +679,7 @@ After stopping a record, armed lanes are automatically *thinned* (redundant keyf
 
 ### 7.2 Beat ruler and markers (upper area)
 
-A beat/bar ruler with numbered markers, the current position (vertical cursor), and the loop region (coloured rectangle when active).
+A beat/bar ruler with numbered markers, the current position (vertical cursor), and the loop region (coloured rectangle when active). The **wheel** zooms around the mouse, out to the whole show. Above the ruler, the **score**: colored sections that call scenes, transitions and camera shots (chapter 21).
 
 ### 7.3 Chord track (band above lanes)
 
@@ -681,7 +735,7 @@ At the bottom of the Timeline, after a separator: the **audio spectrum band**. I
 
 When **REC** is active:
 - Every value written on ports *with an armed lane* is captured live → keyframes.
-- Keyboard events are kept in a dated file of `Documents\BBFx\recordings`: one take, one file. Replaying them in the Studio comes with 3.6.
+- Everything you play (keys, pads, faders, MIDI, gamepad) is kept in a dated file of `Documents\BBFx\recordings`: one take, one file. **Takes** plays it again (chapter 24).
 - **RPL** mode: replaces existing keyframes in the traversed range.
 - **OVR** mode: overlays, preserving previous keyframes elsewhere.
 
@@ -730,22 +784,28 @@ When no scene object exists, the panel shows *"No scene objects"* in grey.
 
 ## 9. The Preset Browser
 
-Multi-section panel to browse presets, assets, the effect rack and Quick Access shortcuts. Title: **Presets**. Shortcut: **F6**.
+Panel to browse scenes, effects and presets, with the effect rack. Title: **Presets**. Shortcut: **F6**.
 
 Four stacked sections, separated by horizontal lines.
 
-### 9.1 Available Presets (tree)
+### 9.1 The list
 
-Gathers the shipped presets, yours (`Documents\BBFx\presets`) and those of active plugins, reads the `category` field of each file and groups presets into **CollapsingHeader** by category (with count in parentheses, e.g. *Audio (6)*).
+**Search presets...** filters by name, tag and description. Resting the mouse on a line shows its preview.
+
+| Group | Content |
+|---|---|
+| **Effects** | The 48 effects of version 3.6.0, by family |
+| **Scenes** | The 20 delivered scenes, and yours |
+| **My Presets** | Those you saved (`Documents\BBFx\presets`) |
+| **Plugins** | Those of the active plugins |
+| **Classics** | The presets from before version 3.6.0 |
 
 | Action | Effect |
 |---|---|
-| **Left-click** on a preset | Selects the preset |
-| **Drag preset** to the Node Editor | Payload `PRESET_NAME` — instantiates at drop point |
-| **Drag to a Quick Access slot** | Assigns the preset to the slot (see 9.4) |
-| **Right-click on a preset** | **Preset Context Menu**: *Add to Wheel* / *Remove from Wheel* (based on state) |
+| **Double-click**, or drag to the Node Editor or the Viewport | Adds it to the scene |
+| **Right-click** | *Add to Scene*, *Add to Wheel* / *Remove from Wheel* |
 
-Category is cached after first scan. The full preset list is in [Appendix C](#appendix-c--preset-catalog).
+Each effect comes with a **ControlsNode** that holds its few big settings, already wired to the music. The full list is in [Appendix C](#appendix-c--preset-catalog).
 
 > **v3.5.1** — The previous *Assets* section and *Quick Access* bar have been **removed** from the Preset Browser. Asset navigation has moved to the dedicated **Asset Browser panel** (`Ctrl+Shift+A`, see chapter 9bis), and the effect rack has been **extracted** into its own panel with proper bypass and learn modes (`F9`, see section 10.3). The Preset Browser now focuses purely on preset listing.
 
@@ -764,20 +824,20 @@ The panel is split into two regions:
 
 ### 9bis.2 Categories
 
-The sidebar lists 9 categories with live counts:
+The sidebar lists the categories, each with the number of items it holds:
 
-| Category | Source | Approx. count |
-|---|---|---|
-| **All** | Aggregation of every category | ~ 200+ |
-| **Meshes** | `MeshManager` (incl. procedural via iterator) — `.mesh` files | 32 |
-| **Textures** | OGRE texture pool | varies |
-| **Materials** | OGRE materials (incl. `BBFx/*` VJ materials) | 8 BBFx + 5 skybox + library |
-| **Shaders** | `.frag` / `.vert` files in `resources/shaders/` | 58 |
-| **Particles** | Particle templates (`BBFx/*`, `Examples/*`) | 23 |
-| **Effects** | Post-process compositors / `getAvailableEffects()` | 29 |
-| **Cameras** | (reserved) | — |
-| **Presets** | shipped, yours, and from plugins | 100 shipped |
-| **Templates** | `lua/templates/*.lua` | 14 |
+| Category | What it shows |
+|---|---|
+| **All** | Every category together |
+| **Meshes** | 3D models, including those built by a node |
+| **Textures** | Images |
+| **Materials** | Materials, including the `BBFx/*` ones |
+| **Shaders** | `.frag` and `.vert` files of `resources/shaders/` |
+| **Particles** | Particle templates (`BBFx/*`, `Examples/*`) |
+| **Effects** | Full-screen effects |
+| **Videos** | Your videos and those of the pack |
+| **Presets** | Shipped, yours, and from plugins |
+| **Templates** | `lua/templates/*.lua` |
 
 Click a category to filter. **All** shows everything by default.
 
@@ -922,7 +982,9 @@ The set follows the tempo and waits while playback is paused. **PANIC** ends a r
 
 **Keyboard shortcuts**:
 - **1 to 9**: toggle triggers 1 to 9 of the current page
-- **Q W E R T**: toggle triggers 10 to 14
+- the row of letters below (**Q W E R T** or **A Z E R T Y**, by position): triggers 10 to 14
+- **Left**, **Right**: choose a fader; **Up**, **Down**: move it
+- **Space**: play or pause
 - (triggers 15-16: mouse or MIDI only)
 
 **Right-click a trigger** → context menu:
@@ -934,6 +996,8 @@ The set follows the tempo and waits while playback is paused. **PANIC** ends a r
 | **Toggle Compositor ▶** | Turns an image effect of the scene on or off |
 | **Set Param ▶** | For each node / port, **Assign** (bind current value) or **Reset** |
 | **Load Preset ▶** | Loads a preset on trigger fire |
+| **Go to Scene ▶** | Brings in a scene of the project, with its transition |
+| **Go to Section ▶** | Jumps to a section of the score, at the end of the bar |
 | **Edit Macro ▶** | Macro editor: action list (`##macroAction` InputText), **X##del** to delete an action, **+ Add Action** to add one |
 | **Clear Snapshot** / **Capture Current as Snapshot** | Port snapshot attached to the trigger |
 | **Clear Scene** / **Capture Scene** | Same for a full scene |
@@ -952,6 +1016,8 @@ The set follows the tempo and waits while playback is paused. **PANIC** ends a r
   - **Quick Assign ▶** — pre-filled list of *commonly automated* ports
   - Per-node → per-port submenu for manual assignment
   - **Clear** — unbinds the fader
+
+**Auto-assign** gives the free faders to the main settings of the scene: the eight commands of a scene of chapter 21 come first.
 
 **Keyboard shortcut**: **M** triggers MIDI Learn on the hovered fader.
 
@@ -1125,15 +1191,16 @@ The menu also offers **Clear All Bindings** to start from scratch.
 
 ---
 
-## 12. Video (Theora)
+## 12. Video
 
-Video is integrated via the **TheoraClipNode** node (**Ogg Theora**, `.ogg` or `.ogv`). No dedicated video panel — everything goes through the node and the Inspector.
+A video is played by a **TheoraClipNode** and shown on an object, an overlay or a mosaic. BBFx plays **Ogg Theora** (`.ogg`, `.ogv`); MP4, MOV and WebM files are converted once, on import, into `Documents\BBFx\videos`.
 
 ### 12.1 Inserting a video clip
 
-1. Prepare a Theora file, anywhere on disk. From an MP4: `ffmpeg -i clip.mp4 -c:v libtheora -q:v 7 -an clip.ogv`.
-2. In the Node Editor: **Right-click → Create Node → Video → TheoraClipNode**.
-3. In the Inspector: **filename** → pick your file.
+1. Select an object, then drop the video file on the window. It is converted if needed, and appears on the object.
+2. Without an object: **Right-click → Create Node → Video → TheoraClipNode**, then **filename** in the Inspector, and a link from **material_ready** to the **material_source** input of an object.
+
+Converting needs `ffmpeg` on this PC (`winget install ffmpeg`). Without it, only `.ogg` and `.ogv` files open.
 
 ### 12.2 TheoraClip inputs
 
@@ -1146,6 +1213,11 @@ The video follows the show time: it stays exact when rendering slows down and du
 | **speed** | 1.0 | Playback speed |
 | **reverse** | 0.0 | ≥ 0.5 plays the reversed file given by **reverse_filename** |
 | **time_control** | 0.0 | When linked, sets the position in the video, in seconds |
+| **beats** | 0.0 | Number of beats the video lasts: it then follows the tempo. 0 keeps its own speed |
+| **jump**, **jump_to** | 0.0 | A rise of **jump** goes to **jump_to** (0 start, 1 end), at the beat chosen by the setting **quantize** |
+| **repeat**, **repeat_beats** | 0.0 | ≥ 0.5 plays the last **repeat_beats** again and again |
+| **key_color**, **key_reach**, **key_soft** | — | Color made transparent, and how widely (setting **key**: none, color, dark, light) |
+| **screen_lines**, **screen_strength** | — | Lines of the old tube or of the diode wall (setting **screen**: none, tube, diodes) |
 
 ### 12.3 Outputs
 
@@ -1154,15 +1226,22 @@ The video follows the show time: it stays exact when rendering slows down and du
 | **playing** | 1.0 while the clip plays |
 | **frame_ready** | 1.0 when a new image is shown |
 | **material_ready** | 1.0 while the material is valid and the clip plays |
+| **color.r/g/b**, **brightness** | Average color and brightness of the picture: link them to a light |
 | **material_out** | Material showing the video, for a `MaterialBridgeNode` |
 
 ### 12.4 Video texture crossfade
 
 A `VideoCrossfadeNode` mixes two videos: link two `TheoraClipNode`s to it and drive its mix input.
 
-### 12.5 Reversable clips
+### 12.5 On an object
 
-Render a reversed file first (`ffmpeg -i clip.ogv -vf reverse -c:v libtheora -q:v 7 clip_reverse.ogv`), give it in **reverse_filename**, then drive **reverse**.
+The setting **picture_place** of a `SceneObjectNode` says how the picture sits: `model` (the way the object was drawn), `wrapped` (around it) or `projected` (thrown by the light or the object linked to its **projector** input). **picture_size** and **picture_repeat** adjust it; **screen** above 0 makes the picture shine by itself.
+
+Several objects can each show a part of the same video: see **picture_part**, and the presets *Video Mosaic*, *Video Planet* and *Projected Statue*.
+
+### 12.6 Reversed playback
+
+**reverse** plays a file backwards by itself. For long videos, a reversed file is lighter: render it first, from the original film (`ffmpeg -i clip.mp4 -vf reverse -c:v libtheora -q:v 7 -g 1 -an clip_reverse.ogv`), give it in **reverse_filename**, then drive **reverse**.
 
 ---
 
@@ -1206,7 +1285,9 @@ Once a material is loaded (name shown in cyan *"Material: \<name\>"*), the panel
 
 **1. Preview** — 128×128 px sphere rendered live with the current material (when `ShaderPreviewRenderer` is available).
 
-**2. Colors** (section) — 4 × ColorEdit3 + 2 sliders:
+A **physical** material shows instead **Surface** (color, metal, roughness, relief, glow), **Pattern** (a second color) and **Pictures** (one per map). See section 22.3.
+
+**2. Colors** (section, classic materials) — 4 × ColorEdit3 + 2 sliders:
 
 | Control | Range |
 |---|---|
@@ -1224,9 +1305,9 @@ Every change is **applied immediately** to the in-memory OGRE material (no *Appl
 - *"No texture slots"* when empty
 - Otherwise per slot: 48×48 thumbnail (via thumbnail cache) + label `Slot N: \<name\>`
 
-**4. Material creation**
+**4. New material**
 
-At the bottom: **##newmat** InputText (200 px wide) + **New Material** button. Typing a name and clicking creates an empty OGRE material and loads it in the panel.
+Type a **Name**, choose what it starts from (**Physical**, **Classic** or **Copy of this one**), then **Create**. Your materials are kept in the project.
 
 ---
 
@@ -1363,7 +1444,7 @@ Type `dbg.help()` in the console to show the complete list. Summary by category 
 
 **Performance Mode:**
 
-`dbg.trigger_page`, `dbg.trigger_fire`, `dbg.trigger_set_macro`, `dbg.fader_assign`, `dbg.fader_get`, `dbg.crossfade_set`, `dbg.crossfade_auto`, `dbg.crossfade_capture_a`, `dbg.wheel_add`, `dbg.wheel_remove`, `dbg.wheel_fire`, `dbg.record_start`, `dbg.record_stop`.
+`dbg.trigger_page`, `dbg.trigger_fire`, `dbg.trigger_set_macro`, `dbg.fader_assign`, `dbg.fader_get`, `dbg.crossfade_set`, `dbg.crossfade_auto`, `dbg.crossfade_capture`, `dbg.wheel_add`, `dbg.wheel_remove`, `dbg.wheel_fire`, `dbg.record_start`, `dbg.record_stop`.
 
 **Outputs and projection (v3.4 Lots A-K):**
 
@@ -1444,28 +1525,13 @@ The window title mirrors the loaded project path. The `*` in the status bar indi
 
 When the project has changes, the Studio regularly writes a copy beside your file, with the `.autosave` suffix (or in `Documents\BBFx\autosave` for a project never saved). Your file is never touched. After a crash, the next launch offers to recover it (see 1.2).
 
-### 16.5 Image export (File → Export..., Ctrl+E)
+### 16.5 Video export (File → Export..., Ctrl+E)
 
-| Field | Role |
-|---|---|
-| **Folder** | A dated folder of `Documents\BBFx\exports` is suggested |
-| **Width**, **Height** | Image size, independent from the Viewport |
-| **Images per second** | Frame rate of the final video |
-| **Duration (s)** | Exported time, from the play position |
-
-Every image is computed with an exact time step: the final video is smooth and at the right speed, however slow the rendering. **Stop Export** keeps what is done, **Open Folder** shows it. A folder that already holds an export is refused.
-
-The result is `frame_000001.png`, `frame_000002.png`… To make a video:
-
-```
-ffmpeg -framerate 60 -i frame_%06d.png -c:v libx264 -pix_fmt yuv420p show.mp4
-```
-
-Direct video export with sound comes with 3.6.
+Writes an MP4 video with the music, or images. See chapter 24.
 
 ### 16.6 Takes (`.bbfx-session`)
 
-Made by the Timeline **REC** mode (chapter 7): one take, one dated file in `Documents\BBFx\recordings`, holding the keyboard events and their time. The movements of armed lanes become keyframes. An engine script replays a take with `replay(file)`; replay in the Studio comes with 3.6.
+Made by **REC** (chapter 7): one take, one dated file in `Documents\BBFx\recordings`. See chapter 24.
 
 ### 16.7 VJ Sets (JSON format)
 
@@ -1570,7 +1636,7 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 
 **Preparation (Design mode):**
 
-1. Start from a template: **File → New from Template ▶ → techno**. A template brings its triggers and faders.
+1. Start from a template: **File → New from Template ▶ → techno**.
 2. Add 3 presets to the **Preset Wheel**:
    - In the **Preset Browser**, **right-click** on `fire` → **Add to Wheel**
    - Same for `galaxy` and `tunnel_infinite`.
@@ -1651,7 +1717,7 @@ A VS Code Marketplace-style panel for discovering and installing community plugi
 
 ### 18.4 Publishing to Community
 
-1. **Plugins → Publish** (or `dbg.plugin_publish("my-plugin")`)
+1. **Plugins → Publish**
 2. Studio authenticates with GitHub via **device flow** (displays a code + URL to enter)
 3. Forks the community repository, creates a branch, commits plugin files, opens a PR
 4. A GitHub Action CI validates the plugin automatically
@@ -1729,9 +1795,283 @@ Press "Learn" in the Gamepad Panel, then move any gamepad control, then click a 
 
 ---
 
+## 20. The gallery, the shows and your music
+
+### 20.1 The gallery
+
+**File → Gallery...** (**Ctrl+Shift+H**). It opens at startup; untick **Open at startup** at the bottom to go straight to the workspace.
+
+| Page | Content |
+|---|---|
+| **Shows** | Eight complete shows, written to the beat of their own music |
+| **Scenes** | Twenty worlds to play on any music |
+| **Effects** | Forty-eight effects, by family, to drop into a project |
+| **Technical examples** | Small projects that each explain one part of BBFx |
+| **Your music** | A show written for your track |
+
+A preview moves while the mouse is on it. **Search** looks in every page.
+
+| Button | Effect |
+|---|---|
+| **Play** | The show goes full screen. **Esc** comes back, **Space** pauses, **F5** shows the controls |
+| **How it's made** | Opens the real project of the show, with a guide that explains it part by part |
+| **Open** | Opens the project |
+| **Add to my project** | Adds the scene or the effect to the current project |
+
+**Showcase** plays every show, one after the other, without end: a screen in a hall, a booth, a waiting room. **Left** and **Right** change show.
+
+### 20.2 The eight shows
+
+| Show | What it shows |
+|---|---|
+| **Ignition** | Ten thousand steel columns play the spectrum, then forge a name |
+| **Cathédrale** | Marble, dust and light: a bust crumbles into a hundred thousand grains and comes back as a lion |
+| **Néon 2084** | A night city made of video: every tower and every television is a screen |
+| **X-Ray Day** | The 2006 film comes back, cut, scratched and reversed on every hit |
+| **Nuée** | Half a million grains swim like a shoal, take a shape, burst and start again |
+| **Organique** | Liquid metal melts together, a fractal opens, ink takes over the water |
+| **Régie** | Eight scenes on the pads, eight controls on the faders: yours to play, on any music |
+| **Façade** | A building as a screen: its edges light up, its wall crumbles, every window plays a film |
+
+### 20.3 Your music
+
+Open the page **Your music**, drop a track (WAV, FLAC, MP3, Ogg) or **Choose a track...**. BBFx listens to it, finds its tempo, its drums and its parts, then writes a show: the quiet parts get slow, deep scenes, the drops get the strongest ones. Nothing leaves the PC.
+
+The result is an ordinary project: the sections, the scenes and the shots can all be changed. **Save** keeps it.
+
+**Play live, with the microphone** opens a set that follows what the microphone hears.
+
+### 20.4 The Music panel (Connect → Music)
+
+| Control | Effect |
+|---|---|
+| Choose a file, **Remove** | Track of the project |
+| **Volume** | Of the track only |
+| **Delay (ms)** | Positive: the picture waits for the sound (large hall). Negative: the picture comes first (slow projector) |
+| **x2**, **/2** | Doubles or halves the tempo found |
+| **Tap** | Tap along, starting on the first beat of a bar: the grid follows from the fourth tap |
+| **The first bar starts here** | Puts bar 1 where the track is now |
+| **Make the sections of the show with them** | Turns the parts found in the track into sections of the score |
+| **Listen to the microphone** | For a live show. A track that plays comes first |
+
+The sound card gives the time: picture and music never drift apart. The **MusicNode** gives the drums and the level of the music to the other nodes (Appendix A, *Audio*).
+
+### 20.5 The guided tour
+
+**Help → Guided Tour**: six steps, about five minutes. Choose a track, bring a scene in, wire the kick, put a video on an object, write two sections, make a video of it. **Show me** does the step for you.
+
+---
+
+## 21. The score, scenes and camera shots
+
+### 21.1 Scenes
+
+A **SceneNode** groups objects, lights, effects and a camera into a world of its own. Only the scenes on screen are computed: a sleeping scene costs nothing.
+
+- In the Node Editor, a scene shows as a frame. A node dropped in the frame belongs to the scene.
+- A 3D object belongs to one scene; numbers can travel between scenes.
+- **Right-click selected nodes → Make a scene of the selection**; **Move to ▶** puts them in another scene, **Take out of the scene** brings them out.
+- **Right-click a scene**: **Show now**, **Show on the next bar**, **Save as a scene file...** (in `Documents\BBFx\scenes`; it then appears in the Preset Browser), **Dissolve (keep its nodes)**.
+
+**The eight commands.** Every delivered scene answers to the same settings, held by its **ControlsNode**: **Energy**, **Speed**, **Density**, **Color**, **Camera**, **Light**, **Deform** and **Surprise**. In Performance Mode, the eight faders drive them, whatever the scene.
+
+**Transitions**: `cut`, `crossfade`, `fade_black`, `flash`, `wipe`, `zoom`, `glitch`, `mask`. Each scene has its own transition and its length in beats (`mask` uses a picture or the node linked to **mask_source**).
+
+### 21.2 The score
+
+The colored band at the top of the Timeline. It says what happens, bar after bar.
+
+| Action | Effect |
+|---|---|
+| **+** | Adds a section after the last one |
+| **Drag** a section or its edge | Moves it or changes its length, on whole bars |
+| **Double-click** | Goes there at the end of the bar |
+| **Right-click** | Opens its settings |
+
+Settings of a section:
+
+| Field | Effect |
+|---|---|
+| **Name**, **Color** | Shown on the band and on the pads |
+| **Scene** | Scene it brings in; empty, the one before goes on |
+| **Transition**, **Beats** | How it comes in, when it differs from the one of the scene |
+| **Shots and animations** | Camera shots and animations to launch, each at its bar |
+| **Patterns** | Pattern that each step sequencer plays during the section |
+| **Go there at the end of the bar**, **Loop this section**, **Duplicate**, **Delete** | — |
+
+The score, the lanes and the chords can be used together. Without a score, a show is played by hand, from the pads.
+
+### 21.3 Camera shots
+
+A **ShotNode** is a camera move with a beginning and an end.
+
+| Kind | Move |
+|---|---|
+| `fixed` | Does not move |
+| `orbit` | Turns around the point it looks at (**radius**, **angle**, **turn**, **height**) |
+| `travel` | Goes from one place to another (**from**, **to**) |
+| `crane` | Rises or comes down (**height**, **height_end**) |
+| `shoulder` | A travel held by hand |
+| `top` | Looks straight down |
+| `path` | Follows the points given in **points** |
+
+- **beats**: length of the shot. **ease**: how it starts and stops. **after**: what follows (`stay`, `again`, `back and forth`, `go on`).
+- **blend**: beats to glide from the previous shot; 0 cuts.
+- **lens** is a focal length in millimetres: 18 is wide, 85 is tight. **lens_end** zooms.
+- **punch** and **shake**: link them to a drum. Their **size** and **fall** set the strength and the length.
+- **aperture** and **focus** blur what is far from the point looked at; **shutter** blurs what moves.
+- **activate** launches the shot; the score does it for you.
+
+### 21.4 Step sequencer
+
+A **StepSequencerNode** holds eight tracks of 16 or 32 steps and eight patterns, **A** to **H**. Click the steps in the Inspector. Each track gives a pulse on its output, with its own attack and release. The score chooses the pattern of each section.
+
+---
+
+## 22. The picture: look, materials and light
+
+### 22.1 The Look panel (Connect → Look)
+
+**Image** chooses between **High dynamic range** (new projects) and **Classic (3.5)** (older projects keep it until you change it). High dynamic range brings glow, film curve, moods, soft shadows and haze.
+
+| Group | Settings |
+|---|---|
+| **Light** | Exposure, auto exposure, glow, glow threshold, glow size |
+| **Colors** | Mood and its amount, color table and its amount, temperature, tint, contrast, saturation |
+| **Finish** | Smooth edges, grain, vignette, aberration, contact shade and its size |
+
+**Moods**: Cold night, Dawn, Black gold, Neon, Cathedral, Steel, Ember, Deep sea, Old film, Black and white, Acid, Powder pink.
+
+**Color table** reads a `.cube` file or a strip picture placed in the folders of the project. A **right-click** on a setting gives it back its first value. To animate the look, use the image effect **Look** of a `PostProcessNode`: a scene that has its own uses that one instead of the panel.
+
+### 22.2 Surroundings
+
+An **EnvironmentNode** lights the scene with a place: studio, burning sky, night city, desert, church… It also gives the reflections, the background (**background**, **background_blur**) and a floor (**floor**, **floor_mirror** for a mirror, **floor_gloss**, **floor_relief**).
+
+A physical material without surroundings or lights stays dark.
+
+### 22.3 Physical materials
+
+The materials named `Matter/...` (Asset Browser, *Materials*) are made of metal, stone, glass, lacquer, fabric… and take their light from the scene. The **Material Editor** (section 13.2) changes them: color, metal, roughness, relief, varnish, glow, a second color laid as a pattern, and one picture per map.
+
+### 22.4 Lights
+
+- A **LightNode** has an **angle**, a **softness**, a **reach**, shadows, a visible **beam** and a **pattern** cut in the light. Linked to **target**, it aims at an object.
+- A **LightRigNode** is a set of 1 to 16 lamps in a line, a circle or a grid. **fan**, **sweep**, **spread** and **speed** move them; **chase** makes the light run from lamp to lamp.
+- A **FogNode** makes beams visible in the whole scene.
+
+### 22.5 Colors that go together
+
+A **PaletteNode** gives three colors (**main**, **accent**, **deep**) taken from four sets of your choice. **place** goes from one set to the next: every object linked to it changes together.
+
+---
+
+## 23. Matter: swarms, particles, text, ribbons and shapes
+
+| Node | What it makes |
+|---|---|
+| **SwarmNode** | 1 to 20,000 copies of an object, laid out in a grid, a wall, a sphere, a helix, a tunnel, a ring, a cloud, or in the shape of a model, a text or a picture |
+| **GpuParticleNode** | 100 to 500,000 grains of light, dust or beads, computed by the graphics card |
+| **TextNode** | Solid letters, from any `.ttf` or `.otf` font |
+| **RibbonNode** | Ribbons that drift, knot, spiral, orbit or wave |
+| **SculptNode** | Twelve shapes with no model: drops, spikes, maze, knot, tower, rings, lattice, coral, bulb, sponge, tunnel, gem |
+| **DeformNode** | Twists, sways, melts, slices, shatters, breathes or ripples the object linked to it |
+
+**From one shape to another.** Swarms and particles have two shapes; **passage** goes from the first (0) to the second (1). Link it to a lane, a fader or an envelope.
+
+**With the music.** Every one of these nodes has a **sound** input: at 1, each copy, letter or ribbon follows its own note of the spectrum, without any link. **burst** (swarms, text), **blow** (particles) and **hits** (shapes, deformations) are made for the drums.
+
+**Dressing them.** **material** gives a material, **material_source** a picture or a video: a swarm then spreads the picture over its copies.
+
+**Animating a model.** The models delivered with a skeleton are played by an **AnimationStateNode**.
+
+---
+
+## 24. Takes and video export
+
+### 24.1 Takes
+
+Press **REC** in the Timeline, play (pads, faders, keys, MIDI, gamepad), press **REC** again. The **Takes** button lists what you recorded:
+
+| Button | Effect |
+|---|---|
+| **Play** | Plays it again, exactly as it was. **Stop take** stops it |
+| **Video** | Makes a video of it, with the music |
+| **Tracks** | Turns it into lanes of the Timeline, to correct them |
+| **Open folder** | Shows the files |
+
+A take holds what you did, not the project: keep both.
+
+### 24.2 Export (File → Export..., Ctrl+E)
+
+| Field | Role |
+|---|---|
+| **MP4 video** / **PNG images** | With PNG, the music is written beside, in `sound.wav` |
+| **Which part** | The take, from the playhead for a number of seconds, the whole show, one section, or some bars |
+| **Seamless loop** | The end joins the start: the clip repeats without a visible cut |
+| **Picture** | 720p, 1080p, 1440p, 4K, or any width and height; images per second |
+| **Where** | A dated name in `Documents\BBFx\exports` is suggested |
+
+BBFx computes every image with an exact time step: the video is smooth and at the right speed on any PC. The bars before the chosen part are played first, without being written, so that trails and particles are already there. **Stop Export** ends it. An existing file is never replaced.
+
+MP4 needs `ffmpeg` on this PC (`winget install ffmpeg`). Without it, BBFx writes the images and the sound.
+
+### 24.3 From the command line
+
+```
+bbfx-studio.exe --render "C:\My shows\saturday.bbfx-project" saturday.mp4 --size 1920x1080 --fps 60
+bbfx-studio.exe --render ignition ignition.mp4 --bars 17-32 --loop
+```
+
+`--section <name>`, `--bars 1-8` or `--seconds 10` choose a part; without them, the whole show. The program closes at the end.
+
+---
+
+## 25. Several PCs, one show
+
+**Stage → Network** (**Ctrl+Shift+N**).
+
+### 25.1 One show on several PCs
+
+1. Open the same project on each PC.
+2. On the first one, give a **Name of this PC**, then **Lead the show**. A code appears.
+3. On the others, choose it under **follow another PC**, type the code and press **Follow**. If the list stays empty, type its address.
+
+The other PCs follow the tempo, the position, the section, the scene, the chords and **PANIC**. The leader can also share some faders. Up to four PCs follow one leader.
+
+A PC that has already paired joins without a code; **Forget them** cancels that. When the network drops, each PC goes on by itself, and joins again as soon as the network is back.
+
+The picture is computed by each PC: no video travels, so any resolution works. The first time, Windows may ask to allow BBFx on private networks.
+
+### 25.2 Commands from other PCs
+
+**Let other PCs send commands (port 33195)** is off by default. It needs a password, which never travels in clear. Other PCs can then play and adjust the show, but cannot open files or start programs.
+
+**Full access** removes that limit: whoever has the password can then read, change and delete files on this PC. Keep it for a network you control.
+
+### 25.3 MIDI clock
+
+In the Timeline, choose **MIDI clock** instead of **Own tempo**: tempo, start and stop come from a drum machine, a mixer or another program. BBFx shows *waiting* until it receives a clock.
+
+---
+
+## 26. Speed
+
+**Connect → Performance Meter** lists what each node, image effect, drawing step and panel costs, in milliseconds, for the processor and for the graphics card. The heaviest comes first; **Freeze the order** keeps the list still.
+
+At 60 images per second, a picture has 16.7 ms. When it takes longer:
+
+1. In **Settings**, tick **Lower it when the graphics card falls behind**, or lower **Render scale**.
+2. Reduce **quality** on a `SculptNode`, **count** on a swarm or a particle node, and the shadows of the lights.
+3. Close the panels you do not use, or go to **Performance Mode** (**F5**).
+
+Models, materials, pictures and videos load in the background: what was on screen stays until the new one is ready.
+
+---
+
 # Appendix A — Complete node reference
 
-This appendix lists the **64 node types** of the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), by category. I = inputs, O = outputs.
+This appendix lists the **78 node types** of the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), by category. I = inputs, O = outputs.
 
 Every node also has an `enabled` input: at 0 the node stops and its effect goes away.
 
@@ -1771,6 +2111,8 @@ Continuous or event signals.
 | **BeatTriggerNode** | Fires on every beat or subdivision, with an attack/decay envelope | I: `beat`, `beatFrac`, `dt` — O: `envelope`, `phase`, `trigger` — settings: `subdivision`, `attack`, `decay`, `intensity` |
 | **TriggerNode** | Fires when a value crosses a threshold, with a hold time | I: `dt`, `in`, `mode`, `threshold` — O: `gate`, `trigger` — settings: `mode`, `hold_time` |
 | **SplitterNode** | Copies a signal to several outputs | I: `in` — O: `out_1` to `out_4` — settings: `outputs` |
+| **StepSequencerNode** | Eight tracks of 16 or 32 steps, eight patterns (section 21.4) | I: `beat` — O: `step`, `track_1` to `track_8` — settings: `pattern`, `steps`, `swing`, `attack_1` to `attack_8`, `release_1` to `release_8` |
+| **ControlsNode** | The few big settings of an effect or a scene; its inputs and outputs carry the names you give | I and O: one per name — settings: `knobs` |
 
 ## Audio
 
@@ -1782,6 +2124,7 @@ Capture, analysis and beat detection.
 | **AudioAnalyzerNode** | Splits the sound into eight frequency bands, with level and peak | I: `audio` — O: `audio`, `band_0` to `band_7`, `peak`, `rms` |
 | **BeatDetectorNode** | Finds the beats and the tempo | I: `audio`, `dt`, `sensitivity` — O: `beat`, `bpm` |
 | **BandSplitNode** | Groups the eight bands into low, mid and high | I: `band_0` to `band_7`, `entity`, `smoothing` — O: `high`, `low`, `mid` |
+| **MusicNode** | Drums, level and place in the track of the project | I: `loop`, `play`, `seek`, `volume` — O: `energy`, `hat`, `high`, `kick`, `low`, `mid`, `playing`, `position`, `section`, `section_progress`, `snare` — settings: `track`, `kick_fall`, `snare_fall`, `hat_fall` |
 
 ## FX
 
@@ -1792,6 +2135,7 @@ Effects on scene objects, and texture generators.
 | **PerlinFxNode** | Perlin deformation (animated vertex noise) | I: `density`, `displacement`, `dt`, `entity`, `timeDensity` — O: `mesh_dirty` |
 | **ShaderFxNode** | GLSL shader applied to an object; its uniforms are inputs | I: `amplitude`, `bass`, `dt`, `entity`, `frequency`, `high`, `mid`, `thickness`, `time` — settings: `vert_shader`, `frag_shader` |
 | **WaveVertexShader** | Sine wave deformation (keeps texture coordinates) | I: `amplitude`, `axis`, `dt`, `entity`, `frequency`, `speed` — O: `mesh_dirty` |
+| **DeformNode** | Twist, sway, melt, slices, shatter, breathe or ripple (chapter 23) | I: `amount`, `detail`, `entity`, `hits`, `sound`, `speed` — settings: `kind`, `target_entity` |
 | **ColorShiftNode** | Shifts hue, saturation and brightness of a material | I: `brightness`, `entity`, `hue_shift`, `saturation` |
 | **GrayscaleNode** | Turns a texture into shades of grey | I: `mix` — O: `texture_ready` — settings: `source_texture`, `mix`, `intensity`, `texture_out` |
 | **NoiseTextureNode** | Procedural noise texture (perlin, simplex, worley) | I: `displacement_x`, `displacement_y`, `time_offset` — O: `texture_ready` — settings: `noise_type`, `resolution`, `scale`, `octaves`, `seed`, `lacunarity`, `persistence`, `texture_out` |
@@ -1800,12 +2144,19 @@ Effects on scene objects, and texture generators.
 | **TextureBlitterNode** | Fills a texture with a colour or a pattern | I: `a`, `b`, `g`, `pattern`, `r` — O: `texture_dirty` |
 | **TextureFeedbackNode** | Feedback loop (visual echoes) | I: `clear`, `displacement.x/y`, `rotate`, `source_texture` — O: `material_ready` — settings: `decay`, `zoom`, `blend_mode`, `material_out` |
 
+## Color
+
+| Node | Role | Inputs, outputs, settings |
+|---|---|---|
+| **PaletteNode** | Three matching colors from four sets | I: `place` — O: `main.r/g/b`, `accent.r/g/b`, `deep.r/g/b` — settings: `first_set` to `fourth_set` |
+
 ## Environment
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
 | **SkyboxNode** | Background: cube sky, plain colour or gradient | I: `rotation` — settings: `sky_type`, `bg_color`, `material` |
 | **FogNode** | Linear or exponential fog (`exp`, `exp2`) | I: `density`, `end`, `start` — settings: `fog_type`, `color`, `density`, `start`, `end` |
+| **EnvironmentNode** | Place that lights and reflects, background and floor (section 22.2) | I: `ambient.r/g/b`, `background`, `background_blur`, `floor_gloss`, `floor_height`, `floor_mirror`, `floor_relief`, `floor_size`, `rotation`, `strength` — settings: `surroundings`, `floor` |
 
 ## Scene
 
@@ -1813,10 +2164,18 @@ Objects of the 3D scene, their textures and materials.
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **SceneObjectNode** | 3D object (OGRE mesh) | I: `mesh_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `mesh_file`, `material`, `visible`, `parent_node` |
-| **LightNode** | Light (point, directional, spot) | I: `diffuse.r/g/b`, `position.x/y/z`, `power` — settings: `light_type`, `diffuse`, `power` |
+| **SceneObjectNode** | 3D object | I: `material_source`, `mesh_source`, `picture_repeat`, `picture_size`, `position.x/y/z`, `projector`, `rotation.x/y/z`, `scale.x/y/z`, `screen`, `visible` — O: `entity` — settings: `mesh_file`, `material`, `parent_node`, `picture_part`, `picture_place` |
+| **LightNode** | Light (point, directional, spot), with shadow, beam and pattern | I: `angle`, `beam`, `diffuse.r/g/b`, `direction.x/y/z`, `position.x/y/z`, `power`, `reach`, `softness`, `target` — O: `entity` — settings: `light_type`, `shadow`, `pattern` |
+| **LightRigNode** | One to sixteen lamps that move together (section 22.4) | I: `angle`, `beam`, `chase`, `color.r/g/b`, `fan`, `pan`, `power`, `reach`, `second.r/g/b`, `size`, `speed`, `spread`, `sweep`, `target`, `tilt`… — settings: `layout`, `count`, `pattern`, `shadow` |
 | **CameraNode** | Show camera: orbit, flight, tracking, crane, shake | I: `crane_amplitude`, `crane_speed`, `damping`, `dolly_speed`, `dt`, `fly_speed`, `fov`, `orbit_height`, `orbit_radius`, `orbit_speed`, `shake_intensity` — settings: `mode`, `fov`, `orbit_radius`, `orbit_speed`, `orbit_height`, `fly_speed`, `fly_axis`, `shake_intensity`, `dolly_speed`, `target_distance`, `damping`, `crane_amplitude`, `crane_speed`, `transition_time` |
+| **ShotNode** | Camera shot with a beginning and an end (section 21.3) | I: `activate`, `angle`, `aperture`, `beats`, `blend`, `focus`, `from.x/y/z`, `height`, `height_end`, `lens`, `lens_end`, `look.x/y/z`, `punch`, `radius`, `roll`, `shake`, `shutter`, `target`, `to.x/y/z`, `turn`, `wobble` — O: `live`, `position.x/y/z` — settings: `kind`, `ease`, `after`, `avoid`, `points` |
+| **SceneNode** | World of its own, with its transition (section 21.1) | I: `activate`, `mask_source` — O: `active`, `beat`, `entered`, `presence` — settings: `transition`, `beats`, `mask`, `background`, `view` |
 | **ParticleNode** | OGRE particle system | I: `color.r/g/b/a`, `emission_rate`, `entity`, `lifetime`, `particle_size`, `position.x/y/z`, `speed`, `velocity` — settings: `template` |
+| **GpuParticleNode** | Up to 500,000 particles that take shapes (chapter 23) | I: `blow`, `flow`, `glow`, `gravity`, `life`, `opacity`, `passage`, `pull`, `sound`, `source`, `speed`, `swirl`, `trail`… — O: `entity` — settings: `count`, `birth`, `shape`, `second_shape`, `model`, `words`, `look`, `color_by` |
+| **SwarmNode** | Up to 20,000 copies of an object (chapter 23) | I: `appeared`, `burst`, `glow`, `material_source`, `noise`, `passage`, `size`, `sound`, `spin`, `variety`, `wave`… — O: `entity` — settings: `mesh`, `count`, `layout`, `second_layout`, `order`, `moves`, `material` |
+| **TextNode** | Solid text (chapter 23) | I: `appeared`, `burst`, `depth`, `glow`, `material_source`, `size`, `sound`, `spacing`, `sway`, `wave`… — O: `entity` — settings: `text`, `font`, `entrance`, `material` |
+| **RibbonNode** | Ribbons of light (chapter 23) | I: `color.r/g/b`, `follow`, `glow`, `length`, `opacity`, `pulse`, `size`, `sound`, `speed`, `spread`, `taper`, `width`… — O: `entity` — settings: `path`, `count` |
+| **SculptNode** | Twelve shapes with no model (chapter 23) | I: `detail`, `form`, `glow`, `hits`, `material_source`, `melting`, `quality`, `size`, `sound`, `speed`… — O: `entity` — settings: `shape`, `material` |
 | **TextureNode** | Puts a texture on an object (the last one linked wins) | I: `entity` — settings: `texture`, `lighting_mode` |
 | **MaterialNode** | Puts an OGRE material on an object (the last one linked wins) | I: `entity` — settings: `material` |
 | **MaterialAnimNode** | Animates the settings of a material | I: `alpha`, `dt`, `rotate_speed`, `scroll_u_speed`, `scroll_v_speed`, `tex_scale_u`, `tex_scale_v` — settings: `target_material`, `layer_index` |
@@ -1866,7 +2225,7 @@ Objects of the 3D scene, their textures and materials.
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **TheoraClipNode** | Plays an Ogg Theora video, forwards or backwards | I: `dt`, `loop`, `play`, `reverse`, `speed`, `time_control` — O: `frame_ready`, `material_ready`, `playing` — settings: `material_out`, `filename`, `reverse_filename` |
+| **TheoraClipNode** | Plays a video, on the beat or at its own speed (chapter 12) | I: `beats`, `dt`, `jump`, `jump_to`, `key_color.r/g/b`, `key_reach`, `key_soft`, `loop`, `play`, `repeat`, `repeat_beats`, `reverse`, `screen_lines`, `screen_strength`, `speed`, `time_control` — O: `brightness`, `color.r/g/b`, `frame_ready`, `material_ready`, `playing` — settings: `filename`, `quantize`, `key`, `screen`, `reverse_filename`, `material_out` |
 | **VideoCrossfadeNode** | Crossfade between two videos | I: `auto_crossfade_bpm`, `beta`, `clip_a`, `clip_b`, `dt` — O: `material_ready` — settings: `material_out` |
 | **VideoLibraryNode** | Video playlist (loop, ping-pong, BPM sync) | I: `dt`, `goto_index`, `index`, `next`, `pause`, `play`, `prev`, `seek`, `stop` — O: `current_index`, `duration`, `is_playing`, `material_ready`, `progress`, `time` — settings: `clips`, `play_mode`, `bpm_sync`, `current_name`, `material_out` |
 | **VideoSlicerNode** | Plays a section of a video, with scrubbing | I: `clip`, `dt`, `playhead` — O: `material_ready`, `playhead_normalized` — settings: `in_point`, `out_point`, `auto_play`, `playback_speed`, `material_out` |
@@ -1902,7 +2261,8 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+N** | New project |
 | **Ctrl+O** | Open project |
 | **Ctrl+S** | Save project |
-| **Ctrl+E** | Export video (Export Session dialog) |
+| **Ctrl+E** | Export a video or images |
+| **Ctrl+Shift+H** | Gallery |
 | **Ctrl+,** | Settings |
 | **Ctrl+Z** | Undo |
 | **Ctrl+Y** | Redo |
@@ -1925,6 +2285,10 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **F6** | Preset Browser |
 | **F7** | Node Editor |
 | **F8** | Scene Hierarchy |
+| **F9** | Effect Rack |
+| **Ctrl+Shift+A** | Asset Browser |
+| **Ctrl+Shift+L** | Learn Panel |
+| **Ctrl+Shift+G** | Gamepad panel |
 
 ## Stage (v3.4)
 
@@ -1932,6 +2296,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 |---|---|
 | **Ctrl+Shift+O** | Output Manager |
 | **Ctrl+Shift+S** | Surface Editor |
+| **Ctrl+Shift+N** | Network |
 | **Ctrl+Shift+M** | Master View |
 | **Ctrl+Shift+1** | **PANIC ALL** — reset warp, blend, DMX, Spout |
 
@@ -1941,6 +2306,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 |---|---|
 | **Ctrl+Shift+X** | Plugin Manager |
 | **Ctrl+Shift+E** | Plugin Errors |
+| **Ctrl+Shift+C** | Community Browser |
 | **Ctrl+Shift+P** | Command Palette |
 
 ## 3D Viewport
@@ -1951,7 +2317,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 |---|---|
 | **A** | Translate |
 | **E** | Rotate |
-| **R** | Scale |
+| **T** | Scale |
 
 **Keyboard transform (gizmo keyboard mode):**
 
@@ -2010,6 +2376,9 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 | **Double-click in lane** | Creates a keyframe |
 | **Shift+click on keyframe** | Adds/removes from multi-selection |
 | **Drag in lane** | Selection rectangle |
+| **Wheel** | Zooms around the mouse |
+| **Ctrl+Left** / **Ctrl+Right** | Previous / next cue |
+| **Ctrl+Q** | Quantize the selected keyframes |
 
 ## Performance Mode (F5)
 
@@ -2017,7 +2386,9 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 |---|---|
 | **Tab** | Cycles trigger pages |
 | **1 … 9** | Fires triggers 1 to 9 of the current page |
-| **Q W E R T** | Fires triggers 10 to 14 |
+| **Q W E R T** (by position) | Fires triggers 10 to 14 |
+| **Left** / **Right**, **Up** / **Down** | Chooses a fader, moves it |
+| **Space** | Play / Pause |
 | **M** (over hovered fader) | MIDI Learn for this fader |
 | **Escape** / **F5** | Exit Performance Mode |
 
@@ -2027,7 +2398,7 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 |---|---|
 | **Right-click on a fader** in Performance Mode | Quick Assign / Clear |
 | **Right-click on a trigger** in Performance Mode | Context menu (incl. *MIDI Learn*) |
-| **Right-click on a port** in the Node Editor | Menu with *MIDI Learn Port ▶* |
+| **Right-click on the title of a node** in the Node Editor | Menu with *MIDI Learn Port ▶* |
 
 ## Console
 
@@ -2052,63 +2423,195 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 |---|---|
 | **.bbfx-project** | Loads the project |
 | **.lua** | Runs the script in the Lua interpreter |
+| **.wav .flac .mp3 .ogg** | Becomes the music of the project |
+| **.mp4 .mov .webm .ogv** | Video, on the selected object |
+| **.bbfx-scene** | Adds the scene |
+| **.bbfx-session** | Opens a take |
+| **.zip** | Installs a plugin |
 
 ---
 
 # Appendix C — Preset catalog
 
-The **100 presets** shipped with BBFx live in `lua/presets/*.lua`. You can instantiate them:
+The effects shipped with BBFx live in `lua/presets/`, the scenes in `lua/scenes/`. To add one:
 
 - **From the Preset Browser** (F6): double-click or drag-and-drop to the Node Editor
 - **From the console**: `dbg.preset("<name>")`
 - **From a Lua script**: `dbg.preset("<name>")`
-- **From the Preset Wheel** or the **Quick Access slots** (chapter 9)
+- **From the Preset Wheel** of Performance Mode (chapter 10)
 
-Format: v2 with `ParamSpec`. Each preset instantiates a sub-topology (nodes + links + positions + parameters).
+Format: v2 with `ParamSpec`. Each preset adds a sub-topology (nodes + links + positions + parameters).
 
-## Geometry (8)
+## New in 3.6.0
+
+The **20 scenes** and the **48 effects** of the gallery. They follow the music at once.
+
+### Scenes (20)
+
+| Name | File | Description |
+|---|---|---|
+| **Aurora Field** | `aurora_field` | Curtains of light wave over a black lake |
+| **Black Sun** | `black_sun` | A dark star that spikes with the drums, wrapped in ribbons of light |
+| **Clockwork** | `clockwork` | Copper wheels mesh and turn exactly on the beat |
+| **Crystal Cave** | `crystal_cave` | A corridor of glowing crystals that never ends |
+| **Deep Shoal** | `deep_shoal` | Three hundred thousand lights swim like a shoal |
+| **Fire Bull** | `fire_bull` | A bull's head forged in a storm of embers |
+| **Fractal Garden** | `fractal_garden` | A three-dimensional fractal opens like a flower among its pollen |
+| **Galaxy Moon** | `galaxy_moon` | A galaxy turns behind a moon of embers |
+| **Glass Knot** | `glass_knot` | A knot of glass turns in the light, bubbles all around |
+| **Gold Rain** | `gold_rain` | A golden lion under a rain of cut stones and sparks |
+| **Laser Nave** | `laser_nave` | Thin beams sweep a nave of stone arches |
+| **Liquid Chrome** | `liquid_chrome` | Drops of chrome melt into each other over a mirror |
+| **Mandala Machine** | `mandala_machine` | A spinning jewel folded into a mandala |
+| **Marble Hall** | `marble_hall` | A stone queen among the pillars, wrung by the music |
+| **Night City** | `night_city` | A city at night; every tower plays its own note |
+| **Steel Ocean** | `steel_ocean` | Ten thousand steel columns roll like a sea and play the spectrum |
+| **Television Wall** | `television_wall` | A curved wall of screens shares one video; a small set plays it too |
+| **Video Temple** | `video_temple` | A rose window made of video lights a nave |
+| **Windy Flags** | `windy_flags` | Rows of flags share one picture and turn over with the music |
+| **Wormhole** | `wormhole` | An endless fall through a living tunnel |
+
+### Swarms (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Crystal Storm** | `crystal_storm` | Ice crystals hang in the air; the kick throws them outwards |
+| **Double Helix** | `double_helix` | Two strands of glossy beads wound around each other, swelling with the music |
+| **Golden Swarm** | `golden_statue` | A statue made of golden beads that dissolves into a cloud and comes back |
+| **Neon Corridor** | `neon_corridor` | A tunnel of light bars with a wave racing through it on the beat |
+| **Sea Urchin** | `sea_urchin` | A ball of needles that bristles with every note |
+| **Spectrum Field** | `spectrum_field` | Thousands of steel columns, each one playing its own note |
+
+### Particles (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Kick Burst** | `kick_burst` | A ball of sparks that blows up on every kick drum |
+| **Living Smoke** | `living_smoke` | Thick smoke that curls, rises and catches color |
+| **Rain of Light** | `rain_of_light` | Streaks of light fall from the sky, heavier with the music |
+| **Spiral Galaxy** | `spiral_galaxy` | Two hundred thousand stars turning around a bright heart |
+| **Two Faces** | `two_faces` | A bust made of dust turns into another sculpture, grain by grain |
+| **Word of Sparks** | `word_of_sparks` | A word written in sparks. Change 'words' to write your own |
+
+### Video (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Beat Scratch** | `beat_scratch` | The snare makes the video jump, the hi-hat chops it. A curved screen shows it |
+| **Hologram** | `hologram` | The dark parts of the video vanish; the rest floats in the air |
+| **Old Television** | `old_television` | A fifties television set. The video plays on its tube only |
+| **Video Mosaic** | `video_mosaic` | The video lies on a wall of cubes; each cube follows its own note |
+| **Video Planet** | `video_sphere` | The video wraps a globe whose surface swells with the sound |
+| **Projected Statue** | `video_statue` | A projector throws the video onto a sculpture |
+
+### Light (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Rose Light** | `cathedral_light` | One wide beam cut by a stained-glass pattern, full of dust |
+| **Concert Rig** | `concert_rig` | A line of moving heads that swing on the beat and flash with the kick |
+| **Halo Ring** | `halo_ring` | A crown of lamps over the scene; the light runs around it |
+| **Laser Fan** | `laser_fan` | Thin beams that open and close like a fan, one lamp after the other |
+| **Searchlights** | `searchlights` | Strong beams rise from the ground, sweep the night and cross |
+| **Strobe Wall** | `strobe_wall` | A wall of lamps facing the audience: the snare lights it, the hi-hat runs along it |
+
+### Sculpted Shapes (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Black Star** | `black_star` | A dark star whose spikes shoot out with the drums |
+| **Breathing Coral** | `breathing_coral` | A coral that opens and closes slowly, lit from its depths |
+| **Living Gem** | `floating_gems` | A cut stone that keeps being cut again, facet after facet |
+| **Fractal Bulb** | `fractal_bulb` | A three-dimensional fractal that keeps unfolding |
+| **Golden Maze** | `golden_maze` | An endless folded surface, thin as gold leaf |
+| **Mercury Drops** | `mercury_drops` | Drops of liquid metal that melt into each other with the bass |
+
+### Ribbons and Text (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Comet Orbits** | `comet_orbits` | Comets race around each other and leave long tails |
+| **Light Ribbons** | `light_ribbons` | Ribbons of light drift through the air, each widening with its own note |
+| **Rising Title** | `rising_title` | A solid title; the letters rise one by one. Type yours in 'text' |
+| **Silk Knot** | `silk_knot` | A knot of silk with grains of light running along it |
+| **Singing Letters** | `singing_letters` | Every letter grows with its own note, like an equalizer you can read |
+| **Video Word** | `video_word` | A giant word used as a window on a video |
+
+### Deformations (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Breathing Lion** | `breathing_lion` | A golden lion head that swells and breathes with the bass |
+| **Melting Bust** | `melting_bust` | A marble bust melts like a candle, and comes back |
+| **Rippling Mask** | `rippling_mask` | Rings of sound travel over a mask as if it were water |
+| **Shattered Idol** | `shattered_idol` | A sculpture breaks into pieces on the kick and pulls itself together |
+| **Sliced Head** | `sliced_head` | A sculpture cut into slices that slide to a new place on every beat |
+| **Twisted Statue** | `twisted_statue` | A stone statue wrung by the music, height by height |
+
+### Picture (6)
+
+| Name | File | Description |
+|---|---|---|
+| **Analog Tape** | `analog_tape` | An old video tape: bleeding colors, noise and tracking errors on the kick |
+| **Comic Print** | `comic_print` | The picture is printed like a comic book: flat colors, dots and ink |
+| **Endless Echo** | `endless_echo` | The picture falls into its own echo, wider with the bass |
+| **Glitch Snare** | `glitch_kick` | The picture breaks on the snare and mends itself |
+| **Kaleidoscope Drop** | `kaleidoscope_drop` | The whole picture folds into a mandala that breathes with the kick |
+| **Zoom Hit** | `zoom_hit` | Every kick pulls the picture towards the audience |
+
+## Classics
+
+The presets from before version 3.6.0, grouped in the Preset Browser under **Classics**. Names that are also in the list above now open the new effect.
+
+## Geometry (5)
 
 Geometric deformations applied to meshes.
 
 | Name | Description |
 |---|---|
-| **perlin_pulse** | Geosphere with Perlin displacement pulsing on the beat |
-| **perlin_breath** | Slow organic breathing Perlin deformation |
+| **elastic_bounce** | An object squashes and stretches on every beat |
+| **perlin_explosion** | High displacement Perlin explosion with fast centrifugal deformation |
+| **perlin_glitch** | Nervous high-frequency Perlin noise with fast animation |
+| **perlin_organic** | Smooth organic Perlin breathing on high-detail geosphere |
 | **wave_morph** | Sinusoidal wave deformation on geosphere |
-| **vertex_noise** | High frequency vertex noise |
-| **elastic_bounce** | Elastic squash and stretch on kick |
-| **mesh_morph_cycle** | Cycle between deformations |
-| **fractal_growth** | Fractal growth pattern |
-| **geosphere_explode** | Centrifugal explosion on beat |
 
-## Color (7)
+## Color (6)
 
 Chromatic transformations.
 
 | Name | Description |
 |---|---|
-| **color_shift** | Continuous HSV hue rotation |
-| **rainbow_cycle** | Full spectrum sweep |
-| **gradient_pulse** | Animated gradient along an axis |
-| **monochrome_fade** | Progressive desaturation to B&W |
-| **material_cycle** | Cycle materials on beat |
-| **texture_sweep** | Progressive texture transition |
-| **flash_strobe** | White flash on each beat onset — classic VJ effect |
+| **desaturate** | Takes the color out of the whole picture: 0 keeps it, 1 is black and white |
+| **flash_strobe** | White flash on every beat, by a lamp in front of the scene |
+| **gradient_pulse** | Animated gradient along axis |
+| **hue_cycle** | Runs an object through every color of the rainbow, over and over |
+| **material_cycle** | Fast run through very saturated colors |
+| **monochrome_fade** | The whole picture fades to black and white, then back to color |
 
-## Particle (8)
+## Particle (18)
 
 Particle systems.
 
 | Name | Description |
 |---|---|
-| **fireflies** | Luminous firefly swarm |
-| **rain_drops** | Gentle rain |
-| **snowfall** | Gentle snowfall with wind |
-| **smoke_rise** | Rising atmospheric smoke |
-| **spark_burst** | Spark explosion on beat |
-| **star_field** | Star field traversal |
-| **jet_exhaust** | Jet engine flame |
 | **aureola** | Luminous halo |
+| **bubbles** | Gentle translucent bubbles rising and growing |
+| **confetti** | Colorful confetti falling with gravity and rotation |
+| **electric_arc** | Fast cyan-white electric arcs shooting upward |
+| **fire** | Realistic fire with rising flames and color fading |
+| **fireflies** | Luminous firefly swarm |
+| **galaxy** | Swirling galaxy of multicolored rotating particles |
+| **jet_exhaust** | Jet engine flame |
+| **laser_beam** | Tight green laser beam particles shooting forward |
+| **magic_dust** | Gentle pastel magical dust floating in space |
+| **matrix_rain** | Green digital rain falling from above like The Matrix |
+| **neon_trail** | Bright neon green oriented trails shooting forward |
+| **particle_tunnel** | BBFx 2006 signature effect — ring of particles forming a traversable tunnel |
+| **rain_drops** | Gentle rain |
+| **smoke_rise** | Rising atmospheric smoke |
+| **snowfall** | Gentle snowfall with wind |
+| **spark_burst** | A burst of sparks on every beat |
+| **star_field** | Star field traversal |
 
 ## Camera (5)
 
@@ -2116,38 +2619,112 @@ Scripted camera moves.
 
 | Name | Description |
 |---|---|
+| **auto_track** | Camera that tracks and follows the first scene entity |
+| **dolly_zoom** | Hitchcock Vertigo effect — dolly zoom with inverse FOV |
+| **fly_through** | Linear fly-through camera along Z axis with ping-pong |
 | **orbit_slow** | Slow contemplative orbital camera around the subject |
-| **fly_through** | Camera flying through the scene |
-| **dolly_zoom** | Hitchcock / Vertigo dolly zoom |
-| **shake_beat** | Camera shake on audio onset |
-| **auto_track** | Auto-follows the active object |
+| **shake_beat** | Orbit camera shaken by every beat |
 
-## PostProcess (8)
+## PostProcess (14)
 
 Image effects over the whole picture.
 
 | Name | Description |
 |---|---|
-| **bloom_dream** | Overexposed bloom for a dreamy ethereal look |
-| **glitch_fx** | Digital corruption: RGB offset + scanlines + noise blocks |
-| **heat_distort** | Thermal distortion |
-| **mirror_kaleidoscope** | Radial symmetry |
-| **motion_trail** | Strong motion blur trails |
-| **bw_high_contrast** | High contrast B&W |
-| **old_film** | Vintage film grain look |
+| **bloom_dream** | Overexposed bloom for dreamy ethereal look |
+| **bw_high_contrast** | High contrast BW |
+| **color_grade_cinematic** | Cinematic warm color grading with increased contrast |
+| **color_lut_cinematic** | Cold cinema look: blue cast, deep contrast, muted colors |
 | **depth_of_field** | Cinematic DOF blur |
+| **feedback_tunnel** | Feedback zoom tunnel with rotation trails |
+| **halftone_comic** | CMYK-style halftone dot pattern for comic book look |
+| **heat_distort** | Thermal distortion |
+| **mirror_kaleidoscope** | Kaleidoscopic mirror symmetry post-process effect |
+| **oil_painting** | Kuwahara filter for oil painting artistic effect |
+| **old_film** | Vintage film grain look |
+| **radial_zoom** | Radial zoom blur from center point |
+| **sketch_mode** | Pencil cross-hatch drawing effect |
+| **split_tone_warm** | Warm look: golden light, soft contrast, rich colors |
 
-## Composition (5)
+## Shader (20)
+
+Shaders on an object or on a screen.
+
+| Name | Description |
+|---|---|
+| **audio_pulse_deform** | An object swells with the bass, the mids and the highs, or with the tempo when nothing is linked to them |
+| **cellular_life** | Procedural Game of Life approximation |
+| **datamosh** | Datamosh glitch effect with pixel displacement |
+| **explode_mesh** | The surface of an object bursts into spikes that never stop moving |
+| **fbm_clouds** | FBM noise with domain warping creating fluid cloud patterns |
+| **flatten_squash** | Squashes an object toward a disc: 0 is its own shape, 1 is flat |
+| **fluid_fire** | Procedural fire flames with gradient noise and fire palette |
+| **glitch_fx** | Digital corruption: RGB offset, block displacement, scanlines, noise bursts |
+| **hexagonal_grid** | Colorful hexagonal tiling pattern |
+| **inflate_breath** | An object breathes: it swells, then shrinks back |
+| **julia_explorer** | Interactive Julia set fractal with animable c parameters |
+| **mandelbrot_explorer** | Interactive Mandelbrot fractal with zoom and color animation |
+| **moire_pattern** | Moire interference pattern from overlapping grids |
+| **motion_trail** | Temporal echo trails with directional blur and decay |
+| **perlin_gpu_deform** | Moving noise swells and digs the surface of an object |
+| **pixel_sort** | Pixel sorting glitch effect |
+| **spiral_twist** | Helical twist deformation around Y axis |
+| **texture_sweep** | Sphere tracing shader with morphing geometry |
+| **wave_gpu_morph** | Waves run through the shape of an object |
+| **waveform_display** | Glowing wave whose height follows the sound of the microphone |
+
+## Composition (20)
 
 Full ready-made scenes.
 
 | Name | Description |
 |---|---|
-| **audio_reactive_sphere** | *Iconic BonneBalle*: bass drives displacement, mids shift colour, highs boost bloom |
+| **barrel_roll** | Barrel mesh with inflate vertex deformation |
+| **bonneballe_classic** | Flagship: Geosphere + Perlin + ColorShift + Bloom + orbit camera |
+| **cube_transform** | Cube that bursts on every beat, then comes back together |
+| **fish_swim** | Fish mesh with wave vertex shader and slow orbit |
+| **fluid_dreams** | Organic fluid deformation with FBM warp shader |
+| **fractal_explorer** | Mandelbrot fractal on a screen, zooming in and out |
+| **frequency_landscape** | Hills raised by the bass, the mids and the highs of the microphone |
+| **glitch_art** | Stacked glitch post-process effects |
+| **glitch_corruption** | Stacked digital corruption: VHS distortion over feedback zoom trails |
+| **knot_dance** | Knot mesh with spiral vertex shader and neon glow |
+| **landscape_deform** | Hills that rise with the tempo and slowly change color |
+| **neon_geometry** | Multi-mesh neon wireframe geometry with trails |
+| **particle_symphony** | 4 particle systems: fire, electric arc, sparks, magic dust |
+| **perlin_sphere** | Iconic BonneBalle with Perlin displacement on geosphere |
+| **retro_arcade** | Retro pixelated look with ASCII and posterize effects |
+| **starwars_tribute** | BBFx 2006 StarWars tribute — multiple particle systems under an orbiting camera |
+| **texture_vjing** | An object changes its texture on every beat |
 | **tunnel_infinite** | Infinite tunnel with pulsation |
-| **particle_symphony** | 4 particle systems driven by frequency bands |
-| **texture_vjing** | Texture cycling on beat |
-| **starwars_tribute** | Tribute to the 2006 StarWars demo |
+| **tunnel_party** | Particle tunnel that rushes and flares on every beat |
+| **waveform_ring** | A ring that swells with the tempo, or with the sound once an AudioAnalyzerNode is linked to its shader |
+
+## VJ (7)
+
+Bigger setups that show how nodes work together.
+
+| Name | Description |
+|---|---|
+| **fanions_dans_la_plaine** | Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele |
+| **feedback_organic** | Organic feedback: procedural noise + frame N-1 echo trail |
+| **multibank_chamber** | Multi-bank texture chamber: 5 paired presets switchable via gamepad |
+| **spectrogram_displacement** | The spectrum of the microphone paints a sphere that swells with the sound |
+| **theora_on_geosphere** | A video wrapped around a sphere |
+| **video_scrub_loop** | Video played back and forth; hold A and move the left stick to scrub it |
+| **vj_complete_show** | Complete VJ show: video crossfade + texture set + feedback + spectrogram + audio-react |
+
+## Former names (5)
+
+These names still work and open another preset.
+
+| Name | Opens |
+|---|---|
+| **color_shift** | `hue_cycle` |
+| **geosphere_explode** | `perlin_explosion` |
+| **perlin_breath** | `perlin_organic` |
+| **perlin_pulse** | `perlin_explosion` |
+| **vertex_noise** | `perlin_glitch` |
 
 ## Creating your own preset
 
@@ -2173,7 +2750,7 @@ return {
 
 # Appendix D — Template catalog
 
-The **17 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene, a BPM, triggers and faders suited to a musical style or a use case.
+The **17 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene and a BPM suited to a musical style or a use case.
 
 To open one: **File → New from Template ▶**. The template replaces the current scene; BBFx asks first when there is unsaved work.
 
@@ -2221,7 +2798,7 @@ return {
     setup = function()
         -- Code executed on load
         dbg.create("SceneObjectNode", "mesh_1")
-        dbg.preset("audio_reactive_sphere")
+        dbg.preset("bonneballe_classic")
         -- ...
     end,
 }
@@ -2249,7 +2826,7 @@ Terms used in the interface and this manual.
 
 **Preset** — Predefined sub-graph that can be instantiated (e.g. `perlin_pulse`). See Appendix C.
 
-**Template** — Complete starter project (scene + triggers + faders) tuned for a style. Stored in `lua/templates/*.lua`. See Appendix D.
+**Template** — Complete starter project (a scene and its tempo) tuned for a style. Stored in `lua/templates/*.lua`. See Appendix D.
 
 **ParamSpec** — Parameter metadata (type, bounds, label, widget). Used by the Inspector to auto-generate widgets.
 
@@ -2307,7 +2884,7 @@ Terms used in the interface and this manual.
 
 **Art-Net** — DMX-over-IP protocol (stage lighting).
 
-**Spout** / **NDI** — Texture sharing across applications: Spout on Windows (via DirectX/GL), NDI over network (video encoding).
+**Spout** / **NDI** — Sharing the picture with other applications: Spout on the same Windows PC, NDI over the network. The delivered program includes neither library, so these outputs send nothing.
 
 ## Interface (ImGui)
 
@@ -2482,7 +3059,7 @@ The plugin attempted to use a restricted API (io, debug, os.execute, require("ff
 
 - Ensure the plugin state is **Enabled** (green badge in Plugin Manager)
 - Plugin nodes appear under the **Community** category in the node creation menu
-- Try **Plugins → Plugin Manager → right-click → Reload**
+- Try **Plugins → Manage... → right-click → Reload**
 
 ### Community Browser shows "Failed to fetch index"
 
@@ -2507,6 +3084,6 @@ The plugin attempted to use a restricted API (io, debug, os.execute, require("ff
 | `dbg.plugin_list()` | Installed plugins |
 | `dbg.plugin_info("id")` | Plugin details |
 | `dbg.plugin_scan()` | Re-scan plugin directories |
-| `dbg.gamepad_list()` | Connected gamepads |
+| `dbg.gamepad_count()` | Number of connected gamepads |
 | `dbg.community_search("query")` | Search community index |
 | `dbg.test()` | Internal test suite (673 assertions) |

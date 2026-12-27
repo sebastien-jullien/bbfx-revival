@@ -20,7 +20,7 @@ void DagSnapshot::capture(Animator& animator) {
 }
 
 void DagSnapshot::apply(const DagSnapshot& a, const DagSnapshot& b, float t,
-                         Animator& animator,
+                         Animator&,
                          std::function<bool(const std::string&, const std::string&)> isAutomated) {
     // Collect all keys from both snapshots
     PortValues result;

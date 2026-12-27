@@ -4,7 +4,7 @@
 -- le résultat (`T.wait`), agir par les mêmes chemins que l'interface, puis vérifier.
 -- Le Studio se ferme à la fin avec le code 0 (tout est bon) ou 1.
 
-local T = { pass = 0, failures = {}, known = {}, name = "" }
+local T = { pass = 0, failures = {}, known = {}, unjudged = {}, name = "" }
 local KNOWN = require "tests.known_failures"
 
 local function show(v)
@@ -43,6 +43,30 @@ function T.near(id, got, expected, tolerance)
     return T.check(id, ok, "obtenu " .. show(got) .. ", attendu " .. show(expected) .. " ± " .. tolerance)
 end
 
+--- Juge une vitesse. Trop lente pendant que d'autres programmes occupent le PC, elle ne dit rien de BBFx :
+--- elle est comptée à part, « non jugée ». BBFX_STRICT=1 : jugée quoi qu'il arrive.
+function T.timed(id, ok, detail)
+    local others = dbg.other_load()
+    if ok or others < 0.35 or os.getenv("BBFX_STRICT") == "1" then return T.check(id, ok, detail) end
+    local why = string.format("%s — PC occupé à %.0f %% par d'autres programmes", tostring(detail), others * 100)
+    table.insert(T.unjudged, id .. " — " .. why)
+    print("  NON JUGÉ: " .. id .. " — " .. why)
+end
+
+--- Un geste plus court qu'une image ne se voit pas : `pass()` rend sa plus longue image, et recommence, trois
+--- fois au plus, tant qu'elle dépasse `most`. Faux si le PC, trop occupé, n'a jamais permis de juger.
+function T.sampled(id, most, pass)
+    local longest
+    for _ = 1, 3 do
+        longest = pass()
+        if longest <= most then return true end
+    end
+    if os.getenv("BBFX_STRICT") == "1" then return T.check(id .. " : images assez courtes", false, longest) end
+    table.insert(T.unjudged, id .. " — images trop longues pour en juger : " .. longest)
+    print("  NON JUGÉ: " .. id .. " — images trop longues pour en juger : " .. longest)
+    return false
+end
+
 --- Dit si un fichier du dossier du programme est livré. Une compilation garde ceux qu'elle n'a
 --- pas posés : d'anciens contenus peuvent rester à côté, ils ne sont pas à juger ici.
 local shipped
@@ -74,6 +98,12 @@ function T.wait_until(condition, frames)
 end
 
 -- ── Lecture du graphe ─────────────────────────────────────────────────────
+
+--- Attend que tout ce qui se charge à côté (vidéo, image, ambiance) soit là, puis `frames` images.
+function T.ready(frames)
+    if dbg.waiting() then T.wait_until(function() return not dbg.waiting() end, 3000); T.wait(3) end
+    T.wait(frames or 1)
+end
 
 --- Noms des nœuds de la scène, sans les nœuds internes.
 function T.nodes()
@@ -191,8 +221,28 @@ local function finish()
     end
     print(string.format("\n=== Results: %d PASS, %d FAIL, %d connus ===", T.pass, #T.failures, #T.known))
     for _, f in ipairs(T.failures) do print("  - " .. f) end
+    if #T.unjudged > 0 then print("  " .. #T.unjudged .. " vitesses non jugées : PC occupé") end
     dbg.each_frame(nil)
     dbg.quit(#T.failures == 0 and T.pass > 0 and 0 or 1)
+end
+
+--- Suite en plusieurs parties : une partie qui échoue n'empêche pas les suivantes.
+function T.parts(parts)
+    local wanted = os.getenv("BBFX_PART")      -- morceaux de titres, séparés par des virgules : ne passer que ces parties-là
+    local function chosen(title)
+        for piece in (wanted or ""):gmatch("[^,]+") do if title:find(piece, 1, true) then return true end end
+        return not wanted
+    end
+    return function()
+        for _, part in ipairs(parts) do
+            if chosen(part[1]) then
+                print("  · " .. part[1])
+                dbg.other_load()
+                local ok, err = pcall(part[2])
+                if not ok then T.check(part[1] .. " s'exécute jusqu'au bout", false, err) end
+            end
+        end
+    end
 end
 
 --- Lance des suites `{ {nom, fonction}, … }` l'une après l'autre.
@@ -204,6 +254,7 @@ function T.run(suites)
         for _, suite in ipairs(suites) do
             T.name = suite[1]
             print("\n--- " .. suite[1] .. " ---")
+            dbg.other_load()
             local ok, err = pcall(suite[2])
             if not ok then T.check(suite[1] .. " s'exécute jusqu'au bout", false, err) end
         end

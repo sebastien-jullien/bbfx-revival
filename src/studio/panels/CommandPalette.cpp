@@ -114,7 +114,7 @@ void CommandPalette::rebuildDynamicCommands() {
                 ToastSystem::instance().toast("Downloading " + e.name + "...",
                                                ToastSeverity::Info, 2.5f);
                 PluginManager::instance().installFromUrl(e.downloadUrl, e.sha256,
-                    [id = e.id](bool ok, std::string installedId, std::string err) {
+                    [id = e.id](bool ok, const std::string& installedId, const std::string& err) {
                         if (!ok) {
                             ToastSystem::instance().toast(
                                 "Install failed (" + id + "): " + err,

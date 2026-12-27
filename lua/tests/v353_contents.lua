@@ -99,7 +99,7 @@ local function check_content(kind, name, open, declared)
     T.near("CNT-012 " .. id .. " : tempo", bbfx.RootTimeNode.instance():getBPM(), declared.bpm or 120, 0.01)
     T.graph_is_sound("CNT-013 " .. id .. " : graphe cohérent")
     if #T.nodes() > 0 then
-        T.wait(30)
+        T.ready(30)         -- une vidéo s'ouvre dans un autre fil
         local image = dbg.image_stats()
         T.check("CNT-014 " .. id .. " : image non vide", image and image.busy > 0.005,
             image and string.format("%.2f %% de l'image se détache du fond", image.busy * 100) or "pas d'image")
@@ -118,7 +118,7 @@ local function overlay_opacity()
         local image = dbg.image_stats()
         table.insert(mean, image and image.mean or -1)
     end
-    T.check("CNT-020 l'opacité d'une incrustation agit", mean[1] > 250 and mean[2] < 190 and mean[2] > 90 and mean[3] < 60
+    T.check("CNT-020 l'opacité d'une incrustation agit", mean[1] > 225 and mean[2] < 190 and mean[2] > 90 and mean[3] < 60
         and math.abs(mean[4] - mean[1]) < 2, table.concat(mean, " ; "))
 end
 

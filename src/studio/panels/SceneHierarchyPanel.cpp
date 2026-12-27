@@ -19,17 +19,21 @@ SceneHierarchyPanel::SceneHierarchyPanel(Animator* animator)
 bool SceneHierarchyPanel::isSceneNode(AnimationNode* node) const {
     if (!node) return false;
     auto type = node->getTypeName();
-    return type == "SceneObjectNode" || type == "LightNode" ||
-           type == "ParticleNode" || type == "CameraNode" ||
-           type == "SkyboxNode" || type == "FogNode" ||
+    return type == "SceneObjectNode" || type == "LightNode" || type == "LightRigNode" || type == "EnvironmentNode" ||
+           type == "ParticleNode" || type == "CameraNode" || type == "ShotNode" ||
+           type == "SkyboxNode" || type == "FogNode" || type == "SwarmNode" || type == "GpuParticleNode" ||
+           type == "TextNode" || type == "RibbonNode" || type == "SculptNode" ||
            type == "CompositorNode" || type == "PostProcessNode";
 }
 
 const char* SceneHierarchyPanel::getIconForType(const std::string& typeName) const {
-    if (typeName == "SceneObjectNode") return "[M]";
-    if (typeName == "LightNode")       return "[L]";
+    if (typeName == "SceneObjectNode" || typeName == "SculptNode" || typeName == "SwarmNode") return "[M]";
+    if (typeName == "TextNode") return "[T]";
+    if (typeName == "GpuParticleNode" || typeName == "RibbonNode") return "[P]";
+    if (typeName == "LightNode" || typeName == "LightRigNode") return "[L]";
+    if (typeName == "EnvironmentNode") return "[E]";
     if (typeName == "ParticleNode")    return "[P]";
-    if (typeName == "CameraNode")      return "[C]";
+    if (typeName == "CameraNode" || typeName == "ShotNode") return "[C]";
     if (typeName == "SkyboxNode")      return "[S]";
     if (typeName == "FogNode")         return "[F]";
     if (typeName == "CompositorNode" || typeName == "PostProcessNode") return "[X]";
