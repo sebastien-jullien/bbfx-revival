@@ -124,3 +124,14 @@ material BBFx/Reflective
         }
     }
 }
+
+// Nom donné par le logiciel de modélisation aux surfaces de knot.mesh.
+material "2 - Default"
+{
+    technique
+    {
+        pass
+        {
+        }
+    }
+}

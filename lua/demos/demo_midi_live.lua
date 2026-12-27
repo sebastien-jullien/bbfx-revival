@@ -2,6 +2,9 @@
 -- Demonstrates MIDI input controlling the DAG.
 -- Works with any MIDI controller or via virtual device (dbg.midi_inject).
 
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_midi_live') then return end
+
 print("[demo_midi_live] Setting up MIDI-driven scene...")
 
 -- Create a SceneObjectNode + PerlinFx

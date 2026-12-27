@@ -1,6 +1,7 @@
 #include "plugin/PluginManifest.h"
 
 #include <cstdio>
+#include <algorithm>
 #include <regex>
 #include <sstream>
 
@@ -38,6 +39,21 @@ std::optional<PluginPermission> permissionFromString(const std::string& s) {
     return std::nullopt;
 }
 
+const std::vector<std::string>& PluginManifest::categories() {
+    static const std::vector<std::string> all = {"Geometry", "Color", "PostProcess", "Particle", "Camera", "Audio",
+        "Scene", "Gamepad", "Custom", "OutputTemplate", "ScenePreset"};
+    return all;
+}
+
+const std::vector<std::string>& PluginManifest::licenses() {
+    static const std::vector<std::string> all = {"MIT", "Apache-2.0", "GPL-3.0", "BSD-3-Clause", "CC0-1.0", "Proprietary"};
+    return all;
+}
+
+static bool isOneOf(const std::vector<std::string>& all, const std::string& value) {
+    return std::find(all.begin(), all.end(), value) != all.end();
+}
+
 static bool matchesIdPattern(const std::string& id) {
     // ^[a-z0-9-]+\.[a-z0-9-]+$
     static const std::regex re(R"(^[a-z0-9-]+\.[a-z0-9-]+$)");
@@ -56,23 +72,6 @@ static bool matchesBbfxVersionPattern(const std::string& v) {
     return std::regex_match(v, re);
 }
 
-static bool isKnownCategory(const std::string& c) {
-    static const char* kCategories[] = {
-        "Geometry", "Color", "PostProcess", "Particle", "Camera",
-        "Audio", "Scene", "Gamepad", "Custom",
-        "OutputTemplate", "ScenePreset"
-    };
-    for (const char* kc : kCategories) if (c == kc) return true;
-    return false;
-}
-
-static bool isKnownLicense(const std::string& l) {
-    static const char* kLicenses[] = {
-        "MIT", "Apache-2.0", "GPL-3.0", "BSD-3-Clause", "CC0-1.0", "Proprietary"
-    };
-    for (const char* kl : kLicenses) if (l == kl) return true;
-    return false;
-}
 
 std::optional<PluginManifest> PluginManifest::fromJson(const nlohmann::json& j, std::string& error) {
     if (!j.is_object()) {
@@ -141,11 +140,11 @@ std::optional<PluginManifest> PluginManifest::fromJson(const nlohmann::json& j, 
         error = "description exceeds 512 characters";
         return std::nullopt;
     }
-    if (!isKnownCategory(m.category)) {
+    if (!isOneOf(PluginManifest::categories(), m.category)) {
         error = "unknown category: " + m.category;
         return std::nullopt;
     }
-    if (!isKnownLicense(m.license)) {
+    if (!isOneOf(PluginManifest::licenses(), m.license)) {
         error = "unknown license: " + m.license;
         return std::nullopt;
     }

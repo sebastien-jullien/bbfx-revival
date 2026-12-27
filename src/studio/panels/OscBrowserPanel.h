@@ -9,10 +9,6 @@ namespace bbfx {
 class OscBrowserPanel {
 public:
     void render();
-    void addAddress(const std::string& address);
-
-private:
-    std::vector<std::string> mAddresses;
 };
 
 } // namespace bbfx

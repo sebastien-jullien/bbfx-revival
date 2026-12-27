@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/AnimationNode.h"
+#include "../studio/nodes/EntityRef.h"
 #include "../core/ParamSpec.h"
 #include <OgreMaterial.h>
 #include <OgreGpuProgramParams.h>
@@ -21,6 +22,9 @@ namespace bbfx {
 /// Target entity is resolved by name from a linked SceneObjectNode.
 class ShaderFxNode : public AnimationNode {
 public:
+    /// Uniformes décimaux d'un shader, avec leur valeur d'office (`uniform float scale; // def 10.0`).
+    static std::vector<std::pair<std::string, float>> floatUniforms(const std::string& source);
+
     /// @param name        Node name for the DAG
     /// @param vertPath    Path to the vertex shader .glsl (relative to resources)
     /// @param fragPath    Path to the fragment shader .frag (relative to resources, can be empty for default)
@@ -47,7 +51,7 @@ private:
     void detachFromEntity();
 
     Ogre::SceneManager* mScene;
-    Ogre::Entity* mEntity = nullptr;
+    EntityRef mEntity;            // objet qui porte ce shader
     std::string mTargetNodeName;
     int mEntityVersion = -1;       // SceneObjectNode entity version when last attached
     Ogre::MaterialPtr mMaterial;
@@ -72,7 +76,8 @@ private:
     // When these ports exist but have no incoming link, generate
     // synthetic values pulsed to the BPM from RootTimeNode.
     bool mHasAudioUniforms = false;  // true if shader declares bass/mid/high
-    float computeBpmFallback(const std::string& uniformName, float totalTime, float bpm) const;
+    /// Impulsion calée sur le battement, pour un shader audio sans son relié.
+    float beatPulse(const std::string& uniformName, float beat) const;
 };
 
 } // namespace bbfx

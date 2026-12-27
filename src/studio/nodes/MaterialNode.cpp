@@ -2,6 +2,7 @@
 #include "TextureNode.h"
 #include "MaterialBridgeNode.h"
 #include "SceneObjectNode.h"
+#include <OgreMaterialManager.h>
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
 #include <iostream>
@@ -26,7 +27,7 @@ MaterialNode::MaterialNode(const std::string& name)
     tgtDef.type = ParamType::STRING;
     tgtDef.stringVal = "";
     tgtDef.readOnly = true; // N1 — mirror read-only de la cible résolue via le port `entity`
-    tgtDef.tooltip = "Cible(s) résolue(s) via le port entity-link (read-only).";
+    tgtDef.tooltip = "Objects linked to the entity input.";
     mSpec.addParam(tgtDef);
 
     setParamSpec(&mSpec);
@@ -94,6 +95,7 @@ void MaterialNode::applyToEntity(const std::string& targetName) {
 
     auto* matParam = mSpec.getParam("material");
     if (!matParam || matParam->stringVal.empty()) return;
+    if (!Ogre::MaterialManager::getSingleton().getByName(matParam->stringVal, Ogre::RGN_AUTODETECT)) return;
     mMaterialName = matParam->stringVal;
 
     auto* entity = soNode->getEntity();
@@ -219,12 +221,15 @@ void MaterialNode::onLinkChanged() {
 
 void MaterialNode::update() {
     auto* matParam = mSpec.getParam("material");
-    if (matParam && matParam->stringVal != mMaterialName && !matParam->stringVal.empty()) {
+    // Une matière introuvable est signalée ; elle est posée dès qu'elle existe.
+    const bool missing = matParam && !matParam->stringVal.empty()
+        && !Ogre::MaterialManager::getSingleton().getByName(matParam->stringVal, Ogre::RGN_AUTODETECT);
+    setErrorText(missing ? "Material not found: " + matParam->stringVal : "");
+    if (matParam && !missing && matParam->stringVal != mMaterialName && !matParam->stringVal.empty()) {
         mMaterialName = matParam->stringVal;
         for (auto& t : mCurrentTargets) applyToEntity(t);
     }
     resolveTargets();
-    fireUpdate();
 }
 
 void MaterialNode::cleanup() {

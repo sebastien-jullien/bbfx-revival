@@ -7,7 +7,7 @@ return {
     description = "Organic feedback: procedural noise + frame N-1 echo trail",
     tags = {"vj", "feedback", "noise", "procedural", "organic", "demo"},
     params = ParamSpec.declare({
-        ParamSpec.float("decay",  0.92, {min=0,   max=1,    label="Decay"}),
+        ParamSpec.float("decay",  0.85, {min=0,   max=1,    label="Decay"}),
         ParamSpec.float("scale",  4.0,  {min=0.5, max=16,   label="Noise Scale"}),
     }),
     build = function(params)
@@ -21,7 +21,7 @@ return {
                 {name="noise",     type="NoiseTextureNode",
                   params={noise_type="perlin", scale=params.scale or 4.0}},
                 {name="feedback",  type="TextureFeedbackNode",
-                  params={decay=params.decay or 0.92, blend_mode="screen"}},
+                  params={decay=params.decay or 0.85, blend_mode="screen"}},
                 {name="overlay",   type="FullscreenOverlayNode",
                   params={mode="screen_aligned"}},
                 {name="color",     type="ColorShiftNode"},
@@ -39,7 +39,6 @@ return {
                 {from="feedback", fromPort="material_ready", to="bridge",  toPort="material_source"},
                 {from="overlay",  fromPort="entity",         to="bridge",  toPort="entity"},
             },
-            params = params,
         }
     end
 }

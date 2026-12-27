@@ -40,7 +40,6 @@ private:
     float mScrollUOffset = 0.0f;
     float mScrollVOffset = 0.0f;
     float mRotateOffset  = 0.0f;
-    float mPrevDt = 1.0f / 60.0f;
 
     // Backup state
     bool  mBackupCaptured = false;
@@ -50,6 +49,8 @@ private:
     float mBackupTexUScale  = 1.0f, mBackupTexVScale  = 1.0f;
     float mBackupTexRotateRad = 0.0f;
     Ogre::ColourValue mBackupDiffuse {1, 1, 1, 1};
+    Ogre::ColourValue mBackupAmbient, mBackupGlow;
+    bool mBackupLit = true, mBackupDepthWrite = true;
     Ogre::SceneBlendType mBackupSceneBlending = Ogre::SBT_REPLACE;
     // N10 — `mBackupSceneBlendEnabled` retiré (membre mort : jamais lu/écrit).
 

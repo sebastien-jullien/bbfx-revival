@@ -1,4 +1,5 @@
 #include "TextureBlitterNode.h"
+#include <cmath>
 
 namespace bbfx {
 
@@ -17,17 +18,14 @@ TextureBlitterNode::TextureBlitterNode(const string& textureName, const std::str
 TextureBlitterNode::~TextureBlitterNode() = default;
 
 void TextureBlitterNode::update() {
-    // M5 — les ports r/g/b/a/pattern pilotent désormais le remplissage
-    // (avant : blit() peignait du bleu codé en dur, ports ignorés).
-    auto& in = getInputs();
-    float r = in.at("r")->getValue();
-    float g = in.at("g")->getValue();
-    float b = in.at("b")->getValue();
-    float a = in.at("a")->getValue();
-    int pattern = static_cast<int>(in.at("pattern")->getValue() + 0.5f);
-    mBlitter->blit(r, g, b, a, pattern);
-    getOutputs().at("texture_dirty")->setValue(1.0f);
-    fireUpdate();
+    const auto& in = getInputs();
+    const auto value = [&](const char* port) { return in.at(port)->getValue(); };
+    const std::array<float, 5> wanted{value("r"), value("g"), value("b"), value("a"), std::round(value("pattern"))};
+    // L'image ne se redessine que si un réglage a changé.
+    const bool changed = wanted != mDrawn;
+    if (changed) mBlitter->blit(wanted[0], wanted[1], wanted[2], wanted[3], static_cast<int>(wanted[4]));
+    mDrawn = wanted;
+    getOutputs().at("texture_dirty")->setValue(changed ? 1.0f : 0.0f);
 }
 
 } // namespace bbfx

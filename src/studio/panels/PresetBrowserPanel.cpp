@@ -1,4 +1,6 @@
 #include "PresetBrowserPanel.h"
+#include "../Debugger.h"
+#include "../ResourceEnumerator.h"
 #include "../../plugin/PluginManager.h"
 #include "../../plugin/PluginRegistry.h"
 
@@ -39,30 +41,16 @@ void PresetBrowserPanel::renderPresetTree() {
     };
     std::vector<PresetInfo> presets;
 
-    // Builtin presets: scan lua/presets/
-    const std::string presetsDir = "lua/presets";
-    std::error_code ec;
-    if (std::filesystem::is_directory(presetsDir, ec)) {
-        for (auto& entry : std::filesystem::directory_iterator(presetsDir, ec)) {
-            if (!entry.is_regular_file() || entry.path().extension() != ".lua") continue;
-            std::string name = entry.path().stem().string();
-            if (name.empty() || name[0] == '_') continue; // skip test presets
-
+    for (const auto& name : ResourceEnumerator::listPresets()) {
+        auto known = mPresetCategories.find(name);
+        if (known == mPresetCategories.end()) {
             std::string category = "Other";
-            auto cacheIt = mPresetCategories.find(name);
-            if (cacheIt != mPresetCategories.end()) {
-                category = cacheIt->second;
-            } else {
-                auto result = mLua.safe_script_file(presetsDir + "/" + name + ".lua", sol::script_pass_on_error);
-                if (result.valid()) {
-                    sol::table t = result;
-                    sol::optional<std::string> cat = t["category"];
-                    if (cat) category = *cat;
-                }
-                mPresetCategories[name] = category;
-            }
-            presets.push_back({name, name, category, ""});
+            auto result = mLua.safe_script_file(ResourceEnumerator::presetFile(name), sol::script_pass_on_error);
+            if (result.valid() && result.get_type() == sol::type::table)
+                category = result.get<sol::table>().get_or<std::string>("category", category);
+            known = mPresetCategories.emplace(name, category).first;
         }
+        presets.push_back({name, name, known->second, ""});
     }
 
     // Plugin presets: pulled from PluginRegistry (populated by
@@ -110,8 +98,9 @@ void PresetBrowserPanel::renderPresetTree() {
         if (ImGui::CollapsingHeader(header, ImGuiTreeNodeFlags_DefaultOpen)) {
             for (auto& p : list) {
                 bool selected = (mSelectedPreset == p.key);
-                if (ImGui::Selectable(p.name.c_str(), selected)) {
+                if (ImGui::Selectable(p.name.c_str(), selected, ImGuiSelectableFlags_AllowDoubleClick)) {
                     mSelectedPreset = p.key;
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) Debugger::queuePresetForSelection(p.key);
                 }
                 if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
                     ImGui::SetDragDropPayload("PRESET_NAME", p.key.c_str(), p.key.size() + 1);
@@ -123,6 +112,7 @@ void PresetBrowserPanel::renderPresetTree() {
                     ImGui::OpenPopup("PresetContextMenu");
                 }
                 if (mSelectedPreset == p.key && ImGui::BeginPopup("PresetContextMenu")) {
+                    if (ImGui::MenuItem("Add to Scene")) Debugger::queuePresetForSelection(p.key);
                     bool inWheel = mWheelCheck ? mWheelCheck(p.key) : false;
                     if (!inWheel && ImGui::MenuItem("Add to Wheel")) {
                         if (mWheelToggle) mWheelToggle(p.key, true);

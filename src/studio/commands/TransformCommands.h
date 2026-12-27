@@ -1,33 +1,43 @@
 #pragma once
 #include "CommandManager.h"
+#include <OgreVector.h>
 #include <string>
+
+namespace Ogre { class SceneNode; }
 
 namespace bbfx {
 
-/// Undoable command for viewport gizmo transformations.
-/// Stores before/after state of position, scale, rotation (9 floats each).
+class AnimationNode;
+
+/// Place d'un nœud telle que les poignées de la vue la règlent : les décalages d'un objet 3D,
+/// les entrées `position.x/y/z` d'une lampe ou d'un nœud de particules.
+struct Placement {
+    Ogre::Vector3 pos{0, 0, 0};
+    Ogre::Vector3 rot{0, 0, 0};      ///< degrés
+    Ogre::Vector3 scale{1, 1, 1};
+};
+
+/// Ce que le nœud montre dans la scène, ou nullptr s'il n'y a pas de place.
+Ogre::SceneNode* sceneNodeOf(AnimationNode* node);
+/// Une lampe et des particules se déplacent seulement.
+bool canTurnAndScale(const AnimationNode* node);
+Placement placementOf(const AnimationNode& node);
+void place(AnimationNode& node, const Placement& placement);
+
+/// Déplacement fait avec les poignées, annulable.
 class TransformNodeCommand : public Command {
 public:
-    TransformNodeCommand(const std::string& nodeName,
-                         const std::string& desc,
-                         float px, float py, float pz,
-                         float sx, float sy, float sz,
-                         float rx, float ry, float rz,
-                         float npx, float npy, float npz,
-                         float nsx, float nsy, float nsz,
-                         float nrx, float nry, float nrz);
+    TransformNodeCommand(std::string nodeName, const Placement& before, const Placement& after);
 
-    void execute() override;
-    void undo() override;
-    std::string description() const override { return mDesc; }
+    void execute() override { apply(mAfter); }
+    void undo() override { apply(mBefore); }
+    std::string description() const override { return "Transform " + mNodeName; }
 
 private:
-    void applyValues(const float vals[9]);
+    void apply(const Placement& placement);
 
     std::string mNodeName;
-    std::string mDesc;
-    float mOld[9];
-    float mNew[9];
+    Placement mBefore, mAfter;
 };
 
 } // namespace bbfx

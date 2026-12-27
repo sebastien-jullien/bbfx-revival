@@ -12,7 +12,7 @@ out vec3 oNormal;
 
 void main() {
     vec4 pos = vertex;
-    float angle = pos.y * twist + time * 0.5;
+    float angle = pos.y * twist + time * 1.5;
     float c = cos(angle);
     float s = sin(angle);
     float x = pos.x * c - pos.z * s;

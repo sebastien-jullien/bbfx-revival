@@ -1,8 +1,8 @@
 #version 330 core
 uniform float time;
-uniform float scale;
-uniform float speed;
-uniform float complexity;
+uniform float scale; // def 1.0
+uniform float speed; // def 3.0
+uniform float complexity; // def 3.0
 in vec2 oUv0;
 out vec4 fragColor;
 void main() {

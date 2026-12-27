@@ -66,7 +66,6 @@ private:
     bool mPrevNextState = false;
     bool mPrevPrevState = false;
     int  mPrevGotoIndex = -1;
-    float mPrevDt = 0.0f;
 
     // Cached canonical form of `presets` to detect ParamSpec edits
     std::string mPrevPresetsStr;

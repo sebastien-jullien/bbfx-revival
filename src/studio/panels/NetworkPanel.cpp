@@ -109,7 +109,7 @@ void NetworkPanel::renderToolbar(SyncManager* sync) {
     ImGui::Checkbox("Auto-discovery (UDP broadcast)", &mAutoDiscovery);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Not yet implemented — use manual IP connection below");
+        ImGui::SetTooltip("Not yet implemented - use manual IP connection below");
 
     // Manual connect
     ImGui::BeginDisabled(false);
@@ -127,7 +127,7 @@ void NetworkPanel::renderToolbar(SyncManager* sync) {
         ImGui::SeparatorText("Master Controls");
 
         ImGui::SetNextItemWidth(200.f);
-        ImGui::InputTextWithHint("##chord", "chord name…", mChordBuf, sizeof(mChordBuf));
+        ImGui::InputTextWithHint("##chord", "chord name...", mChordBuf, sizeof(mChordBuf));
         ImGui::SameLine();
         if (ImGui::Button("Send Chord") && mChordBuf[0]) {
             sync->sendChord(mChordBuf);
@@ -145,13 +145,9 @@ void NetworkPanel::renderToolbar(SyncManager* sync) {
 
         ImGui::SameLine();
         if (ImGui::Button("Sync All")) {
-            // D20 — sérialiser le VRAI snapshot du DAG (avant : "{}" codé en dur →
-            // les slaves recevaient un état vide). Format attendu par le récepteur :
-            // { "nodeName.portName": floatValue, ... } (cf. StudioApp::setOnSnapshot).
             DagSnapshot snap;
             if (auto* anim = Animator::instance()) snap.capture(*anim);
-            nlohmann::json j = nlohmann::json::object();
-            for (auto& [k, v] : snap.getData()) j[k] = v;
+            const auto j = toJson(snap.getData());
             sync->sendSnapshot(j.dump());
             pushLog("Snapshot sent to all slaves (" + std::to_string(snap.getData().size()) + " ports).");
         }
@@ -209,7 +205,7 @@ void NetworkPanel::renderPeerTable(SyncManager* sync) {
                     : ImVec4(1.f, 0.8f, 0.f, 1.f);   // yellow if >50ms
                 ImGui::TextColored(col, "%.1f ms", p.latencyMs);
             } else {
-                ImGui::TextDisabled("—");
+                ImGui::TextDisabled("-");
             }
 
             ImGui::TableSetColumnIndex(4);
@@ -217,7 +213,7 @@ void NetworkPanel::renderPeerTable(SyncManager* sync) {
                 long long sec = p.startTimeMs / 1000;
                 ImGui::Text("%llds", sec);
             } else {
-                ImGui::TextDisabled("—");
+                ImGui::TextDisabled("-");
             }
 
             ImGui::TableSetColumnIndex(5);

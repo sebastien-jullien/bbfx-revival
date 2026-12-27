@@ -1,33 +1,31 @@
 # L-System Tree
 
-Procedural L-system tree generator showcased as a v3.5 example plugin.
-
-![L-System Tree preview](thumbnail.png)
-
-## Features
-
-- Classic Koch-style branching : axiom `F`, rule `F → F[+F]F[-F]F`.
-- Exposed iteration count (1..5), branch angle (5°..90°), segment
-  length (0.1..5.0).
-- Generates an OGRE line-list mesh via `bbfx.lsystem.generateMesh`.
-- Caches the generated mesh keyed on (iterations, angle, length)
-  so re-evaluation is free when parameters don't change.
-
-## Ports
-
-| Port         | Type  | Range       | Description                   |
-|--------------|-------|-------------|-------------------------------|
-| `iterations` | int   | 1..5        | Rewriting depth               |
-| `angle`      | float | 5..90 (°)   | Branch deviation              |
-| `length`     | float | 0.1..5      | Segment length                |
-| `meshName`   | str   | —           | Output OGRE mesh name         |
+A branching tree computed from an L-system: axiom `F`, rule `F -> F[+F]F[-F]F`.
 
 ## Usage
 
-Enable the plugin, create an `LSystemTree` node, and wire its
-`meshName` output into a `SceneObjectNode.mesh_file` input.
+1. Enable the plugin in the Plugin Manager (Ctrl+Shift+X).
+2. In the Presets panel, pick **tree**: it adds the `LSystemTree` node and an object linked to it.
+
+By hand: add an `LSystemTree` node (Scene category) and link its `meshName` output to the
+`mesh_source` input of a `SceneObjectNode`.
+
+## Ports of `LSystemTree`
+
+| Port         | Kind   | Range    | Description                          |
+|--------------|--------|----------|--------------------------------------|
+| `iterations` | input  | 1..5     | Rewriting depth (whole number)       |
+| `angle`      | input  | 5..90    | Angle between two branches, degrees  |
+| `length`     | input  | 0.1..5   | Length of a segment                  |
+| `meshName`   | output | text     | Name of the computed mesh            |
+
+The mesh is computed again only when one of the three inputs changes. Every node has its own.
 
 ## Changelog
 
-### 1.0.0 — 2026-04-18
-Initial release for BBFx v3.5.
+### 1.1.0
+- Each node computes its own tree; the "tree" preset shows it at once.
+- The `scene` permission is no longer requested.
+
+### 1.0.0
+- First release.

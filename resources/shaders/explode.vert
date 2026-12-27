@@ -38,7 +38,7 @@ float noise3d(vec3 p) {
 
 void main() {
     vec4 pos = vertex;
-    float n = noise3d(pos.xyz * 2.0 + time * 0.5);
+    float n = noise3d(pos.xyz * 2.0 + time * 1.5);
     pos.xyz += normal * intensity * n;
     gl_Position = worldViewProj * pos;
     oUv0 = uv0;

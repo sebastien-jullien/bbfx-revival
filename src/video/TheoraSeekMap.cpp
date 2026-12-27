@@ -1,112 +1,77 @@
 #include "TheoraSeekMap.h"
-#include <fstream>
-#include <sstream>
-#include <filesystem>
 #include <algorithm>
-#include <iostream>
+#include <filesystem>
+#include <fstream>
 
 namespace bbfx {
 
-void TheoraSeekMap::addFrame(int64_t granulePos, long fileOffset, float time) {
-    mEntries.push_back({granulePos, fileOffset, time});
+void TheoraSeekMap::addFrame(std::int64_t fileOffset, float start, bool keyframe) {
+    if (keyframe) mKeyframes.push_back(size());
+    mEntries.push_back({fileOffset, start});
 }
 
-void TheoraSeekMap::addKeyFrame(size_t index) {
-    mKeyFrameIndices.push_back(index);
+int TheoraSeekMap::keyframeBefore(int index) const {
+    const auto next = std::upper_bound(mKeyframes.begin(), mKeyframes.end(), index);
+    return next == mKeyframes.begin() ? 0 : *std::prev(next);
 }
 
-const SeekEntry* TheoraSeekMap::findNearest(float time) const {
-    if (mEntries.empty()) return nullptr;
-    const SeekEntry* best = &mEntries[0];
-    for (auto& e : mEntries) {
-        if (std::abs(e.time - time) < std::abs(best->time - time)) {
-            best = &e;
-        }
-    }
-    return best;
+int TheoraSeekMap::keyframesBeforeInPage(int keyframe) const {
+    const auto page = at(keyframe).fileOffset;
+    return static_cast<int>(std::count_if(mKeyframes.begin(), mKeyframes.end(),
+                                          [&](int k) { return k < keyframe && at(k).fileOffset == page; }));
 }
 
-const SeekEntry* TheoraSeekMap::findKeyframeBefore(float time) const {
-    if (mKeyFrameIndices.empty()) return nullptr;
-    const SeekEntry* best = nullptr;
-    for (auto idx : mKeyFrameIndices) {
-        if (idx < mEntries.size() && mEntries[idx].time <= time) {
-            best = &mEntries[idx];
-        }
-    }
-    return best ? best : &mEntries[mKeyFrameIndices[0]];
+void TheoraSeekMap::finish(float duration, float frameRate) {
+    mDuration = duration;
+    const auto later = [](const SeekEntry& a, const SeekEntry& b) { return a.start >= b.start; };
+    if (empty() || (duration > mEntries.back().start &&
+                    std::adjacent_find(mEntries.begin(), mEntries.end(), later) == mEntries.end())) return;
+    // Heures inexploitables (vidéos inversées par `theora_reverse`) : cadence régulière.
+    for (int i = 0; i < size(); ++i) mEntries[i].start = i / frameRate;
+    mDuration = size() / frameRate;
 }
 
-int TheoraSeekMap::findKeyframeIndexBefore(float time) const {
-    if (mKeyFrameIndices.empty()) return -1;
-    int best = -1;
-    for (auto idx : mKeyFrameIndices) {
-        if (idx < mEntries.size() && mEntries[idx].time <= time) {
-            best = static_cast<int>(idx);
-        }
-    }
-    return best >= 0 ? best : static_cast<int>(mKeyFrameIndices[0]);
+int TheoraSeekMap::frameAt(double seconds) const {
+    const auto next = std::upper_bound(mEntries.begin(), mEntries.end(), seconds,
+                                       [](double t, const SeekEntry& e) { return t < e.start; });
+    return std::max(0, static_cast<int>(next - mEntries.begin()) - 1);
 }
 
-bool TheoraSeekMap::serialize(const std::string& filepath, size_t sourceFileSize) const {
+double TheoraSeekMap::startOf(int index) const {
+    return index < size() ? at(index).start : mDuration;
+}
+
+bool TheoraSeekMap::serialize(const std::string& filepath, std::size_t sourceFileSize) const {
     std::ofstream out(filepath);
-    if (!out.is_open()) return false;
-    out << "v2 " << sourceFileSize << "\n";
-    out << mEntries.size() << "\n";
-    for (auto& e : mEntries) {
-        out << e.granulePos << " " << e.fileOffset << " " << e.time << "\n";
-    }
-    out << mKeyFrameIndices.size() << "\n";
-    for (auto idx : mKeyFrameIndices) {
-        out << idx << "\n";
-    }
-    return true;
+    out.precision(9);
+    out << "v3 " << sourceFileSize << " " << mDuration << "\n" << mEntries.size() << "\n";
+    for (const auto& e : mEntries) out << e.fileOffset << " " << e.start << "\n";
+    out << mKeyframes.size() << "\n";
+    for (int k : mKeyframes) out << k << "\n";
+    return static_cast<bool>(out);
 }
 
-bool TheoraSeekMap::deserialize(const std::string& filepath, size_t sourceFileSize) {
+bool TheoraSeekMap::deserialize(const std::string& filepath, std::size_t sourceFileSize) {
     std::ifstream in(filepath);
-    if (!in.is_open()) return false;
-
-    // Check version header and file size
-    std::string token;
-    in >> token;
-    if (token == "v2") {
-        size_t cachedSize;
-        in >> cachedSize;
-        if (sourceFileSize > 0 && cachedSize != sourceFileSize) {
-            std::cout << "[theora] Seek map cache stale (file size " << cachedSize
-                      << " vs " << sourceFileSize << "), rebuilding" << std::endl;
-            return false;
-        }
-    } else {
-        // Old format (v1) — first token is the entry count, reject stale cache
-        std::cout << "[theora] Seek map cache is old format, rebuilding" << std::endl;
-        return false;
-    }
-
-    size_t count;
-    in >> count;
-    mEntries.resize(count);
-    for (size_t i = 0; i < count; i++) {
-        in >> mEntries[i].granulePos >> mEntries[i].fileOffset >> mEntries[i].time;
-    }
-    size_t kfCount;
-    in >> kfCount;
-    mKeyFrameIndices.resize(kfCount);
-    for (size_t i = 0; i < kfCount; i++) {
-        in >> mKeyFrameIndices[i];
-    }
-    mSourceFileSize = sourceFileSize;
+    std::string version;
+    std::size_t fileSize = 0, count = 0;
+    TheoraSeekMap map;
+    // Autre version du format, ou vidéo remplacée depuis : la table se refait.
+    if (!(in >> version >> fileSize >> map.mDuration >> count) || version != "v3" || fileSize != sourceFileSize || count > fileSize) return false;
+    map.mEntries.resize(count);
+    for (auto& e : map.mEntries) in >> e.fileOffset >> e.start;
+    if (!(in >> count) || count > map.mEntries.size()) return false;
+    map.mKeyframes.resize(count);
+    for (int& k : map.mKeyframes) in >> k;
+    if (!in || std::any_of(map.mKeyframes.begin(), map.mKeyframes.end(), [&](int k) { return k < 0 || k >= map.size(); })) return false;
+    *this = std::move(map);
     return true;
 }
 
 std::string TheoraSeekMap::cacheFilename(const std::string& videoFilename) {
-    auto tempDir = std::filesystem::temp_directory_path();
     std::string safeName = videoFilename;
-    std::replace(safeName.begin(), safeName.end(), '/', '_');
-    std::replace(safeName.begin(), safeName.end(), '\\', '_');
-    std::replace(safeName.begin(), safeName.end(), ':', '_');
-    return (tempDir / ("bbfx_seekmap_" + safeName + ".dat")).string();
+    std::replace_if(safeName.begin(), safeName.end(), [](char c) { return c == '/' || c == '\\' || c == ':'; }, '_');
+    return (std::filesystem::temp_directory_path() / ("bbfx_seekmap_" + safeName + ".dat")).string();
 }
 
 } // namespace bbfx

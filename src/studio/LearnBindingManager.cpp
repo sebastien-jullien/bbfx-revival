@@ -37,11 +37,12 @@ int LearnBindingManager::findBindingIndex(SourceType type, int sourceId) const {
 
 nlohmann::json LearnBindingManager::toJson() const {
     nlohmann::json j;
-    j["version"] = 1;
+    j["version"] = 2;
     j["bindings"] = nlohmann::json::array();
     for (auto& b : mBindings) {
         nlohmann::json e;
-        e["port_path"]   = b.portPath;
+        e["node"]        = b.target.node;
+        e["port"]        = b.target.port;
         e["source_type"] = static_cast<int>(b.sourceType);
         e["source_id"]   = b.sourceId;
         e["scale"]       = b.scale;
@@ -58,7 +59,8 @@ void LearnBindingManager::fromJson(const nlohmann::json& j) {
     if (!j.contains("bindings") || !j["bindings"].is_array()) return;
     for (auto& e : j["bindings"]) {
         Binding b;
-        b.portPath   = e.value("port_path", "");
+        if (e.contains("port_path")) b.target = PortRef::split(e.value("port_path", ""));   // version 1
+        else                         b.target = {e.value("node", ""), e.value("port", "")};
         b.sourceType = static_cast<SourceType>(e.value("source_type", 0));
         b.sourceId   = e.value("source_id", 0);
         b.scale      = e.value("scale", 1.0f);

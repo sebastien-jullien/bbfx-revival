@@ -1,4 +1,6 @@
 #include "ShaderPreviewRenderer.h"
+#include "../core/Engine.h"
+#include "../fx/ShaderFxNode.h"
 #include <Ogre.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreHighLevelGpuProgramManager.h>
@@ -8,7 +10,6 @@
 #include <OgreTextureUnitState.h>
 #include <OgreResourceGroupManager.h>
 #include <iostream>
-#include <regex>
 
 #ifdef _WIN32
 #  ifndef NOMINMAX
@@ -61,6 +62,7 @@ void ShaderPreviewRenderer::initialize(Ogre::Root* root) {
 
     try {
         mSceneMgr = root->createSceneManager("DefaultSceneManager", "ShaderPreviewScene");
+        Engine::releaseShadersAfterDrawing(*mSceneMgr);
         mSceneMgr->setAmbientLight(Ogre::ColourValue(0.3f, 0.3f, 0.3f));
 
         mCamera = mSceneMgr->createCamera("PreviewCamera");
@@ -128,10 +130,16 @@ void ShaderPreviewRenderer::createPreviewRTT(const std::string& name, const std:
         }
 
         if (entity) {
+            entity->setVisible(false);
             auto* node = mSceneMgr->getRootSceneNode()->createChildSceneNode(entityName + "_node");
             node->attachObject(entity);
+            const float half = std::tan(mCamera->getFOVy().valueRadians() / 2.0f) * 3.0f;
             if (isSphere) {
-                node->setScale(0.02f, 0.02f, 0.02f); // scale sphere to fit camera
+                const float radius = entity->getMesh()->getBoundingSphereRadius();
+                if (radius > 0.0f) node->setScale(Ogre::Vector3(half * 0.85f / radius));
+            } else {
+                node->pitch(Ogre::Degree(90));  // le plan livré est couché : il fait face à la caméra
+                node->setScale(Ogre::Vector3(half * 2.0f));
             }
         }
 
@@ -143,6 +151,7 @@ void ShaderPreviewRenderer::createPreviewRTT(const std::string& name, const std:
         entry.renderTarget = rt;
         entry.imguiId = (glId != 0) ? static_cast<ImTextureID>(glId) : mPlaceholder;
         entry.materialName = materialName;
+        entry.entity = entity;
         mPreviews[name] = entry;
 
     } catch (const std::exception& e) {
@@ -192,6 +201,7 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
         Ogre::MaterialPtr mat = matMgr.create(matName, grp);
         auto* pass = mat->getTechnique(0)->getPass(0);
         pass->setLightingEnabled(false);
+        pass->setCullingMode(Ogre::CULL_NONE);
         pass->setVertexProgram(vpName);
         pass->setFragmentProgram(fpName);
 
@@ -209,18 +219,13 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
         try { vparams->setNamedAutoConstant("world",
                   Ogre::GpuProgramParameters::ACT_WORLD_MATRIX); } catch (...) {}
 
-        // Seed scalar uniforms with a non-zero default so the preview isn't flat.
-        // ("time" is driven each frame by update().)
-        auto fparams = pass->getFragmentProgramParameters();
-        std::regex floatRx(R"(uniform\s+float\s+(\w+)\s*;)");
-        for (const std::string* src : {&vertSource, &fragSource}) {
-            for (std::sregex_iterator it(src->begin(), src->end(), floatRx), e; it != e; ++it) {
-                std::string u = (*it)[1].str();
-                if (u == "time") continue;
-                try { fparams->setNamedConstant(u, 1.0f); } catch (...) {}
-                try { vparams->setNamedConstant(u, 1.0f); } catch (...) {}
+        // Les mêmes valeurs d'office que le nœud de shader ; `time` avance dans update().
+        for (const std::string* src : {&vertSource, &fragSource})
+            for (const auto& [uniform, value] : ShaderFxNode::floatUniforms(*src)) {
+                if (uniform == "time") continue;
+                for (const auto& params : {vparams, pass->getFragmentProgramParameters()})
+                    if (params->_findNamedConstantDefinition(uniform, false)) params->setNamedConstant(uniform, value);
             }
-        }
 
         std::cout << "[ShaderPreviewRenderer] Built preview material '" << matName
                   << "' from " << vertPath << " + " << fragPath << std::endl;
@@ -234,24 +239,24 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
     }
 }
 
+ImTextureID ShaderPreviewRenderer::show(const std::string& name) {
+    const auto it = mPreviews.find(name);
+    if (it == mPreviews.end()) return mPlaceholder;
+    it->second.asked = ImGui::GetFrameCount();
+    return it->second.imguiId;
+}
+
 ImTextureID ShaderPreviewRenderer::getShaderPreview(const std::string& fragFile,
                                                     const std::string& vertFile) {
-    auto it = mPreviews.find("shader_" + fragFile);
-    if (it != mPreviews.end()) return it->second.imguiId;
-
-    std::string matName = buildShaderMaterial(fragFile, vertFile);
-    createPreviewRTT("shader_" + fragFile, matName, false);
-    it = mPreviews.find("shader_" + fragFile);
-    return (it != mPreviews.end()) ? it->second.imguiId : mPlaceholder;
+    const std::string name = "shader_" + fragFile;
+    if (!mPreviews.count(name)) createPreviewRTT(name, buildShaderMaterial(fragFile, vertFile), false);
+    return show(name);
 }
 
 ImTextureID ShaderPreviewRenderer::getMaterialPreview(const std::string& materialName) {
-    auto it = mPreviews.find("mat_" + materialName);
-    if (it != mPreviews.end()) return it->second.imguiId;
-
-    createPreviewRTT("mat_" + materialName, materialName, true);
-    it = mPreviews.find("mat_" + materialName);
-    return (it != mPreviews.end()) ? it->second.imguiId : mPlaceholder;
+    const std::string name = "mat_" + materialName;
+    if (!mPreviews.count(name)) createPreviewRTT(name, materialName, true);
+    return show(name);
 }
 
 void ShaderPreviewRenderer::update(float deltaTime) {
@@ -263,7 +268,7 @@ void ShaderPreviewRenderer::update(float deltaTime) {
     mUpdateTimer = 0.0f;
 
     for (auto& [name, entry] : mPreviews) {
-        if (!entry.visible || !entry.renderTarget) continue;
+        if (!entry.renderTarget || !entry.entity || entry.asked < ImGui::GetFrameCount() - 1) continue;
 
         // Update time uniform on the material if it has gpu params
         try {
@@ -275,23 +280,23 @@ void ShaderPreviewRenderer::update(float deltaTime) {
                     Ogre::Pass* pass = tech->getPass(0);
                     if (pass->hasVertexProgram()) {
                         Ogre::GpuProgramParametersSharedPtr params = pass->getVertexProgramParameters();
-                        try { params->setNamedConstant("time", mTime); } catch (...) {}
+                        params->setIgnoreMissingParams(true);
+                        params->setNamedConstant("time", mTime);
                     }
                     if (pass->hasFragmentProgram()) {
                         Ogre::GpuProgramParametersSharedPtr params = pass->getFragmentProgramParameters();
-                        try { params->setNamedConstant("time", mTime); } catch (...) {}
+                        params->setIgnoreMissingParams(true);
+                        params->setNamedConstant("time", mTime);
                     }
                 }
             }
         } catch (...) {}
 
+        // Tous les aperçus partagent un même décor : un seul objet s'y montre à la fois.
+        entry.entity->setVisible(true);
         entry.renderTarget->update();
+        entry.entity->setVisible(false);
     }
-}
-
-void ShaderPreviewRenderer::setVisible(const std::string& name, bool visible) {
-    auto it = mPreviews.find(name);
-    if (it != mPreviews.end()) it->second.visible = visible;
 }
 
 void ShaderPreviewRenderer::invalidate() {

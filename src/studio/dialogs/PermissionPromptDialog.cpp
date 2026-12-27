@@ -135,14 +135,14 @@ void PermissionPromptDialog::draw() {
             }
         }
         ImGui::Separator();
-        ImGui::TextDisabled("The plugin will run inside a sandbox — it cannot access");
+        ImGui::TextDisabled("The plugin will run inside a sandbox - it cannot access");
         ImGui::TextDisabled("system files or execute programs regardless of your choice.");
         ImGui::Separator();
 
         const float buttonW = 120.0f;
         ImGui::Dummy({ImGui::GetContentRegionAvail().x - 2 * buttonW - 8, 4});
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", { buttonW, 0 })) {
+        if (ImGui::Button("Cancel", { buttonW, 0 }) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
             auto cb = std::move(mOnCancel);
             mOnAccept = {};
             mPending = false;

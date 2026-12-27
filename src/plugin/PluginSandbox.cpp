@@ -3,8 +3,15 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <map>
 #include <string_view>
 
+#include <OgreMaterial.h>
+#include <OgreMaterialManager.h>
+#include <OgreResourceGroupManager.h>
+#include <iostream>
 #include <sol/sol.hpp>
 
 #include "plugin/PluginManager.h"
@@ -15,8 +22,8 @@ namespace fs = std::filesystem;
 namespace bbfx {
 
 // ── Whitelist of stdlib modules requireable inside a sandbox ────────────────
-static const std::array<std::string_view, 4> kAllowedRequires = {
-    "math", "string", "table", "coroutine"
+static const std::array<std::string_view, 5> kAllowedRequires = {
+    "math", "string", "table", "coroutine", "utf8"
 };
 
 bool PluginSandbox::isRequireAllowed(const std::string& moduleName) {
@@ -41,8 +48,90 @@ bool PluginSandbox::canAccess(const fs::path& requestedPath, const fs::path& plu
     return true;
 }
 
+sol::table PluginSandbox::privateCopy(sol::state& lua, const sol::table& library) {
+    // Une classe du moteur est une table dont la métatable sert à tous : le plugin reçoit un
+    // intermédiaire qui la lit sans pouvoir la changer.
+    static const char* const kCopy = R"lua(
+        local type, next, sub, error = type, next, string.sub, error
+        local getmetatable, setmetatable = getmetatable, setmetatable
+        local function standIn(class)
+            return setmetatable({}, {
+                __index = function(_, key)
+                    if type(key) == 'string' and sub(key, 1, 2) == '__' then return nil end
+                    return class[key]
+                end,
+                __newindex = function() error('engine classes are read-only for plugins', 2) end,
+                __call = function(_, ...) return class(...) end,
+                __metatable = false,
+            })
+        end
+        local function copy(source)
+            local out = {}
+            for key, value in next, source do
+                if type(value) ~= 'table' then out[key] = value
+                elseif getmetatable(value) ~= nil then out[key] = standIn(value)
+                else out[key] = copy(value) end
+            end
+            return out
+        end
+        return copy
+    )lua";
+    const sol::function copy = lua.script(kCopy, "=plugin_sandbox");
+    return copy(library);
+}
+
+/// Fichiers de matières déjà lus, et leur date.
+static std::map<std::string, fs::file_time_type> sReadMaterials;
+
+void PluginSandbox::ensureResourceGroup(const PluginInfo& info) {
+    auto* rgm = Ogre::ResourceGroupManager::getSingletonPtr();
+    if (!rgm) return;
+    const auto& group = info.resourceGroupName;
+    const auto folder = info.directoryPath.string();
+    try {
+        if (!rgm->resourceGroupExists(group)) rgm->createResourceGroup(group, /*inGlobalPool=*/false);
+        const auto known = rgm->listResourceLocations(group);
+        if (std::find(known->begin(), known->end(), folder) == known->end())
+            rgm->addResourceLocation(folder, "FileSystem", group, /*recursive=*/true);
+        if (rgm->isResourceGroupInitialised(group)) return;
+        rgm->initialiseResourceGroup(group);
+        std::error_code ec;
+        for (const auto& entry : fs::recursive_directory_iterator(info.directoryPath, ec))
+            if (entry.path().extension() == ".material") sReadMaterials[entry.path().generic_string()] = entry.last_write_time(ec);
+    } catch (const std::exception& e) {
+        std::cerr << "[PluginSandbox] " << info.id << ": " << e.what() << std::endl;
+    }
+}
+
+void PluginSandbox::readMaterials(const PluginInfo& info, const std::string& file) {
+    ensureResourceGroup(info);
+    const fs::path path = fs::path(info.directoryPath) / file;
+    const auto written = fs::last_write_time(path);
+    auto [known, added] = sReadMaterials.try_emplace(path.generic_string(), written);
+    if (!added && known->second == written) return;
+    known->second = written;
+    // Celles de l'ancienne version laissent leur nom ; un objet qui en porte une la garde jusqu'à la suivante.
+    auto& materials = Ogre::MaterialManager::getSingleton();
+    std::vector<Ogre::ResourcePtr> former;
+    for (const auto& [handle, material] : materials.getResourceIterator())
+        if (material->getGroup() == info.resourceGroupName && material->getOrigin() == file) former.push_back(material);
+    for (const auto& material : former) materials.remove(material);
+    std::ifstream content(path, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(content)), {});
+    Ogre::DataStreamPtr stream(new Ogre::MemoryDataStream(file, text.data(), text.size(), false, true));
+    materials.parseScript(stream, info.resourceGroupName);
+}
+
 // ── Internal helpers ────────────────────────────────────────────────────────
 namespace {
+
+/// Vrai pour du code Lua déjà compilé.
+bool isCompiled(const std::string& code) { return !code.empty() && code[0] == LUA_SIGNATURE[0]; }
+
+bool isCompiledFile(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return file.get() == LUA_SIGNATURE[0];
+}
 
 void reportViolation(const std::string& pluginId, const std::string& detail) {
     PluginManager::instance().onSandboxViolation(pluginId, detail);
@@ -59,16 +148,6 @@ void installSafeOsStub(sol::state& lua, sol::environment& env) {
     osStub["difftime"] = lua["os"]["difftime"];
 }
 
-// Whitelist string except string.dump (which leaks bytecode).
-void installSafeStringStub(sol::state& lua, sol::environment& env) {
-    sol::table stringTbl = lua["string"];
-    sol::table stub = env.create_named("string");
-    stringTbl.for_each([&](sol::object k, sol::object v) {
-        if (k.is<std::string>() && k.as<std::string>() == "dump") return;
-        stub[k] = v;
-    });
-}
-
 // IMPORTANT: the lambdas below capture `env` by VALUE. sol::environment is a
 // lightweight handle to a Lua table on the engine-wide state — copying it is
 // cheap and preserves the identity of the underlying Lua object, whereas
@@ -77,14 +156,13 @@ void installSafeStringStub(sol::state& lua, sol::environment& env) {
 // for `sol::state&` — we use sol::this_state from the call site to access the
 // correct lua_State* without relying on a captured reference.
 
-void installRequireGuard(sol::state& lua, sol::environment& env,
-                         const std::string& pluginId) {
-    env["require"] = [&lua, pluginId](const std::string& mod) -> sol::object {
+void installRequireGuard(sol::environment& env, const std::string& pluginId) {
+    env["require"] = [envCopy = env, pluginId](const std::string& mod) -> sol::object {
         if (!PluginSandbox::isRequireAllowed(mod)) {
             reportViolation(pluginId, "require('" + mod + "') is not allowed");
             return sol::nil;
         }
-        return lua[mod];
+        return envCopy[mod];   // sa propre copie
     };
 }
 
@@ -104,7 +182,8 @@ void installLoadfileGuard(sol::state& lua, sol::environment& env,
             return { sol::object(ts, sol::in_place, sol::lua_nil),
                      sol::object(ts, sol::in_place, std::string("access denied: ") + path) };
         }
-        auto result = lua.load_file(resolved.string(), sol::load_mode::any);
+        if (isCompiledFile(resolved)) reportViolation(pluginId, "loadfile: compiled code is not allowed: " + path);
+        auto result = lua.load_file(resolved.string(), sol::load_mode::text);
         if (!result.valid()) {
             sol::error err = result;
             return { sol::object(ts, sol::in_place, sol::lua_nil),
@@ -126,13 +205,10 @@ void installLoadfileGuard(sol::state& lua, sol::environment& env,
             reportViolation(pluginId, "dofile denied (outside plugin dir): " + path);
             return sol::object(ts, sol::in_place, sol::lua_nil);
         }
+        if (isCompiledFile(resolved)) reportViolation(pluginId, "dofile: compiled code is not allowed: " + path);
         auto result = lua.safe_script_file(resolved.string(), envCopy,
-                                           sol::script_pass_on_error);
-        if (!result.valid()) {
-            sol::error err = result;
-            reportViolation(pluginId, std::string("dofile error: ") + err.what());
-            return sol::object(ts, sol::in_place, sol::lua_nil);
-        }
+                                           sol::script_pass_on_error, sol::load_mode::text);
+        if (!result.valid()) throw result.get<sol::error>();   // comme dofile : l'appelant la reçoit
         return result;
     };
 }
@@ -150,7 +226,8 @@ void installLoadGuard(sol::state& lua, sol::environment& env,
                                sol::load_mode::text /* reject bytecode */);
         if (!result.valid()) {
             sol::error err = result;
-            reportViolation(pluginId, std::string("load error: ") + err.what());
+            // Une faute de frappe n'est pas une attaque : load() la rend, comme en Lua.
+            if (isCompiled(code)) reportViolation(pluginId, "load: compiled code is not allowed");
             return { sol::object(ts, sol::in_place, sol::lua_nil),
                      sol::object(ts, sol::in_place, std::string(err.what())) };
         }
@@ -188,19 +265,27 @@ sol::environment PluginSandbox::create(sol::state& lua, const PluginInfo& info) 
     env["rawset"]   = lua["rawset"];
     env["rawlen"]   = lua["rawlen"];
     env["setmetatable"] = lua["setmetatable"];
-    env["getmetatable"] = lua["getmetatable"];
+    // Celle des chaînes ou d'un objet du moteur est commune à tout le programme.
+    env["getmetatable"] = lua.script(
+        "local get, type = getmetatable, type\n"
+        "return function(value) if type(value) == 'table' then return get(value) end end", "=plugin_sandbox")
+        .get<sol::function>();
 
     // ── Whitelisted stdlib modules ────────────────────────────────────────
-    env["math"]      = lua["math"];
-    env["table"]     = lua["table"];
-    env["coroutine"] = lua["coroutine"];
-    installSafeStringStub(lua, env);
+    for (const auto name : kAllowedRequires) {
+        const std::string module(name);
+        if (const sol::object library = lua[module]; library.get_type() == sol::type::table)
+            env[module] = privateCopy(lua, library);
+    }
+    // ("texte"):dump passe par la bibliothèque commune : elle n'y est plus non plus.
+    lua["string"]["dump"] = sol::nil;
+    env["string"]["dump"] = sol::nil;
     installSafeOsStub(lua, env);
 
     // io, debug, package remain absent from env (sol::nil on access).
 
     // ── Restricted dynamic code paths ─────────────────────────────────────
-    installRequireGuard (lua, env, info.id);
+    installRequireGuard (env, info.id);
     installLoadfileGuard(lua, env, info.id, info.directoryPath);
     installLoadGuard    (lua, env, info.id);
 

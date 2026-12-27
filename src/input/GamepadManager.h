@@ -10,6 +10,16 @@
 
 namespace bbfx {
 
+/// Une commande de manette : son nom dans les projets et les profils, et sa place chez SDL.
+struct GamepadControl {
+    const char* name;
+    bool button;        ///< bouton, sinon axe
+    int id;
+};
+const std::vector<GamepadControl>& gamepadControls();
+/// Reconnaît aussi les noms des versions précédentes (« buttonL1 », « triggerL »…). Nul si inconnu.
+const GamepadControl* findGamepadControl(const std::string& name);
+
 /// v3.5 Lot J — modern gamepad manager.
 ///
 /// Supersedes the v3.0..v3.4 JoystickManager while preserving the exact
@@ -147,6 +157,9 @@ private:
         uint64_t     batteryPollMs  = 0;  // throttle to every 2s
     };
 
+    /// Ouvre une manette, ou un joystick simple ; sans effet si elle l'est déjà.
+    void open(SDL_JoystickID id);
+
     const Entry* entry(int index) const;
     Entry*       entryMut(int index);
 
@@ -155,6 +168,18 @@ private:
     // Kalman noise model (same for all axes and all gamepads).
     float mProcessNoise     = 0.01f;
     float mMeasurementNoise = 0.5f;
+};
+
+/// Attend qu'une commande de manette bouge franchement, pour l'apprendre ou la nommer.
+class GamepadListener {
+public:
+    /// Retient la position de repos.
+    void start(const GamepadManager& gamepads, int index = 0);
+    /// La commande qui vient de bouger ; nul tant que rien ne bouge.
+    const GamepadControl* moved(const GamepadManager& gamepads, int index = 0);
+
+private:
+    std::vector<float> mRest;   ///< par commande, dans l'ordre de gamepadControls()
 };
 
 } // namespace bbfx

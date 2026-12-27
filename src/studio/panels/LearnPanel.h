@@ -1,21 +1,21 @@
 #pragma once
+#include "../../input/GamepadManager.h"
 
 #include "../LearnBindingManager.h"
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <nlohmann/json_fwd.hpp>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace bbfx {
 
-class GamepadPanel;
 struct MidiMessage;
 
 /// LearnPanel — unified MIDI / Gamepad / Keyboard "Learn" panel.
-/// Lives above the lower-level helpers (MidiLearnManager, GamepadPanel
-/// learn callback, EffectRack key learn) and uses LearnBindingManager
-/// as its persistent model.
+/// Une fois « Learn » cliqué, la première commande touchée est retenue : MIDI, manette ou clavier.
+/// Les liaisons vivent dans LearnBindingManager.
 ///
 /// UI: a searchable, filterable table of every DAG port. Each row exposes
 ///   - the current binding (or "—" if none)
@@ -34,15 +34,13 @@ public:
     /// and create the binding. Called from StudioApp before global shortcuts.
     bool handleKeyEvent(const SDL_Event& evt);
 
-    /// Latest MIDI messages — capture if learning a MIDI source.
-    void processMidiMessages(const std::vector<MidiMessage>& messages);
+    /// Une fois par image, panneau ouvert ou non : apprend, puis pousse sur chaque entrée reliée
+    /// la commande qui vient de bouger.
+    void update(const std::vector<MidiMessage>& messages);
 
-    /// Apply every binding to its target port — call once per frame from
-    /// the main loop, regardless of panel visibility.
-    void update();
-
-    /// Gamepad panel pointer for learn delegation (button/axis capture).
-    void setGamepadPanel(GamepadPanel* gp) { mGamepadPanel = gp; }
+    /// Reçoit ce qui vise un fader (0 à 7) ou un pad (0 à 15) du mode Performance.
+    std::function<void(int fader, float position)> onFader;
+    std::function<void(int pad, bool pressed)> onPad;
 
     /// Persistence via LearnBindingManager (proxied here so StudioApp can
     /// integrate the panel into project save/load directly).
@@ -53,15 +51,19 @@ public:
     void setVisible(bool v) { mVisible = v; }
     void toggle() { mVisible = !mVisible; }
 
+    bool isLearning() const { return !mLearning.empty(); }
+    void startLearn(const PortRef& target);
+    void cancelLearn();
+
 private:
     bool mVisible = false;
-    GamepadPanel* mGamepadPanel = nullptr;
+    GamepadListener mGamepad;                 ///< commande de manette attendue
 
     // Capture state
-    std::string mLearningPortPath;            ///< empty == not learning
+    PortRef mLearning;                        ///< entrée en attente d'un geste ; vide : aucune
     bool mAutoMapAll = false;                 ///< sequential capture across filtered ports
     size_t mAutoMapIndex = 0;
-    std::vector<std::string> mAutoMapList;    ///< snapshot of port paths to walk
+    std::vector<PortRef> mAutoMapList;        ///< snapshot of ports to walk
     bool mPendingClearAll = false;            ///< triggers confirm modal
 
     // Filters
@@ -73,20 +75,15 @@ private:
     bool  mFilterTrigger = true;
 
     // ── UI helpers ───────────────────────────────────────────────────────
-    struct PortRef {
-        std::string nodePath;     // "nodeName.portName"
-        std::string nodeName;
-        std::string portName;
-        std::string portType;     // "Float" / "Int" / "Bool" / "Trigger"
-    };
     std::vector<PortRef> collectPorts() const;
     bool passesFilters(const PortRef& p) const;
+    /// Pousse une commande du mode Performance ; `before` est sa valeur précédente.
+    void playPerformance(const std::string& command, float value, float before) const;
     static const char* sourceTypeLabel(LearnBindingManager::SourceType t);
     static std::string bindingLabel(const LearnBindingManager::Binding& b);
 
     // ── Capture helpers ──────────────────────────────────────────────────
-    void startLearn(const std::string& portPath);
-    void cancelLearn();
+    void capture(const std::vector<MidiMessage>& messages);
     void completeLearn(LearnBindingManager::SourceType type, int sourceId);
     void advanceAutoMap();
 };

@@ -1,11 +1,27 @@
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.5.1 "Asset Library & Polish"
+> **Manual version:** v3.5.3
 > **Product:** `bbfx-studio.exe`
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English
 
 This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the internal C++ API, implementation choices or architecture — those belong to the CDC, Roadmap and Epics.
+
+---
+
+## What changed in v3.5.3
+
+v3.5.3 only corrects. What you may notice:
+
+- **Escape never closes the Studio.** Leaving a modified project asks **Save / Don't save / Cancel**.
+- Your files are in `Documents\BBFx`, settings and log in `%APPDATA%\BBFx`. Nothing is written in the program folder.
+- **Export** gives an exact image sequence, at any size and frame rate, from the play position.
+- The scale tool is on **T** (it was on **R**, which also started a keyboard rotation).
+- MIDI devices can be plugged in at any time, and are remembered by name.
+- **PANIC** and **PANIC ALL** can be undone with **Ctrl+Z**.
+- **Image effects** show everywhere (3D view, Performance Mode, outputs, screenshots, export), and all their settings can be automated.
+- The **Set Editor** opens projects, plays its transitions and saves `.bbfx-set` files.
+- Network sync between two BBFx is hidden until 3.6.
 
 ---
 
@@ -72,45 +88,49 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 
 ### 1.1 First launch
 
-When launched (on Windows: `build/windows-debug/Debug/bbfx-studio.exe`), a centered **splash window** titled **"BBFx Studio"** appears. It contains:
+Start `bbfx-studio.exe` from any folder: the workspace opens with your last panel layout. Use **File → New**, **Open...**, **New from Template ▶** or **Open Demo ▶** to begin.
 
-- Coloured title: `BBFx Studio v3.5.1 Asset Library & Polish`
-- Subtitle: *Curated assets, post-process pipeline, asset browser, effect rack*
-- Welcome message
-- Two buttons:
-  - **"New Empty Project"** — closes the splash, opens an empty project
-  - **"Open Project..."** — closes the splash; use **File → Open...** next to load an existing project
+**Where BBFx keeps your files:**
 
-The splash is a modal, non-movable window. Clicking the cross also closes it.
+| Folder | Content |
+|---|---|
+| `Documents\BBFx\projects` | suggested for your projects |
+| `Documents\BBFx\presets` | presets you saved |
+| `Documents\BBFx\mappings` | your MIDI mappings |
+| `Documents\BBFx\exports` | exported images, one dated folder per export |
+| `Documents\BBFx\recordings` | takes (**REC**), one dated file per take |
+| `Documents\BBFx\screenshots` | screenshots |
+| `Documents\BBFx\plugins` | plugins you installed or made |
+| `Documents\BBFx\autosave` | autosave of a project never saved |
+| `%APPDATA%\BBFx` | settings, panel layout, favourites and log (`bbfx.log`) |
 
 ### 1.2 Crash recovery (Autosave)
 
-If the previous session ended abnormally, the **"Recover Autosave"** dialog appears on start-up:
+If the previous session ended abnormally with unsaved work, the **"Recover Autosave"** dialog appears on start-up with the project name:
 
-- Yellow banner: *"Previous session may have crashed."*
-- Shows the path of the autosave file found
-- Two buttons:
-  - **Recover Autosave** — reloads the autosave as current project
-  - **Ignore** — declines recovery and proceeds to the usual splash
+- **Recover** — takes that work back. The project keeps its name and stays marked as modified: nothing is written to your file until you save.
+- **Ignore** — goes on without it. The autosave stays on disk.
 
-Autosave interval is configurable in **File → Settings...** (default: every N seconds).
+The interval is set in **File → Settings...** (30 to 600 s).
 
-### 1.3 Session lock file
+### 1.3 Two Studios at once
 
-On start-up the Studio creates a `.bbfx_lock` file in its working directory and removes it on clean shutdown. This file is used to detect a previous crash (to trigger the **Recover Autosave** dialog). You do not need to touch it; delete it manually only if a stale lock blocks launch after a hard power-cut.
+Each Studio follows its own session. A `.bbfx_lock` file left by an earlier version can be deleted.
 
 ### 1.4 Drag-and-drop a file
 
 BBFx Studio accepts files dropped on the main window:
 
-- `.bbfx-project` → loads the project (same as **File → Open...**)
+- `.bbfx-project` → opens the project (same as **File → Open...**)
+- `.zip` of a plugin → installs it
 - `.lua` → runs the script in the embedded Lua interpreter
 
 ### 1.5 Command-line arguments
 
-A Lua script can be passed as argument (executed on start-up):
+A project or a Lua script can be passed as argument:
 
 ```
+bbfx-studio.exe "C:\My shows\saturday.bbfx-project"
 bbfx-studio.exe lua/demos/demo_studio.lua
 bbfx-studio.exe lua/dbg_autotest.lua
 ```
@@ -140,7 +160,7 @@ The dockspace uses **Dear ImGui docking**. You can:
 - **Close**: click the cross in the panel title bar. Re-open from **View** (or **Connect** / **Stage** depending on category).
 - **Hide temporarily**: every **View** entry is a checkbox.
 
-Layout is persisted across sessions (file `imgui.ini` next to the executable).
+Layout is persisted across sessions (file `imgui.ini` in the settings folder).
 
 ### 2.3 Status bar (bottom of the window)
 
@@ -177,12 +197,13 @@ Six menus. All entries are listed below in their on-screen order. Shortcuts appe
 |---|---|---|
 | **New** | Ctrl+N | New empty project: clears non-singleton nodes and resets the project path. |
 | **Open...** | Ctrl+O | Opens a native file picker to load a `.bbfx-project` file. |
-| **Save** | Ctrl+S | Saves to the current path; if none, writes to `project.bbfx-project`. |
+| **Save** | Ctrl+S | Saves to the project path; a project never saved asks where. |
 | **Save As...** | — | Forces a *Save As...* with file picker. |
 | **Recent Projects ▶** | — | Submenu listing recently opened projects — click to reload directly. |
-| **Export...** | Ctrl+E | Opens the video export dialog (see chapter 16). |
+| **Export...** | Ctrl+E | Exports the show as an image sequence (see 16.5). |
+| **Export Plugin ▶** | — | Makes a plugin from a subgraph, the scene or an output template. |
 | **Settings...** | Ctrl+, | Opens the settings dialog (see 3.7). |
-| **Exit** | Alt+F4 | Cleanly exits (removes the session lock). |
+| **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes. |
 
 ### 3.2 Edit
 
@@ -241,11 +262,12 @@ Dedicated to multi-output / live / projection mapping:
 |---|---|---|
 | **Output Manager** | Ctrl+Shift+O | Manages output windows (projectors): creation, resolution, monitor, warp, blend |
 | **Surface Editor** | Ctrl+Shift+S | Edits zones (parts of the render sent to each output) |
-| **Network Sync** | Ctrl+Shift+N | Master/slave network sync panel |
-| **Master View** | Ctrl+Shift+M | Unified dashboard (outputs + network + scene) |
-| **PANIC ALL** | Ctrl+Shift+P | Emergency: resets all warps, blends, network, DMX, Spout — no confirmation. |
+| **Master View** | Ctrl+Shift+M | Unified dashboard (outputs + scene) |
+| **PANIC ALL** | Ctrl+Shift+1 | Emergency: resets all warps, blends, DMX, Spout — no confirmation, undone with Ctrl+Z. |
 
-> ⚠ **PANIC ALL** is an emergency live command. Use it if a calibration goes wrong during a show; it resets *all* warp/blend/network profiles in one click.
+> ⚠ **PANIC ALL** is an emergency live command. Use it if a calibration goes wrong during a show; it resets *all* warp/blend profiles in one click.
+
+> Sync between two BBFx is not available in 3.5.3: it comes back in 3.6, protected by a password.
 
 ### 3.6 Plugins (v3.5)
 
@@ -274,13 +296,20 @@ Opened via **File → Settings...** or **Ctrl+,**. Global parameters:
 - **Font size** — 10 to 24 px.
 
 **Rendering**
-- **Viewport scale** — 0.25 to 4.0. Scale factor for the internal render (>1: super-sampling, <1: faster render).
+- **Render scale** — 0.25 to 2. Below 1: softer and faster. Above 1: sharper and slower.
 - **Default texture lighting** *(v3.5.1)* — `unlit` / `lit` / `emissive`. Sets the default `lighting_mode` for newly created `TextureNode`s. Each TextureNode can override locally via the Inspector. `unlit` = raw texture colours, `lit` = standard lighting/ambient, `emissive` = self-illuminated (texture is never darker than its source).
 
-**Audio**
-- **Default BPM** — 60 to 240 BPM. Fallback BPM when no `BeatDetector` node is active.
+**Tempo**
+- **Default BPM** — 60 to 240. Tempo of a new project.
 
-Buttons **Save** (applies + persists to the settings file) / **Cancel**. (v3.5.1: the dialog now uses a persistent edit buffer — combo boxes correctly remember selections between frames.)
+**Remote control**
+- **Local command port (33195)** — lets tools of this PC send commands to BBFx. Never open to the network; untick to close it.
+
+**Plugins and links**
+- **Community list cache (min)** — how long the online plugin list is kept.
+- **Open them with this BBFx** — associates `bbfx://` links and `.bbfx-project` files with this program.
+
+**Save** applies and stores at once, **Cancel** leaves everything as it was.
 
 ---
 
@@ -296,7 +325,7 @@ Left to right:
 |---|---|---|
 | **A:Move** | Translation tool — the object follows the translate gizmo | A |
 | **E:Rot** | Rotation tool — 3-axis rotation gizmo | E |
-| **R:Scl** | Scale tool | R |
+| **T:Scl** | Scale tool | T |
 | `\|` | *(visual separator)* | — |
 | **World / Local** | Toggles transform space (global vs object-local) | — |
 | **Snap** | Enables grid snapping (hold Ctrl for temporary snap); numeric field = snap step | Ctrl (held) |
@@ -353,7 +382,7 @@ From other panels you can drop:
 | **Material Editor → material** | `MATERIAL_NAME` | Creates a `MaterialNode` bound to the hovered object |
 | **Texture (anywhere)** | `TEXTURE_NAME` | Creates a `TextureNode` bound to the hovered object |
 | **Particle (anywhere)** | `PARTICLE_NAME` | Creates a `ParticleNode` |
-| **Compositor (anywhere)** | `COMPOSITOR_NAME` | Creates a `CompositorNode` |
+| **Asset Browser → Effects** | `COMPOSITOR_NAME` | Creates a `PostProcessNode` with this effect |
 
 ### 4.7 Keyboard transform (gizmo keyboard mode)
 
@@ -381,7 +410,7 @@ When an object is selected:
 | **F11** | Toggles output window fullscreen (if open) |
 | **+ / -** | BPM +1 / -1 (**Ctrl+** for ±5) — works from anywhere in the Studio |
 | **Space** | Play/Pause animation |
-| **Escape** (outside keyboard mode) | Exits Performance Mode or quits the Studio |
+| **Escape** (outside keyboard mode) | Exits Performance Mode, otherwise clears the selection. Never closes the Studio |
 
 ---
 
@@ -492,7 +521,7 @@ A *collapsed* node shows only its title (no ports, no contents) — useful to re
 A **"Save as Preset"** modal opens:
 
 - **Name** field (required)
-- **Save** button — writes the preset to `lua/presets/<name>.lua` and refreshes the Preset Browser
+- **Save** button — writes the preset to `Documents\BBFx\presets`; it appears at once in the Preset Browser, under *My presets*
 - **Cancel** button — aborts
 
 The preset saves the selected sub-topology (nodes + internal links + positions + parameter values).
@@ -554,11 +583,14 @@ For each parameter (defined via `ParamSpec` in the node), the Inspector auto-gen
 
 Some nodes add special widgets:
 
-- **ShaderFxNode** — multi-line Lua source editor (`InputTextMultiline` **##luasrc**) to modify the shader source live; **Apply** button is greyed out until the text changes.
-- **ParticleNode** — particle controls (count, emitter, lifetime) as sliders.
-- **TextureNode** — texture preview + reassignment picker.
-- **LightNode** — type (Point/Directional/Spot), intensity, colour.
-- **CameraNode** — FOV, near/far, perspective/ortho mode.
+- **LuaAnimationNode** — multi-line Lua editor (**##luasrc**); **Apply** stays grey until the text changes.
+- **ShaderFxNode** — one slider per uniform of the shader. The shaders themselves are chosen when the node is created (Shader Gallery, Asset Browser).
+- **PostProcessNode** — the effect (**compositor**), its rank (**order**) and one slider per setting of the effect (see chapter 14).
+- **ParticleNode** — the particle system (**template**); rate, lifetime, size, speed and colour are inputs.
+- **TextureNode** — the texture, previewed while you choose.
+- **LightNode** — type (**point** / **directional** / **spot**), colour and power.
+- **CameraNode** — movement mode, field of view (**fov**) and the settings of each mode (orbit, flight, dolly, crane, shake).
+- **TheoraClipNode** — the video file: type its path or choose it with **...**.
 
 The full parameter list per node type is in [Appendix A](#appendix-a--complete-node-reference).
 
@@ -637,9 +669,9 @@ Keyframes are drawn as diamonds along the curve.
 | **Drag** on a selected keyframe | Moves it (time + value) |
 | **Drag in empty lane** | Selection rectangle (captures overlapped keyframes) |
 | **Double-click in empty lane** | Creates a keyframe at the click position |
-| **Right-click on keyframe** | Opens **##kfCtx**: Interpolation (Linear / Ease In / Ease Out / Ease In-Out / Step / Bezier / Hermite), Delete Keyframe |
+| **Right-click on keyframe** | Opens **##kfCtx**: Interpolation (Step / Linear / Smooth / EaseIn / EaseOut / Bezier), Delete Keyframe |
 
-Tangent handles (Bezier/Hermite mode) are draggable separately.
+Tangent handles (Bezier mode) are dragged separately.
 
 ### 7.6 Audio spectrogram
 
@@ -649,7 +681,7 @@ At the bottom of the Timeline, after a separator: the **audio spectrum band**. I
 
 When **REC** is active:
 - Every value written on ports *with an armed lane* is captured live → keyframes.
-- Keyboard events are captured to a `session.bbfx-session` file (input recorder).
+- Keyboard events are kept in a dated file of `Documents\BBFx\recordings`: one take, one file. Replaying them in the Studio comes with 3.6.
 - **RPL** mode: replaces existing keyframes in the traversed range.
 - **OVR** mode: overlays, preserving previous keyframes elsewhere.
 
@@ -659,7 +691,7 @@ After stopping, redundant keyframes are auto-simplified.
 
 ## 8. The Scene Hierarchy
 
-Shows the tree of scene objects (types `SceneObjectNode`, `LightNode`, `ParticleNode`, `CameraNode`, `SkyboxNode`, `FogNode`, `CompositorNode`). Title: **Scene Hierarchy**. Shortcut: **F8**.
+Shows the tree of scene objects (types `SceneObjectNode`, `LightNode`, `ParticleNode`, `CameraNode`, `SkyboxNode`, `FogNode`, `PostProcessNode`). Title: **Scene Hierarchy**. Shortcut: **F8**.
 
 ### 8.1 Display
 
@@ -671,7 +703,7 @@ Each scene node is shown on a row with, left to right:
 | **#** / **.** | Locked / unlocked (tooltip *Unlock* / *Lock*) |
 | **Icon + name** (Selectable) | Click selects the node (synced with Node Editor / Viewport / Inspector) |
 
-Icons: `[M]` Mesh, `[L]` Light, `[P]` Particle, `[C]` Camera, `[S]` Skybox, `[F]` Fog, `[X]` Compositor, `[?]` unknown.
+Icons: `[M]` Mesh, `[L]` Light, `[P]` Particle, `[C]` Camera, `[S]` Skybox, `[F]` Fog, `[X]` image effect, `[?]` unknown.
 
 ### 8.2 Reparenting via drag-and-drop
 
@@ -704,7 +736,7 @@ Four stacked sections, separated by horizontal lines.
 
 ### 9.1 Available Presets (tree)
 
-Scans `lua/presets/*.lua` on start-up, reads the `category` field of each file and groups presets into **CollapsingHeader** by category (with count in parentheses, e.g. *Audio (6)*).
+Gathers the shipped presets, yours (`Documents\BBFx\presets`) and those of active plugins, reads the `category` field of each file and groups presets into **CollapsingHeader** by category (with count in parentheses, e.g. *Audio (6)*).
 
 | Action | Effect |
 |---|---|
@@ -744,7 +776,7 @@ The sidebar lists 9 categories with live counts:
 | **Particles** | Particle templates (`BBFx/*`, `Examples/*`) | 23 |
 | **Effects** | Post-process compositors / `getAvailableEffects()` | 29 |
 | **Cameras** | (reserved) | — |
-| **Presets** | `lua/presets/*.lua` | 93 + 6 aliases |
+| **Presets** | shipped, yours, and from plugins | 100 shipped |
 | **Templates** | `lua/templates/*.lua` | 14 |
 
 Click a category to filter. **All** shows everything by default.
@@ -817,35 +849,48 @@ Two distinct but complementary tools for preparing and running a live set.
 
 ### 10.1 Set Editor
 
-VJ set structuring panel (sequence of segments). Title: **Set Editor**.
+Builds a VJ set: a list of segments played one after the other. Title: **Set Editor**.
 
-Header: *"VJ Set List"* (grey) + two buttons:
+Header, *"VJ Set List"* (grey) and four buttons:
 
 | Button | Action |
 |---|---|
 | **+ Add Segment** | Adds a segment named *Segment N* |
-| **Play Set** | Starts the set playback; toggles to *Stop* while playing. A green *"PLAYING: \<name\>"* label appears on the right when active |
+| **Play Set** | Starts at the segment shown in yellow; becomes **Stop** while playing |
+| **Open...** | Opens a saved set (`.bbfx-set`) |
+| **Save As...** | Saves the set to a file, in `Documents\BBFx\sets` by default |
 
-Each segment is a collapsible **TreeNode** (green background when currently playing) with:
+While playing, a green line shows the current segment and a bar shows the measure (*Bar 3 / 16*).
+
+Each segment unfolds and holds:
 
 | Field | Type | Range |
 |---|---|---|
-| **Name** | InputText | — |
-| **Source** | InputText | Lua path or chord name to play |
-| **Duration (bars)** | SliderInt | 1 to 128 |
-| **BPM** | SliderFloat | 40 to 200 |
-| **Transition** | Combo | `cut` / `crossfade` / `fade_in` / `fade_out` |
-| **Trans. beats** | SliderInt | 1 to 16 |
-| **Notes** | InputTextMultiline | — |
+| **Name** | text | — |
+| **Project** | text and **...** button | Project to open. A bare name is looked up in `Documents\BBFx\projects`. Empty: the current scene goes on |
+| **Duration (bars)** | slider | 1 to 128 bars of four beats |
+| **BPM** | slider | 40 to 200, set when the segment starts |
+| **Transition** | list | How the segment is left, see below |
+| **Trans. beats** | slider | 1 to 16 beats |
+| **Notes** | text | — |
 | **Delete** button | — | Removes the segment |
 
-**Reorder**: drag a segment up/down → swaps with its neighbour.
+The **transition** of a segment says how the next one comes in:
 
-Bottom: with at least one segment, **<< Prev** and **Next >>** for manual navigation.
+| Transition | Effect |
+|---|---|
+| `cut` | Immediate |
+| `crossfade` | The last picture of the segment fades into the next one |
+| `fade_in` | The next one comes up from black |
+| `fade_out` | The segment goes to black during its last beats |
 
-The set is saved/loaded as JSON (`saveSet` / `loadSet` methods, triggered by export extensions or the Lua API).
+After the last segment the picture stays black until **Stop**.
 
-> **v3.5.1** — Set Editor playback is fully implemented: the *Play Set* button now drives `update(deltaTime)` with beat accumulation, auto-advance to the next segment on duration completion, transitions (cut / crossfade / fade_in / fade_out via alpha callback), per-segment BPM application, **Stop** button, and a progress bar of the current segment (bar X / Y). Set lists are also persisted across launches.
+**Reorder**: drag a segment up or down.
+
+At the bottom, **<< Prev** and **Next >>**: while playing, they go to the neighbouring segment with the transition; when stopped, they choose the first segment to play.
+
+The set follows the tempo and waits while playback is paused. **PANIC** ends a running transition at once without stopping the set. The set stays in place from one project to the next and from one launch to the next; **Save As...** keeps a copy.
 
 ### 10.2 Performance Mode (F5)
 
@@ -886,7 +931,7 @@ The set is saved/loaded as JSON (`saveSet` / `loadSet` methods, triggered by exp
 |---|---|
 | **Enable Node ▶** | Submenu of DAG nodes — enables the selected node |
 | **Disable Node ▶** | Same, disables |
-| **Toggle Compositor ▶** | Toggles a compositor from a list |
+| **Toggle Compositor ▶** | Turns an image effect of the scene on or off |
 | **Set Param ▶** | For each node / port, **Assign** (bind current value) or **Reset** |
 | **Load Preset ▶** | Loads a preset on trigger fire |
 | **Edit Macro ▶** | Macro editor: action list (`##macroAction` InputText), **X##del** to delete an action, **+ Add Action** to add one |
@@ -1034,7 +1079,8 @@ Two states:
 **2. Idle** — three quick-learn buttons:
 - **Learn Fader** — prepares listening for a fader (type `fader`, default index 0)
 - **Learn Trigger** — same for a trigger
-- **Learn Port** — same for a DAG port (target is narrowed later)
+
+For a node input, use the right-click menu of the **Node Editor**.
 
 Below a separator: **"Bindings: N"** indicator and a sortable **bindings table**:
 
@@ -1081,41 +1127,42 @@ The menu also offers **Clear All Bindings** to start from scratch.
 
 ## 12. Video (Theora)
 
-Video is integrated via the **TheoraClipNode** node (**Ogg Theora** `.ogv` format). No dedicated video panel — everything goes through the node and the Inspector.
+Video is integrated via the **TheoraClipNode** node (**Ogg Theora**, `.ogg` or `.ogv`). No dedicated video panel — everything goes through the node and the Inspector.
 
 ### 12.1 Inserting a video clip
 
-1. Place an `.ogv` file in `resources/` (or a sub-folder mounted as OGRE resource).
+1. Prepare a Theora file, anywhere on disk. From an MP4: `ffmpeg -i clip.mp4 -c:v libtheora -q:v 7 -an clip.ogv`.
 2. In the Node Editor: **Right-click → Create Node → Video → TheoraClipNode**.
-3. In the Inspector: **file** parameter (item picker) → pick your `.ogv`.
+3. In the Inspector: **filename** → pick your file.
 
-### 12.2 TheoraClip parameters (Inspector)
+### 12.2 TheoraClip inputs
 
-| Parameter | Widget | Role |
+The video follows the show time: it stays exact when rendering slows down and during an export. It has no sound.
+
+| Port | Default | Role |
 |---|---|---|
-| **file** | Picker | Path to the `.ogv` file |
-| **loop** | Checkbox | Auto-restart at end |
-| **playback_speed** | Float slider | Playback speed (1.0 = normal; negative = reverse if *reversable*) |
-| **volume** | 0-1 slider | Volume of the embedded audio |
-| **start_frame** / **end_frame** | Sliders | Playback bounds |
-| **play / pause / stop** | Boolean ports | Drivable from DAG or MIDI |
-| **seek** (float port) | Input port | Jump to a 0-1 ratio |
+| **play** | 1.0 | ≥ 0.5 plays, < 0.5 pauses |
+| **loop** | 1.0 | ≥ 0.5 loops, < 0.5 plays once |
+| **speed** | 1.0 | Playback speed |
+| **reverse** | 0.0 | ≥ 0.5 plays the reversed file given by **reverse_filename** |
+| **time_control** | 0.0 | When linked, sets the position in the video, in seconds |
 
-### 12.3 Output ports
+### 12.3 Outputs
 
-| Port | Type | Role |
-|---|---|---|
-| **texture** | OGRE texture | Current video frame — connect to a `TextureNode` / `MaterialNode` / 3D object |
-| **progress** | float 0-1 | Normalised playback progress |
-| **beat** | bool | (when enabled) pulse on key frames |
+| Port | Role |
+|---|---|
+| **playing** | 1.0 while the clip plays |
+| **frame_ready** | 1.0 when a new image is shown |
+| **material_ready** | 1.0 while the material is valid and the clip plays |
+| **material_out** | Material showing the video, for a `MaterialBridgeNode` |
 
 ### 12.4 Video texture crossfade
 
-The internal `TextureCrossfader` class (used under the hood) lets you mix two `TheoraClipNode` instances via a **BlendNode** or a Set segment with *crossfade* transition.
+A `VideoCrossfadeNode` mixes two videos: link two `TheoraClipNode`s to it and drive its mix input.
 
 ### 12.5 Reversable clips
 
-If the `.ogv` went through the seek-map generation pipeline (see external documentation), it becomes *reversable*: negative `playback_speed` plays backwards without slippage.
+Render a reversed file first (`ffmpeg -i clip.ogv -vf reverse -c:v libtheora -q:v 7 clip_reverse.ogv`), give it in **reverse_filename**, then drive **reverse**.
 
 ---
 
@@ -1185,45 +1232,38 @@ At the bottom: **##newmat** InputText (200 px wide) + **New Material** button. T
 
 ## 14. Compositor Stack
 
-**Compositor Stack** window — post-processing chain (OGRE Compositor) applied to the global render.
+**Compositor Stack** window: the chain of image effects (bloom, blur, colours, kaleidoscope…) over the whole picture. The effects show everywhere: 3D view, Performance Mode, outputs, screenshots and export.
 
 ### 14.1 Display
 
-Header: **"Compositor Chain (N)"** (grey) — compositor count.
+Header: **"Effect Chain (N)"**, or **"No effect in the scene"**.
 
-When empty: **"No compositors in scene"** + drop zone for adding.
-
-For each compositor, in application order (top = first applied → bottom = last applied):
+Effects are listed in the order they are applied, the first one at the top:
 
 | Element | Role |
 |---|---|
-| **::** (20 px button) | Move handle — click-drag to reorder (payload `COMP_REORDER`) |
-| **O##eye / -##eye** | Visibility: **O** = enabled, **-** = bypass (grey) |
-| **Compositor name** (text, grey if disabled) | — |
-| **X##del** (right side) | Removes this compositor from the chain |
-| **Inline sliders** | Up to 3 float parameters, edited directly |
+| **::** | Handle: drag it onto another line to change the order |
+| **O** / **-** | On / off. **Shift + click**: only this effect stays on; a second Shift + click brings the previous state back |
+| **Effect name** | Grey when off. Hover to see the name of the node |
+| **X** (right side) | Removes the effect |
+| **Sliders** | All the settings of the effect |
 
-**Shift + click on the eye** → **SOLO mode**: disables every other compositor, keeping only this one. A second Shift+click restores the previous state.
+**Ctrl+Z** undoes each of these.
 
-### 14.2 Adding a compositor
+### 14.2 Adding an effect
 
-Two options:
+- **Drag** an effect from **Asset Browser → Effects** onto the window, the 3D view or the Node Editor;
+- or, in the **Node Editor**, **Right-click → Create Node → PostProcess → PostProcessNode**, then choose the effect (**compositor**) in the Inspector.
 
-1. **Drag-and-drop** from the **Preset Browser** (Compositors tab) or the **Shader Gallery** onto the *"Drop compositor here to add..."* zone at the bottom of the panel. The `COMPOSITOR_NAME` payload creates a `CompositorNode` and appends it to the chain.
-2. From the **Node Editor**: Create Node → Compositor → pick a type.
+A new effect is applied after the others. The 29 effects are listed in **Asset Browser → Effects**.
 
-### 14.3 Reorder
+### 14.3 Driving an effect
 
-Drag the **::** handle of an item up or down. The order updates immediately and the compositor viewport is re-applied.
+Each effect is a **PostProcessNode** of the graph. Its settings (for instance `threshold` and `intensity` for *Bloom*) are **inputs** of the node: link them to another node, animate them in the Timeline, give them to a fader or a MIDI knob. They change with the chosen effect; coming back to an effect brings its settings back.
 
-### 14.4 DAG integration
+The **enabled** input turns the effect on or off, and the **order** setting gives its rank.
 
-Each entry in the Compositor Stack is actually a **CompositorNode** in the DAG with two main parameters:
-
-- **compositor** (string) — OGRE compositor name
-- **enabled** (bool) — enabled/disabled
-
-You can drive these parameters from the Timeline (keyframes), MIDI, or Lua — like any other node.
+Older projects holding a `CompositorNode` open and work the same way.
 
 ---
 
@@ -1333,10 +1373,6 @@ Type `dbg.help()` in the console to show the complete list. Summary by category 
 
 `dbg.zone_add(name, x, y, w, h)`, `dbg.zone_remove(id)`, `dbg.zone_assign(zoneId, outputId)`, `dbg.zone_list()`.
 
-**Network (Network Sync):**
-
-`dbg.sync_start(role)` (`"master"` / `"slave"` / `"standalone"`), `dbg.sync_stop`, `dbg.sync_peers`, `dbg.sync_role`, `dbg.sync_chord(name)`, `dbg.sync_beat(bpm, beat)`, `dbg.sync_panic`.
-
 **Peripheral outputs:**
 
 `dbg.spout_enable(id, name)` / `dbg.spout_disable(id)`, `dbg.ndi_status()`, `dbg.artnet_send(ip, uni, ...channels)`, `dbg.artnet_quick_assign(name)`.
@@ -1382,9 +1418,9 @@ A BBFx project uses the **`.bbfx-project`** extension. It is a JSON file seriali
 - Animation data (lanes, keyframes, chords)
 - Output configuration (slots, warp, blend, zones) for v3.4
 - MIDI bindings
-- Presets added to the Preset Wheel
-- Preset Browser Quick Access slots
-- Panel layout (via `imgui.ini` next to it)
+- Pads, faders and Preset Wheel of Performance Mode, setlist, effect stack
+
+A project from an earlier version opens normally. If something is missing (absent plugin, moved file), a report lists it and nothing is removed from the file.
 
 ### 16.2 New / Open / Save
 
@@ -1392,11 +1428,11 @@ From the **File** menu or shortcuts:
 
 | Action | Shortcut | Behaviour |
 |---|---|---|
-| **New** | Ctrl+N | Clears non-singleton nodes, resets project path, window title = *"BBFx Studio v3.4"* |
+| **New** | Ctrl+N | New project |
 | **Open...** | Ctrl+O | Native dialog with `*.bbfx-project` filter |
-| **Save** | Ctrl+S | Writes to current path; if empty, writes to `project.bbfx-project` (current directory) |
+| **Save** | Ctrl+S | Writes to the project path; a project never saved asks where |
 | **Save As...** | — | Forces file picker, updates current path after write |
-| **Exit** | Alt+F4 | Clean exit — removes `.bbfx_lock` |
+| **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes |
 
 The window title mirrors the loaded project path. The `*` in the status bar indicates unsaved changes.
 
@@ -1406,60 +1442,40 @@ The window title mirrors the loaded project path. The `*` in the status bar indi
 
 ### 16.4 Autosave and recovery
 
-The Studio periodically writes an **autosave file** (frequency configured in **File → Settings... → Auto-save interval**, 30 to 600 s). This file has the current project's name with an *autosave* suffix.
+When the project has changes, the Studio regularly writes a copy beside your file, with the `.autosave` suffix (or in `Documents\BBFx\autosave` for a project never saved). Your file is never touched. After a crash, the next launch offers to recover it (see 1.2).
 
-On start-up, if the `.bbfx_lock` file was not cleaned (previous abnormal termination) AND an autosave newer than the last explicit save exists, the **"Recover Autosave"** dialog opens:
+### 16.5 Image export (File → Export..., Ctrl+E)
 
-- **Recover Autosave** → loads the autosave
-- **Ignore** → declines, leaves the autosave in place (it will be overwritten at next autosave)
+| Field | Role |
+|---|---|
+| **Folder** | A dated folder of `Documents\BBFx\exports` is suggested |
+| **Width**, **Height** | Image size, independent from the Viewport |
+| **Images per second** | Frame rate of the final video |
+| **Duration (s)** | Exported time, from the play position |
 
-### 16.5 Video export (File → Export..., Ctrl+E)
+Every image is computed with an exact time step: the final video is smooth and at the right speed, however slow the rendering. **Stop Export** keeps what is done, **Open Folder** shows it. A folder that already holds an export is refused.
 
-Opens the modal **"Export Session"** dialog. Two states:
+The result is `frame_000001.png`, `frame_000002.png`… To make a video:
 
-**Configuration**:
+```
+ffmpeg -framerate 60 -i frame_%06d.png -c:v libx264 -pix_fmt yuv420p show.mp4
+```
 
-| Field | Type | Range | Role |
-|---|---|---|---|
-| **Output Directory** | InputText | — | Destination folder (created if missing) |
-| **Session File (.bbfx-session)** | InputText | — | Upstream session file recorded via Timeline **REC** |
-| **Width** | InputInt step 16 / 320 | 64 to 7680 | Render width |
-| **Height** | InputInt step 16 / 180 | 64 to 4320 | Render height |
-| **FPS** | InputInt step 1 / 10 | 1 to 120 | Frames per second |
-| **Duration (s)** | InputInt step 1 / 5 | 1 to 3600 | Total duration |
+Direct video export with sound comes with 3.6.
 
-Buttons:
-- **Start Export** (200 px) — begins capture
-- **Cancel** (100 px) — closes the dialog
+### 16.6 Takes (`.bbfx-session`)
 
-**Export in progress**:
-
-- Shows the current output directory
-- Progress bar **"Frame N / Total"**
-- Red **Cancel Export** button — stops the capture
-
-The export produces a **PNG sequence** named `frame_000001.png`, `frame_000002.png`, etc. in the output directory. Converting to mp4/mov is done with an external tool (ffmpeg).
-
-If a `.bbfx-session` file is provided, recorded input events (keyframes, MIDI, keys) are replayed during export to reproduce the performance exactly.
-
-### 16.6 Recorded sessions (`.bbfx-session`)
-
-Produced by the Timeline **REC** mode (chapter 7). JSON format containing:
-- Keyboard events (press / release with timing)
-- Port value changes with occurrence beat
-- Received MIDI events
-
-Played back via the **Session File** parameter of the export, or through `InputPlayer` (Lua API).
+Made by the Timeline **REC** mode (chapter 7): one take, one dated file in `Documents\BBFx\recordings`, holding the keyboard events and their time. The movements of armed lanes become keyframes. An engine script replays a take with `replay(file)`; replay in the Studio comes with 3.6.
 
 ### 16.7 VJ Sets (JSON format)
 
-Saved by the **Set Editor** (chapter 10) via `saveSet(path)` / `loadSet(path)` methods. Simple JSON format (version 1):
+The set of the **Set Editor** (chapter 10) is kept from one launch to the next in `%APPDATA%\BBFx\set.json`. **Save As...** writes a `.bbfx-set` copy in the same format:
 
 ```json
 {
   "version": 1,
   "segments": [
-    { "name": "Intro", "source": "chord_intro", "duration_bars": 32,
+    { "name": "Intro", "source": "intro.bbfx-project", "duration_bars": 32,
       "bpm": 120.0, "transition": "crossfade", "transition_beats": 4,
       "notes": "..." },
     ...
@@ -1467,25 +1483,16 @@ Saved by the **Set Editor** (chapter 10) via `saveSet(path)` / `loadSet(path)` m
 }
 ```
 
+`source` is the project to open: a full path, or a name looked up in `Documents\BBFx\projects`. Empty, the current scene goes on.
+
 ### 16.8 Presets and templates
 
-- **Presets** — stored in `lua/presets/*.lua`. Created via the Node Editor (*Save as Preset*) or edited manually. Listed in the Preset Browser. Full list in [Appendix C](#appendix-c--preset-catalog).
-- **Templates** — starter projects in `lua/templates/`. Loaded on first launch or via **File → New from Template...** (depending on version). List in [Appendix D](#appendix-d--template-catalog).
+- **Presets** — shipped ones in `lua/presets/`, yours in `Documents\BBFx\presets` (Node Editor → *Save as Preset*). All are in the Preset Browser. Full list in [Appendix C](#appendix-c--preset-catalog).
+- **Templates** — starter projects in `lua/templates/`. Opened by **File → New from Template ▶**. List in [Appendix D](#appendix-d--template-catalog).
 
-### 16.9 Persistent settings
+### 16.9 Settings
 
-The **Settings** dialog (Ctrl+,) writes to a user file (`SettingsManager`). Persisted values:
-
-- Auto-save interval (sec)
-- Font size (10-24)
-- Viewport scale (0.25-4.0)
-- Default BPM (60-240)
-
-Panel layout (docking) is persisted separately in `imgui.ini` next to the executable.
-
-### 16.10 Lock file (`.bbfx_lock`)
-
-Created on start-up, removed on clean exit. Its presence at start-up signals a previous crash → triggers autosave detection (see 16.4). You can delete it manually if it blocks launch after a system hang (brutal shutdown, kill -9, etc.).
+Settings (**Ctrl+,**), recent projects and open panels are kept in `%APPDATA%\BBFx\settings.json`, the panel layout in `imgui.ini` in the same folder. They apply as soon as you **Save**. The GitHub token is encrypted for your Windows account.
 
 ---
 
@@ -1495,99 +1502,97 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 
 ### 17.1 Tutorial 1 — Rotate a 3D object on an animated curve
 
-**Goal**: place a cube in the scene, animate its rotation over 4 beats with a smooth curve.
+**Goal**: place a cube in the scene and turn it once over 4 beats, with a smooth curve.
 
 1. **Open the Viewport** (menu **View → Viewport** if hidden).
-2. **Right-click in the Viewport void** → **Add Object ▶ → cube.mesh**. A cube appears at the origin.
-3. The cube is auto-selected; check the **Scene Hierarchy** (**F8**) for entry `[M] cube_1`.
-4. Open the **Node Editor** (**F7**). Node `cube_1` (SceneObjectNode) is visible.
+2. **Right-click in the Viewport void** → **Add Object ▶ → cube.mesh**. A cube appears.
+3. The cube is selected; check the **Scene Hierarchy** (**F8**) for entry `[M] cube`.
+4. Open the **Node Editor** (**F7**). Node `cube` (SceneObjectNode) is visible.
 5. Open the **Timeline** (**F4**). Set **BPM** to 120.
 6. In the Timeline, click **+Lane** to create an automation lane.
-7. **Right-click** the lane → **Assign Port ▶ → cube_1 → rotation_y**. The lane is now bound to the cube's Y rotation.
-8. **Double-click** on the lane at beat 0 to create the first keyframe (value 0).
-9. **Double-click** at beat 4, creating a second keyframe; **drag** its value to `6.28` (2π, full turn).
-10. **Right-click** the second keyframe → **Interpolation ▶ → Ease In-Out**.
-11. Press **Space** to start playback. The cube rotates continuously over 4 beats with an ease curve.
+7. **Right-click** the lane → **Assign Port ▶ → cube → rotation.y**. The lane now drives the Y rotation of the cube, in degrees, from -360 to 360.
+8. **Double-click** the lane at beat 0, halfway up, to create the first keyframe (value 0).
+9. **Double-click** at beat 4 to create a second keyframe; **drag** it to the very top of the lane: `360`, a full turn.
+10. **Right-click** the first keyframe → **Interpolation ▶ → Smooth**: it sets the curve up to the next one.
+11. Press **Space** to start playback. The cube makes its turn in four beats, easing in and out.
 12. **File → Save** (Ctrl+S), name the project `cube_tour.bbfx-project`.
 
 ### 17.2 Tutorial 2 — Audio-reactive scene (sphere pulsing with the bass)
 
-**Goal**: make a sphere's scale follow the incoming bass energy.
+**Goal**: make the scale of a sphere follow the bass of the incoming sound.
 
-1. Plug in a system or microphone audio source. In the console (**F2**), type `dbg.fps()` to check the Studio is running.
+1. Plug in a system or microphone audio source. BBFx listens to the default audio input of Windows.
 2. **Right-click in the Viewport void → Add Object → sphere.mesh**.
 3. Open the **Node Editor** (**F7**). Create the needed nodes:
    - **Right-click** → **Audio → AudioCaptureNode**
    - **Right-click** → **Audio → AudioAnalyzerNode**
 4. **Link** the `AudioCaptureNode` **audio** output → `AudioAnalyzerNode` **audio** input.
-5. Check the status bar: it should show **Audio: On** (green). If not, check the `AudioCaptureNode` parameters in the Inspector (device index).
+5. Check the status bar: **Audio** must be green. If not, check that input in the Windows settings.
 6. Create a **Math → MapperNode**: it remaps one range to another.
-7. **Link** the `AudioAnalyzerNode` **bass** (or `band_0`) output → `MapperNode` **in** input.
-8. In the `MapperNode` **Inspector**: set `in_min=0`, `in_max=1`, `out_min=0.5`, `out_max=3.0`. The output will range from 0.5× to 3× depending on bass energy.
-9. **Link** the `MapperNode` **out** output → `sphere_1` **scale_x** input (and/or **scale_y**, **scale_z**).
-10. Play loud music: the sphere pulses with the bass. Watch the Timeline **spectrogram** to verify live activity.
+7. **Link** the `AudioAnalyzerNode` `band_0` output → `MapperNode` **in** input.
+8. In the `MapperNode` **Inspector**: set `in_min=0`, `in_max=1`, `out_min=0.5`, `out_max=3.0`. The output goes from 0.5× to 3× with the bass.
+9. **Link** the `MapperNode` **out** output → `sphere` **scale.x**, **scale.y** and **scale.z** inputs.
+10. Play loud music: the sphere pulses with the bass. The Timeline **spectrogram** shows the sound live.
 
 ### 17.3 Tutorial 3 — Apply a procedural shader, modulate via MIDI
 
-**Goal**: cover a plane with a *Plasma* shader, and control its `speed` parameter with a MIDI knob.
+**Goal**: cover a plane with a *Plasma* shader, and control its `speed` with a MIDI knob.
 
-1. Create a plane: **Right-click in the Viewport → Add Object → plane.mesh**.
+1. Create a plane: **Right-click in the Viewport → Add Object → bbfx_plane.mesh**.
 2. Open the **Shader Gallery** (**View → Shader Gallery**).
-3. **Drag** the *Plasma* thumbnail onto the plane in the Viewport. A `ShaderFxNode` is created and linked to the plane. The plane now shows the animated Plasma effect.
-4. Open the **Inspector** — the `ShaderFxNode` appears in the plane's FX Stack. Unfold its parameters: you will see `speed` (slider 0-5) and `intensity`.
-5. Plug in a MIDI controller (USB). Open **Connect → MIDI Activity** to verify messages are received.
+3. **Drag** the *Plasma* thumbnail onto the plane in the Viewport. A `ShaderFxNode` is created and linked to the plane, which now shows the moving plasma.
+4. Open the **Inspector** — the `ShaderFxNode` appears in the FX Stack of the plane. Click it to see its settings: `scale`, `speed` and `complexity`.
+5. Plug in a MIDI controller (USB). Open **Connect → MIDI Activity** to check that messages come in.
 6. In the **Node Editor**, **right-click the ShaderFxNode → MIDI Learn Port ▶ → speed**. The menu shows `>> speed <<`.
-7. Turn a knob on the MIDI controller. The binding is created instantly (indicator disappears, replaced by `[CC#XX]`).
-8. Fine-tune the range in **Connect → MIDI Mapping**: adjust **Min** and **Max** of the binding (e.g. 0 → 2.5).
-9. **Connect → Save Mapping As...** to save the MIDI preset.
+7. Turn a knob on the MIDI controller. The binding is created at once and the menu shows `[CC#XX]`.
+8. Set the range in **Connect → MIDI Mapping**: **Min** and **Max** of the binding (e.g. 0 → 2.5) are the values at both ends of the knob.
+9. **Connect → Save Mapping As...** to save the MIDI mapping.
 
 ### 17.4 Tutorial 4 — Video clip as texture on an object
 
 **Goal**: loop an `.ogv` video clip on a sphere.
 
-1. Place `resources/videos/clip.ogv` (Ogg Theora format) in the resources folder.
+1. Prepare an Ogg Theora file, for example `clip.ogv` (see 12.1).
 2. **Right-click in the Viewport → Add Object → sphere.mesh**.
 3. In the **Node Editor**: **Right-click → Video → TheoraClipNode**.
 4. In the `TheoraClipNode` **Inspector**:
-   - **file**: pick `clip.ogv`
-   - **loop**: checked
-   - **playback_speed**: 1.0
-5. Create a **MaterialNode**: **Right-click → Scene → MaterialNode**.
-6. **Link** the `TheoraClipNode` **texture** output → `MaterialNode` **diffuse_texture** input.
-7. **Link** the `MaterialNode` **material** output → `sphere_1` **material** input.
-8. The sphere now displays the looping video across its surface.
-9. To drive playback: link a `BeatTriggerNode` → `TheoraClipNode` **play** input to start the video on a kick.
+   - **Video file**: **...** button, then pick `clip.ogv`
+   - Leave the **loop** and **play** inputs at 1: the clip starts and loops by itself. The **speed** input sets the speed.
+5. Create a **MaterialBridgeNode**: **Right-click → Scene → MaterialBridgeNode**.
+6. **Link** the `TheoraClipNode` **material_ready** output → `MaterialBridgeNode` **material_source** input.
+7. **Link** the `sphere` **entity** output → `MaterialBridgeNode` **entity** input: the bridge puts the video on the sphere.
+8. The sphere now shows the looping video across its surface.
+9. To drive playback: link the **envelope** output of a `BeatTriggerNode` → `TheoraClipNode` **play** input (≥ 0.5 plays, < 0.5 pauses).
 
-### 17.5 Tutorial 5 — Prepare a live performance (triggers + faders + set)
+### 17.5 Tutorial 5 — Prepare a live performance (triggers, faders and set)
 
-**Goal**: configure 3 keyboard triggers (*intro*, *drop*, *outro*), 2 MIDI faders driving shader parameters, and switch into Performance Mode.
+**Goal**: prepare three presets, a set of three projects, a trigger and a MIDI fader, then switch into Performance Mode.
 
 **Preparation (Design mode):**
 
-1. Open an already-populated project (e.g. load a VJ template).
+1. Start from a template: **File → New from Template ▶ → techno**. A template brings its triggers and faders.
 2. Add 3 presets to the **Preset Wheel**:
-   - In the **Preset Browser**, **right-click** on `scene_intro` → **Add to Wheel**
-   - Same for `scene_drop` and `scene_outro`.
+   - In the **Preset Browser**, **right-click** on `fire` → **Add to Wheel**
+   - Same for `galaxy` and `tunnel_infinite`.
 3. Build a **Set List** in the **Set Editor**:
    - Click **+ Add Segment** three times, rename to *Intro*, *Drop*, *Outro*
-   - For each, set *Source* = matching preset name, adjust *Duration* and *Transition* (crossfade 4 beats recommended).
-4. In the console, test a trigger:
+   - For each, choose the project to open with the **...** button of *Project* (save it first), then set *Duration* and *Transition* (crossfade over 4 beats, for instance).
+4. In the console, give a macro to a trigger. This one turns the `scene_drop` node on, waits four beats, then turns `scene_intro` off (use the names of your own nodes):
    ```lua
-   dbg.trigger_page(0)
    dbg.trigger_set_macro(0, 0, {"enable:scene_drop", "wait:4", "disable:scene_intro"})
    ```
-   This fills trigger 1 of page 0 with a beat-gated macro.
+   This is the first trigger of the first page. Its menu does the same: **right-click → Edit Macro ▶**.
 5. Assign MIDI as needed: **Connect → MIDI Mapping → Learn Fader**, move a physical fader.
 
 **During performance:**
 
-1. Press **F5** to enter **Performance Mode**. The screen turns fullscreen: viewport on the left, triggers + faders + crossfader on the right.
+1. Press **F5** to enter **Performance Mode**: viewport on the left, triggers, faders and crossfader on the right.
 2. **Tab** cycles trigger pages if you have several.
 3. **Keys 1-9** and **Q-W-E-R-T** fire triggers; **M** (over a hovered fader) starts MIDI Learn.
 4. The **Preset Wheel** (top-left corner) lets you play a preset directly by click.
 5. **Escape** or **F5** again to exit Performance Mode.
 
-**Emergency:** if a parameter goes wrong (broken warp, frozen DMX, saturated network), **Ctrl+Shift+P** or **Stage → PANIC ALL** resets everything instantly.
+**Emergency:** if an output goes wrong (broken warp, frozen DMX), **Ctrl+Shift+1** or **Stage → PANIC ALL** resets everything at once; **Ctrl+Z** brings it back.
 
 ---
 
@@ -1726,142 +1731,163 @@ Press "Learn" in the Gamepad Panel, then move any gamepad control, then click a 
 
 # Appendix A — Complete node reference
 
-This appendix lists every node type available in the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), grouped by **category** (menu tabs). For each node: role, input (I) and output (O) ports, typical parameters.
+This appendix lists the **64 node types** of the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), by category. I = inputs, O = outputs.
 
-Port names below are those exposed to the user; some may vary with node configuration.
+Every node also has an `enabled` input: at 0 the node stops and its effect goes away.
+
 
 ## Core
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **RootTimeNode** | *Singleton* — global clock (beat, bpm, current time) | O: `beat`, `bpm`, `time` |
+| **RootTimeNode** | *Singleton* — global clock (beat, bpm, elapsed time) | O: `beat`, `beatFrac`, `bpm`, `total`, `dt` |
 
 ## Logic
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **LuaAnimationNode** | Lua-scripted node (logic edited in Inspector) | Dynamic I/O; **source** parameter (Lua code) |
-| **AccumulatorNode** | Accumulates a value over time | I: `in`, `reset` — O: `out` — param: `rate` |
-| **SubgraphNode** | Wraps a sub-graph (reusable as a single node) | Dynamic I/O driven by the sub-graph |
+| **LuaAnimationNode** | Lua-scripted node (its code is edited in the Inspector) | I: `entity`, `in` — O: `out` |
+| **AccumulatorNode** | Adds up a value over time | I: `delta`, `max`, `min`, `reset`, `wrap` — O: `sum` |
+| **SubgraphNode** | Named pass-through of a group: outputs what it receives | I: `entity`, `in` — O: `out` |
 
-## FX
+## Math
 
-Effects applied to scene objects (pixel shaders, vertex shaders, Perlin, etc.).
-
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **PerlinFxNode** | Perlin deformation (animated vertex noise) | I: `intensity`, `speed`, `scale`, `entity` — O: `entity` |
-| **ShaderFxNode** | Custom shader (GLSL + uniforms) | I: `entity`, `speed`, `intensity`, `color`, etc. — O: `entity` — param: **frag_file**, **vert_file**, Lua source |
-| **TextureBlitterNode** | Blits a texture onto the object (compositing) | I: `texture`, `entity` — O: `entity` |
-| **WaveVertexShader** | Parametric sinusoidal deformation | I: `amplitude`, `frequency`, `phase`, `entity` — O: `entity` |
-| **ColorShiftNode** | HSV colour shift on the material | I: `entity`, `hue`, `saturation`, `brightness` — O: `entity` |
+| **MathNode** | Math operation (add, sub, mul, div, pow, sin, cos…) | I: `a`, `b`, `operation`, `t` — O: `out` — settings: `operation` |
+| **MixerNode** | Weighted mix of four inputs | I: `in_1` to `in_4`, `mode`, `w_1` to `w_4` — O: `out` — settings: `mode` |
+| **MapperNode** | Remaps `[in_min, in_max]` to `[out_min, out_max]` | I: `curve`, `in`, `in_max`, `in_min`, `out_max`, `out_min` — O: `out` — settings: `curve`, `clamp` |
+
+## Signal
+
+Continuous or event signals.
+
+| Node | Role | Inputs, outputs, settings |
+|---|---|---|
+| **LFONode** | Low-frequency oscillator (sine, triangle, square, saw) | I: `amplitude`, `beatFrac`, `beat_sync`, `dt`, `entity`, `frequency`, `offset`, `phase`, `waveform` — O: `out` |
+| **RampNode** | Moves to `target` at a constant speed (`rate` per second, or per beat with `beat_sync`) | I: `beat_sync`, `dt`, `entity`, `rate`, `target` — O: `out` |
+| **DelayNode** | Delays a signal | I: `delay_time`, `dt`, `entity`, `in` — O: `out` |
+| **EnvelopeFollowerNode** | Envelope follower (attack, release) | I: `attack`, `dt`, `entity`, `in`, `release` — O: `out` |
+| **BeatTriggerNode** | Fires on every beat or subdivision, with an attack/decay envelope | I: `beat`, `beatFrac`, `dt` — O: `envelope`, `phase`, `trigger` — settings: `subdivision`, `attack`, `decay`, `intensity` |
+| **TriggerNode** | Fires when a value crosses a threshold, with a hold time | I: `dt`, `in`, `mode`, `threshold` — O: `gate`, `trigger` — settings: `mode`, `hold_time` |
+| **SplitterNode** | Copies a signal to several outputs | I: `in` — O: `out_1` to `out_4` — settings: `outputs` |
 
 ## Audio
 
 Capture, analysis and beat detection.
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **AudioCaptureNode** | Captures a system or hardware audio input | O: `audio` — param: **device_index**, **sample_rate** |
-| **AudioAnalyzerNode** | FFT analysis and band extraction | I: `audio` — O: `bass`, `mid`, `high`, `band_0`..`band_N`, `rms`, `centroid` |
-| **BeatDetectorNode** | Kick / BPM detection | I: `audio`, `bass` — O: `beat` (bool), `bpm`, `phase` |
-| **BandSplitNode** | Multi-band splitting of an audio stream | I: `audio` — O: `low`, `mid`, `high` |
+| **AudioCaptureNode** | Captures the default audio input of Windows | O: `audio`, `samples_ready` |
+| **AudioAnalyzerNode** | Splits the sound into eight frequency bands, with level and peak | I: `audio` — O: `audio`, `band_0` to `band_7`, `peak`, `rms` |
+| **BeatDetectorNode** | Finds the beats and the tempo | I: `audio`, `dt`, `sensitivity` — O: `beat`, `bpm` |
+| **BandSplitNode** | Groups the eight bands into low, mid and high | I: `band_0` to `band_7`, `entity`, `smoothing` — O: `high`, `low`, `mid` |
 
-## Video
+## FX
 
-| Node | Role | Ports / Key parameters |
+Effects on scene objects, and texture generators.
+
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **TheoraClipNode** | Ogg Theora clip playback | I: `play`, `pause`, `stop`, `seek`, `playback_speed` — O: `texture`, `progress`, `beat` — param: **file**, **loop**, **volume** |
-
-## Signal
-
-Continuous or event-based signal generation and processing.
-
-| Node | Role | Ports / Key parameters |
-|---|---|---|
-| **LFONode** | Low-frequency oscillator (sine / tri / square / saw) | O: `out` — param: **waveform**, **frequency**, **amplitude**, **offset** |
-| **RampNode** | Linear or exponential ramp | I: `trigger`, `reset` — O: `out` — param: **duration**, **curve** |
-| **DelayNode** | Signal time delay | I: `in`, `delay` — O: `out` |
-| **EnvelopeFollowerNode** | Envelope follower (attack / release) | I: `in` — O: `out` — param: **attack_ms**, **release_ms** |
-| **BeatTriggerNode** | Trigger on every beat / subdivision | I: `beat` — O: `trigger` — param: **subdivision** |
-| **TriggerNode** | Conditional trigger (threshold) | I: `in`, `threshold` — O: `trigger` |
-| **SplitterNode** | Duplicates a signal into N outputs | I: `in` — O: `out_0`, `out_1`, ..., `out_N` |
-
-## Scene
-
-Objects visible in the 3D scene.
-
-| Node | Role | Ports / Key parameters |
-|---|---|---|
-| **SceneObjectNode** | 3D object (OGRE mesh) | I: `position_x/y/z`, `rotation_x/y/z`, `scale_x/y/z`, `visible` — O: `entity`, `position`, `rotation` — param: **mesh_file**, **parent_node**, **material** |
-| **LightNode** | Scene light (point / directional / spot) | I: `intensity`, `color`, `range` — param: **type** |
-| **ParticleNode** | OGRE particle system | I: `entity` (optional, to attach to an object), `emission_rate` — param: **system_name** |
-| **CameraNode** | DAG-driven camera | I: `position_x/y/z`, `look_at_x/y/z`, `fov` — param: **near**, **far**, **mode** (perspective / ortho) |
-| **TextureNode** | Texture container | O: `texture` — param: **texture_name** |
-| **MaterialNode** | Dynamically created / edited OGRE material | I: `diffuse`, `specular`, `shininess`, `diffuse_texture` — O: `material` |
+| **PerlinFxNode** | Perlin deformation (animated vertex noise) | I: `density`, `displacement`, `dt`, `entity`, `timeDensity` — O: `mesh_dirty` |
+| **ShaderFxNode** | GLSL shader applied to an object; its uniforms are inputs | I: `amplitude`, `bass`, `dt`, `entity`, `frequency`, `high`, `mid`, `thickness`, `time` — settings: `vert_shader`, `frag_shader` |
+| **WaveVertexShader** | Sine wave deformation (keeps texture coordinates) | I: `amplitude`, `axis`, `dt`, `entity`, `frequency`, `speed` — O: `mesh_dirty` |
+| **ColorShiftNode** | Shifts hue, saturation and brightness of a material | I: `brightness`, `entity`, `hue_shift`, `saturation` |
+| **GrayscaleNode** | Turns a texture into shades of grey | I: `mix` — O: `texture_ready` — settings: `source_texture`, `mix`, `intensity`, `texture_out` |
+| **NoiseTextureNode** | Procedural noise texture (perlin, simplex, worley) | I: `displacement_x`, `displacement_y`, `time_offset` — O: `texture_ready` — settings: `noise_type`, `resolution`, `scale`, `octaves`, `seed`, `lacunarity`, `persistence`, `texture_out` |
+| **SpectrogramTextureNode** | Scrolling spectrogram of the sound | I: `audio`, `time_offset` — O: `texture_ready` — settings: `width`, `height`, `frequency_scale`, `intensity_scale`, `colormap`, `texture_out` |
+| **TextureBlendNode** | Three-layer blend: A, mask, B (the 2006 *TextureFader*) | I: `dt`, `factor`, `mask_offset_u`, `mask_offset_u_speed`, `mask_offset_v`, `mask_offset_v_speed`, `rotate_a`, `rotate_a_speed`, `rotate_b`, `rotate_b_speed`, `scroll_u_a`, `scroll_u_a_speed`, `scroll_u_b`, `scroll_u_b_speed`, `scroll_v_a`, `scroll_v_a_speed`, `scroll_v_b`, `scroll_v_b_speed`, `tex_a_source`, `tex_b_source`, `tex_scale_u_a`, `tex_scale_u_b`, `tex_scale_v_a`, `tex_scale_v_b`, `u_amp`, `v_amp` — O: `material_ready` — settings: `tex_a`, `tex_b`, `mask`, `blend_mode`, `mask_invert`, `material_out` |
+| **TextureBlitterNode** | Fills a texture with a colour or a pattern | I: `a`, `b`, `g`, `pattern`, `r` — O: `texture_dirty` |
+| **TextureFeedbackNode** | Feedback loop (visual echoes) | I: `clear`, `displacement.x/y`, `rotate`, `source_texture` — O: `material_ready` — settings: `decay`, `zoom`, `blend_mode`, `material_out` |
 
 ## Environment
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **SkyboxNode** | Scene skybox | param: **material_name**, **distance** |
-| **FogNode** | Exponential / linear fog | I: `density`, `color` — param: **mode**, **start**, **end** |
+| **SkyboxNode** | Background: cube sky, plain colour or gradient | I: `rotation` — settings: `sky_type`, `bg_color`, `material` |
+| **FogNode** | Linear or exponential fog (`exp`, `exp2`) | I: `density`, `end`, `start` — settings: `fog_type`, `color`, `density`, `start`, `end` |
+
+## Scene
+
+Objects of the 3D scene, their textures and materials.
+
+| Node | Role | Inputs, outputs, settings |
+|---|---|---|
+| **SceneObjectNode** | 3D object (OGRE mesh) | I: `mesh_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `mesh_file`, `material`, `visible`, `parent_node` |
+| **LightNode** | Light (point, directional, spot) | I: `diffuse.r/g/b`, `position.x/y/z`, `power` — settings: `light_type`, `diffuse`, `power` |
+| **CameraNode** | Show camera: orbit, flight, tracking, crane, shake | I: `crane_amplitude`, `crane_speed`, `damping`, `dolly_speed`, `dt`, `fly_speed`, `fov`, `orbit_height`, `orbit_radius`, `orbit_speed`, `shake_intensity` — settings: `mode`, `fov`, `orbit_radius`, `orbit_speed`, `orbit_height`, `fly_speed`, `fly_axis`, `shake_intensity`, `dolly_speed`, `target_distance`, `damping`, `crane_amplitude`, `crane_speed`, `transition_time` |
+| **ParticleNode** | OGRE particle system | I: `color.r/g/b/a`, `emission_rate`, `entity`, `lifetime`, `particle_size`, `position.x/y/z`, `speed`, `velocity` — settings: `template` |
+| **TextureNode** | Puts a texture on an object (the last one linked wins) | I: `entity` — settings: `texture`, `lighting_mode` |
+| **MaterialNode** | Puts an OGRE material on an object (the last one linked wins) | I: `entity` — settings: `material` |
+| **MaterialAnimNode** | Animates the settings of a material | I: `alpha`, `dt`, `rotate_speed`, `scroll_u_speed`, `scroll_v_speed`, `tex_scale_u`, `tex_scale_v` — settings: `target_material`, `layer_index` |
+| **MaterialBridgeNode** | Carries the material or texture of a node to an object or an overlay | I: `entity`, `material_source` — settings: `material_in`, `lighting_mode` |
+| **TextureCycleNode** | Steps through a list of textures (beat, BPM or sound) | I: `beat`, `dt`, `goto_index`, `index`, `next`, `prev` — O: `current_index`, `next_index`, `texture_ready`, `transition_progress` — settings: `textures`, `mode`, `transition_time`, `auto_advance_bpm`, `random_seed`, `current_texture`, `next_texture` |
+| **TextureSetNode** | Set of synchronised textures (the 2006 *Fanions*) | I: `dt`, `goto_index`, `next`, `prev` — O: `current_index`, `factor`, `texture_a_ready`, `texture_b_ready`, `transition_progress` — settings: `presets`, `transition_time`, `current_index_param`, `current_texture_a`, `current_texture_b`, `current_factor` |
+| **MultiTextureBankNode** | Bank of textures addressed by slot | I: `dt`, `goto_index`, `next_preset`, `preset_index`, `prev_preset` — O: `current_preset_index` — settings: `presets`, `slot_count`, `mode`, `slot_0_texture` to `slot_3_texture` |
+| **BillboardLayerNode** | Flat panel facing the camera, with a material or a video | I: `alpha`, `material_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `material`, `width`, `height`, `face_camera` |
+| **FullscreenOverlayNode** | Full-screen picture, in front of or behind the scene | I: `alpha`, `camera_target`, `material_source`, `visible`, `z_offset` — O: `entity` — settings: `material`, `mode`, `z_offset` |
+
+## Animation
+
+| Node | Role | Inputs, outputs, settings |
+|---|---|---|
+| **AnimationStateNode** | Plays an animation of a rigged mesh (ninja, robot, fish…); the `time` input, when linked, sets the position | I: `dt`, `entity`, `play`, `speed`, `time` — settings: `animation_name`, `loop`, `available_animations` |
 
 ## PostProcess
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **CompositorNode** | Entry in the Compositor Stack (see ch. 14) | I: `enabled` + 0-3 compositor parameters — param: **compositor** (OGRE name), **enabled** |
-
-## Math
-
-| Node | Role | Ports / Key parameters |
-|---|---|---|
-| **MathNode** | Generic math operation (add/sub/mul/div/pow/sin/cos/...) | I: `a`, `b` — O: `out` — param: **operation** |
-| **MixerNode** | Weighted N→1 mixer | I: `in_0`..`in_N`, `weight_0`..`weight_N` — O: `out` |
-| **MapperNode** | Remaps `[in_min, in_max]` → `[out_min, out_max]` | I: `in` — O: `out` — param: **in_min**, **in_max**, **out_min**, **out_max**, **clamp** |
+| **PostProcessNode** | Image effect over the whole scene, one of 29 (see ch. 14) | I: the settings of the chosen effect — settings: `compositor`, `order` |
+| **CompositorNode** | Former name of PostProcessNode, kept for existing projects | same as PostProcessNode |
 
 ## Input
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **MidiInputNode** | Receives MIDI messages from a device | O: `cc_value`, `note_on`, `pitch_bend` — param: **device_index**, **channel**, **cc_number** |
-| **OscInputNode** | Receives OSC messages on an address | O: `value_0`, `value_1`, `trigger` — param: **address**, **port** |
+| **MidiInputNode** | Receives the MIDI messages of a device | I: `dt` — O: `aftertouch`, `bank_lsb`, `bank_msb`, `cc1` to `cc8`, `cc_number`, `cc_value`, `clock_beat`, `clock_bpm`, `clock_pulse`, `gate`, `note`, `pitch_bend`, `program`, `transport`, `trig1` to `trig4`, `velocity` — settings: `channel`, `cc1_number` to `cc8_number`, `cc_mode`, `trig1_note` to `trig4_note` |
+| **OscInputNode** | Receives OSC messages on an address | I: `dt` — O: `trigger`, `value1` to `value8` — settings: `port`, `address` |
+| **ArtnetInputNode** | Receives DMX data over Art-Net (UDP 6454) | O: `ch1` to `ch8` — settings: `universe`, `channel_count` |
+| **GamepadNode** | SDL3 gamepad (sticks, buttons, gyro, touchpad, rumble, LED) | O: `accelX`, `accelY`, `accelZ`, `back`, `batteryPercent`, `buttonA`, `buttonB`, `buttonX`, `buttonY`, `dpadDown`, `dpadLeft`, `dpadRight`, `dpadUp`, `gyroX`, `gyroY`, `gyroZ`, `leftBumper`, `leftStickBtn`, `leftStickX`, `leftStickY`, `leftTrigger`, `rightBumper`, `rightStickBtn`, `rightStickX`, `rightStickY`, `rightTrigger`, `start`, `touchpad0Down`, `touchpad0X`, `touchpad0Y`, `touchpad1Down`, `touchpad1X`, `touchpad1Y` — settings: `gamepad_index` |
+| **JoystickRouterNode** | Turns a gamepad button into a toggle, a gate or a trigger | I: `axis`, `button`, `gamepad` — O: `gated_value`, `toggled`, `trigger` — settings: `button_index`, `axis_index`, `mode` |
 
 ## Output
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **OscOutputNode** | Sends OSC messages | I: `value`, `trigger` — param: **address**, **target_ip**, **port** |
-| **MidiOutputNode** | Sends MIDI messages (CC, Note, Clock) | I: `value`, `trigger` — param: **device**, **channel**, **cc_number** |
-| **NdiOutputNode** | NDI stream (network) of the rendered output | param: **sender_name** |
-| **TextureShareOutputNode** | Generic Spout / Syphon share (compat alias) | param: **slot_id**, **share_name** |
-| **SpoutOutputNode** | Spout output (Windows) | param: **slot_id**, **share_name** |
-| **ArtnetOutputNode** | DMX output via Art-Net | I: `channel_1`..`channel_N` — param: **target_ip**, **universe** |
+| **OscOutputNode** | Sends OSC messages | I: `dt`, `send`, `value1` to `value8` — settings: `target_ip`, `target_port`, `address`, `max_rate` |
+| **MidiOutputNode** | Sends MIDI messages (CC, Note, Clock) | I: `bpm`, `cc_number`, `cc_value`, `dt`, `led_note`, `led_velocity`, `note`, `send_cc`, `send_note`, `velocity` — settings: `channel`, `mode`, `output_device` |
+| **NdiOutputNode** | NDI network stream of the picture | settings: `source_name`, `width`, `height`, `fps` |
+| **SpoutOutputNode** | Former name of TextureShareOutputNode | settings: `source_name`, `width`, `height` |
+| **TextureShareOutputNode** | Texture sharing with another program — not available in this version | settings: `source_name`, `width`, `height` — *off by default* |
+| **ArtnetOutputNode** | Sends DMX over Art-Net | I: `ch1` to `ch3` — settings: `dest_ip`, `universe`, `channel_count` |
+| **ArtnetVideoMapperNode** | Turns a texture into Art-Net pixels (LED mapping) | I: `source_texture` — O: `packet_count` — settings: `target_ip`, `start_universe`, `pixel_layout`, `pixel_count_x`, `pixel_count_y`, `pixel_format`, `gamma`, `readback_rate_hz` |
 
-## Stage (v3.4)
+## Video
 
-| Node | Role | Ports / Key parameters |
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **WarpNode** | Quad or grid warp, animatable | I: `tl_x`, `tl_y`, ..., `br_x`, `br_y` (warp points) — param: **output_id** |
-| **BlendNode** | Edge blending for multi-projector setups | I: `left`, `right`, `top`, `bottom`, `gamma` — param: **output_id** |
+| **TheoraClipNode** | Plays an Ogg Theora video, forwards or backwards | I: `dt`, `loop`, `play`, `reverse`, `speed`, `time_control` — O: `frame_ready`, `material_ready`, `playing` — settings: `material_out`, `filename`, `reverse_filename` |
+| **VideoCrossfadeNode** | Crossfade between two videos | I: `auto_crossfade_bpm`, `beta`, `clip_a`, `clip_b`, `dt` — O: `material_ready` — settings: `material_out` |
+| **VideoLibraryNode** | Video playlist (loop, ping-pong, BPM sync) | I: `dt`, `goto_index`, `index`, `next`, `pause`, `play`, `prev`, `seek`, `stop` — O: `current_index`, `duration`, `is_playing`, `material_ready`, `progress`, `time` — settings: `clips`, `play_mode`, `bpm_sync`, `current_name`, `material_out` |
+| **VideoSlicerNode** | Plays a section of a video, with scrubbing | I: `clip`, `dt`, `playhead` — O: `material_ready`, `playhead_normalized` — settings: `in_point`, `out_point`, `auto_play`, `playback_speed`, `material_out` |
 
-## Community (v3.5)
+## Stage
 
-| Node | Role | Ports / Key parameters |
+Multi-projector output (warping, blending).
+
+| Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **GamepadNode** | Gamepad input as DAG source (33 outputs) | O: `left_x`, `left_y`, `right_x`, `right_y`, `left_trigger`, `right_trigger`, `button_a`..`button_y`, `gyro_x`/`y`/`z`, `accel_x`/`y`/`z`, `touch1_x`/`y`, `touch2_x`/`y`, `battery` — param: **gamepad_index** |
-| **ArtnetInputNode** | Receives Art-Net DMX data | O: `channel_1`..`channel_8` — param: **universe**, **start_channel** |
-| *Plugin-contributed nodes* | Custom nodes from installed plugins | Appear in the **Community** category of the node creation menu |
+| **WarpNode** | Quad or grid warp, can be animated | I: `bl_x`, `bl_y`, `br_x`, `br_y`, `output_id`, `tl_x`, `tl_y`, `tr_x`, `tr_y` — settings: `output_id` |
+| **BlendNode** | Edge blending for several projectors | I: `bottom`, `gamma`, `left`, `output_id`, `right`, `top` — settings: `output_id` |
+
+Nodes contributed by plugins appear in the category their plugin gives.
 
 ## Port conventions
 
-- **Input ports** (left) accept a single connection. A new link replaces any previous one.
-- **Output ports** (right) can feed several inputs simultaneously.
-- **`entity` type**: reference to a 3D object (typically an FX chain: `SceneObjectNode → PerlinFxNode → ShaderFxNode → ...`).
-- **`texture` / `material` types**: shared OGRE resource.
-- **`bool` / `trigger` types**: instant event (e.g. a detected kick).
-- Numeric types auto-convert (float ↔ double ↔ int).
+- An **input** (left) accepts a single link; a new one replaces the previous one.
+- An **output** (right) can feed several inputs.
+- **`entity`** links carry an object, not a value. The object goes in: `SceneObjectNode.entity` → `ShaderFxNode.entity`.
+- **`material_source`** receives the picture of a node (video, texture, blend) and puts it on the target.
 
 ---
 
@@ -1881,10 +1907,10 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+Z** | Undo |
 | **Ctrl+Y** | Redo |
 | **Ctrl+D** | Duplicate selection |
-| **Alt+F4** | Exit |
+| **Ctrl+Q** / **Alt+F4** | Exit |
 | **Space** | Timeline Play / Pause |
 | **+ / -** | BPM ±1 (**Ctrl + / -** = ±5) |
-| **Escape** | Exit Performance Mode / close popup / cancel keyboard gizmo |
+| **Escape** | Close a window / leave the current mode / clear the selection. Never closes the Studio |
 | **F1** | *About* dialog |
 | **F11** | Toggle output window fullscreen |
 
@@ -1906,9 +1932,8 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 |---|---|
 | **Ctrl+Shift+O** | Output Manager |
 | **Ctrl+Shift+S** | Surface Editor |
-| **Ctrl+Shift+N** | Network Sync |
 | **Ctrl+Shift+M** | Master View |
-| **Ctrl+Shift+P** | **PANIC ALL** — reset warp, blend, network, DMX, Spout |
+| **Ctrl+Shift+1** | **PANIC ALL** — reset warp, blend, DMX, Spout |
 
 ## Plugins (v3.5)
 
@@ -1916,7 +1941,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 |---|---|
 | **Ctrl+Shift+X** | Plugin Manager |
 | **Ctrl+Shift+E** | Plugin Errors |
-| **Ctrl+Shift+P** | Command Palette (context-dependent: in Node Editor = PANIC, elsewhere = Command Palette) |
+| **Ctrl+Shift+P** | Command Palette |
 
 ## 3D Viewport
 
@@ -2032,7 +2057,7 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 
 # Appendix C — Preset catalog
 
-The **41 presets** shipped with BBFx live in `lua/presets/*.lua`. You can instantiate them:
+The **100 presets** shipped with BBFx live in `lua/presets/*.lua`. You can instantiate them:
 
 - **From the Preset Browser** (F6): double-click or drag-and-drop to the Node Editor
 - **From the console**: `dbg.preset("<name>")`
@@ -2099,7 +2124,7 @@ Scripted camera moves.
 
 ## PostProcess (8)
 
-Post-processing effects (compositor chain).
+Image effects over the whole picture.
 
 | Name | Description |
 |---|---|
@@ -2131,7 +2156,7 @@ From the Node Editor:
 2. Right-click → **Save as Preset**
 3. Preset name → **Save**
 
-The file is written to `lua/presets/<name>.lua` and appears in the Preset Browser after refresh.
+The file is written to `Documents\BBFx\presets` and appears at once in the Preset Browser.
 
 To edit manually, open the Lua file in an external editor. Format:
 
@@ -2148,13 +2173,9 @@ return {
 
 # Appendix D — Template catalog
 
-The **14 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene, a BPM, triggers and faders suited to a musical style or a use case.
+The **17 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene, a BPM, triggers and faders suited to a musical style or a use case.
 
-They are accessible from the **Splash screen** at first launch, or through the console:
-
-```lua
-dbg.preset("<template_name>")  -- or manual load from a script
-```
+To open one: **File → New from Template ▶**. The template replaces the current scene; BBFx asks first when there is unsaved work.
 
 ## General-purpose templates
 
@@ -2184,6 +2205,9 @@ dbg.preset("<template_name>")  -- or manual load from a script
 | `shader_lab.lua` | **Shader Lab** | 120 | Explore GPU shaders |
 | `particle_show.lua` | **Particle Show** | 140 | 4 particle systems on triggers |
 | `video_mix.lua` | **Video Mix** | 120 | 2 video sources with crossfade |
+| `vj_dual_video_crossfade.lua` | **VJ Dual Video Crossfade** | 120 | Two video layers and their crossfade |
+| `vj_hybrid_3d_overlay.lua` | **VJ Hybrid 3D Overlay** | 128 | 3D scene under a full-screen layer |
+| `vj_texture_set_classic.lua` | **VJ Texture Set Classic** | 144 | Synchronised texture sets, 2006 style |
 
 ## Creating a template
 
@@ -2223,7 +2247,7 @@ Terms used in the interface and this manual.
 
 **Singleton** — Unique node (`RootTimeNode`) that cannot be duplicated or deleted. *File → New* preserves it.
 
-**Preset** — Predefined sub-graph that can be instantiated (e.g. `perlin_pulse`). Stored in `lua/presets/*.lua`. See Appendix C.
+**Preset** — Predefined sub-graph that can be instantiated (e.g. `perlin_pulse`). See Appendix C.
 
 **Template** — Complete starter project (scene + triggers + faders) tuned for a style. Stored in `lua/templates/*.lua`. See Appendix D.
 
@@ -2255,7 +2279,7 @@ Terms used in the interface and this manual.
 
 **Macro** — Action list on a trigger, run sequentially *beat-gated* (with `wait:N` between actions).
 
-**PANIC** — Emergency reset of in-flight effects. *PANIC* local (Performance Mode button) ≠ *PANIC ALL* (Ctrl+Shift+P: resets warp, blend, DMX, Spout, network).
+**PANIC** — Emergency reset of in-flight effects. *PANIC* local (Performance Mode button) ≠ *PANIC ALL* (Ctrl+Shift+1: resets warp, blend, DMX, Spout, network).
 
 ## Rendering and outputs (v3.4)
 
@@ -2269,7 +2293,7 @@ Terms used in the interface and this manual.
 
 **Gizmo** — 3D manipulation handle in the Viewport (translation arrows, rotation rings, scale cubes).
 
-**Compositor** — Post-processing shader chain applied to the whole viewport (bloom, motion blur, DOF, etc.). Stacked in the *Compositor Stack*.
+**Image effect** (*compositor*) — Processing over the whole picture (bloom, blur, colours…). Effects are chained in the *Compositor Stack*.
 
 **Render target** (RT) — OGRE texture used as render destination, sized to the main window (*cover* mode for display).
 
@@ -2289,7 +2313,7 @@ Terms used in the interface and this manual.
 
 **Dockspace** — Dock grid accepting panels. Drag-and-drop to rearrange.
 
-**Modal popup** — Blocking dialog (Splash, About, Settings, Recover Autosave, Save as Preset, Edit Comment, etc.).
+**Modal popup** — Blocking dialog (About, Settings, Recover Autosave, Save as Preset, Edit Comment, etc.).
 
 **Selectable** — Clickable list item (presets, nodes in hierarchy, assets).
 
@@ -2305,16 +2329,15 @@ Common issues and resolution hints observable from the interface (no recompilati
 
 ## Start-up
 
-### The Studio does not launch (a dialog closes immediately)
+### The Studio does not launch
 
-Check in the `build/windows-debug/Debug/` folder:
-- **`lua/` present** — if missing, rerun a build (`cmake --build ... --target bbfx-studio`). The `lua/` folder is copied from `bbfx-revival/lua/` during build.
-- **`resources.cfg` present** and `resources/` folder — same, copied by CMake.
-- **Stale `.bbfx_lock` file**: if a hard crash left this lock behind, remove it manually.
+- The program folder must be complete: `lua/`, `resources/`, `data/` and `resources.cfg` beside `bbfx-studio.exe`.
+- BBFx needs OpenGL 3.3 and an up-to-date graphics driver.
+- The log `%APPDATA%\BBFx\bbfx.log` tells what happened at the last launch.
 
-### The "Recover Autosave" dialog appears at every launch
+### The "Recover Autosave" dialog appears
 
-The previous session did not end cleanly. Click **Recover Autosave** if you want to resume, or **Ignore** to start fresh. If it keeps appearing, check that you exit via **File → Exit** or **Alt+F4** (not a process kill).
+The previous session stopped abruptly with unsaved work. **Recover** takes it back without writing to your file. **Ignore** goes on without it.
 
 ## Viewport and rendering
 
@@ -2343,15 +2366,15 @@ Typically a GL state conflict between outputs and the main viewport. Try:
 
 ### Status bar shows *"Audio: Off"*
 
-- No `AudioAnalyzerNode` in the graph. Create one and link an `AudioCaptureNode` to it.
-- Check `AudioCaptureNode` in the Inspector: is **device_index** pointing to your interface? In the console: `dbg.list()` then `dbg.inspect("AudioCaptureNode_1")`.
-- Verify the system grants access to the device (mic permissions, ASIO/WASAPI driver loaded).
+- No `AudioCaptureNode` in the graph. Create one and link it to an `AudioAnalyzerNode`.
+- BBFx listens to the default audio input of Windows: check it in the sound settings.
+- Verify the system grants access to the device (Windows → Privacy → Microphone).
 
 ### The beat does not flash in Performance Mode
 
 - Check a `BeatDetectorNode` is linked to the `AudioAnalyzerNode`
-- Adjust detection threshold in the Inspector (`threshold`, `sensitivity`)
-- The default BPM (**Settings → Default BPM**) is only used when no `BeatDetector` is running — it does not fire a "virtual" beat
+- Adjust `sensitivity` in the Inspector
+- Without a detector, the tempo is the one of the timeline
 
 ## MIDI
 
@@ -2398,7 +2421,7 @@ The rectangle is triggered by click-drag in an **empty** area (no node or link u
 
 ### Output image upside down or distorted
 
-- *Fixed since I-FIX-4* for vertical flip. If still present, **Ctrl+Shift+P** (PANIC ALL) to reset all warps.
+- *Fixed since I-FIX-4* for vertical flip. If still present, **Ctrl+Shift+1** (PANIC ALL) to reset all warps.
 - In **Output Manager → Warp tab**, click **Reset** on the relevant output.
 
 ### Crash when adding a 2nd or 3rd output
@@ -2410,26 +2433,21 @@ The rectangle is triggered by click-drag in an **empty** area (no node or link u
 
 ### Very low FPS (< 30)
 
-- **Settings → Viewport scale**: lower to 0.5 or 0.25 (cheaper internal render)
-- High node count: temporarily bypass non-essential nodes via **Preset Browser → Effect Rack**
-- Heavy shaders: in `ShaderFxNode` Inspector, reduce `intensity` or `iterations`
-- Long compositor chain: empty the Compositor Stack to test
-
-### The Studio freezes periodically for a few seconds
-
-- Likely autosave in progress. Increase interval in **Settings → Auto-save interval** (up to 600 s).
+- **Settings → Render scale**: lower to 0.5 or 0.25
+- High node count: temporarily bypass non-essential nodes via the **Effect Rack** (**F9**)
+- Heavy shaders: in the `ShaderFxNode` Inspector, reduce `complexity`, `octaves` or `iterations` when the shader has one
+- Too many image effects: turn them off one by one in the **Compositor Stack** (**O** button)
 
 ## Projects and files
 
-### The Save button writes to `project.bbfx-project` instead of my path
+### A project does not open, or opens incomplete
 
-This is the behaviour when no current path is set. Use **File → Save As...** to set a path; **Ctrl+S** will then save to it.
+- An unreadable file is refused and the current project stays in place.
+- An incomplete project opens with a list of what is missing. The nodes concerned are kept and come back with the plugin or the file.
 
-### My saved presets do not appear in the Preset Browser
+### I cannot find my presets
 
-- Scan happens on start-up in `lua/presets/` only
-- Check the file is in `build/windows-debug/Debug/lua/presets/` (not `bbfx-revival/lua/presets/`). **Rebuild** if you edited the source to sync.
-- Name must **not** start with `_` (prefix reserved for test presets)
+They are in `Documents\BBFx\presets`, and under *My presets* in the Preset Browser.
 
 ### Video export produces frames but no .mp4 file
 
@@ -2446,11 +2464,11 @@ Every panel can be re-opened from **View**, **Connect** or **Stage**. Use the F2
 
 ### The theme / some colours look wrong
 
-The theme is not user-configurable. If some elements are miscoloured, it is likely a bug — a corrupt `imgui.ini` may be the cause (deleting `imgui.ini` next to the executable restores the default layout).
+The theme is not user-configurable. If some elements are miscoloured, it is likely a bug — a corrupt `imgui.ini` may be the cause (deleting `%APPDATA%\BBFx\imgui.ini` restores the default layout).
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.5 "Community"** (Splash at launch or **Help → About**)
+- Check you are in version **3.5.3** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 
@@ -2484,7 +2502,6 @@ The plugin attempted to use a restricted API (io, debug, os.execute, require("ff
 | `dbg.inspect("node_name")` | Node details |
 | `graph()` | Full graph view |
 | `dbg.output_list()` | Active outputs |
-| `dbg.sync_role()` | Network Sync state |
 | `dbg.midi_devices()` | MIDI devices |
 | `dbg.midi_bindings()` | MIDI binding count |
 | `dbg.plugin_list()` | Installed plugins |

@@ -33,12 +33,13 @@ public:
         std::string bbfxVersion = ">=3.5";
         std::vector<std::string> tags;
         std::vector<std::string> permissions;  // "midi" / "fs" / ...
+        bool overwrite = false;                // remplacer un plugin de même identifiant
     };
 
-    /// Write a full plugin directory under `destRoot/<id>/`. Returns the
-    /// absolute path of the generated plugin directory on success, or
-    /// an empty path on failure. Safe to call repeatedly — existing
-    /// content is overwritten.
+    /// Écrit un plugin complet dans `destRoot/<id>/` et rend son dossier. Rend un chemin vide, et
+    /// la raison dans `error`, si le plugin obtenu ne serait pas valide ou si l'identifiant est
+    /// déjà pris sans `meta.overwrite` : rien n'est alors changé sur le disque. Un plugin
+    /// remplacé reste à côté, dans `.<id>.previous`.
     ///
     /// `initLuaBody` is the Lua source to write as the plugin's init.lua
     /// entry point. `extraFiles` is a map of `relative_path_in_plugin ->
@@ -47,24 +48,32 @@ public:
         const std::filesystem::path& destRoot,
         const Metadata& meta,
         const std::string& initLuaBody,
-        const std::vector<std::pair<std::string, std::string>>& extraFiles);
+        const std::vector<std::pair<std::string, std::string>>& extraFiles,
+        std::string* error = nullptr);
 
-    /// Export the current Studio scene as a Scene-Preset plugin.
-    /// `sceneJson` is the captured scene config (produced by
-    /// StudioApp's save path). Returns the generated plugin dir.
+    /// Écrit le plugin dans le dossier de l'utilisateur ; le gestionnaire le trouve aussitôt.
+    static std::filesystem::path writeForUser(
+        const Metadata& meta, const std::string& initLuaBody,
+        const std::vector<std::pair<std::string, std::string>>& extraFiles, std::string* error = nullptr);
+
+    /// Les trois exports du Studio. Ils écrivent dans le dossier des plugins de l'utilisateur, et
+    /// le gestionnaire voit aussitôt le résultat. Activer le plugin obtenu remet en place ce qui
+    /// a été exporté, sauf quand le Studio le réactive de lui-même au lancement.
+    ///
+    /// `scene` et `subgraph` : graphe {nodes, links} dans la forme des projets
+    /// (ProjectSerializer::captureGraph) ; la scène remplace la scène ouverte, le sous-graphe s'y
+    /// ajoute. `outputs` : OutputManager::toJson().
     static std::filesystem::path exportScenePreset(
-        const Metadata& meta, const nlohmann::json& sceneJson);
-
-    /// Export the current OutputManager config as an Output-Template
-    /// plugin. `outputJson` comes from OutputManager::toJson().
+        const Metadata& meta, const nlohmann::json& scene, std::string* error = nullptr);
     static std::filesystem::path exportOutputTemplate(
-        const Metadata& meta, const nlohmann::json& outputJson);
-
-    /// Export a node subgraph. `subgraphJson` is the serialized
-    /// subgraph (node specs + links). The init.lua instantiates the
-    /// graph at load time.
+        const Metadata& meta, const nlohmann::json& outputs, std::string* error = nullptr);
     static std::filesystem::path exportSubgraph(
-        const Metadata& meta, const nlohmann::json& subgraphJson);
+        const Metadata& meta, const nlohmann::json& subgraph, std::string* error = nullptr);
+
+    /// Vrai si l'utilisateur a déjà un plugin de cet identifiant.
+    static bool exists(const std::string& id);
+    /// Identifiant proposé : `<auteur>.<nom>`.
+    static std::string suggestId(const std::string& author, const std::string& name);
 
     /// Slugify a human name into a plugin id-compatible token
     /// (lowercase, digits, '-', '.' only).

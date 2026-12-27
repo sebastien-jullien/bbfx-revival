@@ -49,6 +49,11 @@ ArtnetOutputNode::~ArtnetOutputNode() {
 
 // ── Port management ───────────────────────────────────────────────────────────
 
+int ArtnetOutputNode::channelCount() const {
+    const auto* p = mSpec.getParam("channel_count");
+    return p ? std::clamp(p->intVal, 1, 512) : 3;
+}
+
 void ArtnetOutputNode::rebuildPorts(int count) {
     // Add new ports as needed (we never remove to keep existing links valid)
     for (int i = mLastChannelCount + 1; i <= count; ++i) {
@@ -68,11 +73,10 @@ void ArtnetOutputNode::update() {
     // Read params
     auto* pIp  = mSpec.getParam("dest_ip");
     auto* pUni = mSpec.getParam("universe");
-    auto* pCnt = mSpec.getParam("channel_count");
 
     std::string ip  = pIp  ? pIp->stringVal : "2.0.0.1";
     int universe    = pUni ? pUni->intVal : 0;
-    int count       = pCnt ? std::clamp(pCnt->intVal, 1, 512) : 3;
+    const int count = channelCount();
 
     // Rebuild ports if count changed
     if (count != mLastChannelCount) rebuildPorts(count);
@@ -105,8 +109,6 @@ void ArtnetOutputNode::update() {
         mLastSend   = now;
         mFirstSend  = false;
     }
-
-    fireUpdate();
 }
 
 // ── Artnet packet ─────────────────────────────────────────────────────────────

@@ -1,4 +1,5 @@
 #include "ParticleNode.h"
+#include "../../core/LiveMaterial.h"
 #include "SceneObjectNode.h"
 #include <OgreParticleEmitter.h>
 #include <OgreParticleAffector.h>
@@ -7,7 +8,6 @@
 #include <OgreMaterial.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
-#include <OgreRTShaderSystem.h>
 #include <algorithm>
 namespace bbfx {
 static int sPsysCounter = 0;
@@ -40,10 +40,12 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
     addInput(new AnimationPort("particle_size", -1.0f));
     addInput(new AnimationPort("velocity", -1.0f));
     addInput(new AnimationPort("lifetime", -1.0f));
+    addInput(new AnimationPort("speed", 1.0f));
+    setPortTooltip("speed", "Pace of the whole effect: 1 = as written in the template, 0 = frozen.");
 
     ParamDef tgt; tgt.name = "target_entity"; tgt.label = "Target Entity"; tgt.type = ParamType::STRING; tgt.stringVal = "";
     tgt.readOnly = true; // N1 — mirror read-only de la cible (résolue via le port `entity`)
-    tgt.tooltip = "Cible résolue via le port entity-link (read-only).";
+    tgt.tooltip = "Object linked to the entity input.";
     mSpec.addParam(tgt);
 
     mTemplateName = tmpl.stringVal;
@@ -53,6 +55,7 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
             mPsys = mScene->createParticleSystem("psys_" + id, mTemplateName);
             mSceneNode = mScene->getRootSceneNode()->createChildSceneNode("psyssn_" + id);
             mSceneNode->attachObject(mPsys);
+            showColours(*mPsys);
             // Store original template values for multiplier mode
             mOrigWidth = mPsys->getDefaultWidth();
             mOrigHeight = mPsys->getDefaultHeight();
@@ -67,6 +70,21 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
     }
 }
 ParticleNode::~ParticleNode() { cleanup(); }
+
+void ParticleNode::showColours(Ogre::ParticleSystem& system) {
+    // La couleur d'une particule est celle de ses sommets, que le shader généré ne lit que si la matière
+    // le demande. Une matière du catalogue peut aussi habiller un objet : les particules en ont une copie.
+    auto& materials = Ogre::MaterialManager::getSingleton();
+    const auto source = materials.getByName(system.getMaterialName(), Ogre::RGN_AUTODETECT);
+    if (!source || source->getName().rfind("Particles/", 0) == 0) return;
+    const std::string name = "Particles/" + source->getName();
+    auto coloured = materials.getByName(name, Ogre::RGN_DEFAULT);
+    if (!coloured) {
+        coloured = copyMaterial(source, name);
+        for (auto* pass : coloured->getTechnique(0)->getPasses()) pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);
+    }
+    system.setMaterialName(name, Ogre::RGN_DEFAULT);
+}
 
 void ParticleNode::update() {
     // Check if template changed via ParamSpec
@@ -83,6 +101,7 @@ void ParticleNode::update() {
         try {
             mPsys = mScene->createParticleSystem("psys_" + id, mTemplateName);
             if (mSceneNode) mSceneNode->attachObject(mPsys);
+            showColours(*mPsys);
             // Store original template values for multiplier mode
             mOrigWidth = mPsys->getDefaultWidth();
             mOrigHeight = mPsys->getDefaultHeight();
@@ -95,7 +114,6 @@ void ParticleNode::update() {
         // Reset cached values to force re-apply on new system
         mColorOverride = false;
         mAffectorsRemoved = false;
-        mOrigMaterialName.clear();
         mPrevSize = -1.0f;
         mPrevVelocity = -1.0f;
         mPrevLifetime = -999.0f;
@@ -176,60 +194,23 @@ void ParticleNode::update() {
         mPrevSize = sz;
     }
 
-    // OGRE ParticleSystems need _update() to generate and move particles.
-    // In Studio mode, the normal OGRE frame loop doesn't run, so we must
-    // call _update() manually each DAG frame.
-    mPsys->_update(0.016f);
+    // OGRE fait avancer les particules au rendu, de la durée réelle de l'image.
+    mPsys->setSpeedFactor(std::max(0.0f, in.at("speed")->getValue()));
 
-    // Force colour on ALL live particles AFTER _update() (I-1690).
-    // With colour affectors removed, this ensures consistent colour even if
-    // OGRE's scene manager calls _update() again during rendering.
+    // La couleur choisie vaut aussi pour les particules déjà nées.
     if (mColorOverride) {
         Ogre::RGBA packed = mOverrideColour.getAsBYTE();
         size_t n = mPsys->getNumParticles();
         for (size_t i = 0; i < n; ++i) {
             mPsys->getParticle(i)->mColour = packed;
         }
-
-        // Clone material with vertex colour tracking (I-1690).
-        // RTSS with 'lighting off' ignores vertex colours by default.
-        // We clone the material, enable TVC_DIFFUSE tracking, and strip
-        // inherited RTSS techniques so RTSS regenerates a shader that
-        // reads vertex colours from BillboardSet (particle mColour).
-        std::string cloneName = "PtclTint_" + getName();
-        if (mOrigMaterialName.empty()) {
-            mOrigMaterialName = mPsys->getMaterialName();
-            auto& matMgr = Ogre::MaterialManager::getSingleton();
-            if (matMgr.resourceExists(cloneName))
-                matMgr.remove(cloneName);
-            auto srcMat = matMgr.getByName(mOrigMaterialName);
-            if (srcMat) {
-                auto cloned = srcMat->clone(cloneName);
-                // Strip inherited RTSS technique so it regenerates
-                while (cloned->getNumTechniques() > 1)
-                    cloned->removeTechnique(cloned->getNumTechniques() - 1);
-                cloned->getTechnique(0)->getPass(0)->setVertexColourTracking(
-                    Ogre::TVC_DIFFUSE);
-                auto* shaderGen = Ogre::RTShader::ShaderGenerator::getSingletonPtr();
-                if (shaderGen)
-                    shaderGen->invalidateMaterial(
-                        Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME,
-                        cloneName);
-                mPsys->setMaterialName(cloneName);
-            }
-        }
-    } else if (!mOrigMaterialName.empty()) {
-        // Restore original material when colour override is deactivated
-        mPsys->setMaterialName(mOrigMaterialName);
-        mOrigMaterialName.clear();
     }
-
-    fireUpdate();
 }
 
 void ParticleNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
     if (mSceneNode) mSceneNode->setVisible(en && mUserVisible);
+    if (mPsys && !en) mPsys->setSpeedFactor(0.0f);   // inactif = figé
 }
 
 void ParticleNode::setUserVisible(bool v) {
@@ -244,11 +225,6 @@ void ParticleNode::cleanup() {
         if (mPsys) mScene->destroyParticleSystem(mPsys);
         mSceneNode = nullptr; mPsys = nullptr;
     }
-    // C8 — libère le matériau cloné pour la teinte (sinon fuite par node coloré).
-    std::string cloneName = "PtclTint_" + getName();
-    auto& matMgr = Ogre::MaterialManager::getSingleton();
-    if (matMgr.resourceExists(cloneName)) matMgr.remove(cloneName);
-    mOrigMaterialName.clear();
 }
 void ParticleNode::resolveTarget() {
     auto* animator = Animator::instance();

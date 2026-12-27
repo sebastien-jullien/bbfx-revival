@@ -13,7 +13,7 @@ ShaderManager._registry = {}
 function Shader:load(vertPath, params)
     params = params or {}
     local name = UID("shader/")
-    local fragPath = params.frag or "shaders/passthrough.frag"
+    local fragPath = params.frag or "passthrough.frag"
     local entity = params.mesh
 
     if not entity then
@@ -21,7 +21,8 @@ function Shader:load(vertPath, params)
         return nil
     end
 
-    local node = bbfx.ShaderFxNode(name, vertPath, fragPath, scene, entity)
+    local node = bbfx.ShaderFxNode(name, vertPath, fragPath, scene)
+    entity:setMaterialName(node:getMaterialName())
 
     -- Set initial uniform values from params
     for k, v in pairs(params) do

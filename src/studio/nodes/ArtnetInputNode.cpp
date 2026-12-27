@@ -11,7 +11,7 @@ namespace bbfx {
 ArtnetInputNode::ArtnetInputNode(const std::string& name)
     : AnimationNode(name) {
     { ParamDef d; d.name = "universe"; d.label = "Universe"; d.type = ParamType::INT;
-      d.intVal = 0; d.minVal = 0.f; d.maxVal = 15.f; mSpec.addParam(d); }
+      d.intVal = 0; d.minVal = 0.f; d.maxVal = ArtnetInput::kLastUniverse; mSpec.addParam(d); }
     { ParamDef d; d.name = "channel_count"; d.label = "Channel Count"; d.type = ParamType::INT;
       d.intVal = 8; d.minVal = 1.f; d.maxVal = 512.f; mSpec.addParam(d); }
     setParamSpec(&mSpec);
@@ -21,6 +21,11 @@ ArtnetInputNode::ArtnetInputNode(const std::string& name)
     // Auto-start the listener on first node instantiation.
     ArtnetInput::instance().start();
     std::cout << "[ArtnetInput] Node created: " << name << std::endl;
+}
+
+int ArtnetInputNode::channelCount() const {
+    const auto* p = mSpec.getParam("channel_count");
+    return p ? std::clamp(p->intVal, 1, 512) : 8;
 }
 
 void ArtnetInputNode::rebuildPorts(int count) {
@@ -36,9 +41,8 @@ void ArtnetInputNode::rebuildPorts(int count) {
 
 void ArtnetInputNode::update() {
     auto* pUni = mSpec.getParam("universe");
-    auto* pCnt = mSpec.getParam("channel_count");
-    int universe = pUni ? std::clamp(pUni->intVal, 0, 15) : 0;
-    int count    = pCnt ? std::clamp(pCnt->intVal, 1, 512) : 8;
+    int universe = pUni ? std::clamp(pUni->intVal, 0, ArtnetInput::kLastUniverse) : 0;
+    const int count = channelCount();
 
     if (count != mLastChannelCount) rebuildPorts(count);
 
@@ -50,9 +54,6 @@ void ArtnetInputNode::update() {
             it->second->setValue(data[i - 1] / 255.0f);
         }
     }
-    // N6 — notifier les listeners DAG aval que les sorties chN ont changé
-    // (tous les autres nodes appellent fireUpdate() en fin d'update()).
-    fireUpdate();
 }
 
 } // namespace bbfx

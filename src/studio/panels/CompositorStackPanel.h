@@ -1,47 +1,41 @@
 #pragma once
-#include <string>
-#include <vector>
 
-namespace Ogre { class Viewport; }
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace bbfx {
 class Animator;
 
-/// Compositor Stack Panel: lists active CompositorNodes, drag-reorder, inline params, solo/bypass.
+/// Chaîne des effets d'image, dans l'ordre où ils s'appliquent : ordre, extinction, solo, réglages.
 class CompositorStackPanel {
 public:
-    void render();
+    /// Supprime un nœud, de façon annulable.
+    void setDeleteCallback(std::function<void(const std::string&)> fn) { mDeleteFn = std::move(fn); }
+    /// Crée un nœud pour l'effet de ce nom.
+    void setCreateCallback(std::function<void(const std::string&)> fn) { mCreateFn = std::move(fn); }
     void setAnimator(Animator* anim) { mAnimator = anim; }
+    void render();
 
-    const std::vector<std::string>& getStackOrder() const { return mStackOrder; }
-    bool isDirty() const { return mDirty; }
-    void clearDirty() { mDirty = false; }
-    void setStackOrder(const std::vector<std::string>& order) { mStackOrder = order; mDirty = true; }
+    /// Nœuds d'effet, du premier appliqué au dernier.
+    std::vector<std::string> getStackOrder() const;
+    /// Ordre d'un projet d'avant la 3.5.3, où les nœuds ne portaient pas encore le leur.
+    void restoreOrder(const std::vector<std::string>& order);
+    /// Place un effet au rang d'un autre (annulable).
+    void move(const std::string& name, int rank);
+    /// N'allume que cet effet ; un second appel rend l'état d'avant (annulable).
+    void solo(const std::string& name);
 
-    /// Apply the compositor chain to an OGRE viewport (Studio or Performance Mode).
-    /// Manages add/remove/enable of compositors according to stack order.
-    void applyToViewport(Ogre::Viewport* viewport);
-
-    /// Remove all applied compositors from the viewport.
-    void removeFromViewport(Ogre::Viewport* viewport);
-
-    /// Sync mStackOrder with CompositorNodes in the DAG.
-    void syncStackOrder();
-
-    /// Force re-application of compositors on next applyToViewport (after RT resize).
-    void invalidateApplied() { mAppliedCompositors.clear(); mDirty = true; }
+    void renameNode(const std::string& from, const std::string& to) {
+        for (auto& [name, on] : mBeforeSolo) if (name == from) name = to;
+    }
 
 private:
     Animator* mAnimator = nullptr;
-    std::vector<std::string> mStackOrder;
-    bool mDirty = false;
-
-    // Solo state
-    bool mSoloActive = false;
-    std::vector<std::pair<std::string, bool>> mSavedStates;
-
-    // Applied compositors tracking
-    std::vector<std::string> mAppliedCompositors;
+    std::vector<std::pair<std::string, bool>> mBeforeSolo;   // vide : pas de solo en cours
+    std::function<void(const std::string&)> mDeleteFn, mCreateFn;
+    float mEditedFrom = 0.0f;
 };
 
 } // namespace bbfx

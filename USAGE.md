@@ -1,4 +1,4 @@
-# BBFx Studio — Usage guide (v3.5.2)
+# BBFx Studio — Usage guide (v3.5.3)
 
 ## Build & run
 
@@ -7,8 +7,7 @@ cd bbfx-revival
 ./extern/cmake/bin/cmake.exe -B build/windows-debug --preset windows-debug   # one-time
 ./extern/cmake/bin/cmake.exe --build build/windows-debug --target bbfx-studio --config Debug
 
-cd build/windows-debug/Debug
-./bbfx-studio.exe lua/demos/demo_studio.lua
+./build/windows-debug/Debug/bbfx-studio.exe      # from any folder
 ```
 
 The Lua source of truth is `bbfx-revival/lua/`. The build copies it to the
@@ -49,7 +48,7 @@ axe 0 = beta crossfade.
 
 ```lua
 dbg.preset("feedback_organic")           -- texture feedback + noise procedural
-dbg.preset("video_scrub_loop")           -- scrub video via gamepad axis
+dbg.preset("video_scrub_loop")           -- la vidéo va et vient ; bouton A + stick gauche pour la pousser
 ```
 
 ### Sprint S4 — show complet
@@ -126,10 +125,7 @@ Au démarrage, le Studio charge automatiquement `lua/assets/heritage_pack.lua` e
 `lua/assets/video_library.lua` dans `bbfx.assets` — vides tant que le pipeline
 n'a pas été exécuté, peuplés après.
 
-CLI standalone (resolution batch) :
-```sh
-./bbfx.exe --resolve-assets project.bbfx
-```
+Les médias d'un projet sont résolus à son ouverture ; il n'y a pas d'option de lancement pour cela.
 
 ---
 

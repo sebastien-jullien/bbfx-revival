@@ -20,6 +20,14 @@ namespace bbfx {
 class NdiOutputNode : public AnimationNode {
 public:
     explicit NdiOutputNode(const std::string& name);
+    /// Le programme a été compilé avec NDI.
+    static bool isAvailable() {
+#ifdef BBFX_HAS_NDI
+        return true;
+#else
+        return false;
+#endif
+    }
     ~NdiOutputNode() override;
     void update() override;
     std::string getTypeName() const override { return "NdiOutputNode"; }

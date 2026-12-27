@@ -1,7 +1,7 @@
 #version 330 core
 // FBM noise with domain warping
 uniform float scale;          // def 3.0
-uniform float speed;          // def 0.5
+uniform float speed;          // def 1.5
 uniform float warp_strength;  // def 1.0
 uniform float octaves;        // def 4.0
 uniform float time;

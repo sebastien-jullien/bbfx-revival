@@ -1,8 +1,10 @@
 #include "CommandPalette.h"
+#include "PanelText.h"
 
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <sstream>
 
 #include <imgui.h>
 
@@ -11,23 +13,6 @@
 #include "../ToastSystem.h"
 
 namespace bbfx {
-
-namespace {
-
-std::string toLower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(),
-        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-}
-
-// Case-insensitive substring match — good enough for a "fuzzy" palette
-// without pulling in an external fuzzy-finder library.
-bool contains(const std::string& hay, const std::string& needle) {
-    if (needle.empty()) return true;
-    return toLower(hay).find(toLower(needle)) != std::string::npos;
-}
-
-} // anonymous
 
 CommandPalette::CommandPalette() {
     // D22 — les anciennes entrées statiques "Open Plugin Manager / Community
@@ -63,8 +48,22 @@ void CommandPalette::registerCommand(Command cmd) {
     mStaticCommands.push_back(std::move(cmd));
 }
 
+std::vector<const CommandPalette::Command*> CommandPalette::find(const std::string& text) const {
+    std::vector<std::string> words;
+    std::istringstream reader(text);
+    for (std::string word; reader >> word;) words.push_back(word);
+    std::vector<const Command*> found;
+    for (const auto* list : {&mStaticCommands, &mDynamicCommands})
+        for (const auto& command : *list)
+            if (std::all_of(words.begin(), words.end(), [&](const auto& word) {
+                    return containsText(command.label, word) || containsText(command.detail, word); }))
+                found.push_back(&command);
+    return found;
+}
+
 void CommandPalette::rebuildDynamicCommands() {
     mDynamicCommands.clear();
+    if (mProvider) mProvider(mDynamicCommands);
 
     // Installed plugins: Enable / Disable / Uninstall
     for (const auto& id : PluginManager::instance().listPlugins()) {
@@ -75,13 +74,13 @@ void CommandPalette::rebuildDynamicCommands() {
         if (p->state != PluginState::ENABLED) {
             mDynamicCommands.push_back({
                 "Enable " + name,
-                std::string(toString(p->state)) + " → ENABLED",
+                std::string(toString(p->state)) + " -> ENABLED",
                 [id]() { PluginManager::instance().enable(id); }
             });
         } else {
             mDynamicCommands.push_back({
                 "Disable " + name,
-                "ENABLED → DISABLED",
+                "ENABLED -> DISABLED",
                 [id]() { PluginManager::instance().disable(id); }
             });
         }
@@ -146,22 +145,14 @@ void CommandPalette::draw() {
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoTitleBar)) {
 
-        // Build filtered list.
-        std::vector<const Command*> visible;
-        auto addAll = [&](const std::vector<Command>& cmds) {
-            for (const auto& c : cmds) {
-                if (contains(c.label, mSearch) || contains(c.detail, mSearch)) {
-                    visible.push_back(&c);
-                }
-            }
-        };
-        addAll(mStaticCommands);
-        addAll(mDynamicCommands);
+        const auto visible = find(mSearch);
 
         ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##cp_search", "> Type a command",
                                  mSearch, sizeof(mSearch));
+        const int before = mSelected;
+        if (ImGui::IsItemEdited()) mSelected = 0;
         if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) mSelected++;
         if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))   mSelected--;
         if (visible.empty()) mSelected = 0;
@@ -172,7 +163,8 @@ void CommandPalette::draw() {
             for (int i = 0; i < int(visible.size()); ++i) {
                 const auto* c = visible[i];
                 bool sel = (i == mSelected);
-                if (ImGui::Selectable(c->label.c_str(), sel,
+                if (sel && mSelected != before) ImGui::SetScrollHereY();
+                if (ImGui::Selectable((c->label + "##" + std::to_string(i)).c_str(), sel,
                                        ImGuiSelectableFlags_AllowDoubleClick)) {
                     mSelected = i;
                     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -191,7 +183,7 @@ void CommandPalette::draw() {
 
         // Status row
         ImGui::Separator();
-        ImGui::TextDisabled("%zu / %zu commands visible — Enter to run, Esc to close",
+        ImGui::TextDisabled("%zu / %zu commands visible - Enter to run, Esc to close",
                              visible.size(),
                              mStaticCommands.size() + mDynamicCommands.size());
 

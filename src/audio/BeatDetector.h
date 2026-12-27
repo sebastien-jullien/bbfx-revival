@@ -8,9 +8,13 @@ namespace bbfx {
 
 /// Detects musical beats via onset detection and estimates BPM.
 /// Uses energy threshold against a moving average.
+/// L'analyseur suivi est celui relié à l'entrée `audio`, retrouvé dans le graphe à
+/// chaque image : aucun pointeur n'est conservé (OBJ-353-120).
 /// Outputs: beat (1.0 on onset frame, 0.0 otherwise), bpm (estimated BPM).
 class BeatDetectorNode : public AnimationNode {
 public:
+    explicit BeatDetectorNode(const string& name);
+    /// API Lua : crée le nœud et le relie à cet analyseur.
     BeatDetectorNode(const string& name, AudioAnalyzerNode* analyzer);
     ~BeatDetectorNode() override = default;
 
@@ -18,7 +22,7 @@ public:
     std::string getTypeName() const override { return "BeatDetectorNode"; }
 
 private:
-    AudioAnalyzerNode* mAnalyzer;
+    AudioAnalyzerNode* findAnalyzer() const;
 
     // Energy history for moving average
     std::deque<float> mEnergyHistory;

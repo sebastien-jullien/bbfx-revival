@@ -5,6 +5,8 @@
 #include <iostream>
 #include <vector>
 
+#include "ManualMesh.h"
+
 #include <OgreManualObject.h>
 #include <OgreMesh.h>
 #include <OgreResourceGroupManager.h>
@@ -199,9 +201,10 @@ std::string SDFPrimitives::toMesh(const std::string& meshName,
                         vertices.push_back(0.0f);
                         vertices.push_back(0.0f);
                     }
+                    // La table tourne dans l'autre sens que celui d'OGRE.
                     indices.push_back(base + 0);
-                    indices.push_back(base + 1);
                     indices.push_back(base + 2);
+                    indices.push_back(base + 1);
                 }
             }
         }
@@ -209,8 +212,10 @@ std::string SDFPrimitives::toMesh(const std::string& meshName,
     if (vertices.empty() || indices.empty()) return {};
 
     try {
+        releaseManualMesh(meshName);
         Ogre::ManualObject mo(meshName);
-        mo.begin("BaseWhiteNoLighting", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+        mo.begin("BaseWhite",   // il a des normales : la lumière montre son relief
+                  Ogre::RenderOperation::OT_TRIANGLE_LIST);
         for (size_t i = 0; i < vertices.size(); i += 8) {
             mo.position(vertices[i+0], vertices[i+1], vertices[i+2]);
             mo.normal  (vertices[i+3], vertices[i+4], vertices[i+5]);

@@ -46,13 +46,16 @@ GrayscaleNode::GrayscaleNode(const std::string& name)
     ParamDef outDef;
     outDef.name = "texture_out"; outDef.label = "Texture (out)";
     outDef.type = ParamType::STRING;
-    outDef.stringVal = mTexName;     // pre-fill with the planned name
+    outDef.stringVal = mTexName;
     outDef.readOnly = true;
     outDef.tooltip = "Read-only: name of the generated grayscale RTT. "
                      "Consumable by MaterialBridgeNode auto-wrap.";
     mSpec.addParam(outDef);
 
     setParamSpec(&mSpec);
+
+    // Le nom annoncé existe tout de suite ; la taille suivra celle de la source.
+    mTex.ensure(mTexName, 4, 4);
 
     // DAG ports: mix is animable; texture_ready pulses 1.0 each successful render.
     addInput(new AnimationPort("mix", 1.0f));
@@ -68,23 +71,6 @@ GrayscaleNode::~GrayscaleNode() {
     cleanup();
 }
 
-void GrayscaleNode::ensureTexture(unsigned w, unsigned h) {
-    if (!mTex.isNull() && mTex->getWidth() == w && mTex->getHeight() == h) return;
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
-    if (w == 0 || h == 0) return;
-    mTex = Ogre::TextureManager::getSingleton().createManual(
-        mTexName,
-        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-        Ogre::TEX_TYPE_2D,
-        w, h, 0,
-        Ogre::PF_BYTE_RGBA,
-        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
-    mPrevW = w;
-    mPrevH = h;
-}
 
 void GrayscaleNode::renderToTexture() {
     auto* srcParam = mSpec.getParam("source_texture");
@@ -106,8 +92,8 @@ void GrayscaleNode::renderToTexture() {
         mLastRendered = false;
         return;
     }
-    ensureTexture(w, h);
-    if (mTex.isNull()) {
+    mTex.ensure(mTexName, w, h);
+    if (!mTex) {
         mLastRendered = false;
         return;
     }
@@ -138,7 +124,7 @@ void GrayscaleNode::renderToTexture() {
     float intVal = intParam ? intParam->floatVal : 1.0f;
     intVal = std::max(0.0f, std::min(4.0f, intVal));
 
-    auto pb = mTex->getBuffer();
+    auto pb = mTex.get()->getBuffer();
     pb->lock(Ogre::HardwareBuffer::HBL_DISCARD);
     const Ogre::PixelBox& dstBox = pb->getCurrentLock();
     auto* dst = static_cast<unsigned char*>(dstBox.data);
@@ -203,15 +189,10 @@ void GrayscaleNode::update() {
     if (itReady != outputs.end()) {
         itReady->second->setValue(mLastRendered ? 1.0f : 0.0f);
     }
-
-    fireUpdate();
 }
 
 void GrayscaleNode::cleanup() {
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
+    mTex.release();
     mPrevSource.clear();
     mPrevMix       = -1.0f;
     mPrevIntensity = -1.0f;

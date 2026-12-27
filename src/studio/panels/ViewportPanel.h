@@ -39,8 +39,6 @@ public:
     /// Access to the toolbar.
     ViewportToolbar& getToolbar() { return mToolbar; }
 
-    // Keyboard is now polled directly via SDL_GetKeyboardState in FPS mode.
-
     /// Check if viewport is currently hovered by mouse.
     bool isHovered() const { return mIsHovered; }
 
@@ -52,12 +50,17 @@ public:
     void setCreateSceneObjectCallback(CreateSceneObjectFn fn) { mCreateSceneObjectFn = std::move(fn); }
 
     /// Set callback for applying FX to selected object from viewport.
-    using ApplyFxFn = std::function<void(const std::string& fxType, const std::string& targetNodeName)>;
-    void setApplyFxCallback(ApplyFxFn fn) { mApplyFxFn = std::move(fn); }
 
     /// Set callback for duplicating the selected object.
     using DuplicateFn = std::function<void(const std::string& nodeName)>;
     void setDuplicateCallback(DuplicateFn fn) { mDuplicateFn = std::move(fn); }
+    void setDeleteCallback(DuplicateFn fn) { mDeleteFn = std::move(fn); }
+
+    /// Montre ce nœud comme choisi : contour, poignées et cible de la caméra. Vide : rien.
+    void showSelected(const std::string& nodeName);
+    Ogre::Vector3 getCameraPosition() const;
+    /// Cadre l'objet choisi.
+    void focusSelected();
 
     /// Set callback for creating an arbitrary node type from viewport (particle, compositor, texture, material).
     /// targetNode is optional — if set, an entity link is created from targetNode to the new node.
@@ -83,6 +86,8 @@ private:
     bool mWasLockOn      = false; // track CTRL lock-on state transitions
     float mSavedMouseX   = 0;     // cursor position saved on RMB press
     float mSavedMouseY   = 0;
+    float mLookTravel = 0, mLookTime = 0;   // mouvement et durée depuis l'appui
+    ImVec2 mMenuPos{0, 0}, mMenuAt{0.5f, 0.5f};   // menu du clic droit : à l'écran, puis dans l'image (0 à 1)
 
     // Sub-systems
     std::unique_ptr<ViewportCameraController> mCameraController;
@@ -93,8 +98,11 @@ private:
 
     // Callbacks for scene operations
     CreateSceneObjectFn mCreateSceneObjectFn;
-    ApplyFxFn mApplyFxFn;
-    DuplicateFn mDuplicateFn;
+    /// Objet visé par une dépose : celui sous la souris, sinon celui déjà choisi.
+    std::string objectUnderDrop(const ImVec2& imageMin, const ImVec2& imageMax);
+    /// Ouvre le menu du clic droit à cet endroit de l'image.
+    void openMenu(const ImVec2& at, const ImVec2& imageMin, const ImVec2& imageMax);
+    DuplicateFn mDuplicateFn, mDeleteFn;
     CreateNodeFn mCreateNodeFn;
 };
 

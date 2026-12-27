@@ -1,71 +1,97 @@
 #include "MidiLearnManager.h"
-#include <nlohmann/json.hpp>
+
+#include "MidiDeviceManager.h"
+#include "../core/Animator.h"
+
+#include <algorithm>
 #include <iostream>
+#include <tuple>
+#include <utility>
+
+#include <nlohmann/json.hpp>
 
 namespace bbfx {
+
+bool MidiBinding::matches(const MidiMessage& message) const {
+    const bool sameType = midiType == "cc" ? message.type() == MidiMessage::ControlChange
+                                           : message.isNoteOn() || message.isNoteOff();
+    return sameType && number == message.data1 && (channel == 0 || channel == message.channel())
+        && (deviceId < 0 || deviceId == message.deviceId);
+}
 
 MidiLearnManager& MidiLearnManager::instance() {
     static MidiLearnManager s;
     return s;
 }
 
-void MidiLearnManager::startLearn(const MidiLearnTarget& target) {
+// ── Apprentissage ───────────────────────────────────────────────────────────
+
+void MidiLearnManager::startLearn(const MidiLearnTarget& target, Captured captured) {
     mLearning = true;
     mLearnTarget = target;
+    mCaptured = std::move(captured);
     std::cout << "[MidiLearn] Waiting for MIDI input (target: " << target.type << ")" << std::endl;
 }
 
 void MidiLearnManager::cancelLearn() {
+    if (mLearning) std::cout << "[MidiLearn] Cancelled" << std::endl;
     mLearning = false;
-    std::cout << "[MidiLearn] Cancelled" << std::endl;
+    mCaptured = nullptr;
 }
 
-void MidiLearnManager::processMessages(const std::vector<MidiMessage>& messages) {
-    if (!mLearning || messages.empty()) return;
+bool MidiLearnManager::capture(const MidiMessage& message) {
+    const bool control = message.type() == MidiMessage::ControlChange;
+    if (!control && !message.isNoteOn()) return false;
+    mLearning = false;
+    std::cout << "[MidiLearn] " << (control ? "CC#" : "Note ") << static_cast<int>(message.data1) << " ch"
+              << message.channel() << " → " << mLearnTarget.type << std::endl;
+    if (auto captured = std::exchange(mCaptured, nullptr)) {
+        captured(message);
+        return true;
+    }
+    MidiBinding binding;
+    binding.deviceId = message.deviceId;
+    binding.channel = message.channel();
+    binding.midiType = control ? "cc" : "note";
+    binding.number = message.data1;
+    binding.target = mLearnTarget;
+    if (const auto* before = find(mLearnTarget)) {
+        binding.min = before->min;
+        binding.max = before->max;
+    } else if (auto* animator = Animator::instance(); animator && mLearnTarget.type == "port") {
+        // Le bouton parcourt la plage de l'entrée : un tour complet pour une rotation.
+        if (auto* node = animator->getRegisteredNode(mLearnTarget.nodeName))
+            std::tie(binding.min, binding.max) = node->inputRange(mLearnTarget.portName);
+    }
+    removeBindings(mLearnTarget);
+    addBinding(binding);
+    return true;
+}
 
-    for (auto& msg : messages) {
-        uint8_t type = msg.type();
-        if (type == MidiMessage::ControlChange) {
-            MidiBinding binding;
-            binding.deviceId = msg.deviceId;
-            binding.channel = msg.channel;
-            binding.midiType = "cc";
-            binding.number = msg.data1;
-            binding.target = mLearnTarget;
-            addBinding(binding);
-            mLearning = false;
-            std::cout << "[MidiLearn] Bound CC#" << (int)msg.data1 << " ch" << msg.channel
-                      << " → " << mLearnTarget.type << std::endl;
-            return;
-        }
-        if (type == MidiMessage::NoteOn && msg.data2 > 0) {
-            MidiBinding binding;
-            binding.deviceId = msg.deviceId;
-            binding.channel = msg.channel;
-            binding.midiType = "note";
-            binding.number = msg.data1;
-            binding.target = mLearnTarget;
-            addBinding(binding);
-            mLearning = false;
-            std::cout << "[MidiLearn] Bound Note " << (int)msg.data1 << " ch" << msg.channel
-                      << " → " << mLearnTarget.type << std::endl;
-            return;
+void MidiLearnManager::process(const std::vector<MidiMessage>& messages, const Apply& apply) {
+    for (const auto& message : messages) {
+        if (mLearning) capture(message);
+        const float value = message.isNoteOff() ? 0.0f : message.data2 / 127.0f;
+        const bool pressed = message.type() == MidiMessage::ControlChange ? value >= 0.5f : message.isNoteOn();
+        // Par numéro : la cible peut changer les liaisons.
+        for (size_t i = 0; i < mBindings.size(); ++i) {
+            if (!mBindings[i].matches(message)) continue;
+            const MidiBinding binding = mBindings[i];
+            mBindings[i].pressed = pressed;
+            apply(binding, value, pressed);
         }
     }
 }
+
+// ── Liaisons ────────────────────────────────────────────────────────────────
 
 void MidiLearnManager::addBinding(const MidiBinding& binding) {
-    // Conflict detection: remove existing binding with same MIDI source
-    for (auto it = mBindings.begin(); it != mBindings.end(); ) {
-        if (it->midiType == binding.midiType && it->number == binding.number &&
-            (it->channel == 0 || binding.channel == 0 || it->channel == binding.channel)) {
-            std::cout << "[MidiLearn] Replacing conflicting binding: " << it->midiType
-                      << "#" << it->number << " → " << it->target.type << std::endl;
-            it = mBindings.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    // Un contrôle ne commande qu'une cible.
+    std::erase_if(mBindings, [&](const MidiBinding& other) {
+        return other.midiType == binding.midiType && other.number == binding.number
+            && (other.channel == 0 || binding.channel == 0 || other.channel == binding.channel)
+            && (other.deviceId < 0 || binding.deviceId < 0 || other.deviceId == binding.deviceId);
+    });
     mBindings.push_back(binding);
 }
 
@@ -74,56 +100,47 @@ void MidiLearnManager::removeBinding(int index) {
         mBindings.erase(mBindings.begin() + index);
 }
 
+void MidiLearnManager::removeBindings(const MidiLearnTarget& target) {
+    std::erase_if(mBindings, [&](const MidiBinding& binding) { return binding.target == target; });
+}
+
 void MidiLearnManager::clearBindings() {
-    // C5 — teardown propre : annule un éventuel mode learn en cours (sinon
-    // mLearnTarget pointerait une cible dont le binding vient de disparaître),
-    // puis vide le store. Passe par cette API plutôt que muter getBindings().
     cancelLearn();
     mBindings.clear();
 }
 
-const MidiBinding* MidiLearnManager::findBindingForCC(int cc, int channel) const {
-    for (auto& b : mBindings) {
-        if (b.midiType == "cc" && b.number == cc && (b.channel == 0 || b.channel == channel))
-            return &b;
-    }
-    return nullptr;
+const MidiBinding* MidiLearnManager::find(const MidiLearnTarget& target) const {
+    const auto it = std::find_if(mBindings.begin(), mBindings.end(),
+                                 [&](const MidiBinding& binding) { return binding.target == target; });
+    return it == mBindings.end() ? nullptr : &*it;
 }
 
-const MidiBinding* MidiLearnManager::findBindingForNote(int note, int channel) const {
-    for (auto& b : mBindings) {
-        if (b.midiType == "note" && b.number == note && (b.channel == 0 || b.channel == channel))
-            return &b;
-    }
-    return nullptr;
-}
+// ── Enregistrement ──────────────────────────────────────────────────────────
 
 nlohmann::json MidiLearnManager::toJson() const {
-    nlohmann::json arr = nlohmann::json::array();
-    for (auto& b : mBindings) {
-        nlohmann::json j;
-        j["deviceId"] = b.deviceId;
-        j["channel"] = b.channel;
-        j["midiType"] = b.midiType;
-        j["number"] = b.number;
-        j["targetType"] = b.target.type;
-        j["targetIndex"] = b.target.index;
-        j["targetNode"] = b.target.nodeName;
-        j["targetPort"] = b.target.portName;
-        j["min"] = b.min;
-        j["max"] = b.max;
-        arr.push_back(j);
+    auto* devices = MidiDeviceManager::instance();
+    auto list = nlohmann::json::array();
+    for (const auto& b : mBindings) {
+        nlohmann::json item = {
+            {"deviceId", b.deviceId}, {"channel", b.channel}, {"midiType", b.midiType}, {"number", b.number},
+            {"targetType", b.target.type}, {"targetIndex", b.target.index},
+            {"targetNode", b.target.nodeName}, {"targetPort", b.target.portName}, {"min", b.min}, {"max", b.max}};
+        // Le numéro d'un appareil change d'une séance à l'autre, pas son nom.
+        if (devices && b.deviceId >= 0) item["device"] = devices->getInputDeviceName(b.deviceId);
+        list.push_back(std::move(item));
     }
-    return arr;
+    return list;
 }
 
 void MidiLearnManager::fromJson(const nlohmann::json& j) {
     mBindings.clear();
     if (!j.is_array()) return;
-    for (size_t idx = 0; idx < j.size(); ++idx) {
-        const auto& item = j[idx];
+    auto* devices = MidiDeviceManager::instance();
+    for (const auto& item : j) {
         MidiBinding b;
-        b.deviceId = item.value("deviceId", -1);
+        const std::string device = item.value("device", "");
+        // Avant la 3.5.3, seul le numéro était enregistré : il ne désigne plus rien de sûr.
+        b.deviceId = devices && !device.empty() ? devices->getInputDeviceId(device) : -1;
         b.channel = item.value("channel", 0);
         b.midiType = item.value("midiType", "cc");
         b.number = item.value("number", -1);

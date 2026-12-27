@@ -11,6 +11,8 @@ namespace bbfx {
 class MidiActivityPanel {
 public:
     void render();
+    /// Messages reçus depuis l'ouverture ou le dernier « Clear », horloge non comprise.
+    int getMessageCount() const { return mMessageCount; }
 
 private:
     struct LogEntry {

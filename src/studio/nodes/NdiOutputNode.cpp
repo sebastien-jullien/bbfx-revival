@@ -105,8 +105,7 @@ NdiOutputNode::NdiOutputNode(const std::string& name) : AnimationNode(name) {
         std::cerr << "[NDI] NDIlib_initialize() failed" << std::endl;
     }
 #else
-    std::cout << "[NDI] SDK not available — node registered but inactive. "
-              << "Install NDI SDK and rebuild with -DBBFX_HAS_NDI=ON" << std::endl;
+    setErrorText("NDI output is not included in this version of BBFx: nothing is sent");
 #endif
 }
 
@@ -181,7 +180,7 @@ void NdiOutputNode::update() {
     auto& ins = getInputs();
     auto enabledIt = ins.find("enabled");
     float enabled = enabledIt != ins.end() ? enabledIt->second->getValue() : 0.0f;
-    if (enabled < 0.5f) { fireUpdate(); return; }
+    if (enabled < 0.5f) return;
 
     // Read params
     int w   = mSpec.getParam("width")  ? mSpec.getParam("width")->intVal  : 1920;
@@ -202,7 +201,7 @@ void NdiOutputNode::update() {
         initPBOs(w, h);
     }
 
-    if (!sNdiGLLoaded || !mPBO[0]) { fireUpdate(); return; }
+    if (!sNdiGLLoaded || !mPBO[0]) return;
 
     // Read FBO from RenderTexture if accessor available
     if (mGetRenderTexture) {
@@ -254,8 +253,6 @@ void NdiOutputNode::update() {
         sendFrameNDI(buf.data(), w, h, fps);
     }
 #endif
-
-    fireUpdate();
 }
 
 } // namespace bbfx

@@ -2,6 +2,10 @@
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiLearnManager.h"
 #include <imgui.h>
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <utility>
 
 namespace bbfx {
 
@@ -21,26 +25,29 @@ void MidiMappingPanel::render() {
     // Learn status
     if (mlm.isLearning()) {
         auto& t = mlm.getLearnTarget();
-        ImGui::TextColored({1.0f, 0.0f, 1.0f, 1.0f}, "LEARNING: waiting for MIDI input → %s",
+        ImGui::TextColored({1.0f, 0.0f, 1.0f, 1.0f}, "LEARNING: waiting for MIDI input -> %s",
                            t.type.c_str());
         ImGui::SameLine();
         if (ImGui::SmallButton("Cancel")) mlm.cancelLearn();
     } else {
-        // Quick learn buttons
+        ImGui::SetNextItemWidth(80);
+        ImGui::InputInt("##number", &mNumber);
+        mNumber = std::clamp(mNumber, 1, 16);
+        ImGui::SameLine();
+        MidiLearnTarget target;
+        target.index = mNumber - 1;
+        ImGui::BeginDisabled(mNumber > 8);
         if (ImGui::SmallButton("Learn Fader")) {
-            MidiLearnTarget target; target.type = "fader"; target.index = 0;
+            target.type = "fader";
             mlm.startLearn(target);
         }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::SmallButton("Learn Trigger")) {
-            MidiLearnTarget target; target.type = "trigger"; target.index = 0;
+            target.type = "trigger";
             mlm.startLearn(target);
         }
-        ImGui::SameLine();
-        if (ImGui::SmallButton("Learn Port")) {
-            MidiLearnTarget target; target.type = "port";
-            mlm.startLearn(target);
-        }
+        ImGui::TextDisabled("For a node input: right-click it in the Node Editor or the Inspector.");
     }
 
     ImGui::Separator();
@@ -76,25 +83,28 @@ void MidiMappingPanel::render() {
 
             // Channel
             ImGui::TableNextColumn();
-            ImGui::Text("%d", b.channel);
+            ImGui::TextUnformatted(b.channel > 0 ? std::to_string(b.channel).c_str() : "any");
 
             // Target
             ImGui::TableNextColumn();
             if (b.target.type == "fader") {
-                ImGui::Text("Fader %d", b.target.index);
+                ImGui::Text("Fader %d", b.target.index + 1);
             } else if (b.target.type == "trigger") {
-                ImGui::Text("Trigger %d", b.target.index);
+                ImGui::Text("Trigger %d", b.target.index + 1);
             } else if (b.target.type == "port") {
                 ImGui::Text("%s.%s", b.target.nodeName.c_str(), b.target.portName.c_str());
+            } else {
+                ImGui::Text("%s on/off", b.target.nodeName.c_str());
             }
 
-            // Min/Max
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(40);
-            ImGui::DragFloat("##min", &b.min, 0.01f, 0.0f, 1.0f, "%.2f");
-            ImGui::TableNextColumn();
-            ImGui::SetNextItemWidth(40);
-            ImGui::DragFloat("##max", &b.max, 0.01f, 0.0f, 1.0f, "%.2f");
+            // Valeurs aux deux bouts de la course ; un fader ou un pad garde les siennes.
+            const bool ranged = b.target.type == "port";
+            const float speed = std::max(0.01f, 0.01f * std::abs(b.max - b.min));
+            for (auto [id, end] : {std::pair{"##min", &b.min}, std::pair{"##max", &b.max}}) {
+                ImGui::TableNextColumn();
+                ImGui::SetNextItemWidth(-1);
+                if (ranged) ImGui::DragFloat(id, end, speed, 0.0f, 0.0f, "%.2f");
+            }
 
             // Delete
             ImGui::TableNextColumn();

@@ -4,8 +4,9 @@
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
+#include <OgreTextureManager.h>
 #include <OgreTextureUnitState.h>
-#include <OgreRTShaderSystem.h>
+#include "../core/LiveMaterial.h"
 #include <algorithm>
 #include <iostream>
 
@@ -21,12 +22,12 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     // ParamSpec — texture inputs + blend mode + mask invert
     ParamDef texADef;
     texADef.name = "tex_a"; texADef.label = "Texture A";
-    texADef.type = ParamType::TEXTURE; texADef.stringVal = "void.png";
+    texADef.type = ParamType::TEXTURE; texADef.stringVal = "BumpyMetal.jpg";
     mSpec.addParam(texADef);
 
     ParamDef texBDef;
     texBDef.name = "tex_b"; texBDef.label = "Texture B";
-    texBDef.type = ParamType::TEXTURE; texBDef.stringVal = "void.png";
+    texBDef.type = ParamType::TEXTURE; texBDef.stringVal = "Water01.jpg";
     mSpec.addParam(texBDef);
 
     ParamDef maskDef;
@@ -126,7 +127,7 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     setPortTooltip("tex_scale_v_b",  "Layer B vertical tile scale (1.0 = no tiling).");
     setPortTooltip("mask_offset_u",  "Horizontal U-offset of the mask layer (slides the reveal left/right — drive it from a stick).");
     setPortTooltip("mask_offset_v",  "Vertical V-offset of the mask layer (drives the 2006 sweep transition).");
-    setPortTooltip("tex_a_source",   "Entity-link: pull layer A's texture name from an upstream producer (TextureCycle current_texture, Grayscale texture_out, …). Overrides the tex_a param when linked.");
+    setPortTooltip("tex_a_source",   "Entity-link: pull layer A's texture name from an upstream producer (TextureCycle current_texture, Grayscale texture_out...). Overrides the tex_a param when linked.");
     setPortTooltip("tex_b_source",   "Entity-link: pull layer B's texture name from an upstream producer. Overrides the tex_b param when linked.");
     setPortTooltip("dt",                  "Frame delta (s). Linked from time.dt — drives the *_speed integrators below. Default 1/60.");
     setPortTooltip("scroll_u_a_speed",    "Layer A U-scroll SPEED (uv units / sec). Integrated continuously by the node (= the 2006 TimePulseController).");
@@ -137,9 +138,9 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     setPortTooltip("rotate_b_speed",      "Layer B rotation SPEED (rad / sec).");
     setPortTooltip("mask_offset_u_speed", "Mask U-offset SPEED. Integrated continuously.");
     setPortTooltip("mask_offset_v_speed", "Mask V-offset SPEED (= the 2006 vsweep). Drives the continuous sweep of the reveal.");
-    setPortTooltip("factor", "Lot AV — Multiplicateur appliqué à scroll_u_b_speed / scroll_v_b_speed (= 2006 preset.factor). Négatif = sens opposé.");
-    setPortTooltip("u_amp",  "Lot AV — Borne ± de la vitesse U intégrée (clamp scroll_u_a_speed et scroll_u_b_speed×factor dans [-u_amp, +u_amp]).");
-    setPortTooltip("v_amp",  "Lot AV — Borne ± de la vitesse V intégrée (idem U).");
+    setPortTooltip("factor", "Multiplies the scroll speeds of layer B. Negative: the opposite direction.");
+    setPortTooltip("u_amp",  "Highest horizontal scroll speed of both layers, either way.");
+    setPortTooltip("v_amp",  "Highest vertical scroll speed of both layers, either way.");
     setPortTooltip("material_ready", "Pulses 1.0 when the generated material has all textures bound (out -> MaterialBridge).");
 }
 
@@ -169,9 +170,6 @@ void TextureBlendNode::buildMaterialIfNeeded() {
     pass->setLightingEnabled(false);
 
     // TUS layout: 0 = layer A (base), 1 = mask (its alpha = blend factor), 2 = layer B (blended over A).
-    pass->getTextureUnitState(0)->setTextureName("void.png");        // tex_a
-    pass->getTextureUnitState(1)->setTextureName("gradient.png");    // mask
-    pass->getTextureUnitState(2)->setTextureName("void.png");        // tex_b
 
     auto* matOutMir = mSpec.getParam("material_out");
     if (matOutMir) matOutMir->stringVal = mGeneratedMaterialName;
@@ -219,22 +217,15 @@ void TextureBlendNode::applyTUSTransforms(int tusIndex,
                                           float& prevSU, float& prevSV)
 {
     if (mGeneratedMaterial.isNull()) return;
-    auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
-    if (tusIndex < 0 || tusIndex >= static_cast<int>(pass->getNumTextureUnitStates())) return;
-    auto* tus = pass->getTextureUnitState(tusIndex);
-
-    if (scrollU != prevU || scrollV != prevV) {
-        tus->setTextureScroll(scrollU, scrollV);
-        prevU = scrollU; prevV = scrollV;
-    }
-    if (rotate != prevR) {
-        tus->setTextureRotate(Ogre::Radian(rotate));
-        prevR = rotate;
-    }
-    if (scaleU != prevSU || scaleV != prevSV) {
-        tus->setTextureScale(scaleU, scaleV);
-        prevSU = scaleU; prevSV = scaleV;
-    }
+    if (scrollU == prevU && scrollV == prevV && rotate == prevR && scaleU == prevSU && scaleV == prevSV) return;
+    moveLayer(*mGeneratedMaterial, static_cast<unsigned short>(tusIndex), [&](Ogre::TextureUnitState& layer) {
+        layer.setTextureScroll(scrollU, scrollV);
+        layer.setTextureRotate(Ogre::Radian(rotate));
+        layer.setTextureScale(scaleU, scaleV);
+    });
+    prevU = scrollU; prevV = scrollV;
+    prevR = rotate;
+    prevSU = scaleU; prevSV = scaleV;
 }
 
 void TextureBlendNode::update() {
@@ -243,7 +234,14 @@ void TextureBlendNode::update() {
     buildMaterialIfNeeded();
     if (mGeneratedMaterial.isNull()) return;
 
-    auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
+    const auto setLayer = [this](unsigned short layer, const std::string& texture) {
+        const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
+                           Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(texture);
+        mMissing[layer] = found ? "" : "texture not found: " + texture;
+        setErrorText(mMissing[0] + (mMissing[0].empty() ? "" : " ") + mMissing[1] + (mMissing[1].empty() ? "" : " ") + mMissing[2]);
+        if (!found) return;   // la couche garde son image
+        onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(layer)->setTextureName(texture); });
+    };
 
     // Sync texture names. A linked `tex_a_source` / `tex_b_source` entity-link port (Pattern 3)
     // overrides the static tex_a / tex_b param — it pulls the upstream producer's mirror
@@ -289,15 +287,15 @@ void TextureBlendNode::update() {
     if (texBName.empty() && texBParam) texBName = texBParam->stringVal;
 
     if (!texAName.empty() && texAName != mPrevTexA) {
-        pass->getTextureUnitState(0)->setTextureName(texAName);
+        setLayer(0, texAName);
         mPrevTexA = texAName;
     }
     if (!texBName.empty() && texBName != mPrevTexB) {
-        pass->getTextureUnitState(2)->setTextureName(texBName);   // layer B = TUS 2
+        setLayer(2, texBName);   // layer B = TUS 2
         mPrevTexB = texBName;
     }
     if (maskParam && maskParam->stringVal != mPrevMask && !maskParam->stringVal.empty()) {
-        pass->getTextureUnitState(1)->setTextureName(maskParam->stringVal);   // mask = TUS 1
+        setLayer(1, maskParam->stringVal);   // mask = TUS 1
         mPrevMask = maskParam->stringVal;
     }
 
@@ -313,6 +311,7 @@ void TextureBlendNode::update() {
     }
     if (mBlendMode != mPrevBlendMode) {
         applyBlendMode();
+        rebuildShader(*mGeneratedMaterial);   // la formule du mélange est écrite dans le shader
         mPrevBlendMode = mBlendMode;
     }
 
@@ -324,12 +323,9 @@ void TextureBlendNode::update() {
     };
 
     // Lot AU.23 — integrate the *_speed ports over dt (= the 2006 TimePulseController).
-    // Gated by `mIntegrationArmed` (set by onFrameAdvance() — guaranteed once-per-frame entry
-    // from tick()) so re-entrant update() calls from the DAG propagation cascade don't
-    // double-count dt. The TUS scroll/rotate/mask-offset = accumulator + static port (additive).
+    // The TUS scroll/rotate/mask-offset = accumulator + static port (additive).
     // OGRE wraps UVs naturally with TAM_WRAP, so the accumulators can grow unboundedly.
-    if (mIntegrationArmed) {
-        mIntegrationArmed = false;
+    {
         const float dt = getf("dt", 1.0f / 60.0f);
 
         // Lot AV — factor (multiplicateur layer B) + amps (clamp ±) à appliquer
@@ -386,8 +382,7 @@ void TextureBlendNode::update() {
     float maskOffU = mMaskAccumU + getf("mask_offset_u", 0.0f);
     float maskOffV = mMaskAccumV + getf("mask_offset_v", 0.0f);
     if (maskOffU != mPrevMaskOffsetU || maskOffV != mPrevMaskOffsetV) {
-        auto* tusM = pass->getTextureUnitState(1);
-        tusM->setTextureScroll(maskOffU, maskOffV);
+        moveLayer(*mGeneratedMaterial, 1, [&](Ogre::TextureUnitState& layer) { layer.setTextureScroll(maskOffU, maskOffV); });
         mPrevMaskOffsetU = maskOffU;
         mPrevMaskOffsetV = maskOffV;
     }
@@ -396,42 +391,18 @@ void TextureBlendNode::update() {
     auto* miParam = mSpec.getParam("mask_invert");
     bool invert = (miParam ? miParam->boolVal : false);
     if (invert != mPrevMaskInvert) {
-        auto* tusM = pass->getTextureUnitState(1);
         Ogre::TextureUnitState::UVWAddressingMode am{};
         am.u = invert ? Ogre::TextureUnitState::TAM_MIRROR : Ogre::TextureUnitState::TAM_WRAP;
         am.v = am.u;
         am.w = am.u;
-        tusM->setTextureAddressingMode(am);
+        onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(1)->setTextureAddressingMode(am); });
         mPrevMaskInvert = invert;
-    }
-
-    // Lot AV.2 (I-2050 root-cause fix) — RTSS (RTShaderSystem) compile un shader-based
-    // technique alternative à partir du fixed-function pipeline au PREMIER render du
-    // matériau (cf. core/Engine.cpp `ShaderGeneratorResolver::handleSchemeNotFound`).
-    // Les mutations TUS subséquentes (setTextureScroll, setTextureName, setTextureScale,
-    // setColourOperationEx via applyBlendMode) ne sont PAS reflétées dans la technique
-    // RTSS générée → matériau visuellement figé sur snapshot premier bind. Reproduit
-    // sur tous les consumers (Rectangle2D NDC, BillboardSet camera-node, SceneObjectNode
-    // 3D). Fix : invalider la technique RTSS chaque frame après les mutations TUS — OGRE
-    // re-générera le shader au prochain render avec les valeurs courantes.
-    //
-    // Coût : 1 invalidation/frame par TextureBlendNode actif. RTSS re-compile à la
-    // demande mais cache le résultat ; en pratique seul le `tex_matrix` auto-param
-    // change donc la re-compilation est rapide. Acceptable pour le scope VJ courant ;
-    // optimisation possible (n'invalider que si une TUS a réellement changé via les
-    // delta-checks de applyTUSTransforms) reportée si profilage le justifie.
-    if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr()) {
-        sg->invalidateMaterial(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME,
-                               mGeneratedMaterialName,
-                               mGeneratedMaterial->getGroup());
     }
 
     // Material ready flag
     auto& out = getOutputs();
     auto itReady = out.find("material_ready");
     if (itReady != out.end()) itReady->second->setValue(1.0f);
-
-    fireUpdate();
 }
 
 void TextureBlendNode::cleanup() {

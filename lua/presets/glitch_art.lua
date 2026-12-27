@@ -9,7 +9,7 @@ return {
             type = "CompositionNode",
             nodes = {
                 {name="mesh", type="SceneObjectNode"},
-                {name="perlin", type="PerlinFxNode", params={amplitude=0.4, frequency=3.0}},
+                {name="perlin", type="PerlinFxNode", params={displacement=0.4, density=2.67}},
                 {name="pp_glitch", type="PostProcessNode", params={compositor="VHS"}},
                 {name="pp_chromatic", type="PostProcessNode", params={compositor="ChromaticAberration"}},
                 {name="cam", type="CameraNode"},

@@ -192,14 +192,14 @@ void GamepadPanel::render(bool* open) {
     renderTestButtons(g, now);
     renderCalibration(g, now);
     ImGui::Separator();
-    renderLearn(g);
+    renderNames(g);
 
     ImGui::End();
 }
 
 void GamepadPanel::renderHeader(GamepadManager& g) {
     auto type = g.getType(mIndex);
-    ImGui::Text("%s  —  %s", g.getName(mIndex).c_str(),
+    ImGui::Text("%s  -  %s", g.getName(mIndex).c_str(),
                 GamepadManager::typeName(type));
 
     // Battery bar
@@ -403,47 +403,42 @@ struct ShippedPreset {
     const char* path;
 };
 const ShippedPreset kShippedPresets[] = {
-    { "PS5 DualSense — VJ default", "resources/mappings/ps5_vj_default.bbfx-gamepad-mapping" },
-    { "Xbox — DJ setup",            "resources/mappings/xbox_dj_setup.bbfx-gamepad-mapping"  },
-    { "Switch Pro — Performance",   "resources/mappings/switchpro_performance.bbfx-gamepad-mapping" },
+    { "PS5 DualSense - VJ default", "resources/mappings/ps5_vj_default.bbfx-gamepad-mapping" },
+    { "Xbox - DJ setup",            "resources/mappings/xbox_dj_setup.bbfx-gamepad-mapping"  },
+    { "Switch Pro - Performance",   "resources/mappings/switchpro_performance.bbfx-gamepad-mapping" },
 };
 } // namespace
 
-// D19 — résout un nom de source du profil ("buttonA", "leftStickX", …) vers
-// (SourceType, index SDL) consommé par le poller live de LearnBindingManager
-// (GamepadManager::isButtonDown / getAxisValue avec ces index SDL). Les noms
-// correspondent à ceux émis par GamepadNode.
-static bool resolveGamepadSource(const std::string& src,
-                                 LearnBindingManager::SourceType& outType,
-                                 int& outId) {
-    using ST = LearnBindingManager::SourceType;
-    struct Entry { const char* name; ST type; int id; };
-    static const Entry kTable[] = {
-        {"leftStickX",  ST::GamepadAxis,   SDL_GAMEPAD_AXIS_LEFTX},
-        {"leftStickY",  ST::GamepadAxis,   SDL_GAMEPAD_AXIS_LEFTY},
-        {"rightStickX", ST::GamepadAxis,   SDL_GAMEPAD_AXIS_RIGHTX},
-        {"rightStickY", ST::GamepadAxis,   SDL_GAMEPAD_AXIS_RIGHTY},
-        {"leftTrigger", ST::GamepadAxis,   SDL_GAMEPAD_AXIS_LEFT_TRIGGER},
-        {"rightTrigger",ST::GamepadAxis,   SDL_GAMEPAD_AXIS_RIGHT_TRIGGER},
-        {"buttonA",     ST::GamepadButton, SDL_GAMEPAD_BUTTON_SOUTH},
-        {"buttonB",     ST::GamepadButton, SDL_GAMEPAD_BUTTON_EAST},
-        {"buttonX",     ST::GamepadButton, SDL_GAMEPAD_BUTTON_WEST},
-        {"buttonY",     ST::GamepadButton, SDL_GAMEPAD_BUTTON_NORTH},
-        {"leftBumper",  ST::GamepadButton, SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
-        {"rightBumper", ST::GamepadButton, SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
-        {"leftStickBtn",ST::GamepadButton, SDL_GAMEPAD_BUTTON_LEFT_STICK},
-        {"rightStickBtn",ST::GamepadButton,SDL_GAMEPAD_BUTTON_RIGHT_STICK},
-        {"start",       ST::GamepadButton, SDL_GAMEPAD_BUTTON_START},
-        {"back",        ST::GamepadButton, SDL_GAMEPAD_BUTTON_BACK},
-        {"dpadUp",      ST::GamepadButton, SDL_GAMEPAD_BUTTON_DPAD_UP},
-        {"dpadDown",    ST::GamepadButton, SDL_GAMEPAD_BUTTON_DPAD_DOWN},
-        {"dpadLeft",    ST::GamepadButton, SDL_GAMEPAD_BUTTON_DPAD_LEFT},
-        {"dpadRight",   ST::GamepadButton, SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
-    };
-    for (auto& e : kTable) {
-        if (src == e.name) { outType = e.type; outId = e.id; return true; }
+void GamepadPanel::applyProfile(const std::string& path) {
+    GamepadMappingProfile profile;
+    std::string error;
+    if (!profile.loadFromFile(path, error)) {
+        ToastSystem::instance().toast("Mapping load failed: " + error, ToastSeverity::Error, 5.0f);
+        return;
     }
-    return false;
+    // Les liaisons du profil prennent la place de celles de la manette ; MIDI et clavier restent.
+    using Source = LearnBindingManager::SourceType;
+    auto& bindings = LearnBindingManager::instance();
+    for (size_t i = bindings.bindingCount(); i-- > 0;) {
+        const auto source = bindings.getBinding(i).sourceType;
+        if (source == Source::GamepadButton || source == Source::GamepadAxis) bindings.removeBindingAt(i);
+    }
+    int applied = 0, missing = 0;
+    for (const auto& entry : profile.mappings) {
+        const auto* control = findGamepadControl(entry.source);
+        if (entry.target.empty() || !control) continue;
+        LearnBindingManager::Binding binding;
+        binding.target = PortRef::split(entry.target);
+        binding.sourceType = control->button ? Source::GamepadButton : Source::GamepadAxis;
+        binding.sourceId = control->id;
+        binding.scale = entry.scale; binding.offset = entry.offset; binding.invert = entry.invert;
+        bindings.addBinding(binding);
+        ++applied;
+        if (binding.target.node != LearnBindingManager::kPerformance && !findInput(binding.target)) ++missing;
+    }
+    std::string said = "Applied mapping: " + profile.name + " (" + std::to_string(applied) + " bindings";
+    if (missing) said += ", " + std::to_string(missing) + " waiting for nodes that this project does not have: see the Learn panel";
+    ToastSystem::instance().toast(said + ")", missing ? ToastSeverity::Warning : ToastSeverity::Info, missing ? 8.0f : 4.0f);
 }
 
 static void renderPresetDropdown(int* sel) {
@@ -452,46 +447,7 @@ static void renderPresetDropdown(int* sel) {
     ImGui::SetNextItemWidth(260);
     ImGui::Combo("##gp_preset", sel, items.data(), static_cast<int>(items.size()));
     ImGui::SameLine();
-    if (ImGui::Button("Apply preset")) {
-        const auto& p = kShippedPresets[*sel];
-        GamepadMappingProfile prof;
-        std::string err;
-        if (prof.loadFromFile(p.path, err)) {
-            // D19 — APPLIQUER réellement le profil (avant : chargé puis jeté → no-op).
-            // Chaque entrée devient un binding LearnBindingManager, piloté en live par
-            // LearnPanel::update() (poller D16). Les anciens bindings gamepad sont
-            // remplacés pour éviter les doublons à chaque clic.
-            auto& lbm = LearnBindingManager::instance();
-            // retire les bindings gamepad existants (préserve MIDI/clavier)
-            for (size_t i = lbm.bindingCount(); i-- > 0; ) {
-                auto t = lbm.getBinding(i).sourceType;
-                if (t == LearnBindingManager::SourceType::GamepadButton ||
-                    t == LearnBindingManager::SourceType::GamepadAxis) {
-                    lbm.removeBindingAt(i);
-                }
-            }
-            int applied = 0;
-            for (auto& e : prof.mappings) {
-                LearnBindingManager::SourceType type; int id;
-                if (e.target.empty() || !resolveGamepadSource(e.source, type, id)) continue;
-                LearnBindingManager::Binding b;
-                b.portPath = e.target;
-                b.sourceType = type;
-                b.sourceId = id;
-                b.scale = e.scale; b.offset = e.offset; b.invert = e.invert;
-                lbm.addBinding(b);
-                ++applied;
-            }
-            ToastSystem::instance().toast(
-                std::string("Applied mapping: ") + prof.name + " ("
-                    + std::to_string(applied) + " bindings active)",
-                ToastSeverity::Info, 4.0f);
-        } else {
-            ToastSystem::instance().toast(
-                std::string("Mapping load failed: ") + err,
-                ToastSeverity::Error, 5.0f);
-        }
-    }
+    if (ImGui::Button("Apply preset")) GamepadPanel::applyProfile(kShippedPresets[*sel].path);
 }
 
 void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
@@ -518,7 +474,7 @@ void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
             mCalibStartSec = now;
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("Pose the controller flat → press.");
+        ImGui::TextDisabled("Pose the controller flat -> press.");
     }
 
     // Shipped mapping presets dropdown + Apply.
@@ -528,102 +484,10 @@ void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
     renderPresetDropdown(&sPresetSel);
 }
 
-void GamepadPanel::renderLearn(GamepadManager& g) {
-    ImGui::Text("Learn mode");
-    if (mLearning) {
-        updateLearnBest(g);
-        ImGui::TextColored({1.0f, 0.8f, 0.2f, 1.0f},
-            "Move any control on the gamepad...");
-        if (!mLearnBestSource.empty()) {
-            ImGui::Text("Current best : %s   (delta %.2f)",
-                        mLearnBestSource.c_str(), mLearnBestDelta);
-        }
-        if (ImGui::Button("Confirm & assign")) {
-            if (!mLearnBestSource.empty() && mLearn) {
-                mLearn(mLearnBestSource);
-            }
-            mLearning = false;
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) {
-            mLearning = false;
-        }
-    } else {
-        if (ImGui::Button("Assign (learn)")) {
-            snapshotLearnStart(g);
-            mLearnBestSource.clear();
-            mLearnBestDelta = 0.0f;
-            mLearning       = true;
-            mLearnStartSec  = ImGui::GetTime();
-        }
-        ImGui::SameLine();
-        ImGui::TextDisabled("Detects the input with the strongest variation.");
-    }
-}
-
-void GamepadPanel::snapshotLearnStart(GamepadManager& g) {
-    mLearnStart = {};
-    mLearnStart.axes[0] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_LEFTX);
-    mLearnStart.axes[1] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_LEFTY);
-    mLearnStart.axes[2] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_RIGHTX);
-    mLearnStart.axes[3] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_RIGHTY);
-    mLearnStart.axes[4] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_LEFT_TRIGGER);
-    mLearnStart.axes[5] = g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER);
-    for (int i = 0; i < kStickButtonCount; ++i) {
-        mLearnStart.buttons[i] = g.isButtonDown(mIndex, i);
-    }
-    if (g.hasGyro(mIndex)) {
-        g.getGyro(mIndex, mLearnStart.gyroX, mLearnStart.gyroY, mLearnStart.gyroZ);
-    }
-    if (g.hasTouchpad(mIndex)) {
-        GamepadManager::TouchFinger tf[2];
-        g.getTouchpadFingers(mIndex, tf);
-        mLearnStart.touch0X = tf[0].x;
-        mLearnStart.touch0Y = tf[0].y;
-    }
-}
-
-void GamepadPanel::updateLearnBest(GamepadManager& g) {
-    static const char* kAxisTokens[6] = {
-        "leftStickX", "leftStickY", "rightStickX", "rightStickY",
-        "triggerL", "triggerR",
-    };
-    static const char* kButtonTokens[kStickButtonCount] = {
-        "buttonA", "buttonB", "buttonX", "buttonY",
-        "buttonBack", "buttonGuide", "buttonStart",
-        "buttonL3", "buttonR3", "buttonL1", "buttonR1",
-        "dpadUp", "dpadDown", "dpadLeft", "dpadRight",
-    };
-    auto consider = [&](const char* src, float delta) {
-        float ad = std::fabs(delta);
-        if (ad > mLearnBestDelta) {
-            mLearnBestDelta  = ad;
-            mLearnBestSource = src;
-        }
-    };
-    for (int i = 0; i < 6; ++i) {
-        int axisEnum = (i < 4)
-            ? (SDL_GAMEPAD_AXIS_LEFTX + i)
-            : (SDL_GAMEPAD_AXIS_LEFT_TRIGGER + (i - 4));
-        float v = g.getAxisValue(mIndex, axisEnum);
-        consider(kAxisTokens[i], v - mLearnStart.axes[i]);
-    }
-    for (int i = 0; i < kStickButtonCount; ++i) {
-        bool v = g.isButtonDown(mIndex, i);
-        if (v != mLearnStart.buttons[i]) consider(kButtonTokens[i], 1.0f);
-    }
-    if (g.hasGyro(mIndex)) {
-        float x, y, z; g.getGyro(mIndex, x, y, z);
-        consider("gyroX", (x - mLearnStart.gyroX) / 180.0f);
-        consider("gyroY", (y - mLearnStart.gyroY) / 180.0f);
-        consider("gyroZ", (z - mLearnStart.gyroZ) / 180.0f);
-    }
-    if (g.hasTouchpad(mIndex)) {
-        GamepadManager::TouchFinger tf[2];
-        g.getTouchpadFingers(mIndex, tf);
-        consider("touchpad0X", tf[0].x - mLearnStart.touch0X);
-        consider("touchpad0Y", tf[0].y - mLearnStart.touch0Y);
-    }
+void GamepadPanel::renderNames(GamepadManager& g) {
+    if (const auto* control = mListener.moved(g, mIndex)) mLastMoved = control->name;
+    ImGui::Text("Last control moved: %s", mLastMoved.empty() ? "-" : mLastMoved.c_str());
+    ImGui::TextWrapped("To bind a control, open the Learn panel (Ctrl+Shift+L) or press G in the Effect Rack (F9).");
 }
 
 } // namespace bbfx

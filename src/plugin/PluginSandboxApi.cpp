@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <set>
 
 #include <sol/sol.hpp>
 
@@ -12,8 +13,8 @@
 #include <OgreTextureManager.h>
 
 #include "core/Animator.h"
-#include "core/PrimitiveNodes.h"
 #include "plugin/PluginManager.h"
+#include "plugin/PluginNode.h"
 #include "plugin/PluginRegistry.h"
 #include "plugin/PluginSandbox.h"
 #include "studio/NodeTypeRegistry.h"
@@ -50,7 +51,7 @@ fs::path resolveInsidePlugin(const std::string& rel, const fs::path& pluginDir,
     }
     if (!fs::exists(canon, ec) || !fs::is_regular_file(canon, ec)) {
         PluginManager::instance().onSandboxViolation(
-            pluginId, std::string(what) + ": file not found — " + rel);
+            pluginId, std::string(what) + ": file not found - " + rel);
         return {};
     }
     return canon;
@@ -62,42 +63,11 @@ std::string ogreName(const std::string& pluginId, const std::string& rel) {
     return pluginId + "/" + rel;
 }
 
-// Ensure the plugin's OGRE resource group exists and has the plugin dir
-// registered as a filesystem location. Idempotent.
-void ensureResourceGroup(const PluginInfo& info) {
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    const std::string& group = info.resourceGroupName;
-    if (!rgm.resourceGroupExists(group)) {
-        rgm.createResourceGroup(group, /*inGlobalPool=*/false);
-    }
-    // addResourceLocation is idempotent in practice (OGRE will no-op if the
-    // same path is added twice) but we guard anyway by checking locations.
-    bool already = false;
-    try {
-        const auto locs = rgm.listResourceLocations(group);
-        for (const auto& l : *locs) {
-            if (l == info.directoryPath.string()) { already = true; break; }
-        }
-    } catch (const std::exception&) {
-        // Some OGRE builds throw if the group is fresh and never initialised.
-    }
-    if (!already) {
-        try {
-            rgm.addResourceLocation(info.directoryPath.string(), "FileSystem",
-                                    group, /*recursive=*/true);
-        } catch (const std::exception& e) {
-            std::cerr << "[PluginSandboxApi] addResourceLocation failed for "
-                      << info.id << ": " << e.what() << std::endl;
-        }
-    }
-    if (!rgm.isResourceGroupInitialised(group)) {
-        try {
-            rgm.initialiseResourceGroup(group);
-        } catch (const std::exception& e) {
-            std::cerr << "[PluginSandboxApi] initialiseResourceGroup failed for "
-                      << info.id << ": " << e.what() << std::endl;
-        }
-    }
+/// Nom sous lequel OGRE connaît un fichier du plugin : son chemin dans le dossier du plugin.
+std::string resourceName(const fs::path& canonical, const PluginInfo& info) {
+    std::error_code ec;
+    const auto folder = fs::weakly_canonical(info.directoryPath, ec);
+    return canonical.lexically_relative(folder).generic_string();
 }
 
 // --- registerNodeType implementation ---------------------------------------
@@ -106,13 +76,14 @@ void ensureResourceGroup(const PluginInfo& info) {
 //   {
 //     inputs  = { "a", "b", ... },
 //     outputs = { "out", ... },
-//     process = function(node) ... end,
+//     process = function(self, ports, state) ... end,
+//     params   = { a = { default = 1, min = 0, max = 10 } },   -- optional
 //     category = "Custom",
 //     color   = {r, g, b, a},   -- optional
 //   }
 //
 // We synthesize a NodeTypeRegistry entry whose factory produces a
-// LuaAnimationNode wired to `process`. The full id is `<pluginId>.<typeId>`
+// PluginNode wired to `process`. The full id is `<pluginId>.<typeId>`
 // so plugin-provided node types never clash with builtins.
 void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
                           const std::string& typeId, sol::table spec) {
@@ -120,12 +91,10 @@ void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
 
     if (NodeTypeRegistry::instance().getType(fullId) != nullptr) {
         PluginManager::instance().onSandboxViolation(
-            info.id, "registerNodeType: type already registered — " + fullId);
+            info.id, "registerNodeType: type already registered - " + fullId);
         return;
     }
 
-    // Extract inputs / outputs names to capture (so the factory doesn't need
-    // to access the sol::table later from an arbitrary thread).
     std::vector<std::string> inputs, outputs;
     sol::optional<sol::table> inTbl  = spec["inputs"];
     sol::optional<sol::table> outTbl = spec["outputs"];
@@ -140,9 +109,25 @@ void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
         }
     }
 
-    sol::function process;
-    sol::object processObj = spec["process"];
-    if (processObj.is<sol::function>()) process = processObj.as<sol::function>();
+    const auto type = PluginNode::type(fullId);
+    type->pluginId = info.id;
+    type->lua = lua.lua_state();
+    type->inputs = inputs;
+    type->outputs = outputs;
+    type->settings.clear();
+    if (const sol::object params = spec["params"]; params.get_type() == sol::type::table)
+        for (const auto& [key, value] : params.as<sol::table>()) {
+            if (key.get_type() != sol::type::string || value.get_type() != sol::type::table) continue;
+            const sol::table range = value;
+            PluginNodeType::Setting setting;
+            setting.min = range.get_or("min", 0.0f);
+            setting.max = range.get_or("max", std::max(1.0f, setting.min));
+            setting.fallback = range.get_or("default", setting.min);
+            type->settings[key.as<std::string>()] = setting;
+        }
+    type->process = {};
+    if (const sol::object process = spec["process"]; process.get_type() == sol::type::function)
+        type->process = process.as<sol::function>();
 
     std::string category = "Community/" + info.manifest.name;
     sol::optional<std::string> catOpt = spec["category"];
@@ -161,16 +146,8 @@ void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
     ti.typeName = fullId;
     ti.category = category;
     ti.color    = color;
-    ti.factory  = [process, inputs, outputs](const std::string& name,
-                                             sol::state& st) -> AnimationNode* {
-        sol::function update = process;
-        if (!update.valid()) {
-            st.script("function _bbfx_noop(self) end", sol::script_pass_on_error);
-            update = st["_bbfx_noop"];
-        }
-        auto* node = new LuaAnimationNode(name, update);
-        for (const auto& in  : inputs)  node->addInput(in);
-        for (const auto& out : outputs) node->addOutput(out);
+    ti.factory  = [type](const std::string& name, sol::state&) -> AnimationNode* {
+        auto* node = new PluginNode(name, type);
         if (auto* animator = Animator::instance()) {
             for (auto& [pname, port] : node->getInputs())  animator->add(port);
             for (auto& [pname, port] : node->getOutputs()) animator->add(port);
@@ -181,6 +158,7 @@ void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
     };
 
     NodeTypeRegistry::instance().registerTypeFromPlugin(info.id, ti);
+    PluginNode::start(*type);   // ceux qui attendaient dans la scène repartent
 
     auto* mut = PluginManager::instance().getPluginMutable(info.id);
     if (mut) mut->registeredNodeTypes.push_back(fullId);
@@ -226,12 +204,11 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
 
     pluginTbl["registerPreset"] = [&lua, info](const std::string& presetId, sol::table preset) {
         std::string fullId = info.id + "." + presetId;
-        // For Lot B we track the preset in the registry so Lot C can wire
-        // PresetBrowser integration. The preset table itself is kept in the
-        // plugin's Lua state (it's a capture on the closure).
         PluginRegistry::instance().trackPreset(info.id, fullId);
-        auto* mut = PluginManager::instance().getPluginMutable(info.id);
-        if (mut) mut->registeredPresets.push_back(fullId);
+        if (auto* mut = PluginManager::instance().getPluginMutable(info.id)) {
+            mut->registeredPresets.push_back(fullId);
+            mut->presets[fullId] = preset;   // lu par PresetLoader
+        }
         std::cout << "[plugin] " << info.id << " registered preset '" << fullId << "'"
                   << std::endl;
         return preset;  // returned verbatim so the plugin can keep a reference
@@ -240,54 +217,50 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
     pluginTbl["loadShader"] = [info](const std::string& rel) -> sol::optional<std::string> {
         fs::path canon = resolveInsidePlugin(rel, info.directoryPath, info.id, "loadShader");
         if (canon.empty()) return sol::nullopt;
-        ensureResourceGroup(info);
+        PluginSandbox::ensureResourceGroup(info);
         // Shaders are loaded lazily by OGRE when a material references them;
         // we merely register the file as part of the group via the resource
         // location already added. Return the filename so the plugin can
         // reference it inside a material script or ShaderFxNode.
-        return canon.filename().string();
+        return resourceName(canon, info);
     };
 
     pluginTbl["loadTexture"] = [info](const std::string& rel) -> sol::optional<std::string> {
         fs::path canon = resolveInsidePlugin(rel, info.directoryPath, info.id, "loadTexture");
         if (canon.empty()) return sol::nullopt;
-        ensureResourceGroup(info);
+        PluginSandbox::ensureResourceGroup(info);
         std::string name = ogreName(info.id, rel);
         try {
             auto& tm = Ogre::TextureManager::getSingleton();
             if (tm.getByName(name, info.resourceGroupName).get() == nullptr) {
-                tm.load(canon.filename().string(), info.resourceGroupName);
+                tm.load(resourceName(canon, info), info.resourceGroupName);
             }
         } catch (const std::exception& e) {
             PluginManager::instance().onSandboxViolation(
                 info.id, std::string("loadTexture failed: ") + e.what());
             return sol::nullopt;
         }
-        return canon.filename().string();
+        return resourceName(canon, info);
     };
 
     pluginTbl["loadMaterial"] = [info](const std::string& rel) -> sol::optional<std::string> {
         fs::path canon = resolveInsidePlugin(rel, info.directoryPath, info.id, "loadMaterial");
         if (canon.empty()) return sol::nullopt;
-        ensureResourceGroup(info);
         try {
-            // OGRE auto-parses .material files at initialiseResourceGroup
-            // time (triggered by ensureResourceGroup). For plugins loaded
-            // after the group was first initialised we'd need a reparse;
-            // that refinement lands with the full Lot C integration.
+            PluginSandbox::readMaterials(info, resourceName(canon, info));
         } catch (const std::exception& e) {
             PluginManager::instance().onSandboxViolation(
                 info.id, std::string("loadMaterial failed: ") + e.what());
             return sol::nullopt;
         }
-        return canon.filename().string();
+        return resourceName(canon, info);
     };
 
     pluginTbl["loadParticleTemplate"] = [info](const std::string& rel) -> sol::optional<std::string> {
         fs::path canon = resolveInsidePlugin(rel, info.directoryPath, info.id, "loadParticleTemplate");
         if (canon.empty()) return sol::nullopt;
-        ensureResourceGroup(info);
-        return canon.filename().string();
+        PluginSandbox::ensureResourceGroup(info);
+        return resourceName(canon, info);
     };
 
     // v3.5 Lot M — permission-gated namespaces. If the plugin's manifest
@@ -309,6 +282,8 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         if (key == "fs")             return PluginPermission::FS;
         if (key == "ui")             return PluginPermission::UI;
         if (key == "scene")          return PluginPermission::SCENE;
+        if (key == "output")         return PluginPermission::SCENE;
+        if (key == "assets")         return PluginPermission::NETWORK;
         if (key == "models")         return PluginPermission::MODELS;
         // v3.5 Lot Q — bbfx.media / bbfx.images / bbfx.sequences are
         // explicitly "no permission required" per the iteration spec:
@@ -324,30 +299,70 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         return false;
     };
 
+    // Ce qui agit au nom de l'utilisateur ou sort de la machine sans passer par une permission :
+    // son compte en ligne, l'écriture de plugins, un serveur, des fichiers écrits n'importe où.
+    static const std::set<std::string> kReserved = {
+        "github", "authoring", "hotreload", "community", "deeplink", "ratings", "fileModTime",
+        "TcpServer", "StdinReader", "VideoExporter", "InputRecorder", "InputPlayer"};
+
     // Stash the sandbox-specific plugin table under `bbfx.plugin` in the env.
     // We deliberately do NOT mutate the global `bbfx.plugin` table — the
     // authoring API must only be visible inside the sandbox.
-    sol::table bbfxInEnv = env["bbfx"];
-    // Shadow: create a per-env copy that mirrors the global table plus our
-    // sandbox plugin table.
-    sol::table bbfxShadow = lua.create_table();
-    bbfxTbl.for_each([&](sol::object k, sol::object v) {
-        if (!k.is<std::string>()) {
-            bbfxShadow[k] = v;
-            return;
-        }
-        std::string key = k.as<std::string>();
-        if (key == "plugin") return;  // shadowed below
-        auto needed = needsPermission(key);
-        if (needed != PluginPermission::UNKNOWN && !hasPermission(needed)) {
-            // Permission not granted — omit this namespace entirely from
-            // the plugin's view of bbfx. The plugin will see nil on
-            // access and can handle gracefully.
-            return;
-        }
-        bbfxShadow[key] = v;
-    });
+    sol::table allowed = lua.create_table();
+    for (const auto& [k, v] : bbfxTbl) {
+        if (k.get_type() != sol::type::string) continue;
+        const std::string key = k.as<std::string>();
+        if (key == "plugin" || kReserved.count(key)) continue;
+        // Permission not granted — omit this namespace entirely from the plugin's view of
+        // bbfx. The plugin will see nil on access and can handle gracefully.
+        const auto needed = needsPermission(key);
+        if (needed != PluginPermission::UNKNOWN && !hasPermission(needed)) continue;
+        allowed[key] = v;
+    }
+    // Des copies : un plugin ne remplace pas une fonction du moteur pour les autres.
+    sol::table bbfxShadow = PluginSandbox::privateCopy(lua, allowed);
     bbfxShadow["plugin"] = pluginTbl;
+
+    // Panneaux et widgets portent le nom du plugin, pour partir avec lui. L'inscription se fait
+    // au nom du « plugin courant », que seul ce relais peut choisir.
+    if (hasPermission(PluginPermission::UI) && bbfxTbl["ui"].get_type() == sol::type::table) {
+        const sol::function own = lua.load(R"lua(
+            local ui, original, id = ...
+            local pcall, error, select = pcall, error, select
+            for _, name in ipairs({ 'registerPanel', 'unregisterPanel', 'registerInspectorWidget' }) do
+                local register, enter, leave = original[name], original._setCurrentPluginId, original._clearCurrentPluginId
+                ui[name] = register and function(...)
+                    enter(id)
+                    local ok, why = pcall(register, ...)
+                    leave()
+                    if not ok then error(why, 2) end
+                end
+            end
+            ui._setCurrentPluginId, ui._clearCurrentPluginId, ui._unregisterAllForPlugin = nil, nil, nil
+        )lua", "=plugin_sandbox");
+        own(bbfxShadow["ui"], bbfxTbl["ui"], info.id);
+    }
+
+    // Écrire un fichier demande la permission `fs`, et reste dans le dossier du plugin.
+    const auto confineWriter = [&](const char* space, const char* name) {
+        const sol::object holder = bbfxShadow[space];
+        if (holder.get_type() != sol::type::table) return;
+        sol::table table = holder;
+        const sol::object original = table[name];
+        table[name] = sol::nil;
+        if (!hasPermission(PluginPermission::FS) || original.get_type() != sol::type::function) return;
+        table[name] = [write = original.as<sol::function>(), id = info.id, dir = info.directoryPath,
+                       what = std::string(space) + "." + name](const std::string& path, sol::variadic_args rest) -> sol::object {
+            const fs::path target = fs::path(path).is_absolute() ? fs::path(path) : dir / path;
+            if (!PluginSandbox::canAccess(target, dir)) {
+                PluginManager::instance().onSandboxViolation(id, what + " denied (outside plugin dir): " + path);
+                return sol::nil;
+            }
+            return write(target.string(), rest);
+        };
+    };
+    confineWriter("frameBuffer", "saveToFile");
+    confineWriter("gamepadMapping", "saveFile");
 
     // ── v3.5 Lot O — sandbox-scoped bbfx.fs + bbfx.http.download ─────────
     // When the plugin has the `fs` permission, replace bbfx.fs with a

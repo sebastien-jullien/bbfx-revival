@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-05-12T11:41:05Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:36Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -40,33 +79,15 @@
     "links": [
       {
         "from_node": "time",
+        "from_port": "dt",
+        "to_node": "perlin",
+        "to_port": "dt"
+      },
+      {
+        "from_node": "time",
         "from_port": "beat",
         "to_node": "beat_enable",
         "to_port": "beat"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "osc_sin",
-        "to_port": "a"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "snowfall",
-        "to_port": "color.a"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "swarm",
-        "to_port": "color.a"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "studio_head",
-        "to_port": "rotation.y"
       },
       {
         "from_node": "time",
@@ -76,27 +97,45 @@
       },
       {
         "from_node": "time",
+        "from_port": "dt",
+        "to_node": "beat_enable",
+        "to_port": "dt"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "osc_sin",
+        "to_port": "a"
+      },
+      {
+        "from_node": "osc_sin",
+        "from_port": "out",
+        "to_node": "osc_scale",
+        "to_port": "a"
+      },
+      {
+        "from_node": "osc_scale",
+        "from_port": "out",
+        "to_node": "color",
+        "to_port": "hue_shift"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "snowfall",
+        "to_port": "color.a"
+      },
+      {
+        "from_node": "time",
         "from_port": "beatFrac",
         "to_node": "snowfall",
         "to_port": "color.b"
       },
       {
         "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "swarm",
-        "to_port": "emission_rate"
-      },
-      {
-        "from_node": "time",
-        "from_port": "dt",
-        "to_node": "perlin",
-        "to_port": "dt"
-      },
-      {
-        "from_node": "time",
-        "from_port": "dt",
-        "to_node": "beat_enable",
-        "to_port": "dt"
+        "from_port": "total",
+        "to_node": "snowfall",
+        "to_port": "color.g"
       },
       {
         "from_node": "time",
@@ -106,15 +145,27 @@
       },
       {
         "from_node": "time",
-        "from_port": "total",
-        "to_node": "snowfall",
-        "to_port": "color.g"
+        "from_port": "beat",
+        "to_node": "swarm",
+        "to_port": "color.a"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "swarm",
+        "to_port": "emission_rate"
       },
       {
         "from_node": "time",
         "from_port": "total",
         "to_node": "swarm",
         "to_port": "color.g"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "studio_head",
+        "to_port": "rotation.y"
       },
       {
         "from_node": "studio_head",
@@ -147,18 +198,6 @@
         "to_port": "entity"
       },
       {
-        "from_node": "osc_sin",
-        "from_port": "out",
-        "to_node": "osc_scale",
-        "to_port": "a"
-      },
-      {
-        "from_node": "osc_scale",
-        "from_port": "out",
-        "to_node": "color",
-        "to_port": "hue_shift"
-      },
-      {
         "from_node": "beat_enable",
         "from_port": "trigger",
         "to_node": "snowfall",
@@ -180,20 +219,20 @@
           "trigger"
         ],
         "params": {
-          "attack": 0.019999999552965164,
-          "decay": 0.15000000596046448,
+          "attack": 0.004999999888241291,
+          "decay": 0.03750000149011612,
           "intensity": 1.0,
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.0,
-          "beatFrac": 0.0,
-          "dt": 0.01600000075995922,
+          "beat": 0.3543544113636017,
+          "beatFrac": 0.3543544113636017,
+          "dt": 0.024993199855089188,
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 0.0
         },
         "type": "BeatTriggerNode"
       },
@@ -211,12 +250,12 @@
           "brightness": 2.3429999351501465,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": -10.0,
+          "hue_shift": 20.8190975189209,
           "saturation": 0.5519999861717224
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 648.0
         },
         "type": "ColorShiftNode"
       },
@@ -224,6 +263,7 @@
         "id": "geosphere",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -239,13 +279,14 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": -10.0,
           "position.z": 0.0,
@@ -258,8 +299,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 404.0
         },
         "type": "SceneObjectNode"
       },
@@ -279,15 +320,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
+          "a": 0.34698495268821716,
           "b": 60.0,
           "enabled": 1.0,
           "operation": 2.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 764.0
         },
         "type": "MathNode"
       },
@@ -307,15 +348,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
+          "a": 0.3543544113636017,
           "b": 0.0,
           "enabled": 1.0,
           "operation": 12.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 184.0
         },
         "type": "MathNode"
       },
@@ -338,14 +379,14 @@
         "ports": {
           "density": 4.0,
           "displacement": 0.15000000596046448,
-          "dt": 0.01600000075995922,
+          "dt": 0.024993199855089188,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 5.0
+          "timeDensity": 1.6699999570846558
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "PerlinFxNode"
       },
@@ -364,6 +405,7 @@
           "position.x",
           "position.y",
           "position.z",
+          "speed",
           "velocity"
         ],
         "outputNames": [],
@@ -373,23 +415,24 @@
           "template": "BBFx/Snowfall"
         },
         "ports": {
-          "color.a": -1.0,
-          "color.b": -1.0,
-          "color.g": -1.0,
-          "color.r": -1.0,
+          "color.a": 0.3543544113636017,
+          "color.b": 0.3543544113636017,
+          "color.g": 0.17717720568180084,
+          "color.r": 0.024993199855089188,
           "emission_rate": -1.0,
-          "enabled": 1.0,
+          "enabled": 0.0,
           "entity": 0.0,
           "lifetime": -1.0,
           "particle_size": -1.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
+          "speed": 1.0,
           "velocity": -1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 0.0
         },
         "type": "ParticleNode"
       },
@@ -397,6 +440,7 @@
         "id": "studio_head",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -412,18 +456,19 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "ogrehead.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 20.0,
           "position.z": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.0,
+          "rotation.y": 0.3543544113636017,
           "rotation.z": 0.0,
           "scale.x": 1.0,
           "scale.y": 1.0,
@@ -431,8 +476,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 970.0
         },
         "type": "SceneObjectNode"
       },
@@ -470,8 +515,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1330.0
         },
         "type": "LightNode"
       },
@@ -490,6 +535,7 @@
           "position.x",
           "position.y",
           "position.z",
+          "speed",
           "velocity"
         ],
         "outputNames": [],
@@ -499,11 +545,11 @@
           "template": "Examples/Swarm"
         },
         "ports": {
-          "color.a": -1.0,
+          "color.a": 0.3543544113636017,
           "color.b": -1.0,
-          "color.g": -1.0,
+          "color.g": 0.17717720568180084,
           "color.r": -1.0,
-          "emission_rate": -1.0,
+          "emission_rate": 0.3543544113636017,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -511,11 +557,12 @@
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
+          "speed": 4.0,
           "velocity": -1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1602.0
         },
         "type": "ParticleNode"
       },
@@ -528,7 +575,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "lit",
-          "target_entity": "",
+          "target_entity": "geosphere",
           "texture": "HeatNoise.tga"
         },
         "ports": {
@@ -536,8 +583,8 @@
           "entity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 228.0
         },
         "type": "TextureNode"
       },
@@ -550,7 +597,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "lit",
-          "target_entity": "",
+          "target_entity": "geosphere",
           "texture": "NMBumpsOut.png"
         },
         "ports": {
@@ -558,8 +605,8 @@
           "entity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 368.0
         },
         "type": "TextureNode"
       },
@@ -572,7 +619,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "emissive",
-          "target_entity": "",
+          "target_entity": "geosphere",
           "texture": "rockwall_NH.tga"
         },
         "ports": {
@@ -580,8 +627,8 @@
           "entity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 508.0
         },
         "type": "TextureNode"
       },
@@ -602,8 +649,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       }
@@ -616,6 +663,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -664,40 +713,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -799,29 +814,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

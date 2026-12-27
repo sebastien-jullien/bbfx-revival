@@ -1,116 +1,118 @@
 #pragma once
+
+#include "MidiDriver.h"
 #include "MidiMessage.h"
+
+#include <chrono>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
-#include <queue>
-#include <mutex>
-#include <memory>
-
-class RtMidiIn;
-class RtMidiOut;
 
 namespace bbfx {
 
-/// Manages MIDI device enumeration, open/close, message polling, and hot-plug detection.
-/// Thread-safe: rtmidi callbacks push to a queue, poll() drains from main thread.
+/// Appareils MIDI : ouverture, branchement en cours de séance, réception et envoi.
+///
+/// Les messages arrivent dans le fil du pilote. beginFrame() en fait ceux de l'image : chaque
+/// lecteur les trouve tous dans messages(), sans les prendre aux autres.
+///
+/// Un appareil est désigné par un numéro qui lui reste tant que le programme tourne : débranché
+/// puis rebranché, même sur une autre prise, il retrouve le sien.
 class MidiDeviceManager {
 public:
     static MidiDeviceManager* instance();
 
-    MidiDeviceManager();
+    explicit MidiDeviceManager(std::unique_ptr<MidiDriver> driver = MidiDriver::system());
     ~MidiDeviceManager();
 
-    // ── Device enumeration ──────────────────────────────────────────────
-    int getInputDeviceCount() const;
-    int getOutputDeviceCount() const;
-    std::string getInputDeviceName(int index) const;
-    std::string getOutputDeviceName(int index) const;
-    std::vector<std::string> getInputDeviceNames() const;
-    std::vector<std::string> getOutputDeviceNames() const;
+    /// Remplace l'accès aux ports et oublie les appareils connus (essais).
+    void setDriver(std::unique_ptr<MidiDriver> driver);
 
-    // ── Open / Close ────────────────────────────────────────────────────
-    bool openInput(int index);
-    void closeInput(int index);
-    bool openOutput(int index);
-    void closeOutput(int index);
+    // ── Appareils ───────────────────────────────────────────────────────
+    /// Appareils branchés.
+    std::vector<std::string> getInputDeviceNames() const { return present(mInputs); }
+    std::vector<std::string> getOutputDeviceNames() const { return present(mOutputs); }
+    int getInputDeviceCount() const { return static_cast<int>(getInputDeviceNames().size()); }
+    int getOutputDeviceCount() const { return static_cast<int>(getOutputDeviceNames().size()); }
+    /// Nom d'un appareil, branché ou non ; vide si le numéro est inconnu.
+    std::string getInputDeviceName(int id) const;
+    /// Numéro d'un appareil, réservé dès maintenant s'il n'a jamais été vu.
+    int getInputDeviceId(const std::string& name);
+
+    /// Une entrée ouverte l'est de nouveau à chaque retour de l'appareil.
+    bool openInput(int id);
+    void closeInput(int id);
+    bool isInputOpen(int id) const;
+    /// Ouvre toutes les entrées, et celles qui seront branchées plus tard.
     void openAll();
-    void closeAll();
-    bool isInputOpen(int index) const;
 
-    // ── Message polling (main thread) ───────────────────────────────────
-    /// Drains all pending messages from the receive queue. Call once per frame.
-    std::vector<MidiMessage> poll();
+    // ── Réception ───────────────────────────────────────────────────────
+    /// Début d'image : branchements, puis messages reçus depuis la précédente.
+    void beginFrame();
+    /// Messages de l'image en cours, les mêmes pour tous les lecteurs.
+    const std::vector<MidiMessage>& messages() const { return mMessages; }
+    /// Reçoit un message comme s'il venait d'un appareil.
+    void injectMessage(const MidiMessage& message);
+    /// Écrit chaque message reçu dans le journal.
+    void setMonitor(bool on) { mMonitor = on; }
 
-    /// Inject a virtual message (for testing without hardware).
-    void injectMessage(const MidiMessage& msg);
+    // ── Envoi ───────────────────────────────────────────────────────────
+    /// Envoie un message ; la sortie s'ouvre au premier.
+    void sendMessage(int outputId, uint8_t status, uint8_t data1, uint8_t data2);
 
-    // ── Send (output) ───────────────────────────────────────────────────
-    void sendMessage(int outputDeviceId, uint8_t status, uint8_t data1, uint8_t data2);
-
-    // ── Hot-plug ────────────────────────────────────────────────────────
-    /// Call each frame to detect device additions/removals.
-    void checkHotPlug();
-
-    // ── State cache (v3.5 Lot M) ────────────────────────────────────────
-    // Populated from the rtmidi callback thread (same mutex as queue) so
-    // every CC/note change is visible from the main thread without
-    // consuming the queue. `bbfx.midi.getCC` / `isNoteOn` read from this.
-    // Channel is 1-16; any out-of-range value returns the default.
-
-    /// Last CC value seen on (channel, cc), normalized 0..1. Returns 0 if
-    /// the CC has never been observed on that channel.
+    // ── Dernier état reçu, canaux 1 à 16 ────────────────────────────────
+    /// Dernière valeur d'un contrôle, de 0 à 1 ; 0 s'il n'a jamais bougé.
     float getLastCCValue(int channel, int cc) const;
-
-    /// True iff the last Note-On for (channel, note) has not yet been
-    /// followed by a Note-Off (or Note-On with velocity 0).
-    bool isNoteDown(int channel, int note) const;
-
-    /// Velocity (0..1) of the most recent Note-On for (channel, note),
-    /// or 0 if it was released.
+    bool isNoteDown(int channel, int note) const { return getNoteVelocity(channel, note) > 0.0f; }
+    /// Force de la note tenue, de 0 à 1 ; 0 si elle est relâchée.
     float getNoteVelocity(int channel, int note) const;
 
 private:
-    static void midiCallback(double timestamp, std::vector<unsigned char>* message, void* userData);
-
-    struct CallbackData {
-        MidiDeviceManager* manager;
-        int deviceIndex;
-    };
-
-    struct InputDevice {
-        int index;
+    struct Device {
         std::string name;
-        std::unique_ptr<RtMidiIn> rtIn;
-        std::unique_ptr<CallbackData> cbData; // persistent userData for rtmidi callback
-        bool open = false;
+        int port = -1;                  // numéro du moment, -1 si débranché
+        int twins = 0;                  // ports de même nom
+        bool lost = false;              // débranché depuis l'ouverture, ou confondu avec un jumeau
+    };
+    struct Input : Device {
+        std::shared_ptr<void> opened;
+        bool wanted = false;            // à ouvrir dès qu'il est là
+    };
+    struct Output : Device {
+        std::shared_ptr<MidiDriver::Output> opened;
+        bool refused = false;           // on ne redemande pas à chaque message
+    };
+    struct Note {
+        float velocity = 0.0f;
+        int device = -1;
     };
 
-    struct OutputDevice {
-        int index;
-        std::string name;
-        std::unique_ptr<RtMidiOut> rtOut;
-        bool open = false;
-    };
+    template <class D> static std::vector<std::string> present(const std::vector<D>& devices) {
+        std::vector<std::string> names;
+        for (const auto& device : devices)
+            if (device.port >= 0) names.push_back(device.name);
+        return names;
+    }
+    /// Rapproche les appareils connus des ports du moment. Vrai si quelque chose a changé.
+    template <class D> static bool match(std::vector<D>& devices, std::vector<std::string> ports);
+    void scan();
+    void open(int id);
+    void close(Input& input);
+    void receive(const MidiMessage& message);
 
-    std::vector<InputDevice> mInputDevices;
-    std::vector<OutputDevice> mOutputDevices;
+    std::unique_ptr<MidiDriver> mDriver;
+    std::vector<Input> mInputs;
+    std::vector<Output> mOutputs;
+    bool mOpenNew = false;
+    bool mMonitor = false;
+    std::chrono::steady_clock::time_point mNextScan;
+    std::vector<MidiMessage> mMessages;
 
-    // Thread-safe message queue (rtmidi callback → main thread poll)
-    std::queue<MidiMessage> mMessageQueue;
-    mutable std::mutex mQueueMutex;
+    mutable std::mutex mMutex;          // ce que partage le fil du pilote
+    std::vector<MidiMessage> mReceived;
+    std::vector<float> mControls;       // 16 canaux × 128
+    std::vector<Note> mNotes;           // 16 canaux × 128
 
-    // v3.5 Lot M state cache — keyed by (channel-1)*128+ccOrNote.
-    // Written under mQueueMutex from midiCallback / injectMessage,
-    // read under the same mutex from accessors above.
-    std::vector<float> mCCCache;           // size 16*128, values in 0..1
-    std::vector<float> mNoteVelocity;      // size 16*128, 0 if note off
-    std::vector<uint8_t> mNoteDown;        // size 16*128, 1 if held
-
-    // Hot-plug detection
-    int mLastInputCount = 0;
-    int mHotPlugCounter = 0;
-
-    // Singleton
     static MidiDeviceManager* sInstance;
 };
 

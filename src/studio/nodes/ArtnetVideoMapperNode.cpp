@@ -187,7 +187,7 @@ void ArtnetVideoMapperNode::pullSourceFromUpstream() {
         tex->getBuffer()->blitToMemory(dst);
         mSource = std::move(rgb);
     } catch (const Ogre::Exception& e) {
-        std::cerr << "[ArtnetVideoMapper] readback échoué (" << e.getDescription()
+        std::cerr << "[ArtnetVideoMapper] cannot read the image back (" << e.getDescription()
                   << ")" << std::endl;
     }
 }
@@ -376,8 +376,6 @@ void ArtnetVideoMapperNode::update() {
             mLastSendTime = now;
         }
     }
-
-    fireUpdate();
 }
 
 } // namespace bbfx

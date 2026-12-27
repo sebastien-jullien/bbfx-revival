@@ -29,7 +29,7 @@ private:
     void detachFromEntity();
     static Ogre::ColourValue hsvToRgb(float h, float s, float v);
 
-    Ogre::Entity* mEntity = nullptr;
+    bool mAttached = false;        // couleurs posées sur les matériaux de la cible
     std::string mTargetNodeName;
     int mEntityVersion = -1;       // SceneObjectNode entity version when last attached
     std::vector<std::string> mMaterialNames;    // per sub-entity material names

@@ -43,7 +43,7 @@ TextureNode::TextureNode(const std::string& name)
     tgtDef.type = ParamType::STRING;
     tgtDef.stringVal = "";
     tgtDef.readOnly = true; // N1 — mirror read-only de la (des) cible(s) résolue(s) via le port `entity`
-    tgtDef.tooltip = "Cible(s) résolue(s) via le port entity-link (read-only).";
+    tgtDef.tooltip = "Objects linked to the entity input.";
     mSpec.addParam(tgtDef);
 
     setParamSpec(&mSpec);
@@ -309,7 +309,6 @@ void TextureNode::update() {
         for (auto& t : mCurrentTargets) applyToEntity(t);
     }
     resolveTargets();
-    fireUpdate();
 }
 
 void TextureNode::cleanup() {

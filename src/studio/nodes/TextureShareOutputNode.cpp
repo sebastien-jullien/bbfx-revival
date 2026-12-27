@@ -51,9 +51,7 @@ void TextureShareOutputNode::update() {
         if (mSender) {
             mSender->setName(srcName);
             bool ok = mSender->init(w, h);
-            if (!ok)
-                std::cout << "[TextureShareOutputNode] " << mSender->backendName()
-                          << " backend not available — output disabled." << std::endl;
+            setErrorText(ok ? "" : "Texture sharing is not included in this version of BBFx: nothing is sent");
             mWasEnabled = ok;
         }
     } else if (!shouldEnable && mWasEnabled) {
@@ -68,8 +66,6 @@ void TextureShareOutputNode::update() {
             std::cout << "[TextureShareOutputNode] sendTexture failed" << std::endl;
         }
     }
-
-    fireUpdate();
 }
 
 void TextureShareOutputNode::cleanup() {

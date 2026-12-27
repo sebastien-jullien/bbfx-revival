@@ -31,6 +31,7 @@ public:
         std::string category;    // "organic" / "cosmic" / "geometric" / "mask" / "gray_pair" / "video"
         std::string license;     // "CC0" / "CC-BY" / "CC-BY-SA" / ""
         std::string author;      // "ambientCG" / "polyhaven" / ...
+        bool operator==(const Entry&) const = default;
     };
 
     static AssetManifest& instance();

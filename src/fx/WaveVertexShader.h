@@ -18,6 +18,7 @@ public:
     void setEnabled(bool en) override;
     void cleanup() override;
     void onLinkChanged() override;
+    std::string getTypeName() const override { return "WaveVertexShader"; }
 
     void setStudioNames(const std::string& entName, const std::string& snName) {
         mStudioEntityName = entName;

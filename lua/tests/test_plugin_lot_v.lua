@@ -98,7 +98,7 @@ check("V-034", "forkUpstream does not throw even without auth", ok)
 -- ── Community repo docs (I-1525..1527) ─────────────────────────────────
 -- Resolved from cwd = build/windows-debug/Debug, so the docs are 4
 -- levels up (build, windows-debug, Debug + project root).
-local repoRoot = "../../../../docs/community-plugins-repo"
+local repoRoot = (os.getenv("BBFX_REPO") or "../../../..") .. "/docs/community-plugins-repo"
 check("V-040", "docs/community-plugins-repo/README.md exists",
       bbfx.fs.exists(repoRoot .. "/README.md"))
 check("V-041", "docs/community-plugins-repo/CONTRIBUTING.md exists",
@@ -140,9 +140,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot V Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot V tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

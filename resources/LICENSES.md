@@ -48,6 +48,9 @@ The following assets were created for the BBFx project by Sebastien Jullien.
 - All BBFx particle templates
 - All GLSL shaders in `resources/shaders/`
 - All Lua presets and templates
+- Program icon (`icon.ico`)
+- `gradient.png` mask, `sequences/pulse/` images and `sequences/pulse.gif`, computed for the demos
+- `models/gem.obj`
 
 ## Shader References
 
@@ -58,4 +61,4 @@ BBFx shaders are original implementations. Some are inspired by well-known techn
 
 ---
 
-*Last updated: 2026-04-23*
+*Last updated: 2026-12-23*

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CommandManager.h"
+#include "../../core/PortRef.h"
 #include <string>
 #include <vector>
 #include <map>
@@ -12,7 +13,7 @@ struct ChordBlock {
     float startBeat;
     float endBeat;
     float hue;
-    std::map<std::string, float> snapshot;  // portFullName → value (chord snapshot)
+    PortValues snapshot;                    // valeurs posées quand la lecture entre dans l'accord
     float transitionBeats = 1.0f;           // crossfade duration when entering chord
 };
 

@@ -1,5 +1,6 @@
 #include "AssetManifest.h"
 #include "Sha256.h"
+#include "UserPaths.h"
 #include "../network/HttpClient.h"
 #include <OgreTextureManager.h>
 #include <OgreException.h>
@@ -17,10 +18,6 @@
 #include <string>
 #include <thread>
 #include <sol/sol.hpp>
-
-#ifdef _WIN32
-#  include <shlobj.h>
-#endif
 
 namespace bbfx {
 
@@ -46,19 +43,7 @@ std::string AssetManifest::computeBufferHash(const void* data, size_t size) {
 }
 
 std::string AssetManifest::getCacheRoot() {
-    std::string home;
-#ifdef _WIN32
-    char path[MAX_PATH];
-    if (SHGetFolderPathA(nullptr, CSIDL_PROFILE, nullptr, 0, path) == S_OK) {
-        home = path;
-    } else if (const char* up = std::getenv("USERPROFILE")) {
-        home = up;
-    }
-#else
-    if (const char* h = std::getenv("HOME")) home = h;
-#endif
-    if (home.empty()) home = ".";
-    std::string root = home + "/.bbfx/cache";
+    const std::string root = (UserPaths::cacheDir() / "cache").string();
     std::error_code ec;
     std::filesystem::create_directories(root, ec);
     return root;
@@ -278,11 +263,11 @@ size_t AssetManifest::loadFromLuaFile(sol::state& lua, const std::string& luaPat
         std::cerr << "[AssetManifest] " << luaPath << ": " << err.what() << std::endl;
         return 0;
     }
-    sol::table tbl = res;
-    if (!tbl.valid()) {
+    if (res.get_type() != sol::type::table) {
         std::cerr << "[AssetManifest] " << luaPath << ": did not return a table" << std::endl;
         return 0;
     }
+    sol::table tbl = res;
 
     size_t added = 0;
     for (auto& kv : tbl) {

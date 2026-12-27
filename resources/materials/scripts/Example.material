@@ -62,7 +62,7 @@ material Examples/SpaceSkyBox
 
 			texture_unit
 			{
-				cubic_texture stevecube.jpg separateUV
+				texture stevecube.jpg cubic
 				tex_address_mode clamp
 			}
 		}
@@ -79,7 +79,7 @@ material Examples/SceneSkyBox1
 
 			texture_unit
 			{
-				cubic_texture cubemap_fr.jpg cubemap_bk.jpg cubemap_lf.jpg cubemap_rt.jpg cubemap_up.jpg cubemap_dn.jpg separateUV
+				cubic_texture cubemap_fr.jpg cubemap_bk.jpg cubemap_lf.jpg cubemap_rt.jpg cubemap_up.jpg cubemap_dn.jpg combinedUVW
 				tex_address_mode clamp
 			}
 		}
@@ -95,7 +95,7 @@ material Examples/SceneCubeMap1
 
 			texture_unit
 			{
-				cubic_texture cubemap.jpg combinedUVW
+				texture cubemap.jpg cubic
 				tex_address_mode clamp
 				env_map cubic_reflection
 			}
@@ -113,7 +113,7 @@ material Examples/SceneSkyBox2
 
 			texture_unit
 			{
-				cubic_texture cubescene_fr.jpg cubescene_bk.jpg cubescene_lf.jpg cubescene_rt.jpg cubescene_up.jpg cubescene_dn.jpg separateUV
+				cubic_texture cubescene_fr.jpg cubescene_bk.jpg cubescene_lf.jpg cubescene_rt.jpg cubescene_up.jpg cubescene_dn.jpg combinedUVW
 				tex_address_mode clamp
 			}
 		}
@@ -129,7 +129,7 @@ material Examples/SceneCubeMap2
 
 			texture_unit
 			{
-				cubic_texture cubescene.jpg combinedUVW
+				texture cubescene.jpg cubic
 				tex_address_mode clamp
 				env_map cubic_reflection
 			}
@@ -148,7 +148,7 @@ material Examples/CloudyNoonSkyBox
 
 			texture_unit
 			{
-				cubic_texture cloudy_noon.jpg separateUV
+				texture cloudy_noon.jpg cubic
 				tex_address_mode clamp
 			}
 		}
@@ -226,7 +226,6 @@ material Examples/TextureEffect1
 		{
 			ambient 0.75 0.75 0.75
 			cull_hardware none
-			cull_software none
 
 			texture_unit
 			{
@@ -261,7 +260,6 @@ material Examples/TextureEffect3
 		{
 			ambient 0.7 0.7 0.7
 			cull_hardware none
-			cull_software none
 
 			texture_unit
 			{
@@ -288,7 +286,6 @@ material Examples/TextureEffect4
 			ambient 0.3 0.3 0.3
 			scene_blend colour_blend
 			cull_hardware none
-			cull_software none
 
 			texture_unit
 			{
@@ -306,7 +303,6 @@ material Examples/BumpyMetal
 		{
 			ambient 0.75 0.75 0.75
 			cull_hardware none
-			cull_software none
 			depth_write off
 			scene_blend one zero
 			texture_unit
@@ -523,7 +519,6 @@ material Examples/GrassBlades
 			alpha_rejection greater 150 
 			scene_blend alpha_blend
 		    cull_hardware none
-            cull_software none
             texture_unit
             {
                 texture gras_02.png 
@@ -539,7 +534,6 @@ material Examples/GrassBlades
 			alpha_rejection greater 150 
 			scene_blend alpha_blend
 		    cull_hardware none
-            cull_software none
             texture_unit
             {
                 texture gras_02.png 

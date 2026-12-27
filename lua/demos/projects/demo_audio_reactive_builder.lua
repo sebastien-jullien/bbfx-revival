@@ -32,7 +32,6 @@ return {
         _dbg_process_pending()
 
         dbg.set_param("geosphere", "mesh_file", "geosphere4500.mesh")
-        dbg.set_param("geosphere", "material",  "BaseWhiteNoLighting")
         dbg.set("geosphere", "scale.x", 0.07); dbg.set("geosphere","scale.y",0.07); dbg.set("geosphere","scale.z",0.07)
 
         dbg.set_param("spectro", "frequency_scale", "log")
@@ -40,10 +39,11 @@ return {
 
         dbg.set_param("sparks", "template", "BBFx/SparkBurst")
         dbg.set("sparks", "position.y", 0.0)
+        dbg.set("sparks", "speed", 3.5)
 
         dbg.set("perlin", "density", 5.0)
         dbg.set("perlin", "displacement", 0.25)
-        dbg.set("perlin", "timeDensity", 3.0)
+        dbg.set("perlin", "timeDensity", 1.0)
 
         dbg.set("hue", "brightness", 1.4)
         dbg.set("hue", "saturation", 1.2)

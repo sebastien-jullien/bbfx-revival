@@ -35,15 +35,25 @@ public:
 
     Ogre::SceneManager* getSceneManager() const;
     Ogre::RenderWindow* getRenderWindow() const;
+    /// Là où la scène est dessinée : la fenêtre, ou l'image du Studio.
+    virtual Ogre::RenderTarget* getPictureTarget() const;
+    /// Enregistre l'image montrée. Lève une exception si c'est impossible.
+    virtual void savePicture(const std::string& path);
     SDL_Window*         getSDLWindow()    const { return mWindow; }
     InputManager*       getInputManager() const { return mInputManager; }
 
     void setOfflineMode(int fps);
     void setOnlineMode();
-    bool isOfflineMode() const { return mOfflineMode; }
-    float getOfflineDt() const { return mOfflineDt; }
+    bool isOfflineMode() const { return getOfflineDt() > 0.0f; }
+    /// Durée d'une image en mode hors ligne, 0 en temps réel.
+    float getOfflineDt() const;
     void setVideoExporter(VideoExporter* exporter);
     void clearVideoExporter(VideoExporter* exporter = nullptr);
+
+    /// À appeler pour chaque décor créé : ses shaders sont lâchés dès que le dessin est fini. OGRE garde
+    /// sinon l'adresse du dernier employé ; détruit puis remplacé à la même adresse, le nouveau passait
+    /// pour déjà actif et la carte dessinait avec un programme détruit.
+    static void releaseShadersAfterDrawing(Ogre::SceneManager& scene);
 
 protected:
     // Two-phase init constructor: SDL3 window created, OGRE deferred.
@@ -68,8 +78,6 @@ protected:
     Ogre::OverlaySystem* mOverlaySystem = nullptr; // possédé par Engine — détruit avant mRoot
     InputManager* mInputManager = nullptr;
 
-    bool mOfflineMode = false;
-    float mOfflineDt = 1.0f / 60.0f;
     VideoExporter* mVideoExporter = nullptr;
 
 private:

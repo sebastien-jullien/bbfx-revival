@@ -17,8 +17,12 @@ public:
     void onLinkChanged() override;
     std::string getTypeName() const override { return "ParticleNode"; }
     Ogre::SceneNode* getSceneNode() const { return mSceneNode; }
+    Ogre::ParticleSystem* getSystem() const { return mPsys; }
+    const std::string& getTemplateName() const { return mTemplateName; }
 private:
     void resolveTarget();
+    /// Montre les couleurs voulues par le modèle de particules.
+    static void showColours(Ogre::ParticleSystem& system);
     Ogre::SceneManager* mScene;
     Ogre::SceneNode* mSceneNode = nullptr;
     Ogre::ParticleSystem* mPsys = nullptr;
@@ -29,7 +33,6 @@ private:
     bool mColorOverride = false;
     bool mAffectorsRemoved = false;  // colour affectors stripped when override active
     Ogre::ColourValue mOverrideColour = Ogre::ColourValue::White;
-    std::string mOrigMaterialName;  // saved before tint material applied
     float mPrevSize = -1.0f;
     float mPrevVelocity = -1.0f;
     float mPrevLifetime = -1.0f;

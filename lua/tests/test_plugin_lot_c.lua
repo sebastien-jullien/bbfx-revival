@@ -6,7 +6,7 @@
 --   - PluginRegistry tracking (nodeTypesOf/presetsOf)
 --   - ResourceEnumerator cache invalidation on load/unload
 --   - InspectorWidgetRegistry hook infrastructure (no crash on empty registry)
--- Runs standalone: `bbfx.exe lua/tests/test_plugin_lot_c.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 -- ============================================================================
 
 print("\n================================================================")
@@ -120,10 +120,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot C Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    print("Failures:")
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot C tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

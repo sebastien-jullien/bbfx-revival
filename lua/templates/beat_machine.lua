@@ -7,17 +7,15 @@ return {
     bpm = 128,
     description = "4 presets on chord triggers",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(128) end
         dbg.create("SceneObjectNode", "mesh")
         dbg.create("PerlinFxNode", "perlin")
         dbg.create("ParticleNode", "particles")
         dbg.create("ColorShiftNode", "color")
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode", "light")
-        dbg.set("perlin", "amplitude", 0.3)
-        dbg.set("perlin", "frequency", 2.0)
-        dbg.set("color", "hue_shift", 0.4)
+        dbg.set("perlin", "displacement", 0.3)
+        dbg.set("perlin", "density", 4)
+        dbg.set("color", "hue_shift", 144)   -- degrés
         dbg.link("mesh", "entity", "perlin", "entity")
         dbg.link("mesh", "entity", "color", "entity")
     end

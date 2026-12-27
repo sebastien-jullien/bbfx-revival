@@ -52,17 +52,9 @@ WebSocketClient& WebSocketClient::instance() {
 
 std::shared_ptr<WebSocketConnection>
 WebSocketClient::connect(const std::string& url, WebSocketCallbacks cbs) {
-    std::string msg;
-    if (url.rfind("wss://", 0) == 0) {
-        msg = "wss:// support requires websocketpp + openssl (not in the "
-              "current vcpkg baseline). See WebSocketClient.cpp for the "
-              "enable path.";
-    } else if (url.rfind("ws://", 0) == 0) {
-        msg = "ws:// support requires websocketpp (not in the current vcpkg "
-              "baseline). See WebSocketClient.cpp for the enable path.";
-    } else {
-        msg = "unsupported URL scheme (expected ws:// or wss://): " + url;
-    }
+    const bool known = url.starts_with("ws://") || url.starts_with("wss://");
+    std::string msg = known ? "WebSocket is not included in this version of BBFx. Use bbfx.http or bbfx.osc."
+                            : "The address must start with ws:// or wss://: " + url;
     if (cbs.onError) cbs.onError(msg);
     return std::make_shared<UnsupportedConnection>(std::move(msg));
 }

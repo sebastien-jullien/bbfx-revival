@@ -2,6 +2,7 @@
 
 #include "../core/AnimationNode.h"
 #include "../core/ParamSpec.h"
+#include "OwnedTexture.h"
 #include <OgreTexture.h>
 #include <string>
 #include <vector>
@@ -30,14 +31,14 @@ public:
     void cleanup() override;
     std::string getTypeName() const override { return "SpectrogramTextureNode"; }
 
-    Ogre::TexturePtr getTexture() const { return mTex; }
+    Ogre::TexturePtr getTexture() const { return mTex.get(); }
     const std::string& getTextureName() const { return mTexName; }
     int getScrollOffset() const { return mScrollOffset; }
     Colormap getColormap() const { return mColormap; }
 
 private:
     ParamSpec mSpec;
-    Ogre::TexturePtr mTex;
+    OwnedTexture mTex;
     std::string mTexName;
 
     int  mWidth = 256;
@@ -53,7 +54,6 @@ private:
 
     static int sCounter;
 
-    void ensureTexture();
     void writeColumn(int colX, const std::vector<float>& bins);
     static void applyColormap(float intensity, Colormap cm,
                               uint8_t& r, uint8_t& g, uint8_t& b);

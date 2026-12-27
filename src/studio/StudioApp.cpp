@@ -3,8 +3,12 @@
 #include "DagSnapshot.h"
 #include "ZoneSnapshot.h"
 #include "commands/NodeCommands.h"
+#include "commands/TransformCommands.h"
 #include "commands/SceneCommands.h"
 #include "commands/PluginCommands.h"
+#include "commands/GraphCommands.h"
+#include "../plugin/PluginAuthoringBackend.h"
+#include "../bindings/LuaJson.h"
 #include "../plugin/PluginManager.h"
 #include "../plugin/PluginManifest.h"
 #include "../network/HttpClient.h"
@@ -24,6 +28,7 @@
 #include "ScriptPanelRegistry.h"
 #include "panels/CommunityBrowserPanel.h"
 #include "panels/CommandPalette.h"
+#include "MaterialEdits.h"
 #include "panels/AuthorProfilePanel.h"
 #include "../plugin/PluginErrorLog.h"
 #include "../plugin/DeepLinkHandler.h"
@@ -40,6 +45,9 @@
 #include "../fx/WaveVertexShader.h"
 #include "../fx/ColorShiftNode.h"
 #include "ToastSystem.h"
+#include "commands/LinkCommands.h"
+#include "ResourceEnumerator.h"
+#include "TestHooks.h"
 #include <imgui_te_engine.h>
 #include <imgui_te_context.h>
 #include <imgui_te_ui.h>
@@ -62,7 +70,10 @@
 #include "nodes/WarpNode.h"
 #include "nodes/BlendNode.h"
 #include "../midi/MidiDeviceManager.h"
+#include "../core/UserPaths.h"
 #include "../midi/MidiLearnManager.h"
+#include "PresetLoader.h"
+#include "project/NodeState.h"
 #include "nodes/LightNode.h"
 #include "nodes/FullscreenOverlayNode.h"
 #include "nodes/TextureCycleNode.h"
@@ -81,7 +92,6 @@
 #include "../fx/GrayscaleNode.h"
 #include "nodes/ArtnetVideoMapperNode.h"
 #include "nodes/ParticleNode.h"
-#include "nodes/CompositorNode.h"
 #include "nodes/PostProcessNode.h"
 #include "nodes/TextureNode.h"
 #include "nodes/MaterialBridgeNode.h"
@@ -127,6 +137,8 @@ static void ensureGLFunctions() {
 #include <filesystem>
 #include <algorithm>
 #include <cassert>
+#include <set>
+#include <utility>
 
 #ifdef _WIN32
 #include <commdlg.h> // GetOpenFileNameA / GetSaveFileNameA
@@ -166,7 +178,9 @@ static std::string saveFileDialog(SDL_Window* sdlWin, const char* filter, const 
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = title;
-    ofn.lpstrDefExt = "bbfx-project";
+    // Extension ajoutée d'office : celle du filtre.
+    const std::string extension = filter ? std::string(filter + std::strlen(filter) + 1) : "";
+    ofn.lpstrDefExt = extension.size() > 2 ? extension.c_str() + 2 : nullptr;
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
     if (GetSaveFileNameA(&ofn)) return std::string(filename);
     return {};
@@ -179,8 +193,8 @@ static std::string saveFileDialog(SDL_Window*, const char*, const char*, const c
 // ── Construction ─────────────────────────────────────────────────────────────
 
 StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool forceDefault, bool forceReset,
-                     const std::string& initialDemo)
-    : mLua(lua), mInitialScript(initialScript), mInitialDemo(initialDemo),
+                     const std::string& initialDemo, const std::string& initialProject)
+    : mLua(lua), mInitialScript(initialScript), mInitialDemo(initialDemo), mInitialProject(initialProject),
       mForceDefault(forceDefault), mForceReset(forceReset),
       mLastAutoSave(std::chrono::steady_clock::now())
 {
@@ -191,38 +205,48 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mViewportPanel        = std::make_unique<ViewportPanel>(mEngine.get());
     mNodeEditorPanel      = std::make_unique<NodeEditorPanel>(lua);
     setNodeEditorForCommands(mNodeEditorPanel.get());
+    setNodeDestroyHook([this](AnimationNode& node) { forgetNode(node); });
     mInspectorPanel       = std::make_unique<InspectorPanel>(lua);
     mTimelinePanel        = std::make_unique<TimelinePanel>();
-    mTimelinePanel->setPerformanceModePanel(mPerformanceModePanel.get());
+    // Un export joue la timeline, puis la laisse comme il l'a trouvée.
+    mExportDialog.setStateCallback([this, wasPaused = false](bool running) mutable {
+        if (running) wasPaused = mTimelinePanel->isPaused();
+        mTimelinePanel->setPaused(running ? false : wasPaused);
+    });
     mThumbCache           = std::make_unique<TextureThumbnailCache>();
     mPresetBrowserPanel   = std::make_unique<PresetBrowserPanel>(mNodeEditorPanel.get(), lua);
     mInspectorPanel->setThumbCache(mThumbCache.get());
     mPerformanceModePanel = std::make_unique<PerformanceModePanel>(lua);
+    mPerformanceModePanel->setEngine(mEngine.get());
+    mPerformanceModePanel->setPanicCallback([this] { panic(false); });
+    mTimelinePanel->setPerformanceModePanel(mPerformanceModePanel.get());
     mConsolePanel         = std::make_unique<ConsolePanel>(mLua);
-    mSetEditorPanel       = std::make_unique<SetEditorPanel>(mLua);
-    mSetEditorPanel->setLoadProjectCallback([this](const std::string& path) {
-        loadProject(path);
-    });
-    mSetEditorPanel->setBpmCallback([](float bpm) {
-        auto* time = RootTimeNode::instance();
-        if (time) time->setBPM(bpm);
-    });
+    mSetEditorPanel       = std::make_unique<SetEditorPanel>();
+    mSetEditorPanel->setHost({
+        [this](const SetEditorPanel::Segment& segment) { mBetweenFrames.push_back([this, segment] { openSegment(segment); }); },
+        [this] { mEngine->getPostProcessStack()->hold(mEngine->getShownImage()); },
+        [this](float held, float black) { mEngine->getPostProcessStack()->setVeil(held, black); },
+        [this](bool save) { return chooseSetFile(save); },
+        [this] { return chooseFile(false); }});
+    mSetEditorPanel->keepIn(UserPaths::settingsFile("set.json").string());
     mSceneHierarchyPanel  = std::make_unique<SceneHierarchyPanel>(Animator::instance());
     mCompositorStackPanel = std::make_unique<CompositorStackPanel>();
     mCompositorStackPanel->setAnimator(Animator::instance());
-    mPerformanceModePanel->setCompositorStack(mCompositorStackPanel.get());
 
     // Shader Gallery + Material Editor (v3.2.5)
     // MIDI Device Manager (v3.3) — auto-detect and open all devices
     mMidiDeviceManager = std::make_unique<MidiDeviceManager>();
     mMidiDeviceManager->openAll();
-    std::cout << "[Studio] MIDI auto-detect: " << mMidiDeviceManager->getInputDeviceCount()
-              << " input, " << mMidiDeviceManager->getOutputDeviceCount() << " output devices" << std::endl;
 
     mPreviewRenderer = std::make_unique<ShaderPreviewRenderer>();
     mPreviewRenderer->initialize(Ogre::Root::getSingletonPtr());
     mShaderGalleryPanel = std::make_unique<ShaderGalleryPanel>();
     mShaderGalleryPanel->setPreviewRenderer(mPreviewRenderer.get());
+    mShaderGalleryPanel->setApplyCallback([this](const std::string& shader) {
+        const std::string object = chosenObject();
+        if (object.empty()) ToastSystem::instance().toast("Select a 3D object first, or drag the shader onto one.");
+        else addContent("ShaderFxNode", shader, object);
+    });
     mMaterialEditorPanel = std::make_unique<MaterialEditorPanel>();
     mMaterialEditorPanel->setPreviewRenderer(mPreviewRenderer.get());
     mMaterialEditorPanel->setThumbCache(mThumbCache.get());
@@ -251,82 +275,30 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mNetworkPanel    = std::make_unique<NetworkPanel>();
     mMasterViewPanel = std::make_unique<MasterViewPanel>();
     mLearnPanel      = std::make_unique<LearnPanel>();   // v3.5.2 Sprint S7 Lot Y
+    mLearnPanel->onFader = [this](int fader, float position) { mPerformanceModePanel->moveFader(fader, position); };
+    mLearnPanel->onPad = [this](int pad, bool pressed) { mPerformanceModePanel->holdTrigger(pad, pressed); };
     mAssetBrowserPanel = std::make_unique<AssetBrowserPanel>();
     mAssetBrowserPanel->setThumbCache(mThumbCache.get());
+    mAssetBrowserPanel->setEditMaterialCallback([this](const std::string& name) {
+        mShowMaterialEditor = true;
+        mMaterialEditorPanel->setMaterial(name);
+    });
     mAssetBrowserPanel->setDropCallback([this](const std::string& type, const std::string& name) {
-        if (type == "Mesh") {
-            // Create SceneObjectNode at origin
-            auto* animator = Animator::instance();
-            std::string nodeName = generateSceneObjectName(name, animator);
-            auto compound = std::make_unique<CompoundCommand>("Add " + nodeName);
-            compound->add(std::make_unique<CreateNodeCommand>("SceneObjectNode", nodeName, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set mesh",
-                [nodeName, name]() {
-                    auto* node = Animator::instance()->getRegisteredNode(nodeName);
-                    if (!node) return;
-                    if (node->getParamSpec()) {
-                        auto* mp = node->getParamSpec()->getParam("mesh_file");
-                        if (mp) mp->stringVal = name;
-                    }
-                }, [nodeName]() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
+        static const std::map<std::string, std::string> nodes = {
+            {"Mesh", "SceneObjectNode"}, {"Particle", "ParticleNode"}, {"Texture", "TextureNode"},
+            {"Material", "MaterialNode"}, {"Shader", "ShaderFxNode"}, {"Effect", "PostProcessNode"}};
+        // L'éditeur de matières ouvert, on y choisit une matière.
+        if (type == "Material" && mShowMaterialEditor) {
+            mMaterialEditorPanel->setMaterial(name);
+            return;
+        }
+        if (const auto node = nodes.find(type); node != nodes.end()) {
+            const bool worn = type == "Texture" || type == "Material" || type == "Shader";
+            addContent(node->second, name, worn ? chosenObject() : "");
         } else if (type == "Preset") {
-            mLua.script("dbg.preset('" + name + "')");
-        } else if (type == "Particle") {
-            auto* animator = Animator::instance();
-            std::string nodeName = generateSceneObjectName(name + ".mesh", animator);
-            auto compound = std::make_unique<CompoundCommand>("Add Particle " + nodeName);
-            compound->add(std::make_unique<CreateNodeCommand>("ParticleNode", nodeName, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set template",
-                [nodeName, name]() {
-                    auto* node = Animator::instance()->getRegisteredNode(nodeName);
-                    if (!node || !node->getParamSpec()) return;
-                    auto* tp = node->getParamSpec()->getParam("template");
-                    if (tp) tp->stringVal = name;
-                    node->update(); // Force immediate template change (isolated nodes don't get graph updates)
-                }, [nodeName]() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
-        } else if (type == "Texture") {
-            static int sTexCount = 0;
-            std::string nodeName = "tex_" + std::to_string(++sTexCount);
-            auto compound = std::make_unique<CompoundCommand>("Add Texture " + name);
-            compound->add(std::make_unique<CreateNodeCommand>("TextureNode", nodeName, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set texture",
-                [nodeName, name]() {
-                    auto* node = Animator::instance()->getRegisteredNode(nodeName);
-                    if (!node || !node->getParamSpec()) return;
-                    auto* tp = node->getParamSpec()->getParam("texture");
-                    if (tp) tp->stringVal = name;
-                    node->update();
-                }, [nodeName]() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
-        } else if (type == "Material") {
-            static int sMatCount = 0;
-            std::string nodeName = "mat_" + std::to_string(++sMatCount);
-            auto compound = std::make_unique<CompoundCommand>("Add Material " + name);
-            compound->add(std::make_unique<CreateNodeCommand>("MaterialNode", nodeName, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set material",
-                [nodeName, name]() {
-                    auto* node = Animator::instance()->getRegisteredNode(nodeName);
-                    if (!node || !node->getParamSpec()) return;
-                    auto* mp = node->getParamSpec()->getParam("material");
-                    if (mp) mp->stringVal = name;
-                    node->update();
-                }, [nodeName]() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
-        } else if (type == "Shader") {
-            // Create a ShaderFxNode with the shader file
-            static int sShaderCount = 0;
-            std::string nodeName = "shader_" + std::to_string(++sShaderCount);
-            mLua.script("dbg.create_with_shader('" + nodeName + "', 'passthrough.vert', '" + name + "')");
-        } else if (type == "Effect") {
-            mLua.script("dbg.create('PostProcessNode', 'pp_" + name + "')");
+            Debugger::queuePresetForSelection(name);
         } else if (type == "Template") {
-            mLua.script("local t = dofile('lua/templates/" + name + ".lua'); if t and t.setup then t.setup() end");
+            requestTemplate(name);
         }
     });
     mPluginManagerPanel    = std::make_unique<PluginManagerPanel>();
@@ -336,12 +308,6 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mAuthorProfilePanel    = std::make_unique<AuthorProfilePanel>();
     mGamepadPanel          = std::make_unique<GamepadPanel>();
     mPluginAuthoringDialog = std::make_unique<PluginAuthoringDialog>();
-    mGamepadPanel->setLearnCallback([this](const std::string& source) {
-        ToastSystem::instance().toast(
-            "Learn: detected " + source + " — pick a port in Node Editor to bind.",
-            ToastSeverity::Info, 5.0f);
-    });
-    mEffectRackPanel->setGamepadPanel(mGamepadPanel.get());
 
     // v3.5 Lot I — wire Community Browser's author click -> AuthorProfilePanel.
     mCommunityBrowserPanel->setOnOpenAuthor([this](const std::string& author) {
@@ -400,17 +366,19 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
         "Toggle Plugin Errors", "Ctrl+Shift+E",
         [this]() { mShowPluginErrors = !mShowPluginErrors; }
     });
-    // v3.5 Lot L — Gamepad panel in the command palette.
-    CommandPalette::instance().registerCommand({
-        "Toggle Gamepad Panel", "Ctrl+Shift+G",
-        [this]() { mShowGamepadPanel = !mShowGamepadPanel; }
-    });
+    CommandPalette::instance().setProvider([this](auto& list) { listCommands(list); });
 
     // Surface Mapping (v3.4 Lot E)
     mSurfaceMap = std::make_unique<SurfaceMap>();
     mSurfaceEditorPanel = std::make_unique<SurfaceEditorPanel>();
     mSurfaceEditorPanel->setSurfaceMap(mSurfaceMap.get());
     mSurfaceEditorPanel->setPerformanceModePanel(mPerformanceModePanel.get());
+    mSurfaceEditorPanel->chordNames = [this] {
+        std::vector<std::string> names;
+        for (const auto& chord : mTimelinePanel->getChordBlocks())
+            if (std::find(names.begin(), names.end(), chord.name) == names.end()) names.push_back(chord.name);
+        return names;
+    };
     if (mEngine && mEngine->getOutputManager()) {
         mEngine->getOutputManager()->setSurfaceMap(mSurfaceMap.get());
         mSurfaceEditorPanel->setOutputManager(mEngine->getOutputManager());
@@ -444,48 +412,17 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     });
     mSyncManager->setOnSnapshot([this](const std::string& json) {
         std::cout << "[Sync] Snapshot received (" << json.size() << " bytes)" << std::endl;
-        auto* animator = Animator::instance();
-        if (!animator || json.empty()) return;
+        if (json.empty()) return;
         try {
-            auto j = nlohmann::json::parse(json);
-            // Format: { "nodeName.portName": floatValue, ... }
-            DagSnapshot snap;
-            std::map<std::string, float> data;
-            for (auto& [key, val] : j.items()) {
-                if (val.is_number()) data[key] = val.get<float>();
-            }
-            snap.setData(data);
-            DagSnapshot::apply(snap, snap, 0.0f, *animator);
-            std::cout << "[Sync] Snapshot restored (" << data.size() << " ports)" << std::endl;
+            const auto values = portValuesFromJson(nlohmann::json::parse(json));
+            applyValues(values);
+            std::cout << "[Sync] Snapshot restored (" << values.size() << " ports)" << std::endl;
         } catch (const std::exception& e) {
             std::cerr << "[Sync] Snapshot parse error: " << e.what() << std::endl;
         }
     });
 
-    // Crash recovery: create lock file at startup, check for stale lock + autosave
-    {
-        std::string lockPath = ".bbfx_lock";
-        if (std::ifstream(lockPath).good()) {
-            std::cout << "[StudioApp] Stale lock file detected — possible previous crash" << std::endl;
-            // Check if an autosave exists
-            auto& settings = SettingsManager::instance();
-            std::string lastProject = settings.get().lastProjectPath;
-            if (!lastProject.empty()) {
-                std::string autosavePath = lastProject + ".autosave";
-                if (std::filesystem::exists(autosavePath)) {
-                    // Check if autosave is more recent than project
-                    auto projectTime = std::filesystem::last_write_time(lastProject);
-                    auto autosaveTime = std::filesystem::last_write_time(autosavePath);
-                    if (autosaveTime > projectTime) {
-                        mRecoveryAutosavePath = autosavePath;
-                        mShowRecoveryDialog = true;
-                        std::cout << "[StudioApp] Autosave found: " << autosavePath << " — offering recovery" << std::endl;
-                    }
-                }
-            }
-        }
-        createLockFile();
-    }
+    openSession();
     mAutomationEngine     = std::make_unique<AutomationEngine>(&mTimelinePanel->getAutomation());
 
     // Wire fader recording callback
@@ -526,47 +463,28 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
 
     // Install Studio Debugger (programmatic testing interface)
     Debugger::install(mLua, this);
+    TestHooks::install(mLua, this);
 
     // Wire inspector to node editor selection + viewport sync
-    mNodeEditorPanel->setSelectionCallback([this](const std::string& nodeName) {
-        mInspectorPanel->setSelectedNode(nodeName);
-        mInspectorPanel->setSelectedNodes(mNodeEditorPanel->getSelectedNodeNames());
-        // Sync selection to viewport (highlight object, no callback to avoid loop)
-        if (mViewportPanel && mViewportPanel->getPicker()) {
-            mViewportPanel->getPicker()->selectByDAGName(nodeName);
-        }
-        // Sync selection to hierarchy panel
-        if (mSceneHierarchyPanel) {
-            mSceneHierarchyPanel->selectNodeFromExternal(nodeName);
-        }
+    mNodeEditorPanel->setSelectionCallback([this](const std::string& name) { showSelection(name, mNodeEditorPanel.get()); });
+    mNodeEditorPanel->setOpenTemplateCallback([this](const std::string& name) { requestTemplate(name); });
+    if (mViewportPanel->getPicker())
+        mViewportPanel->getPicker()->setSelectionCallback([this](const std::string& name) { showSelection(name, mViewportPanel.get()); });
+    mSceneHierarchyPanel->setSelectionCallback([this](const std::string& name) { showSelection(name, mSceneHierarchyPanel.get()); });
+
+    RenameNodeCommand::sFollow = [this](const std::string& from, const std::string& to) { followRename(from, to); };
+    const auto deleteNode = [this](const std::string& name) { deleteNodes({name}, mLua); };
+    mViewportPanel->setDeleteCallback(deleteNode);
+    mSceneHierarchyPanel->setDeleteCallback(deleteNode);
+    mSceneHierarchyPanel->setFocusCallback([this](const std::string&) { mViewportPanel->focusSelected(); });
+    mInspectorPanel->setDeleteCallback(deleteNode);
+    mInspectorPanel->setChooseFileCallback([this](const char* filter) { return pickFile(filter, "Choose a file"); });
+    mCompositorStackPanel->setDeleteCallback(deleteNode);
+    mCompositorStackPanel->setCreateCallback([this](const std::string& effect) {
+        nlohmann::json saved = {{"params", {{"compositor", effect}}}};
+        CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(
+            "PostProcessNode", Animator::instance()->uniqueNodeName(effect), mLua, saved));
     });
-
-    // Wire viewport picker selection to node editor + inspector + hierarchy
-    if (mViewportPanel && mViewportPanel->getPicker()) {
-        mViewportPanel->getPicker()->setSelectionCallback([this](const std::string& nodeName) {
-            mNodeEditorPanel->selectNodeFromExternal(nodeName);
-            mInspectorPanel->setSelectedNode(nodeName);
-            if (mSceneHierarchyPanel) mSceneHierarchyPanel->selectNodeFromExternal(nodeName);
-        });
-    }
-
-    // Wire hierarchy panel selection to viewport + node editor + inspector
-    if (mSceneHierarchyPanel) {
-        mSceneHierarchyPanel->setSelectionCallback([this](const std::string& nodeName) {
-            mNodeEditorPanel->selectNodeFromExternal(nodeName);
-            mInspectorPanel->setSelectedNode(nodeName);
-            if (mViewportPanel && mViewportPanel->getPicker()) {
-                mViewportPanel->getPicker()->selectByDAGName(nodeName);
-                // Also set gizmo target
-                auto* dagNode = Animator::instance()->getRegisteredNode(nodeName);
-                auto* soNode = dynamic_cast<SceneObjectNode*>(dagNode);
-                if (soNode && soNode->getSceneNode()) {
-                    if (mViewportPanel->getGizmo()) mViewportPanel->getGizmo()->setTarget(soNode->getSceneNode(), dagNode);
-                    if (mViewportPanel->getCameraController()) mViewportPanel->getCameraController()->setOrbitLockTarget(soNode->getSceneNode());
-                }
-            }
-        });
-    }
 
     // Wire viewport callbacks for scene object creation and FX application
     if (mViewportPanel) {
@@ -596,196 +514,26 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
         });
 
         mViewportPanel->setDuplicateCallback([this](const std::string& nodeName) {
-            CommandManager::instance().execute(
-                std::make_unique<DuplicateNodeCommand>(nodeName, mLua));
+            mNodeEditorPanel->duplicate({nodeName});
         });
 
         // Create arbitrary node from viewport drop (particle, compositor)
-        mViewportPanel->setCreateNodeCallback([this](const std::string& nodeType, const std::string& paramValue,
-                                                       const std::string& targetNode) {
-            std::cout << "[ViewportDrop] type=" << nodeType << " param=" << paramValue
-                      << " target='" << targetNode << "'" << std::endl;
-            auto* animator = Animator::instance();
-            if (!animator) return;
-            std::string name = generateSceneObjectName(paramValue + ".mesh", animator);
-            auto compound = std::make_unique<CompoundCommand>("Create " + nodeType);
-            compound->add(std::make_unique<CreateNodeCommand>(nodeType, name, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set param + link",
-                [name, nodeType, paramValue, targetNode]() {
-                    auto* animator2 = Animator::instance();
-                    if (!animator2) return;
-                    auto* n = animator2->getRegisteredNode(name);
-                    if (!n || !n->getParamSpec()) return;
-                    if (nodeType == "ParticleNode") {
-                        auto* p = n->getParamSpec()->getParam("template");
-                        if (p) p->stringVal = paramValue;
-                    } else if (nodeType == "CompositorNode" || nodeType == "PostProcessNode") {
-                        auto* p = n->getParamSpec()->getParam("compositor");
-                        if (p) p->stringVal = paramValue;
-                    } else if (nodeType == "TextureNode") {
-                        auto* p = n->getParamSpec()->getParam("texture");
-                        if (p) p->stringVal = paramValue;
-                    } else if (nodeType == "MaterialNode") {
-                        auto* p = n->getParamSpec()->getParam("material");
-                        if (p) p->stringVal = paramValue;
-                    }
-                    // Force update so isolated nodes pick up the new param immediately
-                    n->update();
-                    // Create entity link if target is specified
-                    if (!targetNode.empty()) {
-                        auto* srcNode = animator2->getRegisteredNode(targetNode);
-                        if (srcNode && n) {
-                            auto srcIt = srcNode->getOutputs().find("entity");
-                            auto dstIt = n->getInputs().find("entity");
-                            if (srcIt != srcNode->getOutputs().end() &&
-                                dstIt != n->getInputs().end()) {
-                                animator2->link(srcIt->second, dstIt->second);
-                                n->onLinkChanged();
-                            }
-                        }
-                    }
-                },
-                []() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
-
-            // Position texture/material nodes next to their target in the node editor
-            if (!targetNode.empty() && (nodeType == "TextureNode" || nodeType == "MaterialNode")) {
-                if (mNodeEditorPanel) {
-                    mNodeEditorPanel->positionNodeNextTo(name, targetNode);
-                }
-            }
+        mViewportPanel->setCreateNodeCallback([this](const std::string& type, const std::string& value,
+                                                     const std::string& object) {
+            addContent(type, value, object, [this, object](const std::string& name) {
+                if (!object.empty()) mNodeEditorPanel->positionNodeNextTo(name, object);
+            });
         });
-
-        // Same callback for NodeEditorPanel drops
-        mNodeEditorPanel->setCreateNodeCallback([this](const std::string& nodeType, const std::string& paramValue,
-                                                        const std::string& targetNode) {
-            auto* animator = Animator::instance();
-            if (!animator) return;
-            std::string name = generateSceneObjectName(paramValue + ".mesh", animator);
-            auto compound = std::make_unique<CompoundCommand>("Create " + nodeType);
-            compound->add(std::make_unique<CreateNodeCommand>(nodeType, name, mLua));
-            compound->add(std::make_unique<LambdaCommand>("Set param + link",
-                [name, nodeType, paramValue, targetNode]() {
-                    auto* anim2 = Animator::instance();
-                    if (!anim2) return;
-                    auto* n = anim2->getRegisteredNode(name);
-                    if (!n || !n->getParamSpec()) return;
-                    if (nodeType == "TextureNode") {
-                        auto* p = n->getParamSpec()->getParam("texture");
-                        if (p) p->stringVal = paramValue;
-                    } else if (nodeType == "MaterialNode") {
-                        auto* p = n->getParamSpec()->getParam("material");
-                        if (p) p->stringVal = paramValue;
-                    }
-                    // Force update so isolated nodes pick up the new param immediately
-                    n->update();
-                    if (!targetNode.empty()) {
-                        auto* srcNode = anim2->getRegisteredNode(targetNode);
-                        if (srcNode && n) {
-                            auto srcIt = srcNode->getOutputs().find("entity");
-                            auto dstIt = n->getInputs().find("entity");
-                            if (srcIt != srcNode->getOutputs().end() &&
-                                dstIt != n->getInputs().end()) {
-                                anim2->link(srcIt->second, dstIt->second);
-                                n->onLinkChanged();
-                            }
-                        }
-                    }
-                },
-                []() {}
-            ));
-            CommandManager::instance().execute(std::move(compound));
-
-            // Schedule deferred positioning in the node editor
-            if (mNodeEditorPanel) {
-                mNodeEditorPanel->scheduleDropPosition(name, targetNode,
-                    mNodeEditorPanel->getDropScreenPos());
-            }
-        });
-
-        mViewportPanel->setApplyFxCallback([this](const std::string& fxType, const std::string& targetName) {
-            auto* animator = Animator::instance();
-            if (!animator) return;
-            // Generate FX name
-            std::string fxName = generateSceneObjectName(fxType + ".mesh", animator);
-            // Use the fxType directly as a node type name for FX nodes
-            // Check if fxType is a preset or a node type
-            auto* typeInfo = NodeTypeRegistry::instance().getType(fxType);
-            if (typeInfo) {
-                auto compound = std::make_unique<CompoundCommand>("Apply " + fxType + " to " + targetName);
-                compound->add(std::make_unique<CreateNodeCommand>(fxType, fxName, mLua));
-                // Auto-connect entity ports
-                compound->add(std::make_unique<LambdaCommand>("Auto-connect entity",
-                    [this, fxName, targetName]() {
-                        auto* animator = Animator::instance();
-                        if (!animator) return;
-                        auto* fxNode = animator->getRegisteredNode(fxName);
-                        auto* targetNode = animator->getRegisteredNode(targetName);
-                        if (!fxNode || !targetNode) return;
-                        // Set target_entity ParamSpec
-                        if (fxNode->getParamSpec()) {
-                            auto* p = fxNode->getParamSpec()->getParam("target_entity");
-                            if (p) p->stringVal = targetName;
-                        }
-                        // Create the DAG link (entity output → entity input)
-                        auto& srcOutputs = targetNode->getOutputs();
-                        auto& dstInputs = fxNode->getInputs();
-                        auto srcIt = srcOutputs.find("entity");
-                        auto dstIt = dstInputs.find("entity");
-                        if (srcIt != srcOutputs.end() && dstIt != dstInputs.end()) {
-                            animator->link(srcIt->second, dstIt->second);
-                        }
-                        fxNode->onLinkChanged();
-                    },
-                    [this, fxName, targetName]() {
-                        auto* animator = Animator::instance();
-                        if (!animator) return;
-                        auto* fxNode = animator->getRegisteredNode(fxName);
-                        if (!fxNode) return;
-                        if (fxNode->getParamSpec()) {
-                            auto* p = fxNode->getParamSpec()->getParam("target_entity");
-                            if (p) p->stringVal = "";
-                        }
-                        auto* targetNode = animator->getRegisteredNode(targetName);
-                        if (!targetNode) return;
-                        auto& srcOutputs = targetNode->getOutputs();
-                        auto& dstInputs = fxNode->getInputs();
-                        auto srcIt = srcOutputs.find("entity");
-                        auto dstIt = dstInputs.find("entity");
-                        if (srcIt != srcOutputs.end() && dstIt != dstInputs.end()) {
-                            animator->unlink(srcIt->second, dstIt->second);
-                        }
-                        fxNode->onLinkChanged();
-                    }
-                ));
-                CommandManager::instance().execute(std::move(compound));
-
-                // Position FX node to the right of the target in the node editor
-                if (mNodeEditorPanel) {
-                    auto positions = mNodeEditorPanel->getNodePositions();
-                    float targetX = 0, targetY = 0;
-                    for (auto& p : positions) {
-                        if (p.name == targetName) { targetX = p.x; targetY = p.y; break; }
-                    }
-                    // Count existing FX on this target to stack vertically
-                    int fxIndex = 0;
-                    for (auto& n : animator->getRegisteredNodeNames()) {
-                        auto* nd = animator->getRegisteredNode(n);
-                        if (nd && nd->getParamSpec() && n != fxName) {
-                            auto* te = nd->getParamSpec()->getParam("target_entity");
-                            if (te && te->stringVal == targetName) fxIndex++;
-                        }
-                    }
-                    std::vector<NodeEditorPanel::NodePosition> newPos;
-                    newPos.push_back({fxName, targetX + 200.0f, targetY + fxIndex * 100.0f});
-                    mNodeEditorPanel->setNodePositions(newPos);
-                }
-            }
+        mNodeEditorPanel->setCreateNodeCallback([this](const std::string& type, const std::string& value,
+                                                       const std::string& object) {
+            addContent(type, value, object, [this, object, at = mNodeEditorPanel->getDropScreenPos()](const std::string& name) {
+                mNodeEditorPanel->scheduleDropPosition(name, object, at);
+            });
         });
     }
 
     initImGui();
+    initPluginApi();
 
     // ImGui Test Engine initialization (v3.2.5)
     mTestEngine = ImGuiTestEngine_CreateContext();
@@ -795,14 +543,153 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     teIO.ConfigRunSpeed = ImGuiTestRunSpeed_Fast;
     ImGuiTestEngine_Start(mTestEngine, ImGui::GetCurrentContext());
     registerTests();
-    std::cout << "[StudioApp] ImGui Test Engine initialized (" << 25 << " tests)" << std::endl;
+    std::cout << "[StudioApp] ImGui Test Engine initialized (" << ImGui::GetVersion() << ")" << std::endl;
+}
+
+std::string StudioApp::chosenObject() const {
+    auto* animator = Animator::instance();
+    for (const auto& name : mNodeEditorPanel->getSelectedNodeNames())
+        if (auto* node = animator ? animator->getRegisteredNode(name) : nullptr;
+            node && node->getTypeName() == "SceneObjectNode") return name;
+    return {};
+}
+
+void StudioApp::addContent(const std::string& type, const std::string& value, const std::string& object,
+                           std::function<void(const std::string&)> then) {
+    static const std::map<std::string, std::string> settings = {
+        {"SceneObjectNode", "mesh_file"}, {"TextureNode", "texture"}, {"MaterialNode", "material"},
+        {"ParticleNode", "template"}, {"PostProcessNode", "compositor"}};
+    if (!NodeTypeRegistry::instance().getType(type)) return;
+    nlohmann::json params = nlohmann::json::object();
+    std::string base = value.empty() ? type : value;
+    if (type == "ShaderFxNode" && !value.empty()) {
+        const std::filesystem::path file(value);
+        const bool pixels = file.extension() == ".frag";
+        params = {{"vert_shader", pixels ? "passthrough.vert" : value}, {"frag_shader", pixels ? value : "passthrough.frag"}};
+        base = "Shader_" + file.stem().string();
+    } else if (const auto it = settings.find(type); it != settings.end() && !value.empty()) {
+        params[it->second] = value;
+    }
+    if (type != "SceneObjectNode") base += ".mesh";
+    mBetweenFrames.push_back([this, type, base, params, object, then = std::move(then)] {
+        auto* animator = Animator::instance();
+        if (!animator) return;
+        const std::string name = generateSceneObjectName(base, animator);
+        auto steps = std::make_unique<CompoundCommand>("Add " + name);
+        steps->add(std::make_unique<CreateNodeCommand>(type, name, mLua, nlohmann::json{{"params", params}}));
+        if (!object.empty()) steps->add(std::make_unique<CreateLinkCommand>(object, "entity", name, "entity"));
+        CommandManager::instance().execute(std::move(steps));
+        if (then && animator->getRegisteredNode(name)) then(name);
+    });
+}
+
+// Un nœud va être détruit : tout ce qui le désigne dans l'interface doit l'oublier.
+void StudioApp::followRename(const std::string& from, const std::string& to) {
+    const bool shown = mNodeEditorPanel->getSelectedNodeName() == from;
+    mNodeEditorPanel->renameNode(from, to);
+    mTimelinePanel->renameNode(from, to);
+    mPerformanceModePanel->renameNode(from, to);
+    mEffectRackPanel->renameNode(from, to);
+    mCompositorStackPanel->renameNode(from, to);
+    mSerializer.renameNode(from, to);
+    PresetLoader::renameNode(from, to);
+    auto& learned = LearnBindingManager::instance();
+    for (size_t i = 0; i < learned.bindingCount(); ++i)
+        if (auto& target = learned.getBindingMut(i).target; target.node == from) target.node = to;
+    for (auto& binding : MidiLearnManager::instance().getBindings())
+        if (binding.target.nodeName == from) binding.target.nodeName = to;
+    if (sol::optional<sol::table> sceneNodes = mLua["_sceneNodes"]) {
+        (*sceneNodes)[to] = (*sceneNodes)[from].get<sol::object>();
+        (*sceneNodes)[from] = sol::nil;
+    }
+    if (shown) showSelection(to, mNodeEditorPanel.get());
+}
+
+void StudioApp::forgetNode(AnimationNode& node) {
+    const std::string& name = node.getName();
+    if (mNodeEditorPanel) mNodeEditorPanel->forgetNode(name);
+    auto* sceneObject = dynamic_cast<SceneObjectNode*>(&node);
+    if (mViewportPanel) {
+        auto* picker = mViewportPanel->getPicker();
+        if (picker && picker->getSelectedNodeName() == name) picker->deselect();
+        // Objet, lampe ou particules : tout ce qui se choisit dans la vue 3D.
+        auto* gizmo = mViewportPanel->getGizmo();
+        if (gizmo && gizmo->getNode() == &node) gizmo->clearTarget();
+        auto* camera = mViewportPanel->getCameraController();
+        if (camera && camera->getLockTarget() && camera->getLockTarget() == sceneNodeOf(&node)) camera->setOrbitLockTarget(nullptr);
+    }
+    if (sceneObject && mLua["_sceneNodes"].valid()) {
+        sol::object sn = mLua["_sceneNodes"][name];
+        mLua["_sceneNodes"][name] = sol::nil;
+        if (sn.valid() && mLua["_rotateTarget"].valid() && sn == mLua["_rotateTarget"])
+            mLua["_rotateTarget"] = sol::nil;
+    }
+}
+
+// ── Ce que le Studio offre aux plugins et aux scripts ────────────────────────
+
+void StudioApp::initPluginApi() {
+    PluginManager::instance().setEnabledHook([this](const std::string&) {
+        // Des nœuds d'un projet ouvert sans ce plugin l'attendent peut-être.
+        mBetweenFrames.push_back([this] { reviveMissingNodes(mLua); });
+    });
+
+    sol::table bbfx = mLua["bbfx"];
+    sol::table scene = bbfx["scene"].get_or_create<sol::table>();
+    sol::table output = bbfx["output"].get_or_create<sol::table>();
+
+    // bbfx.scene.applyPreset(graph [, { add = true }]) : pose des nœuds et leurs liens, à la
+    // place de la scène ouverte ou en plus d'elle. Annulable.
+    scene["applyPreset"] = [this](const sol::object& graph, sol::optional<sol::table> options) {
+        const auto content = graphFromScript(luaToJson(graph));
+        const bool add = options && options->get_or("add", false);
+        mBetweenFrames.push_back([this, content, add] {
+            auto command = std::make_unique<ApplyGraphCommand>(add ? "Add nodes" : "Apply scene", content, add, mLua);
+            auto* applied = command.get();
+            CommandManager::instance().execute(std::move(command));
+            if (const auto missing = applied->problems().size())
+                ToastSystem::instance().toast(std::to_string(missing) + " element(s) could not be restored", ToastSeverity::Warning, 6.0f);
+        });
+    };
+
+    // bbfx.output.applyTemplate(outputs) : remplace les sorties. Annulable.
+    output["applyTemplate"] = [this](const sol::object& outputs) {
+        auto content = luaToJson(outputs);
+        if (content.is_object() && content.contains("slots")) content = nlohmann::json(content["slots"]);
+        if (content.is_object() && content.empty()) content = nlohmann::json::array();
+        if (!content.is_array()) throw std::runtime_error("a list of outputs is expected");
+        for (std::size_t i = 0; i < content.size(); ++i) {
+            const auto refuse = [&](const std::string& why) { throw std::runtime_error("output " + std::to_string(i + 1) + ": " + why); };
+            if (!content[i].is_object()) refuse("a table is expected");
+            try {
+                OutputSlot trial;
+                trial.fromJson(content[i]);
+                if (trial.width < 1 || trial.height < 1 || trial.width > 16384 || trial.height > 16384) refuse("impossible size");
+            } catch (const nlohmann::json::exception& e) {
+                refuse(e.what());
+            }
+        }
+        mBetweenFrames.push_back([this, content] {
+            auto* manager = mEngine->getOutputManager();
+            if (!manager) return;
+            CommandManager::instance().execute(std::make_unique<ApplyOutputsCommand>("Apply outputs", manager->toJson(), content,
+                [this, manager](const nlohmann::json& wanted) {
+                    manager->fromJson(wanted, Engine::instance()->getSceneManager());
+                    mEngine->invalidateFBOCache();
+                }));
+        });
+    };
 }
 
 StudioApp::~StudioApp() {
+    PluginManager::instance().setEnabledHook({});
+    setNodeDestroyHook(nullptr);
+    setNodeEditorForCommands(nullptr);
     if (mTestEngine) {
         ImGuiTestEngine_Stop(mTestEngine);
     }
-    removeLockFile();
+    closeSession();
+    ScriptPanelRegistry::instance().clear();   // panneaux dessinés par des fonctions Lua
     shutdownImGui(); // destroys ImGui context first
     if (mTestEngine) {
         ImGuiTestEngine_DestroyContext(mTestEngine); // then test engine
@@ -819,7 +706,9 @@ void StudioApp::initImGui() {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;   // Dockable panels
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    io.IniFilename = "imgui.ini"; // Persist layout
+    mLayoutFile = UserPaths::settingsFile("imgui.ini").string();
+    io.IniFilename = mLayoutFile.c_str();   // disposition des panneaux
+    io.Fonts->AddFontDefaultVector();       // nette à toutes les tailles
 
     applyDarkTheme();
 
@@ -847,6 +736,7 @@ void StudioApp::shutdownImGui() {
 void StudioApp::applyDarkTheme() {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
+    style.FontSizeBase = static_cast<float>(SettingsManager::instance().get().fontSize);
 
     // Base palette
     ImVec4 bg       = {0.10f, 0.10f, 0.10f, 1.00f}; // #1A1A1A
@@ -860,8 +750,9 @@ void StudioApp::applyDarkTheme() {
     style.Colors[ImGuiCol_ChildBg]          = panel;
     style.Colors[ImGuiCol_PopupBg]          = panel;
     style.Colors[ImGuiCol_Border]           = border;
-    style.Colors[ImGuiCol_FrameBg]          = panel;
-    style.Colors[ImGuiCol_FrameBgHovered]   = border;
+    // Plus clair que le fond des panneaux : une glissière ou un champ vide se voit.
+    style.Colors[ImGuiCol_FrameBg]          = {0.21f, 0.21f, 0.21f, 1.00f};
+    style.Colors[ImGuiCol_FrameBgHovered]   = {0.26f, 0.26f, 0.26f, 1.00f};
     style.Colors[ImGuiCol_TitleBg]          = bg;
     style.Colors[ImGuiCol_TitleBgActive]    = {0.10f, 0.30f, 0.30f, 1.00f};
     style.Colors[ImGuiCol_Tab]              = panel;
@@ -908,7 +799,11 @@ void StudioApp::run() {
         if (total > 0) {
             std::cout << "[AssetManifest] loaded " << total << " entries" << std::endl;
         }
+        mDeliveredAssets = mf.getEntries();
     }
+
+    // Les plugins actifs le redeviennent avant l'ouverture du projet : ses nœuds en ont besoin.
+    PluginManager::instance().autoEnableFromSettings();
 
     // Load scene setup script — always needed to create camera, lights, mesh
     {
@@ -925,20 +820,7 @@ void StudioApp::run() {
         }
     }
 
-    // Start TCP REPL server for remote debugger access (port 33195)
-    {
-        auto shellResult = mLua.safe_script(R"(
-            local ok, err = pcall(function()
-                require 'shell.server'
-                ShellServer:new({port = 33195, max_clients = 2})
-            end)
-            if ok then
-                print("[Studio] TCP Debugger listening on port 33195")
-            else
-                print("[Studio] TCP Debugger not available: " .. tostring(err))
-            end
-        )", sol::script_pass_on_error);
-    }
+    applyCommandPort();
 
     // v3.5.2 Sprint S8 Lot AV.5 — CLI --demo <name> : short-circuit le chargement
     // de projet par défaut, charge directement le builder de la démo demandée.
@@ -950,54 +832,31 @@ void StudioApp::run() {
             std::cerr << "[Studio] --demo: builder not found: " << builderPath << std::endl;
         } else {
             std::cout << "[Studio] --demo: loading " << builderPath << std::endl;
-            // Clear user graph (équivalent du handler File → Open Demo).
-            if (auto* anim = Animator::instance()) {
-                auto names = anim->getRegisteredNodeNames();
-                for (auto& n : names) {
-                    if (n == "time") continue;
-                    if (n.rfind("shell/", 0) == 0 || n.rfind("_dbg_", 0) == 0 || n.rfind("_test_", 0) == 0) continue;
-                    if (auto* nd = anim->getRegisteredNode(n)) { anim->removeNode(nd); nd->cleanup(); delete nd; }
-                }
-            }
-            // Run builder.setup().
-            mLua.safe_script("local _b = dofile('" + builderPath + "'); if type(_b)=='table' and type(_b.setup)=='function' then _b.setup() end",
-                             sol::script_pass_on_error);
-            { sol::optional<sol::function> fn = mLua["_dbg_process_pending"]; if (fn) (*fn)(); }
-            mProjectPath.clear();
-            mProjectDirty = false;
-            SDL_SetWindowTitle(mEngine->getSDLWindow(),
-                ("BBFx Studio — demo: " + mInitialDemo).c_str());
+            openSceneScript(builderPath, "demo: " + mInitialDemo);
         }
     } else
     // Load project: --default/--reset → template, else last saved project, else template
     {
         auto& settings = SettingsManager::instance();
-        const auto& lastPath = settings.get().lastProjectPath;
-        bool loadTemplate = mForceDefault || lastPath.empty() || !std::filesystem::exists(lastPath);
-
-        if (!loadTemplate) {
-            std::cout << "[Studio] Loading last project: " << lastPath << std::endl;
-            loadProject(lastPath);
-        } else {
-            // v3.5.2 Sprint S8 Lot AU — fresh-start fallback = the cleaned
-            // reference scene (demo_studio_base). The legacy
-            // data/templates/default.bbfx-project is kept only as a last resort
-            // (it has a pre-existing startup hang on some setups — see Lot AU.3).
+        mRecentProjects = settings.get().recentProjects;
+        const std::string lastPath = mInitialProject.empty() ? settings.get().lastProjectPath : mInitialProject;
+        std::error_code ec;
+        if (!mInitialProject.empty() && !std::filesystem::exists(lastPath, ec))
+            ToastSystem::instance().toast("Project not found: " + lastPath, ToastSeverity::Error, 8.0f);
+        const bool reopen = !mForceDefault && !lastPath.empty() && std::filesystem::exists(lastPath, ec);
+        if (reopen) std::cout << "[Studio] Loading project: " << lastPath << std::endl;
+        if (!reopen || !loadProject(lastPath)) {
+            // Scène d'accueil : elle n'a pas de nom et ne devient pas « le dernier projet ».
             std::string startupScene = "lua/demos/projects/demo_studio_base.bbfx-project";
-            if (!std::filesystem::exists(startupScene))
-                startupScene = "data/templates/default.bbfx-project";
+            if (!std::filesystem::exists(startupScene)) startupScene = "data/templates/default.bbfx-project";
             if (std::filesystem::exists(startupScene)) {
                 std::cout << "[Studio] Loading startup scene: " << startupScene << std::endl;
-                loadProject(startupScene);
-                mProjectPath.clear();
-                SDL_SetWindowTitle(mEngine->getSDLWindow(),
-                                   ("BBFx Studio v" + std::string(BBFX_VERSION_STRING) + " — " + BBFX_VERSION_NAME).c_str());
+                openDocument(startupScene);
             }
         }
-        if (mRecentProjects.empty() && !settings.get().recentProjects.empty()) {
-            mRecentProjects = settings.get().recentProjects;
-        }
     }
+    mSceneReady = true;
+    updateTitle();
 
     while (mRunning) {
       // (Major fix) Filet par frame : un throw d'un node/panel/Lua/OGRE ne doit pas
@@ -1012,6 +871,13 @@ void StudioApp::run() {
             sol::optional<sol::function> fn = mLua["_dbg_process_pending_load"];
             if (fn) (*fn)();
         }
+        PluginManager::instance().processPending();
+        if (!mBetweenFrames.empty()) {
+            const auto actions = std::move(mBetweenFrames);
+            mBetweenFrames.clear();
+            for (const auto& action : actions) action();
+        }
+        TestHooks::runFrame(mLua);
 
         // ── Events ───────────────────────────────────────────────────────────
         handleEvents();
@@ -1022,139 +888,76 @@ void StudioApp::run() {
         // input but the Studio main loop didn't → joystick/gamepad nodes inert.
         if (auto* im = mEngine ? mEngine->getInputManager() : nullptr) im->capture();
 
+        updateControllers();
+        // La setlist avance panneau fermé et en mode Performance aussi.
+        if (time && !mTimelinePanel->isPaused()) {
+            const double dt = mExportDialog.isExporting() ? mEngine->getOfflineDt() : std::min(0.1f, ImGui::GetIO().DeltaTime);
+            mSetEditorPanel->update(dt * time->getBPM() / 60.0);
+        }
+
         // ── Animation DAG ─────────────────────────────────────────────────────
-        if (time && !mTimelinePanel->isPaused()) time->update();
+        followDetectedTempo();
+        if (time) mTimelinePanel->isPaused() ? time->idle() : time->update();
         // Automation: loop region wrap + evaluation
         if (time && !mTimelinePanel->isPaused()) {
-            float bpm = time->getBPM();
-            float currentBeat = (bpm > 0.0f) ? time->getTotalTime() * bpm / 60.0f : 0.0f;
+            const float before = time->getPreviousBeat();
+            float currentBeat = time->getBeat();
+            mChordFade.advance(currentBeat - before);
 
-            // Loop region wrap
-            auto& loop = mTimelinePanel->getAutomation().loopRegion;
-            if (loop.active && loop.endBeat > loop.startBeat && currentBeat >= loop.endBeat) {
-                float seekTime = loop.startBeat * 60.0f / bpm;
-                time->seekTo(seekTime);
-                currentBeat = loop.startBeat;
+            // Boucle : la lecture repart du début en gardant l'avance prise sur la fin.
+            const auto loop = mTimelinePanel->getAutomation().loopRegion;
+            const bool wrapped = loop.active && loop.endBeat > loop.startBeat && currentBeat >= loop.endBeat;
+            if (wrapped) {
+                currentBeat = loop.startBeat + std::fmod(currentBeat - loop.endBeat, loop.endBeat - loop.startBeat);
+                time->seekToBeat(currentBeat);
             }
+            // Vrai si ce battement est passé pendant l'image, retour de boucle compris.
+            const auto played = [&](float beat) {
+                if (!wrapped) return before < beat && beat <= currentBeat;
+                return (before < beat && beat < loop.endBeat) || (loop.startBeat <= beat && beat <= currentBeat);
+            };
 
-            // Chord snapshot auto-restore + crossfade
-            {
-                float prevBeat2 = currentBeat - (time->getOutputs().at("dt")->getValue() * bpm / 60.0f);
-                for (auto& cb : mTimelinePanel->getChordBlocks()) {
-                    if (!cb.snapshot.empty() && prevBeat2 < cb.startBeat && currentBeat >= cb.startBeat) {
-                        // Entering chord with snapshot — inject values (with crossfade if transitionBeats > 0)
-                        if (animator) {
-                            for (auto& [key, targetVal] : cb.snapshot) {
-                                auto dot = key.find('.');
-                                if (dot == std::string::npos) continue;
-                                std::string nodeName = key.substr(0, dot);
-                                std::string portName = key.substr(dot + 1);
-                                auto* n = animator->getRegisteredNode(nodeName);
-                                if (!n) continue;
-                                auto& inputs = n->getInputs();
-                                auto it = inputs.find(portName);
-                                if (it == inputs.end()) continue;
-                                // Immediate restore (crossfade would need per-frame state tracking)
-                                it->second->setValue(targetVal);
-                            }
-                        }
-                    }
-                }
-            }
+            // Entrée dans un accord : ses valeurs arrivent en fondu.
+            for (const auto& cb : mTimelinePanel->getChordBlocks())
+                if (!cb.snapshot.empty() && played(cb.startBeat))
+                    mChordFade.start(cb.snapshot, cb.transitionBeats, std::max(0.0f, currentBeat - cb.startBeat));
 
-            // Trigger events
-            float prevBeat = currentBeat - (time->getOutputs().at("dt")->getValue() * bpm / 60.0f);
-            for (auto& te : mTimelinePanel->getAutomation().triggerEvents) {
-                if (prevBeat < te.beat && currentBeat >= te.beat) {
-                    // Parse and execute action
-                    if (te.action.substr(0, 6) == "chord:" && te.action.size() > 6) {
-                        std::string chordName = te.action.substr(6);
-                        mLua["ChordSystem"]["toggle"](chordName);
-                    } else if (te.action.substr(0, 7) == "enable:" && te.action.size() > 7) {
-                        std::string nodeName = te.action.substr(7);
-                        if (animator) {
-                            auto* n = animator->getRegisteredNode(nodeName);
-                            if (n) n->setEnabled(true);
-                        }
-                    } else if (te.action.substr(0, 8) == "disable:" && te.action.size() > 8) {
-                        std::string nodeName = te.action.substr(8);
-                        if (animator) {
-                            auto* n = animator->getRegisteredNode(nodeName);
-                            if (n) n->setEnabled(false);
-                        }
-                    } else if (te.action.substr(0, 11) == "chord_jump:" && te.action.size() > 11) {
-                        std::string chordName = te.action.substr(11);
-                        if (mTimelinePanel) {
-                            for (auto& cb : mTimelinePanel->getChordBlocks()) {
-                                if (cb.name == chordName) {
-                                    float seekTime = cb.startBeat * 60.0f / bpm;
-                                    time->seekTo(seekTime);
-                                    break;
-                                }
-                            }
-                        }
-                    } else if (te.action.substr(0, 7) == "preset:" && te.action.size() > 7) {
-                        std::string presetName = te.action.substr(7);
-                        std::string cmd = "instantiatePreset('" + presetName + "')";
-                        mLua.safe_script(cmd, sol::script_pass_on_error);
-                    }
-                }
-            }
+            for (const auto& event : mTimelinePanel->getAutomation().triggerEvents)
+                if (played(event.beat)) runTimelineAction(event.action, std::max(0.0f, currentBeat - event.beat));
 
             // Automation injection
-            if (mAutomationEngine) {
-                mAutomationEngine->evaluate(currentBeat, animator);
-            }
+            if (mAutomationEngine) mAutomationEngine->evaluate(currentBeat, animator);
+            mShownBeat = currentBeat;
+        } else if (time && mAutomationEngine && time->getBeat() != mShownBeat) {
+            // Tête de lecture déplacée en pause : l'image montre les pistes à cet endroit.
+            mShownBeat = time->getBeat();
+            mAutomationEngine->evaluate(mShownBeat, animator);
         }
+        mPerformanceModePanel->update(time ? time->getBeat() : 0.0f);
         if (animator) animator->renderOneFrame();
 
-        // ── Update all registered nodes (DAG only updates connected ones) ────
-        // v3.5.2 Sprint S8 Lot AT — call tick() (not update()) on EVERY node,
-        // even disabled ones, so the universal `enabled` DAG port can re-enable
-        // a node from an upstream signal (joystick toggle, beat trigger, …).
-        // tick() = syncEnabledFromPort() + (mEnabled ? update() : nothing).
-        if (animator) {
-            for (auto& name : animator->getRegisteredNodeNames()) {
-                auto* node = animator->getRegisteredNode(name);
-                if (node && node->getTypeName() != "RootTimeNode") {
-                    node->tick();
-                }
-            }
-        }
+        // Les créations et suppressions demandées par les scripts d'essai passent au début de
+        // la boucle : demandées à l'image N, elles sont visibles à l'image N+1.
 
-        // NOTE: Do NOT call _dbg_process_pending() here — even after the node update
-        // loop completes, the Animator may hold internal references that get invalidated
-        // by node creation/deletion. The ONLY safe place is at the TOP of the main loop.
-        // Test WL(3) accounts for this: op queued frame N → processed frame N+1 step 1
-        // → test resumes frame N+3 step 4.
-
-        // NOTE: Compositors are NOT applied in Studio Mode (FBO corruption with ImGui).
-        // They are applied in Performance Mode only, via PerformanceModePanel::applyCompositorChain().
+        if (time) mEngine->getPostProcessStack()->advance(time->getOutputs().at("dt")->getValue());
 
         // ── OGRE: render to RenderTexture ─────────────────────────────────────
+        // Le public (sortie, spectacle, export) reçoit l'image sans les repères de l'éditeur.
+        const bool editing = !mPerformanceMode && !mExportDialog.isExporting();
+        const bool audience = mEngine->hasAudience();
+        mEngine->showEditorAids(editing && !audience);
         mViewportPanel->updateOgreRender();
+        mExportDialog.captureFrame(*mEngine);
 
         // ── Output windows: render to each projector (v3.4 Lot A) ────────────
-        if (mEngine) mEngine->updateOutputTarget();
+        mEngine->updateOutputTarget();
+        if (editing && audience) {      // puis la vue de travail les retrouve
+            mEngine->showEditorAids(true);
+            mEngine->updateRenderTarget(false);
+        }
 
         // ── Network sync poll (v3.4 Lot F) ────────────────────────────────────
         if (mSyncManager) mSyncManager->poll();
-
-        // ── MIDI learn capture hors Performance Mode (D17/D18) ────────────────
-        // La capture du MIDI learn ne tournait que dans PerformanceModePanel (actif
-        // uniquement en perf mode) → Learn impossible à compléter en session normale
-        // (MidiMappingPanel / EffectRackPanel). On poll + processMessages ICI, mais
-        // SEULEMENT pendant un learn actif et hors perf mode : éviter de drainer la
-        // queue MIDI quand d'autres consommateurs (MidiInputNode, MidiActivityPanel)
-        // en ont besoin, et éviter le double-drain avec PerformanceModePanel.
-        if (!mPerformanceMode) {
-            auto& mlm = MidiLearnManager::instance();
-            if (mlm.isLearning()) {
-                if (auto* midiMgr = MidiDeviceManager::instance()) {
-                    mlm.processMessages(midiMgr->poll());
-                }
-            }
-        }
 
         // ── HTTP client main-thread callback drain (v3.5 Lot E) ───────────────
         HttpClient::instance().pumpMainThread();
@@ -1165,22 +968,11 @@ void StudioApp::run() {
 
         // ── N4 — drain des demandes de preset OSC (/bbfx/preset/load/<name>) ──
         // Le chargement touche le graphe → main-thread uniquement. On appelle le
-        // loader Lua dbg.preset(name) pour chaque demande empilée par OscInputNode.
+        // chargeur de presets pour chaque demande empilée par OscInputNode.
         if (!gPendingOscPresetLoads.empty()) {
             auto pending = std::move(gPendingOscPresetLoads);
             gPendingOscPresetLoads.clear();
-            sol::object dbgObj = mLua["dbg"];
-            if (dbgObj.is<sol::table>()) {
-                sol::function presetFn = dbgObj.as<sol::table>()["preset"];
-                for (auto& nm : pending) {
-                    if (presetFn.valid()) {
-                        try { presetFn(nm); }
-                        catch (const std::exception& e) {
-                            std::cerr << "[OSC] preset load '" << nm << "' failed: " << e.what() << std::endl;
-                        }
-                    }
-                }
-            }
+            for (auto& nm : pending) Debugger::queuePreset(nm);
         }
 
         // ── Tempo callback dispatch (v3.5 Lot N) ──────────────────────────────
@@ -1189,17 +981,18 @@ void StudioApp::run() {
         // ── Plugin hot-reloader (v3.5 Lot U) — rate-limited 500ms scan ─────────
         PluginHotReloader::instance().tick();
 
-        // ── Auto-save ─────────────────────────────────────────────────────────
+        // ── Projet : fin d'ouverture, indicateur de modification, sauvegarde ───
+        followProjectState();
         tickAutoSave();
 
         // ── ImGui frame ───────────────────────────────────────────────────────
         renderFrame();
       } catch (const std::exception& e) {
-        std::cerr << "[StudioApp] Exception interceptée pendant la frame (skip-frame, "
-                     "session préservée) : " << e.what() << std::endl;
+        std::cerr << "[StudioApp] Error while drawing this frame, skipped: " << e.what() << std::endl;
+        TestHooks::noteFrameError(e.what());
       } catch (...) {
-        std::cerr << "[StudioApp] Exception non-standard interceptée pendant la frame "
-                     "(skip-frame, session préservée)." << std::endl;
+        std::cerr << "[StudioApp] Unknown error while drawing this frame, skipped." << std::endl;
+        TestHooks::noteFrameError("unknown exception");
       }
     }
 
@@ -1219,10 +1012,30 @@ void StudioApp::run() {
     }
 }
 
+bool StudioApp::showPanel(const std::string& name, bool on) {
+    const std::map<std::string, bool*> panels = {
+        {"Viewport", &mShowViewport}, {"Node Editor", &mShowNodeEditor}, {"Inspector", &mShowInspector},
+        {"Timeline", &mShowTimeline}, {"Preset Browser", &mShowPresetBrowser}, {"Console", &mShowConsole},
+        {"Set Editor", &mShowSetEditor}, {"Scene Hierarchy", &mShowSceneHierarchy},
+        {"Compositor Stack", &mShowCompositorStack}, {"Shader Gallery", &mShowShaderGallery},
+        {"Material Editor", &mShowMaterialEditor}, {"Undo History", &mShowUndoHistory},
+        {"MIDI Activity", &mShowMidiActivity}, {"MIDI Mapping", &mShowMidiMapping}, {"Effect Rack", &mShowEffectRack},
+        {"Output Manager", &mShowOutputManager}, {"OSC Browser", &mShowOscBrowser}, {"Surface Editor", &mShowSurfaceEditor},
+        {"Master View", &mShowMasterView}, {"Asset Browser", &mShowAssetBrowser}, {"Learn Panel", &mShowLearnPanel},
+        {"Plugin Manager", &mShowPluginManager}, {"Plugin Errors", &mShowPluginErrors},
+        {"Community Browser", &mShowCommunityBrowser}, {"Author Profile", &mShowAuthorProfile},
+        {"Gamepad", &mShowGamepadPanel}, {"About", &mShowAbout}, {"Shortcuts", &mShowShortcuts}, {"Settings", &mShowSettings}};
+    const auto it = panels.find(name);
+    if (it == panels.end()) return false;
+    *it->second = on;
+    if (name == "Learn Panel" && mLearnPanel) mLearnPanel->setVisible(on);
+    return true;
+}
+
 void StudioApp::handleEvents() {
     SDL_Event evt;
     while (SDL_PollEvent(&evt)) {
-        handleEvent(evt);
+        if (!TestHooks::isStray(evt)) handleEvent(evt);
     }
 }
 
@@ -1281,11 +1094,15 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
         }
     }
 
-    // Global events that always apply
-    if (evt.type == SDL_EVENT_QUIT) {
-        mRunning = false;
+    // Fermeture : la croix de la fenêtre principale, Alt+F4 ou la fin de la session Windows.
+    if (evt.type == SDL_EVENT_QUIT ||
+        (evt.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
+         evt.window.windowID == SDL_GetWindowID(mEngine->getSDLWindow()))) {
+        if (!mAfterLeave) requestExit();
         return;
     }
+    if (evt.type == SDL_EVENT_KEY_UP || evt.type == SDL_EVENT_MOUSE_BUTTON_UP || evt.type == SDL_EVENT_MOUSE_WHEEL)
+        mInputSeen = true;
 
     // ── Effect Rack keyboard learn (capture key before global shortcuts) ────
     if (evt.type == SDL_EVENT_KEY_DOWN && mEffectRackPanel) {
@@ -1293,250 +1110,12 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     }
 
     if (evt.type == SDL_EVENT_KEY_DOWN) {
-        if (evt.key.key == SDLK_ESCAPE) {
-            if (mWarpWizard.isActive()) {
-                // Escape during wizard = cancel (secondary path, handled above if output window focused)
-                mWarpWizard.handleEscapeKey();
-                mWarpWizard = WarpWizard{};
-                return;
-            }
-            if (mPerformanceMode) {
-                mPerformanceMode = false;
-                if (mPerformanceModePanel && mEngine)
-                    mPerformanceModePanel->removeCompositorChain(mEngine.get());
-                if (mEngine)
-                    mEngine->invalidateFBOCache();
-                if (mViewportPanel)
-                    mViewportPanel->invalidateSize();
-            } else if (mViewportPanel && mViewportPanel->getGizmo() &&
-                       mViewportPanel->getGizmo()->isInKeyboardMode()) {
-                mViewportPanel->getGizmo()->cancelKeyboardTransform();
-            } else if (mViewportPanel && mViewportPanel->getPicker() &&
-                       !mViewportPanel->getPicker()->getSelectedNodeName().empty()) {
-                mViewportPanel->getPicker()->deselect();
-                if (mViewportPanel->getGizmo()) mViewportPanel->getGizmo()->clearTarget();
-            } else {
-                mRunning = false;
-            }
-            return;
-        }
-        if (evt.key.key == SDLK_F5) {
-            mPerformanceMode = !mPerformanceMode;
-            if (mPerformanceMode) {
-                // Entering Performance Mode: apply compositors
-                if (mPerformanceModePanel && mEngine)
-                    mPerformanceModePanel->applyCompositorChain(mEngine.get());
-            } else {
-                // Exiting Performance Mode: remove compositors and restore viewport
-                if (mPerformanceModePanel && mEngine)
-                    mPerformanceModePanel->removeCompositorChain(mEngine.get());
-                if (mEngine)
-                    mEngine->invalidateFBOCache();
-                if (mViewportPanel)
-                    mViewportPanel->invalidateSize();
-            }
-            return;
-        }
-        if (evt.key.key == SDLK_F11) {
-            if (mEngine && mEngine->isOutputOpen()) {
-                mEngine->toggleOutputFullscreen();
-            }
-            return;
-        }
-        // +/- : BPM up/down — Ctrl held: ±5, plain: ±1
-        {
-            const float bpmStep = (evt.key.mod & SDL_KMOD_CTRL) ? 5.0f : 1.0f;
-            if (evt.key.key == SDLK_PLUS || evt.key.key == SDLK_KP_PLUS ||
-                evt.key.key == SDLK_EQUALS) {
-                if (mTimelinePanel) mTimelinePanel->changeBPM(+bpmStep);
-                return;
-            }
-            if (evt.key.key == SDLK_MINUS || evt.key.key == SDLK_KP_MINUS) {
-                if (mTimelinePanel) mTimelinePanel->changeBPM(-bpmStep);
-                return;
-            }
-        }
-
-        bool ctrl  = (evt.key.mod & SDL_KMOD_CTRL)  != 0;
-        bool shift = (evt.key.mod & SDL_KMOD_SHIFT) != 0;
-
-        // Ctrl+Shift+O : Output Manager
-        // Ctrl+Shift+N : Network Sync panel
-        if (ctrl && shift && evt.key.key == SDLK_O) { mShowOutputManager = !mShowOutputManager; return; }
-        if (ctrl && shift && evt.key.key == SDLK_S) { mShowSurfaceEditor = !mShowSurfaceEditor; return; }
-        if (ctrl && shift && evt.key.key == SDLK_N) { mShowNetworkPanel  = !mShowNetworkPanel;  return; }
-        if (ctrl && shift && evt.key.key == SDLK_M) { mShowMasterView    = !mShowMasterView;    return; }
-        // v3.5 Lot H: Ctrl+Shift+P is the Command Palette (VS Code convention).
-        // PANIC ALL moves to Ctrl+Shift+! (exclamation) to free the shortcut.
-        if (ctrl && shift && evt.key.key == SDLK_P) {
-            CommandPalette::instance().open();
-            return;
-        }
-        if (ctrl && shift && evt.key.key == SDLK_1) { panicAll(); return; }
-        // v3.5 Lot H: Ctrl+Shift+C opens the Community Browser.
-        if (ctrl && shift && evt.key.key == SDLK_C) {
-            mShowCommunityBrowser = !mShowCommunityBrowser;
-            if (mShowCommunityBrowser && mCommunityBrowserPanel)
-                mCommunityBrowserPanel->requestRefresh();
-            return;
-        }
-        // v3.5 Lot D: Ctrl+Shift+X toggles Plugin Manager window.
-        if (ctrl && shift && evt.key.key == SDLK_X) { mShowPluginManager = !mShowPluginManager; return; }
-        // v3.5 Lot G: Ctrl+Shift+E toggles Plugin Errors window.
-        if (ctrl && shift && evt.key.key == SDLK_E) {
-            mShowPluginErrors = !mShowPluginErrors;
-            if (mShowPluginErrors) PluginErrorLog::instance().acknowledgeAll();
-            return;
-        }
-        // v3.5 Lot L: Ctrl+Shift+G toggles the Gamepad panel.
-        if (ctrl && shift && evt.key.key == SDLK_G) {
-            mShowGamepadPanel = !mShowGamepadPanel;
-            return;
-        }
-        // v3.5.1 Lot L: Ctrl+Shift+A toggles the Asset Browser.
-        if (ctrl && shift && evt.key.key == SDLK_A) {
-            mShowAssetBrowser = !mShowAssetBrowser;
-            return;
-        }
-        // v3.5.2 Sprint S7 Lot Y: Ctrl+Shift+L toggles the Learn Panel.
-        if (ctrl && shift && evt.key.key == SDLK_L) {
-            mShowLearnPanel = !mShowLearnPanel;
-            if (mLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);
-            return;
-        }
-
-        if (ctrl && evt.key.key == SDLK_S) {
-            if (mProjectPath.empty()) {
-                saveProject("project.bbfx-project");
-            } else {
-                saveProject(mProjectPath);
-            }
-            return;
-        }
-        if (ctrl && evt.key.key == SDLK_Z) {
-            CommandManager::instance().undo();
-            return;
-        }
-        if (ctrl && evt.key.key == SDLK_Y) {
-            CommandManager::instance().redo();
-            return;
-        }
-        // Ctrl+D: handled by NodeEditorPanel via ImGui key polling
-        if (ctrl && evt.key.key == SDLK_N) {
-            newProject();
-            return;
-        }
-        if (ctrl && evt.key.key == SDLK_O) {
-            static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0All Files\0*.*\0";
-            auto path = openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Project");
-            if (!path.empty()) loadProject(path);
-            return;
-        }
-        if (ctrl && evt.key.key == SDLK_COMMA) {
-            mShowSettings = true;
-            return;
-        }
-        if (ctrl && evt.key.key == SDLK_E) {
-            mExportDialog.open();
-            return;
-        }
-        // F1 = Help/About
-        if (evt.key.key == SDLK_F1) {
-            mShowAbout = true;
-            return;
-        }
-        // F2 = Toggle Console
-        if (evt.key.key == SDLK_F2) {
-            mShowConsole = !mShowConsole;
-            return;
-        }
-        // F3 = Toggle Inspector
-        if (evt.key.key == SDLK_F3) {
-            mShowInspector = !mShowInspector;
-            return;
-        }
-        // F4 = Toggle Timeline
-        if (evt.key.key == SDLK_F4) {
-            mShowTimeline = !mShowTimeline;
-            return;
-        }
-        // F6 = Toggle Preset Browser
-        if (evt.key.key == SDLK_F6) {
-            mShowPresetBrowser = !mShowPresetBrowser;
-            return;
-        }
-        // F7 = Toggle Node Editor
-        if (evt.key.key == SDLK_F7) {
-            mShowNodeEditor = !mShowNodeEditor;
-            return;
-        }
-        // F8 = Toggle Scene Hierarchy
-        if (evt.key.key == SDLK_F8) {
-            mShowSceneHierarchy = !mShowSceneHierarchy;
-            return;
-        }
-        // F9 = Toggle Effect Rack
-        if (evt.key.key == SDLK_F9) {
-            mShowEffectRack = !mShowEffectRack;
-            return;
-        }
-        // Space = Play/Pause toggle (when not typing in a text field)
-        if (evt.key.key == SDLK_SPACE && !io.WantCaptureKeyboard) {
-            if (mTimelinePanel) {
-                mTimelinePanel->togglePause();
-            }
-            return;
-        }
-
-        // Viewport gizmo shortcuts (G/R/S/X/Y/Z) — disabled during FPS camera mode
-        bool fpsCaptured = mViewportPanel && mViewportPanel->isFpsCaptured();
-        if (mViewportPanel && mViewportPanel->getGizmo() && !io.WantCaptureKeyboard && !ctrl && !fpsCaptured) {
-            auto* gizmo = mViewportPanel->getGizmo();
-            if (gizmo->isInKeyboardMode()) {
-                // During keyboard mode: X/Y/Z constrain, Escape cancels
-                if (evt.key.key == SDLK_X) { gizmo->constrainAxis(0); return; }
-                if (evt.key.key == SDLK_Y) { gizmo->constrainAxis(1); return; }
-                if (evt.key.key == SDLK_Z) { gizmo->constrainAxis(2); return; }
-                // Escape handled above (deselect section)
-            } else if (gizmo->hasTarget()) {
-                if (evt.key.key == SDLK_G) { gizmo->startKeyboardTransform(ViewportGizmo::Tool::Translate); return; }
-                if (evt.key.key == SDLK_R && !ctrl) { gizmo->startKeyboardTransform(ViewportGizmo::Tool::Rotate); return; }
-                if (evt.key.key == SDLK_S && !ctrl) { gizmo->startKeyboardTransform(ViewportGizmo::Tool::Scale); return; }
-            }
-        }
-
-        // Viewport camera shortcuts (F=focus, Home=reset, Numpad views)
-        if (mViewportPanel && mViewportPanel->getCameraController() && !io.WantCaptureKeyboard) {
-            auto* camCtrl = mViewportPanel->getCameraController();
-            if (evt.key.key == SDLK_F && !ctrl) {
-                // Focus on selected object
-                auto selName = mNodeEditorPanel ? mNodeEditorPanel->getSelectedNodeName() : "";
-                if (!selName.empty()) {
-                    auto* animator = Animator::instance();
-                    auto* node = animator ? animator->getRegisteredNode(selName) : nullptr;
-                    if (node) {
-                        // Try to get SceneNode from known node types
-                        auto* soNode = dynamic_cast<SceneObjectNode*>(node);
-                        if (soNode && soNode->getSceneNode()) {
-                            camCtrl->focusOn(soNode->getSceneNode());
-                        }
-                    }
-                }
-            }
-            if (evt.key.key == SDLK_HOME) {
-                camCtrl->resetCamera();
-            }
-            // Numpad preset views
-            bool numCtrl = ctrl;
-            if (evt.key.key == SDLK_KP_1) camCtrl->setPresetView(1, numCtrl);
-            if (evt.key.key == SDLK_KP_3) camCtrl->setPresetView(3, numCtrl);
-            if (evt.key.key == SDLK_KP_7) camCtrl->setPresetView(7, numCtrl);
-        }
+        if (handleShortcut(evt.key)) return;
 
         // Record keyboard events if recording is active
         if (mTimelinePanel && mTimelinePanel->isRecording()) {
             auto* rec = mTimelinePanel->getRecorder();
-            if (rec) rec->recordKey(static_cast<int>(evt.key.key), "press");
+            if (rec && !evt.key.repeat) rec->recordKey(static_cast<int>(evt.key.key), "press");
         }
     }
 
@@ -1553,7 +1132,7 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
             std::string path(dropped);
             std::string ext = std::filesystem::path(path).extension().string();
             if (ext == ".bbfx-project") {
-                loadProject(path);
+                requestOpen(path);
             } else if (ext == ".lua") {
                 auto result = mLua.safe_script_file(path, sol::script_pass_on_error);
                 if (!result.valid()) {
@@ -1578,70 +1157,230 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     //    input — and without this, SDL_EVENT_GAMEPAD_ADDED is dropped whenever
     //    ImGui is capturing the keyboard/mouse, so the controller never gets
     //    SDL_OpenGamepad'd → GamepadNode reads getCount()==0 → controls nothing);
-    //  - keyboard / mouse: only when ImGui isn't capturing them (no hotkeys
-    //    while typing in a field). — v3.5.2 Sprint S8 Lot AU.8.
+    //  - clavier : sauf pendant une saisie ; souris : sauf au-dessus d'un panneau.
     if (auto* im = mEngine ? mEngine->getInputManager() : nullptr) {
         const bool isPadEvt = (evt.type >= SDL_EVENT_JOYSTICK_AXIS_MOTION &&
                                evt.type <= SDL_EVENT_GAMEPAD_UPDATE_COMPLETE);
-        if (isPadEvt || (!io.WantCaptureKeyboard && !io.WantCaptureMouse)) {
+        const bool isKeyEvt = evt.type == SDL_EVENT_KEY_DOWN || evt.type == SDL_EVENT_KEY_UP;
+        if (isPadEvt || (isKeyEvt ? !io.WantTextInput : !io.WantCaptureMouse)) {
             im->handleSDLEvent(evt);
         }
     }
 }
 
+void StudioApp::showSelection(const std::string& nodeName, const void* from) {
+    if (from != mNodeEditorPanel.get()) mNodeEditorPanel->selectNodeFromExternal(nodeName);
+    if (from != mSceneHierarchyPanel.get()) mSceneHierarchyPanel->selectNodeFromExternal(nodeName);
+    if (from != mViewportPanel.get()) mViewportPanel->showSelected(nodeName);
+    mInspectorPanel->setSelectedNode(nodeName);
+    mInspectorPanel->setSelectedNodes(mNodeEditorPanel->getSelectedNodeNames());
+}
+
+bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
+    const SDL_Keycode code = key.key;
+    if (code == SDLK_ESCAPE) {
+        if (!key.repeat) escape();
+        return true;
+    }
+    // Alt garde ses usages ; Alt Gr arrive comme Ctrl+Alt et sert à écrire.
+    if (key.mod & SDL_KMOD_ALT) return false;
+    const bool ctrl = (key.mod & SDL_KMOD_CTRL) != 0, shift = (key.mod & SDL_KMOD_SHIFT) != 0;
+
+    // 1. Partout, même pendant une saisie. Les chiffres se lisent à leur place sur le clavier :
+    //    en AZERTY, la touche 1 donne « & ».
+    if (ctrl && shift && key.scancode == SDL_SCANCODE_1) {
+        if (!key.repeat) panic(true);
+        return true;
+    }
+    if (mAfterLeave || ImGui::GetTopMostPopupModal()) return false;   // une question attend sa réponse
+    // En AZERTY, le tiret est sur la touche 6 : c'est la touche 6.
+    const bool digit = key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_0;
+    const bool faster = !digit && (code == SDLK_PLUS || code == SDLK_EQUALS || code == SDLK_KP_PLUS);
+    const bool slower = !digit && (code == SDLK_MINUS || code == SDLK_KP_MINUS);
+    const bool repeats = (ctrl && (code == SDLK_Z || code == SDLK_Y || code == SDLK_LEFT || code == SDLK_RIGHT))
+        || faster || slower;
+    if (key.repeat && !repeats) return false;
+    if (!ctrl) {
+        switch (code) {
+        case SDLK_F1: mShowAbout = true; return true;
+        case SDLK_F2: mShowConsole = !mShowConsole; return true;
+        case SDLK_F3: mShowInspector = !mShowInspector; return true;
+        case SDLK_F4: mShowTimeline = !mShowTimeline; return true;
+        case SDLK_F5: setPerformanceMode(!mPerformanceMode); return true;
+        case SDLK_F6: mShowPresetBrowser = !mShowPresetBrowser; return true;
+        case SDLK_F7: mShowNodeEditor = !mShowNodeEditor; return true;
+        case SDLK_F8: mShowSceneHierarchy = !mShowSceneHierarchy; return true;
+        case SDLK_F9: mShowEffectRack = !mShowEffectRack; return true;
+        case SDLK_F11:
+            if (mEngine->isOutputOpen()) mEngine->toggleOutputFullscreen();
+            return true;
+        default: break;
+        }
+    }
+    if (ctrl && shift && panelShortcut(code)) return true;
+    if (ctrl && !shift) {
+        switch (code) {
+        case SDLK_S: saveCurrent(); return true;
+        case SDLK_N: requestNew(); return true;
+        case SDLK_O:
+            if (const auto path = chooseFile(false); !path.empty()) requestOpen(path);
+            return true;
+        case SDLK_E: mExportDialog.open(); return true;
+        case SDLK_COMMA: mShowSettings = true; return true;
+        case SDLK_Q:
+            // Dans la timeline, Ctrl+Q cale les images clés.
+            if (mShowTimeline && !mPerformanceMode && mTimelinePanel->isFocused()) mTimelinePanel->openQuantize();
+            else requestExit();
+            return true;
+        default: break;
+        }
+    }
+
+    // 2. Tout le reste s'écrit dans le champ de saisie, quand il y en a un.
+    if (ImGui::GetIO().WantTextInput) return false;
+    if (ctrl && code == SDLK_Z) { CommandManager::instance().undo(); return true; }
+    if (ctrl && code == SDLK_Y) { CommandManager::instance().redo(); return true; }
+    if (faster || slower) { mTimelinePanel->changeBPM((ctrl ? 5.0f : 1.0f) * (faster ? 1.0f : -1.0f)); return true; }
+    if (mViewportPanel->isFpsCaptured()) return false;   // les touches déplacent la caméra
+    if (!ctrl && code == SDLK_SPACE) { mTimelinePanel->togglePause(); return true; }
+    if (!ctrl && mEffectRackPanel->pressKey(code)) return true;
+    return mPerformanceMode ? performanceShortcut(key) : editShortcut(key, ctrl);
+}
+
+bool StudioApp::panelShortcut(SDL_Keycode key) {
+    switch (key) {
+    case SDLK_O: mShowOutputManager = !mShowOutputManager; return true;
+    case SDLK_S: mShowSurfaceEditor = !mShowSurfaceEditor; return true;
+    case SDLK_N:
+        if (!kSyncInInterface) return false;
+        mShowNetworkPanel = !mShowNetworkPanel;
+        return true;
+    case SDLK_M: mShowMasterView = !mShowMasterView; return true;
+    case SDLK_P: CommandPalette::instance().open(); return true;
+    case SDLK_X: mShowPluginManager = !mShowPluginManager; return true;
+    case SDLK_G: mShowGamepadPanel = !mShowGamepadPanel; return true;
+    case SDLK_A: mShowAssetBrowser = !mShowAssetBrowser; return true;
+    case SDLK_C:
+        mShowCommunityBrowser = !mShowCommunityBrowser;
+        if (mShowCommunityBrowser && mCommunityBrowserPanel) mCommunityBrowserPanel->requestRefresh();
+        return true;
+    case SDLK_E:
+        mShowPluginErrors = !mShowPluginErrors;
+        if (mShowPluginErrors) PluginErrorLog::instance().acknowledgeAll();
+        return true;
+    case SDLK_L:
+        mShowLearnPanel = !mShowLearnPanel;
+        if (mLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);
+        return true;
+    default: return false;
+    }
+}
+
+bool StudioApp::performanceShortcut(const SDL_KeyboardEvent& key) {
+    if (key.mod & SDL_KMOD_CTRL) return false;
+    if (key.key == SDLK_TAB) { mPerformanceModePanel->nextTriggerPage(); return true; }
+    if (key.key == SDLK_M) { mPerformanceModePanel->learnHoveredFader(); return true; }
+    // Pads 1 à 9, puis 10 à 14 sur la rangée du dessous : Q W E R T, ou A Z E R T.
+    static constexpr SDL_Scancode kPads[] = {
+        SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7,
+        SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T};
+    const auto pad = std::find(std::begin(kPads), std::end(kPads), key.scancode);
+    if (pad == std::end(kPads)) return false;
+    mPerformanceModePanel->clickTrigger(mPerformanceModePanel->getCurrentTriggerPage(), static_cast<int>(pad - std::begin(kPads)));
+    return true;
+}
+
+bool StudioApp::editShortcut(const SDL_KeyboardEvent& key, bool ctrl) {
+    const SDL_Keycode code = key.key;
+    auto& nodes = *mNodeEditorPanel;
+    auto& timeline = *mTimelinePanel;
+    const auto& selected = nodes.getSelectedNodeNames();
+
+    if (key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_9 && !(key.mod & SDL_KMOD_SHIFT && ctrl)) {
+        const int index = key.scancode - SDL_SCANCODE_1;
+        if (ctrl) nodes.saveBookmark(index);
+        else nodes.restoreBookmark(index);
+        return true;
+    }
+
+    // Gestes communs : la timeline répond si elle a le clavier, ou si aucun nœud n'est choisi.
+    const bool onTimeline = mShowTimeline && (timeline.isFocused() || selected.empty());
+    if (code == SDLK_DELETE) {
+        if (!(onTimeline && timeline.deleteSelection())) nodes.deleteSelection();
+        return true;
+    }
+    if (ctrl) {
+        switch (code) {
+        case SDLK_C: if (!(onTimeline && timeline.copyKeyframes())) nodes.copySelection(); return true;
+        case SDLK_V: if (!(mShowTimeline && timeline.isFocused() && timeline.pasteKeyframes())) nodes.paste(); return true;
+        case SDLK_D: nodes.duplicateSelection(); return true;
+        case SDLK_G: if (selected.size() >= 2) nodes.groupSelection(); return true;
+        case SDLK_L: nodes.wireSelection(); return true;
+        case SDLK_SPACE: if (mShowNodeEditor) nodes.openQuickAdd(); return true;
+        case SDLK_LEFT: timeline.goToCue(-1); return true;
+        case SDLK_RIGHT: timeline.goToCue(+1); return true;
+        default: break;
+        }
+    }
+
+    // Vue 3D.
+    auto* camera = mViewportPanel->getCameraController();
+    if (code == SDLK_KP_1 || code == SDLK_KP_3 || code == SDLK_KP_7) {
+        if (camera) camera->setPresetView(code == SDLK_KP_1 ? 1 : code == SDLK_KP_3 ? 3 : 7, ctrl);
+        return true;
+    }
+    if (ctrl) return false;
+    auto* gizmo = mViewportPanel->getGizmo();
+    if (gizmo && gizmo->isInKeyboardMode() && (code == SDLK_X || code == SDLK_Y || code == SDLK_Z)) {
+        gizmo->constrainAxis(code == SDLK_X ? 0 : code == SDLK_Y ? 1 : 2);
+        return true;
+    }
+    const auto transform = [&](ViewportGizmo::Tool tool) {
+        if (gizmo && gizmo->hasTarget() && !gizmo->isInKeyboardMode()) gizmo->startKeyboardTransform(tool);
+        return true;
+    };
+    switch (code) {
+    case SDLK_G: return transform(ViewportGizmo::Tool::Translate);
+    case SDLK_R: return transform(ViewportGizmo::Tool::Rotate);
+    case SDLK_S: return transform(ViewportGizmo::Tool::Scale);
+    case SDLK_A: mViewportPanel->getToolbar().setTool(ViewportToolbar::Tool::Translate); return true;
+    case SDLK_E: mViewportPanel->getToolbar().setTool(ViewportToolbar::Tool::Rotate); return true;
+    case SDLK_T: mViewportPanel->getToolbar().setTool(ViewportToolbar::Tool::Scale); return true;
+    case SDLK_F: mViewportPanel->focusSelected(); return true;
+    case SDLK_H: toggleNodesVisible({selected.begin(), selected.end()}); return true;
+    case SDLK_HOME: if (camera) camera->resetCamera(); return true;
+    case SDLK_M: timeline.addCue(); return true;
+    case SDLK_L: timeline.toggleLoop(); return true;
+    default: return false;
+    }
+}
+
 void StudioApp::renderFrame() {
+    if (mSelfTest == SelfTest::Requested) {
+        auto result = mLua.safe_script("return dbg.test()", sol::script_pass_on_error);
+        mSelfTestFailures = result.valid() ? result.get<int>() : -1;
+        mSelfTest = SelfTest::Done;
+    }
     // Process deferred debugger operations (v3.2.5 original position — safe between ImGui frames)
     mLua.safe_script("if _dbg_process_pending then _dbg_process_pending() end", sol::script_pass_on_error);
 
     // Process deferred deletions from DeleteNodeCommand (v3.2.5 original position)
     {
         if (!bbfx::gPendingDeletes.empty()) {
-            auto names = std::move(bbfx::gPendingDeletes);
-            bbfx::gPendingDeletes.clear();
-            auto* animator = Animator::instance();
-            for (auto& n : names) {
-                if (!animator) break;
-                auto* node = animator->getRegisteredNode(n);
-                if (!node) continue;
-
-                // Clear viewport references BEFORE destroying the node
-                if (mViewportPanel) {
-                    auto* picker = mViewportPanel->getPicker();
-                    if (picker && picker->getSelectedNodeName() == n)
-                        picker->deselect();
-
-                    auto* soNode = dynamic_cast<SceneObjectNode*>(node);
-                    if (soNode) {
-                        auto* gizmo = mViewportPanel->getGizmo();
-                        if (gizmo && gizmo->getTargetSceneNode() == soNode->getSceneNode())
-                            gizmo->clearTarget();
-
-                        auto* camCtrl = mViewportPanel->getCameraController();
-                        if (camCtrl && camCtrl->getLockTarget() == soNode->getSceneNode())
-                            camCtrl->setOrbitLockTarget(nullptr);
-
-                        if (mLua["_sceneNodes"].valid()) {
-                            sol::object sn = mLua["_sceneNodes"][n];
-                            mLua["_sceneNodes"][n] = sol::nil;
-                            if (sn.valid() && mLua["_rotateTarget"].valid()) {
-                                if (sn == mLua["_rotateTarget"])
-                                    mLua["_rotateTarget"] = sol::nil;
-                            }
-                        }
-                    }
-                }
-
-                animator->removeNode(node);
-                try { node->cleanup(); } catch (...) {}
-                delete node;
-            }
-
+            flushPendingDeletes();
             if (mNodeEditorPanel) mNodeEditorPanel->syncFromDAG();
         }
     }
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
+    TestHooks::beforeInterface();
     ImGui::NewFrame();
+    // Espace lance la lecture et Tab change de page de pads : la navigation d'ImGui n'y répond
+    // pas, sauf dans un menu ou une fenêtre surgissante.
+    if (ImGui::GetCurrentContext()->OpenPopupStack.empty()) {
+        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID("transport"));
+        if (mPerformanceMode) ImGui::SetKeyOwner(ImGuiKey_Tab, ImGui::GetID("pads"));
+    }
 
     if (!mPerformanceMode) {
         // Full-screen dockspace (Design Mode only)
@@ -1725,93 +1464,94 @@ void StudioApp::renderFrame() {
     if (mTestEngine)
         ImGuiTestEngine_PostSwap(mTestEngine);
 
+    TestHooks::frameDrawn(w, h);
     SDL_GL_SwapWindow(mEngine->getSDLWindow());
+}
+
+const std::vector<StudioApp::PanelSwitch>& StudioApp::viewPanels() {
+    static const std::vector<PanelSwitch> panels = {
+        {"Viewport", nullptr, &StudioApp::mShowViewport}, {"Node Editor", "F7", &StudioApp::mShowNodeEditor},
+        {"Inspector", "F3", &StudioApp::mShowInspector}, {"Timeline", "F4", &StudioApp::mShowTimeline},
+        {"Preset Browser", "F6", &StudioApp::mShowPresetBrowser}, {"Console", "F2", &StudioApp::mShowConsole},
+        {"Set Editor", nullptr, &StudioApp::mShowSetEditor}, {"Scene Hierarchy", "F8", &StudioApp::mShowSceneHierarchy},
+        {"Compositor Stack", nullptr, &StudioApp::mShowCompositorStack}, {"Shader Gallery", nullptr, &StudioApp::mShowShaderGallery},
+        {"Material Editor", nullptr, &StudioApp::mShowMaterialEditor}, {"Undo History", nullptr, &StudioApp::mShowUndoHistory},
+        {"Asset Browser", "Ctrl+Shift+A", &StudioApp::mShowAssetBrowser}, {"Learn Panel", "Ctrl+Shift+L", &StudioApp::mShowLearnPanel}};
+    return panels;
+}
+
+const std::vector<StudioApp::PanelSwitch>& StudioApp::toolPanels() {
+    static const std::vector<PanelSwitch> panels = {
+        {"MIDI Activity", nullptr, &StudioApp::mShowMidiActivity}, {"MIDI Mapping", nullptr, &StudioApp::mShowMidiMapping},
+        {"Effect Rack", "F9", &StudioApp::mShowEffectRack}, {"OSC Browser", nullptr, &StudioApp::mShowOscBrowser},
+        {"Gamepad Panel", "Ctrl+Shift+G", &StudioApp::mShowGamepadPanel}, {"Output Manager", "Ctrl+Shift+O", &StudioApp::mShowOutputManager},
+        {"Surface Editor", "Ctrl+Shift+S", &StudioApp::mShowSurfaceEditor}, {"Master View", "Ctrl+Shift+M", &StudioApp::mShowMasterView}};
+    return panels;
+}
+
+void StudioApp::listCommands(std::vector<CommandPalette::Command>& list) {
+    // La palette est une fenêtre : ce qu'elle lance attend la fin de l'image.
+    const auto add = [&](std::string label, const char* detail, std::function<void()> action) {
+        list.push_back({std::move(label), detail ? detail : "", [this, action = std::move(action)] { mBetweenFrames.push_back(action); }});
+    };
+    add("New Project", "Ctrl+N", [this] { requestNew(); });
+    add("Open Project...", "Ctrl+O", [this] { if (const auto path = chooseFile(false); !path.empty()) requestOpen(path); });
+    add("Save Project", "Ctrl+S", [this] { saveCurrent(); });
+    add("Save Project As...", "", [this] { saveAs(); });
+    add("Export Images...", "Ctrl+E", [this] { mExportDialog.open(); });
+    add("Settings...", "Ctrl+,", [this] { mShowSettings = true; });
+    add("Undo", "Ctrl+Z", [] { CommandManager::instance().undo(); });
+    add("Redo", "Ctrl+Y", [] { CommandManager::instance().redo(); });
+    add("Play / Pause", "Space", [this] { mTimelinePanel->togglePause(); });
+    add("Performance Mode", "F5", [this] { setPerformanceMode(!mPerformanceMode); });
+    add("PANIC ALL", "Ctrl+Shift+1", [this] { panic(true); });
+    add("Focus Selected Object", "F", [this] { mViewportPanel->focusSelected(); });
+    add("Reset Camera", "Home", [this] { if (auto* camera = mViewportPanel->getCameraController()) camera->resetCamera(); });
+    add("Keyboard Shortcuts", "", [this] { mShowShortcuts = true; });
+    add("About BBFx Studio", "F1", [this] { mShowAbout = true; });
+    add("Exit", "Ctrl+Q", [this] { requestExit(); });
+    for (const auto* panels : {&viewPanels(), &toolPanels()})
+        for (const auto& panel : *panels)
+            add(std::string("Toggle ") + panel.name, panel.key, [this, shown = panel.shown] {
+                this->*shown = !(this->*shown);
+                if (shown == &StudioApp::mShowLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);
+            });
+    for (const auto& path : mRecentProjects) add("Open " + path, "Recent project", [this, path] { requestOpen(path); });
+    for (const auto& name : ResourceEnumerator::listTemplates()) add("New from " + name, "Template", [this, name] { requestTemplate(name); });
+    for (const auto& name : ResourceEnumerator::listDemos()) add("Open " + name, "Demo", [this, name] { requestDemo(name); });
+    for (const auto& name : ResourceEnumerator::listPresets()) add("Add " + name, "Preset", [name] { Debugger::queuePresetForSelection(name); });
+    for (const auto& type : NodeTypeRegistry::instance().getTypeNames())
+        if (type != "RootTimeNode") add("Add " + type, "Node", [this, type] { addContent(type, ""); });
 }
 
 void StudioApp::renderMenuBar() {
     if (!ImGui::BeginMenuBar()) return;
 
     if (ImGui::BeginMenu("File")) {
-        if (ImGui::MenuItem("New", "Ctrl+N")) {
-            newProject();
-        }
-        if (ImGui::MenuItem("Open...", "Ctrl+O")) {
-            static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0All Files\0*.*\0";
-            auto path = openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Project");
-            if (!path.empty()) loadProject(path);
-        }
-        // v3.5.2 Sprint S8 Lot AU — Demo Showcase Pack. Opening a demo RUNS its
-        // Lua builder (clear user graph + dofile + setup) rather than loading the
-        // baked .bbfx-project via loadProject(): loadProject() also re-applies the
-        // outputs/surface-zone/FBO config mid-frame which freezes the live render
-        // on a runtime project switch. Running the builder is the same path used
-        // by bake_demos.lua / inspect_demos.lua — it switches cleanly without
-        // killing the animation. (The baked .bbfx-project files remain available
-        // via File → Open Project for the standard workflow.)
-        if (ImGui::BeginMenu("Open Demo")) {
-            namespace fs = std::filesystem;
-            const std::string demoDir = "lua/demos/projects";
-            bool any = false;
-            std::error_code ec;
-            if (fs::exists(demoDir, ec) && fs::is_directory(demoDir, ec)) {
-                std::vector<std::string> demos;   // demo names (stems), with a *_builder.lua
-                for (auto& e : fs::directory_iterator(demoDir, ec)) {
-                    if (!e.is_regular_file()) continue;
-                    std::string fn = e.path().filename().string();
-                    const std::string suf = "_builder.lua";
-                    if (fn.size() > suf.size() && fn.compare(fn.size() - suf.size(), suf.size(), suf) == 0)
-                        demos.push_back(fn.substr(0, fn.size() - suf.size()));   // "demo_mesh_morph"
-                }
-                std::sort(demos.begin(), demos.end());
-                for (auto& name : demos) {
-                    any = true;
-                    if (ImGui::MenuItem(name.c_str())) {
-                        std::string builderPath = demoDir + "/" + name + "_builder.lua";
-                        // 1. Clear the user graph (keep time/shell/_dbg/_test) — synchronous, destroys entities.
-                        if (auto* anim = Animator::instance()) {
-                            auto names = anim->getRegisteredNodeNames();
-                            for (auto& n : names) {
-                                if (n == "time") continue;
-                                if (n.rfind("shell/", 0) == 0 || n.rfind("_dbg_", 0) == 0 || n.rfind("_test_", 0) == 0) continue;
-                                if (auto* nd = anim->getRegisteredNode(n)) { anim->removeNode(nd); nd->cleanup(); delete nd; }
-                            }
-                        }
-                        // 2. Run the builder's setup().
-                        mLua.safe_script("local _b = dofile('" + builderPath + "'); if type(_b)=='table' and type(_b.setup)=='function' then _b.setup() end",
-                                         sol::script_pass_on_error);
-                        // 3. Flush deferred dbg.create ops so the nodes exist this frame.
-                        { sol::optional<sol::function> fn = mLua["_dbg_process_pending"]; if (fn) (*fn)(); }
-                        mProjectPath.clear();   // a demo isn't "the" project — don't Save over the builder
-                        mProjectDirty = false;
-                        SDL_SetWindowTitle(mEngine->getSDLWindow(), ("BBFx Studio — demo: " + name).c_str());
-                        std::cout << "[Studio] Opened demo (builder): " << name << std::endl;
-                    }
-                }
-            }
-            if (!any) ImGui::TextDisabled("(no demo builders in lua/demos/projects/)");
+        if (ImGui::MenuItem("New", "Ctrl+N")) requestNew();
+        if (ImGui::MenuItem("Open...", "Ctrl+O"))
+            if (const auto path = chooseFile(false); !path.empty()) requestOpen(path);
+        if (ImGui::BeginMenu("New from Template")) {
+            for (const auto& name : ResourceEnumerator::listTemplates())
+                if (ImGui::MenuItem(name.c_str())) requestTemplate(name);
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Save", "Ctrl+S")) {
-            if (mProjectPath.empty()) {
-                static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0";
-                auto path = saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Project", "project.bbfx-project");
-                if (!path.empty()) saveProject(path);
-            } else {
-                saveProject(mProjectPath);
-            }
+        if (ImGui::BeginMenu("Open Demo")) {
+            const auto demos = ResourceEnumerator::listDemos();
+            for (const auto& name : demos)
+                if (ImGui::MenuItem(name.c_str())) requestDemo(name);
+            if (demos.empty()) ImGui::TextDisabled("(no demo builders in lua/demos/projects/)");
+            ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Save As...")) {
-            static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0";
-            auto path = saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Project As", "project.bbfx-project");
-            if (!path.empty()) saveProject(path);
-        }
+        if (ImGui::MenuItem("Save", "Ctrl+S")) saveCurrent();
+        if (ImGui::MenuItem("Save As...")) saveAs();
         ImGui::Separator();
         if (ImGui::BeginMenu("Recent Projects")) {
             if (mRecentProjects.empty()) {
                 ImGui::TextDisabled("(none)");
             } else {
                 for (auto& p : mRecentProjects) {
-                    if (ImGui::MenuItem(p.c_str())) loadProject(p);
+                    if (ImGui::MenuItem(p.c_str())) requestOpen(p);
                 }
             }
             ImGui::EndMenu();
@@ -1822,55 +1562,18 @@ void StudioApp::renderMenuBar() {
         }
         // v3.5 Lot S — plugin authoring exports.
         if (ImGui::BeginMenu("Export Plugin")) {
-            // C1 — capture du VRAI graphe courant (nodes + links) à exporter.
-            // Avant, le dialog exportait des specs vides → plugins coquilles.
-            // Parité ProjectSerializer : on saute les nodes runtime `shell/<n>`.
-            auto captureGraph = []() -> nlohmann::json {
-                nlohmann::json nodes = nlohmann::json::array();
-                nlohmann::json links = nlohmann::json::array();
-                if (auto* anim = Animator::instance()) {
-                    for (auto& name : anim->getRegisteredNodeNames()) {
-                        if (name.rfind("shell/", 0) == 0) continue;
-                        auto* node = anim->getRegisteredNode(name);
-                        if (!node) continue;
-                        nlohmann::json n;
-                        n["type"] = node->getTypeName();
-                        n["name"] = name;
-                        if (node->getParamSpec() && !node->getParamSpec()->empty())
-                            n["params"] = node->getParamSpec()->toJson();
-                        nodes.push_back(std::move(n));
-                    }
-                    for (auto& l : anim->getLinks()) {
-                        if (l.fromNode.rfind("shell/", 0) == 0 || l.toNode.rfind("shell/", 0) == 0) continue;
-                        links.push_back({ {"fromNode", l.fromNode}, {"fromPort", l.fromPort},
-                                          {"toNode", l.toNode},     {"toPort", l.toPort} });
-                    }
-                }
-                return { {"nodes", nodes}, {"links", links} };
-            };
-
             if (ImGui::MenuItem("Subgraph as Plugin...")) {
-                mPluginAuthoringDialog->setSubgraphSpec(captureGraph());
-                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::Subgraph);
-                mShowPluginAuthoringDialog = true;
+                const auto& selected = mNodeEditorPanel->getSelectedNodeNames();
+                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::Subgraph,
+                    captureScene(selected.empty() ? nullptr : &selected),
+                    selected.empty() ? "Whole graph (nothing is selected)" : "Selection");
             }
-            if (ImGui::MenuItem("Scene Preset Plugin...")) {
-                // Une scène = le graphe courant (+ outputs pour contexte).
-                nlohmann::json scene = captureGraph();
-                if (mEngine && mEngine->getOutputManager())
-                    scene["outputs"] = mEngine->getOutputManager()->toJson();
-                mPluginAuthoringDialog->setSceneJson(scene);
-                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::Scene);
-                mShowPluginAuthoringDialog = true;
-            }
-            if (ImGui::MenuItem("Output Template Plugin...")) {
-                nlohmann::json outputs = nlohmann::json::array();
-                if (mEngine && mEngine->getOutputManager())
-                    outputs = mEngine->getOutputManager()->toJson();
-                mPluginAuthoringDialog->setOutputsJson(outputs);
-                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::OutputTemplate);
-                mShowPluginAuthoringDialog = true;
-            }
+            if (ImGui::MenuItem("Scene Preset Plugin..."))
+                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::Scene,
+                    captureScene(), "Whole scene");
+            if (ImGui::MenuItem("Output Template Plugin..."))
+                mPluginAuthoringDialog->open(PluginAuthoringDialog::Mode::OutputTemplate,
+                    mEngine->getOutputManager()->toJson(), "Outputs");
             ImGui::EndMenu();
         }
         ImGui::Separator();
@@ -1878,7 +1581,7 @@ void StudioApp::renderMenuBar() {
             mShowSettings = true;
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Exit", "Alt+F4"))       { mRunning = false; }
+        if (ImGui::MenuItem("Exit", "Ctrl+Q")) requestExit();
         ImGui::EndMenu();
     }
 
@@ -1893,25 +1596,11 @@ void StudioApp::renderMenuBar() {
     }
 
     if (ImGui::BeginMenu("View")) {
-        ImGui::MenuItem("Viewport",      nullptr, &mShowViewport);
-        ImGui::MenuItem("Node Editor",   nullptr, &mShowNodeEditor);
-        ImGui::MenuItem("Inspector",     nullptr, &mShowInspector);
-        ImGui::MenuItem("Timeline",      nullptr, &mShowTimeline);
-        ImGui::MenuItem("Preset Browser",nullptr, &mShowPresetBrowser);
-        ImGui::MenuItem("Console",       nullptr, &mShowConsole);
-        ImGui::MenuItem("Set Editor",    nullptr, &mShowSetEditor);
-        ImGui::MenuItem("Scene Hierarchy", nullptr, &mShowSceneHierarchy);
-        ImGui::MenuItem("Compositor Stack", nullptr, &mShowCompositorStack);
-        ImGui::MenuItem("Shader Gallery",  nullptr, &mShowShaderGallery);
-        ImGui::MenuItem("Material Editor", nullptr, &mShowMaterialEditor);
-        ImGui::MenuItem("Undo History",   nullptr, &mShowUndoHistory);
-        ImGui::MenuItem("Asset Browser",  "Ctrl+Shift+A", &mShowAssetBrowser);
-        if (ImGui::MenuItem("Learn Panel", "Ctrl+Shift+L", &mShowLearnPanel)) {
-            if (mLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);  // v3.5.2 Sprint S7 Lot Y
-        }
-        if (mTestEngine && ImGui::MenuItem("Test Engine UI")) {
-            ImGuiTestEngine_ShowTestEngineWindows(mTestEngine, nullptr);
-        }
+        for (const auto& panel : viewPanels()) ImGui::MenuItem(panel.name, panel.key, &(this->*panel.shown));
+        if (mLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);
+        // Fenêtre des essais automatiques : pour le développement seulement.
+        static const bool sDeveloper = std::getenv("BBFX_DEV") != nullptr;
+        if (sDeveloper && mTestEngine && ImGui::MenuItem("Test Engine UI")) ImGuiTestEngine_ShowTestEngineWindows(mTestEngine, nullptr);
         ImGui::Separator();
         // Editor Camera toggle
         bool editorCam = CameraNode::sEditorCameraActive;
@@ -1924,21 +1613,7 @@ void StudioApp::renderMenuBar() {
             }
         }
         ImGui::Separator();
-        bool pm = mPerformanceMode;
-        if (ImGui::MenuItem("Performance Mode", "F5", &pm)) {
-            mPerformanceMode = pm;
-            if (pm) {
-                if (mPerformanceModePanel && mEngine)
-                    mPerformanceModePanel->applyCompositorChain(mEngine.get());
-            } else {
-                if (mPerformanceModePanel && mEngine)
-                    mPerformanceModePanel->removeCompositorChain(mEngine.get());
-                if (mEngine)
-                    mEngine->invalidateFBOCache();
-                if (mViewportPanel)
-                    mViewportPanel->invalidateSize();
-            }
-        }
+        if (ImGui::MenuItem("Performance Mode", "F5", mPerformanceMode)) setPerformanceMode(!mPerformanceMode);
         ImGui::EndMenu();
     }
 
@@ -1951,29 +1626,24 @@ void StudioApp::renderMenuBar() {
         ImGui::Separator();
         // Load MIDI mapping preset
         if (ImGui::BeginMenu("Load Mapping Preset")) {
-            namespace fs = std::filesystem;
-            std::string mappingsDir = "data/mappings";
-            if (fs::exists(mappingsDir) && fs::is_directory(mappingsDir)) {
-                for (auto& entry : fs::directory_iterator(mappingsDir)) {
-                    if (entry.path().extension() == ".bbfx-mapping") {
-                        std::string name = entry.path().stem().string();
-                        if (ImGui::MenuItem(name.c_str())) {
-                            try {
-                                std::ifstream ifs(entry.path().string());
-                                if (ifs.is_open()) {
-                                    nlohmann::json mj = nlohmann::json::parse(ifs);
-                                    MidiLearnManager::instance().fromJson(mj);
-                                    std::cout << "[Connect] Loaded mapping: " << name << std::endl;
-                                }
-                            } catch (const std::exception& e) {
-                                std::cerr << "[Connect] Failed to load mapping: " << e.what() << std::endl;
-                            }
-                        }
+            bool any = false;
+            for (const auto& folder : {std::filesystem::path("data/mappings"), UserPaths::documentsDir("mappings")}) {
+                std::error_code ec;
+                for (const auto& entry : std::filesystem::directory_iterator(folder, ec)) {
+                    if (entry.path().extension() != ".bbfx-mapping") continue;
+                    any = true;
+                    if (!ImGui::MenuItem(entry.path().stem().string().c_str())) continue;
+                    try {
+                        std::ifstream file(entry.path());
+                        MidiLearnManager::instance().fromJson(nlohmann::json::parse(file));
+                        std::cout << "[Connect] Loaded mapping: " << entry.path().string() << std::endl;
+                    } catch (const std::exception& e) {
+                        std::cerr << "[Connect] Failed to load mapping: " << e.what() << std::endl;
+                        ToastSystem::instance().toast("This mapping cannot be read", ToastSeverity::Error, 5.0f);
                     }
                 }
-            } else {
-                ImGui::TextDisabled("(no mappings found)");
             }
+            if (!any) ImGui::TextDisabled("(no mappings found)");
             ImGui::EndMenu();
         }
         // Save current MIDI mapping as preset
@@ -1982,7 +1652,7 @@ void StudioApp::renderMenuBar() {
             if (!bindings.empty()) {
                 static const char* filter = "BBFx Mapping (*.bbfx-mapping)\0*.bbfx-mapping\0";
                 auto savePath = saveFileDialog(mEngine->getSDLWindow(), filter,
-                    "Save MIDI Mapping", "mapping.bbfx-mapping");
+                    "Save MIDI Mapping", (UserPaths::documentsDir("mappings") / "mapping.bbfx-mapping").string().c_str());
                 if (!savePath.empty()) {
                     try {
                         std::ofstream ofs(savePath);
@@ -1996,7 +1666,7 @@ void StudioApp::renderMenuBar() {
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Clear All Bindings")) {
-            MidiLearnManager::instance().getBindings().clear();
+            MidiLearnManager::instance().clearBindings();
             std::cout << "[Connect] All MIDI bindings cleared" << std::endl;
         }
         ImGui::Separator();
@@ -2008,11 +1678,11 @@ void StudioApp::renderMenuBar() {
     if (ImGui::BeginMenu("Stage")) {
         ImGui::MenuItem("Output Manager",  "Ctrl+Shift+O", &mShowOutputManager);
         ImGui::MenuItem("Surface Editor", "Ctrl+Shift+S", &mShowSurfaceEditor);
-        ImGui::MenuItem("Network Sync",   "Ctrl+Shift+N", &mShowNetworkPanel);
+        if (kSyncInInterface) ImGui::MenuItem("Network Sync", "Ctrl+Shift+N", &mShowNetworkPanel);
         ImGui::MenuItem("Master View",    "Ctrl+Shift+M", &mShowMasterView);
         ImGui::Separator();
         if (ImGui::MenuItem("PANIC ALL", "Ctrl+Shift+1")) {
-            panicAll();
+            panic(true);
         }
         ImGui::EndMenu();
     }
@@ -2057,18 +1727,44 @@ void StudioApp::renderMenuBar() {
     ImGui::EndMenuBar();
 }
 
+void StudioApp::updateControllers() {
+    mMidiDeviceManager->beginFrame();
+    const auto& messages = mMidiDeviceManager->messages();
+    if (mLearnPanel) mLearnPanel->update(messages);
+    if (mEffectRackPanel) mEffectRackPanel->updateGamepad();
+    MidiLearnManager::instance().process(messages, [this](const MidiBinding& binding, float value, bool pressed) {
+        const auto& target = binding.target;
+        if (target.type == "port") {
+            if (auto* port = findInput({target.nodeName, target.portName}))
+                port->setValue(binding.min + value * (binding.max - binding.min));
+        } else if (target.type == "rack_toggle") {
+            // Un appui allume, le suivant éteint, comme au clavier et à la manette.
+            if (auto* node = Animator::instance()->getRegisteredNode(target.nodeName); node && pressed && !binding.pressed)
+                node->setEnabled(!node->isEnabled());
+        } else if (!mPerformanceMode) {
+            return;         // faders et pads n'existent qu'en mode Performance
+        } else if (target.type == "fader") {
+            mPerformanceModePanel->moveFader(target.index, value);
+        } else if (target.type == "trigger" && pressed != binding.pressed) {
+            mPerformanceModePanel->holdTrigger(target.index, pressed);
+        }
+    });
+}
+
 void StudioApp::renderPanels() {
     // Pass recording state to fader + inspector panels each frame
     if (mTimelinePanel) {
         auto* time = RootTimeNode::instance();
-        float beat = 0.0f;
-        if (time) { float bpm = time->getBPM(); if (bpm > 0) beat = time->getTotalTime() * bpm / 60.0f; }
+        const float beat = time ? time->getBeat() : 0.0f;
         bool rec = mTimelinePanel->isRecording();
         if (mPerformanceModePanel) mPerformanceModePanel->setRecordingState(rec, beat);
         if (mInspectorPanel) mInspectorPanel->setRecordingState(rec, beat);
     }
     if (mPerformanceMode) {
         mPerformanceModePanel->render(mEngine.get());
+        renderLeaveDialog();
+        // Sur l'image : les commandes du spectacle restent lisibles.
+        ToastSystem::instance().render(mPerformanceModePanel->getViewCorner());
         return;
     }
 
@@ -2078,38 +1774,35 @@ void StudioApp::renderPanels() {
     if (mShowTimeline)      mTimelinePanel->render(mEngine.get());
     if (mShowPresetBrowser) mPresetBrowserPanel->render();
 
-    if (mShowConsole) mConsolePanel->render();
-    if (mShowSetEditor) mSetEditorPanel->render();
-    if (mShowSceneHierarchy && mSceneHierarchyPanel) mSceneHierarchyPanel->render();
-    if (mShowCompositorStack && mCompositorStackPanel) mCompositorStackPanel->render();
-    if (mShowShaderGallery && mShaderGalleryPanel) mShaderGalleryPanel->render();
-    if (mShowMaterialEditor && mMaterialEditorPanel) mMaterialEditorPanel->render();
-    if (mShowUndoHistory && mUndoHistoryPanel) mUndoHistoryPanel->render();
+    // La première fois, un panneau flottant s'ouvre au milieu de la fenêtre, assez grand pour être lu.
+    const auto room = [](float width, float height) {
+        const auto* view = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(view->GetWorkCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
+        ImGui::SetNextWindowSize({std::min(width, view->WorkSize.x * 0.95f), std::min(height, view->WorkSize.y * 0.95f)},
+                                 ImGuiCond_FirstUseEver);
+        return true;
+    };
+    if (mShowConsole && room(760, 420)) mConsolePanel->render();
+    if (mShowSetEditor && room(620, 460)) mSetEditorPanel->render();
+    if (mShowSceneHierarchy && mSceneHierarchyPanel && room(340, 480)) mSceneHierarchyPanel->render();
+    if (mShowCompositorStack && mCompositorStackPanel && room(420, 420)) mCompositorStackPanel->render();
+    if (mShowShaderGallery && mShaderGalleryPanel && room(470, 340)) mShaderGalleryPanel->render();
+    if (mShowMaterialEditor && mMaterialEditorPanel && room(460, 560)) mMaterialEditorPanel->render();
+    if (mShowUndoHistory && mUndoHistoryPanel && room(360, 420)) mUndoHistoryPanel->render();
     if (mShowAssetBrowser && mAssetBrowserPanel) mAssetBrowserPanel->render();
-    // v3.5.2 Sprint S7 Lot Y — LearnPanel always update() (binds bound even
-    // when panel hidden), render only if visible.
-    if (mLearnPanel) {
-        mLearnPanel->update();
-        if (mShowLearnPanel) {
-            mLearnPanel->setVisible(true);
-            mLearnPanel->render();
-            // Sync mShowLearnPanel back from panel's own state (panel can close itself via X).
-            mShowLearnPanel = mLearnPanel->isVisible();
-        }
+    if (mShowLearnPanel && mLearnPanel) {
+        mLearnPanel->setVisible(true);
+        mLearnPanel->render();
+        // Sync mShowLearnPanel back from panel's own state (panel can close itself via X).
+        mShowLearnPanel = mLearnPanel->isVisible();
     }
-    if (mShowMidiActivity && mMidiActivityPanel) mMidiActivityPanel->render();
-    if (mShowMidiMapping && mMidiMappingPanel) mMidiMappingPanel->render();
-    if (mShowEffectRack && mEffectRackPanel) mEffectRackPanel->render();
-    if (mEffectRackPanel) {
-        mEffectRackPanel->updateBindings();          // MIDI + Gamepad (always active)
-        mEffectRackPanel->processKeyboardBindings(); // Keyboard (always active)
-    }
-    // SetEditor playback — runs every frame regardless of panel visibility
-    if (mSetEditorPanel) mSetEditorPanel->update(ImGui::GetIO().DeltaTime);
-    if (mShowOutputManager && mOutputManagerPanel) mOutputManagerPanel->render(mEngine.get(), this);
-    if (mShowOscBrowser && mOscBrowserPanel) mOscBrowserPanel->render();
-    if (mShowSurfaceEditor && mSurfaceEditorPanel) mSurfaceEditorPanel->render(mEngine.get());
-    if (mShowNetworkPanel && mNetworkPanel) mNetworkPanel->render(mSyncManager.get(), &mShowNetworkPanel);
+    if (mShowMidiActivity && mMidiActivityPanel && room(620, 420)) mMidiActivityPanel->render();
+    if (mShowMidiMapping && mMidiMappingPanel && room(680, 420)) mMidiMappingPanel->render();
+    if (mShowEffectRack && mEffectRackPanel && room(480, 560)) mEffectRackPanel->render();
+    if (mShowOutputManager && mOutputManagerPanel && room(720, 480)) mOutputManagerPanel->render(mEngine.get(), this);
+    if (mShowOscBrowser && mOscBrowserPanel && room(560, 380)) mOscBrowserPanel->render();
+    if (mShowSurfaceEditor && mSurfaceEditorPanel && room(820, 560)) mSurfaceEditorPanel->render(mEngine.get());
+    if (kSyncInInterface && mShowNetworkPanel && mNetworkPanel) mNetworkPanel->render(mSyncManager.get(), &mShowNetworkPanel);
     if (mShowMasterView && mMasterViewPanel) {
         // Update active scene info from PerformanceModePanel (Lot P)
         if (mPerformanceModePanel) {
@@ -2125,7 +1818,7 @@ void StudioApp::renderPanels() {
                 mMasterViewPanel->clearActiveScene();
             }
         }
-        mMasterViewPanel->render(mEngine.get(), mSyncManager.get());
+        mMasterViewPanel->render(mEngine.get(), kSyncInInterface ? mSyncManager.get() : nullptr);
     }
 
     // v3.5 Lot G: real Plugin Manager + Plugin Errors panels.
@@ -2135,7 +1828,7 @@ void StudioApp::renderPanels() {
     if (mCommunityBrowserPanel) mCommunityBrowserPanel->render(&mShowCommunityBrowser);
     if (mAuthorProfilePanel)    mAuthorProfilePanel->render(&mShowAuthorProfile);
     if (mGamepadPanel)          mGamepadPanel->render(&mShowGamepadPanel);
-    if (mPluginAuthoringDialog) mPluginAuthoringDialog->render(&mShowPluginAuthoringDialog);
+    if (mPluginAuthoringDialog) mPluginAuthoringDialog->render();
 
     // v3.5 Lot P — plugin-contributed ImGui panels (registerPanel).
     ScriptPanelRegistry::instance().drawAll();
@@ -2158,6 +1851,7 @@ void StudioApp::renderPanels() {
         ImGui::Begin("##StatusBar", nullptr,
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
+        if (mCaptureStatusBar) ImGui::LogToBuffer();
 
         // FPS
         ImGui::Text("%.0f FPS", ImGui::GetIO().Framerate);
@@ -2193,7 +1887,7 @@ void StudioApp::renderPanels() {
                 ImGui::TextDisabled("Out: 0");
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("Active output windows: %d\nCtrl+Shift+O → Output Manager", outCount);
+                ImGui::SetTooltip("Active output windows: %d\nCtrl+Shift+O -> Output Manager", outCount);
             }
             if (ImGui::IsItemClicked()) mShowOutputManager = true;
         }
@@ -2204,7 +1898,7 @@ void StudioApp::renderPanels() {
         ImGui::SameLine(580);
 
         // Network sync indicator (v3.4 Lot G)
-        if (mSyncManager) {
+        if (kSyncInInterface && mSyncManager) {
             SyncRole role = mSyncManager->getRole();
             const auto& peers = mSyncManager->getPeers();
             int connectedCount = 0;
@@ -2242,7 +1936,7 @@ void StudioApp::renderPanels() {
             bool anyTexShare = false;
             std::string texShareTip;
             for (const auto& s : om->getAllSlots()) {
-                if (s.textureShareEnabled) {
+                if (s.textureShareEnabled && isTextureShareAvailable()) {
                     anyTexShare = true;
                     texShareTip += "Output " + std::to_string(s.id) + ": " + s.textureShareSourceName + "\n";
                 }
@@ -2259,7 +1953,8 @@ void StudioApp::renderPanels() {
                     ImGui::Text("%s Active:", getTextureShareLabel());
                     ImGui::TextUnformatted(texShareTip.c_str());
                 } else {
-                    ImGui::TextDisabled("%s: inactive", getTextureShareLabel());
+                    ImGui::TextDisabled(isTextureShareAvailable() ? "%s: inactive" : "%s: not included in this version of BBFx",
+                                        getTextureShareLabel());
                 }
                 ImGui::EndTooltip();
             }
@@ -2271,7 +1966,7 @@ void StudioApp::renderPanels() {
             if (animator) {
                 for (const auto& n : animator->getRegisteredNodeNames()) {
                     auto* node = animator->getRegisteredNode(n);
-                    if (node && node->getTypeName() == "NdiOutputNode") { ndiActive = true; break; }
+                    if (node && node->getTypeName() == "NdiOutputNode" && node->isEnabled() && node->getErrorText().empty()) ndiActive = true;
                 }
             }
             ImGui::SameLine();
@@ -2281,7 +1976,8 @@ void StudioApp::renderPanels() {
                 ImGui::TextDisabled("[NDI]");
             }
             if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip(ndiActive ? "NDI: Active" : "NDI: Inactive (no NdiOutputNode in DAG)");
+                ImGui::SetTooltip(ndiActive ? "NDI: Active" : NdiOutputNode::isAvailable() ? "NDI: inactive (add an NdiOutputNode)"
+                                                                                           : "NDI: not included in this version of BBFx");
             }
         }
         // MIDI Clock indicator (v3.4 Lot L)
@@ -2373,7 +2069,7 @@ void StudioApp::renderPanels() {
         }
 
         // Project dirty indicator
-        if (mProjectDirty) {
+        if (mModified) {
             ImGui::SameLine();
             ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
             ImGui::SameLine();
@@ -2382,17 +2078,22 @@ void StudioApp::renderPanels() {
 
         ImGui::SameLine();
         // Version
-        ImGui::TextDisabled("v3.5.2");
+        ImGui::TextDisabled("v%s", bbfx::kVersionString);
 
+        if (mCaptureStatusBar) {
+            mStatusBarText = ImGui::GetCurrentContext()->LogBuffer.c_str();
+            ImGui::LogFinish();
+        }
         ImGui::End();
         ImGui::PopStyleVar();
     }
 
-    // Toast notifications
-    ToastSystem::instance().render();
+    // Toast notifications, au-dessus de la barre d'état
+    const ImVec2 screen = ImGui::GetIO().DisplaySize;
+    ToastSystem::instance().render({screen.x - 10.0f, screen.y - 40.0f});
 
     // Export dialog (modal, shown on demand)
-    mExportDialog.render(mEngine.get());
+    mExportDialog.render(*mEngine);
 
     // Modal dialogs
     renderAboutDialog();
@@ -2400,6 +2101,15 @@ void StudioApp::renderPanels() {
     renderSettingsDialog();
     renderRecoveryDialog();
     renderDeepLinkConfirmDialog();
+    renderLoadReport();
+    renderLeaveDialog();
+
+    // Échap ferme aussi les fenêtres modales qui ne s'en chargent pas elles-mêmes.
+    if (mEscapedPopup) {
+        auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
+        if (!popups.empty() && popups.back().PopupId == mEscapedPopup) ImGui::ClosePopupToLevel(popups.Size - 1, true);
+        mEscapedPopup = 0;
+    }
 }
 
 // ── Project save / load / auto-save ──────────────────────────────────────────
@@ -2407,252 +2117,652 @@ void StudioApp::renderPanels() {
 void StudioApp::clearUserGraph() {
     auto* animator = Animator::instance();
     if (!animator) return;
-    // Snapshot the names first — the map mutates as we delete.
-    auto names = animator->getRegisteredNodeNames();
-    for (auto& n : names) {
-        if (n == "time") continue;                                  // keep RootTimeNode
-        if (n.rfind("shell/", 0) == 0 ||                            // REPL client nodes
-            n.rfind("_dbg_", 0)  == 0 ||                            // debugger helper nodes
-            n.rfind("_test_", 0) == 0) continue;                    // test-suite helper nodes
-        auto* node = animator->getRegisteredNode(n);
-        if (!node) continue;                                        // already gone (cascade)
-
-        // Drop any viewport-side references to this node BEFORE destroying it,
-        // so the gizmo / picker / camera-lock / Lua `_sceneNodes` table never
-        // dereference a freed SceneNode. (Mirrors the deferred-delete path.)
-        if (mViewportPanel) {
-            auto* picker = mViewportPanel->getPicker();
-            if (picker && picker->getSelectedNodeName() == n) picker->deselect();
-
-            if (auto* soNode = dynamic_cast<SceneObjectNode*>(node)) {
-                auto* gizmo = mViewportPanel->getGizmo();
-                if (gizmo && gizmo->getTargetSceneNode() == soNode->getSceneNode())
-                    gizmo->clearTarget();
-                auto* camCtrl = mViewportPanel->getCameraController();
-                if (camCtrl && camCtrl->getLockTarget() == soNode->getSceneNode())
-                    camCtrl->setOrbitLockTarget(nullptr);
-                if (mLua["_sceneNodes"].valid()) {
-                    sol::object sn = mLua["_sceneNodes"][n];
-                    mLua["_sceneNodes"][n] = sol::nil;
-                    if (sn.valid() && mLua["_rotateTarget"].valid() && sn == mLua["_rotateTarget"])
-                        mLua["_rotateTarget"] = sol::nil;
-                }
-            }
-        }
-
-        animator->removeNode(node);
-        // A node's cleanup() may touch one of its peers (e.g. PerlinFxNode → its
-        // target SceneObjectNode). If that peer was already deleted earlier in this
-        // loop the call can throw — swallow it so the remaining nodes (and their
-        // OGRE entities) still get destroyed. Without this guard the loop would
-        // abort mid-way and leave stale geometry in the viewport.
-        try { node->cleanup(); }
-        catch (const std::exception& e) { std::cerr << "[clearUserGraph] cleanup('" << n << "') threw: " << e.what() << std::endl; }
-        catch (...) { std::cerr << "[clearUserGraph] cleanup('" << n << "') threw" << std::endl; }
-        delete node;
+    gPendingDeletes.clear();
+    for (const auto& name : animator->getRegisteredNodeNames()) {
+        if (name == "time" || name.rfind("shell/", 0) == 0 ||
+            name.rfind("_dbg_", 0) == 0 || name.rfind("_test_", 0) == 0) continue;
+        destroyNodeNow(name);   // les panneaux et la vue 3D l'oublient d'abord (forgetNode)
     }
     if (mNodeEditorPanel) mNodeEditorPanel->syncFromDAG();
 }
 
-void StudioApp::newProject() {
-    clearUserGraph();                       // DAG + 3D scene entities
-    if (mSurfaceMap) mSurfaceMap->clear();  // projection zones rendered in the viewport
+void StudioApp::resetScene() {
+    // Un nœud détruit ne doit plus être attendu par personne : l'historique part en premier.
+    CommandManager::instance().clear();
+    PresetLoader::clear();
+    if (auto* gizmo = mViewportPanel->getGizmo(); gizmo && gizmo->isInKeyboardMode()) gizmo->cancelKeyboardTransform();
+    clearUserGraph();
+
+    mTimelinePanel->reset();
+    mPerformanceModePanel->reset();
+    mChordFade.stop();
+    mEffectRackPanel->fromJson({});
+    mNodeEditorPanel->reset();
+    mMaterialEditorPanel->setMaterial("");
+    if (MaterialEdits::instance().restore()) mPreviewRenderer->invalidate();
+    MidiLearnManager::instance().clearBindings();
+    LearnBindingManager::instance().clearAll();
+    auto& assets = AssetManifest::instance();
+    assets.clearAll();
+    for (const auto& [name, entry] : mDeliveredAssets) assets.addEntry(entry);
+    mLua.safe_script("if ChordSystem then ChordSystem:reset() end", sol::script_pass_on_error);
+
+    // Au démarrage, les zones du script d'accueil restent si le projet n'en définit pas.
+    if (mSceneReady) mSurfaceMap->clear();
+    mWarpWizard = WarpWizard{};
+    if (auto* picker = mViewportPanel->getPicker()) picker->deselect();
+    if (auto* camera = mViewportPanel->getCameraController()) camera->resetCamera();
+    mInspectorPanel->setSelectedNode("");
+    mInspectorPanel->setSelectedNodes({});
+    if (mSceneHierarchyPanel) mSceneHierarchyPanel->selectNodeFromExternal("");
+
+    if (auto* time = RootTimeNode::instance()) {
+        time->setBPM(SettingsManager::instance().get().defaultBPM);
+        time->reset();
+    }
+    mTimeSignature = "4/4";
+    mDetectedTempo = 0.0f;
+    mSerializer.forgetDocument();
+    mShowLoadReport = false;
     mProjectPath.clear();
-    mProjectDirty = false;
-    SDL_SetWindowTitle(mEngine->getSDLWindow(),
-                       ("BBFx Studio v" + std::string(BBFX_VERSION_STRING) + " — " + BBFX_VERSION_NAME).c_str());
-    std::cout << "[Studio] New project — scene cleared" << std::endl;
+    mSceneTitle.clear();
+    mRecovered = false;
+    mSettling = 3;   // les nœuds se posent pendant les premières images
 }
 
-void StudioApp::panicAll() {
-    // 1. Reset all warps and blends
-    if (mEngine) {
-        auto* mgr = mEngine->getOutputManager();
-        if (mgr) {
-            mgr->resetAllWarps();
-            mgr->resetAllGridWarps();
-            mgr->resetAllBlends();
-        }
-    }
-
-    // 2. Disconnect network peers
-    if (mSyncManager && mSyncManager->isRunning()) {
-        mSyncManager->sendPanic();
-        std::cout << "[PANIC ALL] Network panic sent" << std::endl;
-    }
-
-    // 3. Disable Spout on all outputs
-    if (mEngine) {
-        auto* mgr = mEngine->getOutputManager();
-        if (mgr) {
-            for (auto& slot : mgr->getAllSlots()) {
-                if (slot.textureShareEnabled) mgr->disableTextureShare(slot.id);
-            }
-        }
-    }
-
-    // 4. Mute all ArtnetOutputNode DMX channels
-    auto* animator = Animator::instance();
-    if (animator) {
-        for (auto& name : animator->getRegisteredNodeNames()) {
-            auto* node = animator->getRegisteredNode(name);
-            if (node && node->getTypeName() == "ArtnetOutputNode") {
-                for (auto& [portName, port] : node->getInputs()) {
-                    if (portName.rfind("ch", 0) == 0) port->setValue(0.0f);
-                }
-            }
-        }
-    }
-
-    // 5. Restore rest snapshot (PerformanceModePanel PANIC)
-    if (mPerformanceModePanel) {
-        mPerformanceModePanel->triggerPanic();
-    }
-
-    ToastSystem::instance().toast("PANIC ALL — reset complete");
-    std::cout << "[PANIC ALL] Complete: warps reset, Spout disabled, DMX muted, network panicked, rest snapshot restored" << std::endl;
+void StudioApp::newProject() {
+    resetScene();
+    updateTitle();
+    writeSession();
+    std::cout << "[Studio] New project - scene cleared" << std::endl;
 }
 
-void StudioApp::saveProject(const std::string& path) {
-    if (path.empty()) return;
+void StudioApp::setPerformanceMode(bool on) {
+    if (on == mPerformanceMode) return;
+    if (on) mStageHash = documentMark().stage;
+    if (on && !mPerformanceModePanel->isLive()) mPerformanceModePanel->captureRest();
+    mRestRevision = CommandManager::instance().revision();   // les gestes du spectacle ne comptent pas
+    mPerformanceMode = on;
+    if (on) return;
+    // Les zones déplacées par les scènes jouées ne sont pas une modification du projet.
+    const std::size_t before = mStageHash, after = documentMark().stage;
+    for (auto* mark : {&mSavedMark, &mAutosavedMark})
+        if (*mark && (*mark)->stage == before) (*mark)->stage = after;
+    mEngine->invalidateFBOCache();
+    mViewportPanel->invalidateSize();
+}
 
-    ProjectSerializer::ProjectState state;
-
-    // Collect node positions from editor
-    if (mNodeEditorPanel) {
-        auto positions = mNodeEditorPanel->getNodePositions();
-        for (auto& np : positions) {
-            state.nodePositions.push_back({np.name, np.x, np.y});
-        }
+void StudioApp::escape() {
+    // 1. La question en cours, la fenêtre surgissante ou la saisie.
+    if (mAfterLeave) {
+        mLeaveAnswer = LeaveAnswer::Cancel;
+        return;
     }
-
-    // Collect chord blocks from timeline
-    if (mTimelinePanel) {
-        for (auto& cb : mTimelinePanel->getChordBlocks()) {
-            ProjectSerializer::ChordData cd;
-            cd.name = cb.name; cd.startBeat = cb.startBeat;
-            cd.endBeat = cb.endBeat; cd.hue = cb.hue;
-            cd.snapshot = cb.snapshot; cd.transitionBeats = cb.transitionBeats;
-            state.chords.push_back(cd);
-        }
+    if (const auto& popups = ImGui::GetCurrentContext()->OpenPopupStack; !popups.empty()) {
+        mEscapedPopup = popups.back().PopupId;
+        return;
     }
-
-    // Collect automation data from timeline
-    if (mTimelinePanel) {
-        state.automation = mTimelinePanel->getAutomation();
-    }
-
-    // Collect performance mode data (faders, triggers, compositor stack)
-    if (mPerformanceModePanel) {
-        auto& faders = mPerformanceModePanel->getFaders();
-        for (int i = 0; i < 8; ++i) {
-            state.faders[i].nodeName = faders[i].nodeName;
-            state.faders[i].portName = faders[i].portName;
-            state.faders[i].minVal = faders[i].minVal;
-            state.faders[i].maxVal = faders[i].maxVal;
-        }
-        auto& pages = mPerformanceModePanel->getTriggerPages();
-        state.triggerPages.resize(pages.size());
-        for (size_t p = 0; p < pages.size(); ++p) {
-            state.triggerPages[p].resize(16);
-            for (int i = 0; i < 16; ++i) {
-                state.triggerPages[p][i].label = pages[p][i].label;
-                state.triggerPages[p][i].action = pages[p][i].action;
-                state.triggerPages[p][i].momentary = pages[p][i].momentary;
-                state.triggerPages[p][i].hue = pages[p][i].hue;
-                state.triggerPages[p][i].macroActions = pages[p][i].macroActions;
-            }
-        }
-    }
-    if (mCompositorStackPanel) {
-        state.compositorStack = mCompositorStackPanel->getStackOrder();
-    }
-
-    // Chord snapshots
-    if (mPerformanceModePanel) {
-        for (auto& [name, snap] : mPerformanceModePanel->getChordSnapshots()) {
-            state.chordSnapshots[name] = snap.getData();
-        }
-        // Zone snapshots (v3.4 Lot O — Scene Switcher)
-        auto& zoneSnaps = mPerformanceModePanel->getChordZoneSnapshots();
-        if (!zoneSnaps.empty()) {
-            nlohmann::json zj;
-            for (auto& [name, zs] : zoneSnaps) {
-                zj[name] = zs.toJson();
-            }
-            state.chordZoneSnapshotsJson = zj;
-        }
-    }
-
-    // Outputs (v3.4)
-    if (mEngine && mEngine->getOutputManager()) {
-        state.outputsJson = mEngine->getOutputManager()->toJson();
-    }
-
-    // Surface map (v3.4 Lot E)
-    if (mSurfaceMap) {
-        state.extraJson["surfaceMap"] = mSurfaceMap->toJson();
-    }
-
-    // Network sync config (v3.4 Lot F)
-    if (mSyncManager) {
-        state.extraJson["network"] = mSyncManager->toJson();
-    }
-
-    // Effect Rack bindings (v3.5.1)
-    if (mEffectRackPanel) {
-        state.extraJson["effectRack"] = mEffectRackPanel->toJson();
-    }
-
-    // MIDI bindings in project (v3.5.1)
-    state.extraJson["midiBindings"] = MidiLearnManager::instance().toJson();
-
-    // Viewport camera state (v3.5.1)
-    if (mViewportPanel && mViewportPanel->getCameraController()) {
-        auto cam = mViewportPanel->getCameraController()->getOrbitState();
-        state.extraJson["camera"] = {
-            {"yaw", cam.yaw}, {"pitch", cam.pitch},
-            {"distance", cam.distance},
-            {"centerX", cam.center.x}, {"centerY", cam.center.y}, {"centerZ", cam.center.z}
-        };
-    }
-
-    if (mSerializer.save(path, state)) {
-        mProjectPath = path;
-        mProjectDirty = false;
-        // Add to recent projects (deduplicate)
-        mRecentProjects.erase(
-            std::remove(mRecentProjects.begin(), mRecentProjects.end(), path),
-            mRecentProjects.end());
-        mRecentProjects.insert(mRecentProjects.begin(), path);
-        if (mRecentProjects.size() > 10) mRecentProjects.resize(10);
-        // Persist in settings for auto-load on next startup (skip test files,
-        // and skip the demo showcase pack — re-baking demos must not clobber the
-        // user's working project as "last opened" — v3.5.2 Sprint S8 Lot AU).
-        if (path.find("output/test_") == std::string::npos &&
-            path.find("lua/demos/projects/") == std::string::npos) {
-            auto& settings = SettingsManager::instance();
-            auto s = settings.get();
-            s.lastProjectPath = path;
-            s.recentProjects = mRecentProjects;
-            // v3.5.2 — Persist window geometry
-            int wx, wy, ww, wh;
-            SDL_GetWindowPosition(mEngine->getSDLWindow(), &wx, &wy);
-            SDL_GetWindowSize(mEngine->getSDLWindow(), &ww, &wh);
-            s.windowX = wx;
-            s.windowY = wy;
-            s.windowWidth = ww;
-            s.windowHeight = wh;
-            settings.set(s);
-            settings.save();
-        }
-        SDL_SetWindowTitle(mEngine->getSDLWindow(), ("BBFx Studio — " + path).c_str());
-        // Flush ImGui docking layout so user customizations persist
-        ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
-        std::cout << "[Studio] Saved: " << path << std::endl;
+    if (ImGui::GetIO().WantTextInput) return;
+    // 2. Le mode en cours.
+    auto* gizmo = mViewportPanel->getGizmo();
+    if (mWarpWizard.isActive()) {
+        mWarpWizard.handleEscapeKey();
+        mWarpWizard = WarpWizard{};
+    } else if (mEffectRackPanel->cancelLearn()) {
+    } else if (MidiLearnManager::instance().isLearning()) {
+        MidiLearnManager::instance().cancelLearn();
+    } else if (mLearnPanel && mLearnPanel->isLearning()) {
+        mLearnPanel->cancelLearn();
+    } else if (gizmo && gizmo->isInKeyboardMode()) {
+        gizmo->cancelKeyboardTransform();
+    } else if (mPerformanceMode) {
+        setPerformanceMode(false);
     } else {
-        std::cerr << "[Studio] Save failed: " << mSerializer.getLastError() << std::endl;
+        // 3. La sélection.
+        mNodeEditorPanel->clearSelection();
+        showSelection({}, nullptr);
     }
+}
+
+namespace {
+
+/// Réglages de projection d'une sortie, remis à plat par PANIC ALL.
+struct ProjectionState {
+    int id;
+    WarpProfile warp;
+    GridWarpProfile grid;
+    BlendProfile blend;
+    bool shared;
+};
+
+} // namespace
+
+void StudioApp::panic(bool all) {
+    mSetEditorPanel->skipFade();   // l'image revient, sans fondu ni noir
+    auto run = [this, all] {
+        const std::string title = all ? "PANIC ALL" : "PANIC";
+        auto command = mPerformanceModePanel->panicCommand(title);
+        if (all) {
+            auto before = std::make_shared<std::vector<ProjectionState>>();
+            command->add(std::make_unique<LambdaCommand>(title, [this, before] {
+                auto* outputs = mEngine->getOutputManager();
+                before->clear();
+                for (const auto& s : outputs->getAllSlots())
+                    before->push_back({s.id, s.warpProfile, s.gridWarpProfile, s.blendProfile, s.textureShareEnabled});
+                outputs->resetAllWarps();
+                outputs->resetAllGridWarps();
+                outputs->resetAllBlends();
+                for (const auto& s : *before)
+                    if (s.shared) outputs->disableTextureShare(s.id);
+                for (const auto& name : Animator::instance()->getRegisteredNodeNames()) {
+                    auto* node = Animator::instance()->getRegisteredNode(name);
+                    if (node->getTypeName() != "ArtnetOutputNode") continue;
+                    for (auto& [port, input] : node->getInputs())
+                        if (port.rfind("ch", 0) == 0) input->setValue(0.0f);
+                }
+            }, [this, before] {
+                auto* outputs = mEngine->getOutputManager();
+                for (const auto& s : *before) {
+                    auto* slot = outputs->getSlot(s.id);
+                    if (!slot) continue;
+                    slot->warpProfile = s.warp;
+                    slot->gridWarpProfile = s.grid;
+                    slot->blendProfile = s.blend;
+                    outputs->updateWarpParams(s.id);
+                    outputs->updateBlendParams(s.id);
+                    if (s.shared) outputs->enableTextureShare(s.id);
+                }
+            }));
+            if (mSyncManager && mSyncManager->isRunning()) mSyncManager->sendPanic();
+        }
+        // Ni le PANIC ni son annulation ne changent l'état de repos.
+        const auto settle = [this] { mChordFade.stop(); mKeepRest = true; };
+        command->add(std::make_unique<LambdaCommand>(title, settle, settle));
+        CommandManager::instance().execute(std::move(command));
+        ToastSystem::instance().toast(title + " - Ctrl+Z to undo");
+        std::cout << "[" << title << "] scene at rest" << std::endl;
+    };
+    // Des nœuds partent : jamais pendant le dessin de l'interface.
+    if (ImGui::GetCurrentContext()->WithinFrameScope) mBetweenFrames.push_back(run);
+    else run();
+}
+
+void StudioApp::followRestState() {
+    const auto revision = CommandManager::instance().revision();
+    if (std::exchange(mKeepRest, false)) mRestRevision = revision;
+    if (mSettling > 0 || mPerformanceMode || revision == mRestRevision || mPerformanceModePanel->isLive()) return;
+    mPerformanceModePanel->captureRest();
+    mRestRevision = revision;
+}
+
+static std::string luaErrorText(const sol::protected_function_result& result) {
+    const sol::error error = result;
+    return error.what();
+}
+
+void StudioApp::runTimelineAction(const std::string& action, float late) {
+    const auto colon = action.find(':');
+    const std::string kind = action.substr(0, colon);
+    const std::string name = colon == std::string::npos ? "" : action.substr(colon + 1);
+    const auto& chords = mTimelinePanel->getChordBlocks();
+    const auto chord = std::find_if(chords.begin(), chords.end(), [&](const ChordBlock& c) { return c.name == name; });
+    if (kind == "chord_jump") {
+        if (chord != chords.end()) RootTimeNode::instance()->seekToBeat(chord->startBeat);
+        return;
+    }
+    if (kind == "preset") {
+        Debugger::queuePreset(name);
+        return;
+    }
+    mPerformanceModePanel->executeTriggerAction(action);
+    // Un accord posé sur la timeline a ses propres valeurs.
+    if (kind == "chord" && chord != chords.end() && !chord->snapshot.empty() && mPerformanceModePanel->isChordActive(name))
+        mChordFade.start(chord->snapshot, chord->transitionBeats, late);
+}
+
+void StudioApp::followDetectedTempo() {
+    auto* animator = Animator::instance();
+    auto* time = RootTimeNode::instance();
+    if (!animator || !time) return;
+    float detected = 0.0f;
+    for (const auto& name : animator->getRegisteredNodeNames()) {
+        auto* node = animator->getRegisteredNode(name);
+        if (!node || node->getTypeName() != "BeatDetectorNode") continue;
+        detected = node->getOutputs().at("bpm")->getValue();
+        break;
+    }
+    // Seule une nouvelle estimation compte : une saisie tient jusqu'à la suivante.
+    if (detected > 20.0f && detected != mDetectedTempo) time->setBPM(detected);
+    mDetectedTempo = detected;
+}
+
+bool StudioApp::openSceneScript(const std::string& path, const std::string& title) {
+    auto loaded = mLua.safe_script_file(path, sol::script_pass_on_error);
+    if (!loaded.valid() || loaded.get_type() != sol::type::table) {
+        const std::string why = loaded.valid() ? "the file does not return a table" : luaErrorText(loaded);
+        std::cerr << "[Studio] " << path << " : " << why << std::endl;
+        ToastSystem::instance().toast("Cannot open " + title + ": " + why, ToastSeverity::Error, 6.0f);
+        return false;
+    }
+    const sol::table scene = loaded.get<sol::table>();
+    resetScene();
+    if (auto* time = RootTimeNode::instance()) time->setBPM(scene.get_or("bpm", 120.0f));
+    if (sol::optional<sol::protected_function> setup = scene["setup"]) {
+        auto result = (*setup)();
+        if (!result.valid()) {
+            const std::string why = luaErrorText(result);
+            std::cerr << "[Studio] " << path << " : " << why << std::endl;
+            ToastSystem::instance().toast(title + ": " + why, ToastSeverity::Error, 6.0f);
+        }
+    }
+    if (sol::optional<sol::function> flush = mLua["_dbg_process_pending"]) (*flush)();
+    CommandManager::instance().clear();   // la construction de la scène ne s'annule pas
+    mSceneTitle = title;    // sans nom de fichier : rien n'écrase un contenu livré
+    updateTitle();
+    writeSession();
+    std::cout << "[Studio] Opened " << title << std::endl;
+    return true;
+}
+
+void StudioApp::openTemplate(const std::string& name) {
+    mBetweenFrames.push_back([this, name] {
+        openSceneScript("lua/templates/" + name + ".lua", "template: " + name);
+    });
+}
+
+void StudioApp::openDemo(const std::string& name) {
+    mBetweenFrames.push_back([this, name] {
+        openSceneScript("lua/demos/projects/" + name + "_builder.lua", "demo: " + name);
+    });
+}
+
+// ── État du projet hors graphe ───────────────────────────────────────────────
+
+ProjectSerializer::ProjectState StudioApp::captureState() {
+    ProjectSerializer::ProjectState state;
+    for (const auto& p : mNodeEditorPanel->getNodePositions()) state.nodePositions.push_back({p.name, p.x, p.y});
+    if (auto* time = RootTimeNode::instance()) state.bpm = time->getBPM();
+    state.timeSignature = mTimeSignature;
+
+    for (const auto& cb : mTimelinePanel->getChordBlocks())
+        state.chords.push_back({cb.name, cb.startBeat, cb.endBeat, cb.hue, cb.snapshot, cb.transitionBeats});
+    state.automation = mTimelinePanel->getAutomation();
+
+    const auto& faders = mPerformanceModePanel->getFaders();
+    for (int i = 0; i < 8; ++i) state.faders[i] = {faders[i].nodeName, faders[i].portName, faders[i].minVal, faders[i].maxVal};
+    for (const auto& page : mPerformanceModePanel->getTriggerPages()) {
+        auto& saved = state.triggerPages.emplace_back();
+        for (const auto& t : page) saved.push_back({t.label, t.action, t.momentary, t.hue, t.macroActions});
+    }
+    for (const auto& [name, snapshot] : mPerformanceModePanel->getChordSnapshots()) state.chordSnapshots[name] = snapshot.getData();
+    for (const auto& [name, zones] : mPerformanceModePanel->getChordZoneSnapshots()) state.chordZoneSnapshotsJson[name] = zones.toJson();
+    state.compositorStack = mCompositorStackPanel->getStackOrder();
+
+    state.midiMappings = MidiLearnManager::instance().toJson();
+    if (auto* outputs = mEngine->getOutputManager()) state.outputsJson = outputs->toJson();
+    auto& extra = state.extraJson;
+    extra["surfaceMap"] = mSurfaceMap->toJson();
+    if (mSyncManager) extra["network"] = mSyncManager->toJson();
+    extra["effectRack"] = mEffectRackPanel->toJson();
+    extra["learnBindings"] = LearnBindingManager::instance().toJson();
+    extra["nodeEditor"] = mNodeEditorPanel->annotationsToJson();
+    if (auto materials = MaterialEdits::instance().toJson(); !materials.empty()) extra["materials"] = std::move(materials);
+    AssetManifest own;   // les entrées livrées reviennent d'elles-mêmes au démarrage
+    for (const auto& [name, entry] : AssetManifest::instance().getEntries())
+        if (const auto it = mDeliveredAssets.find(name); it == mDeliveredAssets.end() || !(it->second == entry)) own.addEntry(entry);
+    if (own.entryCount() > 0) extra["assetManifest"] = own.toJson();
+    if (const auto* camera = mViewportPanel->getCameraController()) {
+        const auto c = camera->getOrbitState();
+        extra["camera"] = {{"yaw", c.yaw}, {"pitch", c.pitch}, {"distance", c.distance},
+                           {"centerX", c.center.x}, {"centerY", c.center.y}, {"centerZ", c.center.z}};
+    }
+    return state;
+}
+
+void StudioApp::applyState(const ProjectSerializer::ProjectState& state) {
+    // Une partie illisible est signalée et n'empêche pas les autres.
+    const auto restore = [this](const char* part, const std::function<void()>& step) {
+        try { step(); }
+        catch (const std::exception& e) { mSerializer.addProblem(std::string(part) + ": " + e.what()); }
+    };
+    const auto extra = [&](const char* key, const std::function<void(const nlohmann::json&)>& step) {
+        if (const auto it = state.extraJson.find(key); it != state.extraJson.end()) restore(key, [&] { step(*it); });
+    };
+
+    if (auto* time = RootTimeNode::instance()) time->setBPM(state.bpm);
+    mTimeSignature = state.timeSignature;
+
+    // `--default` garde la disposition personnelle de l'éditeur, si elle existe.
+    if (mSceneReady || !mForceDefault || mForceReset || !std::filesystem::exists("node_editor.json")) {
+        std::vector<NodeEditorPanel::NodePosition> positions;
+        for (const auto& p : state.nodePositions) positions.push_back({p.name, p.x, p.y});
+        mNodeEditorPanel->setNodePositions(positions);
+    }
+
+    std::vector<ChordBlock> chords;
+    for (const auto& c : state.chords) {
+        ChordBlock block;
+        block.name = c.name; block.startBeat = c.startBeat; block.endBeat = c.endBeat; block.hue = c.hue;
+        block.snapshot = c.snapshot; block.transitionBeats = c.transitionBeats;
+        chords.push_back(std::move(block));
+    }
+    mTimelinePanel->setChordBlocks(chords);
+    mTimelinePanel->getAutomation() = state.automation;
+
+    auto& faders = mPerformanceModePanel->getFaders();
+    for (int i = 0; i < 8; ++i) {
+        faders[i].nodeName = state.faders[i].nodeName;
+        faders[i].portName = state.faders[i].portName;
+        faders[i].minVal = state.faders[i].minVal;
+        faders[i].maxVal = state.faders[i].maxVal;
+        if (const auto* port = findInput({faders[i].nodeName, faders[i].portName})) faders[i].value = port->getValue();
+    }
+    if (!state.triggerPages.empty()) {
+        auto& pages = mPerformanceModePanel->getTriggerPages();
+        pages.assign(state.triggerPages.size(), {});
+        for (std::size_t p = 0; p < pages.size(); ++p)
+            for (std::size_t i = 0; i < std::min(pages[p].size(), state.triggerPages[p].size()); ++i) {
+                const auto& saved = state.triggerPages[p][i];
+                auto& slot = pages[p][i];
+                slot.label = saved.label; slot.action = saved.action; slot.momentary = saved.momentary;
+                slot.hue = saved.hue; slot.macroActions = saved.macroActions;
+            }
+    }
+    mCompositorStackPanel->restoreOrder(state.compositorStack);
+    std::map<std::string, DagSnapshot> snapshots;
+    for (const auto& [name, values] : state.chordSnapshots) snapshots[name].setData(values);
+    mPerformanceModePanel->setChordSnapshots(snapshots);
+    restore("chordZoneSnapshots", [&] {
+        std::map<std::string, ZoneSnapshot> zones;
+        for (const auto& [name, saved] : state.chordZoneSnapshotsJson.items()) zones[name].fromJson(saved);
+        mPerformanceModePanel->setChordZoneSnapshots(zones);
+    });
+
+    restore("midi_mappings", [&] { MidiLearnManager::instance().fromJson(state.midiMappings); });
+    // Un projet qui ne définit aucune sortie laisse en place les projecteurs déjà réglés.
+    restore("outputs", [&] {
+        if (auto* outputs = mEngine->getOutputManager(); outputs && state.outputsJson.is_array() && !state.outputsJson.empty())
+            outputs->fromJson(state.outputsJson, Engine::instance()->getSceneManager());
+        mEngine->invalidateFBOCache();
+    });
+    extra("surfaceMap", [this](const auto& j) {
+        mSurfaceMap->fromJson(j, mEngine->getSceneManager());
+        // Le lien se retrouve des deux côtés, même dans un projet où seule la zone le connaît.
+        for (const auto& zone : mSurfaceMap->getAllZones())
+            if (auto* slot = mEngine->getOutputManager()->getSlot(zone.outputSlotId)) slot->zoneId = zone.id;
+    });
+    if (mSyncManager) extra("network", [this](const auto& j) { mSyncManager->fromJson(j); });
+    extra("effectRack", [this](const auto& j) { mEffectRackPanel->fromJson(j); });
+    extra("learnBindings", [](const auto& j) { LearnBindingManager::instance().fromJson(j); });
+    extra("nodeEditor", [this](const auto& j) { mNodeEditorPanel->annotationsFromJson(j); });
+    extra("assetManifest", [](const auto& j) {
+        AssetManifest own;
+        own.fromJson(j);
+        for (const auto& [name, entry] : own.getEntries()) AssetManifest::instance().addEntry(entry);
+    });
+    extra("camera", [this](const auto& j) {
+        auto* camera = mViewportPanel->getCameraController();
+        if (!camera) return;
+        ViewportCameraController::OrbitState s;
+        s.yaw = j.value("yaw", 0.0f);
+        s.pitch = j.value("pitch", 30.0f);
+        s.distance = j.value("distance", 50.0f);
+        s.center = {j.value("centerX", 0.0f), j.value("centerY", 0.0f), j.value("centerZ", 0.0f)};
+        camera->setOrbitState(s);
+    });
+}
+
+// ── Ouvrir et enregistrer ────────────────────────────────────────────────────
+
+bool StudioApp::openDocument(const std::string& path) {
+    ProjectSerializer::Document document;
+    if (!mSerializer.read(path, document)) {
+        std::cerr << "[Studio] Load failed: " << path << ": " << mSerializer.getLastError() << std::endl;
+        ToastSystem::instance().toast("Cannot open " + path + ": " + mSerializer.getLastError(), ToastSeverity::Error, 8.0f);
+        return false;
+    }
+    resetScene();
+    // Avant les nœuds, qui peuvent porter une matière créée pour ce projet.
+    if (const auto materials = document.state.extraJson.find("materials"); materials != document.state.extraJson.end()) {
+        try { MaterialEdits::instance().fromJson(*materials); }
+        catch (const std::exception& e) { mSerializer.addProblem(std::string("materials: ") + e.what()); }
+    }
+    mSerializer.build(document, mLua);
+    applyState(document.state);
+    mPerformanceModePanel->captureRest();
+    std::cout << "[Studio] Loaded: " << path << std::endl;
+    return true;
+}
+
+bool StudioApp::loadProject(const std::string& path) {
+    if (path.empty() || !openDocument(path)) return false;
+    mProjectPath = path;
+    rememberProject(path);
+    updateTitle();
+    writeSession();
+    return true;
+}
+
+bool StudioApp::saveProject(const std::string& path) {
+    if (path.empty()) return false;
+    if (!mSerializer.save(path, captureState())) {
+        std::cerr << "[Studio] Save failed: " << path << ": " << mSerializer.getLastError() << std::endl;
+        ToastSystem::instance().toast("Not saved: " + path + ": " + mSerializer.getLastError(), ToastSeverity::Error, 8.0f);
+        return false;
+    }
+    mProjectPath = path;
+    mRecovered = false;
+    markSaved();
+    discardAutosave();
+    rememberProject(path);
+    updateTitle();
+    writeSession();
+    ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
+    std::cout << "[Studio] Saved: " << path << std::endl;
+    return true;
+}
+
+bool StudioApp::saveCurrent() { return mProjectPath.empty() ? saveAs() : saveProject(mProjectPath); }
+
+bool StudioApp::saveAs() {
+    const auto path = chooseFile(true);
+    return !path.empty() && saveProject(path);
+}
+
+std::string StudioApp::chooseFile(bool save) {
+    ++mFileDialogCount;
+    if (!mFileChoices.empty()) {
+        auto path = std::move(mFileChoices.front());
+        mFileChoices.erase(mFileChoices.begin());
+        return path;
+    }
+    static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0All Files\0*.*\0";
+    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Project");
+    return saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Project As",
+                          mProjectPath.empty() ? "project.bbfx-project" : mProjectPath.c_str());
+}
+
+std::string StudioApp::pickFile(const char* filter, const char* title) {
+    ++mFileDialogCount;
+    if (mFileChoices.empty()) return openFileDialog(mEngine->getSDLWindow(), filter, title);
+    auto path = std::move(mFileChoices.front());
+    mFileChoices.erase(mFileChoices.begin());
+    return path;
+}
+
+std::string StudioApp::chooseSetFile(bool save) {
+    ++mFileDialogCount;
+    if (!mFileChoices.empty()) {
+        auto path = std::move(mFileChoices.front());
+        mFileChoices.erase(mFileChoices.begin());
+        return path;
+    }
+    static const char* filter = "BBFx Set (*.bbfx-set)\0*.bbfx-set\0All Files\0*.*\0";
+    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Set");
+    return saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Set As", (UserPaths::documentsDir("sets") / "set.bbfx-set").string().c_str());
+}
+
+void StudioApp::openSegment(const SetEditorPanel::Segment& segment) {
+    if (!segment.source.empty()) {
+        // Un nom seul désigne un projet du dossier personnel.
+        std::filesystem::path path = segment.source;
+        std::error_code ec;
+        for (const auto& candidate : {path, UserPaths::documentsDir("projects") / path,
+                                      UserPaths::documentsDir("projects") / (segment.source + ".bbfx-project")})
+            if (std::filesystem::is_regular_file(candidate, ec)) { path = candidate; break; }
+        loadProject(path.string());
+    }
+    if (auto* time = RootTimeNode::instance()) time->setBPM(segment.bpm);
+}
+
+void StudioApp::rememberProject(const std::string& path) {
+    // Les contenus livrés et les fichiers de test ne sont pas des projets de l'utilisateur.
+    std::string plain = path;
+    std::replace(plain.begin(), plain.end(), '\\', '/');
+    for (const char* folder : {"output/test_", "lua/demos/projects/", "data/templates/"})
+        if (plain.find(folder) != std::string::npos) return;
+    // Un chemin relatif ne voudrait plus rien dire depuis un autre dossier.
+    std::error_code ec;
+    const auto absolute = std::filesystem::absolute(path, ec);
+    const std::string kept = ec ? path : absolute.lexically_normal().string();
+    std::erase(mRecentProjects, kept);
+    mRecentProjects.insert(mRecentProjects.begin(), kept);
+    if (mRecentProjects.size() > 10) mRecentProjects.resize(10);
+    auto& settings = SettingsManager::instance();
+    auto s = settings.get();
+    s.lastProjectPath = kept;
+    s.recentProjects = mRecentProjects;
+    settings.set(s);
+    settings.save();
+}
+
+void StudioApp::updateTitle() {
+    std::string title = "BBFx Studio v" + std::string(BBFX_VERSION_STRING) + " - ";
+    title += !mProjectPath.empty() ? mProjectPath : !mSceneTitle.empty() ? mSceneTitle : "Untitled";
+    if (mModified) title += " *";
+    if (title == mWindowTitle) return;
+    mWindowTitle = title;
+    SDL_SetWindowTitle(mEngine->getSDLWindow(), title.c_str());
+}
+
+// ── Projet modifié ───────────────────────────────────────────────────────────
+
+StudioApp::DocumentMark StudioApp::documentMark() {
+    const auto hash = [](const std::string& text) { return std::hash<std::string>{}(text); };
+    auto j = ProjectSerializer::stateToJson(captureState());
+    DocumentMark mark;
+    mark.commands = CommandManager::instance().revision();
+    mark.stage = mPerformanceMode ? mStageHash : hash(j.value("outputs", nlohmann::json()).dump() + j["extra"]["surfaceMap"].dump());
+    // Regarder la scène, changer de réseau ou suivre un tempo ne modifie pas le projet.
+    j.erase("outputs");
+    j["timeline"].erase("bpm");
+    for (const char* key : {"surfaceMap", "camera", "network", "assetManifest"}) j["extra"].erase(key);
+    std::string content = j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    // Nœuds et liens posés sans commande : presets, console, plugins.
+    auto* animator = Animator::instance();
+    for (const auto& name : animator->getRegisteredNodeNames())
+        if (name.rfind("shell/", 0) != 0) content += '\n' + name + ' ' + animator->getRegisteredNode(name)->getTypeName();
+    std::set<std::string> links;
+    for (const auto& l : animator->getLinks())
+        if (l.fromNode.rfind("shell/", 0) != 0 && l.toNode.rfind("shell/", 0) != 0)
+            links.insert(l.fromNode + '.' + l.fromPort + '>' + l.toNode + '.' + l.toPort);
+    for (const auto& link : links) content += '\n' + link;
+    mark.content = hash(content);
+    return mark;
+}
+
+void StudioApp::markSaved() {
+    mSavedMark = documentMark();
+    mAutosavedMark.reset();
+    mSettling = 0;
+    mModified = false;
+}
+
+bool StudioApp::isModified() {
+    mModified = mRecovered || (mSettling == 0 && (!mSavedMark || !(*mSavedMark == documentMark())));
+    mLastModifiedCheck = std::chrono::steady_clock::now();
+    mInputSeen = false;
+    return mModified;
+}
+
+void StudioApp::followProjectState() {
+    if (mSettling > 0 && --mSettling == 0) {
+        // Un fichier manquant n'est parfois découvert qu'à la première image du nœud.
+        auto* animator = Animator::instance();
+        const auto& known = mSerializer.problems();
+        for (const auto& name : animator->getRegisteredNodeNames()) {
+            const auto* node = animator->getRegisteredNode(name);
+            const auto start = "Node '" + name + "': ";
+            for (const auto& missing : missingResources(*node)) mSerializer.addProblem(start + missing);
+            const auto error = node->getErrorText();
+            if (!error.empty() && std::none_of(known.begin(), known.end(), [&](const auto& p) { return p.rfind(start, 0) == 0; }))
+                mSerializer.addProblem(start + error);
+        }
+        if (!known.empty()) {
+            mShowLoadReport = true;
+            ToastSystem::instance().toast(std::to_string(known.size()) + " element(s) could not be restored", ToastSeverity::Warning, 6.0f);
+        }
+        markSaved();
+        mPerformanceModePanel->captureRest();
+        mRestRevision = CommandManager::instance().revision();
+    }
+    followRestState();
+    const auto elapsed = std::chrono::steady_clock::now() - mLastModifiedCheck;
+    if (elapsed > std::chrono::seconds(5) || (mInputSeen && elapsed > std::chrono::milliseconds(500))) isModified();
+    updateTitle();
+}
+
+void StudioApp::leaveProject(std::function<void()> next) {
+    auto leave = [this, next = std::move(next)] {
+        discardAutosave();
+        next();
+    };
+    if (isModified()) mAfterLeave = std::move(leave);
+    else mBetweenFrames.push_back(std::move(leave));
+}
+
+void StudioApp::renderLeaveDialog() {
+    if (!mAfterLeave) return;
+    static constexpr const char* kTitle = "Unsaved changes";
+    if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text("Save the changes made to this project?");
+    ImGui::TextDisabled("%s", mProjectPath.empty() ? "(never saved)" : mProjectPath.c_str());
+    ImGui::Spacing();
+    auto answer = std::exchange(mLeaveAnswer, LeaveAnswer::None);
+    if (ImGui::Button("Save", {130, 0})) answer = LeaveAnswer::Save;
+    ImGui::SetItemDefaultFocus();
+    ImGui::SameLine();
+    if (ImGui::Button("Don't save", {130, 0})) answer = LeaveAnswer::Discard;
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel", {130, 0})) answer = LeaveAnswer::Cancel;
+    if (answer != LeaveAnswer::None) {
+        const auto next = std::exchange(mAfterLeave, nullptr);
+        ImGui::CloseCurrentPopup();
+        if (answer == LeaveAnswer::Discard) mBetweenFrames.push_back(next);
+        if (answer == LeaveAnswer::Save) mBetweenFrames.push_back([this, next] { if (saveCurrent()) next(); });
+    }
+    ImGui::EndPopup();
+}
+
+void StudioApp::renderLoadReport() {
+    if (!mShowLoadReport) return;
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({640, 280}, ImGuiCond_Appearing);
+    if (ImGui::Begin("Loading report", &mShowLoadReport, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextWrapped("These elements could not be restored. The rest of the project is loaded, and saving keeps "
+                           "their settings and links.");
+        ImGui::Separator();
+        if (ImGui::BeginChild("##problems", {0, -ImGui::GetFrameHeightWithSpacing()}))
+            for (const auto& problem : mSerializer.problems()) {
+                ImGui::Bullet();
+                ImGui::TextWrapped("%s", problem.c_str());
+            }
+        ImGui::EndChild();
+        if (ImGui::Button("Close", {120, 0})) mShowLoadReport = false;
+    }
+    ImGui::End();
 }
 
 void StudioApp::promptInstallZip(const std::string& zipPath) {
@@ -2729,269 +2839,122 @@ void StudioApp::promptInstallZip(const std::string& zipPath) {
         });
 }
 
-void StudioApp::loadProject(const std::string& path) {
-    if (path.empty()) return;
-    // Opening a project REPLACES the current scene — wipe the user graph (and the
-    // 3D entities it owns) first, otherwise the loaded nodes would be merged on top
-    // of whatever is already there. (`mSerializer.load()` recreates the project's
-    // own nodes, surface zones and outputs below.)
-    clearUserGraph();
-    ProjectSerializer::ProjectState state;
-    if (mSerializer.load(path, mLua, &state)) {
-        mProjectPath = path;
-        mRecentProjects.erase(
-            std::remove(mRecentProjects.begin(), mRecentProjects.end(), path),
-            mRecentProjects.end());
-        mRecentProjects.insert(mRecentProjects.begin(), path);
-        if (mRecentProjects.size() > 10) mRecentProjects.resize(10);
-        SDL_SetWindowTitle(mEngine->getSDLWindow(), ("BBFx Studio — " + path).c_str());
-        // Persist last project for auto-reload on next startup (skip templates and test files)
-        if (path.find("data/templates/") == std::string::npos &&
-            path.find("output/test_") == std::string::npos) {
-            auto& settings = SettingsManager::instance();
-            auto s = settings.get();
-            s.lastProjectPath = path;
-            s.recentProjects = mRecentProjects;
-            settings.set(s);
-            settings.save();
-        }
-
-        // Restore node positions:
-        // - Normal/project load: always apply project positions
-        // - --default (no --reset): skip if node_editor.json exists (preserve user layout)
-        // - --reset: always apply template positions (override node_editor.json)
-        bool nodeEditorHasLayout = std::filesystem::exists("node_editor.json");
-        bool skipPositions = mForceDefault && !mForceReset && nodeEditorHasLayout;
-        if (mNodeEditorPanel && !state.nodePositions.empty() && !skipPositions) {
-            std::vector<NodeEditorPanel::NodePosition> positions;
-            for (auto& np : state.nodePositions) {
-                positions.push_back({np.name, np.x, np.y});
-            }
-            mNodeEditorPanel->setNodePositions(positions);
-        }
-
-        // Restore chord blocks
-        if (mTimelinePanel && !state.chords.empty()) {
-            std::vector<ChordBlock> chords;
-            for (auto& cd : state.chords) {
-                ChordBlock cb;
-                cb.name = cd.name; cb.startBeat = cd.startBeat;
-                cb.endBeat = cd.endBeat; cb.hue = cd.hue;
-                cb.snapshot = cd.snapshot; cb.transitionBeats = cd.transitionBeats;
-                chords.push_back(cb);
-            }
-            mTimelinePanel->setChordBlocks(chords);
-        }
-
-        // Restore automation data
-        if (mTimelinePanel) {
-            mTimelinePanel->getAutomation() = state.automation;
-        }
-
-        // Restore performance mode data (faders, triggers, compositor stack)
-        if (mPerformanceModePanel) {
-            auto& faders = mPerformanceModePanel->getFaders();
-            for (int i = 0; i < 8; ++i) {
-                faders[i].nodeName = state.faders[i].nodeName;
-                faders[i].portName = state.faders[i].portName;
-                faders[i].minVal = state.faders[i].minVal;
-                faders[i].maxVal = state.faders[i].maxVal;
-            }
-            auto& pages = mPerformanceModePanel->getTriggerPages();
-            if (!state.triggerPages.empty()) {
-                pages.resize(state.triggerPages.size());
-                for (size_t p = 0; p < state.triggerPages.size(); ++p) {
-                    for (int i = 0; i < 16 && i < static_cast<int>(state.triggerPages[p].size()); ++i) {
-                        pages[p][i].label = state.triggerPages[p][i].label;
-                        pages[p][i].action = state.triggerPages[p][i].action;
-                        pages[p][i].momentary = state.triggerPages[p][i].momentary;
-                        pages[p][i].hue = state.triggerPages[p][i].hue;
-                        pages[p][i].macroActions = state.triggerPages[p][i].macroActions;
-                    }
-                }
-            }
-        }
-        if (mCompositorStackPanel && !state.compositorStack.empty()) {
-            mCompositorStackPanel->setStackOrder(state.compositorStack);
-        }
-
-        // Restore chord snapshots
-        if (mPerformanceModePanel && !state.chordSnapshots.empty()) {
-            std::map<std::string, DagSnapshot> snaps;
-            for (auto& [name, data] : state.chordSnapshots) {
-                DagSnapshot snap;
-                snap.setData(data);
-                snaps[name] = snap;
-            }
-            mPerformanceModePanel->setChordSnapshots(snaps);
-        }
-
-        // Restore zone snapshots (v3.4 Lot O — Scene Switcher)
-        if (mPerformanceModePanel && !state.chordZoneSnapshotsJson.is_null() && state.chordZoneSnapshotsJson.is_object()) {
-            std::map<std::string, ZoneSnapshot> zoneSnaps;
-            for (auto& [name, zsJson] : state.chordZoneSnapshotsJson.items()) {
-                ZoneSnapshot zs;
-                zs.fromJson(zsJson);
-                zoneSnaps[name] = zs;
-            }
-            mPerformanceModePanel->setChordZoneSnapshots(zoneSnaps);
-        }
-
-        // Rebuild fader/trigger MIDI bindings from MidiLearnManager (single source of truth)
-        if (mPerformanceModePanel) {
-            mPerformanceModePanel->syncMidiBindingsFromManager();
-            mPerformanceModePanel->resetRestSnapshot(); // recapture rest state from loaded project
-        }
-
-        // Restore outputs (v3.4) — only if the project saved output config.
-        // v3.3 projects have no output config; the user creates outputs manually
-        // via Output Manager (Ctrl+Shift+O) when needed.
-        if (mEngine && mEngine->getOutputManager()) {
-            auto* outMgr = mEngine->getOutputManager();
-            if (state.outputsJson.is_array() && !state.outputsJson.empty()) {
-                outMgr->fromJson(state.outputsJson, Engine::instance()->getSceneManager());
-            }
-            mEngine->invalidateFBOCache();
-        }
-
-        // Restore network sync config (v3.4 Lot F)
-        if (mSyncManager && state.extraJson.contains("network")) {
-            mSyncManager->fromJson(state.extraJson["network"]);
-        }
-
-        // Restore Effect Rack bindings (v3.5.1)
-        if (mEffectRackPanel && state.extraJson.contains("effectRack")) {
-            mEffectRackPanel->fromJson(state.extraJson["effectRack"]);
-        }
-
-        // Restore MIDI bindings from project (v3.5.1)
-        if (state.extraJson.contains("midiBindings")) {
-            MidiLearnManager::instance().fromJson(state.extraJson["midiBindings"]);
-        }
-
-        // Restore viewport camera state (v3.5.1)
-        if (mViewportPanel && mViewportPanel->getCameraController() && state.extraJson.contains("camera")) {
-            auto& cj = state.extraJson["camera"];
-            ViewportCameraController::OrbitState os;
-            os.yaw      = cj.value("yaw", 0.0f);
-            os.pitch    = cj.value("pitch", 30.0f);
-            os.distance = cj.value("distance", 50.0f);
-            os.center   = Ogre::Vector3(cj.value("centerX", 0.0f), cj.value("centerY", 0.0f), cj.value("centerZ", 0.0f));
-            mViewportPanel->getCameraController()->setOrbitState(os);
-        }
-
-        // Restore surface map (v3.4 Lot E)
-        if (mSurfaceMap && state.extraJson.contains("surfaceMap")) {
-            auto* sm = mEngine ? mEngine->getSceneManager() : nullptr;
-            mSurfaceMap->fromJson(state.extraJson["surfaceMap"], sm);
-        } else if (mSurfaceMap && mSurfaceMap->size() == 0) {
-            // Only clear if no zones exist (e.g. from a Lua demo script).
-            // v3.3 projects without surfaceMap data start with an empty map,
-            // but we must not destroy zones set up by a Lua script before loadProject.
-            mSurfaceMap->clear();
-        }
-
-        std::cout << "[Studio] Loaded: " << path << std::endl;
-    } else {
-        std::cerr << "[Studio] Load failed: " << mSerializer.getLastError() << std::endl;
-    }
-}
+// ── Sauvegarde automatique et récupération ───────────────────────────────────
 
 void StudioApp::tickAutoSave() {
-    if (mProjectPath.empty()) return;
-    auto now = std::chrono::steady_clock::now();
-    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - mLastAutoSave).count();
-    if (elapsed >= kAutoSaveIntervalSec) {
-        std::string autoPath = mProjectPath + ".autosave";
-        ProjectSerializer::ProjectState autoState;
-        if (mNodeEditorPanel) {
-            auto positions = mNodeEditorPanel->getNodePositions();
-            for (auto& np : positions) {
-                autoState.nodePositions.push_back({np.name, np.x, np.y});
-            }
-        }
-        if (mTimelinePanel) {
-            for (auto& cb : mTimelinePanel->getChordBlocks()) {
-                ProjectSerializer::ChordData cd;
-                cd.name = cb.name; cd.startBeat = cb.startBeat;
-                cd.endBeat = cb.endBeat; cd.hue = cb.hue;
-                cd.snapshot = cb.snapshot; cd.transitionBeats = cb.transitionBeats;
-                autoState.chords.push_back(cd);
-            }
-            autoState.automation = mTimelinePanel->getAutomation();
-        }
-        // Performance mode data (same as saveProject)
-        if (mPerformanceModePanel) {
-            auto& faders = mPerformanceModePanel->getFaders();
-            for (int i = 0; i < 8; ++i) {
-                autoState.faders[i].nodeName = faders[i].nodeName;
-                autoState.faders[i].portName = faders[i].portName;
-                autoState.faders[i].minVal = faders[i].minVal;
-                autoState.faders[i].maxVal = faders[i].maxVal;
-            }
-            auto& pages = mPerformanceModePanel->getTriggerPages();
-            autoState.triggerPages.resize(pages.size());
-            for (size_t p = 0; p < pages.size(); ++p) {
-                autoState.triggerPages[p].resize(16);
-                for (int i = 0; i < 16; ++i) {
-                    autoState.triggerPages[p][i].label = pages[p][i].label;
-                    autoState.triggerPages[p][i].action = pages[p][i].action;
-                    autoState.triggerPages[p][i].momentary = pages[p][i].momentary;
-                    autoState.triggerPages[p][i].hue = pages[p][i].hue;
-                    autoState.triggerPages[p][i].macroActions = pages[p][i].macroActions;
-                }
-            }
-            for (auto& [name, snap] : mPerformanceModePanel->getChordSnapshots()) {
-                autoState.chordSnapshots[name] = snap.getData();
-            }
-        }
-        if (mCompositorStackPanel) {
-            autoState.compositorStack = mCompositorStackPanel->getStackOrder();
-        }
-        // Viewport camera state
-        if (mViewportPanel && mViewportPanel->getCameraController()) {
-            auto cam = mViewportPanel->getCameraController()->getOrbitState();
-            autoState.extraJson["camera"] = {
-                {"yaw", cam.yaw}, {"pitch", cam.pitch},
-                {"distance", cam.distance},
-                {"centerX", cam.center.x}, {"centerY", cam.center.y}, {"centerZ", cam.center.z}
-            };
-        }
-        // Zone snapshots (v3.4)
-        if (mPerformanceModePanel) {
-            auto& zoneSnaps = mPerformanceModePanel->getChordZoneSnapshots();
-            if (!zoneSnaps.empty()) {
-                nlohmann::json zj;
-                for (auto& [name, zs] : zoneSnaps) {
-                    zj[name] = zs.toJson();
-                }
-                autoState.chordZoneSnapshotsJson = zj;
-            }
-        }
-        // Outputs
-        if (mEngine && mEngine->getOutputManager()) {
-            autoState.outputsJson = mEngine->getOutputManager()->toJson();
-        }
-        // Surface map
-        if (mSurfaceMap) {
-            autoState.extraJson["surfaceMap"] = mSurfaceMap->toJson();
-        }
-        // Network sync config
-        if (mSyncManager) {
-            autoState.extraJson["network"] = mSyncManager->toJson();
-        }
-        // Effect Rack bindings
-        if (mEffectRackPanel) {
-            autoState.extraJson["effectRack"] = mEffectRackPanel->toJson();
-        }
-        // MIDI bindings
-        autoState.extraJson["midiBindings"] = MidiLearnManager::instance().toJson();
+    const auto now = std::chrono::steady_clock::now();
+    const int interval = std::max(1, SettingsManager::instance().get().autoSaveInterval);
+    if (now - mLastAutoSave < std::chrono::seconds(interval)) return;
+    mLastAutoSave = now;
+    autoSaveNow();
+}
 
-        if (mSerializer.save(autoPath, autoState)) {
-            std::cout << "[Studio] Auto-saved → " << autoPath << std::endl;
-        }
-        mLastAutoSave = now;
+void StudioApp::autoSaveNow() {
+    if (!isModified()) return;
+    const auto mark = documentMark();
+    if (mAutosavedMark && *mAutosavedMark == mark) return;
+    std::string path = mProjectPath + ".autosave";
+    if (mProjectPath.empty()) {
+        const auto folder = UserPaths::documentsDir() / "autosave";
+        std::error_code ec;
+        std::filesystem::create_directories(folder, ec);
+        path = (folder / "untitled.bbfx-project").string();
     }
+    if (!mSerializer.save(path, captureState(), ProjectSerializer::SaveKind::Autosave)) {
+        std::cerr << "[Studio] Auto-save failed: " << path << ": " << mSerializer.getLastError() << std::endl;
+        ToastSystem::instance().toast("Auto-save failed: " + mSerializer.getLastError(), ToastSeverity::Warning, 6.0f);
+        return;
+    }
+    mAutosavedMark = mark;
+    mAutosavePath = path;
+    writeSession();
+    std::cout << "[Studio] Auto-saved -> " << path << std::endl;
+}
+
+void StudioApp::discardAutosave() {
+    if (mAutosavePath.empty()) return;
+    std::error_code ec;
+    std::filesystem::remove(mAutosavePath, ec);
+    mAutosavePath.clear();
+    mAutosavedMark.reset();
+}
+
+namespace {
+
+std::filesystem::path sessionFile() { return UserPaths::settingsDir() / "session.json"; }
+
+/// Un autre Studio de ce PC, encore ouvert, porte ce numéro.
+bool isRunningStudio(unsigned long pid) {
+#ifdef _WIN32
+    if (pid == 0 || pid == GetCurrentProcessId()) return false;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, pid);
+    if (!process) return false;
+    wchar_t theirs[1024] = {}, ours[1024] = {};
+    DWORD size = 1024;
+    const bool alive = WaitForSingleObject(process, 0) == WAIT_TIMEOUT
+        && QueryFullProcessImageNameW(process, 0, theirs, &size) && GetModuleFileNameW(nullptr, ours, 1024)
+        && std::filesystem::path(theirs).filename() == std::filesystem::path(ours).filename();
+    CloseHandle(process);
+    return alive;
+#else
+    return false;
+#endif
+}
+
+} // namespace
+
+void StudioApp::openSession() {
+    std::error_code ec;
+    if (std::ifstream file(sessionFile()); file) {
+        const auto previous = nlohmann::json::parse(file, nullptr, false);
+        if (previous.is_object()) {
+            if (isRunningStudio(previous.value("pid", 0ul))) return;   // sa séance reste la sienne
+            const Recovery found{previous.value("project", std::string()), previous.value("autosave", std::string())};
+            const bool orphan = found.project.empty() || !std::filesystem::exists(found.project, ec);
+            if (!found.autosave.empty() && std::filesystem::exists(found.autosave, ec) &&
+                (orphan || std::filesystem::last_write_time(found.autosave, ec) > std::filesystem::last_write_time(found.project, ec))) {
+                mRecovery = found;
+                mShowRecoveryDialog = true;
+                std::cout << "[Studio] Interrupted session: " << found.autosave << " can be recovered" << std::endl;
+            }
+        }
+    }
+    mOwnsSession = true;
+    writeSession();
+}
+
+void StudioApp::writeSession() {
+    if (!mOwnsSession) return;
+    std::error_code ec;
+    std::filesystem::create_directories(UserPaths::settingsDir(), ec);
+    unsigned long pid = 0;
+#ifdef _WIN32
+    pid = GetCurrentProcessId();
+#endif
+    // Tant que la récupération proposée n'a pas eu de réponse, elle reste à proposer.
+    const bool waiting = !mRecovery.autosave.empty() && mAutosavePath.empty();
+    std::ofstream(sessionFile()) << nlohmann::json{{"pid", pid},
+        {"project", waiting ? mRecovery.project : mProjectPath},
+        {"autosave", waiting ? mRecovery.autosave : mAutosavePath}}.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+}
+
+void StudioApp::closeSession() {
+    if (!mOwnsSession) return;
+    std::error_code ec;
+    std::filesystem::remove(sessionFile(), ec);
+}
+
+void StudioApp::recover() {
+    const auto found = std::exchange(mRecovery, {});
+    if (!openDocument(found.autosave)) return;
+    // Le projet reprend son nom ; son fichier n'est remplacé que par un enregistrement.
+    mProjectPath = found.project;
+    mAutosavePath = found.autosave;
+    mRecovered = true;
+    if (!mProjectPath.empty()) rememberProject(mProjectPath);
+    updateTitle();
+    writeSession();
+    std::cout << "[Studio] Recovered from " << found.autosave << std::endl;
 }
 
 // ── Node type registration ──────────────────────────────────────────────────
@@ -3011,16 +2974,21 @@ void StudioApp::initNodeTypeRegistry() {
     // Logic
     reg.registerType({"LuaAnimationNode", "Logic", {0.3f, 0.6f, 1.0f, 1.0f},
         [](const std::string& name, sol::state& lua) -> AnimationNode* {
-            sol::function noop = lua["function() end"];
-            if (!noop.valid()) {
-                lua.script("function _bbfx_noop() end");
-                noop = lua["_bbfx_noop"];
-            }
-            auto* node = new LuaAnimationNode(name, noop);
-            node->addInput("in");
-            node->addOutput("out");
-            auto* animator = Animator::instance();
-            if (animator) {
+            // Ports et code viennent du projet quand le nœud en sort, sinon une entrée et
+            // une sortie à programmer.
+            const auto& saved = NodeTypeRegistry::instance().creationState();
+            const auto names = [&saved](const char* key, const char* fallback) {
+                if (!saved.is_object() || !saved.contains(key)) return std::vector<std::string>{fallback};
+                std::vector<std::string> out;
+                for (const auto& n : saved[key]) if (n.is_string()) out.push_back(n.get<std::string>());
+                return out;
+            };
+            auto* node = new LuaAnimationNode(name, sol::function());
+            for (const auto& port : names("inputNames", "in")) if (!node->getInputs().count(port)) node->addInput(port);
+            for (const auto& port : names("outputNames", "out")) if (!node->getOutputs().count(port)) node->addOutput(port);
+            if (saved.is_object() && saved.contains("source") && saved["source"].is_string())
+                node->setSource(lua, saved["source"].get<std::string>());
+            if (auto* animator = Animator::instance()) {
                 for (auto& [pname, port] : node->getInputs()) animator->add(port);
                 for (auto& [pname, port] : node->getOutputs()) animator->add(port);
                 node->setListener(animator);
@@ -3031,17 +2999,12 @@ void StudioApp::initNodeTypeRegistry() {
 
     reg.registerType({"AccumulatorNode", "Logic", {0.3f, 0.6f, 1.0f, 1.0f},
         [](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
-            auto* node = new AccumulatorNode();
-            auto* animator = Animator::instance();
-            if (animator) {
+            auto* node = new AccumulatorNode(name);
+            if (auto* animator = Animator::instance()) {
                 for (auto& [pname, port] : node->getInputs()) animator->add(port);
                 for (auto& [pname, port] : node->getOutputs()) animator->add(port);
                 node->setListener(animator);
                 animator->registerNode(node);
-                // Rename from default "accumulator" to the requested name
-                if (!name.empty() && name != node->getName()) {
-                    animator->renameNode(node->getName(), name);
-                }
             }
             return node;
         }});
@@ -3069,24 +3032,13 @@ void StudioApp::initNodeTypeRegistry() {
         }});
 
     reg.registerType({"ShaderFxNode", "FX", {1.0f, 0.5f, 0.2f, 1.0f},
-        [](const std::string& name, sol::state& lua) -> AnimationNode* {
+        [](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
             auto* sceneMgr = Engine::instance()->getSceneManager();
             if (!sceneMgr) return nullptr;
-            // Read shader paths from preset params if available
-            std::string vertShader = "perlin_deform.glsl";
-            std::string fragShader = "passthrough.frag";
-            sol::optional<sol::table> pp = lua["_preset_params"];
-            if (pp) {
-                sol::optional<std::string> vs = (*pp)["vert_shader"];
-                sol::optional<std::string> fs = (*pp)["frag_shader"];
-                if (vs && !vs->empty()) vertShader = *vs;
-                if (fs && !fs->empty()) fragShader = *fs;
-            }
-            std::cout << "[ShaderFxNode Factory] name='" << name
-                      << "' vert='" << vertShader << "' frag='" << fragShader
-                      << "' _preset_params=" << (pp ? "present" : "nil") << std::endl;
+            const auto& registry = NodeTypeRegistry::instance();
             auto* node = new ShaderFxNode(name,
-                vertShader, fragShader,
+                registry.creationText("vert_shader", "perlin_deform.glsl"),
+                registry.creationText("frag_shader", "passthrough.frag"),
                 sceneMgr);
             auto* animator = Animator::instance();
             if (animator) {
@@ -3155,90 +3107,68 @@ void StudioApp::initNodeTypeRegistry() {
             return node;
         }});
 
-    // Audio — factory creates the full chain if dependencies are missing
-    // Static audio capture singleton (shared across all audio nodes)
-    static AudioCapture* sStudioAudioCapture = nullptr;
-    static AudioCaptureNode* sStudioCaptureNode = nullptr;
-    static AudioAnalyzerNode* sStudioAnalyzerNode = nullptr;
-
-    auto ensureAudioCapture = [](sol::state& /*lua*/) -> AudioCaptureNode* {
-        if (!sStudioCaptureNode) {
-            if (!sStudioAudioCapture) {
-                sStudioAudioCapture = new AudioCapture(44100, 2048);
-                sStudioAudioCapture->start();
-            }
-            sStudioCaptureNode = new AudioCaptureNode(uniqueName("studio_capture"), sStudioAudioCapture);
-            auto* animator = Animator::instance();
-            if (animator) {
-                for (auto& [pname, port] : sStudioCaptureNode->getInputs()) animator->add(port);
-                for (auto& [pname, port] : sStudioCaptureNode->getOutputs()) animator->add(port);
-                sStudioCaptureNode->setListener(animator);
-                animator->registerNode(sStudioCaptureNode);
-            }
-        }
-        return sStudioCaptureNode;
+    // Audio — les nœuds se retrouvent par leurs liens `audio` dans le graphe. Un nœud
+    // créé seul se relie à la chaîne en place, ou crée ce qui lui manque.
+    auto addToAnimator = [](AnimationNode* node) {
+        auto* animator = Animator::instance();
+        if (!animator) return;
+        for (auto& [pname, port] : node->getInputs()) animator->add(port);
+        for (auto& [pname, port] : node->getOutputs()) animator->add(port);
+        node->setListener(animator);
+        animator->registerNode(node);
+        auto* rootTime = RootTimeNode::instance();
+        if (rootTime && node->getInputs().count("dt"))
+            animator->link(rootTime->getOutputs().at("dt"), node->getInputs().at("dt"));
     };
-
-    auto ensureAudioAnalyzer = [ensureAudioCapture](sol::state& lua) -> AudioAnalyzerNode* {
-        if (!sStudioAnalyzerNode) {
-            auto* captureNode = ensureAudioCapture(lua);
-            sStudioAnalyzerNode = new AudioAnalyzerNode(uniqueName("studio_analyzer"), captureNode);
-            auto* animator = Animator::instance();
-            if (animator) {
-                for (auto& [pname, port] : sStudioAnalyzerNode->getInputs()) animator->add(port);
-                for (auto& [pname, port] : sStudioAnalyzerNode->getOutputs()) animator->add(port);
-                sStudioAnalyzerNode->setListener(animator);
-                animator->registerNode(sStudioAnalyzerNode);
-            }
+    // Relie l'entrée `audio` du nœud à un nœud du type demandé, créé au besoin.
+    auto feedAudio = [](AnimationNode& node, const std::string& sourceType, const std::string& suffix, sol::state& lua) {
+        auto* animator = Animator::instance();
+        if (!animator) return;
+        for (auto* source : animator->getSourceNodes(node.getInputs().at("audio")))
+            if (source->getTypeName() == sourceType) return;
+        AnimationNode* source = nullptr;
+        for (const auto& name : animator->getRegisteredNodeNames()) {
+            auto* candidate = animator->getRegisteredNode(name);
+            if (candidate && candidate->getTypeName() == sourceType) { source = candidate; break; }
         }
-        return sStudioAnalyzerNode;
+        if (!source) source = NodeTypeRegistry::instance().create(sourceType, node.getName() + suffix, lua);
+        if (source) animator->link(source->getOutputs().at("audio"), node.getInputs().at("audio"));
     };
 
     reg.registerType({"AudioCaptureNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f},
-        [ensureAudioCapture](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return ensureAudioCapture(lua);
+        [addToAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new AudioCaptureNode(name, AudioCapture::shared());
+            addToAnimator(node);
+            return node;
         }});
 
     reg.registerType({"AudioAnalyzerNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f},
-        [ensureAudioAnalyzer](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return ensureAudioAnalyzer(lua);
+        [addToAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new AudioAnalyzerNode(name);
+            addToAnimator(node);
+            return node;
+        },
+        [feedAudio](AnimationNode& node, sol::state& lua) {
+            feedAudio(node, "AudioCaptureNode", "_capture", lua);
         }});
 
     reg.registerType({"BeatDetectorNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f},
-        [ensureAudioAnalyzer](const std::string& name, sol::state& lua) -> AnimationNode* {
-            auto* analyzerNode = ensureAudioAnalyzer(lua);
-            auto* node = new BeatDetectorNode(name, analyzerNode);
-            auto* animator = Animator::instance();
-            if (animator) {
-                for (auto& [pname, port] : node->getInputs()) animator->add(port);
-                for (auto& [pname, port] : node->getOutputs()) animator->add(port);
-                node->setListener(animator);
-                animator->registerNode(node);
-                auto* rootTime = RootTimeNode::instance();
-                if (rootTime && node->getInputs().count("dt")) {
-                    animator->link(rootTime->getOutputs().at("dt"), node->getInputs().at("dt"));
-                }
-            }
+        [addToAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new BeatDetectorNode(name);
+            addToAnimator(node);
             return node;
+        },
+        [feedAudio](AnimationNode& node, sol::state& lua) {
+            feedAudio(node, "AudioAnalyzerNode", "_analyzer", lua);
         }});
 
     // Video
     reg.registerType({"TheoraClipNode", "Video", {0.9f, 0.8f, 0.2f, 1.0f},
-        [](const std::string& name, sol::state& lua) -> AnimationNode* {
-            // v3.5.2 Sprint S7 Lot AA — accept a 'filename' (or 'video_path')
-            // override via _preset_params, same pattern as ShaderFxNode. Falls
-            // back to the bundled bombe.ogg sample when no override is present.
-            std::string videoPath = "resources/video/bombe.ogg";
-            sol::optional<sol::table> pp = lua["_preset_params"];
-            if (pp) {
-                sol::optional<std::string> fn = (*pp)["filename"];
-                if (!fn) {
-                    sol::optional<std::string> alt = (*pp)["video_path"];
-                    if (alt) fn = alt;
-                }
-                if (fn && !fn->empty()) videoPath = *fn;
-            }
-            auto* node = new TheoraClipNode(name, videoPath);
+        [](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            // `video_path` est l'ancien nom du réglage.
+            const auto& registry = NodeTypeRegistry::instance();
+            auto* node = new TheoraClipNode(name, registry.creationText("filename",
+                registry.creationText("video_path", "resources/video/bombe.ogg")));
             auto* animator = Animator::instance();
             if (animator) {
                 for (auto& [pname, port] : node->getInputs()) animator->add(port);
@@ -3256,62 +3186,48 @@ void StudioApp::initNodeTypeRegistry() {
     // Animation — AnimationStateNode est enregistré plus bas (après la lambda
     // `registerInAnimator`, près des nodes Scene). v3.5.2 Lot AZ.
 
-    // Signal — Lua-only temporal nodes (created via LuaAnimationNode with specific scripts)
-    auto luaTemporalFactory = [](const std::string& luaType, const std::string& name,
-                                  sol::state& lua) -> AnimationNode* {
-        // Ensure temporal_nodes.lua is loaded
-        lua.safe_script("if not " + luaType + " then require 'temporal_nodes' end",
-                        sol::script_pass_on_error);
-        // Create via Lua constructor
-        auto result = lua.safe_script(
-            "local n = " + luaType + ":new({name='" + name + "'}); return n and n._node or nil",
-            sol::script_pass_on_error);
-        if (result.valid() && result.get_type() != sol::type::lua_nil) {
-            return result.get<AnimationNode*>();
-        }
-        // Fallback: create a basic LuaAnimationNode
-        sol::function noop = lua.safe_script("return function(node) end").get<sol::function>();
-        auto* node = new LuaAnimationNode(name, noop);
-        node->addInput("in");
-        node->addOutput("out");
-        auto* animator = Animator::instance();
-        if (animator) {
-            for (auto& [pname, port] : node->getInputs()) animator->add(port);
-            for (auto& [pname, port] : node->getOutputs()) animator->add(port);
-            node->setListener(animator);
-            animator->registerNode(node);
-        }
-        return node;
+    // Nœuds écrits en Lua : `lua/studio_nodes.lua` rend, pour chaque type, une fonction qui
+    // crée le nœud. L'horloge les alimente comme les autres.
+    const auto luaNodeFactory = [](const std::string& type) {
+        return [type](const std::string& name, sol::state& lua) -> AnimationNode* {
+            auto module = lua.safe_script("return require 'studio_nodes'", sol::script_pass_on_error);
+            sol::optional<sol::protected_function> make;
+            if (module.valid() && module.get_type() == sol::type::table) make = module.get<sol::table>()[type];
+            if (!make) throw std::runtime_error("lua/studio_nodes.lua does not provide " + type
+                                                + (module.valid() ? "" : ": " + luaErrorText(module)));
+            auto made = (*make)(name);
+            if (!made.valid()) throw std::runtime_error(luaErrorText(made));
+            auto* node = made.get<AnimationNode*>();
+            auto* time = RootTimeNode::instance();
+            auto* animator = Animator::instance();
+            if (time && animator)
+                for (const char* port : {"dt", "beatFrac"})
+                    if (const auto in = node->getInputs().find(port); in != node->getInputs().end())
+                        animator->link(time->getOutputs().at(port), in->second);
+            return node;
+        };
     };
-
-    reg.registerType({"LFONode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("LFONode", name, lua);
-        }});
-
-    reg.registerType({"RampNode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("RampNode", name, lua);
-        }});
-
-    reg.registerType({"DelayNode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("DelayNode", name, lua);
-        }});
-
-    reg.registerType({"EnvelopeFollowerNode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("EnvelopeFollowerNode", name, lua);
-        }});
-
-    reg.registerType({"BandSplitNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("BandSplitNode", name, lua);
-        }});
-
-    reg.registerType({"SubgraphNode", "Logic", {0.5f, 0.5f, 0.5f, 1.0f},
-        [luaTemporalFactory](const std::string& name, sol::state& lua) -> AnimationNode* {
-            return luaTemporalFactory("SubgraphNode", name, lua);
+    const ImVec4 signalColor{0.0f, 0.5f, 1.0f, 1.0f};
+    for (const char* type : {"LFONode", "RampNode", "DelayNode", "EnvelopeFollowerNode"})
+        reg.registerType({type, "Signal", signalColor, luaNodeFactory(type)});
+    reg.registerType({"SubgraphNode", "Logic", {0.5f, 0.5f, 0.5f, 1.0f}, luaNodeFactory("SubgraphNode")});
+    reg.registerType({"BandSplitNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f}, luaNodeFactory("BandSplitNode"),
+        // Sans aucune bande reliée, il se branche sur l'analyseur en place, ou en crée un.
+        [](AnimationNode& node, sol::state& lua) {
+            auto* animator = Animator::instance();
+            if (!animator) return;
+            const auto band = [](int i) { return "band_" + std::to_string(i); };
+            for (int i = 0; i < AudioAnalyzerNode::NUM_BANDS; ++i)
+                if (!animator->getSourceNodes(node.getInputs().at(band(i))).empty()) return;
+            AnimationNode* analyzer = nullptr;
+            for (const auto& name : animator->getRegisteredNodeNames()) {
+                auto* candidate = animator->getRegisteredNode(name);
+                if (candidate && candidate->getTypeName() == "AudioAnalyzerNode") { analyzer = candidate; break; }
+            }
+            if (!analyzer) analyzer = NodeTypeRegistry::instance().create("AudioAnalyzerNode", node.getName() + "_analyzer", lua);
+            if (!analyzer) return;
+            for (int i = 0; i < AudioAnalyzerNode::NUM_BANDS; ++i)
+                animator->link(analyzer->getOutputs().at(band(i)), node.getInputs().at(band(i)));
         }});
 
     // ── v3.2 New Node Types ─────────────────────────────────────────────────
@@ -3562,14 +3478,7 @@ void StudioApp::initNodeTypeRegistry() {
     // PostProcess
     reg.registerType({"CompositorNode", "PostProcess", {0.7f, 0.2f, 0.7f, 1.0f},
         [this, registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
-            // Get viewport from the Studio RenderTexture (not the RenderWindow which may have 0 viewports)
-            Ogre::Viewport* vp = nullptr;
-            if (mEngine) {
-                auto* rt = mEngine->getRenderTarget();
-                if (rt && rt->getNumViewports() > 0)
-                    vp = rt->getViewport(0);
-            }
-            auto* node = new CompositorNode(name, vp);
+            auto* node = new CompositorNode(name, mEngine ? mEngine->getPostProcessStack() : nullptr);
             registerInAnimator(node);
             return node;
         }});
@@ -3791,7 +3700,7 @@ void StudioApp::renderAboutDialog() {
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
     if (ImGui::BeginPopupModal("About BBFx Studio", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // v3.5.2 Sprint S8 Lot AU — pull from BBFX_VERSION_STRING constant.
-        ImGui::Text("BBFx Studio v%s — %s", BBFX_VERSION_STRING, BBFX_VERSION_NAME);
+        ImGui::Text("BBFx Studio v%s - %s", BBFX_VERSION_STRING, BBFX_VERSION_NAME);
         ImGui::Separator();
         ImGui::Text("Real-time 3D animation and effects engine");
         ImGui::Spacing();
@@ -3816,9 +3725,21 @@ void StudioApp::renderShortcutsDialog() {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
     if (ImGui::BeginPopupModal("Keyboard Shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        if (ImGui::BeginTable("shortcuts", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) {
+        const auto open = [] {
+            if (!ImGui::BeginTable("shortcuts", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) return false;
             ImGui::TableSetupColumn("Shortcut", ImGuiTableColumnFlags_WidthFixed, 150.0f);
-            ImGui::TableSetupColumn("Action");
+            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 420.0f);
+            return true;
+        };
+        // Un titre tient sur toute la largeur : une table par partie, aux mêmes colonnes.
+        const auto part = [&](const char* title) {
+            ImGui::EndTable();
+            ImGui::PushStyleColor(ImGuiCol_Text, {0.0f, 1.0f, 1.0f, 1.0f});
+            ImGui::SeparatorText(title);
+            ImGui::PopStyleColor();
+            return open();
+        };
+        if (open()) {
             ImGui::TableHeadersRow();
 
             auto row = [](const char* key, const char* action) {
@@ -3832,12 +3753,12 @@ void StudioApp::renderShortcutsDialog() {
             row("Ctrl+N",  "New project");
             row("Ctrl+O",  "Open project");
             row("Ctrl+S",  "Save project");
-            row("Ctrl+E",  "Export video");
+            row("Ctrl+E",  "Export images");
             row("Ctrl+,",  "Settings");
             row("Ctrl+Z",  "Undo");
             row("Ctrl+Y",  "Redo");
-            row("Ctrl+D",  "Duplicate selected node(s)");
             row("Space",   "Play / Pause");
+            row("+ / -",   "Tempo +1 / -1 BPM (Ctrl: 5)");
             row("F1",      "About");
             row("F2",      "Toggle Console");
             row("F3",      "Toggle Inspector");
@@ -3847,43 +3768,55 @@ void StudioApp::renderShortcutsDialog() {
             row("F7",      "Toggle Node Editor");
             row("F8",      "Toggle Scene Hierarchy");
             row("F9",      "Toggle Effect Rack");
-            row("Ctrl+1-9","Save bookmark (Node Editor)");
-            row("1-9",     "Restore bookmark (Node Editor)");
-            row("Delete",  "Delete selected node/link");
-            row("Escape",  "Exit Performance Mode / Quit");
+            row("Escape",  "Close popup / leave current mode / deselect");
+            row("Ctrl+Q",  "Quit (Timeline focused: quantize keyframes)");
             row("F11",     "Toggle output fullscreen");
 
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "--- Stage (v3.4) ---");
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextDisabled("");
-            row("Ctrl+Shift+O", "Output Manager — manage projector outputs");
-            row("Ctrl+Shift+S", "Surface Editor — map zones to outputs");
-            row("Ctrl+Shift+N", "Network Sync — master/slave sync panel");
-            row("Ctrl+Shift+M", "Master View — unified dashboard (outputs + network + scene)");
-            row("Ctrl+Shift+1", "PANIC ALL — reset all warps, blends, network, DMX, Spout");
+            part("Selection and 3D view");
+            row("Delete",       "Delete the selected nodes, links, keyframes or cue");
+            row("Ctrl+D",       "Duplicate the selected nodes");
+            row("Ctrl+C / V",   "Copy / paste nodes, or keyframes in the Timeline");
+            row("Ctrl+G",       "Group the selected nodes");
+            row("Ctrl+L",       "Smart wire between two selected nodes");
+            row("Ctrl+Space",   "Quick add a node");
+            row("Ctrl+1-9",     "Save a Node Editor view");
+            row("1-9",          "Restore a Node Editor view");
+            row("H",            "Show / hide the selected nodes");
+            row("F",            "Focus the selected object");
+            row("Home",         "Reset the camera");
+            row("Numpad 1/3/7", "Front / right / top view (Ctrl: opposite)");
+            row("A / E / T",    "Move / rotate / scale tool");
+            row("G / R / S",    "Move / rotate / scale with the mouse (X, Y, Z: axis)");
+
+            part("Timeline");
+            row("M",                 "Add a cue at the playhead");
+            row("L",                 "Toggle the loop region");
+            row("Ctrl+Left / Right", "Previous / next cue");
+
+            part("Stage");
+            row("Ctrl+Shift+O", "Output Manager - manage projector outputs");
+            row("Ctrl+Shift+S", "Surface Editor - map zones to outputs");
+            if (kSyncInInterface) row("Ctrl+Shift+N", "Network Sync - master/slave sync panel");
+            row("Ctrl+Shift+M", "Master View - unified dashboard (outputs + scene)");
+            row("Ctrl+Shift+1", "PANIC ALL - reset all warps, blends, DMX, Spout");
             row("Ctrl+Shift+P", "Command Palette");
 
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "--- Connect ---");
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextDisabled("");
+            part("Connect");
 
             row("Ctrl+Shift+G", "Gamepad Panel");
             row("Ctrl+Shift+A", "Asset Browser");
+            row("Ctrl+Shift+L", "Learn Panel");
             row("M (fader)", "MIDI Learn for fader");
             row("Right-click trig", "MIDI Learn for trigger");
             row("Right-click port", "MIDI Learn for DAG port");
-            row("1-9 / Q-W-E-R-T", "Trigger shortcuts (F5 mode)");
+            // La rangée sous les chiffres, telle que ce clavier la nomme.
+            std::string pads = "1-9 / ";
+            for (const auto code : {SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T})
+                pads += std::string(pads.back() == ' ' ? "" : "-") + SDL_GetKeyName(SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false));
+            row(pads.c_str(), "Trigger shortcuts (F5 mode)");
             row("Tab",      "Cycle trigger pages (F5 mode)");
 
-            ImGui::TableNextRow();
-            ImGui::TableSetColumnIndex(0);
-            ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "--- Plugins ---");
-            ImGui::TableSetColumnIndex(1);
-            ImGui::TextDisabled("");
+            part("Plugins");
             row("Ctrl+Shift+X", "Plugin Manager");
             row("Ctrl+Shift+E", "Plugin Errors");
             row("Ctrl+Shift+C", "Community Browser");
@@ -3909,33 +3842,24 @@ void StudioApp::renderRecoveryDialog() {
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
     if (ImGui::BeginPopupModal("Recover Autosave", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "Previous session may have crashed.");
+        if (mRecovery.autosave.empty()) ImGui::CloseCurrentPopup();   // repris autrement : plus rien à demander
+        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "The previous session did not close properly.");
         ImGui::Spacing();
-        ImGui::Text("An autosave was found that is more recent than your last save.");
-        ImGui::Text("File: %s", mRecoveryAutosavePath.c_str());
+        ImGui::Text("Work saved automatically can be recovered:");
+        ImGui::Text("%s", mRecovery.project.empty() ? "project never saved" : mRecovery.project.c_str());
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-
-        if (ImGui::Button("Recover Autosave", {180, 0})) {
-            loadProject(mRecoveryAutosavePath);
-            std::cout << "[Studio] Recovered from autosave: " << mRecoveryAutosavePath << std::endl;
+        if (ImGui::Button("Recover", {180, 0})) {
+            mBetweenFrames.push_back([this] { recover(); });
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         if (ImGui::Button("Ignore", {100, 0})) {
-            std::cout << "[Studio] Autosave recovery declined" << std::endl;
+            mRecovery = {};
+            writeSession();
             ImGui::CloseCurrentPopup();
         }
-        ImGui::SameLine();
-        if (ImGui::Button("Delete Autosave", {140, 0})) {
-            try {
-                std::filesystem::remove(mRecoveryAutosavePath);
-                std::cout << "[Studio] Autosave deleted: " << mRecoveryAutosavePath << std::endl;
-            } catch (...) {}
-            ImGui::CloseCurrentPopup();
-        }
-
         ImGui::EndPopup();
     }
 }
@@ -3969,7 +3893,7 @@ void StudioApp::renderDeepLinkConfirmDialog() {
                 PluginManager::instance().enable(id);
                 ToastSystem::instance().toast(
                     "Run deep-link confirmed: " + id + " / " + type +
-                    " — auto node-instantiation arrives in Lot W.",
+                    " - auto node-instantiation is not available yet.",
                     ToastSeverity::Info, 5.0f);
             } else {
                 if (!PluginManager::instance().enable(id)) {
@@ -4019,7 +3943,8 @@ void StudioApp::renderSettingsDialog() {
 
         ImGui::Text("Rendering");
         ImGui::Separator();
-        ImGui::SliderFloat("Viewport scale", &sSettingsEdit.viewportScale, 0.25f, 4.0f, "%.2f");
+        ImGui::SliderFloat("Render scale", &sSettingsEdit.viewportScale, 0.25f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Below 1: faster, softer image. Above 1: sharper, slower.");
         {
             const char* lightModes[] = {"unlit", "lit", "emissive"};
             int current = 1; // default to "lit"
@@ -4032,15 +3957,35 @@ void StudioApp::renderSettingsDialog() {
         }
         ImGui::Spacing();
 
-        ImGui::Text("Audio");
+        ImGui::Text("Tempo");
         ImGui::Separator();
         ImGui::SliderFloat("Default BPM", &sSettingsEdit.defaultBPM, 60.0f, 240.0f, "%.1f");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tempo of a new project");
+        ImGui::Spacing();
+
+        ImGui::Text("Remote control");
+        ImGui::Separator();
+        ImGui::Checkbox("Local command port (33195)", &sSettingsEdit.commandPortEnabled);
+        if (ImGui::IsItemHovered()) {
+            ImGui::SetTooltip("Lets tools running on this PC send Lua commands to BBFx.\n"
+                              "Other machines can never connect to it.");
+        }
+        ImGui::Spacing();
+
+        ImGui::Text("Plugins and links");
+        ImGui::Separator();
+        int cacheMinutes = sSettingsEdit.communityCacheTTL / 60;
+        if (ImGui::SliderInt("Community list cache (min)", &cacheMinutes, 0, 1440)) sSettingsEdit.communityCacheTTL = cacheMinutes * 60;
+        const std::string opener = DeepLinkRegistry::associatedProgram(), self = UserPaths::programFile().string();
+        ImGui::TextDisabled("Projects and bbfx:// links open with: %s", opener.empty() ? "nothing" : opener == self ? "this BBFx" : opener.c_str());
+        if (opener != self && ImGui::Button("Open them with this BBFx")) DeepLinkRegistry::associate(self);
         ImGui::Spacing();
 
         ImGui::Separator();
         if (ImGui::Button("Save", {100, 0})) {
             SettingsManager::instance().set(sSettingsEdit);
             SettingsManager::instance().save();
+            applySettings();
             sSettingsLoaded = false;
             ImGui::CloseCurrentPopup();
         }
@@ -4056,56 +4001,430 @@ void StudioApp::renderSettingsDialog() {
     }
 }
 
+void StudioApp::applySettings() {
+    ImGui::GetStyle()._NextFrameFontSizeBase = static_cast<float>(SettingsManager::instance().get().fontSize);
+    applyCommandPort();
+    // Sauvegarde automatique, échelle du rendu, tempo d'un nouveau projet et cache sont relus à chaque emploi.
+}
+
+void StudioApp::applyCommandPort() {
+    const bool wanted = SettingsManager::instance().get().commandPortEnabled;
+    // Le serveur est créé à la première ouverture, puis garde son nœud `shell/`.
+    auto result = mLua.safe_script(wanted ? R"(
+        if _studio_shell then
+            if _studio_shell:isOpen() then return true end
+            return _studio_shell:open()
+        end
+        require 'shell.server'
+        _studio_shell = ShellServer:new()
+        return _studio_shell:isOpen()
+    )" : R"(
+        if _studio_shell then _studio_shell:close() end
+        return true
+    )", sol::script_pass_on_error);
+    if (!result.valid()) {
+        sol::error err = result;
+        std::cerr << "[Studio] Command port: " << err.what() << std::endl;
+    } else if (!result.get<bool>()) {
+        ToastSystem::instance().toast("Command port 33195 is used by another program", ToastSeverity::Warning, 5.0f);
+    }
+}
+
 // ── ImGui Test Engine: test registration ─────────────────────────────────────
 
 void StudioApp::registerTests() {
     if (!mTestEngine) return;
 
+    // Raccourci tapé au clavier : il suit le même chemin que celui de l'utilisateur.
+    static const auto shortcut = [](SDL_Keycode key, SDL_Keymod mods) {
+        for (const auto type : {SDL_EVENT_KEY_DOWN, SDL_EVENT_KEY_UP}) {
+            SDL_Event evt{};
+            evt.type = type;
+            evt.common.reserved = TestHooks::kFromTest;
+            evt.key.key = key;
+            evt.key.mod = mods;
+            evt.key.down = type == SDL_EVENT_KEY_DOWN;
+            SDL_PushEvent(&evt);
+        }
+    };
+    static const auto appOf = [](ImGuiTestContext* ctx) { return static_cast<StudioApp*>(ctx->Test->UserData); };
+    static const auto statusBar = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        app->mCaptureStatusBar = true;
+        ctx->Yield(3);
+        app->mCaptureStatusBar = false;
+        return app->mStatusBarText;
+    };
+
     // U-060: Open Material Editor panel via View menu
     ImGuiTest* t_matEditor = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-060 Open Material Editor");
     t_matEditor->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("View/Material Editor");
         ctx->Yield(5);
         // Verify panel is open by checking window exists
-        ImGuiWindow* win = ctx->GetWindowByRef("Material Editor");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Material Editor");
         IM_CHECK(win != nullptr);
     };
 
     // U-070: Open Shader Gallery via View menu
     ImGuiTest* t_shaderGallery = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-070 Open Shader Gallery");
     t_shaderGallery->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("View/Shader Gallery");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Shader Gallery");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Shader Gallery");
         IM_CHECK(win != nullptr);
+    };
+
+    // U-227 : un shader de la galerie se pose par double-clic sur l'objet choisi, ou à la souris sur l'objet visé
+    ImGuiTest* t_shaderApply = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-227 Apply a shader from the gallery");
+    t_shaderApply->UserData = this;
+    t_shaderApply->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        app->showPanel("Material Editor", false);   // ouvert par un essai précédent, il couvrirait la vue
+        app->showPanel("Shader Gallery", true);
+        app->mBetweenFrames.push_back([app] {
+            CommandManager::instance().execute(std::make_unique<CreateNodeCommand>("SceneObjectNode", "worn_ui", app->mLua,
+                nlohmann::json{{"params", {{"mesh_file", "cube_1m.mesh"}}}}));
+            for (const char* axis : {"scale.x", "scale.y", "scale.z"})
+                Animator::instance()->getRegisteredNode("worn_ui")->getInputs().at(axis)->setValue(60.0f);
+        });
+        ctx->Yield(4);
+        const auto wearing = [](const std::string& node) -> std::string {
+            auto* fx = Animator::instance()->getRegisteredNode(node);
+            const auto objects = fx ? Animator::instance()->getSourceNodes(fx->getInputs().at("entity")) : std::vector<AnimationNode*>{};
+            return objects.size() == 1 ? objects[0]->getName() + "/" + fx->getParamSpec()->getParam("frag_shader")->stringVal : "";
+        };
+        app->mBetweenFrames.push_back([app] { app->showSelection("worn_ui", nullptr); });
+        ctx->Yield(4);
+        ctx->SetRef("//Shader Gallery");
+        ctx->ItemDoubleClick("$$0/##shaderBtn");
+        ctx->Yield(6);
+        IM_CHECK_STR_EQ(wearing("Shader_plasma").c_str(), "worn_ui/plasma.frag");
+        // Galerie écartée de la vue, puis dépose au centre de l'image.
+        ctx->SetInputMode(ImGuiInputSource_Mouse);
+        ctx->WindowMove("//Shader Gallery", ImGui::GetMainViewport()->Size, {1.0f, 1.0f});
+        ctx->MouseMove("$$5/##shaderBtn");
+        ctx->MouseDown(0);
+        const ImGuiWindow* view = ctx->GetWindowByRef("//Viewport");
+        IM_CHECK(view != nullptr);
+        ctx->MouseMoveToPos(view->InnerRect.GetCenter());
+        ctx->Yield(3);
+        ctx->MouseUp(0);
+        ctx->Yield(6);
+        IM_CHECK_STR_EQ(wearing("Shader_tunnel").c_str(), "worn_ui/tunnel.frag");
+        app->mBetweenFrames.push_back([] { for (int i = 0; i < 3; ++i) CommandManager::instance().undo(); });
+        ctx->Yield(4);
+        IM_CHECK(Animator::instance()->getRegisteredNode("Shader_tunnel") == nullptr);
+        IM_CHECK(Animator::instance()->getRegisteredNode("Shader_plasma") == nullptr);
+        IM_CHECK(Animator::instance()->getRegisteredNode("worn_ui") == nullptr);
+        app->showPanel("Shader Gallery", false);
+    };
+
+    // U-228 : un preset déposé sur la vue charge ses nœuds
+    ImGuiTest* t_presetDrop = IM_REGISTER_TEST(mTestEngine, "ui_viewport", "U-228 Drop a preset on the viewport");
+    t_presetDrop->TestFunc = [](ImGuiTestContext* ctx) {
+        const size_t before = Animator::instance()->getRegisteredNodeNames().size();
+        ctx->MouseMove("//Presets/**/shake_beat");
+        ctx->MouseDown(0);
+        ctx->MouseMoveToPos(ctx->GetWindowByRef("//Viewport")->InnerRect.GetCenter());
+        ctx->Yield(3);
+        ctx->MouseUp(0);
+        ctx->Yield(8);
+        IM_CHECK_GT(Animator::instance()->getRegisteredNodeNames().size(), before);
+    };
+
+    // U-229 : à sa première ouverture, la console montre sa ligne de saisie entière
+    ImGuiTest* t_consoleLine = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-229 Console input line is whole");
+    t_consoleLine->UserData = this;
+    t_consoleLine->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        app->showPanel("Console", true);
+        ctx->Yield(4);
+        const auto whole = [&](const char* item) {
+            const auto info = ctx->ItemInfo(item);
+            return info.ID != 0 && info.Window && info.RectFull.Max.y <= info.Window->InnerRect.Max.y;
+        };
+        IM_CHECK(whole("//Console/##console_input"));
+        ctx->ItemClick("//Console/Multi-line");
+        ctx->Yield(3);
+        IM_CHECK(whole("//Console/Execute"));
+        ctx->ItemClick("//Console/Multi-line");
+        app->showPanel("Console", false);
+        ctx->Yield(2);
+    };
+
+    // U-230 : clic droit bref dans la vue, dans le vide puis sur un objet
+    ImGuiTest* t_viewMenu = IM_REGISTER_TEST(mTestEngine, "ui_viewport", "U-230 Right click in the 3D view");
+    t_viewMenu->UserData = this;
+    t_viewMenu->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        for (const char* panel : {"Material Editor", "Shader Gallery", "Console", "Compositor Stack"}) app->showPanel(panel, false);
+        app->mBetweenFrames.push_back([app] {
+            CommandManager::instance().execute(std::make_unique<CreateNodeCommand>("SceneObjectNode", "clicked_ui", app->mLua,
+                nlohmann::json{{"params", {{"mesh_file", "cube_1m.mesh"}}}}));
+            app->showSelection("clicked_ui", nullptr);
+        });
+        ctx->Yield(4);
+        ctx->KeyPress(ImGuiKey_F);      // la caméra le regarde : il est au centre
+        ctx->Yield(6);
+        ctx->SetInputMode(ImGuiInputSource_Mouse);
+        const ImGuiWindow* view = ctx->GetWindowByRef("//Viewport");
+        IM_CHECK(view != nullptr);
+        ctx->MouseMoveToPos(view->InnerRect.GetCenter());
+        ctx->MouseClick(ImGuiMouseButton_Right);
+        ctx->Yield(3);
+        ctx->SetRef("//$FOCUSED");
+        IM_CHECK(ctx->ItemExists("Apply FX"));
+        ctx->MenuClick("Apply FX/PerlinFxNode");
+        ctx->Yield(6);
+        const auto links = Animator::instance()->getLinks();
+        IM_CHECK_EQ(std::count_if(links.begin(), links.end(), [](const auto& link) { return link.fromNode == "clicked_ui"; }), 1);
+        // Dans un coin de l'image, il n'y a rien : c'est le menu d'ajout.
+        ctx->MouseMoveToPos(view->InnerRect.Min + ImVec2(40.0f, 90.0f));
+        ctx->MouseClick(ImGuiMouseButton_Right);
+        ctx->Yield(3);
+        ctx->SetRef("//$FOCUSED");
+        IM_CHECK(ctx->ItemExists("Add Object"));
+        ctx->PopupCloseAll();
+    };
+
+    // U-231 : clic droit tenu, la caméra tourne et aucun menu ne s'ouvre
+    ImGuiTest* t_viewLook = IM_REGISTER_TEST(mTestEngine, "ui_viewport", "U-231 Hold right button to look around");
+    t_viewLook->UserData = this;
+    t_viewLook->TestFunc = [](ImGuiTestContext* ctx) {
+        const auto* camera = appOf(ctx)->getEngine()->getSceneManager()->getCamera("MainCamera");
+        const auto before = camera->getDerivedOrientation();
+        ctx->SetInputMode(ImGuiInputSource_Mouse);
+        const ImVec2 centre = ctx->GetWindowByRef("//Viewport")->InnerRect.GetCenter();
+        ctx->MouseMoveToPos(centre);
+        ctx->MouseDown(ImGuiMouseButton_Right);
+        ctx->MouseMoveToPos(centre + ImVec2(80.0f, 20.0f));
+        ctx->Yield(3);
+        ctx->MouseUp(ImGuiMouseButton_Right);
+        ctx->Yield(3);
+        IM_CHECK(!before.equals(camera->getDerivedOrientation(), Ogre::Degree(0.5f)));
+        IM_CHECK_EQ(ctx->UiContext->OpenPopupStack.Size, 0);
+    };
+
+    // U-232 : l'Inspecteur montre l'effet relié ; U-233 : il règle les entrées d'un nœud qui a des réglages
+    ImGuiTest* t_inspector = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-232 Inspector shows effects and inputs");
+    t_inspector->UserData = this;
+    t_inspector->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        app->mBetweenFrames.push_back([app] {
+            auto all = std::make_unique<CompoundCommand>("ui");
+            all->add(std::make_unique<CreateNodeCommand>("SceneObjectNode", "shown_ui", app->mLua,
+                nlohmann::json{{"params", {{"mesh_file", "cube_1m.mesh"}}}}));
+            all->add(std::make_unique<CreateNodeCommand>("PerlinFxNode", "effect_ui", app->mLua));
+            all->add(std::make_unique<CreateNodeCommand>("LightNode", "lamp_ui", app->mLua));
+            all->add(std::make_unique<CreateLinkCommand>("shown_ui", "entity", "effect_ui", "entity"));
+            CommandManager::instance().execute(std::move(all));
+        });
+        ctx->Yield(4);
+        const auto select = [&](const char* node) {
+            app->mBetweenFrames.push_back([app, node] { app->showSelection(node, nullptr); });
+            ctx->Yield(5);
+        };
+        select("shown_ui");
+        IM_CHECK(ctx->ItemExists("//Inspector/**/effect_ui/##en"));
+        select("lamp_ui");
+        auto* port = Animator::instance()->getRegisteredNode("lamp_ui")->getInputs().at("position.x");
+        ctx->ItemInputValue("//Inspector/**/##in_position.x", 12.5f);
+        ctx->Yield(3);
+        IM_CHECK_EQ(port->getValue(), 12.5f);
+        app->mBetweenFrames.push_back([] { CommandManager::instance().undo(); });
+        ctx->Yield(3);
+        IM_CHECK_NE(port->getValue(), 12.5f);
+        app->mBetweenFrames.push_back([] { CommandManager::instance().undo(); });
+        ctx->Yield(4);
+        IM_CHECK(Animator::instance()->getRegisteredNode("lamp_ui") == nullptr);
+    };
+
+    // U-234 : une matière livrée s'ouvre dans l'éditeur et se règle, avec annulation
+    ImGuiTest* t_material = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-234 Edit a shipped material");
+    t_material->UserData = this;
+    t_material->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        const std::string name = ResourceEnumerator::listMaterials().front();
+        app->mBetweenFrames.push_back([app, name] {
+            app->mMaterialEditorPanel->setMaterial(name);
+            app->showPanel("Material Editor", true);
+        });
+        ctx->Yield(6);
+        const auto before = MaterialEdits::read(name);
+        IM_CHECK(before.has_value());
+        ctx->ItemInputValue("//Material Editor/Shininess", before->shininess + 11.0f);
+        ctx->Yield(3);
+        IM_CHECK_FLOAT_EQ(MaterialEdits::read(name)->shininess, before->shininess + 11.0f);
+        app->mBetweenFrames.push_back([] { CommandManager::instance().undo(); });
+        ctx->Yield(3);
+        IM_CHECK_FLOAT_EQ(MaterialEdits::read(name)->shininess, before->shininess);
+        app->showPanel("Material Editor", false);
+    };
+
+    // U-235 : double-clic sur un preset
+    ImGuiTest* t_presetDouble = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-235 Double-click a preset");
+    t_presetDouble->TestFunc = [](ImGuiTestContext* ctx) {
+        const size_t before = Animator::instance()->getRegisteredNodeNames().size();
+        ctx->ItemDoubleClick("//Presets/**/shake_beat");
+        ctx->Yield(8);
+        IM_CHECK_GT(Animator::instance()->getRegisteredNodeNames().size(), before);
+    };
+
+    // U-236 : un modèle de projet lâché sur l'éditeur de nœuds s'ouvre
+    ImGuiTest* t_templateDrop = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-236 Drop a template on the node editor");
+    t_templateDrop->UserData = this;
+    t_templateDrop->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        app->showPanel("Asset Browser", true);
+        ctx->Yield(10);
+        // Les deux panneaux passent devant avant le geste : changer de panneau, bouton tenu, lâcherait la carte.
+        ctx->WindowFocus("//Node Editor");
+        ctx->WindowFocus("//Asset Browser");
+        ctx->Yield(3);
+        ctx->ItemClick(("//Asset Browser/**/Templates (" + std::to_string(ResourceEnumerator::listTemplates().size()) + ")").c_str());
+        const ImGuiWindow* cards = ctx->WindowInfo("//Asset Browser/##ABMain/##ABGridScroll").Window;
+        IM_CHECK_SILENT(cards != nullptr);
+        ctx->MouseMoveToPos({cards->InnerRect.Min.x + 30, cards->InnerRect.Min.y + 30});
+        ctx->MouseDown(0);
+        ctx->MouseMoveToPos(ctx->GetWindowByRef("//Node Editor")->InnerRect.GetCenter());
+        ctx->Yield(3);
+        const auto before = Animator::instance()->getRegisteredNodeNames();
+        ctx->MouseUp(0);
+        for (int i = 0; i < 400 && Animator::instance()->getRegisteredNodeNames() == before; ++i) {
+            ctx->Yield();
+            if (app->mAfterLeave) app->mLeaveAnswer = LeaveAnswer::Discard;   // la scène avait changé
+        }
+        IM_CHECK(Animator::instance()->getRegisteredNodeNames() != before);
+        app->showPanel("Asset Browser", false);
     };
 
     // U-085: Open Compositor Stack via View menu
     ImGuiTest* t_compStack = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-085 Open Compositor Stack");
     t_compStack->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("View/Compositor Stack");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Compositor Stack");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Compositor Stack");
         IM_CHECK(win != nullptr);
     };
 
     // U-029: Open Undo History via View menu
     ImGuiTest* t_undoHistory = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-029 Open Undo History");
     t_undoHistory->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("View/Undo History");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Undo History");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Undo History");
         IM_CHECK(win != nullptr);
+    };
+
+    // U-223 : le réglage du port de commande agit tout de suite et reste enregistré
+    ImGuiTest* t_commandPort = IM_REGISTER_TEST(mTestEngine, "ui_settings", "U-223 Command port setting");
+    t_commandPort->UserData = this;
+    t_commandPort->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        const auto toggle = [&] {
+            app->mShowSettings = true;
+            ctx->Yield(3);
+            ctx->SetRef("Settings");
+            ctx->ItemClick("Local command port (33195)");
+            ctx->ItemClick("Save");
+            ctx->Yield(2);
+        };
+        const auto open = [&] { return app->mLua.script("return _studio_shell ~= nil and _studio_shell:isOpen()").get<bool>(); };
+        const auto stored = [] {
+            std::ifstream file(UserPaths::settingsDir() / "settings.json");
+            return nlohmann::json::parse(file).at("commandPortEnabled").get<bool>();
+        };
+        const bool before = SettingsManager::instance().get().commandPortEnabled;
+        if (!before) toggle();
+        toggle();
+        IM_CHECK(!open());
+        IM_CHECK(!stored());
+        toggle();
+        IM_CHECK(stored());      // le port peut être pris par un autre BBFx : seul le réglage est contrôlé
+        if (!before) toggle();
+    };
+
+    // U-224 : une saisie ne déclenche aucun raccourci, quel que soit le champ
+    ImGuiTest* t_typing = IM_REGISTER_TEST(mTestEngine, "ui_keys", "U-224 Typing triggers no shortcut");
+    t_typing->UserData = this;
+    t_typing->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        auto* animator = Animator::instance();
+        auto* time = RootTimeNode::instance();
+        const bool shown[] = {app->mShowAssetBrowser, app->mShowLearnPanel, app->mShowPluginManager, app->mShowConsole,
+                              app->mShowInspector, app->mShowTimeline};
+        app->mShowAssetBrowser = app->mShowLearnPanel = app->mShowPluginManager = true;
+        app->mLearnPanel->setVisible(true);
+        app->mShowConsole = app->mShowInspector = app->mShowTimeline = true;
+        // Ce test tourne dans son propre fil : la scène se modifie dans celui du Studio.
+        const auto inStudio = [&](std::function<void()> action) {
+            app->mBetweenFrames.push_back(std::move(action));
+            ctx->Yield(4);
+        };
+        inStudio([app] { CommandManager::instance().execute(std::make_unique<CreateNodeCommand>("SceneObjectNode", "saisie", app->mLua)); });
+        inStudio([app] {
+            app->showSelection("saisie", nullptr);
+            app->mEffectRackPanel->fromJson({{"keyBindings", {{"saisie", SDLK_G}}}});
+        });
+
+        // Tout ce qu'un raccourci à une touche peut changer.
+        const auto state = [&] {
+            const auto& timeline = app->mTimelinePanel->getAutomation();
+            auto* gizmo = app->mViewportPanel->getGizmo();
+            auto* node = animator->getRegisteredNode("saisie");
+            std::ostringstream out;
+            out << animator->getRegisteredNodeNames().size() << ' ' << timeline.cueMarkers.size() << ' ' << timeline.loopRegion.active
+                << ' ' << app->mTimelinePanel->isPaused() << ' ' << time->getBPM() << ' ' << gizmo->isInKeyboardMode() << ' '
+                << static_cast<int>(app->mViewportPanel->getToolbar().getTool()) << ' ' << (node && node->isUserVisible())
+                << (node && node->isEnabled()) << ' ' << app->mViewportPanel->getCameraPosition().x << ' '
+                << ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup);
+            return out.str();
+        };
+        static constexpr struct { const char *window, *field; } kFields[] = {
+            {"Inspector", "Name##rename"}, {"Console", "##console_input"}, {"Asset Browser", "**/##ABSearch"},
+            {"Learn Bindings", "**/##search"}, {"Plugin Manager##v35", "**/##pmgr_search"}, {"Timeline", "BPM"}};
+        for (const auto& [window, field] : kFields) {
+            ctx->SetRef(window);
+            ctx->WindowFocus("");
+            ctx->ItemInput(field);
+            ctx->Yield(2);
+            IM_CHECK_SILENT(ImGui::GetIO().WantTextInput);
+            const std::string before = state();
+            for (const SDL_Keycode key : {SDLK_M, SDLK_G, SDLK_R, SDLK_S, SDLK_L, SDLK_H, SDLK_F, SDLK_A, SDLK_T, SDLK_DELETE, SDLK_SPACE,
+                                          SDLK_EQUALS, SDLK_KP_MINUS, SDLK_HOME})
+                shortcut(key, SDL_KMOD_NONE);
+            for (const SDL_Keycode key : {SDLK_D, SDLK_V, SDLK_C, SDLK_Z, SDLK_G, SDLK_SPACE}) shortcut(key, SDL_KMOD_LCTRL);
+            ctx->Yield(4);
+            const std::string after = state();
+            if (before != after) ctx->LogError("%s / %s : %s -> %s", window, field, before.c_str(), after.c_str());
+            IM_CHECK_STR_EQ(after.c_str(), before.c_str());
+            ctx->KeyPress(ImGuiKey_Escape);
+            ctx->Yield(2);
+        }
+        // Hors saisie, les mêmes touches répondent.
+        const std::string before = state();
+        shortcut(SDLK_M, SDL_KMOD_NONE);
+        ctx->Yield(3);
+        IM_CHECK_STR_NE(state().c_str(), before.c_str());
+        inStudio([app] {
+            CommandManager::instance().undo();   // le repère
+            CommandManager::instance().undo();   // l'objet
+            app->mEffectRackPanel->fromJson(nlohmann::json::object());
+        });
+        app->mShowAssetBrowser = shown[0]; app->mShowLearnPanel = shown[1]; app->mLearnPanel->setVisible(shown[1]); app->mShowPluginManager = shown[2];
+        app->mShowConsole = shown[3]; app->mShowInspector = shown[4]; app->mShowTimeline = shown[5];
+        ctx->Yield(2);
     };
 
     // U-undo: Undo/Redo via Edit menu
     ImGuiTest* t_undoMenu = IM_REGISTER_TEST(mTestEngine, "ui_edit", "U-undo Edit menu Undo/Redo");
     t_undoMenu->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Edit/Undo");
         ctx->Yield(2);
         ctx->MenuClick("Edit/Redo");
@@ -4114,36 +4433,53 @@ void StudioApp::registerTests() {
 
     // ── File menu tests ──────────────────────────────────────────────────
     ImGuiTest* t_fileNew = IM_REGISTER_TEST(mTestEngine, "ui_file", "File New");
+    t_fileNew->UserData = this;
     t_fileNew->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        auto* app = appOf(ctx);
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("File/New");
+        ctx->Yield(3);
+        if (app->mAfterLeave) app->mLeaveAnswer = LeaveAnswer::Discard;   // la scène avait changé
         ctx->Yield(5);
+        IM_CHECK(!app->mAfterLeave);
+        IM_CHECK(!CommandManager::instance().canUndo());
     };
 
     // ── All View panel toggles (one test per panel) ───────────────────
-    auto registerViewToggle = [this](const char* panelName) {
-        std::string testName = std::string("View toggle: ") + panelName;
-        std::string path = std::string("View/") + panelName;
-        ImGuiTest* t = IM_REGISTER_TEST(mTestEngine, "ui_view", testName.c_str());
-        t->TestFunc = [path](ImGuiTestContext* ctx) {
-            ctx->SetRef("##MainMenuBar");
-            ctx->MenuClick(path.c_str());
-            ctx->Yield(3);
-            ctx->MenuClick(path.c_str());
-            ctx->Yield(3);
-        };
+    struct ViewToggle { const char *name, *item, *window; };
+    static constexpr ViewToggle kToggles[] = {
+        {"View toggle: Viewport", "View/Viewport", "//Viewport"},
+        {"View toggle: Node Editor", "View/Node Editor", "//Node Editor"},
+        {"View toggle: Inspector", "View/Inspector", "//Inspector"},
+        {"View toggle: Timeline", "View/Timeline", "//Timeline"},
+        {"View toggle: Preset Browser", "View/Preset Browser", "//Presets"},
+        {"View toggle: Console", "View/Console", "//Console"},
+        {"View toggle: Set Editor", "View/Set Editor", "//Set Editor"},
+        {"View toggle: Scene Hierarchy", "View/Scene Hierarchy", "//Scene Hierarchy"},
+        {"View toggle: Compositor Stack", "View/Compositor Stack", "//Compositor Stack"},
+        {"View toggle: Shader Gallery", "View/Shader Gallery", "//Shader Gallery"},
+        {"View toggle: Material Editor", "View/Material Editor", "//Material Editor"},
+        {"View toggle: Undo History", "View/Undo History", "//Undo History"},
+        {"View toggle: Asset Browser", "View/Asset Browser", "//Asset Browser"},
+        {"View toggle: Learn Panel", "View/Learn Panel", "//Learn Bindings"},
     };
-    registerViewToggle("Viewport");
-    registerViewToggle("Node Editor");
-    registerViewToggle("Inspector");
-    registerViewToggle("Timeline");
-    registerViewToggle("Preset Browser");
-    registerViewToggle("Console");
-    registerViewToggle("Scene Hierarchy");
-    registerViewToggle("Compositor Stack");
-    registerViewToggle("Shader Gallery");
-    registerViewToggle("Material Editor");
-    registerViewToggle("Undo History");
+    for (const auto& toggle : kToggles) {
+        ImGuiTest* t = IM_REGISTER_TEST(mTestEngine, "ui_view", toggle.name);
+        t->TestFunc = [&toggle](ImGuiTestContext* ctx) {
+            const auto open = [&] {
+                const ImGuiWindow* window = ctx->GetWindowByRef(toggle.window);
+                return window && window->Active;
+            };
+            ctx->SetRef("##DockSpace");
+            const bool before = open();
+            ctx->MenuClick(toggle.item);
+            ctx->Yield(3);
+            IM_CHECK_EQ(open(), !before);
+            ctx->MenuClick(toggle.item);
+            ctx->Yield(3);
+            IM_CHECK_EQ(open(), before);
+        };
+    }
 
     // ── Inspector panel interaction ──────────────────────────────────────
     // U-022: Disable/Enable in FX Stack (requires a node selected)
@@ -4151,7 +4487,7 @@ void StudioApp::registerTests() {
     t_inspEnable->TestFunc = [](ImGuiTestContext* ctx) {
         // This test verifies the Inspector panel renders without crash
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Inspector");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Inspector");
         IM_CHECK(win != nullptr);
     };
 
@@ -4168,7 +4504,7 @@ void StudioApp::registerTests() {
     ImGuiTest* t_nodeEd = IM_REGISTER_TEST(mTestEngine, "ui_nodeeditor", "Node Editor exists");
     t_nodeEd->TestFunc = [](ImGuiTestContext* ctx) {
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("Node Editor");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Node Editor");
         IM_CHECK(win != nullptr);
     };
 
@@ -4176,7 +4512,7 @@ void StudioApp::registerTests() {
     ImGuiTest* t_viewport = IM_REGISTER_TEST(mTestEngine, "ui_viewport", "Viewport exists");
     t_viewport->TestFunc = [](ImGuiTestContext* ctx) {
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("Viewport");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Viewport");
         IM_CHECK(win != nullptr);
     };
 
@@ -4184,15 +4520,28 @@ void StudioApp::registerTests() {
     ImGuiTest* t_timeline = IM_REGISTER_TEST(mTestEngine, "ui_timeline", "Timeline exists");
     t_timeline->TestFunc = [](ImGuiTestContext* ctx) {
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("Timeline");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Timeline");
         IM_CHECK(win != nullptr);
+    };
+
+    // U-222 : le tempo tapé dans la timeline est celui de tout le programme
+    ImGuiTest* t_bpmField = IM_REGISTER_TEST(mTestEngine, "ui_timeline", "U-222 BPM field sets the tempo");
+    t_bpmField->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* time = RootTimeNode::instance();
+        const float before = time->getBPM();
+        ctx->SetRef("Timeline");
+        ctx->WindowFocus("");
+        ctx->ItemInputValue("BPM", 97.0f);
+        ctx->Yield(2);
+        IM_CHECK_EQ(time->getBPM(), 97.0f);
+        time->setBPM(before);
     };
 
     // ── Status bar content ──────────────────────────────────────────────
     ImGuiTest* t_statusBar = IM_REGISTER_TEST(mTestEngine, "ui_status", "Status bar renders");
     t_statusBar->TestFunc = [](ImGuiTestContext* ctx) {
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("##StatusBar");
+        ImGuiWindow* win = ctx->GetWindowByRef("//##StatusBar");
         IM_CHECK(win != nullptr);
     };
 
@@ -4200,7 +4549,7 @@ void StudioApp::registerTests() {
     ImGuiTest* t_minimap = IM_REGISTER_TEST(mTestEngine, "ui_minimap", "Minimap renders");
     t_minimap->TestFunc = [](ImGuiTestContext* ctx) {
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("##Minimap");
+        ImGuiWindow* win = ctx->GetWindowByRef("//##Minimap");
         IM_CHECK(win != nullptr);
     };
 
@@ -4209,166 +4558,168 @@ void StudioApp::registerTests() {
     // U-200: Open Output Manager via Stage menu
     ImGuiTest* t_outMgr = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-200 Open Output Manager");
     t_outMgr->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Output Manager");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Output Manager");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Output Manager");
         IM_CHECK(win != nullptr);
+        ctx->MenuClick("Stage/Output Manager");
     };
 
     // U-201: Close Output Manager
     ImGuiTest* t_outMgrClose = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-201 Close Output Manager");
     t_outMgrClose->TestFunc = [](ImGuiTestContext* ctx) {
         // Open first
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Output Manager");
         ctx->Yield(3);
         // Close via menu toggle
         ctx->MenuClick("Stage/Output Manager");
         ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("Output Manager");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Output Manager");
         IM_CHECK(win == nullptr || !win->Active);
     };
 
     // U-202: Open Surface Editor via Stage menu
     ImGuiTest* t_surfEd = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-202 Open Surface Editor");
     t_surfEd->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Surface Editor");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Surface Editor");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Surface Editor");
         IM_CHECK(win != nullptr);
+        ctx->MenuClick("Stage/Surface Editor");
     };
 
-    // U-203: Open Network Sync panel via Stage menu
-    ImGuiTest* t_netPanel = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-203 Open Network Sync Panel");
+    // U-203: la synchro entre deux BBFx n'est pas proposée
+    ImGuiTest* t_netPanel = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-203 Network Sync is not offered");
+    t_netPanel->UserData = this;
     t_netPanel->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("Stage/Network Sync");
-        ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Network Sync");
-        IM_CHECK(win != nullptr);
-    };
-
-    // U-204: Close Network Sync panel
-    ImGuiTest* t_netClose = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-204 Close Network Sync Panel");
-    t_netClose->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("Stage/Network Sync");
+        auto* app = appOf(ctx);
+        ctx->SetRef("##DockSpace");
+        ctx->MenuAction(ImGuiTestAction_Hover, "Stage/Master View");
+        IM_CHECK(!ctx->UiContext->OpenPopupStack.empty());
+        const ImGuiID menu = ctx->UiContext->OpenPopupStack.back().Window->ID;
+        IM_CHECK(ctx->ItemExists(ctx->GetID("Master View", menu)));   // la recherche voit bien ce menu
+        IM_CHECK(!ctx->ItemExists(ctx->GetID("Network Sync", menu)));
+        ctx->KeyPress(ImGuiKey_Escape);
+        shortcut(SDLK_N, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
         ctx->Yield(3);
-        ctx->MenuClick("Stage/Network Sync");
-        ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("Network Sync");
+        const ImGuiWindow* win = ctx->GetWindowByRef("//Network Sync");
         IM_CHECK(win == nullptr || !win->Active);
+        IM_CHECK(!app->mShowNetworkPanel);
     };
 
     // U-205: Stage menu exists and is complete
     ImGuiTest* t_stageMenu = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-205 Stage Menu Exists");
     t_stageMenu->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("Stage");
-        ctx->Yield(3);
-        // Verify items are present
-        ImGuiWindow* popup = ctx->GetWindowByRef("##Menu_00");
-        IM_CHECK(popup != nullptr);
+        ctx->SetRef("##DockSpace");
+        for (const char* item : {"Output Manager", "Surface Editor", "Master View", "PANIC ALL"})
+            ctx->MenuAction(ImGuiTestAction_Hover, (std::string("Stage/") + item).c_str());   // échoue s'il manque
         ctx->KeyPress(ImGuiKey_Escape);
     };
 
     // U-206: PANIC ALL via Stage menu
     ImGuiTest* t_panicAll = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-206 PANIC ALL via Stage menu");
+    t_panicAll->UserData = this;
     t_panicAll->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        auto* app = appOf(ctx);
+        // Une sortie sans fenêtre suffit : PANIC ALL remet ses réglages à plat.
+        auto* outputs = app->mEngine->getOutputManager();
+        const auto& slots = outputs->getAllSlots();
+        OutputSlot* slot = slots.empty() ? nullptr : outputs->getSlot(slots.front().id);
+        auto* dmx = new ArtnetOutputNode("ui_panic_dmx");
+        Animator::instance()->registerNode(dmx);
+        dmx->getInputs().at("ch1")->setValue(200.0f);
+        if (slot) { slot->warpProfile.corners[0] = 0.2f; slot->warpEnabled = true; }
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/PANIC ALL");
-        ctx->Yield(5);
-        // Toast should have appeared; verify no crash
-        IM_CHECK(true);
+        ctx->Yield(2);
+        IM_CHECK(ToastSystem::instance().isShowing("PANIC ALL"));
+        IM_CHECK_EQ(dmx->getInputs().at("ch1")->getValue(), 0.0f);
+        if (slot) IM_CHECK(slot->warpProfile.isIdentity());
+        gPendingDeletes.push_back("ui_panic_dmx");
+        ctx->Yield(2);
     };
 
     // U-207: Status bar shows Outputs count
     ImGuiTest* t_statusOutputs = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-207 Status bar shows Outputs");
+    t_statusOutputs->UserData = this;
     t_statusOutputs->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->Yield(3);
-        ImGuiWindow* win = ctx->GetWindowByRef("##StatusBar");
-        IM_CHECK(win != nullptr);
+        const int count = appOf(ctx)->mEngine->getOutputManager()->count();
+        const std::string text = statusBar(ctx);
+        IM_CHECK(text.find("Out: " + std::to_string(count)) != std::string::npos);
     };
 
     // U-208: Ctrl+Shift+O opens Output Manager
     ImGuiTest* t_shortcutO = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-208 Ctrl+Shift+O opens Output Manager");
+    t_shortcutO->UserData = this;
     t_shortcutO->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_O);
-        ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Output Manager");
-        IM_CHECK(win != nullptr);
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_O);
-    };
-
-    // U-209: Ctrl+Shift+N opens Network panel
-    ImGuiTest* t_shortcutN = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-209 Ctrl+Shift+N opens Network Sync");
-    t_shortcutN->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_N);
-        ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Network Sync");
-        IM_CHECK(win != nullptr);
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_N);
+        auto* app = appOf(ctx);
+        const bool before = app->mShowOutputManager;
+        shortcut(SDLK_O, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+        ctx->Yield(3);
+        IM_CHECK_EQ(app->mShowOutputManager, !before);
+        if (app->mShowOutputManager) {
+            ImGuiWindow* win = ctx->GetWindowByRef("//Output Manager");
+            IM_CHECK(win != nullptr && win->Active);
+        }
+        shortcut(SDLK_O, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+        ctx->Yield(3);
+        IM_CHECK_EQ(app->mShowOutputManager, before);
     };
 
     // U-210: Ctrl+Shift+P opens Command Palette without crash
     ImGuiTest* t_shortcutP = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-210 Ctrl+Shift+P Command Palette");
+    t_shortcutP->UserData = this;
     t_shortcutP->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_P);
-        ctx->Yield(5);
-        IM_CHECK(true); // Verifies no crash
+        CommandPalette::instance().close();
+        ctx->Yield(2);
+        shortcut(SDLK_P, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+        ctx->Yield(3);
+        IM_CHECK(CommandPalette::instance().isOpen());
+        CommandPalette::instance().close();
+        ctx->Yield(2);
+        IM_CHECK(!CommandPalette::instance().isOpen());
     };
 
     // U-211: Surface Editor panel renders
     ImGuiTest* t_surfRender = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-211 Surface Editor renders");
     t_surfRender->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Surface Editor");
         ctx->Yield(10);
-        ImGuiWindow* win = ctx->GetWindowByRef("Surface Editor");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Surface Editor");
         IM_CHECK(win != nullptr);
         ctx->MenuClick("Stage/Surface Editor"); // close
-    };
-
-    // U-212: Network panel renders peer table
-    ImGuiTest* t_netRender = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-212 Network panel renders peer table");
-    t_netRender->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
-        ctx->MenuClick("Stage/Network Sync");
-        ctx->Yield(10);
-        ImGuiWindow* win = ctx->GetWindowByRef("Network Sync");
-        IM_CHECK(win != nullptr);
-        ctx->MenuClick("Stage/Network Sync"); // close
     };
 
     // U-213: Output Manager renders slot list
     ImGuiTest* t_outList = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-213 Output Manager renders slot list");
     t_outList->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Output Manager");
         ctx->Yield(10);
-        ImGuiWindow* win = ctx->GetWindowByRef("Output Manager");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Output Manager");
         IM_CHECK(win != nullptr);
         ctx->MenuClick("Stage/Output Manager"); // close
     };
 
-    // U-214: Version indicator in splash shows v3.5.1
-    ImGuiTest* t_version = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-214 Splash shows correct version");
+    // U-214: version unique affichée dans la barre d'état
+    ImGuiTest* t_version = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-214 Status bar shows the version");
+    t_version->UserData = this;
     t_version->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->Yield(3);
-        // Version visible in status bar
-        ImGuiWindow* sb = ctx->GetWindowByRef("##StatusBar");
-        IM_CHECK(sb != nullptr);
+        const std::string text = statusBar(ctx);
+        IM_CHECK(text.find(BBFX_VERSION_STRING) != std::string::npos);
     };
 
     // U-215: Grid Warp section visible in Output Manager when opened
     ImGuiTest* t_gridWarp = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-215 Grid Warp section in Output Manager");
     t_gridWarp->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Output Manager");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Output Manager");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Output Manager");
         IM_CHECK(win != nullptr);
         ctx->MenuClick("Stage/Output Manager"); // close
     };
@@ -4376,80 +4727,205 @@ void StudioApp::registerTests() {
     // U-216: Master View panel opens via menu and shows "No outputs" with 0 outputs
     ImGuiTest* t_masterViewOpen = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-216 Master View opens via menu");
     t_masterViewOpen->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Master View");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Master View");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Master View");
         IM_CHECK(win != nullptr);
         ctx->MenuClick("Stage/Master View"); // close
     };
 
     // U-217: Master View Ctrl+Shift+M shortcut
     ImGuiTest* t_masterViewShortcut = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-217 Ctrl+Shift+M opens Master View");
+    t_masterViewShortcut->UserData = this;
     t_masterViewShortcut->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_M);
-        ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Master View");
-        IM_CHECK(win != nullptr);
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_M); // close
+        auto* app = appOf(ctx);
+        const bool before = app->mShowMasterView;
+        shortcut(SDLK_M, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+        ctx->Yield(3);
+        IM_CHECK_EQ(app->mShowMasterView, !before);
+        if (app->mShowMasterView) {
+            ImGuiWindow* win = ctx->GetWindowByRef("//Master View");
+            IM_CHECK(win != nullptr && win->Active);
+        }
+        shortcut(SDLK_M, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
+        ctx->Yield(3);
+        IM_CHECK_EQ(app->mShowMasterView, before);
     };
 
-    // U-218: Master View shows "Network: Offline" in standalone mode
-    ImGuiTest* t_masterViewOffline = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-218 Master View shows Network Offline");
+    // U-218: Master View s'ouvre, sans partie réseau
+    ImGuiTest* t_masterViewOffline = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-218 Master View has no network section");
     t_masterViewOffline->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_M);
+        shortcut(SDLK_M, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT);
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Master View");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Master View");
         IM_CHECK(win != nullptr);
-        ctx->KeyPress(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_M); // close
+        IM_CHECK(!ctx->ItemExists("//Master View/Network"));
+        shortcut(SDLK_M, SDL_KMOD_LCTRL | SDL_KMOD_LSHIFT); // close
+    };
+
+    // U-222: File > Export Plugin, jusqu'au plugin écrit, puis une seconde fois sous le même nom
+    ImGuiTest* t_exportPlugin = IM_REGISTER_TEST(mTestEngine, "ui_plugins", "U-222 Export a plugin, twice");
+    t_exportPlugin->UserData = this;
+    t_exportPlugin->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        IM_CHECK(UserPaths::isOverridden());   // rien dans les plugins de l'utilisateur
+        // Un graphe à exporter.
+        app->mBetweenFrames.push_back([app] {
+            CommandManager::instance().execute(std::make_unique<CreateNodeCommand>("MathNode", "export_ui", app->mLua));
+        });
+        ctx->Yield(4);
+        const char* const id = "essais.mon-export";
+        const auto open = [&] {
+            ctx->SetRef("##DockSpace");
+            ctx->MenuClick("File/Export Plugin/Scene Preset Plugin...");
+            ctx->Yield(3);
+            ctx->SetRef("//Plugin Authoring##pauth");
+        };
+        const auto disabled = [&](const char* item) { return (ctx->ItemInfo(item).ItemFlags & ImGuiItemFlags_Disabled) != 0; };
+        open();
+        const ImGuiWindow* win = ctx->GetWindowByRef("//Plugin Authoring##pauth");
+        IM_CHECK(win != nullptr && win->Active);
+        IM_CHECK(disabled("Generate"));   // sans nom
+        ctx->ItemInputValue("Author", "Essais");
+        ctx->ItemInputValue("Name", "Mon export");
+        ctx->Yield(2);
+        IM_CHECK(!disabled("Generate"));
+        ctx->ItemClick("Generate");
+        ctx->Yield(2);
+        IM_CHECK(PluginAuthoringBackend::exists(id));
+        const auto* plugin = PluginManager::instance().getPlugin(id);
+        IM_CHECK(plugin != nullptr && plugin->state == PluginState::VALIDATED);
+        ctx->ItemClick("Close");
+        ctx->Yield(2);
+
+        open();
+        IM_CHECK(disabled("Generate"));   // le nom est pris
+        ctx->ItemCheck("Replace the installed plugin (the current one is kept aside)");
+        ctx->Yield(2);
+        IM_CHECK(!disabled("Generate"));
+        ctx->ItemClick("Generate");
+        ctx->Yield(2);
+        ctx->ItemClick("Close");
+        ctx->Yield(2);
+        app->mBetweenFrames.push_back([app, id] {
+            PluginManager::instance().uninstall(id);
+            CommandManager::instance().execute(std::make_unique<DeleteNodeCommand>("export_ui", app->mLua));
+        });
+        ctx->Yield(4);
+    };
+
+    // U-225 : export lancé, suivi, arrêté, puis mené au bout, par la fenêtre
+    ImGuiTest* t_export = IM_REGISTER_TEST(mTestEngine, "ui_file", "U-225 Export images");
+    t_export->UserData = this;
+    t_export->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        IM_CHECK(UserPaths::isOverridden());
+        const auto& dialog = app->mExportDialog;
+        const auto images = [&] {
+            std::error_code ec;
+            const std::filesystem::directory_iterator folder(dialog.getSettings().folder, ec);
+            return static_cast<int>(std::distance(begin(folder), end(folder)));
+        };
+        const auto begin = [&] {
+            ctx->SetRef("##DockSpace");
+            ctx->MenuClick("File/Export...");
+            ctx->Yield(2);
+            ctx->SetRef("//Export Images");
+            IM_CHECK(!ctx->ItemExists("Session File"));
+            ctx->ItemInputValue("Width", 160);
+            ctx->ItemInputValue("Height", 90);
+            ctx->ItemInputValue("Images per second", 10);
+            ctx->ItemInputValue("Duration (s)", 12);
+            ctx->ItemClick("Start Export");
+        };
+        begin();
+        ctx->Yield(2);
+        IM_CHECK(dialog.isExporting());
+        ctx->ItemClick("Stop Export");
+        ctx->Yield(2);
+        IM_CHECK(!dialog.isExporting());
+        const int partial = dialog.getFrameCount();
+        IM_CHECK(partial > 0 && partial < 120);
+        IM_CHECK_EQ(images(), partial);
+        ctx->ItemClick("Close");
+        ctx->Yield(2);
+
+        const std::string first = dialog.getSettings().folder;
+        begin();
+        for (int i = 0; i < 400 && dialog.isExporting(); ++i) ctx->Yield();
+        IM_CHECK(!dialog.isExporting());
+        IM_CHECK_EQ(dialog.getFrameCount(), 120);
+        IM_CHECK_EQ(images(), 120);
+        IM_CHECK(dialog.getSettings().folder != first);   // rien n'est écrasé
+        ctx->ItemClick("Close");
+        ctx->Yield(2);
+        IM_CHECK(!app->mEngine->isOfflineMode());
+    };
+
+    // U-226 : taille du texte et échelle du rendu changent dès l'enregistrement
+    ImGuiTest* t_settings = IM_REGISTER_TEST(mTestEngine, "ui_settings", "U-226 Settings take effect at once");
+    t_settings->UserData = this;
+    t_settings->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        const auto choose = [&](int font, float scale) {
+            app->mShowSettings = true;
+            ctx->Yield(3);
+            ctx->SetRef("Settings");
+            ctx->ItemInputValue("Font size", font);
+            ctx->ItemInputValue("Render scale", scale);
+            ctx->ItemClick("Save");
+            ctx->Yield(4);
+        };
+        const auto before = SettingsManager::instance().get();
+        choose(14, 1.0f);
+        const uint32_t width = app->mEngine->getRenderWidth();
+        const float text = ImGui::GetStyle().FontSizeBase;
+        choose(20, 0.5f);
+        IM_CHECK_EQ(app->mEngine->getRenderWidth(), width / 2);
+        IM_CHECK(ImGui::GetStyle().FontSizeBase > text);
+        choose(before.fontSize, before.viewportScale);
     };
 
     // U-219: Scene Switcher — dbg.scene_list without crash (0 snapshots)
     ImGuiTest* t_sceneListEmpty = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-219 scene_list empty is safe");
+    t_sceneListEmpty->UserData = this;
     t_sceneListEmpty->TestFunc = [](ImGuiTestContext* ctx) {
-        // Just verify calling scene_list with no snapshots doesn't crash
-        ctx->Yield(3);
-        IM_CHECK(true); // if we get here, no crash
+        auto& snapshots = appOf(ctx)->mPerformanceModePanel->getChordZoneSnapshots();
+        const size_t before = snapshots.size();
+        auto result = appOf(ctx)->mLua.safe_script("dbg.scene_list()", sol::script_pass_on_error);
+        IM_CHECK(result.valid());
+        IM_CHECK_EQ(snapshots.size(), before);
     };
 
     // U-220: Scene Switcher — SurfaceEditorPanel "Capture Scene" button exists
     ImGuiTest* t_sceneCaptureBtn = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-220 Capture Scene button in SurfaceEditor");
     t_sceneCaptureBtn->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Surface Editor");
         ctx->Yield(5);
-        ImGuiWindow* win = ctx->GetWindowByRef("Surface Editor");
+        ImGuiWindow* win = ctx->GetWindowByRef("//Surface Editor");
         IM_CHECK(win != nullptr);
         // Close
-        ctx->SetRef("##MainMenuBar");
+        ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/Surface Editor");
     };
 
     // U-221: Non-regression — dbg.test() baseline
     ImGuiTest* t_dbgTestBaseline = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-221 dbg.test baseline non-regression");
+    t_dbgTestBaseline->UserData = this;
     t_dbgTestBaseline->TestFunc = [](ImGuiTestContext* ctx) {
-        ctx->Yield(3);
-        IM_CHECK(true); // baseline: app runs without crash
+        auto* app = appOf(ctx);
+        app->mSelfTest = SelfTest::Requested;
+        for (int i = 0; i < 600 && app->mSelfTest != SelfTest::Done; ++i) ctx->Yield();
+        IM_CHECK(app->mSelfTest == SelfTest::Done);
+        IM_CHECK_EQ(app->mSelfTestFailures, 0);
+        app->mSelfTest = SelfTest::Idle;
     };
 
     ImVector<ImGuiTest*> tests;
     ImGuiTestEngine_GetTestList(mTestEngine, &tests);
     std::cout << "[TestEngine] " << tests.Size << " UI tests registered" << std::endl;
-}
-
-void StudioApp::createLockFile() {
-    mLockFilePath = ".bbfx_lock";
-    std::ofstream ofs(mLockFilePath);
-    if (ofs.is_open()) {
-        ofs << "locked" << std::endl;
-        ofs.close();
-    }
-}
-
-void StudioApp::removeLockFile() {
-    if (!mLockFilePath.empty()) {
-        std::remove(mLockFilePath.c_str());
-    }
 }
 
 } // namespace bbfx

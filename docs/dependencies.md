@@ -759,3 +759,13 @@ Cela permet de faire fonctionner les 29 effets post-process en Studio sans neces
 ### Stack complete v3.5.1
 
 Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
+
+---
+
+## Stack v3.5.3
+
+- **Retirée** : Boost.Graph. Le graphe est écrit dans `src/core/Animator`.
+- **Figées** : `imgui`, `imgui_test_engine` et `imgui-node-editor` à une révision précise dans `CMakeLists.txt`.
+- **ogre-lua** : révision `v0.1.0-alpha`, prise sur GitHub à la première configuration.
+- **Système** : DPAPI de Windows (`crypt32`) pour le jeton GitHub.
+- **Programme externe** : `ffmpeg.exe` dans le PATH, seulement pour `bbfx.media` et pour assembler un export. BBFx fonctionne sans.

@@ -9,9 +9,6 @@ return {
     bpm = 144,
     description = "Texture set classic VJ pattern (BBFx 2006 Fanions structure) — cycle + sweep blend + joystick scroll.",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(144) end
-
         -- ── Phase 1: all node creations ──
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode",  "light")
@@ -28,9 +25,9 @@ return {
 
         -- ── Phase 2: param config ──
         dbg.set_param("cycle1", "textures",        "BumpyMetal.jpg;NMHollyBumps.png;RustySteel.jpg;Chrome.jpg")
-        dbg.set_param("cycle1", "transition_time", "1.0")
+        dbg.set_param("cycle1", "transition_time", "0.2")
         dbg.set_param("cycle2", "textures",        "NMBalls.png;atheneNormalMap.png;clouds.jpg;dirt01.jpg")
-        dbg.set_param("cycle2", "transition_time", "1.0")
+        dbg.set_param("cycle2", "transition_time", "0.2")
         dbg.set_param("blend",  "tex_a",      "BumpyMetal.jpg")
         dbg.set_param("blend",  "tex_b",      "NMBalls.png")
         dbg.set_param("blend",  "mask",       "aureola.png")

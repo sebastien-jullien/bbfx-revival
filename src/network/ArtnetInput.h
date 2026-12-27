@@ -26,6 +26,8 @@ public:
     static ArtnetInput& instance();
 
     static constexpr int ARTNET_PORT = 6454;
+    /// Un univers Art-Net s'écrit sur 15 bits.
+    static constexpr int kLastUniverse = 32767;
 
     /// Start the listener. Idempotent.
     bool start();
@@ -35,7 +37,7 @@ public:
     /// Per-frame dispatch of queued packets to Lua callbacks.
     void tick();
 
-    /// Snapshot of 512 channel values for `universe` (0..15). All zeros
+    /// Snapshot of 512 channel values for `universe`. All zeros
     /// if no packet has arrived yet.
     std::array<uint8_t, 512> channels(int universe) const;
 
@@ -43,6 +45,7 @@ public:
     /// usable with off(handle) for removal.
     int  on(int universe, sol::function cb);
     void off(int handle);
+    void clearCallbacks() { std::lock_guard<std::mutex> lock(mMutex); mCallbacks.clear(); }
 
     /// Send a raw UDP datagram to (ip, port). Used by bbfx.artnet.send
     /// with a packet built by buildDmxPacket() below.

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
@@ -36,6 +37,7 @@ struct PluginInfo {
     std::string resourceGroupName;
     std::vector<std::string> registeredNodeTypes;
     std::vector<std::string> registeredPresets;
+    std::map<std::string, sol::table> presets;   // contenu, par nom complet
     std::string lastError;
 
     // Lifecycle state populated by PluginManager::load / enable / ...
@@ -56,6 +58,8 @@ public:
     static PluginManager& instance();
 
     // --- discovery (Lot A) -------------------------------------------------
+    /// Relit les deux dossiers de plugins. Un plugin chargé dont le dossier est toujours là
+    /// garde son état ; un plugin dont le dossier a disparu est arrêté.
     void scanDirectories();
     std::vector<std::string> listPlugins() const;
     const PluginInfo* getPlugin(const std::string& id) const;
@@ -69,14 +73,36 @@ public:
     // sol::state. Both the headless engine and the Studio call this during
     // their startup sequence.
     void setLuaState(sol::state& lua);
+    /// Oublie les fonctions Lua des plugins, avant la fermeture de Lua. Ne les prévient pas.
+    void releaseLua();
 
     // Transitions VALIDATED -> LOADED (runs init.lua) -> ENABLED (calls
     // onEnable if present). Returns true on success; on failure the plugin
     // ends up in FAILED with `lastError` populated.
     bool load(const std::string& id);
-    bool enable(const std::string& id);
+    /// Chaque activation repart d'un bac à sable neuf et relit init.lua. Un plugin en erreur
+    /// est relu depuis son dossier, puis réessayé. `restored` : activation rétablie sans que
+    /// l'utilisateur la demande (lancement, rechargement, annulation), que le plugin lit dans
+    /// ctx.restored.
+    bool enable(const std::string& id, bool restored = false);
+    /// Arrête le plugin. Ses nœuds restent dans la scène, inertes, avec leurs valeurs et leurs
+    /// liens (OBJ-353-604).
     bool disable(const std::string& id);
     bool unload(const std::string& id);
+    /// Relit le plugin depuis son dossier, et l'active s'il devait l'être.
+    /// `activate` : l'active même s'il ne l'était plus (dernier essai en erreur).
+    bool reload(const std::string& id, bool activate = false);
+
+    /// Contenu d'un preset fourni par un plugin actif, vide si ce nom n'en est pas un.
+    std::optional<sol::table> preset(const std::string& fullId) const;
+
+    /// À appeler entre deux images : retire ce qu'un plugin arrêté en plein calcul avait inscrit.
+    void processPending();
+
+    /// Le Studio : un plugin vient d'être activé, ses types sont disponibles.
+    void setEnabledHook(std::function<void(const std::string& id)> hook) { mOnEnabled = std::move(hook); }
+    /// Le Studio : retirer les panneaux d'un plugin.
+    void setPanelsHook(std::function<void(const std::string& id)> hook) { mReleasePanels = std::move(hook); }
 
     // Called by the sandbox machinery when a plugin violates a rule. The
     // plugin is immediately transitioned to FAILED and future calls into it
@@ -127,9 +153,17 @@ private:
     PluginManager& operator=(const PluginManager&) = delete;
 
     void scanSingleDirectory(const std::filesystem::path& dir, bool isBuiltin);
-    void tearDownRegistrations(PluginInfo& info);
+    static std::optional<PluginInfo> readPlugin(const std::filesystem::path& dir, bool isBuiltin);
+    /// Relit manifeste et contenu d'un plugin arrêté. Rend false s'ils ne sont pas valides.
+    bool refresh(PluginInfo& info);
+    /// Appelle onUnload, puis oublie le bac à sable et tout ce que le plugin avait inscrit.
+    void dropSandbox(PluginInfo& info);
+    void tearDownRegistrations(PluginInfo& info, const std::string& reason = "its plugin is disabled");
+    bool fail(PluginInfo& info, const std::string& error, const char* where);
 
     std::map<std::string, PluginInfo> mPlugins;
+    std::vector<std::string> mPendingTearDown;
+    std::function<void(const std::string&)> mOnEnabled, mReleasePanels;
     sol::state* mLua = nullptr;
 };
 

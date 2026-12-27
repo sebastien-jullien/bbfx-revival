@@ -1,0 +1,37 @@
+// Fondu entre deux images (VideoCrossfadeNode, TextureCrossfader).
+vertex_program BBFx/Crossfade_vp glsl
+{
+    source passthrough.vert
+    default_params
+    {
+        param_named_auto worldViewProj worldviewproj_matrix
+        param_named_auto world world_matrix
+    }
+}
+
+fragment_program BBFx/Crossfade_fp glsl
+{
+    source crossfade.frag
+    default_params
+    {
+        param_named tex0 int 0
+        param_named tex1 int 1
+        param_named beta float 0
+        param_named_auto materialDiffuse surface_diffuse_colour
+    }
+}
+
+material BBFx/Crossfade
+{
+    technique
+    {
+        pass
+        {
+            lighting off
+            vertex_program_ref BBFx/Crossfade_vp {}
+            fragment_program_ref BBFx/Crossfade_fp {}
+            texture_unit From {}
+            texture_unit To {}
+        }
+    }
+}

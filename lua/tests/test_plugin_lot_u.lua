@@ -145,9 +145,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot U Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot U tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

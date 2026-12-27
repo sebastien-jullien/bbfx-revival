@@ -14,18 +14,22 @@ SplitterNode::SplitterNode(const std::string& name) : AnimationNode(name) {
         addOutput(new AnimationPort("out_" + std::to_string(i), 0.0f));
 }
 
+int SplitterNode::wantedOutputs() const {
+    const auto* p = mSpec.getParam("outputs");
+    return p ? std::clamp(p->intVal, 2, 8) : 4;
+}
+
+// Les ports ne sont que créés, jamais retirés : les liens existants restent valides.
+void SplitterNode::rebuildFromParams() {
+    for (; mNumOutputs < wantedOutputs(); ++mNumOutputs)
+        addOutput(new AnimationPort("out_" + std::to_string(mNumOutputs + 1), 0.0f));
+}
+
 void SplitterNode::update() {
-    // D3 — le param `outputs` pilote le nombre de sorties actives. Création des
-    // ports en grow-only (préserve les liens existants, cf. convention ArtnetInput) ;
-    // les sorties au-delà du compte courant sont mises à 0 (inertes mais conservées).
-    int want = 4;
-    if (auto* p = mSpec.getParam("outputs")) want = std::clamp(p->intVal, 2, 8);
-    for (int i = mNumOutputs + 1; i <= want; ++i) {
-        std::string n = "out_" + std::to_string(i);
-        if (getOutputs().find(n) == getOutputs().end())
-            addOutput(new AnimationPort(n, 0.0f));
-    }
-    if (want > mNumOutputs) mNumOutputs = want;
+    // D3 — le param `outputs` pilote le nombre de sorties actives. Les sorties au-delà du
+    // compte courant sont mises à 0 (inertes mais conservées).
+    rebuildFromParams();
+    const int want = wantedOutputs();
 
     float val = getInputs().at("in")->getValue();
     for (int i = 1; i <= mNumOutputs; ++i) {
@@ -33,6 +37,5 @@ void SplitterNode::update() {
         if (it != getOutputs().end())
             it->second->setValue(i <= want ? val : 0.0f);
     }
-    fireUpdate();
 }
 } // namespace bbfx

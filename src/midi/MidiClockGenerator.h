@@ -12,7 +12,7 @@ namespace bbfx {
 ///   gen.stop();         // Send 0xFC, halt ticking
 ///   gen.setBpm(130.0f); // Change BPM while running (seamless tempo change)
 ///
-/// Sends messages to the first open MIDI output via MidiDeviceManager::sendMessage().
+/// Sends messages to the chosen MIDI output via MidiDeviceManager::sendMessage().
 class MidiClockGenerator {
 public:
     MidiClockGenerator() = default;
@@ -26,6 +26,9 @@ public:
     void resume();
     /// Change tempo without stopping.
     void setBpm(float bpm);
+
+    /// Sortie MIDI servie.
+    void setOutput(int output) { mOutput = output; }
 
     /// Call once per frame from the main thread — sends all pending 0xF8 ticks.
     void update();
@@ -43,6 +46,7 @@ private:
     void sendRealtime(uint8_t msg);
     void computeInterval();
 
+    int    mOutput   = 0;
     bool   mRunning  = false;
     bool   mStarted  = false;  ///< True after start() called (for CONTINUE protocol guard)
     float  mBpm      = 120.0f;

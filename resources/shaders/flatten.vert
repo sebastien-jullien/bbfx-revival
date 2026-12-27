@@ -5,7 +5,7 @@ in vec3 normal;
 in vec2 uv0;
 uniform mat4 worldViewProj;
 uniform mat4 world;
-uniform float flatness;  // 0=normal, 1=flat
+uniform float flatness; // 0=normal, 1=flat ; def 0.0
 out vec2 oUv0;
 out vec3 oNormal;
 

@@ -28,7 +28,7 @@ bool SpoutTextureSender::init(int width, int height) {
     // mInitialised = reinterpret_cast<SPOUTLIBRARY*>(mSender)->CreateSender(mName.c_str(), width, height);
     mInitialised = false; // Replace with SDK call when present.
 #else
-    std::cout << "[Spout] SDK not available — output disabled (BBFX_HAS_SPOUT not defined)" << std::endl;
+    std::cout << "[Spout] SDK not available - output disabled (BBFX_HAS_SPOUT not defined)" << std::endl;
     mInitialised = false;
 #endif
     return mInitialised;

@@ -8,9 +8,14 @@
 namespace bbfx {
 
 /// Analyzes audio samples from AudioCaptureNode using FFT.
-/// Outputs: rms, peak, band_0..band_7 (8 frequency bands normalized 0..1).
+/// La capture analysée est celle reliée à l'entrée `audio`, retrouvée dans le graphe
+/// à chaque image : aucun pointeur n'est conservé (OBJ-353-120).
+/// Sorties : rms, peak, et huit bandes de fréquences de 0 à 1, des sous-graves (band_0) à l'air
+/// (band_7). Chacune couvre un peu plus d'une octave, comme on entend.
 class AudioAnalyzerNode : public AnimationNode {
 public:
+    explicit AudioAnalyzerNode(const string& name);
+    /// API Lua : crée le nœud et le relie à cette capture.
     AudioAnalyzerNode(const string& name, AudioCaptureNode* captureNode);
     ~AudioAnalyzerNode() override = default;
 
@@ -23,9 +28,19 @@ public:
     float getPeak() const { return mPeak; }
     float getBand(int i) const { return (i >= 0 && i < NUM_BANDS) ? mBands[i] : 0.0f; }
 
+    /// Numéro du dernier bloc analysé.
+    uint64_t getSerial() const { return mSerial; }
+
 private:
-    AudioCaptureNode* mCaptureNode;
+    AudioCaptureNode* findCapture() const;
+    void prepareWindow(int size);
+    void publish();
+    void silence();
+
     std::vector<float> mWindow; // Hann window coefficients
+    std::string mCaptureName;   // capture suivie : changer de source repart de zéro
+    uint64_t mSourceSerial = 0;
+    uint64_t mSerial = 0;
     float mRMS = 0.0f;
     float mPeak = 0.0f;
     float mBands[NUM_BANDS] = {};

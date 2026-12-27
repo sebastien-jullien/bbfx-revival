@@ -85,11 +85,11 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         // N12 — feedback utilisateur (avant : branche vide, aucun retour).
         if (suggestions.empty()) {
             ToastSystem::instance().toast(
-                "Auto-Blend : aucun output adjacent détecté (configuration mono-écran ?)",
+                "Auto-Blend: no outputs side by side",
                 ToastSeverity::Warning, 3.0f);
         } else {
             ToastSystem::instance().toast(
-                "Auto-Blend appliqué sur " + std::to_string(suggestions.size()) + " paire(s) d'outputs",
+                "Auto-Blend: " + std::to_string(suggestions.size()) + (suggestions.size() == 1 ? " pair of outputs" : " pairs of outputs"),
                 ToastSeverity::Info, 3.0f);
         }
     }
@@ -168,11 +168,11 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
 
             // ── Resolution ──────────────────────────────────────────────
             ImGui::TextDisabled("Resolution:");
-            if (ImGui::Button("720p"))  mgr->setResolution(slotId, 1280, 720, engine->getSceneManager());
+            if (ImGui::Button("720p"))  mgr->setResolution(slotId, 1280, 720);
             ImGui::SameLine();
-            if (ImGui::Button("1080p")) mgr->setResolution(slotId, 1920, 1080, engine->getSceneManager());
+            if (ImGui::Button("1080p")) mgr->setResolution(slotId, 1920, 1080);
             ImGui::SameLine();
-            if (ImGui::Button("4K"))    mgr->setResolution(slotId, 3840, 2160, engine->getSceneManager());
+            if (ImGui::Button("4K"))    mgr->setResolution(slotId, 3840, 2160);
 
             // ── Monitor ─────────────────────────────────────────────────
             ImGui::TextDisabled("Monitor:");
@@ -252,7 +252,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             ImGui::SetTooltip(
                                 "Opens a test pattern on the output window.\n"
                                 "Click the 4 corners of your projection surface in order:\n"
-                                "  TL → TR → BL → BR");
+                                "  TL -> TR -> BL -> BR");
                         ImGui::SameLine();
                     }
                 }
@@ -341,7 +341,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         ImGui::InvisibleButton(btnId, {20.0f, 20.0f});
 
                         if (ImGui::IsItemHovered()) {
-                            ImGui::SetTooltip("%s (%.3f, %.3f) — drag to move",
+                            ImGui::SetTooltip("%s (%.3f, %.3f) - drag to move",
                                               kCornerNames[k], *cx, *cy);
                         }
                         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0.5f)) {
@@ -430,7 +430,6 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reset Grid##gwreset")) {
                     slot->gridWarpProfile.reset();
-                    if (slot->gridWarpEnabled) mgr->updateGridWarpParams(slotId);
                 }
 
                 if (!slot->gridWarpEnabled) {
@@ -492,7 +491,6 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     }
 
                     // Draggable handles for each control point
-                    bool gwChanged = false;
                     for (int r = 0; r < N; ++r) {
                         for (int c = 0; c < N; ++c) {
                             float px = gw.getX(r, c);
@@ -521,19 +519,15 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                                 float nx = std::clamp(px + delta.x / canvasSize.x, 0.0f, 1.0f);
                                 float ny = std::clamp(py + delta.y / canvasSize.y, 0.0f, 1.0f);
                                 gw.setPoint(r, c, nx, ny);
-                                gwChanged = true;
                             }
                             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
                                 // Reset to identity
                                 gw.setPoint(r, c,
                                     static_cast<float>(c) / static_cast<float>(N - 1),
                                     static_cast<float>(r) / static_cast<float>(N - 1));
-                                gwChanged = true;
                             }
                         }
                     }
-                    if (gwChanged) mgr->updateGridWarpParams(slotId);
-
                     ImGui::SetCursorScreenPos({canvasPos.x, canvasPos.y + canvasSize.y + 4.0f});
                     ImGui::TextDisabled("Drag handles to warp | Double-click to reset point");
                 }
@@ -545,9 +539,9 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 snprintf(sectionLabel, sizeof(sectionLabel), "%s Output###texshare", getTextureShareLabel());
                 if (ImGui::CollapsingHeader(sectionLabel)) {
                     if (!isTextureShareAvailable()) {
-                        ImGui::TextDisabled("%s not available.", getTextureShareLabel());
-                        ImGui::TextDisabled("Enable output will be a no-op.");
+                        ImGui::TextDisabled("%s is not included in this version of BBFx: nothing is sent.", getTextureShareLabel());
                     }
+                    ImGui::BeginDisabled(!isTextureShareAvailable() && !slot->textureShareEnabled);
                     bool texShareOn = slot->textureShareEnabled;
                     if (ImGui::Checkbox("Enable##txs", &texShareOn)) {
                         if (texShareOn) {
@@ -558,7 +552,8 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             ToastSystem::instance().toast(std::string(getTextureShareLabel()) + " disabled on output " + std::to_string(slotId));
                         }
                     }
-                    if (slot->textureShareEnabled) {
+                    ImGui::EndDisabled();
+                    if (slot->textureShareEnabled && isTextureShareAvailable()) {
                         ImGui::SameLine();
                         ImGui::TextColored(ImVec4(0.2f, 1.f, 0.2f, 1.f), "Active");
                     }

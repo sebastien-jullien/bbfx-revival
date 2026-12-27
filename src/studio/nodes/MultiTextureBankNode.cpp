@@ -178,18 +178,9 @@ void MultiTextureBankNode::update() {
     }
 
     if (mMode == Mode::BpmSynced && !mPresets.empty()) {
-        float dt = getf("dt", 0.0f);
-        if (dt <= 0.0f) dt = mPrevDt;
-        else mPrevDt = dt;
-        auto* root = RootTimeNode::instance();
-        float bpm = root ? root->getBPM() : 120.0f;
-        if (bpm <= 0.0f) bpm = 120.0f;
-        float period = 60.0f / bpm; // 1 advance per quarter
-        mBpmAccumulator += dt;
-        while (mBpmAccumulator >= period) {
-            mPresetIndex = (mPresetIndex + 1) % (int)mPresets.size();
-            mBpmAccumulator -= period;
-        }
+        const auto* time = RootTimeNode::instance();
+        const int steps = mBeatGrid.steps(time ? time->getBeat() : 0.0f, 1.0f);   // un pas par temps
+        mPresetIndex = (mPresetIndex + steps) % static_cast<int>(mPresets.size());
     }
 
     auto& out = getOutputs();
@@ -197,8 +188,6 @@ void MultiTextureBankNode::update() {
         out.at("current_preset_index")->setValue((float)mPresetIndex);
 
     writeMirrors();
-
-    fireUpdate();
 }
 
 } // namespace bbfx

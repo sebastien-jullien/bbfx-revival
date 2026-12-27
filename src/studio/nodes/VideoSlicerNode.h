@@ -36,7 +36,6 @@ private:
     bool  mAutoPlay = true;
     float mPlaybackSpeed = 1.0f;
     bool  mPlayheadConnected = false;
-    float mPrevDt = 1.0f / 60.0f;
     std::string mLastMaterialName;
 
     void resolveClip();

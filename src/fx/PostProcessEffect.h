@@ -31,6 +31,9 @@ struct PostProcessCatalogueEntry {
     std::string materialName;   ///< OGRE material name (e.g. "BBFx/Bloom")
 };
 
+/// Matériau d'un effet, d'après son nom ; les noms d'avant la 3.5 sont reconnus.
+std::string effectMaterial(const std::string& name);
+
 /// Returns the complete list of available BBFx post-process effects.
 std::vector<PostProcessCatalogueEntry> getAvailableEffects();
 

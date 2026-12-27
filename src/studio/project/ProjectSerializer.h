@@ -1,39 +1,37 @@
 #pragma once
+
 #include "../../core/AutomationData.h"
+#include "../../core/PortRef.h"
+
+#include <map>
+#include <map>
+#include <set>
 #include <string>
 #include <vector>
-#include <map>
-#include <sol/forward.hpp>
+
 #include <nlohmann/json.hpp>
+#include <sol/forward.hpp>
 
 namespace bbfx {
 
-/// Serializes and deserializes the complete BBFx Studio project state
-/// to/from a `.bbfx-project` JSON file.
+/// Écrit et relit les projets `.bbfx-project` (JSON indenté).
 ///
-/// Format (JSON, indented, git-friendly):
-///   version, graph (nodes + links + positions), chords, timeline, bindings, media.
+/// L'ouverture se fait en deux temps : read() lit et valide tout le fichier sans toucher à la
+/// scène, build() crée ensuite les nœuds et les liens. Le document lu est gardé : ce que cette
+/// version ne connaît pas est recopié à la prochaine sauvegarde.
 class ProjectSerializer {
 public:
-    ProjectSerializer() = default;
-
-    /// Serialize current DAG + project state → file.
-    /// nodePositions: optional editor positions for each node.
-    /// chords: optional chord blocks from timeline.
-    /// bpm, timeSignature: timeline settings.
-    /// triggers, faders, quickAccess: performance mode state.
     struct NodePosition { std::string name; float x, y; };
     struct ChordData {
         std::string name;
         float startBeat, endBeat, hue;
-        std::map<std::string, float> snapshot;
+        PortValues snapshot;
         float transitionBeats = 1.0f;
     };
     struct FaderData {
         std::string nodeName, portName;
         float minVal = 0.0f, maxVal = 1.0f;
     };
-    struct QuickAccessData { std::string label, target; };
     struct TriggerSlotData {
         std::string label;
         std::string action;
@@ -42,32 +40,72 @@ public:
         std::vector<std::string> macroActions; // v3.3: multi-action sequence
     };
 
+    /// Tout ce qu'un projet contient en dehors des nœuds et des liens.
     struct ProjectState {
         std::vector<NodePosition> nodePositions;
         std::vector<ChordData> chords;
         float bpm = 120.0f;
         std::string timeSignature = "4/4";
-        std::string triggerChords[16]; // legacy (v3.2.3)
         FaderData faders[8];
-        QuickAccessData quickAccess[8];
         AutomationData automation;
-        std::vector<std::string> compositorStack; // v3.2.4
-        std::vector<std::vector<TriggerSlotData>> triggerPages; // v3.2.4
-        std::map<std::string, std::map<std::string, float>> chordSnapshots; // v3.3: chord name → port values
-        nlohmann::json chordZoneSnapshotsJson; // v3.4 Lot O: zone snapshots (null if none)
-        nlohmann::json outputsJson; // v3.4: OutputManager slots array (null if not present in file)
-        nlohmann::json extraJson;   // v3.4: extensible extra data (surfaceMap, etc.)
+        std::vector<std::string> compositorStack;
+        std::vector<std::vector<TriggerSlotData>> triggerPages;
+        std::map<std::string, PortValues> chordSnapshots;
+        nlohmann::json chordZoneSnapshotsJson;                      // nul s'il n'y en a pas
+        nlohmann::json midiMappings = nlohmann::json::array();
+        nlohmann::json outputsJson;                                 // nul si le projet n'en dit rien
+        nlohmann::json extraJson = nlohmann::json::object();        // surfaceMap, camera, effectRack…
     };
 
-    bool save(const std::string& path, const ProjectState& state = {});
+    /// Un projet lu et validé.
+    struct Document {
+        nlohmann::json root;
+        std::string version;
+        ProjectState state;
+    };
 
-    /// Deserialize file → recreate DAG + project state.
-    bool load(const std::string& path, sol::state& lua, ProjectState* outState = nullptr);
+    /// Lit et valide un fichier. Rend false, avec getLastError(), s'il n'est pas utilisable.
+    bool read(const std::string& path, Document& document);
+
+    /// Nœuds et liens du graphe, dans la forme des projets : {nodes, links}. `only` : ces nœuds
+    /// seulement, avec les liens entre eux et ceux qui leur viennent de l'horloge.
+    static nlohmann::json captureGraph(const std::vector<NodePosition>& positions, const std::set<std::string>* only = nullptr);
+    /// Vérifie un graphe {nodes, links} et relève la place de ses nœuds. Lève une exception qui
+    /// dit ce qui ne va pas.
+    static void checkGraph(nlohmann::json& graph, std::vector<NodePosition>& positions);
+    /// Crée les nœuds et les liens d'un graphe vérifié. Rend, pour chaque nom demandé, le nom
+    /// obtenu. Ce qui manque est noté dans problems().
+    std::map<std::string, std::string> buildGraph(const nlohmann::json& graph, sol::state& lua);
+
+    /// Crée les nœuds et les liens du projet dans le graphe. Ce qui ne peut pas être rétabli est
+    /// noté dans problems() et ne gêne pas le reste.
+    void build(Document& document, sol::state& lua);
+
+    enum class SaveKind { Project, Autosave };
+    /// Écrit le graphe et `state`. Un fichier écrit par une autre version est d'abord copié à
+    /// côté, sous `<projet>.<version>.bak` (sauf sauvegarde automatique).
+    bool save(const std::string& path, const ProjectState& state, SaveKind kind = SaveKind::Project);
+
+    /// Oublie le dernier document lu : nouvelle scène.
+    void forgetDocument();
+
+    /// Un nœud change de nom : ce que le fichier dit de lui et que BBFx ne connaît pas le suit.
+    void renameNode(const std::string& from, const std::string& to);
+
+    /// Tout ce qui est enregistré en dehors du graphe, dans la forme du fichier.
+    static nlohmann::json stateToJson(const ProjectState& state);
 
     const std::string& getLastError() const { return mLastError; }
+    /// Éléments que la dernière ouverture n'a pas pu rétablir.
+    const std::vector<std::string>& problems() const { return mProblems; }
+    void addProblem(std::string problem);
 
 private:
+    nlohmann::json buildDocument(const ProjectState& state) const;
+
     std::string mLastError;
+    std::vector<std::string> mProblems;
+    nlohmann::json mOriginal;   // dernier document lu ou écrit
 };
 
 } // namespace bbfx

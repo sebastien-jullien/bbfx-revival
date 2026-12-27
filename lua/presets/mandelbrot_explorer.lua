@@ -10,7 +10,7 @@ return {
         ParamSpec.float("center_x", -0.5, {min=-2, max=2, label="Center X"}),
         ParamSpec.float("center_y", 0.0, {min=-2, max=2, label="Center Y"}),
         ParamSpec.float("max_iter", 50.0, {min=10, max=500, label="Max Iterations"}),
-        ParamSpec.float("color_speed", 1.0, {min=0, max=10, label="Color Speed"}),
+        ParamSpec.float("color_speed", 3.0, {min=0, max=30, label="Color Speed"}),
     }),
     build = function(params)
         return {

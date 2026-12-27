@@ -1,5 +1,6 @@
 #include "AudioAnalyzer.h"
 #include "kiss_fft.h"
+#include "../core/Animator.h"
 #include <cmath>
 #include <algorithm>
 #include <iostream>
@@ -7,38 +8,102 @@
 
 namespace bbfx {
 
-AudioAnalyzerNode::AudioAnalyzerNode(const string& name, AudioCaptureNode* captureNode)
-    : AnimationNode(name), mCaptureNode(captureNode)
+namespace {
+
+/// Limites des bandes, en hertz.
+constexpr float kEdges[AudioAnalyzerNode::NUM_BANDS + 1] = {20, 60, 150, 400, 1000, 2400, 6000, 12000, 22050};
+/// La musique porte de moins en moins d'énergie vers l'aigu : relevé pour que les huit bandes vivent.
+constexpr float kLift[AudioAnalyzerNode::NUM_BANDS] = {1.0f, 1.0f, 1.25f, 1.6f, 2.0f, 2.5f, 3.2f, 4.0f};
+
+} // namespace
+
+AudioAnalyzerNode::AudioAnalyzerNode(const string& name)
+    : AnimationNode(name)
 {
+    addInput(new AnimationPort("audio", 0.0f, true)); // lien vers la capture
+
     // Create output ports
+    addOutput(new AnimationPort("audio")); // vers un BeatDetectorNode
     addOutput(new AnimationPort("rms"));
     addOutput(new AnimationPort("peak"));
     for (int i = 0; i < NUM_BANDS; ++i) {
-        addOutput(new AnimationPort("band_" + std::to_string(i)));
+        const std::string band = "band_" + std::to_string(i);
+        addOutput(new AnimationPort(band));
+        setPortTooltip(band, std::to_string(static_cast<int>(kEdges[i])) + " to " + std::to_string(static_cast<int>(kEdges[i + 1])) + " Hz");
     }
+    setPortTooltip("audio", "Audio link: in from an AudioCaptureNode, out to a BeatDetectorNode.");
+}
 
+AudioAnalyzerNode::AudioAnalyzerNode(const string& name, AudioCaptureNode* captureNode)
+    : AudioAnalyzerNode(name)
+{
+    if (auto* animator = Animator::instance(); animator && captureNode)
+        animator->link(captureNode->getOutputs().at("audio"), mInputs.at("audio"));
+}
+
+AudioCaptureNode* AudioAnalyzerNode::findCapture() const {
+    auto* animator = Animator::instance();
+    if (!animator) return nullptr;
+    for (auto* source : animator->getSourceNodes(mInputs.at("audio")))
+        if (auto* capture = dynamic_cast<AudioCaptureNode*>(source)) return capture;
+    return nullptr;
+}
+
+void AudioAnalyzerNode::prepareWindow(int size) {
+    if (static_cast<int>(mWindow.size()) == size) return;
     // Precompute Hann window
-    int bufSize = captureNode->getSamples().size();
-    mWindow.resize(bufSize);
-    // Garde div/0 : si bufSize<=1, le dénominateur (bufSize-1) serait 0 → NaN.
-    float denom = (bufSize > 1) ? static_cast<float>(bufSize - 1) : 1.0f;
-    for (int i = 0; i < bufSize; ++i) {
+    mWindow.resize(size);
+    // Garde div/0 : si size<=1, le dénominateur (size-1) serait 0 → NaN.
+    const float denom = (size > 1) ? static_cast<float>(size - 1) : 1.0f;
+    for (int i = 0; i < size; ++i) {
         mWindow[i] = 0.5f * (1.0f - std::cos(2.0f * 3.14159265f * i / denom));
     }
 }
 
-void AudioAnalyzerNode::update() {
-    if (!mCaptureNode->hasFreshData()) return;
+void AudioAnalyzerNode::publish() {
+    mOutputs["rms"]->setValue(mRMS);
+    mOutputs["peak"]->setValue(mPeak);
+    for (int i = 0; i < NUM_BANDS; ++i) {
+        mOutputs["band_" + std::to_string(i)]->setValue(mBands[i]);
+    }
+}
 
-    const auto& samples = mCaptureNode->getSamples();
+void AudioAnalyzerNode::silence() {
+    if (mRMS == 0.0f && mPeak == 0.0f) return;
+    mRMS = mPeak = 0.0f;
+    for (float& band : mBands) band = 0.0f;
+    ++mSerial;
+    publish();
+}
+
+void AudioAnalyzerNode::update() {
+    AudioCaptureNode* capture = findCapture();
+    if (!capture || !capture->isReceiving()) {
+        // Pas de source, pas de micro, ou micro débranché : on ne garde pas les
+        // dernières valeurs affichées.
+        silence();
+        return;
+    }
+    if (capture->getName() != mCaptureName) {
+        mCaptureName = capture->getName();
+        mSourceSerial = 0;
+    }
+    if (capture->getSerial() == mSourceSerial) return; // bloc déjà analysé
+    mSourceSerial = capture->getSerial();
+    ++mSerial;
+
+    const auto& samples = capture->getSamples();
     const int N = static_cast<int>(samples.size());
     if (N == 0) return;
+    prepareWindow(N);
 
     // Compute RMS and peak
     float sumSq = 0.0f;
     float maxAbs = 0.0f;
+    float mean = 0.0f;
     for (int i = 0; i < N; ++i) {
         float s = samples[i];
+        mean += s / N;
         sumSq += s * s;
         float a = std::abs(s);
         if (a > maxAbs) maxAbs = a;
@@ -53,34 +118,22 @@ void AudioAnalyzerNode::update() {
     // Apply Hann window and compute FFT
     std::vector<float> windowed(N);
     for (int i = 0; i < N; ++i) {
-        windowed[i] = samples[i] * mWindow[i];
+        windowed[i] = (samples[i] - mean) * mWindow[i];   // un décalage continu passerait pour des sous-graves
     }
     auto spectrum = kiss_fft::magnitude_spectrum(windowed);
 
-    // Divide spectrum into NUM_BANDS bands
-    int specSize = static_cast<int>(spectrum.size());
-    int bandSize = specSize / NUM_BANDS;
-    if (bandSize < 1) bandSize = 1;
-
+    const int specSize = static_cast<int>(spectrum.size());
+    const float hertz = static_cast<float>(capture->getSampleRate()) / N;    // largeur d'une raie
     for (int b = 0; b < NUM_BANDS; ++b) {
-        int start = b * bandSize;
-        int end = (b == NUM_BANDS - 1) ? specSize : (b + 1) * bandSize;
+        const int first = std::max(1, static_cast<int>(std::ceil(kEdges[b] / hertz)));
+        const int last = std::clamp(static_cast<int>(std::ceil(kEdges[b + 1] / hertz)), first + 1, specSize);
         float energy = 0.0f;
-        for (int i = start; i < end; ++i) {
-            energy += spectrum[i] * spectrum[i];
-        }
-        energy = std::sqrt(energy / (end - start));
-        // Normalize: typical speech/music magnitude is ~0.01-0.1 after FFT normalization
-        // Scale up by factor for 0..1 range
-        mBands[b] = std::min(energy * 10.0f, 1.0f);
+        for (int i = first; i < last; ++i) energy += spectrum[i] * spectrum[i];
+        // 2,31 rend la valeur efficace d'un son pur, que la fenêtre et la moitié du spectre réduisent.
+        mBands[b] = std::min(std::sqrt(energy) * 2.31f * kLift[b], 1.0f);
     }
 
-    // Write to output ports
-    mOutputs["rms"]->setValue(mRMS);
-    mOutputs["peak"]->setValue(mPeak);
-    for (int i = 0; i < NUM_BANDS; ++i) {
-        mOutputs["band_" + std::to_string(i)]->setValue(mBands[i]);
-    }
+    publish();
 
     // Log peak RMS once per second
     if (mRMS > mPeakRMSSinceLog) mPeakRMSSinceLog = mRMS;
@@ -91,8 +144,6 @@ void AudioAnalyzerNode::update() {
         mPeakRMSSinceLog = 0.0f;
         mLastLogTick = now;
     }
-
-    fireUpdate();
 }
 
 } // namespace bbfx

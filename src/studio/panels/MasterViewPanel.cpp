@@ -20,7 +20,7 @@ void MasterViewPanel::render(StudioEngine* engine, SyncManager* sync) {
 
     OutputManager* outMgr = engine ? engine->getOutputManager() : nullptr;
     renderOutputTiles(outMgr);
-    renderNetworkSection(sync);
+    if (sync) renderNetworkSection(sync);
     renderSceneSection();
 
     ImGui::End();
@@ -49,7 +49,7 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
     ImGui::SeparatorText("Outputs");
 
     if (!mgr || mgr->count() == 0) {
-        ImGui::TextDisabled("No outputs — use Output Manager to add");
+        ImGui::TextDisabled("No outputs - use Output Manager to add");
         return;
     }
 
@@ -147,7 +147,7 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
         ImVec2 rectMax = ImVec2(overlayPos.x + tileW, overlayPos.y + tileH);
         if (ImGui::IsMouseHoveringRect(rectMin, rectMax)) {
             ImGui::BeginTooltip();
-            ImGui::Text("Output %d — %ux%u", slot.id, slot.width, slot.height);
+            ImGui::Text("Output %d - %ux%u", slot.id, slot.width, slot.height);
             ImGui::Text("Visible: %s", slot.visible ? "Yes" : "No");
             ImGui::Text("Warp: %s", slot.warpEnabled ? "ON" : "OFF");
             if (slot.warpEnabled) {

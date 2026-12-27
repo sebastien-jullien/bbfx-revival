@@ -42,6 +42,7 @@ camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 -- Geosphere with Perlin (clone mesh, then load the clone as visible object)
 local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "audio_perlin")
 perlinFx:enable()
+perlinFx:getInput("density"):setValue(25)   -- taille du bruit, dans l'unité du maillage
 local head = Object:fromMesh("audio_perlin")
 
 -- Audio chain
@@ -55,8 +56,8 @@ hudInst:show()
 -- Declarative graph: LFO base + audio RMS modulation
 local handles = build({
     nodes = {
-        {name="lfo",    type="LFO",      frequency=0.5, amplitude=10.0, waveform=0},
-        {name="ramp",   type="Ramp",     rate=5.0},
+        {name="lfo",    type="LFO",      frequency=0.5, amplitude=0.1, waveform=0},
+        {name="ramp",   type="Ramp",     rate=1.0},
         {name="perlin", type="existing", ref=perlinFx},
     },
     links = {
@@ -89,7 +90,7 @@ local updateNode = bbfx.LuaAnimationNode(UID("audioDemo/"), function(self)
     local rms = audioInst:getRMS()
     local ampPort = lfo_raw:getInput("amplitude")
     if ampPort then
-        ampPort:setValue(10.0 + rms * 80.0)  -- 10..90 based on audio level
+        ampPort:setValue(0.1 + rms * 0.8)  -- 0.1..0.9 based on audio level
     end
 
     -- Beat → camera shake

@@ -76,7 +76,7 @@ check("W-023", "example-sdf-raymarch/shaders/sdf_raymarch.frag exists",
       bbfx.fs.exists("lua/plugins/example-sdf-raymarch/shaders/sdf_raymarch.frag"))
 
 -- ── Documentation files (I-1534, I-1535) ──────────────────────────────
-local docsRoot = "../../../../docs"
+local docsRoot = (os.getenv("BBFX_REPO") or "../../../..") .. "/docs"
 local docs = {
     "plugin-api.md",
     "plugin-authoring-guide.md",
@@ -130,9 +130,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot W Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot W tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

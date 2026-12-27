@@ -9,7 +9,7 @@ return {
             type = "CompositionNode",
             nodes = {
                 {name="mesh", type="SceneObjectNode", params={mesh_file="Barrel.mesh"}},
-                {name="perlin", type="PerlinFxNode", params={amplitude=0.2, frequency=2.0}},
+                {name="perlin", type="PerlinFxNode", params={displacement=0.2, density=4}},
                 {name="cam", type="CameraNode"},
                 {name="light", type="LightNode"},
             },

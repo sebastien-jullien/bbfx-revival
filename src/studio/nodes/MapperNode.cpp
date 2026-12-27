@@ -43,6 +43,5 @@ void MapperNode::update() {
         default: break; // linear
     }
     getOutputs().at("out")->setValue(outMin + t * (outMax - outMin));
-    fireUpdate();
 }
 } // namespace bbfx

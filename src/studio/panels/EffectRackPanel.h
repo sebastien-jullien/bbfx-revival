@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../input/GamepadManager.h"
 #include <imgui.h>
 #include <SDL3/SDL.h>
 #include <string>
@@ -7,8 +8,6 @@
 #include <nlohmann/json_fwd.hpp>
 
 namespace bbfx {
-
-class GamepadPanel;
 
 /// Standalone Effect Rack panel — lists all DAG nodes with enable/disable
 /// toggles (LED feedback), MIDI learn, Gamepad learn, and Keyboard learn.
@@ -24,14 +23,20 @@ public:
     bool handleKeyEvent(const SDL_Event& evt);
 
     /// Apply keyboard bindings each frame (call from StudioApp main loop).
-    void processKeyboardBindings();
+    /// Bascule les nœuds liés à cette touche ; false s'il n'y en a pas.
+    bool pressKey(SDL_Keycode key);
 
-    /// Apply MIDI + Gamepad bindings each frame (call unconditionally from
-    /// StudioApp, even when the panel is not visible).
-    void updateBindings();
+    /// Une fois par image, panneau ouvert ou non : un bouton de manette relié bascule son effet.
+    void updateGamepad();
 
-    /// Gamepad panel pointer for learn delegation.
-    void setGamepadPanel(GamepadPanel* gp) { mGamepadPanel = gp; }
+    /// Le prochain bouton de manette enfoncé allumera et éteindra ce nœud.
+    void learnGamepad(const std::string& node);
+
+    /// Abandonne un apprentissage de touche ou de manette. Rend false s'il n'y en avait pas.
+    bool cancelLearn();
+
+    /// Un nœud change de nom : sa touche et son bouton de manette le suivent.
+    void renameNode(const std::string& from, const std::string& to);
 
     /// JSON serialisation for project save/load.
     nlohmann::json toJson() const;
@@ -39,7 +44,7 @@ public:
 
 private:
     // ── Gamepad learn ────────────────────────────────────────────────────
-    GamepadPanel* mGamepadPanel = nullptr;
+    GamepadListener mGamepad;           ///< bouton attendu
     std::string mGamepadLearnNodeName;  ///< Node awaiting gamepad binding (empty = not learning)
     std::map<std::string, std::string> mGamepadBindings;  ///< nodeName → sourceToken
     std::map<std::string, bool> mGamepadPrevButtonState;  ///< For edge detection
@@ -47,11 +52,8 @@ private:
     // ── Keyboard learn ───────────────────────────────────────────────────
     std::string mKeyLearnNodeName;  ///< Node awaiting key binding (empty = not learning)
     std::map<std::string, SDL_Keycode> mKeyBindings;  ///< nodeName → key
-    std::map<std::string, bool> mKeyPrevState;  ///< For edge detection
 
     // ── Helpers ──────────────────────────────────────────────────────────
-    void applyMidiBindings();
-    void applyGamepadBindings();
     static const char* sdlKeyName(SDL_Keycode key);
     static bool isConflictingKey(SDL_Keycode key);
 };

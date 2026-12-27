@@ -15,8 +15,14 @@ public:
     static std::vector<std::string> listParticleTemplates();
     static std::vector<std::string> listCompositors();
     static std::vector<std::string> listShaders();
-    static std::vector<std::string> listPresets();
+    static const std::vector<std::string>& listPresets();
+    /// Fichier d'un preset : livré (`lua/presets`), sinon enregistré par l'utilisateur.
+    static std::string presetFile(const std::string& name);
+    /// Où enregistrer un preset : `Documents\BBFx\presets`.
+    static std::string savedPresetFile(const std::string& name);
     static std::vector<std::string> listTemplates();
+    /// Démos livrées, chacune construite par son script `lua/demos/projects/<nom>_builder.lua`.
+    static std::vector<std::string> listDemos();
     /// Alias for listCompositors() — semantic name for post-process effects.
     static std::vector<std::string> listPostProcessEffects();
 

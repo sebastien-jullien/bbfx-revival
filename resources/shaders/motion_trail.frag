@@ -12,7 +12,7 @@ void main() {
     vec4 color = texture(tex0, oUv0);
 
     // Create echo trails by sampling at time-shifted UV positions
-    float angle = time * 0.5;
+    float angle = time * 1.5;
     vec2 dir = vec2(cos(angle), sin(angle)) * trail_length * 0.02;
 
     vec4 trail1 = texture(tex0, oUv0 - dir) * decay;

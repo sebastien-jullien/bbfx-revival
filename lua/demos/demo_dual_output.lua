@@ -1,6 +1,9 @@
 -- BBFx v3.4 Demo: Dual Output
 -- Opens a secondary output window for projector display.
 
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_dual_output') then return end
+
 print("[demo_dual_output] Opening output window...")
 
 local frame = 0

@@ -37,6 +37,11 @@ struct ParamDef {
     bool readOnly = false;   // when true, InspectorPanel renders STRING values as
                               // disabled text (not InputText). Used for mirror fields:
                               // target_entity, material_out, texture_out, current_texture, ...
+    bool creationOnly = false; // choisi à la création du nœud (fichier vidéo, shaders) :
+                               // enregistré et rendu à la fabrique, plus modifiable ensuite.
+
+    const char* fileFilter = nullptr;  // fichier à choisir sur le disque : filtre de la boîte de dialogue
+                                       // (couples « nom\0motif\0 »). La valeur n'est posée qu'entière.
 
     const std::string& displayLabel() const { return label.empty() ? name : label; }
 };

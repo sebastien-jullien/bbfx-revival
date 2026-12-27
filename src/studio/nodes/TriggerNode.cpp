@@ -43,6 +43,5 @@ void TriggerNode::update() {
     getOutputs().at("trigger")->setValue(mHoldTimer > 0 ? 1.0f : 0.0f);
     getOutputs().at("gate")->setValue(above ? 1.0f : 0.0f);
     mPrevValue = val;
-    fireUpdate();
 }
 } // namespace bbfx

@@ -5,6 +5,8 @@
 
 #include <imgui.h>
 
+#include "../plugin/PluginErrorLog.h"
+
 namespace bbfx {
 
 ScriptPanelRegistry& ScriptPanelRegistry::instance() {
@@ -29,10 +31,10 @@ void ScriptPanelRegistry::registerPanel(const std::string& pluginId,
     mPanels.push_back(Entry{ pluginId, title, std::move(drawFn), true });
 }
 
-void ScriptPanelRegistry::unregisterPanel(const std::string& title) {
+void ScriptPanelRegistry::unregisterPanel(const std::string& title, const std::string& pluginId) {
     std::lock_guard<std::mutex> lock(mMutex);
     mPanels.erase(std::remove_if(mPanels.begin(), mPanels.end(),
-        [&title](const Entry& e) { return e.title == title; }),
+        [&](const Entry& e) { return e.title == title && (pluginId.empty() || e.pluginId == pluginId); }),
         mPanels.end());
 }
 
@@ -53,12 +55,20 @@ void ScriptPanelRegistry::drawAll() {
         if (!e.visible || !e.drawFn.valid()) continue;
         bool open = true;
         if (ImGui::Begin(e.title.c_str(), &open)) {
-            try {
-                e.drawFn();
-            } catch (const std::exception& ex) {
+            const auto result = e.drawFn();
+            std::string error;
+            if (!result.valid()) error = result.get<sol::error>().what();
+            if (!error.empty()) {
                 ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, "Panel callback error:");
-                ImGui::TextWrapped("%s", ex.what());
-                std::cerr << "[ScriptPanel] " << e.title << ": " << ex.what() << std::endl;
+                ImGui::TextWrapped("%s", error.c_str());
+            }
+            if (error != e.lastError) {
+                if (!error.empty()) {
+                    std::cerr << "[ScriptPanel] " << e.title << ": " << error << std::endl;
+                    PluginErrorLog::instance().push(e.pluginId, PluginErrorLog::Severity::Error, e.title + ": " + error, "panel");
+                }
+                std::lock_guard<std::mutex> lock(mMutex);
+                for (auto& live : mPanels) if (live.title == e.title) live.lastError = error;
             }
         }
         ImGui::End();

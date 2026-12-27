@@ -121,6 +121,7 @@ public:
         auto& kf = mData->lanes[mLaneIdx].keyframes[mKfIdx];
         kf.beat = mNewBeat;
         kf.value = mNewValue;
+        mData->lanes[mLaneIdx].include(mNewValue);
         // Re-sort
         auto& kfs = mData->lanes[mLaneIdx].keyframes;
         std::sort(kfs.begin(), kfs.end(),

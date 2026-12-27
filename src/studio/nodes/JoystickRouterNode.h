@@ -29,7 +29,6 @@ public:
     ~JoystickRouterNode() override = default;
 
     void update() override;
-    void onFrameAdvance() override { mFrameArmed = true; }   // arm the once-per-frame edge eval
     std::string getTypeName() const override { return "JoystickRouterNode"; }
 
     RouterMode getMode() const { return mMode; }
@@ -50,7 +49,6 @@ private:
     int  mAxisIndex   = 0;
     RouterMode mMode = RouterMode::HoldGate;
 
-    bool  mFrameArmed = false;        // set by onFrameAdvance(); edges are evaluated only when true
     bool  mPrevButtonState = false;
     bool  mToggleState = false;
     float mLastButton  = 0.0f;

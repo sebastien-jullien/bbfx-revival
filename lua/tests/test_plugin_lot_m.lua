@@ -116,8 +116,8 @@ check("M-023", "artnet.sendBulk round-trip returns true",
           { 100, 200, 50, 25, 10 }) == true)
 
 -- Invalid universe / channel rejected.
-check("M-024", "artnet.send rejects universe > 15",
-      bbfx.artnet.send("127.0.0.1", 99, 1, 255) == false)
+check("M-024", "artnet.send rejects universe > 32767",
+      bbfx.artnet.send("127.0.0.1", 32768, 1, 255) == false)
 check("M-025", "artnet.send rejects channel = 0",
       bbfx.artnet.send("127.0.0.1", 0, 0, 255) == false)
 
@@ -152,7 +152,7 @@ local manifest = {
     id          = "test.plugin.lot_m",
     name        = "Lot M Perm Test",
     version     = "0.1.0",
-    bbfx_version= "3.5.2",
+    bbfx_version= dbg.version(),
     author      = { name = "bbfx tests" },
     entry       = "init.lua",
     permissions = { "midi", "osc", "artnet", "texture-share" },
@@ -181,9 +181,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot M Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot M tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

@@ -151,8 +151,7 @@ void UdpServer::listenLoop() {
 #endif
 
         if (n > 0) {
-            OscMessage msg;
-            if (OscMessage::parse(buf, n, msg)) {
+            for (auto& msg : OscMessage::parseAll(buf, static_cast<size_t>(n))) {
                 // Capture sender IP
                 char ipStr[INET_ADDRSTRLEN] = {};
                 inet_ntop(AF_INET, &from.sin_addr, ipStr, sizeof(ipStr));

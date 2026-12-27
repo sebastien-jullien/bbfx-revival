@@ -1,7 +1,13 @@
 #include "SceneObjectNode.h"
+#include "../../fx/MeshTexCoords.h"
+#include "EntityRef.h"
 #include "../../core/Animator.h"
+#include <utility>
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
+#include <OgreSubMesh.h>
+#include <OgreMesh.h>
+#include <OgreMaterialManager.h>
 #include <OgreMeshManager.h>
 #include <cmath>
 #include <iostream>
@@ -21,7 +27,7 @@ SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* sc
 
     ParamDef matDef;
     matDef.name = "material"; matDef.label = "Material"; matDef.type = ParamType::MATERIAL;
-    matDef.stringVal = "BaseWhiteNoLighting";
+    matDef.tooltip = "Covers the whole object. Empty: the object keeps the materials of its mesh.";
     mSpec.addParam(matDef);
 
     ParamDef visDef;
@@ -47,6 +53,7 @@ SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* sc
     addInput(new AnimationPort("rotation.y", 0.0f));
     addInput(new AnimationPort("rotation.z", 0.0f));
     addInput(new AnimationPort("visible", 1.0f));
+    addInput(new AnimationPort("mesh_source", 0.0f, true));
 
     // Entity output — used as visual link anchor for FX nodes
     addOutput(new AnimationPort("entity", 0.0f));
@@ -58,6 +65,11 @@ SceneObjectNode::~SceneObjectNode() {
     cleanup();
 }
 
+Ogre::Entity* SceneObjectNode::createEntity(const std::string& name, const std::string& mesh) {
+    ensureTexCoords(*Ogre::MeshManager::getSingleton().load(mesh, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME));
+    return mScene->createEntity(name, mesh);
+}
+
 void SceneObjectNode::createDefaultObject() {
     if (!mScene) return;
     std::string id = std::to_string(++sSceneObjCounter);
@@ -65,58 +77,97 @@ void SceneObjectNode::createDefaultObject() {
     auto* meshParam = mSpec.getParam("mesh_file");
     if (meshParam && !meshParam->stringVal.empty()) meshName = meshParam->stringVal;
     mCurrentMesh = meshName;
-    // Read material from ParamSpec
-    std::string matName = "BaseWhiteNoLighting";
-    auto* matParam = mSpec.getParam("material");
-    if (matParam && !matParam->stringVal.empty()) matName = matParam->stringVal;
-    mCurrentMaterial = matName;
 
     try {
         std::string entityName = getName() + "_entity_" + id;
         std::string snName = getName() + "_sn_" + id;
-        auto* entity = mScene->createEntity(entityName, meshName);
-        // Do NOT call entity->setMaterialName() here — let the mesh keep its
-        // embedded per-submesh materials (Ogre/Skin, Ogre/Eyes, etc.).
+        auto* entity = createEntity(entityName, meshName);
         mMovable = entity;
+        EntityRef::born(entity);
         ++mEntityVersion;
         mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(snName);
         mSceneNode->attachObject(entity);
-        if (meshName == "geosphere4500.mesh" || meshName == "geosphere8000.mesh")
-            mSceneNode->setScale(30.0f, 30.0f, 30.0f);
+        fitDisplayScale();
     } catch (const std::exception& e) {
         std::cerr << "[SceneObjectNode] Failed to create mesh '" << meshName << "': " << e.what() << std::endl;
+        mMeshError = "Mesh not found or unreadable: " + meshName;
     }
 }
 
+void SceneObjectNode::fitDisplayScale() {
+    // Un maillage d'une unité est un point, un maillage de cinquante unités de rayon entoure la caméra.
+    constexpr float kSmallest = 10.0f, kLargest = 50.0f, kDisplayed = 40.0f;
+    const auto* entity = getEntity();
+    if (!entity) return;
+    const Ogre::Vector3 half = entity->getMesh()->getBounds().getHalfSize();
+    const float size = (half.x + half.y + half.z) / 3.0f;
+    const float scale = size > 0.0f && (size < kSmallest || size > kLargest) ? kDisplayed / size : 1.0f;
+    // Seules les échelles encore à leur valeur d'office changent avec le maillage.
+    for (const char* axis : {"scale.x", "scale.y", "scale.z"})
+        if (auto* port = getInputs().at(axis); port->getValue() == mDisplayScale) port->setValue(scale);
+    mDisplayScale = scale;
+}
+
+std::string SceneObjectNode::wantedMesh() const {
+    if (auto* animator = Animator::instance()) {
+        const auto sources = animator->getSourceNodes(getInputs().at("mesh_source"));
+        for (const auto* source : sources) {
+            const auto* spec = source->getParamSpec();
+            if (!spec) continue;
+            for (const char* mirror : {"mesh_out", "meshName"})
+                if (const auto* p = spec->getParam(mirror); p && !p->stringVal.empty()) return p->stringVal;
+        }
+        if (!sources.empty()) return mCurrentMesh;   // rien de prêt : on garde ce qui est affiché
+    }
+    const auto* param = mSpec.getParam("mesh_file");
+    return param ? param->stringVal : std::string();
+}
+
 void SceneObjectNode::update() {
-    // Check if mesh changed via ParamSpec
-    auto* meshParam = mSpec.getParam("mesh_file");
-    if (meshParam && !meshParam->stringVal.empty() && meshParam->stringVal != mCurrentMesh && mScene) {
+    const auto wanted = wantedMesh();
+    bool changed = !wanted.empty() && wanted != mCurrentMesh;
+    if (!changed && !wanted.empty() && getEntity()) {
+        // Un maillage calculé peut être republié sous le même nom.
+        const auto mesh = Ogre::MeshManager::getSingleton().getByName(wanted);
+        changed = mesh && mesh->isManuallyLoaded() && mesh->getHandle() != getEntity()->getMesh()->getHandle();
+    }
+    if (changed && mScene) {
         // Destroy old entity and create new one
         if (mMovable && mSceneNode) {
             mSceneNode->detachObject(mMovable);
+            EntityRef::died(getEntity());
             mScene->destroyMovableObject(mMovable);
             mMovable = nullptr;
         }
-        mCurrentMesh = meshParam->stringVal;
+        mCurrentMesh = wanted;
         std::string id = std::to_string(++sSceneObjCounter);
+        mMeshError.clear();
         try {
-            auto* entity = mScene->createEntity("sceneobj_ent_" + id, mCurrentMesh);
-            // Do NOT force material — preserve mesh-embedded materials.
+            auto* entity = createEntity("sceneobj_ent_" + id, mCurrentMesh);
             mMovable = entity;
+            mCurrentMaterial.clear();   // un objet neuf porte les matières de son maillage
+            EntityRef::born(entity);
             ++mEntityVersion;
             if (mSceneNode) mSceneNode->attachObject(entity);
-        } catch (...) { mMovable = nullptr; }
+            fitDisplayScale();
+        } catch (const std::exception&) {
+            mMovable = nullptr;
+            mMeshError = "Mesh not found or unreadable: " + mCurrentMesh;
+        }
     }
 
-    // Check if material changed via ParamSpec
-    auto* matParam = mSpec.getParam("material");
-    if (matParam && !matParam->stringVal.empty() && matParam->stringVal != mCurrentMaterial && mMovable) {
-        mCurrentMaterial = matParam->stringVal;
-        auto* entity = dynamic_cast<Ogre::Entity*>(mMovable);
-        if (entity) {
-            for (unsigned s = 0; s < entity->getNumSubEntities(); ++s)
-                entity->getSubEntity(s)->setMaterialName(mCurrentMaterial);
+    // Une matière choisie couvre tout l'objet ; sans choix, chaque partie retrouve celle du maillage.
+    const auto* material = mSpec.getParam("material");
+    // Une matière introuvable est signalée, l'objet garde la sienne ; elle est posée dès qu'elle existe.
+    const bool missing = material && !material->stringVal.empty() && material->stringVal != mCurrentMaterial
+        && !Ogre::MaterialManager::getSingleton().getByName(material->stringVal, Ogre::RGN_AUTODETECT);
+    setErrorText(mMeshError.empty() && missing ? "Material not found: " + material->stringVal : mMeshError);
+    if (auto* entity = getEntity(); entity && material && !missing && material->stringVal != mCurrentMaterial) {
+        mCurrentMaterial = material->stringVal;
+        for (unsigned s = 0; s < entity->getNumSubEntities(); ++s) {
+            auto* part = entity->getSubEntity(s);
+            if (!mCurrentMaterial.empty()) part->setMaterialName(mCurrentMaterial);
+            else if (const auto own = part->getSubMesh()->getMaterial()) part->setMaterial(own);
         }
     }
 
@@ -180,6 +231,11 @@ void SceneObjectNode::update() {
         Ogre::Quaternion qy(Ogre::Degree(ry), Ogre::Vector3::UNIT_Y);
         Ogre::Quaternion qz(Ogre::Degree(rz), Ogre::Vector3::UNIT_Z);
         mSceneNode->setOrientation(qy * qx * qz);
+        mTurned = true;
+    } else if (mTurned) {
+        // De retour à zéro : l'objet se redresse, puis un script relié peut de nouveau le tourner.
+        mSceneNode->setOrientation(Ogre::Quaternion::IDENTITY);
+        mTurned = false;
     } else if (effRot != Ogre::Vector3::ZERO) {
         // No DAG rotation — Lua script may control via entity link (setOrientation each frame).
         // Compose gizmo offset ON TOP of whatever Lua set. Safe: Lua resets base each frame.
@@ -190,16 +246,12 @@ void SceneObjectNode::update() {
         mSceneNode->setOrientation(current * qy * qx * qz);
     }
 
-    bool vis;
-    if (mLinkedVis) {
-        vis = in.at("visible")->getValue() >= 0.5f;
-    } else {
-        auto* p = mSpec.getParam("visible");
-        vis = p ? p->boolVal : true;
-    }
-    mSceneNode->setVisible(vis && mEnabled && mUserVisible && !mFxHidden);
-
-    fireUpdate();
+    // L'entrée décide ; la case de l'Inspecteur l'écrit quand on la change. Timeline et faders agissent donc aussi.
+    auto* visible = in.at("visible");
+    const auto* box = mSpec.getParam("visible");
+    if (box && mLinkedVis) mVisibleSetting = !box->boolVal;         // lien retiré : la case reprend la main
+    else if (box && std::exchange(mVisibleSetting, box->boolVal) != box->boolVal) visible->setValue(box->boolVal ? 1.0f : 0.0f);
+    mSceneNode->setVisible(visible->getValue() >= 0.5f && mEnabled && mUserVisible && !mFxHidden);
 }
 
 void SceneObjectNode::onLinkChanged() {
@@ -228,18 +280,13 @@ void SceneObjectNode::onLinkChanged() {
     mLinkedSclY = checkPort("scale.y");
     mLinkedSclZ = checkPort("scale.z");
     mLinkedVis  = checkPort("visible");
-
 }
 
 bool SceneObjectNode::isNodeVisible() const {
     if (!mEnabled || !mUserVisible) return false;
-    if (mLinkedVis) {
-        const auto& inputs = getInputs();
-        auto it = inputs.find("visible");
-        return it != inputs.end() && it->second->getValue() >= 0.5f;
-    }
-    const auto* p = mSpec.getParam("visible");
-    return p ? p->boolVal : true;
+    const auto* box = mSpec.getParam("visible");
+    if (box && box->boolVal != mVisibleSetting && !mLinkedVis) return box->boolVal;      // case changée à l'instant
+    return getInputs().at("visible")->getValue() >= 0.5f;
 }
 
 void SceneObjectNode::setEnabled(bool en) {
@@ -259,6 +306,7 @@ void SceneObjectNode::cleanup() {
     if (mScene && mSceneNode) {
         if (mMovable) mSceneNode->detachObject(mMovable);
         mScene->destroySceneNode(mSceneNode);
+        EntityRef::died(getEntity());
         if (mMovable) mScene->destroyMovableObject(mMovable);
         mSceneNode = nullptr;
         mMovable = nullptr;

@@ -6,7 +6,7 @@
 --   - SHA-256 file hash
 --   - pumpMainThread + waitIdle
 --   - bbfx.websocket.connect stub (Unsupported until baseline bump)
--- Runs standalone: `bbfx.exe lua/tests/test_plugin_lot_e.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 --
 -- Note: these tests intentionally avoid hitting the public internet so CI
 -- can run offline. We use the file:// scheme via a temp file for the
@@ -100,10 +100,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot E Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    print("Failures:")
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot E tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

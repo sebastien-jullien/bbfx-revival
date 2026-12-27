@@ -1,6 +1,9 @@
 #pragma once
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include "../../midi/MidiMessage.h"
+#include <chrono>
+#include <deque>
 
 namespace bbfx {
 
@@ -15,13 +18,18 @@ public:
     std::string getTypeName() const override { return "MidiInputNode"; }
 
 private:
+    void receive(const MidiMessage& msg);
+    /// Horloge et transport. Ces messages n'ont pas de canal.
+    void receiveSystem(const MidiMessage& msg);
+    void setTriggers(int note, float value);
+
     ParamSpec mSpec;
 
-    // MIDI clock state (v3.3)
-    int mClockCount = 0;            // count of Clock ticks (24 per beat)
-    double mLastClockTime = 0.0;    // timestamp of last clock tick
-    double mClockBPM = 0.0;         // estimated BPM from clock
-    bool mTransportRunning = false;
+    // Horloge reçue : 24 tops par battement
+    std::deque<double> mClocks;         // derniers tops, sur l'horloge de l'appareil
+    int mClockCount = 0;
+    int mClockDevice = -1;
+    std::chrono::steady_clock::time_point mLastClock;
 };
 
 } // namespace bbfx

@@ -7,6 +7,9 @@
 --
 -- After launch, open "Stage > Output Manager" (Ctrl+Shift+O) to manage the outputs.
 
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_multi_output') then return end
+
 local dbg = dbg  -- debug/command interface
 
 -- ── Create scene ────────────────────────────────────────────────────────────

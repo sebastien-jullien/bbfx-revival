@@ -15,7 +15,7 @@
 
 namespace bbfx { class TextureShareSender; }
 
-namespace bbfx { class SurfaceMap; }
+namespace bbfx { class SurfaceMap; struct Zone; }
 
 namespace bbfx {
 
@@ -98,8 +98,8 @@ public:
 
     /// Set the monitor for a given output slot.
     void setMonitor(int id, int monitorIndex);
-    /// Change the resolution of an output slot.
-    void setResolution(int id, int w, int h, Ogre::SceneManager* sceneMgr);
+    /// Change la taille d'une sortie. Identifiant, warp, fondu, zones et partage sont gardés.
+    void setResolution(int id, int w, int h);
     /// Toggle fullscreen for a given output slot.
     void toggleFullscreen(int id);
 
@@ -130,6 +130,9 @@ public:
     /// Detect pairs of outputs on adjacent monitors and suggest blend widths.
     std::vector<BlendSuggestion> detectAdjacentOutputs() const;
 
+    /// Rectangle occupé à l'écran par la fenêtre d'une sortie (vide tant qu'elle n'est pas créée).
+    static SDL_Rect windowRect(const OutputSlot& slot);
+
     /// Get the GL texture ID for ImGui preview of a slot.
     ImTextureID getTextureID(int id) const;
 
@@ -140,19 +143,22 @@ public:
     /// Set the source OGRE texture whose GL ID is blitted to all output windows.
     /// Typically the StudioEngine's main RenderTexture.
     void setSourceTexture(const Ogre::TexturePtr& tex) { mSourceTexture = tex; }
+    const Ogre::TexturePtr& getSourceTexture() const { return mSourceTexture; }
 
     /// Enable GridWarp compositor on a slot (v3.4 Lot K).
     void enableGridWarp(int id);
     /// Disable GridWarp compositor on a slot.
     void disableGridWarp(int id);
-    /// Push current GridWarpProfile to the GridWarp material uniforms.
-    void updateGridWarpParams(int id);
     /// Reset all grid warps to identity (PANIC extension).
     void resetAllGridWarps();
 
-    /// Apply zone warp/blend configuration to a slot (v3.4 Lot O — Scene Switcher).
-    void applyZoneWarpBlend(int slotId, const WarpProfile& wp, bool warpEn,
-                            const BlendProfile& bp, bool blendEn);
+    /// Relie une zone à une sortie, qui n'en montre qu'une ; -1 : à aucune.
+    void assignZone(int zoneId, int slotId);
+    /// Délie puis supprime une zone.
+    void removeZone(int zoneId);
+    /// Pose sur la sortie d'une zone la déformation de cette zone, ou lui rend la sienne.
+    void setZoneWarp(Zone& zone, bool on, const WarpProfile& profile);
+    void setZoneBlend(Zone& zone, bool on, const BlendProfile& profile);
 
     /// Show / hide an output window (v3.5.1 — MasterView toggle).
     void setOutputVisible(int id, bool visible);
@@ -178,6 +184,9 @@ private:
     // ── Blit shader: draws OGRE RenderTexture onto output windows ───
     unsigned int mBlitProg = 0;
     unsigned int mBlitVAO  = 0;
+
+    /// Place la fenêtre : tout l'écran choisi en plein écran, sinon à sa taille dans son coin.
+    void placeWindow(const OutputSlot& slot);
 
     void initBlitGL();
     void blitToWindow(const OutputSlot& slot, unsigned int glTexId);

@@ -3,68 +3,61 @@
 #include "OggReader.h"
 #include "TheoraSeekMap.h"
 #include <theora/theoradec.h>
+#include <cstddef>
 #include <string>
 
 namespace bbfx {
 
+/// Décode une vidéo Theora, image par image. Les images se désignent par leur numéro.
 class TheoraReader : public OggReader {
 public:
     explicit TheoraReader(const std::string& filename);
     ~TheoraReader() override;
 
     void readHeaders();
+
+    /// Décode l'image suivante ; faux en fin de fichier.
     bool readFrame(th_ycbcr_buffer ycbcr);
-    void seekToTime(float time);
-    /// Lot AV.5 round 16 — seek to an EXACT frame index in the seekmap.
-    /// Walks packets and counts non-dup decodes until reaching targetIdx.
-    /// Avoids the linear-approximation drift of seekToTime that can land
-    /// 1 frame off due to float precision in the kf_t + N×1/fps formula.
-    void seekToFrameIndex(int targetIdx);
-    /// Lot AV.5 round 17 — output the decoder's CURRENT frame to the provided
-    /// ycbcr buffer. Used by setReverse to pre-fill the shared mYCbCr with the
-    /// seek's landed frame, BEFORE producer restarts. This way consumer's first
-    /// post-swap blit shows the EXACT mirror frame.
+    /// Amène le décodeur sur l'image `index`, en continuant si elle est proche, sinon depuis
+    /// l'image clé qui la précède.
+    bool decodeFrame(int index);
+    /// Même résultat, toujours depuis l'image clé.
+    bool seekToFrameIndex(int index);
+    /// Image que tient le décodeur. Ces pointeurs lui appartiennent : ils ne valent que jusqu'à
+    /// la prochaine lecture.
     bool getCurrentFrame(th_ycbcr_buffer ycbcr);
-    void buildSeekMap();
 
-    /// Lot AV.5 round 12 — temps RÉEL (via granule encodé) du dernier frame
-    /// décodé par readFrame ou seekToTime. Permet à TheoraClip de tracker mTime
-    /// fidèle au contenu source, indépendamment des dup frames qui faussaient
-    /// l'incrément linéaire mTime += 1/fps (= les dups consomment un packet
-    /// sans avancer "framesDecoded" mais font avancer le temps réel du stream).
-    float getLastDecodedTime() const { return mLastDecodedTime; }
-
-    /// Lot AV.5 round 14 — frame index courant (= index dans seekmap.mEntries
-    /// du frame présent dans le buffer décodeur). Utilisé pour le mirror via
-    /// frame index : forward frame M ↔ reverse frame (totalFrames - 1 - M).
-    /// Évite la dérive due aux dup frames qui faussent la mapping `time`.
     int getCurrentFrameIndex() const { return mFrameIndex; }
-    int getTotalFrameCount() const { return static_cast<int>(mSeekMap.size()); }
-    const TheoraSeekMap& getSeekMap() const { return mSeekMap; }
+    int getTotalFrameCount() const { return mSeekMap.size(); }
+    int frameAt(double seconds) const { return mSeekMap.frameAt(seconds); }
+    /// Milieu de l'affichage d'une image, à l'abri des arrondis.
+    double middleOf(int index) const { return (mSeekMap.startOf(index) + mSeekMap.startOf(index + 1)) / 2.0; }
 
-    int getWidth() const;
-    int getHeight() const;
+    /// Partie visible de l'image : les bords ajoutés par l'encodeur n'en font pas partie.
+    int getWidth() const { return static_cast<int>(mInfo.pic_width); }
+    int getHeight() const { return static_cast<int>(mInfo.pic_height); }
+    int getLeft() const { return static_cast<int>(mInfo.pic_x); }
+    int getTop() const { return static_cast<int>(mInfo.pic_y); }
     float getFrameRate() const;
-    float getDuration() const;
+    float getDuration() const { return static_cast<float>(mSeekMap.startOf(getTotalFrameCount())); }
+
+protected:
+    bool isWantedTrack(const ogg_page& firstPage) const override;
 
 private:
     void requireSeekMap();
-    size_t getFileSize() const;
+    void buildSeekMap();
+    void resetDecoder();
+    bool startAt(int keyframe);
+    std::size_t getFileSize() const;
 
     th_info mInfo;
     th_comment mComment;
     th_setup_info* mSetup = nullptr;
     th_dec_ctx* mDecoder = nullptr;
     TheoraSeekMap mSeekMap;
-    int mFrameCount = 0;
-    bool mLogNextFrame = false;
-    /// Round 12 — temps réel du dernier frame décodé.
-    float mLastDecodedTime = 0.0f;
-    /// Round 13 — index du frame actuellement dans le buffer décodeur (= index
-    /// dans seekmap.mEntries). Utilisé pour obtenir le temps EXACT via le
-    /// seekmap au lieu de l'estimation linéaire (kf_t + frames × 1/fps) qui
-    /// dérive si des dup frames existent entre kf et target.
-    int mFrameIndex = -1;
+    std::int64_t mDataStartOffset = 0;
+    int mFrameIndex = -1;       ///< image que tient le décodeur
 };
 
 } // namespace bbfx

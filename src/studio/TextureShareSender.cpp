@@ -18,7 +18,7 @@ public:
     void setName(const std::string& name) override { mName = name; }
 
     bool init(int /*width*/, int /*height*/) override {
-        std::cout << "[TextureShare] No backend available — texture sharing disabled." << std::endl;
+        std::cout << "[TextureShare] No backend available - texture sharing disabled." << std::endl;
         return false;
     }
 

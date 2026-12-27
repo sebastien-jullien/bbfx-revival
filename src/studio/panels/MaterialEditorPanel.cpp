@@ -1,156 +1,108 @@
 #include "MaterialEditorPanel.h"
+#include "PanelText.h"
+#include "../ResourceEnumerator.h"
 #include "../ShaderPreviewRenderer.h"
 #include "../TextureThumbnailCache.h"
+#include "../ToastSystem.h"
+#include "../commands/CommandManager.h"
+#include "../commands/EditCommands.h"
 
-#include <Ogre.h>
+#include <OgreMaterialManager.h>
+#include <OgrePass.h>
+#include <OgreTechnique.h>
+#include <OgreTextureUnitState.h>
 #include <imgui.h>
-#include <iostream>
-#include <cstring>
 
 namespace bbfx {
 
-MaterialEditorPanel::MaterialEditorPanel() {}
-
-void MaterialEditorPanel::setMaterial(const std::string& materialName) {
-    if (materialName == mMaterialName) return;
-    mMaterialName = materialName;
-    loadFromMaterial();
-}
-
-void MaterialEditorPanel::loadFromMaterial() {
-    if (mMaterialName.empty()) return;
-    try {
-        Ogre::MaterialPtr mat = Ogre::MaterialManager::getSingleton().getByName(mMaterialName,
-            Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-        if (!mat || !mat->isLoaded()) return;
-
-        Ogre::Technique* tech = mat->getBestTechnique();
-        if (!tech || tech->getNumPasses() == 0) return;
-
-        Ogre::Pass* pass = tech->getPass(0);
-        Ogre::ColourValue d = pass->getDiffuse();
-        mDiffuse[0] = d.r; mDiffuse[1] = d.g; mDiffuse[2] = d.b; mAlpha = d.a;
-        Ogre::ColourValue s = pass->getSpecular();
-        mSpecular[0] = s.r; mSpecular[1] = s.g; mSpecular[2] = s.b;
-        Ogre::ColourValue a = pass->getAmbient();
-        mAmbient[0] = a.r; mAmbient[1] = a.g; mAmbient[2] = a.b;
-        Ogre::ColourValue e = pass->getSelfIllumination();
-        mEmissive[0] = e.r; mEmissive[1] = e.g; mEmissive[2] = e.b;
-        mShininess = pass->getShininess();
-    } catch (...) {}
-}
-
-void MaterialEditorPanel::applyToMaterial() {
-    if (mMaterialName.empty()) return;
-    try {
-        Ogre::MaterialPtr mat = Ogre::MaterialManager::getSingleton().getByName(mMaterialName,
-            Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-        if (!mat || !mat->isLoaded()) return;
-
-        Ogre::Technique* tech = mat->getBestTechnique();
-        if (!tech || tech->getNumPasses() == 0) return;
-
-        Ogre::Pass* pass = tech->getPass(0);
-        pass->setDiffuse(mDiffuse[0], mDiffuse[1], mDiffuse[2], mAlpha);
-        pass->setSpecular(mSpecular[0], mSpecular[1], mSpecular[2], 1.0f);
-        pass->setAmbient(mAmbient[0], mAmbient[1], mAmbient[2]);
-        pass->setSelfIllumination(mEmissive[0], mEmissive[1], mEmissive[2]);
-        pass->setShininess(mShininess);
-    } catch (...) {}
-}
+void MaterialEditorPanel::setMaterial(const std::string& materialName) { mMaterialName = materialName; }
 
 void MaterialEditorPanel::render() {
     ImGui::Begin("Material Editor");
+    renderPicker();
+    if (!mMaterialName.empty()) {
+        if (mRenderer && mRenderer->isInitialized()) ImGui::Image(mRenderer->getMaterialPreview(mMaterialName), {128, 128});
+        renderColours();
+        renderTextures();
+    } else {
+        ImGui::TextWrapped("Choose a material above, or double-click one in the Asset Browser.");
+    }
+    renderCreation();
+    ImGui::End();
+}
 
-    if (mMaterialName.empty()) {
-        ImGui::TextDisabled("No material selected");
-        ImGui::TextDisabled("Double-click a material in the browser to open it here.");
-        ImGui::End();
+void MaterialEditorPanel::renderPicker() {
+    ImGui::SetNextItemWidth(-1);
+    if (!ImGui::BeginCombo("##material", mMaterialName.empty() ? "(choose a material)" : mMaterialName.c_str(), ImGuiComboFlags_HeightLarge)) return;
+    if (ImGui::IsWindowAppearing()) {
+        mSearch[0] = 0;
+        ImGui::SetKeyboardFocusHere();
+    }
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##search", "Search...", mSearch, sizeof(mSearch));
+    for (const auto& name : ResourceEnumerator::listMaterials()) {
+        if (!containsText(name, mSearch)) continue;
+        const bool chosen = name == mMaterialName;
+        if (ImGui::Selectable(name.c_str(), chosen)) setMaterial(name);
+        if (chosen && ImGui::IsWindowAppearing()) ImGui::SetScrollHereY();
+    }
+    ImGui::EndCombo();
+}
+
+void MaterialEditorPanel::renderColours() {
+    auto look = MaterialEdits::read(mMaterialName);
+    if (!look) {
+        ImGui::TextDisabled("This material no longer exists.");
         return;
     }
+    const MaterialLook before = *look;
+    ImGui::SeparatorText("Colors");
+    const auto follow = [&](bool changed) {
+        if (ImGui::IsItemActivated()) mBefore = before;
+        if (changed) MaterialEdits::instance().apply(mMaterialName, *look);
+        if (!ImGui::IsItemDeactivatedAfterEdit() || *look == mBefore) return;
+        const auto set = [name = mMaterialName](const MaterialLook& wanted) {
+            return [name, wanted] { MaterialEdits::instance().apply(name, wanted); };
+        };
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit material " + mMaterialName, set(*look), set(mBefore)));
+    };
+    follow(ImGui::ColorEdit3("Diffuse", look->diffuse.ptr()));
+    follow(ImGui::ColorEdit3("Specular", look->specular.ptr()));
+    follow(ImGui::ColorEdit3("Ambient", look->ambient.ptr()));
+    follow(ImGui::ColorEdit3("Emissive", look->emissive.ptr()));
+    follow(ImGui::SliderFloat("Shininess", &look->shininess, 0.0f, 128.0f));
+    follow(ImGui::SliderFloat("Alpha", &look->diffuse.a, 0.0f, 1.0f));
+}
 
-    // Header
-    ImGui::TextColored({0.0f, 1.0f, 0.8f, 1.0f}, "Material: %s", mMaterialName.c_str());
-    ImGui::Separator();
-
-    // Preview sphere
-    if (mRenderer && mRenderer->isInitialized()) {
-        ImTextureID preview = mRenderer->getMaterialPreview(mMaterialName);
-        ImGui::Image(preview, {128, 128});
-        ImGui::Separator();
-    }
-
-    // Colors section
-    ImGui::TextDisabled("Colors");
-    bool changed = false;
-    changed |= ImGui::ColorEdit3("Diffuse", mDiffuse);
-    changed |= ImGui::ColorEdit3("Specular", mSpecular);
-    changed |= ImGui::ColorEdit3("Ambient", mAmbient);
-    changed |= ImGui::ColorEdit3("Emissive", mEmissive);
-    changed |= ImGui::SliderFloat("Shininess", &mShininess, 0.0f, 128.0f);
-    changed |= ImGui::SliderFloat("Alpha", &mAlpha, 0.0f, 1.0f);
-
-    if (changed) {
-        applyToMaterial();
-    }
-
-    ImGui::Separator();
-
-    // Texture slots
-    ImGui::TextDisabled("Textures");
-    try {
-        Ogre::MaterialPtr mat = Ogre::MaterialManager::getSingleton().getByName(mMaterialName,
-            Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-        if (mat && mat->isLoaded()) {
-            Ogre::Technique* tech = mat->getBestTechnique();
-            if (tech && tech->getNumPasses() > 0) {
-                Ogre::Pass* pass = tech->getPass(0);
-                int numTex = static_cast<int>(pass->getNumTextureUnitStates());
-                if (numTex == 0) {
-                    ImGui::TextDisabled("No texture slots");
-                } else {
-                    for (int i = 0; i < numTex; ++i) {
-                        Ogre::TextureUnitState* tus = pass->getTextureUnitState(i);
-                        std::string texName = tus->getTextureName();
-                        ImGui::PushID(i);
-
-                        // Thumbnail
-                        if (mThumbCache && !texName.empty()) {
-                            ImTextureID thumb = mThumbCache->getThumbnail(texName);
-                            ImGui::Image(thumb, {48, 48});
-                            ImGui::SameLine();
-                        }
-
-                        ImGui::Text("Slot %d: %s", i, texName.empty() ? "(none)" : texName.c_str());
-                        ImGui::PopID();
-                    }
-                }
-            }
+void MaterialEditorPanel::renderTextures() {
+    ImGui::SeparatorText("Textures");
+    const auto material = Ogre::MaterialManager::getSingleton().getByName(mMaterialName, Ogre::RGN_AUTODETECT);
+    if (!material || material->getNumTechniques() == 0 || material->getTechnique(0)->getNumPasses() == 0) return;
+    const auto& layers = material->getTechnique(0)->getPass(0)->getTextureUnitStates();
+    if (layers.empty()) ImGui::TextDisabled("No texture");
+    for (std::size_t i = 0; i < layers.size(); ++i) {
+        const std::string& texture = layers[i]->getTextureName();
+        if (mThumbCache && !texture.empty()) {
+            ImGui::Image(mThumbCache->getThumbnail(texture), {48, 48});
+            ImGui::SameLine();
         }
-    } catch (...) {}
+        ImGui::Text("Slot %d: %s", static_cast<int>(i), texture.empty() ? "(none)" : texture.c_str());
+    }
+}
 
-    // Create new material button
-    ImGui::Separator();
-    static char newMatBuf[128] = {};
+void MaterialEditorPanel::renderCreation() {
+    ImGui::SeparatorText("New material");
     ImGui::SetNextItemWidth(200);
-    ImGui::InputText("##newmat", newMatBuf, sizeof(newMatBuf));
+    const bool enter = ImGui::InputTextWithHint("##newmat", "Name", mNewName, sizeof(mNewName), ImGuiInputTextFlags_EnterReturnsTrue);
     ImGui::SameLine();
-    if (ImGui::Button("New Material")) {
-        std::string newName(newMatBuf);
-        if (!newName.empty()) {
-            try {
-                Ogre::MaterialManager::getSingleton().create(newName,
-                    Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-                setMaterial(newName);
-                std::cout << "[MaterialEditor] Created material: " << newName << std::endl;
-            } catch (const std::exception& e) {
-                std::cerr << "[MaterialEditor] Failed: " << e.what() << std::endl;
-            }
-            std::memset(newMatBuf, 0, sizeof(newMatBuf));
-        }
+    if (!ImGui::Button("Create") && !enter) return;
+    const std::string name = mNewName;
+    if (MaterialEdits::instance().create(name)) {
+        setMaterial(name);
+        mNewName[0] = 0;
+    } else {
+        ToastSystem::instance().toast(name.empty() ? "Type a name first" : "This name is already used: " + name, ToastSeverity::Warning);
     }
-
-    ImGui::End();
 }
 
 } // namespace bbfx

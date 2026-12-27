@@ -1,6 +1,8 @@
 #pragma once
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include "../WarpProfile.h"
+#include <optional>
 
 namespace bbfx {
 
@@ -11,9 +13,16 @@ class WarpNode : public AnimationNode {
 public:
     explicit WarpNode(const std::string& name);
     void update() override;
+    void setEnabled(bool en) override;
+    void cleanup() override { giveBack(); }
     std::string getTypeName() const override { return "WarpNode"; }
 private:
+    /// Rend à la sortie le calage qu'elle avait avant ce nœud.
+    void giveBack();
+
     ParamSpec mSpec;
+    int mOutput = 0;                        // sortie conduite
+    std::optional<WarpProfile> mFound;     // ce qu'elle avait
 };
 
 } // namespace bbfx

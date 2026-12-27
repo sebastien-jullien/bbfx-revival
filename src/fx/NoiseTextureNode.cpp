@@ -178,6 +178,7 @@ NoiseTextureNode::NoiseTextureNode(const std::string& name)
     mSpec.addParam(outDef);
 
     setParamSpec(&mSpec);
+    mTex.ensure(mTexName, mResolution, mResolution);   // le nom annoncé existe tout de suite
 
     addInput(new AnimationPort("time_offset",   0.0f));
     addInput(new AnimationPort("displacement_x", 0.0f));
@@ -197,24 +198,10 @@ NoiseTextureNode::~NoiseTextureNode() {
     cleanup();
 }
 
-void NoiseTextureNode::ensureTexture() {
-    if (!mTex.isNull() && (int)mTex->getWidth() == mResolution) return;
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
-    mTex = Ogre::TextureManager::getSingleton().createManual(
-        mTexName,
-        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-        Ogre::TEX_TYPE_2D,
-        mResolution, mResolution, 0,
-        Ogre::PF_BYTE_RGBA,
-        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
-}
 
 void NoiseTextureNode::renderToTexture(float timeOffset, float dispX, float dispY) {
-    if (mTex.isNull()) return;
-    auto buf = mTex->getBuffer();
+    if (!mTex) return;
+    auto buf = mTex.get()->getBuffer();
     buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
     const auto& pb = buf->getCurrentLock();
     auto* dst = static_cast<uint8_t*>(pb.data);
@@ -286,7 +273,7 @@ void NoiseTextureNode::update() {
     if (auto* lacP = mSpec.getParam("lacunarity"))  mLacunarity  = std::clamp(lacP->floatVal, 1.0f, 4.0f);
     if (auto* perP = mSpec.getParam("persistence")) mPersistence = std::clamp(perP->floatVal, 0.1f, 0.9f);
 
-    ensureTexture();
+    const bool resized = mTex.ensure(mTexName, mResolution, mResolution);
 
     auto& in = getInputs();
     auto getf = [&in](const char* n, float d) {
@@ -297,7 +284,7 @@ void NoiseTextureNode::update() {
     float dx = getf("displacement_x", 0.0f);
     float dy = getf("displacement_y", 0.0f);
 
-    bool params_changed = (mPrevType != mNoiseType
+    bool params_changed = resized || (mPrevType != mNoiseType
                         || mPrevResolution != mResolution
                         || mPrevScale != mScale
                         || mPrevOctaves != mOctaves
@@ -331,15 +318,10 @@ void NoiseTextureNode::update() {
     if (auto it = outs.find("texture_ready"); it != outs.end()) {
         it->second->setValue(re_rendered ? 1.0f : 0.0f);
     }
-
-    fireUpdate();
 }
 
 void NoiseTextureNode::cleanup() {
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
+    mTex.release();
 }
 
 } // namespace bbfx

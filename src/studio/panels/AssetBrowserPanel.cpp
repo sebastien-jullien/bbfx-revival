@@ -1,4 +1,6 @@
 #include "AssetBrowserPanel.h"
+#include "PanelText.h"
+#include "../../core/UserPaths.h"
 #include "../ResourceEnumerator.h"
 #include "../TextureThumbnailCache.h"
 #include "../../core/AssetManifest.h"
@@ -24,7 +26,7 @@ static bool containsCI(const std::string& haystack, const std::string& needle) {
 // ── Construction ─────────────────────────────────────────────────────────
 
 AssetBrowserPanel::AssetBrowserPanel() {
-    mFavoritesPath = "bbfx_favorites.json";
+    mFavoritesPath = UserPaths::settingsFile("bbfx_favorites.json").string();
     loadFavorites();
 }
 
@@ -128,23 +130,13 @@ void AssetBrowserPanel::refreshAssets() {
         mAllAssets.push_back(std::move(a));
     }
 
-    // Presets (scan lua/presets/)
-    {
-        std::error_code ec;
-        const std::string dir = "lua/presets";
-        if (std::filesystem::is_directory(dir, ec)) {
-            for (auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-                if (!entry.is_regular_file() || entry.path().extension() != ".lua") continue;
-                std::string name = entry.path().stem().string();
-                if (name.empty() || name[0] == '_') continue;
-                AssetInfo a;
-                a.name = name;
-                a.type = "Preset";
-                a.description = "Lua preset graph";
-                a.tags = {"preset"};
-                mAllAssets.push_back(std::move(a));
-            }
-        }
+    for (const auto& name : ResourceEnumerator::listPresets()) {
+        AssetInfo a;
+        a.name = name;
+        a.type = "Preset";
+        a.description = "Lua preset graph";
+        a.tags = {"preset"};
+        mAllAssets.push_back(std::move(a));
     }
 
     // Templates (scan lua/templates/)
@@ -577,10 +569,7 @@ void AssetBrowserPanel::renderGrid() {
                     {pos.x + thumbSize - 14, pos.y + 2}, IM_COL32(255, 215, 0, 255), "*");
             }
 
-            // Name (truncated)
-            std::string displayName = a->name;
-            if (displayName.length() > 12) displayName = displayName.substr(0, 10) + "..";
-            ImGui::TextUnformatted(displayName.c_str());
+            ImGui::TextUnformatted(fitText(a->name, thumbSize).c_str());
         }
         ImGui::EndGroup();
 
@@ -614,11 +603,11 @@ void AssetBrowserPanel::renderList() {
 
         // Row: [type] name - description
         char rowText[512];
-        std::snprintf(rowText, sizeof(rowText), "[%s] %s — %s%s",
+        std::snprintf(rowText, sizeof(rowText), "[%s] %s - %s%s",
                       a->type.c_str(), a->name.c_str(), a->description.c_str(),
                       fav ? " *" : "");
 
-        ImGui::Selectable(rowText, false);
+        ImGui::Selectable(rowText, false, ImGuiSelectableFlags_AllowDoubleClick);
 
         // Double-click → create node
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -668,6 +657,8 @@ void AssetBrowserPanel::renderTooltip(const AssetInfo& a) {
 // ── Context menu ─────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::renderContextMenu(const AssetInfo& a) {
+    if (mDropCallback && ImGui::MenuItem(a.type == "Template" ? "Open" : "Add to Scene")) mDropCallback(a.type, a.name);
+    if (a.type == "Material" && mEditMaterial && ImGui::MenuItem("Edit Material")) mEditMaterial(a.name);
     if (isFavorite(a)) {
         if (ImGui::MenuItem("Remove from Favorites")) {
             const_cast<AssetBrowserPanel*>(this)->toggleFavorite(a);

@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-05-12T11:41:05Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:36Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -38,18 +77,6 @@
   },
   "graph": {
     "links": [
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "center",
-        "to_port": "rotation.y"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "hue_anim",
-        "to_port": "a"
-      },
       {
         "from_node": "time",
         "from_port": "dt",
@@ -69,10 +96,22 @@
         "to_port": "entity"
       },
       {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "hue_anim",
+        "to_port": "a"
+      },
+      {
         "from_node": "hue_anim",
         "from_port": "out",
         "to_node": "hue",
         "to_port": "hue_shift"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "center",
+        "to_port": "rotation.y"
       }
     ],
     "nodes": [
@@ -80,6 +119,7 @@
         "id": "center",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -95,18 +135,19 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 10.0,
           "position.z": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.0,
+          "rotation.y": 0.29501157999038696,
           "rotation.z": 0.0,
           "scale.x": 0.05999999865889549,
           "scale.y": 0.05999999865889549,
@@ -114,8 +155,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 0.0
         },
         "type": "SceneObjectNode"
       },
@@ -123,6 +164,7 @@
         "id": "cube_1",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -145,6 +187,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": -90.0,
@@ -157,8 +200,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 360.0
         },
         "type": "SceneObjectNode"
       },
@@ -166,6 +209,7 @@
         "id": "cube_2",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -188,6 +232,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": 0.0,
@@ -200,8 +245,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 720.0
         },
         "type": "SceneObjectNode"
       },
@@ -209,6 +254,7 @@
         "id": "cube_3",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -231,6 +277,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": 90.0,
@@ -243,8 +290,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1080.0
         },
         "type": "SceneObjectNode"
       },
@@ -252,6 +299,7 @@
         "id": "cube_4",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -274,6 +322,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": -90.0,
@@ -286,8 +335,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1440.0
         },
         "type": "SceneObjectNode"
       },
@@ -295,6 +344,7 @@
         "id": "cube_5",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -317,6 +367,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
@@ -329,8 +380,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1800.0
         },
         "type": "SceneObjectNode"
       },
@@ -338,6 +389,7 @@
         "id": "cube_6",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -360,6 +412,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 90.0,
@@ -372,8 +425,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2160.0
         },
         "type": "SceneObjectNode"
       },
@@ -381,6 +434,7 @@
         "id": "cube_7",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -403,6 +457,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": -90.0,
@@ -415,8 +470,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2520.0
         },
         "type": "SceneObjectNode"
       },
@@ -424,6 +479,7 @@
         "id": "cube_8",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -446,6 +502,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": 0.0,
@@ -458,8 +515,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2880.0
         },
         "type": "SceneObjectNode"
       },
@@ -467,6 +524,7 @@
         "id": "cube_9",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -489,6 +547,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": 90.0,
@@ -501,8 +560,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 3240.0
         },
         "type": "SceneObjectNode"
       },
@@ -520,12 +579,12 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 0.0,
+          "hue_shift": 53.10208511352539,
           "saturation": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "ColorShiftNode"
       },
@@ -545,15 +604,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
+          "a": 0.29501157999038696,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 0.0
         },
         "type": "MathNode"
       },
@@ -591,8 +650,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 3600.0
         },
         "type": "LightNode"
       },
@@ -615,14 +674,14 @@
         "ports": {
           "density": 4.0,
           "displacement": 0.20000000298023224,
-          "dt": 0.01600000075995922,
+          "dt": 0.011530200019478798,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 5.0
+          "timeDensity": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 206.0
         },
         "type": "PerlinFxNode"
       },
@@ -643,8 +702,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       }
@@ -657,6 +716,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -705,40 +766,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -840,29 +867,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

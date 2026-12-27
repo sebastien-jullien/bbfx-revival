@@ -1,81 +1,52 @@
 #include "ImageLoader.h"
 
 #include <filesystem>
+#include <fstream>
 #include <iostream>
-#include <set>
 
+#include <OgreDataStream.h>
+#include <OgreImage.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreTexture.h>
 #include <OgreTextureManager.h>
 
 namespace bbfx {
 
-namespace {
-
-constexpr const char* kLoaderGroup = "BBFx_ImageLoader";
-
-std::set<std::string>& registeredLocations() {
-    static std::set<std::string> s;
-    return s;
-}
-
-void ensureGroup() {
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceGroupExists(kLoaderGroup)) {
-        rgm.createResourceGroup(kLoaderGroup, /*inGlobalPool=*/false);
-    }
-}
-
-void ensureLocation(const std::string& dir) {
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (registeredLocations().count(dir)) return;
-    try {
-        rgm.addResourceLocation(dir, "FileSystem", kLoaderGroup);
-        rgm.initialiseResourceGroup(kLoaderGroup);
-        registeredLocations().insert(dir);
-    } catch (const std::exception& e) {
-        std::cerr << "[ImageLoader] addResourceLocation(" << dir << ") failed: "
-                   << e.what() << std::endl;
-    }
-}
-
-} // anonymous
-
 std::string ImageLoader::load(const std::string& source) {
     if (source.empty()) return {};
 
     auto& tm = Ogre::TextureManager::getSingleton();
-
-    std::filesystem::path p(source);
-    std::string name;
-    std::string group = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
-
-    if (p.is_absolute() && std::filesystem::exists(p)) {
-        ensureGroup();
-        ensureLocation(p.parent_path().string());
-        name = p.filename().string();
-        group = kLoaderGroup;
-    } else {
-        // Assume already-resolved OGRE resource name.
-        name = source;
-    }
-
     try {
-        auto tex = tm.getByName(name);
-        if (!tex) tex = tm.load(name, group);
-        if (tex) return tex->getName();
+        // Un fichier est chargé sous son chemin complet : deux dossiers peuvent contenir le même
+        // nom. Le reste est un nom de texture déjà connu d'OGRE.
+        std::error_code ec;
+        const std::filesystem::path path = std::filesystem::absolute(source, ec);
+        if (!std::filesystem::is_regular_file(path, ec)) {
+            auto known = tm.getByName(source);
+            if (!known) known = tm.load(source, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
+            return known ? known->getName() : std::string();
+        }
+        const std::string name = path.generic_string();
+        if (auto existing = tm.getByName(name)) return existing->getName();
+        auto* file = OGRE_NEW_T(std::ifstream, Ogre::MEMCATEGORY_GENERAL)(path, std::ios::binary);
+        Ogre::DataStreamPtr stream(OGRE_NEW Ogre::FileStreamDataStream(name, file, true));
+        std::string type = path.extension().string();
+        Ogre::Image image;
+        image.load(stream, type.empty() ? type : type.substr(1));
+        return tm.loadImage(name, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME, image)->getName();
     } catch (const std::exception& e) {
-        std::cerr << "[ImageLoader] load(" << source << ") failed: " << e.what() << std::endl;
+        std::cerr << "[ImageLoader] cannot load " << source << ": " << e.what() << std::endl;
     }
     return {};
 }
 
 void ImageLoader::release(const std::string& textureName) {
-    if (textureName.empty()) return;
-    auto& tm = Ogre::TextureManager::getSingleton();
+    // Un script peut garder son image jusqu'après la fermeture d'OGRE, qui l'a déjà libérée.
+    auto* tm = Ogre::TextureManager::getSingletonPtr();
+    if (textureName.empty() || !tm) return;
     try {
-        auto tex = tm.getByName(textureName);
-        if (tex) tm.remove(tex);
+        auto tex = tm->getByName(textureName);
+        if (tex) tm->remove(tex);
     } catch (...) {}
 }
 

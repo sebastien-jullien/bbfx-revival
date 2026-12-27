@@ -1,26 +1,23 @@
--- ============================================================================
--- BBFx v3.5 plugin template — Generator Node (produces a value over time)
--- ============================================================================
--- Edit the metadata + process() body, then `bbfx.plugin.reload(<id>)` to
--- test your changes live.
+-- Plugin template: a node that produces a value over time.
+--
+-- process(self, ports, state) runs once per frame for every node of this type:
+--   ports  the inputs, read by name; write an output to set it (a number, or a text)
+--   state  a table of this node's own, kept from one frame to the next
 
 return {
     onEnable = function(ctx)
-        local plugin = ctx and ctx.plugin or bbfx.plugin
-        plugin.registerNodeType("my-generator", {
+        ctx.plugin.registerNodeType("my-generator", {
             category = "Source",
             color    = { 0.4, 0.8, 1.0, 1.0 },
-            inputs   = { "time" },
+            inputs   = { "speed" },
             outputs  = { "value" },
-            process  = function(self, ports)
-                local t = ports.time or 0.0
-                ports.value = math.sin(t * 2.0 * math.pi)
+            params   = { speed = { default = 1.0, min = 0.0, max = 8.0 } },
+            process  = function(self, ports, state)
+                local now = bbfx.tempo.getBeat()
+                state.phase = (state.phase or 0) + (now - (state.beat or now)) * ports.speed
+                state.beat = now
+                ports.value = math.sin(state.phase * 2.0 * math.pi)
             end,
         })
-        print("[my-generator] registered")
-    end,
-
-    onDisable = function()
-        print("[my-generator] disabled")
     end,
 }

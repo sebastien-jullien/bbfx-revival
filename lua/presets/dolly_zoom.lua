@@ -4,7 +4,7 @@ return {
     description = "Hitchcock Vertigo effect — dolly zoom with inverse FOV",
     tags = {"camera", "dolly", "vertigo", "hitchcock"},
     params = ParamSpec.declare({
-        ParamSpec.float("dolly_speed", 1.5, {min=0.1, max=5, label="Speed"}),
+        ParamSpec.float("dolly_speed", 3.0, {min=0.1, max=10, label="Speed"}),
         ParamSpec.float("target_distance", 15, {min=3, max=50, label="Target Dist"}),
     }),
     build = function(params)

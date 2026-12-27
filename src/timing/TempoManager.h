@@ -7,11 +7,10 @@
 
 namespace bbfx {
 
-/// v3.5 Lot N — single source of truth for beat-synced tempo.
+/// Tempo vu par les plugins (`bbfx.tempo.*`).
 ///
-/// Unifies three potential BPM sources (AUDIO via BeatDetectorNode,
-/// MIDI_CLOCK via MidiClockGenerator, or MANUAL set by the user) behind
-/// one stable API that plugins and nodes can consume via `bbfx.tempo.*`.
+/// Le tempo et le battement sont ceux de RootTimeNode ; rien n'est gardé ici. `Source`
+/// note seulement qui le plugin veut suivre.
 ///
 /// Callbacks are scheduled on "next beat", "next bar" (4 beats), or
 /// "every Nth subdivision" and fire during update() (main-thread only).
@@ -26,16 +25,12 @@ public:
     void  setSource(Source s);
     Source getSource() const;
 
-    // Manual BPM only used when source == MANUAL.
+    /// Change le tempo du logiciel, comme la saisie dans la timeline.
     void  setManualBPM(float bpm);
-    float getManualBPM() const;
-
-    // Effective BPM (picks the right source).
     float getBPM() const;
 
-    // Pulled from the engine's RootTimeNode — accumulating beats since
-    // project start. Wraps to 0..1 for `getBeatPhase()`, stays unbounded
-    // for `getBeat()` (useful for bar math : `math.floor(beat/4)`).
+    // Battements depuis le départ. `getBeatPhase()` va de 0 à 1 ; `getBeat()` n'est pas
+    // borné (pour les mesures : `math.floor(beat/4)`).
     float getBeat()       const;
     float getBeatPhase()  const;
 
@@ -64,7 +59,6 @@ private:
 
     mutable std::mutex mMutex;
     Source mSource     = Source::MANUAL;
-    float  mManualBPM  = 120.0f;
     float  mLastBeat   = 0.0f;
     int    mNextHandle = 1;
     std::vector<Pending> mPending;

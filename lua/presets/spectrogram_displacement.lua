@@ -1,39 +1,35 @@
--- Preset: spectrogram_displacement
--- Sprint S4 KILLER FEATURE demo: SpectrogramTextureNode + ShaderFxNode (displacement vertex).
--- The audio waterfall texture drives a Geosphere displacement in real time.
 local ParamSpec = require "paramspec"
 return {
-    name = "spectrogram_displacement", version = 2, category = "VJ",  -- v2 = Sprint S8 Lot AE : material flow wired
-    description = "Audio spectrogram displaces a Geosphere in real time (S4 killer)",
+    name = "spectrogram_displacement", version = 2, category = "VJ",
+    description = "The spectrum of the microphone paints a sphere that swells with the sound",
     tags = {"vj", "audio", "spectrogram", "displacement", "killer", "demo"},
-    params = ParamSpec.declare({}),
+    params = ParamSpec.declare({
+        ParamSpec.float("displacement", 0.5, {min=0, max=2, label="Swelling at full level"}),
+    }),
     build = function(params)
         return {
             type = "CompositionNode",
             primary = "mesh",
             nodes = {
-                {name="cam",     type="CameraNode"},
-                {name="light",   type="LightNode"},
-                {name="mesh",    type="SceneObjectNode"},
-                {name="audio",   type="AudioCaptureNode"},
-                {name="spectro", type="SpectrogramTextureNode",
-                  params={colormap="viridis", frequency_scale="log"}},
-                {name="color",   type="ColorShiftNode"},
-                -- v3.5.2 Sprint S8 Lot AE : MaterialBridge applique la texture
-                -- spectrogramme (texture_out → auto-wrap → material) sur la
-                -- Geosphere via Pattern 3 + extension multi-target inutile ici
-                -- (target = SceneObjectNode classique).
-                {name="bridge",  type="MaterialBridgeNode",
-                  params={lighting_mode="lit"}},
+                {name="cam",      type="CameraNode"},
+                {name="light",    type="LightNode"},
+                {name="mesh",     type="SceneObjectNode"},
+                {name="audio",    type="AudioCaptureNode"},
+                {name="analyzer", type="AudioAnalyzerNode"},
+                {name="spectro",  type="SpectrogramTextureNode", params={colormap="viridis", frequency_scale="log"}},
+                {name="level",    type="MapperNode",             params={in_max=0.3, out_min=0.03, out_max=params.displacement}},
+                {name="perlin",   type="PerlinFxNode"},
+                {name="bridge",   type="MaterialBridgeNode",     params={lighting_mode="lit"}},
             },
             links = {
-                {from="audio", fromPort="frame_ready", to="spectro", toPort="audio"},
-                {from="mesh",  fromPort="entity",      to="color",   toPort="entity"},
-                -- Material flow : spectrogram texture_out → bridge auto-wrap → mesh
+                {from="audio", fromPort="audio", to="spectro", toPort="audio"},
+                {from="audio", fromPort="audio", to="analyzer", toPort="audio"},
+                {from="analyzer", fromPort="rms", to="level", toPort="in"},
+                {from="level", fromPort="out", to="perlin", toPort="displacement"},
+                {from="mesh", fromPort="entity", to="perlin", toPort="entity"},
                 {from="spectro", fromPort="texture_ready", to="bridge", toPort="material_source"},
-                {from="mesh",    fromPort="entity",        to="bridge", toPort="entity"},
+                {from="mesh", fromPort="entity", to="bridge", toPort="entity"},
             },
-            params = params,
         }
     end
 }

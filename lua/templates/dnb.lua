@@ -7,19 +7,17 @@ return {
     bpm = 172,
     description = "Fast nervous visuals for D&B",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(172) end
         dbg.create("SceneObjectNode", "mesh")
         dbg.create("PerlinFxNode", "perlin")
         dbg.create("ParticleNode", "particles")
         dbg.create("ColorShiftNode", "color")
-        dbg.create("PostProcessNode", "chromatic")
+        dbg.create_with_param("PostProcessNode", "chromatic", "compositor", "ChromaticAberration")
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode", "light")
-        dbg.set("perlin", "amplitude", 0.35)
-        dbg.set("perlin", "frequency", 4.0)
-        dbg.set("perlin", "speed", 3.0)
-        dbg.set("color", "hue_shift", 0.7)
+        dbg.set("perlin", "displacement", 0.35)
+        dbg.set("perlin", "density", 2)
+        dbg.set("perlin", "timeDensity", 0.56)
+        dbg.set("color", "hue_shift", 252)   -- degrés
         dbg.link("mesh", "entity", "perlin", "entity")
         dbg.link("mesh", "entity", "color", "entity")
     end

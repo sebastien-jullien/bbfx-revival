@@ -9,9 +9,6 @@ return {
     bpm = 120,
     description = "Live dual-video crossfade for VJ performance — gamepad-driven beta + per-channel next-trigger.",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(120) end
-
         -- ── Phase 1 : all creates ──
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode",  "light")

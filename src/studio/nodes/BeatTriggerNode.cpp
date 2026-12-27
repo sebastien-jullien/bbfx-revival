@@ -77,7 +77,6 @@ void BeatTriggerNode::update() {
     out.at("trigger")->setValue(triggered ? 1.0f : 0.0f);
     out.at("envelope")->setValue(mEnvelope);
     out.at("phase")->setValue(beatFrac);
-    fireUpdate();
 }
 
 } // namespace bbfx

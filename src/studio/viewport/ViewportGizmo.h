@@ -7,6 +7,8 @@
 #include <OgreQuaternion.h>
 #include <string>
 
+#include "../commands/TransformCommands.h"
+
 namespace bbfx {
 
 class AnimationNode;
@@ -25,7 +27,7 @@ public:
     void setTarget(Ogre::SceneNode* node, AnimationNode* dagNode);
     void clearTarget();
     bool hasTarget() const { return mTarget != nullptr; }
-    Ogre::SceneNode* getTargetSceneNode() const { return mTarget; }
+    const AnimationNode* getNode() const { return mDAGNode; }
 
     void setTool(Tool t);
     Tool getTool() const { return mTool; }
@@ -51,12 +53,6 @@ public:
     void constrainAxis(int axis); // 0=X, 1=Y, 2=Z
     bool isInKeyboardMode() const { return mKeyboardMode; }
 
-    struct TransformState {
-        Ogre::Vector3 position{0,0,0};
-        Ogre::Vector3 scale{1,1,1};
-        Ogre::Quaternion orientation{Ogre::Quaternion::IDENTITY};
-    };
-
 private:
     Ogre::SceneManager* mScene;
     Ogre::Camera* mCamera;
@@ -76,16 +72,10 @@ private:
     // Drag state
     bool mDragging = false;
     int  mDragAxis = -1;       // 0=X, 1=Y, 2=Z, -1=none
-    TransformState mStartState;
     int mHighlightAxis = -1;
-
-    // Offset snapshot at drag start (for undo)
-    struct OffsetState {
-        Ogre::Vector3 pos{0,0,0};
-        Ogre::Vector3 rot{0,0,0};
-        Ogre::Vector3 scale{1,1,1};
-    };
-    OffsetState mStartOffsets;
+    Placement mStart;                  // place au début du geste, pour l'annulation
+    Ogre::Vector3 mTravel{0, 0, 0};    // mouvement cumulé depuis : l'aimantation s'applique à lui, pas à chaque pixel
+    void beginGesture() { mStart = placementOf(*mDAGNode); mTravel = Ogre::Vector3::ZERO; }
 
     // Keyboard mode
     bool mKeyboardMode = false;
@@ -100,15 +90,15 @@ private:
     Ogre::Vector3 getAxisVector(int axis) const;
     float projectMouseOnAxis(float dx, float dy, int axis);
 
+    /// Outil réellement utilisable sur la cible : une lampe ne fait que se déplacer.
+    Tool usableTool() const;
+    /// Applique le mouvement de la souris à la cible.
+    void drag(float dx, float dy, bool snap);
     void applyTranslate(float dx, float dy, bool snap);
     void applyRotate(float dx, float dy, bool snap);
     void applyScale(float dx, float dy, bool snap);
 
-    void syncToDAGPorts();
     void commitTransform();
-
-    TransformState captureState() const;
-    void restoreState(const TransformState& s);
 };
 
 } // namespace bbfx

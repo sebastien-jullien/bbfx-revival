@@ -27,13 +27,14 @@ camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 -- Create PerlinFxNode (clones ogrehead.mesh) then load the clone as the visible object
 local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "decl_perlin")
 perlinFx:enable()
+perlinFx:getInput("density"):setValue(25)   -- taille du bruit, dans l'unité du maillage
 local head = Object:fromMesh("decl_perlin")
 
 -- Build graph declaratively (< 15 lines)
 local handles = build({
     nodes = {
-        {name="lfo",    type="LFO",      frequency=0.5, amplitude=30.0, waveform=0},
-        {name="ramp",   type="Ramp",     rate=3.0},
+        {name="lfo",    type="LFO",      frequency=0.5, amplitude=0.25, waveform=0},
+        {name="ramp",   type="Ramp",     rate=1.0},
         {name="perlin", type="existing", ref=perlinFx},
     },
     links = {

@@ -1,70 +1,79 @@
 #pragma once
 
+#include <nlohmann/json_fwd.hpp>
+
+#include <functional>
 #include <string>
 #include <vector>
-#include <functional>
-#include <sol/forward.hpp>
 
 namespace bbfx {
 
-/// VJ Set Editor — ordered list of scenes/segments for live performance.
-/// Each segment references a project file or chord state with BPM and transition.
+/// Set Editor : liste ordonnée de projets joués l'un après l'autre, chacun avec sa durée, son
+/// tempo et sa façon de passer au suivant. La liste est gardée d'un lancement à l'autre et
+/// s'enregistre dans un fichier à elle.
 class SetEditorPanel {
 public:
-    explicit SetEditorPanel(sol::state& lua);
-
-    void render();
-
-    /// Called every frame from StudioApp — drives auto-advance playback.
-    void update(float deltaTime);
-
     struct Segment {
         std::string name = "Untitled";
-        std::string source;         // .bbfx-project path or inline chord ref
+        std::string source;              // projet à ouvrir ; vide : la scène en place continue
         int durationBars = 32;
         float bpm = 120.0f;
-        std::string transition = "cut"; // cut, crossfade, fade_in, fade_out
+        std::string transition = "cut";  // cut, crossfade, fade_in, fade_out : passage au suivant
         int transitionBeats = 4;
         std::string notes;
     };
 
-    const std::vector<Segment>& getSegments() const { return mSegments; }
-    int getCurrentSegment() const { return mCurrentSegment; }
+    /// Ce que le panneau demande au Studio.
+    struct Host {
+        std::function<void(const Segment&)> open;         // ouvre le projet, puis pose le tempo
+        std::function<void()> hold;                       // garde l'image montrée
+        std::function<void(float, float)> veil;           // part de l'image gardée, part de noir
+        std::function<std::string(bool)> chooseSet;       // fichier à ouvrir, ou à écrire (vrai)
+        std::function<std::string()> chooseProject;
+    };
+    void setHost(Host host) { mHost = std::move(host); }
+
+    void render();
+    /// Fait avancer la lecture. `beats` : battements passés depuis l'image précédente.
+    void update(double beats);
+
+    void play(int from = 0);
+    void stop();
+    /// Termine tout de suite le passage en cours : l'image revient, la lecture continue.
+    void skipFade();
     bool isPlaying() const { return mPlaying; }
-    void nextSegment();
-    void prevSegment();
+    /// Pendant la lecture, passe au segment suivant ou précédent, avec sa transition. À l'arrêt,
+    /// choisit celui d'où la lecture partira.
+    void step(int direction);
 
-    void saveSet(const std::string& path);
-    void loadSet(const std::string& path);
+    const std::vector<Segment>& getSegments() const { return mSegments; }
+    int getCurrentSegment() const { return mCurrent; }
+    double getElapsedBeats() const { return mElapsed; }
 
-    /// Callback to load a .bbfx-project file (delegated to StudioApp).
-    using LoadProjectFn = std::function<void(const std::string& projectPath)>;
-    void setLoadProjectCallback(LoadProjectFn fn) { mLoadProjectCb = std::move(fn); }
-
-    /// Callback to set the global BPM (via RootTimeNode or equivalent).
-    using SetBpmFn = std::function<void(float bpm)>;
-    void setBpmCallback(SetBpmFn fn) { mSetBpmCb = std::move(fn); }
-
-    /// Callback to set crossfade alpha (0 = previous segment fully visible, 1 = new segment).
-    using SetCrossfadeAlphaFn = std::function<void(float alpha)>;
-    void setCrossfadeAlphaCallback(SetCrossfadeAlphaFn fn) { mCrossfadeAlphaCb = std::move(fn); }
+    nlohmann::json toJson() const;
+    void fromJson(const nlohmann::json& set);
+    bool saveSet(const std::string& path) const;
+    bool loadSet(const std::string& path);
+    /// Fichier où la liste est gardée d'un lancement à l'autre ; relu tout de suite s'il existe.
+    void keepIn(const std::string& path);
 
 private:
-    void advanceToSegment(int index);
-    void stopPlayback();
+    void go(int index);
+    void enter(int index, const std::string& transition, int beats);
+    void renderSegment(int index);
+    void keep();
 
-    sol::state& mLua;
+    Host mHost;
     std::vector<Segment> mSegments;
-    int mCurrentSegment = 0;
+    std::string mKeptPath, mKept;
+    int mCurrent = 0;
     bool mPlaying = false;
-    double mElapsedBeats = 0.0;      // beats elapsed in current segment
-    bool mInTransition = false;       // true during crossfade/fade transition
-    double mTransitionBeats = 0.0;    // beats elapsed in transition phase
-
-    // Callbacks
-    LoadProjectFn mLoadProjectCb;
-    SetBpmFn mSetBpmCb;
-    SetCrossfadeAlphaFn mCrossfadeAlphaCb;
+    double mElapsed = 0.0;      // battements passés dans le segment
+    int mLeavingTo = -1;        // fondu au noir en cours vers ce segment ; la taille de la liste : la fin
+    double mLeft = 0.0;
+    double mArrival = 0.0, mArrived = 0.0;   // longueur de l'arrivée en fondu, et ce qui en est passé
+    bool mArriveFromBlack = false;
+    int mWait = 0;              // images laissées à la nouvelle scène pour se poser
 };
 
 } // namespace bbfx

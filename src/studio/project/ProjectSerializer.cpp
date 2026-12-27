@@ -1,667 +1,498 @@
 #include "ProjectSerializer.h"
+
+#include "NodeState.h"
 #include "../NodeTypeRegistry.h"
-#include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/Animator.h"
 #include "../../core/PrimitiveNodes.h"
-#include "../../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
-#include "../nodes/SceneObjectNode.h"
-#include "../../midi/MidiLearnManager.h"
+#include "../../core/Version.h"
 
-#include <sol/sol.hpp>
-#include <nlohmann/json.hpp>
-
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <ctime>
+#include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <set>
-#include <filesystem>
-#include <chrono>
-#include <iomanip>
 #include <sstream>
+
+#include <sol/sol.hpp>
 
 using json = nlohmann::json;
 
 namespace bbfx {
 
-bool ProjectSerializer::save(const std::string& path, const ProjectState& state) {
-    auto* animator = Animator::instance();
-    if (!animator) {
-        mLastError = "Animator not initialized";
-        return false;
-    }
+namespace {
 
-    json j;
-    // v3.5.2 Sprint S8 Lot AU — schema stamp pulled from BBFX_VERSION_STRING
-    // (was "3.4" hardcoded since v3.4 release). Loader stays backward-compat:
-    // it reads `j.value("version", "3.0")` and treats all known versions
-    // identically — no format break.
-    j["version"] = BBFX_VERSION_STRING;
+/// Les nœuds « shell/<n> » vivent le temps d'une connexion au port de commande.
+bool isRuntimeNode(const std::string& name) { return name.rfind("shell/", 0) == 0; }
 
-    // Timestamp (ISO 8601)
-    auto now = std::chrono::system_clock::now();
-    auto t   = std::chrono::system_clock::to_time_t(now);
-    std::ostringstream oss;
-    oss << std::put_time(std::gmtime(&t), "%FT%TZ");
-    j["created"] = oss.str();
+/// Recopie dans `to` les champs de `from` qui ne sont ni connus de cette version ni déjà écrits.
+void keepUnknown(json& to, const json& from, const std::set<std::string>& known) {
+    if (!to.is_object() || !from.is_object()) return;
+    for (const auto& [key, value] : from.items())
+        if (!known.count(key) && !to.contains(key)) to[key] = value;
+}
 
-    // Build position lookup
-    std::map<std::string, const NodePosition*> posLookup;
-    for (auto& np : state.nodePositions) {
-        posLookup[np.name] = &np;
-    }
+const json& member(const json& object, const char* key) {
+    static const json none;
+    if (!object.is_object()) return none;
+    const auto it = object.find(key);
+    return it == object.end() ? none : *it;
+}
 
-    // ── Graph: nodes ─────────────────────────────────────────────────────────
-    // v3.5.2 Sprint S8 Lot AU — runtime-only `shell/<n>` LuaAnimationNodes
-    // (spawned by `lua/shell/server.lua` via UID("shell/")) are NEVER serialized.
-    // They have no source string (the closure isn't a Lua string), they are
-    // hidden in NodeEditor (panels/NodeEditorPanel.cpp:254) and Debugger
-    // listings (Debugger.cpp:1144), and they were leaking into saves whenever
-    // a project was saved while a TCP shell session was active. Parity now
-    // restored across the 3 surfaces.
-    json nodes = json::array();
-    for (auto& name : animator->getRegisteredNodeNames()) {
-        if (name.rfind("shell/", 0) == 0) continue;
-        auto* node = animator->getRegisteredNode(name);
-        if (!node) continue;
+[[noreturn]] void invalid(const std::string& where, const std::string& what) {
+    throw std::runtime_error(where + ": " + what);
+}
 
-        json n;
-        n["id"]   = name;
-        n["type"] = node->getTypeName();
+/// Lit une partie du document ; une erreur dit laquelle.
+template <class Read>
+void section(const std::string& name, Read&& read) {
+    try { read(); }
+    catch (const std::exception& e) { invalid(name, e.what()); }
+}
 
-        // Position from editor if available, otherwise {0,0}
-        auto posIt = posLookup.find(name);
-        if (posIt != posLookup.end()) {
-            n["position"] = {{"x", posIt->second->x}, {"y", posIt->second->y}};
-        } else {
-            n["position"] = {{"x", 0}, {"y", 0}};
+/// Partie absente (nulle) ou du type attendu.
+const json& expect(const json& object, const char* key, json::value_t type) {
+    const json& value = member(object, key);
+    if (!value.is_null() && value.type() != type)
+        invalid(key, type == json::value_t::array ? "a list is expected" : "an object is expected");
+    return value;
+}
+
+std::array<int, 3> versionNumbers(const std::string& version) {
+    std::array<int, 3> n{};
+    std::sscanf(version.c_str(), "%d.%d.%d", &n[0], &n[1], &n[2]);
+    return n;
+}
+
+bool isOlder(const std::string& version, const char* than) { return versionNumbers(version) < versionNumbers(than); }
+
+/// Jusqu'à la 3.5.2, les nœuds de signal écrits en Lua étaient enregistrés comme des
+/// LuaAnimationNode sans code, et les vagues sous le type de base : leurs ports les désignent.
+void recoverType(json& node) {
+    const auto type = node["type"].get<std::string>();
+    if (type != "AnimationNode" && (type != "LuaAnimationNode" || !node.value("source", std::string()).empty())) return;
+    std::set<std::string> inputs;
+    for (const auto& name : member(node, "inputNames")) if (name.is_string()) inputs.insert(name.get<std::string>());
+    static const struct { const char* from; const char* type; std::vector<const char*> ports; } kSignatures[] = {
+        {"LuaAnimationNode", "LFONode",              {"waveform", "frequency", "amplitude", "phase", "beat_sync"}},
+        {"LuaAnimationNode", "RampNode",             {"target", "rate", "beat_sync"}},
+        {"LuaAnimationNode", "DelayNode",            {"in", "delay_time"}},
+        {"LuaAnimationNode", "EnvelopeFollowerNode", {"in", "attack", "release"}},
+        {"AnimationNode",    "WaveVertexShader",     {"amplitude", "frequency", "speed", "axis", "entity"}},
+    };
+    for (const auto& s : kSignatures)
+        if (type == s.from && std::all_of(s.ports.begin(), s.ports.end(), [&](const char* p) { return inputs.count(p) > 0; })) {
+            node["type"] = s.type;
+            return;
         }
+}
 
-        // Serialize input port values
-        json ports = json::object();
-        for (auto& [pname, port] : node->getInputs()) {
-            ports[pname] = port->getValue();
-        }
-        n["ports"] = ports;
+/// Réglages dont le sens a changé avec la 3.5.3.
+void convertSettings(json& node) {
+    const auto type = node["type"].get<std::string>();
+    if (type == "BeatDetectorNode") {
+        // Le nœud réagissait d'autant moins que sa sensibilité était grande.
+        if (const auto ports = node.find("ports"); ports != node.end() && ports->contains("sensitivity") && (*ports)["sensitivity"].is_number())
+            (*ports)["sensitivity"] = 1.0f - (*ports)["sensitivity"].get<float>();
+    } else if (type == "SceneObjectNode") {
+        // Cette valeur d'office s'affichait sans être appliquée : l'objet gardait les matières de son maillage.
+        if (const auto params = node.find("params"); params != node.end() && params->value("material", json()) == "BaseWhiteNoLighting")
+            (*params)["material"] = "";
+    }
+}
 
-        // Serialize Lua source code for LuaAnimationNodes
-        if (node->getTypeName() == "LuaAnimationNode") {
-            auto* luaNode = dynamic_cast<LuaAnimationNode*>(node);
-            if (luaNode && !luaNode->getSource().empty()) {
-                n["source"] = luaNode->getSource();
+/// Entrées connues du document : sert à redécouper les anciens noms « nœud.port ».
+PortRef::Exists portsOf(const json& nodes) {
+    std::map<std::string, std::set<std::string>> known;
+    for (const auto& node : nodes) {
+        auto& ports = known[node["id"].get<std::string>()];
+        for (const auto& name : member(node, "inputNames")) if (name.is_string()) ports.insert(name.get<std::string>());
+        for (const auto& [name, value] : member(node, "ports").items()) ports.insert(name);
+    }
+    return [known = std::move(known)](const PortRef& ref) {
+        const auto it = known.find(ref.node);
+        return it != known.end() && (ref.port.empty() || it->second.count(ref.port) > 0);
+    };
+}
+
+} // namespace
+
+void ProjectSerializer::checkGraph(json& graph, std::vector<NodePosition>& positions) {
+    if (!graph.is_object()) invalid("graph", "an object with nodes and links is expected");
+    expect(graph, "nodes", json::value_t::array);
+    expect(graph, "links", json::value_t::array);
+    if (!graph.contains("nodes") || graph["nodes"].is_null()) graph["nodes"] = json::array();
+    if (!graph.contains("links") || graph["links"].is_null()) graph["links"] = json::array();
+
+    for (std::size_t i = 0; i < graph["nodes"].size(); ++i) {
+        auto& node = graph["nodes"][i];
+        section("node " + std::to_string(i + 1), [&] {
+            if (!node.is_object()) throw std::runtime_error("an object is expected");
+            const auto id = node.at("id").get<std::string>();
+            const auto type = node.at("type").get<std::string>();
+            if (id.empty() || type.empty()) throw std::runtime_error("empty name or type");
+            expect(node, "ports", json::value_t::object);
+            expect(node, "params", json::value_t::object);
+            expect(node, "inputNames", json::value_t::array);
+            expect(node, "outputNames", json::value_t::array);
+            recoverType(node);
+            if (const auto& p = expect(node, "position", json::value_t::object); !p.is_null())
+                positions.push_back({id, p.value("x", 0.0f), p.value("y", 0.0f)});
+        });
+    }
+    for (std::size_t i = 0; i < graph["links"].size(); ++i)
+        section("link " + std::to_string(i + 1), [&] {
+            for (const char* key : {"from_node", "from_port", "to_node", "to_port"})
+                (void)graph["links"][i].at(key).get<std::string>();
+        });
+}
+
+namespace {
+
+void readPerformance(const json& perf, const PortRef::Exists& exists, ProjectSerializer::ProjectState& state) {
+    if (const auto& pages = expect(perf, "triggerPages", json::value_t::array); !pages.is_null()) {
+        for (const auto& pageJson : pages) {
+            auto& page = state.triggerPages.emplace_back();
+            for (const auto& s : pageJson) {
+                auto& slot = page.emplace_back();
+                slot.label = s.value("label", "");
+                slot.action = s.value("action", "");
+                slot.momentary = s.value("momentary", false);
+                slot.hue = s.value("hue", 0.0f);
+                for (const auto& action : member(s, "macroActions")) slot.macroActions.push_back(action.get<std::string>());
             }
         }
-
-        // Serialize input/output port names (for recreation)
-        json inputNames = json::array();
-        for (auto& [pname, port] : node->getInputs()) inputNames.push_back(pname);
-        n["inputNames"] = inputNames;
-        json outputNames = json::array();
-        for (auto& [pname, port] : node->getOutputs()) outputNames.push_back(pname);
-        n["outputNames"] = outputNames;
-
-        // Serialize ParamSpec values if present
-        if (node->getParamSpec() && !node->getParamSpec()->empty()) {
-            n["params"] = node->getParamSpec()->toJson();
+    } else if (const auto& triggers = expect(perf, "triggers", json::value_t::array); !triggers.is_null()) {
+        // Jusqu'à la 3.2.3 : seize noms d'accords.
+        auto& page = state.triggerPages.emplace_back(16);
+        for (std::size_t i = 0; i < std::min<std::size_t>(16, triggers.size()); ++i) {
+            page[i].label = triggers[i].get<std::string>();
+            if (!page[i].label.empty()) page[i].action = "chord:" + page[i].label;
         }
-
-        // Serialize transform offsets for SceneObjectNode (v3.3)
-        if (node->getTypeName() == "SceneObjectNode") {
-            auto* soNode = dynamic_cast<SceneObjectNode*>(node);
-            if (soNode) {
-                auto& op = soNode->getOffsetPos();
-                auto& or_ = soNode->getOffsetRot();
-                auto& os = soNode->getOffsetScale();
-                if (op != Ogre::Vector3::ZERO || or_ != Ogre::Vector3::ZERO ||
-                    os != Ogre::Vector3::UNIT_SCALE || !soNode->isDAGPriority()) {
-                    n["offsets"] = {
-                        {"px", op.x}, {"py", op.y}, {"pz", op.z},
-                        {"rx", or_.x}, {"ry", or_.y}, {"rz", or_.z},
-                        {"sx", os.x}, {"sy", os.y}, {"sz", os.z},
-                        {"dagPriority", soNode->isDAGPriority()}
-                    };
-                }
-            }
-        }
-
-        nodes.push_back(n);
     }
-    j["graph"]["nodes"] = nodes;
+    for (const auto& name : expect(perf, "compositorStack", json::value_t::array)) state.compositorStack.push_back(name.get<std::string>());
+    const auto& faders = expect(perf, "faders", json::value_t::array);
+    for (std::size_t i = 0; i < std::min<std::size_t>(8, faders.size()); ++i)
+        state.faders[i] = {faders[i].value("nodeName", ""), faders[i].value("portName", ""),
+                           faders[i].value("minVal", 0.0f), faders[i].value("maxVal", 1.0f)};
+    if (const auto& snapshots = expect(perf, "chordSnapshots", json::value_t::object); !snapshots.is_null())
+        for (const auto& [name, values] : snapshots.items()) state.chordSnapshots[name] = portValuesFromJson(values, exists);
+    state.chordZoneSnapshotsJson = expect(perf, "chordZoneSnapshots", json::value_t::object);
+}
 
-    // ── Graph: links ─────────────────────────────────────────────────────────
-    // v3.5.2 Sprint S8 Lot AU — drop any link touching a `shell/` runtime node
-    // (parity with node-loop filter above).
-    json links = json::array();
-    std::set<std::string> seenLinks;
-    for (auto& lk : animator->getLinks()) {
-        if (lk.fromNode.rfind("shell/", 0) == 0 || lk.toNode.rfind("shell/", 0) == 0) continue;
-        std::string key = lk.fromNode + "." + lk.fromPort + "->" + lk.toNode + "." + lk.toPort;
-        if (seenLinks.count(key)) continue; // skip duplicate
-        seenLinks.insert(key);
-        json l;
-        l["from_node"] = lk.fromNode;
-        l["from_port"] = lk.fromPort;
-        l["to_node"]   = lk.toNode;
-        l["to_port"]   = lk.toPort;
-        links.push_back(l);
-    }
-    j["graph"]["links"] = links;
+} // namespace
 
-    // ── Chords ───────────────────────────────────────────────────────────────
-    json chords = json::array();
-    for (auto& cb : state.chords) {
-        json c;
-        c["name"]      = cb.name;
-        c["startBeat"] = cb.startBeat;
-        c["endBeat"]   = cb.endBeat;
-        c["hue"]       = cb.hue;
-        if (!cb.snapshot.empty()) {
-            json snap;
-            for (auto& [k, v] : cb.snapshot) snap[k] = v;
-            c["snapshot"] = snap;
-        }
-        if (cb.transitionBeats != 1.0f) {
-            c["transitionBeats"] = cb.transitionBeats;
-        }
-        chords.push_back(c);
-    }
-    j["chords"] = chords;
+// ── Lecture ──────────────────────────────────────────────────────────────────
 
-    // ── Timeline ─────────────────────────────────────────────────────────────
-    j["timeline"]["bpm"]            = state.bpm;
-    j["timeline"]["time_signature"] = state.timeSignature;
-
-    // ── Performance ──────────────────────────────────────────────────────────
-    // Legacy triggers (backward compat)
-    json triggers = json::array();
-    for (int i = 0; i < 16; ++i) {
-        triggers.push_back(state.triggerChords[i]);
-    }
-    j["performance"]["triggers"] = triggers;
-
-    // Trigger pages (v3.2.4+)
-    if (!state.triggerPages.empty()) {
-        json pages = json::array();
-        for (auto& page : state.triggerPages) {
-            json p = json::array();
-            for (auto& slot : page) {
-                json s;
-                s["label"] = slot.label;
-                s["action"] = slot.action;
-                s["momentary"] = slot.momentary;
-                s["hue"] = slot.hue;
-                if (!slot.macroActions.empty()) {
-                    s["macroActions"] = slot.macroActions;
-                }
-                p.push_back(s);
-            }
-            pages.push_back(p);
-        }
-        j["performance"]["triggerPages"] = pages;
-    }
-
-    // Compositor stack (v3.2.4+)
-    if (!state.compositorStack.empty()) {
-        j["performance"]["compositorStack"] = state.compositorStack;
-    }
-
-    json faders = json::array();
-    for (int i = 0; i < 8; ++i) {
-        json f;
-        f["nodeName"] = state.faders[i].nodeName;
-        f["portName"] = state.faders[i].portName;
-        f["minVal"] = state.faders[i].minVal;
-        f["maxVal"] = state.faders[i].maxVal;
-        faders.push_back(f);
-    }
-    j["performance"]["faders"] = faders;
-
-    json quickAccess = json::array();
-    for (int i = 0; i < 8; ++i) {
-        json qa;
-        qa["label"]  = state.quickAccess[i].label;
-        qa["target"] = state.quickAccess[i].target;
-        quickAccess.push_back(qa);
-    }
-    j["performance"]["quickAccess"] = quickAccess;
-
-    // Chord snapshots (v3.3 Performance Edition)
-    if (!state.chordSnapshots.empty()) {
-        json csJson = json::object();
-        for (auto& [name, snapData] : state.chordSnapshots) {
-            json snapJson = json::object();
-            for (auto& [key, val] : snapData) {
-                snapJson[key] = val;
-            }
-            csJson[name] = snapJson;
-        }
-        j["performance"]["chordSnapshots"] = csJson;
-    }
-
-    // Zone snapshots (v3.4 Lot O — Scene Switcher)
-    if (!state.chordZoneSnapshotsJson.is_null() && !state.chordZoneSnapshotsJson.empty()) {
-        j["performance"]["chordZoneSnapshots"] = state.chordZoneSnapshotsJson;
-    }
-
-    // ── Automation ──────────────────────────────────────────────────────────
-    j["automation"] = state.automation.toJson();
-
-    // ── MIDI mappings (v3.3) ────────────────────────────────────────────────
-    j["midi_mappings"] = MidiLearnManager::instance().toJson();
-
-    // ── Outputs (v3.4) ───────────────────────────────────────────────────────
-    if (!state.outputsJson.is_null() && state.outputsJson.is_array()) {
-        j["outputs"] = state.outputsJson;
-    }
-
-    // ── Extra extensible data (v3.4 Lot E+) ─────────────────────────────────
-    if (!state.extraJson.is_null() && state.extraJson.is_object()) {
-        j["extra"] = state.extraJson;
-    }
-
-    // ── Media paths ──────────────────────────────────────────────────────────
-    j["media"]["videos"]  = json::array();
-    j["media"]["shaders"] = json::array();
-
-    // ── Write atomically (temp file → rename) ────────────────────────────────
-    std::string tmpPath = path + ".tmp";
+bool ProjectSerializer::read(const std::string& path, Document& document) {
     try {
-        std::ofstream ofs(tmpPath);
-        if (!ofs.is_open()) {
-            mLastError = "Cannot open for writing: " + tmpPath;
-            return false;
-        }
-        ofs << j.dump(2); // indent=2 for readability
-        ofs.close();
+        std::ifstream file(path, std::ios::binary);
+        if (!file) throw std::runtime_error(std::filesystem::exists(path) ? "the file cannot be opened" : "the file does not exist");
+        document = {};
+        auto& root = document.root;
+        root = json::parse(file);
+        if (!root.is_object()) throw std::runtime_error("this is not a BBFx project");
+        auto& state = document.state;
+        document.version = root.value("version", "3.0");
 
-        std::filesystem::rename(tmpPath, path);
-        std::cout << "[ProjectSerializer] Saved → " << path << std::endl;
+        if (!root["graph"].is_object()) invalid("graph", "this is not a BBFx project");
+        checkGraph(root["graph"], state.nodePositions);
+        if (isOlder(document.version, "3.5.3"))
+            section("graph", [&] {
+                for (auto& node : root["graph"]["nodes"]) convertSettings(node);
+                // Cette entrée de l'incrustation plein écran n'a jamais agi.
+                auto& links = root["graph"]["links"];
+                for (auto it = links.begin(); it != links.end();)
+                    it = it->is_object() && it->value("to_port", std::string()) == "camera_target" ? links.erase(it) : std::next(it);
+            });
+        const auto exists = portsOf(root["graph"]["nodes"]);
+        section("chords", [&] {
+            for (const auto& c : expect(root, "chords", json::value_t::array)) {
+                ChordData chord{c.value("name", ""), c.value("startBeat", 0.0f), c.value("endBeat", 4.0f), c.value("hue", 0.0f)};
+                chord.transitionBeats = c.value("transitionBeats", 1.0f);
+                chord.snapshot = portValuesFromJson(member(c, "snapshot"), exists);
+                state.chords.push_back(std::move(chord));
+            }
+        });
+        section("timeline", [&] {
+            if (const auto& t = expect(root, "timeline", json::value_t::object); !t.is_null()) {
+                state.bpm = t.value("bpm", 120.0f);
+                state.timeSignature = t.value("time_signature", "4/4");
+            }
+            // Jusqu'à la 3.5.2, ce champ valait toujours 120 : le tempo réglé est celui du nœud.
+            if (isOlder(document.version, "3.5.3"))
+                for (const auto& node : root["graph"]["nodes"])
+                    if (node["type"] == "RootTimeNode")
+                        if (const float bpm = member(node, "ports").value("bpm", 0.0f); bpm > 0.0f) state.bpm = bpm;
+        });
+        section("performance", [&] {
+            if (const auto& p = expect(root, "performance", json::value_t::object); !p.is_null()) readPerformance(p, exists, state);
+        });
+        section("automation", [&] {
+            if (const auto& a = expect(root, "automation", json::value_t::object); !a.is_null()) state.automation.fromJson(a);
+        });
+        state.outputsJson = expect(root, "outputs", json::value_t::array);
+        if (const auto& extra = expect(root, "extra", json::value_t::object); !extra.is_null()) state.extraJson = extra;
+        // Écrites deux fois jusqu'à la 3.5.2.
+        for (const json* midi : {&expect(root, "midi_mappings", json::value_t::array), &member(state.extraJson, "midiBindings")})
+            if (midi->is_array() && !midi->empty()) { state.midiMappings = *midi; break; }
         return true;
-
     } catch (const std::exception& e) {
         mLastError = e.what();
-        std::filesystem::remove(tmpPath);
         return false;
     }
 }
 
-bool ProjectSerializer::load(const std::string& path, sol::state& lua, ProjectState* outState) {
+std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& graph, sol::state& lua) {
+    // Le nom obtenu peut différer du nom demandé s'il est déjà pris.
+    std::map<std::string, std::string> actual;
+    {
+        // Le projet contient déjà ses nœuds voisins : les fabriques n'en ajoutent pas.
+        NodeTypeRegistry::WithoutCompanions scope;
+        for (const auto& saved : graph["nodes"]) {
+            const auto id = saved["id"].get<std::string>();
+            if (isRuntimeNode(id)) continue;   // projets d'avant la 3.5.2
+            if (saved["type"] == "RootTimeNode") {
+                if (auto* time = RootTimeNode::instance()) {
+                    applyNodeState(*time, saved);
+                    actual[id] = time->getName();
+                }
+                continue;
+            }
+            std::string problem;
+            const auto* node = restoreNode(saved, id, lua, problem);
+            if (actual.count(id)) problem = "this name appears twice in the file";
+            else actual[id] = node->getName();
+            if (!problem.empty()) addProblem("Node '" + id + "': " + problem);
+            else if (!node->getErrorText().empty()) addProblem("Node '" + id + "': " + node->getErrorText());
+            if (saved.value("scripted", false))
+                addProblem("Node '" + id + "': its code belongs to the script that created it, the project does not have it");
+        }
+    }
+    const auto name = [&](const json& link, const char* key) {
+        const auto id = link[key].get<std::string>();
+        const auto it = actual.find(id);
+        return it == actual.end() ? id : it->second;
+    };
+    for (const auto& link : graph["links"]) {
+        const auto from = link["from_node"].get<std::string>(), to = link["to_node"].get<std::string>();
+        if (isRuntimeNode(from) || isRuntimeNode(to)) continue;
+        const auto fromPort = link["from_port"].get<std::string>(), toPort = link["to_port"].get<std::string>();
+        if (!restoreLink(name(link, "from_node"), fromPort, name(link, "to_node"), toPort))
+            addProblem("Link '" + from + "." + fromPort + "' to '" + to + "." + toPort + "': one of the ports no longer exists");
+    }
+    return actual;
+}
+
+void ProjectSerializer::build(Document& document, sol::state& lua) {
+    mProblems.clear();
+    auto* animator = Animator::instance();
+    if (!animator) return;
+    if (isOlder(BBFX_VERSION_STRING, document.version.c_str()))
+        addProblem("Saved by BBFx " + document.version + ", newer than this one (" BBFX_VERSION_STRING ").");
+
+    const auto actual = buildGraph(document.root["graph"], lua);
+    std::erase_if(document.state.nodePositions, [&](NodePosition& p) {
+        const auto it = actual.find(p.name);
+        if (it == actual.end()) return true;
+        p.name = it->second;
+        return false;
+    });
+
+    if (isOlder(document.version, "3.5.3")) {
+        // Les liens vers les objets 3D et vers le son n'étaient pas toujours écrits.
+        const auto linkEntity = [&](const std::string& scene, const std::string& target) {
+            for (const auto& l : animator->getLinks())
+                if (l.fromNode == scene && l.fromPort == "entity" && l.toNode == target && l.toPort == "entity") return;
+            restoreLink(scene, "entity", target, "entity");
+        };
+        const auto hasEntity = [&](const std::string& node, bool output) {
+            auto* n = animator->getRegisteredNode(node);
+            return n && (output ? n->getOutputs() : n->getInputs()).count("entity") > 0;
+        };
+        for (const auto& l : animator->getLinks()) {
+            if (l.fromPort == "entity" || l.toPort == "entity") continue;
+            if (hasEntity(l.toNode, true) && hasEntity(l.fromNode, false)) linkEntity(l.toNode, l.fromNode);
+            else if (hasEntity(l.fromNode, true) && hasEntity(l.toNode, false)) linkEntity(l.fromNode, l.toNode);
+        }
+        // Un nœud Lua dont le code nomme un objet 3D agit sur lui.
+        const auto names = animator->getRegisteredNodeNames();
+        for (const auto& lname : names) {
+            const auto* luaNode = dynamic_cast<LuaAnimationNode*>(animator->getRegisteredNode(lname));
+            if (!luaNode || luaNode->getSource().empty() || !hasEntity(lname, false)) continue;
+            for (const auto& other : names)
+                if (other != lname && hasEntity(other, true) && luaNode->getSource().find(other) != std::string::npos)
+                    linkEntity(other, lname);
+        }
+        NodeTypeRegistry::instance().completeAll(lua);
+    }
+
+    mOriginal = document.root;
+}
+
+void ProjectSerializer::addProblem(std::string problem) {
+    std::cerr << "[Project] " << problem << std::endl;
+    mProblems.push_back(std::move(problem));
+}
+
+void ProjectSerializer::renameNode(const std::string& from, const std::string& to) {
+    const nlohmann::json::json_pointer nodes("/graph/nodes");
+    if (!mOriginal.contains(nodes) || !mOriginal[nodes].is_array()) return;
+    for (auto& node : mOriginal[nodes])
+        if (node.is_object() && node.value("id", std::string()) == from) node["id"] = to;
+}
+
+void ProjectSerializer::forgetDocument() {
+    mOriginal = nullptr;
+    mProblems.clear();
+}
+
+// ── Écriture ─────────────────────────────────────────────────────────────────
+
+json ProjectSerializer::stateToJson(const ProjectState& state) {
+    json j;
+    json chords = json::array();
+    for (const auto& cb : state.chords) {
+        json c = {{"name", cb.name}, {"startBeat", cb.startBeat}, {"endBeat", cb.endBeat}, {"hue", cb.hue}};
+        if (!cb.snapshot.empty()) c["snapshot"] = toJson(cb.snapshot);
+        if (cb.transitionBeats != 1.0f) c["transitionBeats"] = cb.transitionBeats;
+        chords.push_back(std::move(c));
+    }
+    j["chords"] = std::move(chords);
+    j["timeline"] = {{"bpm", state.bpm}, {"time_signature", state.timeSignature}};
+    j["automation"] = state.automation.toJson();
+
+    json pages = json::array();
+    for (const auto& page : state.triggerPages) {
+        json p = json::array();
+        for (const auto& slot : page) {
+            json s = {{"label", slot.label}, {"action", slot.action}, {"momentary", slot.momentary}, {"hue", slot.hue}};
+            if (!slot.macroActions.empty()) s["macroActions"] = slot.macroActions;
+            p.push_back(std::move(s));
+        }
+        pages.push_back(std::move(p));
+    }
+    auto& perf = j["performance"];
+    perf["triggerPages"] = std::move(pages);
+    perf["compositorStack"] = state.compositorStack;
+    perf["faders"] = json::array();
+    for (const auto& f : state.faders)
+        perf["faders"].push_back({{"nodeName", f.nodeName}, {"portName", f.portName}, {"minVal", f.minVal}, {"maxVal", f.maxVal}});
+    perf["chordSnapshots"] = json::object();
+    for (const auto& [name, values] : state.chordSnapshots) perf["chordSnapshots"][name] = toJson(values);
+    if (!state.chordZoneSnapshotsJson.empty()) perf["chordZoneSnapshots"] = state.chordZoneSnapshotsJson;
+
+    j["midi_mappings"] = state.midiMappings;
+    if (state.outputsJson.is_array()) j["outputs"] = state.outputsJson;
+    j["extra"] = state.extraJson;
+    return j;
+}
+
+json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, const std::set<std::string>* only) {
+    auto* animator = Animator::instance();
+    std::map<std::string, const NodePosition*> positions;
+    for (const auto& p : known) positions[p.name] = &p;
+    const auto wanted = [&](const std::string& name) { return !isRuntimeNode(name) && (!only || only->count(name) > 0); };
+    const auto isClock = [&](const std::string& name) {
+        return RootTimeNode::instance() && RootTimeNode::instance()->getName() == name;
+    };
+
+    json nodes = json::array(), links = json::array();
+    for (const auto& name : animator->getRegisteredNodeNames()) {
+        const auto* node = animator->getRegisteredNode(name);
+        if (!node || !wanted(name)) continue;
+        json n = captureNode(*node);
+        if (const auto it = positions.find(name); it != positions.end())
+            n["position"] = {{"x", it->second->x}, {"y", it->second->y}};
+        nodes.push_back(std::move(n));
+    }
+    std::set<std::array<std::string, 4>> seen;
+    for (const auto& l : animator->getLinks()) {
+        if (!wanted(l.toNode) || !(wanted(l.fromNode) || isClock(l.fromNode))) continue;
+        if (!seen.insert({l.fromNode, l.fromPort, l.toNode, l.toPort}).second) continue;
+        links.push_back({{"from_node", l.fromNode}, {"from_port", l.fromPort}, {"to_node", l.toNode}, {"to_port", l.toPort}});
+    }
+    return {{"nodes", std::move(nodes)}, {"links", std::move(links)}};
+}
+
+json ProjectSerializer::buildDocument(const ProjectState& state) const {
+    json j = stateToJson(state);
+    j["version"] = BBFX_VERSION_STRING;
+    const auto now = std::time(nullptr);
+    std::ostringstream stamp;
+    stamp << std::put_time(std::gmtime(&now), "%FT%TZ");
+    j["created"] = stamp.str();
+    j["media"] = {{"videos", json::array()}, {"shaders", json::array()}};
+
+    // ── Graphe ──
+    j["graph"] = captureGraph(state.nodePositions);
+    static const std::set<std::string> kNodeFields = {"id", "type", "position", "ports", "inputNames", "outputNames",
+        "params", "source", "scripted", "offsets", "visible", "locked"};
+    std::map<std::string, const json*> originals;
+    for (const auto& n : member(member(mOriginal, "graph"), "nodes")) originals[n.value("id", std::string())] = &n;
+    for (auto& n : j["graph"]["nodes"]) {
+        if (const auto it = originals.find(n["id"].get<std::string>()); it != originals.end() && it->second->value("type", std::string()) == n["type"]) {
+            const json& original = *it->second;
+            if (!n.contains("position") && original.contains("position")) n["position"] = original["position"];
+            if (n.contains("params")) keepUnknown(n["params"], member(original, "params"), {});
+            keepUnknown(n, original, kNodeFields);
+        }
+        if (!n.contains("position")) n["position"] = {{"x", 0}, {"y", 0}};
+    }
+
+    // ── Champs que cette version ne connaît pas ──
+    for (const char* part : {"graph", "timeline", "automation"}) keepUnknown(j[part], member(mOriginal, part), {});
+    keepUnknown(j["performance"], member(mOriginal, "performance"), {"chordZoneSnapshots"});
+    keepUnknown(j["extra"], member(mOriginal, "extra"), {"midiBindings"});
+    keepUnknown(j, mOriginal, {"outputs"});
+    for (auto& chord : j["chords"])
+        for (const auto& original : member(mOriginal, "chords"))
+            if (original.value("name", std::string()) == chord["name"]) {
+                keepUnknown(chord, original, {"snapshot", "transitionBeats"});
+                break;
+            }
+    return j;
+}
+
+bool ProjectSerializer::save(const std::string& path, const ProjectState& state, SaveKind kind) {
+    namespace fs = std::filesystem;
+    const std::string temporary = path + ".tmp";
     try {
-        std::ifstream ifs(path);
-        if (!ifs.is_open()) {
-            mLastError = "Cannot open: " + path;
-            return false;
+        if (!Animator::instance()) throw std::runtime_error("the graph is not ready");
+        json j = buildDocument(state);
+        {
+            std::ofstream file(temporary, std::ios::binary);
+            if (!file) throw std::runtime_error(fs::is_directory(fs::absolute(path).parent_path())
+                                                    ? "the folder cannot be written to" : "the folder does not exist");
+            // Un texte mal codé (fichier d'un autre système) ne doit pas empêcher d'enregistrer.
+            file << j.dump(2, ' ', false, json::error_handler_t::replace);
+            file.flush();
+            if (!file) throw std::runtime_error("the file could not be written entirely (disk full?)");
         }
-
-        json j = json::parse(ifs);
-
-        auto* animator = Animator::instance();
-        if (!animator) {
-            mLastError = "Animator not initialized";
-            return false;
+        if (kind == SaveKind::Project && fs::exists(path)) {
+            // Le fichier en place peut ne pas être un projet lisible : il est alors remplacé.
+            std::ifstream current(path, std::ios::binary);
+            const json previous = json::parse(current, nullptr, false);
+            const std::string version = previous.is_object() ? previous.value("version", "3.0") : "";
+            const fs::path backup = path + "." + version + ".bak";
+            if (!version.empty() && version != BBFX_VERSION_STRING && !fs::exists(backup)) fs::copy_file(path, backup);
         }
-
-        // Version check for backward compat
-        std::string version = j.value("version", "3.0");
-
-        // ── Restore nodes ─────────────────────────────────────────────────────
-        if (j.contains("graph") && j["graph"].contains("nodes")) {
-            for (auto& n : j["graph"]["nodes"]) {
-                std::string name = n.value("id", "");
-                std::string type = n.value("type", "");
-
-                AnimationNode* node = animator->getRegisteredNode(name);
-
-                // Create node if it doesn't already exist
-                if (!node) {
-                    if (type == "AccumulatorNode") {
-                        auto* created = new AccumulatorNode();
-                        animator->registerNode(created);
-                        node = created;
-                    } else if (type == "LuaAnimationNode") {
-                        sol::function noop = lua.load("return function(node) end")().get<sol::function>();
-                        auto* created = new LuaAnimationNode(name, noop);
-                        // Restore custom ports from saved names (instead of default in/out)
-                        if (n.contains("inputNames")) {
-                            for (auto& pn : n["inputNames"]) {
-                                std::string portName = pn.get<std::string>();
-                                if (created->getInputs().find(portName) == created->getInputs().end())
-                                    created->addInput(portName);
-                            }
-                        } else {
-                            created->addInput("in");
-                        }
-                        if (n.contains("outputNames")) {
-                            for (auto& pn : n["outputNames"]) {
-                                std::string portName = pn.get<std::string>();
-                                if (created->getOutputs().find(portName) == created->getOutputs().end())
-                                    created->addOutput(portName);
-                            }
-                        } else {
-                            created->addOutput("out");
-                        }
-                        // Register ports in DAG
-                        for (auto& [pn, port] : created->getInputs()) animator->add(port);
-                        for (auto& [pn, port] : created->getOutputs()) animator->add(port);
-                        created->setListener(animator);
-                        animator->registerNode(created);
-                        node = created;
-                    } else if (type == "RootTimeNode") {
-                        node = animator->getRegisteredNode(name);
-                    } else {
-                        // v3.2: try NodeTypeRegistry for FX/Scene/Audio/etc. nodes
-                        auto* created = NodeTypeRegistry::instance().create(type, name, lua);
-                        if (created) {
-                            node = created;
-                            std::cout << "[ProjectSerializer] Created " << type << " '" << name << "' via registry" << std::endl;
-                        } else {
-                            std::cout << "[ProjectSerializer] Unknown node type '" << type
-                                      << "', skipping '" << name << "'" << std::endl;
-                        }
-                    }
-                }
-
-                // Restore Lua source code and recompile
-                if (node && node->getTypeName() == "LuaAnimationNode" && n.contains("source")) {
-                    std::string src = n["source"].get<std::string>();
-                    auto* luaNode = dynamic_cast<LuaAnimationNode*>(node);
-                    if (luaNode && !src.empty()) {
-                        std::string fullSrc = "return function(node)\n" + src + "\nend";
-                        auto loadResult = lua.load(fullSrc);
-                        if (loadResult.valid()) {
-                            sol::protected_function factory = loadResult;
-                            auto callResult = factory();
-                            if (callResult.valid()) {
-                                luaNode->setUpdateFunction(callResult.get<sol::function>());
-                                luaNode->setSource(src);
-                                std::cout << "[ProjectSerializer] Compiled Lua for '" << name << "'" << std::endl;
-                            } else {
-                                sol::error err = callResult;
-                                std::cerr << "[ProjectSerializer] Lua call error for '" << name << "': " << err.what() << std::endl;
-                            }
-                        } else {
-                            sol::error err = loadResult;
-                            std::cerr << "[ProjectSerializer] Lua compile error for '" << name << "': " << err.what() << std::endl;
-                        }
-                    }
-                }
-
-                // Restore port values
-                if (node && n.contains("ports")) {
-                    for (auto& [portName, val] : n["ports"].items()) {
-                        auto& inputs = node->getInputs();
-                        auto it = inputs.find(portName);
-                        if (it != inputs.end() && val.is_number()) {
-                            it->second->setValue(val.get<float>());   // garde type : projet édité à la main ne crashe pas
-                        }
-                    }
-                }
-
-                // Restore ParamSpec values if present
-                if (node && node->getParamSpec() && n.contains("params")) {
-                    node->getParamSpec()->fromJson(n["params"]);
-                }
-
-                // Restore transform offsets for SceneObjectNode (v3.3)
-                if (node && node->getTypeName() == "SceneObjectNode" && n.contains("offsets")) {
-                    auto* soNode = dynamic_cast<SceneObjectNode*>(node);
-                    if (soNode) {
-                        auto& o = n["offsets"];
-                        soNode->setOffsetPos(Ogre::Vector3(
-                            o.value("px", 0.0f), o.value("py", 0.0f), o.value("pz", 0.0f)));
-                        soNode->setOffsetRot(Ogre::Vector3(
-                            o.value("rx", 0.0f), o.value("ry", 0.0f), o.value("rz", 0.0f)));
-                        soNode->setOffsetScale(Ogre::Vector3(
-                            o.value("sx", 1.0f), o.value("sy", 1.0f), o.value("sz", 1.0f)));
-                        soNode->setDAGPriority(o.value("dagPriority", true));
-                    }
-                }
-
-                // Restore position if outState is provided
-                if (outState && n.contains("position")) {
-                    NodePosition np;
-                    np.name = name;
-                    np.x = n["position"].value("x", 0.0f);
-                    np.y = n["position"].value("y", 0.0f);
-                    outState->nodePositions.push_back(np);
-                }
-            }
-        }
-
-        // ── Restore links ─────────────────────────────────────────────────────
-        if (j.contains("graph") && j["graph"].contains("links")) {
-            for (auto& lk : j["graph"]["links"]) {
-                std::string fromNode = lk.value("from_node", "");
-                std::string fromPort = lk.value("from_port", "");
-                std::string toNode   = lk.value("to_node", "");
-                std::string toPort   = lk.value("to_port", "");
-
-                auto* fn = animator->getRegisteredNode(fromNode);
-                auto* tn = animator->getRegisteredNode(toNode);
-                if (fn && tn) {
-                    auto& outs = fn->getOutputs();
-                    auto& ins  = tn->getInputs();
-                    auto oi = outs.find(fromPort);
-                    auto ii = ins.find(toPort);
-                    if (oi != outs.end() && ii != ins.end()) {
-                        animator->link(oi->second, ii->second);
-                        // Entity→entity links: notify target to rebuild from DAG
-                        if (fromPort == "entity" && toPort == "entity") {
-                            tn->onLinkChanged();
-                        }
-                    }
-                }
-            }
-
-            // Auto-create missing entity→entity links:
-            // 1) For data-connected nodes (SceneObjectNode ↔ node with entity input)
-            // 2) For LuaAnimationNodes whose source references a SceneObjectNode by name
-            auto allLinks = animator->getLinks();
-            auto allNames = animator->getRegisteredNodeNames();
-
-            // Helper: create entity link if absent
-            auto autoEntityLink = [&](const std::string& sceneNodeName,
-                                      const std::string& targetNodeName) {
-                // Check entity link doesn't already exist
-                for (auto& el : animator->getLinks()) {
-                    if (el.fromNode == sceneNodeName && el.fromPort == "entity" &&
-                        el.toNode == targetNodeName && el.toPort == "entity")
-                        return;
-                }
-                auto* sn = animator->getRegisteredNode(sceneNodeName);
-                auto* tg = animator->getRegisteredNode(targetNodeName);
-                if (!sn || !tg) return;
-                auto sIt = sn->getOutputs().find("entity");
-                auto tIt = tg->getInputs().find("entity");
-                if (sIt == sn->getOutputs().end() || tIt == tg->getInputs().end()) return;
-                animator->link(sIt->second, tIt->second);
-                tg->onLinkChanged();
-                std::cout << "[ProjectSerializer] Auto-created entity link: "
-                          << sceneNodeName << " -> " << targetNodeName << std::endl;
-            };
-
-            // Pass 1: data-connected nodes
-            for (auto& lk : allLinks) {
-                if (lk.fromPort == "entity" || lk.toPort == "entity") continue;
-                auto* fn = animator->getRegisteredNode(lk.fromNode);
-                auto* tn = animator->getRegisteredNode(lk.toNode);
-                if (!fn || !tn) continue;
-                if (tn->getOutputs().count("entity") && fn->getInputs().count("entity"))
-                    autoEntityLink(lk.toNode, lk.fromNode);
-                else if (fn->getOutputs().count("entity") && tn->getInputs().count("entity"))
-                    autoEntityLink(lk.fromNode, lk.toNode);
-            }
-
-            // Pass 2: Lua source introspection — detect SceneObjectNode names
-            // referenced in LuaAnimationNode source code
-            for (auto& name : allNames) {
-                auto* node = animator->getRegisteredNode(name);
-                if (!node || node->getTypeName() != "LuaAnimationNode") continue;
-                if (node->getInputs().count("entity") == 0) continue;
-                auto* luaNode = dynamic_cast<LuaAnimationNode*>(node);
-                if (!luaNode) continue;
-                const auto& src = luaNode->getSource();
-                if (src.empty()) continue;
-                for (auto& otherName : allNames) {
-                    if (otherName == name) continue;
-                    auto* other = animator->getRegisteredNode(otherName);
-                    if (!other || other->getOutputs().count("entity") == 0) continue;
-                    if (src.find(otherName) != std::string::npos) {
-                        autoEntityLink(otherName, name);
-                    }
-                }
-            }
-        }
-
-        // ── Restore chords (v3.1+) ───────────────────────────────────────────
-        if (outState && j.contains("chords")) {
-            for (auto& c : j["chords"]) {
-                ChordData cd;
-                cd.name      = c.value("name", "");
-                cd.startBeat = c.value("startBeat", 0.0f);
-                cd.endBeat   = c.value("endBeat", 4.0f);
-                cd.hue       = c.value("hue", 0.0f);
-                cd.transitionBeats = c.value("transitionBeats", 1.0f);
-                if (c.contains("snapshot")) {
-                    for (auto& [k, v] : c["snapshot"].items()) {
-                        if (v.is_number()) cd.snapshot[k] = v.get<float>();
-                    }
-                }
-                outState->chords.push_back(cd);
-            }
-        }
-
-        // ── Restore timeline (v3.1+) ─────────────────────────────────────────
-        if (outState && j.contains("timeline")) {
-            outState->bpm = j["timeline"].value("bpm", 120.0f);
-            outState->timeSignature = j["timeline"].value("time_signature", "4/4");
-        }
-
-        // ── Restore performance (v3.1+) ──────────────────────────────────────
-        if (outState && j.contains("performance")) {
-            auto& perf = j["performance"];
-
-            // Legacy triggers (v3.2.3 format)
-            if (perf.contains("triggers")) {
-                auto& trigs = perf["triggers"];
-                for (int i = 0; i < 16 && i < static_cast<int>(trigs.size()); ++i) {
-                    outState->triggerChords[i] = trigs[i].get<std::string>();
-                }
-            }
-
-            // Trigger pages (v3.2.4+) — overrides legacy if present
-            if (perf.contains("triggerPages")) {
-                outState->triggerPages.clear();
-                for (auto& pageJson : perf["triggerPages"]) {
-                    std::vector<ProjectSerializer::TriggerSlotData> page;
-                    for (auto& slotJson : pageJson) {
-                        ProjectSerializer::TriggerSlotData slot;
-                        slot.label = slotJson.value("label", "");
-                        slot.action = slotJson.value("action", "");
-                        slot.momentary = slotJson.value("momentary", false);
-                        slot.hue = slotJson.value("hue", 0.0f);
-                        if (slotJson.contains("macroActions")) {
-                            for (auto& ma : slotJson["macroActions"]) {
-                                slot.macroActions.push_back(ma.get<std::string>());
-                            }
-                        }
-                        page.push_back(slot);
-                    }
-                    outState->triggerPages.push_back(page);
-                }
-            } else if (perf.contains("triggers")) {
-                // Backward compat: migrate legacy triggerChords to triggerPages
-                std::vector<ProjectSerializer::TriggerSlotData> page(16);
-                for (int i = 0; i < 16; ++i) {
-                    if (!outState->triggerChords[i].empty()) {
-                        page[i].label = outState->triggerChords[i];
-                        page[i].action = "chord:" + outState->triggerChords[i];
-                    }
-                }
-                outState->triggerPages.push_back(page);
-            }
-
-            // Compositor stack (v3.2.4+)
-            if (perf.contains("compositorStack")) {
-                outState->compositorStack.clear();
-                for (auto& name : perf["compositorStack"]) {
-                    outState->compositorStack.push_back(name.get<std::string>());
-                }
-            }
-
-            if (perf.contains("faders")) {
-                auto& fads = perf["faders"];
-                for (int i = 0; i < 8 && i < static_cast<int>(fads.size()); ++i) {
-                    outState->faders[i].nodeName = fads[i].value("nodeName", "");
-                    outState->faders[i].portName = fads[i].value("portName", "");
-                    outState->faders[i].minVal = fads[i].value("minVal", 0.0f);
-                    outState->faders[i].maxVal = fads[i].value("maxVal", 1.0f);
-                }
-            }
-            // Chord snapshots (v3.3 Performance Edition)
-            if (perf.contains("chordSnapshots")) {
-                outState->chordSnapshots.clear();
-                for (auto& [name, snapJson] : perf["chordSnapshots"].items()) {
-                    std::map<std::string, float> snapData;
-                    for (auto& [key, val] : snapJson.items()) {
-                        if (val.is_number()) snapData[key] = val.get<float>();
-                    }
-                    outState->chordSnapshots[name] = snapData;
-                }
-            }
-
-            // Zone snapshots (v3.4 Lot O — Scene Switcher)
-            if (perf.contains("chordZoneSnapshots") && perf["chordZoneSnapshots"].is_object()) {
-                outState->chordZoneSnapshotsJson = perf["chordZoneSnapshots"];
-            } else {
-                outState->chordZoneSnapshotsJson = json(); // backward compat: no zone snapshots
-            }
-
-            if (perf.contains("quickAccess")) {
-                auto& qa = perf["quickAccess"];
-                for (int i = 0; i < 8 && i < static_cast<int>(qa.size()); ++i) {
-                    outState->quickAccess[i].label  = qa[i].value("label", "+");
-                    outState->quickAccess[i].target = qa[i].value("target", "");
-                }
-            }
-        }
-
-        // ── Restore automation (v3.2.3+) ─────────────────────────────────────
-        if (outState && j.contains("automation")) {
-            outState->automation.fromJson(j["automation"]);
-        }
-
-        // ── Restore MIDI mappings (v3.3) ─────────────────────────────────────
-        if (j.contains("midi_mappings")) {
-            MidiLearnManager::instance().fromJson(j["midi_mappings"]);
-            std::cout << "[ProjectSerializer] Restored "
-                      << MidiLearnManager::instance().getBindings().size()
-                      << " MIDI mappings" << std::endl;
-        }
-
-        // ── Restore outputs (v3.4) ────────────────────────────────────────────
-        if (outState) {
-            if (j.contains("outputs") && j["outputs"].is_array()) {
-                outState->outputsJson = j["outputs"];
-            } else {
-                // Backward compat v3.3: no "outputs" section → null, caller creates default slot
-                outState->outputsJson = json();
-            }
-            // ── Restore extra data (v3.4 Lot E+) ────────────────────────────
-            if (j.contains("extra") && j["extra"].is_object()) {
-                outState->extraJson = j["extra"];
-            } else {
-                outState->extraJson = json::object();
-            }
-        }
-
-        std::cout << "[ProjectSerializer] Loaded ← " << path
-                  << " (version " << version << ")" << std::endl;
+        fs::rename(temporary, path);
+        if (kind == SaveKind::Project) mOriginal = std::move(j);
         return true;
-
+    } catch (const fs::filesystem_error& e) {
+        mLastError = e.code().message();
     } catch (const std::exception& e) {
         mLastError = e.what();
-        return false;
     }
+    std::error_code ignored;
+    fs::remove(temporary, ignored);
+    return false;
 }
 
 } // namespace bbfx

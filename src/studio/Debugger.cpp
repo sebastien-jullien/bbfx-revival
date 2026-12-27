@@ -1,7 +1,9 @@
 #include "Debugger.h"
+#include "MaterialEdits.h"
 #include "StudioApp.h"
 #include "../fx/PostProcessEffect.h"
 #include <sstream>
+#include <utility>
 #include "NodeTypeRegistry.h"
 #include "commands/CommandManager.h"
 #include "commands/NodeCommands.h"
@@ -13,6 +15,7 @@
 #include "../core/Engine.h"
 #include "../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
 #include "nodes/SceneObjectNode.h"
+#include "nodes/CameraNode.h"
 #include "nodes/FullscreenOverlayNode.h"
 #include "nodes/MaterialBridgeNode.h"
 #include "nodes/MaterialNode.h"
@@ -31,6 +34,7 @@
 #include "../fx/TextureFeedbackNode.h"
 #include "nodes/VideoCrossfadeNode.h"
 #include "nodes/MaterialAnimNode.h"
+#include "../core/LiveMaterial.h"
 #include "nodes/VideoLibraryNode.h"
 #include "../video/TheoraClipNode.h"
 #include "../video/TheoraClip.h"
@@ -56,6 +60,8 @@
 #include "panels/AssetBrowserPanel.h"
 #include "panels/NodeEditorPanel.h"
 #include <OgreMeshManager.h>
+#include <OgreParticleSystem.h>
+#include <OgreParticleEmitter.h>
 #include <OgreMaterialManager.h>
 #include <OgreMaterial.h>
 #include <OgreTechnique.h>
@@ -72,8 +78,11 @@
 #include "../network/SyncManager.h"
 #include "../network/SyncProtocol.h"
 #include "nodes/ArtnetOutputNode.h"
+#include "nodes/ParticleNode.h"
 #include "nodes/MidiOutputNode.h"
 #include "commands/EditCommands.h"   // Lot AW — tests undo EditParamCommand
+#include "../core/UserPaths.h"
+#include "PresetLoader.h"
 #include "DagSnapshot.h"              // Lot AW — test D20 sync snapshot
 #include "nodes/OscInputNode.h"       // Lot AW — test N4 file preset OSC
 #include "panels/CompositorStackPanel.h" // Lot AW — test M9 delete
@@ -95,6 +104,8 @@
 #include "../plugin/CommunityIndex.h"
 #include "../network/HttpClient.h"
 
+#include <algorithm>
+#include <functional>
 #include <iostream>
 #include <filesystem>
 #include <fstream>
@@ -107,11 +118,61 @@ namespace bbfx {
 
 static StudioApp* sApp = nullptr;
 
-// Preset group tracking: maps any node name to the list of all node names in its preset group
-static std::unordered_map<std::string, std::vector<std::string>> sPresetGroups;
+// ── File des opérations différées ────────────────────────────────────────────
+// Créer un nœud depuis un appel Lua (console réseau, script) ré-entrerait dans Lua :
+// l'opération est mise en file et exécutée au début de l'image suivante.
+struct PendingOp {
+    std::string action, arg1, arg2;
+    std::string paramName, paramValue;        // réglage posé après la création
+    std::string preParamName, preParamValue;  // réglage donné à la fabrique
+    int presetId = 0;                         // copie de preset à charger ou retirer
+    /// Commande en attente du nœud qu'elle vise. `actual` traduit le nom demandé en nom obtenu.
+    using Names = std::function<std::string(const std::string&)>;
+    std::function<void(const Names& actual)> call;
+};
+static std::vector<PendingOp> sPending;
+
+/// Vrai si la création de ce nœud est demandée mais pas encore faite : ce qui le vise doit
+/// alors attendre son tour dans la file, au lieu d'échouer.
+static bool isAwaited(const std::string& name) {
+    return std::any_of(sPending.begin(), sPending.end(), [&](const PendingOp& op) {
+        return op.action == "create" && op.arg2 == name;
+    });
+}
+
+static bool queueCall(std::function<void(const PendingOp::Names&)> call) {
+    PendingOp op;
+    op.action = "call";
+    op.call = std::move(call);
+    sPending.push_back(std::move(op));
+    return true;
+}
+
+static PendingOp presetOp(const char* action, int id) {
+    PendingOp op;
+    op.action = action;
+    op.presetId = id;
+    return op;
+}
+
+int Debugger::queuePreset(const std::string& presetName, const std::string& object) {
+    const int id = PresetLoader::reserve(presetName, object);
+    sPending.push_back(presetOp("preset", id));
+    return id;
+}
+
+int Debugger::queuePresetForSelection(const std::string& presetName) {
+    return queuePreset(presetName, sApp ? sApp->chosenObject() : "");
+}
+
+void Debugger::queuePresetUnload(int instanceId) {
+    sPending.push_back(presetOp("unload_preset", instanceId));
+}
 
 // v3.5.2 Sprint S6 Lot X — preset-load callbacks (fired after CompoundCommand executes).
 // v3.5.2 Sprint S7 Lot AA — keyed by stable id for explicit unregister (no leak in tests).
+/// Créations demandées et ratées depuis le début du dernier autotest.
+static std::vector<std::string> sFailedCreations;
 static std::map<int, Debugger::PresetLoadCallback> sPresetLoadCallbacks;
 static int sNextPresetCallbackId = 1;
 
@@ -130,43 +191,35 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     sApp = app;
     sol::table dbg = lua.create_named_table("dbg");
 
-    // ── Deferred operations queue ──────────────────────────────────────
-    // Node creation via TCP crashes due to Lua re-entrancy (the TCP shell
-    // callback is inside a Lua call, and the factory also calls lua.safe_script).
-    // Solution: queue the operation and process it at the start of the next frame.
-    struct PendingOp {
-        std::string action, arg1, arg2;
-        std::string paramName, paramValue;   // optional post-create ParamSpec injection
-        std::string preParamName, preParamValue; // optional pre-create _preset_params injection
-    };
-    static std::vector<PendingOp> sPending;
-
     lua.set_function("_dbg_process_pending", [&lua]() {
         if (sPending.empty()) return;
         auto ops = std::move(sPending);
         sPending.clear();
+        // Nom demandé → nom obtenu, pour les réglages qui suivent une création dont le
+        // nom était déjà pris.
+        std::map<std::string, std::string> renamed;
         for (auto& op : ops) {
+            // Un nœud en attente de suppression libère son nom avant toute création.
+            if (op.action == "create" || op.action == "preset") flushPendingDeletes();
             if (op.action == "create") {
-                // Pre-create: inject _preset_params if provided (for ShaderFxNode factory)
-                if (!op.preParamName.empty()) {
-                    sol::table pp = lua.create_table();
-                    pp[op.preParamName] = op.preParamValue;
-                    // Also inject the second shader path if present in paramName/paramValue
-                    if (!op.paramName.empty() && op.paramName.find("_shader") != std::string::npos) {
-                        pp[op.paramName] = op.paramValue;
-                        op.paramName.clear(); // consumed, don't inject post-create
-                        op.paramValue.clear();
+                {
+                    const std::string wanted = op.arg2;
+                    if (Animator::instance()) op.arg2 = Animator::instance()->uniqueNodeName(wanted);
+                    if (op.arg2 != wanted) {
+                        std::cerr << "[dbg] The name '" << wanted << "' is already used: the node is called '"
+                                  << op.arg2 << "'" << std::endl;
+                        renamed[wanted] = op.arg2;
+                    } else {
+                        renamed.erase(wanted);
                     }
-                    lua["_preset_params"] = pp;
-                    std::cout << "[dbg] Pre-create: _preset_params set with "
-                              << op.preParamName << "=" << op.preParamValue << std::endl;
                 }
-                CommandManager::instance().execute(
-                    std::make_unique<CreateNodeCommand>(op.arg1, op.arg2, lua));
-                // Clear _preset_params after factory execution
-                if (!op.preParamName.empty()) {
-                    lua["_preset_params"] = sol::nil;
-                }
+                // Le réglage est donné à la fabrique : certains nœuds s'en servent pour se
+                // construire (fichier vidéo, shaders). Les autres le reçoivent ensuite.
+                nlohmann::json params = nlohmann::json::object();
+                if (!op.preParamName.empty()) params[op.preParamName] = op.preParamValue;
+                if (!op.paramName.empty()) params[op.paramName] = op.paramValue;
+                CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(
+                    op.arg1, op.arg2, lua, nlohmann::json{{"params", params}}));
                 auto* node = Animator::instance()
                     ? Animator::instance()->getRegisteredNode(op.arg2) : nullptr;
                 // Post-create param injection (v3.2.4)
@@ -175,276 +228,48 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     if (p) p->stringVal = op.paramValue;
                     // Force an update so the node picks up the new param immediately
                     // (isolated nodes don't receive graph-driven updates)
-                    node->update();
+                    node->tick();
                 }
                 std::cout << "[dbg] Created " << op.arg1 << " '" << op.arg2 << "': "
                           << (node ? "OK" : "FAILED") << std::endl;
+                if (!node) sFailedCreations.push_back(op.arg1 + " '" + op.arg2 + "'");
             } else if (op.action == "preset") {
-                std::string path = "lua/presets/" + op.arg1 + ".lua";
-                auto result = lua.safe_script_file(path, sol::script_pass_on_error);
-                std::string nodeType = "LuaAnimationNode";
-                sol::table built;
-                bool hasBuilt = false;
-                sol::table presetDefaults;
-                bool hasDefaults = false;
-                if (result.valid()) {
-                    sol::table preset = result;
-                    sol::optional<sol::function> buildFn = preset["build"];
-                    if (buildFn) {
-                        // Read ParamSpec defaults from preset["params"]["_values"]
-                        sol::optional<sol::table> pspec = preset["params"];
-                        if (pspec) {
-                            sol::optional<sol::table> vals = (*pspec)["_values"];
-                            if (vals) {
-                                presetDefaults = *vals;
-                                hasDefaults = true;
-                            }
-                        }
-                        // Pass defaults to build() so it returns them as params
-                        sol::table params = hasDefaults ? presetDefaults : lua.create_table();
-                        auto br = (*buildFn)(params);
-                        if (br.valid() && br.get_type() == sol::type::table) {
-                            built = br;
-                            hasBuilt = true;
-                            sol::optional<std::string> t = built["type"];
-                            if (t) nodeType = *t;
-                        }
+                if (PresetLoader::load(op.presetId, lua)) {
+                    // Copie locale : un rappel peut en inscrire ou en retirer un autre.
+                    const auto nodes = PresetLoader::find(op.presetId)->nodes;
+                    const auto snapshot = sPresetLoadCallbacks;
+                    for (const auto& [cbId, cb] : snapshot) {
+                        if (cb) cb(nodes);
                     }
                 }
-
-                // Helper lambda: apply params from a sol::table to a node's ports and ParamSpec
-                auto applyParams = [](AnimationNode* n, sol::table& paramsTbl) {
-                    if (!n) return;
-                    auto& inputs = n->getInputs();
-                    auto* spec = n->getParamSpec();
-                    for (auto& [key, val] : paramsTbl) {
-                        if (!key.is<std::string>()) continue;
-                        std::string pname = key.as<std::string>();
-                        if (val.is<double>() || val.is<float>() || val.is<int>()) {
-                            float fv = val.as<float>();
-                            auto it = inputs.find(pname);
-                            if (it != inputs.end()) it->second->setValue(fv);
-                            if (spec) {
-                                auto* pd = spec->getParam(pname);
-                                if (pd) {
-                                    if (pd->type == ParamType::FLOAT) pd->floatVal = fv;
-                                    else if (pd->type == ParamType::INT) pd->intVal = static_cast<int>(fv);
-                                }
-                            }
-                        } else if (val.is<bool>()) {
-                            bool bv = val.as<bool>();
-                            auto it = inputs.find(pname);
-                            if (it != inputs.end()) it->second->setValue(bv ? 1.0f : 0.0f);
-                            if (spec) {
-                                auto* pd = spec->getParam(pname);
-                                if (pd && pd->type == ParamType::BOOL) pd->boolVal = bv;
-                            }
-                        } else if (val.is<std::string>()) {
-                            std::string sv = val.as<std::string>();
-                            if (spec) {
-                                auto* pd = spec->getParam(pname);
-                                if (pd) pd->stringVal = sv;
-                            }
-                        }
-                    }
-                };
-
-                // Check for Format B (multi-node): built["nodes"] is a table
-                sol::optional<sol::table> multiNodes = hasBuilt ? built.get<sol::optional<sol::table>>("nodes") : sol::nullopt;
-                if (multiNodes) {
-                    // === Format B: multi-node preset (undoable via CompoundCommand) ===
-                    auto compound = std::make_unique<CompoundCommand>("Preset '" + op.arg1 + "'");
-                    std::vector<std::string> groupNames;
-                    std::string presetPrefix = op.arg1;
-
-                    // Collect node specs for param application after creation
-                    struct NodeParamInfo { std::string name; std::string paramName; std::string sVal; float fVal; bool bVal; enum { S, F, B } kind; };
-                    std::vector<NodeParamInfo> deferredParams;
-
-                    for (auto& kv : *multiNodes) {
-                        if (!kv.second.is<sol::table>()) continue;
-                        sol::table nspec = kv.second;
-                        sol::optional<std::string> nname = nspec["name"];
-                        sol::optional<std::string> ntype = nspec["type"];
-                        if (!nname || !ntype) continue;
-                        std::string fullName = presetPrefix + "_" + *nname;
-                        groupNames.push_back(fullName);
-
-                        // For ShaderFxNode: inject shader paths into _preset_params
-                        // BEFORE creation (the factory reads them in the constructor)
-                        if (*ntype == "ShaderFxNode") {
-                            std::string vs = "perlin_deform.glsl";
-                            std::string fs = "passthrough.frag";
-                            // Read from per-node params
-                            sol::optional<sol::table> nodeParams2 = nspec["params"];
-                            if (nodeParams2) {
-                                sol::optional<std::string> nvs = (*nodeParams2)["vert_shader"];
-                                sol::optional<std::string> nfs = (*nodeParams2)["frag_shader"];
-                                if (nvs && !nvs->empty()) vs = *nvs;
-                                if (nfs && !nfs->empty()) fs = *nfs;
-                            }
-                            // Read from preset-level defaults
-                            if (hasDefaults) {
-                                sol::optional<std::string> dvs = presetDefaults["vert_shader"];
-                                sol::optional<std::string> dfs = presetDefaults["frag_shader"];
-                                if (dvs && !dvs->empty()) vs = *dvs;
-                                if (dfs && !dfs->empty()) fs = *dfs;
-                            }
-                            // Insert a LambdaCommand to set _preset_params JUST BEFORE the create
-                            compound->add(std::make_unique<LambdaCommand>("Set shader params",
-                                [&lua, vs, fs]() {
-                                    sol::table pp = lua.create_table();
-                                    pp["vert_shader"] = vs;
-                                    pp["frag_shader"] = fs;
-                                    lua["_preset_params"] = pp;
-                                },
-                                [&lua]() { lua["_preset_params"] = sol::nil; }
-                            ));
-                        }
-
-                        compound->add(std::make_unique<CreateNodeCommand>(*ntype, fullName, lua));
-
-                        // Clear _preset_params after ShaderFxNode creation
-                        if (*ntype == "ShaderFxNode") {
-                            compound->add(std::make_unique<LambdaCommand>("Clear shader params",
-                                [&lua]() { lua["_preset_params"] = sol::nil; },
-                                []() {}
-                            ));
-                        }
-                        // Collect per-node params for deferred application
-                        sol::optional<sol::table> nodeParams = nspec["params"];
-                        if (nodeParams) {
-                            for (auto& pk : *nodeParams) {
-                                if (!pk.first.is<std::string>()) continue;
-                                NodeParamInfo pi;
-                                pi.name = fullName;
-                                pi.paramName = pk.first.as<std::string>();
-                                if (pk.second.is<std::string>()) { pi.sVal = pk.second.as<std::string>(); pi.kind = NodeParamInfo::S; }
-                                else if (pk.second.is<double>()) { pi.fVal = static_cast<float>(pk.second.as<double>()); pi.kind = NodeParamInfo::F; }
-                                else if (pk.second.is<bool>()) { pi.bVal = pk.second.as<bool>(); pi.kind = NodeParamInfo::B; }
-                                else continue;
-                                deferredParams.push_back(pi);
-                            }
-                        }
-                    }
-
-                    // Add a lambda command to apply per-node params after all nodes are created
-                    if (!deferredParams.empty()) {
-                        auto params = std::make_shared<std::vector<NodeParamInfo>>(std::move(deferredParams));
-                        compound->add(std::make_unique<LambdaCommand>("Apply preset params",
-                            [params]() {
-                                auto* animator = Animator::instance();
-                                if (!animator) return;
-                                for (auto& pi : *params) {
-                                    auto* n = animator->getRegisteredNode(pi.name);
-                                    if (!n || !n->getParamSpec()) continue;
-                                    auto* pd = n->getParamSpec()->getParam(pi.paramName);
-                                    if (!pd) continue;
-                                    if (pi.kind == NodeParamInfo::S) pd->stringVal = pi.sVal;
-                                    else if (pi.kind == NodeParamInfo::F) pd->floatVal = pi.fVal;
-                                    else if (pi.kind == NodeParamInfo::B) pd->boolVal = pi.bVal;
-                                }
-                            },
-                            [params]() {
-                                // Undo: clear applied params (nodes will be deleted by CreateNodeCommand::undo anyway)
-                            }
-                        ));
-                    }
-
-                    // Add link commands
-                    sol::optional<sol::table> multiLinks = built.get<sol::optional<sol::table>>("links");
-                    if (multiLinks) {
-                        for (auto& kv : *multiLinks) {
-                            if (!kv.second.is<sol::table>()) continue;
-                            sol::table lk = kv.second;
-                            sol::optional<std::string> from = lk["from"];
-                            sol::optional<std::string> fromPort = lk["fromPort"];
-                            sol::optional<std::string> to = lk["to"];
-                            sol::optional<std::string> toPort = lk["toPort"];
-                            if (!from || !fromPort || !to || !toPort) continue;
-                            std::string fn = presetPrefix + "_" + *from;
-                            std::string tn = presetPrefix + "_" + *to;
-                            compound->add(std::make_unique<CreateLinkCommand>(fn, *fromPort, tn, *toPort));
-                        }
-                    }
-
-                    // Execute the whole compound as one undoable operation
-                    CommandManager::instance().execute(std::move(compound));
-
-                    // Register preset group for cascade deletion
-                    if (!groupNames.empty()) {
-                        for (auto& gn : groupNames) {
-                            sPresetGroups[gn] = groupNames;
-                        }
-                    }
-
-                    // v3.5.2 Sprint S6 Lot X — fire preset-load callbacks (auto-layout).
-                    // v3.5.2 Sprint S7 Lot AA — snapshot copy avoids invalidation if a
-                    // callback (un)registers another during fire.
-                    auto snapshot = sPresetLoadCallbacks;
-                    for (auto& [cbId, cb] : snapshot) {
-                        if (cb) cb(groupNames);
-                    }
-                    sol::optional<std::string> primary = built["primary"];
-                    std::string primaryName = primary ? (presetPrefix + "_" + *primary) : (groupNames.empty() ? "" : groupNames[0]);
-                    std::cout << "[dbg] Preset '" << op.arg1 << "' multi-node (" << groupNames.size()
-                              << " nodes, primary=" << primaryName << ")" << std::endl;
-                } else {
-                    // === Format A: single-node preset ===
-                    // Store preset defaults in Lua global so factories can read them at creation time
-                    // (e.g., ShaderFxNode needs to know which shader to load before node exists)
-                    if (hasDefaults) {
-                        lua["_preset_params"] = presetDefaults;
-                    } else {
-                        lua["_preset_params"] = sol::nil;
-                    }
-                    CommandManager::instance().execute(
-                        std::make_unique<CreateNodeCommand>(nodeType, op.arg1, lua));
-                    auto* node = Animator::instance()
-                        ? Animator::instance()->getRegisteredNode(op.arg1) : nullptr;
-                    lua["_preset_params"] = sol::nil; // clean up
-                    if (node) {
-                        // Apply preset defaults to node ports and ParamSpec
-                        if (hasDefaults) {
-                            applyParams(node, presetDefaults);
-                        }
-                        // Also apply anything from built["params"] (may overlap, that's OK)
-                        if (hasBuilt) {
-                            sol::optional<sol::table> bparams = built.get<sol::optional<sol::table>>("params");
-                            if (bparams) {
-                                sol::table p = *bparams;
-                                applyParams(node, p);
-                            }
-                        }
-                    }
-                    std::cout << "[dbg] Preset '" << op.arg1 << "' -> " << nodeType
-                              << ": " << (node ? "OK" : "FAILED") << std::endl;
-                }
+            } else if (op.action == "unload_preset") {
+                const int count = PresetLoader::unload(op.presetId, lua);
+                std::cout << "[dbg] Preset removed (" << count << " nodes)" << std::endl;
             } else if (op.action == "delete") {
                 auto* animator = Animator::instance();
                 if (animator) {
-                    // Check for preset group cascade deletion
-                    auto git = sPresetGroups.find(op.arg1);
-                    if (git != sPresetGroups.end()) {
-                        auto group = git->second;
-                        for (auto& gn : group) {
-                            CommandManager::instance().execute(
-                                std::make_unique<DeleteNodeCommand>(gn, lua));
-                            sPresetGroups.erase(gn);
-                        }
-                        std::cout << "[dbg] Deleted preset group (" << group.size() << " nodes)" << std::endl;
+                    // Un nœud de preset emporte sa copie entière, et elle seule.
+                    if (const auto* inst = PresetLoader::ownerOf(op.arg1)) {
+                        const int count = PresetLoader::unload(inst->id, lua);
+                        std::cout << "[dbg] Deleted preset group (" << count << " nodes)" << std::endl;
                     } else {
                         CommandManager::instance().execute(
                             std::make_unique<DeleteNodeCommand>(op.arg1, lua));
                         std::cout << "[dbg] Deleted '" << op.arg1 << "'" << std::endl;
                     }
                 }
+            } else if (op.action == "call") {
+                op.call([&](const std::string& name) {
+                    const auto it = renamed.find(name);
+                    return it == renamed.end() ? name : it->second;
+                });
             } else if (op.action == "set_param") {
                 // v3.5.2: deferred set_param chained after a deferred create.
                 // arg1=nodeName, arg2=paramName, paramValue=value (string).
                 // For numeric/bool params, the string is parsed.
                 auto* animator = Animator::instance();
                 if (animator) {
+                    if (auto rn = renamed.find(op.arg1); rn != renamed.end()) op.arg1 = rn->second;
                     auto* node = animator->getRegisteredNode(op.arg1);
                     if (node && node->getParamSpec()) {
                         auto* p = node->getParamSpec()->getParam(op.arg2);
@@ -491,7 +316,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         return true;
     };
 
-    // ── Node creation with pre-create _preset_params (v3.2.4 — for ShaderFxNode factory) ──
+    // ── Node creation with its two shader programs (v3.2.4) ──
     dbg["create_with_shader"] = [](const std::string& nodeName,
                                     const std::string& vertShader, const std::string& fragShader) -> bool {
         sPending.push_back({"create", "ShaderFxNode", nodeName,
@@ -657,11 +482,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
     dbg["video_blitted_index"] = [getClipPtr](const std::string& nodeName) -> int {
         auto* c = getClipPtr(nodeName);
-        return c ? c->getLastBlittedFwdIndex() : -1;
+        return c ? c->getShownFrame() : -1;
     };
     dbg["video_current_index"] = [getClipPtr](const std::string& nodeName) -> int {
         auto* c = getClipPtr(nodeName);
-        return c ? c->getCurrentFwdIndex() : -1;
+        return c ? c->getCurrentFrame() : -1;
     };
     dbg["video_total_frames"] = [getClipPtr](const std::string& nodeName) -> int {
         auto* c = getClipPtr(nodeName);
@@ -671,9 +496,13 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* c = getClipPtr(nodeName);
         return c ? c->getTime() : -1.0f;
     };
-    dbg["video_blitted_time"] = [getClipPtr](const std::string& nodeName) -> float {
+    dbg["video_duration"] = [getClipPtr](const std::string& nodeName) -> float {
         auto* c = getClipPtr(nodeName);
-        return c ? c->getLastBlittedTime() : -1.0f;
+        return c ? c->getDuration() : -1.0f;
+    };
+    dbg["video_decoded"] = [getClipPtr](const std::string& nodeName) -> int {
+        auto* c = getClipPtr(nodeName);
+        return c ? c->getDecodedCount() : -1;
     };
     dbg["video_is_reversed"] = [getClipPtr](const std::string& nodeName) -> bool {
         auto* c = getClipPtr(nodeName);
@@ -1041,7 +870,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Enable / Disable ──────────────────────────────────────────────
-    dbg["set_enabled"] = [](const std::string& nodeName, bool en) {
+    static const auto applySetEnabled = [](const std::string& nodeName, bool en) {
         auto* animator = Animator::instance();
         if (!animator) return;
         auto* node = animator->getRegisteredNode(nodeName);
@@ -1049,6 +878,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             node->setEnabled(en);
             std::cout << "[dbg] " << nodeName << " enabled=" << (en ? "true" : "false") << std::endl;
         }
+    };
+    dbg["set_enabled"] = [](const std::string& nodeName, bool en) {
+        if (isAwaited(nodeName)) {
+            queueCall([=](const PendingOp::Names& actual) { applySetEnabled(actual(nodeName), en); }); return;
+        }
+        applySetEnabled(nodeName, en);
     };
     dbg["is_enabled"] = [](const std::string& nodeName) -> bool {
         auto* animator = Animator::instance();
@@ -1058,15 +893,14 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Preset instantiation (deferred) ──────────────────────────────
-    dbg["preset"] = [](const std::string& presetName) -> bool {
-        // Deferred: loads preset file and creates node at start of next frame
-        sPending.push_back({"preset", presetName, "", "", "", "", ""});
+    dbg["preset"] = [](const std::string& presetName, sol::optional<std::string> object) -> bool {
+        queuePreset(presetName, object.value_or("")); // différé au début de la prochaine image
         std::cout << "[dbg] Queued: preset '" << presetName << "'" << std::endl;
         return true;
     };
 
     // ── Link creation ──────────────────────────────────────────────────
-    dbg["link"] = [](const std::string& fromNode, const std::string& fromPort,
+    static const auto applyLink = [](const std::string& fromNode, const std::string& fromPort,
                      const std::string& toNode, const std::string& toPort) -> bool {
         auto* animator = Animator::instance();
         if (!animator) return false;
@@ -1091,7 +925,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
         // Auto-create entity→entity link when connecting data ports between
         // a SceneObjectNode (entity output) and a node with entity input
-        if (fromPort != "entity" && toPort != "entity") {
+        // (pas pour un port de référence comme `mesh_source`, qui dit déjà ce qu'il lit).
+        if (fromPort != "entity" && toPort != "entity" && !iit->second->isMultiLink()) {
             std::string sceneNode, targetNode;
             if (tn->getOutputs().count("entity") && fn->getInputs().count("entity"))
                 { sceneNode = toNode; targetNode = fromNode; }
@@ -1124,9 +959,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                   << " -> " << toNode << "." << toPort << std::endl;
         return true;
     };
+    dbg["link"] = [](const std::string& fromNode, const std::string& fromPort,
+                     const std::string& toNode, const std::string& toPort) -> bool {
+        if (isAwaited(fromNode) || isAwaited(toNode))
+            return queueCall([=](const PendingOp::Names& actual) { applyLink(actual(fromNode), fromPort, actual(toNode), toPort); });
+        return applyLink(fromNode, fromPort, toNode, toPort);
+    };
 
     // ── Link removal ───────────────────────────────────────────────────
-    dbg["unlink"] = [](const std::string& fromNode, const std::string& fromPort,
+    static const auto applyUnlink = [](const std::string& fromNode, const std::string& fromPort,
                        const std::string& toNode, const std::string& toPort) -> bool {
         auto* animator = Animator::instance();
         if (!animator) { std::cerr << "[dbg] unlink: no Animator" << std::endl; return false; }
@@ -1149,9 +990,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                   << " -> " << toNode << "." << toPort << std::endl;
         return true;
     };
+    dbg["unlink"] = [](const std::string& fromNode, const std::string& fromPort,
+                       const std::string& toNode, const std::string& toPort) -> bool {
+        if (isAwaited(fromNode) || isAwaited(toNode))
+            return queueCall([=](const PendingOp::Names& actual) { applyUnlink(actual(fromNode), fromPort, actual(toNode), toPort); });
+        return applyUnlink(fromNode, fromPort, toNode, toPort);
+    };
 
     // ── Set port value ─────────────────────────────────────────────────
-    dbg["set"] = [](const std::string& nodeName, const std::string& portName, float value) -> bool {
+    static const auto applySet = [](const std::string& nodeName, const std::string& portName, float value) -> bool {
         auto* animator = Animator::instance();
         if (!animator) { std::cerr << "[dbg] set: no Animator" << std::endl; return false; }
         auto* node = animator->getRegisteredNode(nodeName);
@@ -1173,6 +1020,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
         std::cerr << "[dbg] set: port '" << nodeName << "." << portName << "' not found" << std::endl;
         return false;
+    };
+    dbg["set"] = [](const std::string& nodeName, const std::string& portName, float value) -> bool {
+        if (isAwaited(nodeName))
+            return queueCall([=](const PendingOp::Names& actual) { applySet(actual(nodeName), portName, value); });
+        CommandManager::instance().touch();
+        return applySet(nodeName, portName, value);
     };
 
     // ── Get port value ─────────────────────────────────────────────────
@@ -1250,10 +1103,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── Select a node (updates Inspector) ──────────────────────────────
     dbg["select"] = [app](const std::string& nodeName) {
-        // Trigger the selection callback (same as clicking a node in the editor)
-        if (app && app->getNodeEditorPanel()) {
-            app->getNodeEditorPanel()->selectNode(nodeName);
-        }
+        if (app) app->showSelection(nodeName, nullptr);
         std::cout << "[dbg] Selected '" << nodeName << "'" << std::endl;
     };
 
@@ -1273,13 +1123,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── List presets ───────────────────────────────────────────────────
     dbg["presets"] = []() -> sol::as_table_t<std::vector<std::string>> {
-        std::vector<std::string> result;
-        std::error_code ec;
-        for (auto& entry : std::filesystem::directory_iterator("lua/presets", ec)) {
-            if (entry.is_regular_file() && entry.path().extension() == ".lua")
-                result.push_back(entry.path().stem().string());
-        }
-        std::sort(result.begin(), result.end());
+        const auto result = ResourceEnumerator::listPresets();
         for (auto& p : result) std::cout << "  " << p << std::endl;
         std::cout << "[dbg] " << result.size() << " presets" << std::endl;
         return sol::as_table(result);
@@ -1311,7 +1155,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
         auto* sn = node->getSceneNode();
         if (!sn) {
-            std::cerr << "[dbg] attach_to_camera: SceneNode introuvable sur '"
+            std::cerr << "[dbg] attach_to_camera: no scene node on '"
                       << nodeName << "'" << std::endl;
             return false;
         }
@@ -1445,12 +1289,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         for (auto& n : toDelete) {
             gPendingDeletes.push_back(n);
         }
-        sPresetGroups.clear();
+        PresetLoader::clear();
         std::cout << "[dbg] DAG cleared (" << toDelete.size() << " nodes queued for deletion)" << std::endl;
     };
 
     // ── Set ParamSpec string value (v3.2.4) ──────────────────────────────
-    dbg["set_param"] = [](const std::string& nodeName, const std::string& paramName,
+    static const auto applySetParam = [](const std::string& nodeName, const std::string& paramName,
                           const std::string& value) -> bool {
         auto* animator = Animator::instance();
         if (!animator) return false;
@@ -1462,6 +1306,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* p = node->getParamSpec()->getParam(paramName);
         if (!p) {
             std::cerr << "[dbg] set_param: param '" << paramName << "' not found on '" << nodeName << "'" << std::endl;
+            return false;
+        }
+        if (p->creationOnly) {
+            std::cerr << "[dbg] set_param: '" << paramName << "' of '" << nodeName
+                      << "' is chosen when the node is created" << std::endl;
             return false;
         }
         // Always update stringVal — round-trip serialization preserves the original
@@ -1537,67 +1386,21 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] set_param: " << nodeName << "." << paramName << " = '" << value << "'" << std::endl;
         return true;
     };
+    dbg["set_param"] = [](const std::string& nodeName, const std::string& paramName,
+                          const std::string& value) -> bool {
+        if (isAwaited(nodeName))
+            return queueCall([=](const PendingOp::Names& actual) { applySetParam(actual(nodeName), paramName, value); });
+        CommandManager::instance().touch();
+        return applySetParam(nodeName, paramName, value);
+    };
 
     // ── Switch mode (v3.2.4) ──────────────────────────────────────────────
     dbg["mode"] = [app](const std::string& modeName) {
         if (!app) return;
-        if (modeName == "performance" || modeName == "perf" || modeName == "f5") {
-            // Access StudioApp's mPerformanceMode via a public setter
-            // For now, simulate F5 by using the app pointer
-            std::cout << "[dbg] mode: switching to Performance Mode" << std::endl;
-            // We can't directly set mPerformanceMode from here (it's private)
-            // But we can use SDL to simulate the F5 key press
-            SDL_Event evt = {};
-            evt.type = SDL_EVENT_KEY_DOWN;
-            evt.key.key = SDLK_F5;
-            evt.key.mod = 0;
-            SDL_PushEvent(&evt);
-        } else if (modeName == "studio" || modeName == "design") {
-            std::cout << "[dbg] mode: switching to Studio Mode" << std::endl;
-            SDL_Event evt = {};
-            evt.type = SDL_EVENT_KEY_DOWN;
-            evt.key.key = SDLK_ESCAPE;
-            evt.key.mod = 0;
-            SDL_PushEvent(&evt);
-        }
-    };
-
-    // ── Compositor status (v3.2.4) ────────────────────────────────────────
-    dbg["compositor_status"] = [app]() {
-        auto* animator = Animator::instance();
-        if (!animator) { std::cout << "[dbg] compositor_status: no animator" << std::endl; return; }
-
-        // List CompositorNodes in DAG
-        int count = 0;
-        for (auto& name : animator->getRegisteredNodeNames()) {
-            auto* node = animator->getRegisteredNode(name);
-            if (node && node->getTypeName() == "CompositorNode") {
-                count++;
-                auto* spec = node->getParamSpec();
-                std::string compName = "?";
-                bool enabled = true;
-                if (spec) {
-                    auto* cp = spec->getParam("compositor");
-                    auto* ep = spec->getParam("enabled");
-                    if (cp) compName = cp->stringVal;
-                    if (ep) enabled = ep->boolVal;
-                }
-                std::cout << "  CompositorNode '" << name << "' → compositor='" << compName
-                          << "' enabled=" << (enabled ? "yes" : "no") << std::endl;
-            }
-        }
-        std::cout << "[dbg] compositor_status: " << count << " CompositorNodes in DAG" << std::endl;
-
-        // Check OGRE compositor chain on RT1
-        if (app && app->getEngine()) {
-            auto* rt1 = app->getEngine()->getRenderTarget();
-            if (rt1 && rt1->getNumViewports() > 0) {
-                auto* vp1 = rt1->getViewport(0);
-                auto* chain1 = Ogre::CompositorManager::getSingleton().getCompositorChain(vp1);
-                int numInst1 = chain1 ? static_cast<int>(chain1->getNumCompositors()) : 0;
-                std::cout << "  RT1 viewport compositor chain: " << numInst1 << " instances" << std::endl;
-            }
-        }
+        const bool performance = modeName == "performance" || modeName == "perf" || modeName == "f5";
+        if (!performance && modeName != "studio" && modeName != "design") return;
+        std::cout << "[dbg] mode: switching to " << (performance ? "Performance" : "Studio") << " Mode" << std::endl;
+        app->showPerformanceMode(performance);
     };
 
     // ── Detailed node + link trace (v3.2.4) ───────────────────────────────
@@ -1748,45 +1551,26 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // ── UI automation commands (v3.2.5) ─────────────────────────────────
 
     // Multi-select nodes by name
-    dbg["select_nodes"] = [app](sol::variadic_args va) {
-        if (!app || !app->getNodeEditorPanel()) return;
-        auto* panel = app->getNodeEditorPanel();
-        // First clear, then select each
-        // Use the panel's internal API
-        std::vector<std::string> names;
-        for (auto v : va) {
-            if (v.is<std::string>()) names.push_back(v.as<std::string>());
-        }
-        // Set selection via selectNode for first, then the panel tracks via ned
-        if (!names.empty()) {
-            panel->selectNode(names[0]);
-        }
-        std::cout << "[dbg] select_nodes: " << names.size() << " nodes" << std::endl;
+    dbg["select_nodes"] = [app](sol::variadic_args names) {
+        auto* panel = app ? app->getNodeEditorPanel() : nullptr;
+        if (!panel) return;
+        std::set<std::string> selection;
+        for (auto name : names)
+            if (name.is<std::string>()) selection.insert(name.as<std::string>());
+        if (selection.empty()) panel->clearSelection();
+        else panel->setSelection(std::move(selection));
     };
-
-    // align/distribute: see full implementations below (v3.2.5 Align/Distribute section)
 
     // Create node group from current selection
     dbg["group"] = [app](const std::string& name) {
-        if (!app || !app->getNodeEditorPanel()) return;
-        auto* panel = app->getNodeEditorPanel();
-        auto& groups = const_cast<std::vector<NodeEditorPanel::NodeGroup>&>(
-            // Access mNodeGroups — we need a public accessor
-            panel->getNodeGroups());
-        NodeEditorPanel::NodeGroup grp;
-        grp.name = name;
-        grp.hue = 0.3f;
-        auto& sel = panel->getSelectedNodeNames();
-        grp.memberNames.assign(sel.begin(), sel.end());
-        groups.push_back(grp);
-        std::cout << "[dbg] group: created '" << name << "' with " << grp.memberNames.size() << " members" << std::endl;
+        if (app && app->getNodeEditorPanel()) app->getNodeEditorPanel()->groupSelection(name);
     };
 
     // Ungroup by name
     dbg["ungroup"] = [app](const std::string& name) {
         if (!app || !app->getNodeEditorPanel()) return;
         auto* panel = app->getNodeEditorPanel();
-        auto& groups = const_cast<std::vector<NodeEditorPanel::NodeGroup>&>(panel->getNodeGroups());
+        auto& groups = panel->getNodeGroups();
         for (auto it = groups.begin(); it != groups.end(); ++it) {
             if (it->name == name) {
                 groups.erase(it);
@@ -1840,19 +1624,68 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         return app->getNodeEditorPanel()->getCollapsedNodes().count(nodeName) > 0;
     };
 
-    // Crossfader: capture snapshot A or B
+    // Fondu : mémorise la scène sur le côté "A" ou "B".
     dbg["crossfade_capture"] = [app](const std::string& side) {
-        std::cout << "[dbg] crossfade_capture: " << side << " (requires PerformanceMode)" << std::endl;
+        if (app && app->getPerformanceModePanel()) app->getPerformanceModePanel()->captureCrossfade(side == "B" || side == "b");
     };
+    dbg["crossfade_preset"] = [app](const std::string& side, const std::string& preset) {
+        app->getPerformanceModePanel()->loadPresetOnSide(side == "B" || side == "b", preset);
+    };
+    dbg["crossfade_pos"] = [app]() { return app->getPerformanceModePanel()->getCrossfadePos(); };
+    dbg["crossfading"] = [app]() { return app->getPerformanceModePanel()->isCrossfading(); };
+    dbg["macro_running"] = [app]() { return app->getPerformanceModePanel()->isMacroRunning(); };
+
+    // Créations demandées et ratées depuis le dernier appel.
+    dbg["failed_creations"] = [] { return sol::as_table(std::exchange(sFailedCreations, {})); };
 
     // ── Automated test suite ───────────────────────────────────────────
-    dbg["test"] = [&lua]() {
+    dbg["test"] = [&lua, app]() -> int {
         std::cout << "\n=== BBFx Studio Debugger Test Suite ===" << std::endl;
         int pass = 0, fail = 0;
+        sFailedCreations.clear();
 
         auto check = [&](const std::string& name, bool ok) {
             if (ok) { pass++; std::cout << "  PASS: " << name << std::endl; }
             else    { fail++; std::cerr << "  FAIL: " << name << std::endl; }
+        };
+
+        // ── Lecture d'état pour les contrôles d'effet ────────────────────
+        auto outputSlot = [app](int id) -> OutputSlot* {
+            auto* mgr = app && app->getEngine() ? app->getEngine()->getOutputManager() : nullptr;
+            return mgr ? mgr->getSlot(id) : nullptr;
+        };
+        auto zoneOf = [app](int id) -> Zone* {
+            auto* map = app ? app->getSurfaceMap() : nullptr;
+            return map ? map->getZone(id) : nullptr;
+        };
+        // Charge un preset, puis contrôle que tous ses nœuds existent, sans erreur, dans
+        // un graphe cohérent. La scène est vidée ensuite.
+        auto presetLoads = [&lua](const std::string& name) {
+            const int id = queuePreset(name);
+            lua.script("_dbg_process_pending()");
+            const auto* inst = PresetLoader::find(id);
+            auto* animator = Animator::instance();
+            bool ok = inst && inst->state == PresetLoader::State::Loaded && !inst->nodes.empty();
+            if (ok) {
+                for (const auto& n : inst->nodes) {
+                    auto* node = animator->getRegisteredNode(n);
+                    ok = ok && node && node->getErrorText().empty();
+                }
+            }
+            ok = ok && animator->findInconsistencies().empty();
+            lua.script("dbg.clear()");
+            lua.script("_dbg_process_pending()");
+            return ok;
+        };
+        // Nœud dans la scène 3D porteur du seul système de particules de ce gabarit.
+        // Système de particules vivant d'un nœud réglé sur ce modèle.
+        auto particles = [](const std::string& tmpl) -> Ogre::ParticleSystem* {
+            for (const auto& name : Animator::instance()->getRegisteredNodeNames()) {
+                auto* node = dynamic_cast<ParticleNode*>(Animator::instance()->getRegisteredNode(name));
+                if (node && node->getTemplateName() == tmpl && node->getSystem() && node->getSystem()->getNumEmitters() > 0)
+                    return node->getSystem();
+            }
+            return nullptr;
         };
 
         // Clear
@@ -1924,20 +1757,20 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         // Warp
         lua.script("dbg.output_warp(" + std::to_string(outId) +
             ", 0.05, 0.0, 0.95, 0.05, 0.0, 1.0, 1.0, 1.0)");
-        check("output_warp (no crash)", true);
+        check("output_warp deforms the output", outputSlot(outId) && outputSlot(outId)->warpEnabled && !outputSlot(outId)->warpProfile.isIdentity());
 
         // Warp reset
         lua.script("dbg.output_warp_reset(" + std::to_string(outId) + ")");
-        check("output_warp_reset (no crash)", true);
+        check("output_warp_reset restores the corners", outputSlot(outId) && outputSlot(outId)->warpProfile.isIdentity());
 
         // Blend
         lua.script("dbg.output_blend(" + std::to_string(outId) +
             ", 0.1, 0.1, 0.0, 0.0, 2.2)");
-        check("output_blend (no crash)", true);
+        check("output_blend fades the edges", outputSlot(outId) && outputSlot(outId)->blendEnabled && outputSlot(outId)->blendProfile.isActive());
 
         // Blend reset
         lua.script("dbg.output_blend_reset(" + std::to_string(outId) + ")");
-        check("output_blend_reset (no crash)", true);
+        check("output_blend_reset removes the fade", outputSlot(outId) && !outputSlot(outId)->blendProfile.isActive());
 
         // ── v3.4 Tests: Surface Zones ───────────────────────────────────
         std::cout << "\n--- v3.4: Surface Zones ---" << std::endl;
@@ -1948,32 +1781,35 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
         // Assign zone to output
         lua.script("dbg.zone_assign(" + std::to_string(zoneId) + ", " + std::to_string(outId) + ")");
-        check("zone_assign (no crash)", true);
+        check("zone_assign links zone and output", zoneOf(zoneId) && zoneOf(zoneId)->outputSlotId == outId && outputSlot(outId)->zoneId == zoneId);
 
         // ── v3.4 Tests: Scene Switcher ──────────────────────────────────
         std::cout << "\n--- v3.4: Scene Switcher ---" << std::endl;
 
+        // La zone porte sa propre déformation : c'est elle que la capture enregistre.
+        if (auto* zone = zoneOf(zoneId)) { zone->warpEnabled = true; zone->warpProfile.corners[0] = 0.10f; }
         lua.script("dbg.scene_capture('test_scene_A')");
-        check("scene_capture (no crash)", true);
+        check("scene_capture A is stored", app->getPerformanceModePanel()->hasChordZoneSnapshot("test_scene_A"));
 
         // Modify warp, capture a second scene
         lua.script("dbg.output_warp(" + std::to_string(outId) +
             ", 0.0, 0.05, 0.95, 0.0, 0.0, 1.0, 1.0, 1.0)");
+        if (auto* zone = zoneOf(zoneId)) zone->warpProfile.corners[0] = 0.20f;
         lua.script("dbg.scene_capture('test_scene_B')");
-        check("scene_capture B (no crash)", true);
+        check("scene_capture B is stored", app->getPerformanceModePanel()->hasChordZoneSnapshot("test_scene_B"));
 
         // Apply scene A
         lua.script("dbg.scene_apply('test_scene_A')");
-        check("scene_apply (no crash)", true);
+        check("scene_apply brings scene A back", zoneOf(zoneId) && std::abs(zoneOf(zoneId)->warpProfile.corners[0] - 0.10f) < 1e-4f);
 
         // ── v3.4 Tests: Grid Warp ───────────────────────────────────────
         std::cout << "\n--- v3.4: Grid Warp ---" << std::endl;
 
         lua.script("dbg.output_gridwarp(" + std::to_string(outId) + ", 1, 1, 0.3, 0.3)");
-        check("output_gridwarp set point (no crash)", true);
+        check("output_gridwarp moves a point", outputSlot(outId) && outputSlot(outId)->gridWarpEnabled && !outputSlot(outId)->gridWarpProfile.isIdentity());
 
         lua.script("dbg.output_gridwarp_reset(" + std::to_string(outId) + ")");
-        check("output_gridwarp_reset (no crash)", true);
+        check("output_gridwarp_reset restores the grid", outputSlot(outId) && outputSlot(outId)->gridWarpProfile.isIdentity());
 
         // ── v3.4 Tests: Panic All ───────────────────────────────────────
         std::cout << "\n--- v3.4: Panic All ---" << std::endl;
@@ -1984,7 +1820,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         lua.script("dbg.output_blend(" + std::to_string(outId) +
             ", 0.1, 0.1, 0.0, 0.0, 2.2)");
         lua.script("dbg.panic_all()");
-        check("panic_all (no crash)", true);
+        check("panic_all resets warp and blend", outputSlot(outId) && outputSlot(outId)->warpProfile.isIdentity() && !outputSlot(outId)->blendProfile.isActive());
 
         // ── v3.4 Tests: set_param ───────────────────────────────────────
         std::cout << "\n--- v3.4: set_param ---" << std::endl;
@@ -2045,10 +1881,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("dbg.redo()");
             lua.script("_dbg_process_pending()");
 
-            // Cleanup (might already be deleted by redo, but delete is safe on missing)
-            lua.script("dbg.delete('test_undo_node')");
-            lua.script("_dbg_process_pending()");
-            check("redo (no crash)", true);
+            lua.script("_dbg_flush_deletes()");
+            check("redo: node deleted again", Animator::instance()->getRegisteredNode("test_undo_node") == nullptr);
         }
 
         // ── v3.4 Tests: Save project ────────────────────────────────────
@@ -2068,16 +1902,16 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "\n--- v3.4: scene_list ---" << std::endl;
         // scene_capture was called earlier with 'test_scene_A' and 'test_scene_B'
         lua.script("dbg.scene_list()");
-        check("scene_list (no crash)", true);
+        check("scene_list: both captures present", app->getPerformanceModePanel()->getChordZoneSnapshots().size() >= 2);
 
         // ── v3.4 Cleanup ────────────────────────────────────────────────
         std::cout << "\n--- v3.4: Cleanup ---" << std::endl;
 
         lua.script("dbg.zone_remove(" + std::to_string(zoneId) + ")");
-        check("zone_remove (no crash)", true);
+        check("zone_remove removes the zone", zoneOf(zoneId) == nullptr);
 
         lua.script("dbg.output_remove(" + std::to_string(outId) + ")");
-        check("output_remove (no crash)", true);
+        check("output_remove removes the output", outputSlot(outId) == nullptr);
 
         // ── v3.5 Lot M Tests: live protocols bindings ───────────────────
         std::cout << "\n--- v3.5 Lot M: Live protocols ---" << std::endl;
@@ -2259,8 +2093,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
             auto subgraphOk = lua.script(
                 "local path = bbfx.authoring.exportSubgraph("
-                "  { id = 'dbg-lots.subgraph', name = 'Lot S Sub' }, "
+                "  { id = 'dbg-lots.subgraph', name = 'Lot S Sub', overwrite = true }, "
                 "  { nodes = {}, links = {} }); "
+                "bbfx.plugin.uninstall('dbg-lots.subgraph'); "
                 "return type(path) == 'string' and #path > 0");
             check("authoring.exportSubgraph writes a plugin dir",
                   subgraphOk.valid() && subgraphOk.get<bool>());
@@ -2538,25 +2373,40 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 check("CameraNode default mode is orbit",
                       modeDef != nullptr && modeDef->stringVal == "orbit");
 
+                // Chaque mode place la caméra à sa façon. 0,6 s passent entre les deux calculs,
+                // sans transition, pour lire la pose finale du mode. (Avec 1 s pile, les deux
+                // poses comparées tombent de part et d'autre d'un sommet de la courbe.)
+                if (auto* tt = spec->getParam("transition_time")) tt->floatVal = 0.0f;
+                camNode->getInputs().at("shake_intensity")->setValue(0.0f);
+                auto poseOf = [&](const char* mode) {
+                    modeDef->stringVal = mode;
+                    camNode->getInputs().at("dt")->setValue(0.6f);
+                    camNode->update();
+                    return static_cast<CameraNode*>(camNode)->getPosition();
+                };
+                const float radius = camNode->getInputs().at("orbit_radius")->getValue();
+                auto flat = [](const Ogre::Vector3& p) { return std::sqrt(p.x * p.x + p.z * p.z); };
+                check("CameraNode orbit keeps its radius", std::abs(flat(poseOf("orbit")) - radius) < 0.01f);
+
                 // Switch to fly_through
-                if (modeDef) modeDef->stringVal = "fly_through";
-                camNode->update();
-                check("CameraNode fly_through mode runs", true);
+                const auto fly1 = poseOf("fly_through"), fly2 = poseOf("fly_through");
+                check("CameraNode fly_through moves along one axis",
+                      std::abs(fly2.z - fly1.z) > 0.5f && std::abs(fly2.x) < 0.01f);
 
                 // Switch to shake
-                if (modeDef) modeDef->stringVal = "shake";
-                camNode->update();
-                check("CameraNode shake mode runs", true);
+                camNode->getInputs().at("shake_intensity")->setValue(1.0f);
+                check("CameraNode shake leaves the orbit circle", std::abs(flat(poseOf("shake")) - radius) > 0.001f);
+                camNode->getInputs().at("shake_intensity")->setValue(0.0f);   // sinon il s'ajoute à tous les modes
 
                 // Switch to dolly_zoom
-                if (modeDef) modeDef->stringVal = "dolly_zoom";
-                camNode->update();
-                check("CameraNode dolly_zoom mode runs", true);
+                const auto dolly1 = poseOf("dolly_zoom"), dolly2 = poseOf("dolly_zoom");
+                check("CameraNode dolly_zoom moves on the depth axis",
+                      std::abs(dolly1.x) < 0.01f && std::abs(dolly2.z - dolly1.z) > 0.1f);
 
                 // Switch to crane
-                if (modeDef) modeDef->stringVal = "crane";
-                camNode->update();
-                check("CameraNode crane mode runs", true);
+                const auto crane1 = poseOf("crane"), crane2 = poseOf("crane");
+                check("CameraNode crane goes up and down", std::abs(crane2.y - crane1.y) > 0.1f
+                      && std::abs(flat(crane1) - 25.0f) < 0.01f);
             }
 
             lua.script("dbg.delete('test_cam_d')");
@@ -2578,7 +2428,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto* tmplDef = spec ? spec->getParam("template") : nullptr;
                 if (tmplDef) tmplDef->stringVal = "BBFx/Fire";
                 pNode->update(); // trigger template change
-                check("BBFx/Fire template loads", true);
+                check("BBFx/Fire template loads", particles("BBFx/Fire") != nullptr);
 
                 // Test color ports exist and work
                 auto& inputs = pNode->getInputs();
@@ -2592,16 +2442,20 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     inputs.at("color.g")->setValue(0.0f);
                     inputs.at("color.b")->setValue(0.0f);
                     pNode->update();
-                    check("Color ports drive emitter color", true);
+                    auto* psys = particles("BBFx/Fire");
+                    check("Color ports drive emitter color", psys && psys->getNumEmitters() > 0
+                          && psys->getEmitter(0)->getColour() == Ogre::ColourValue(1.0f, 0.0f, 0.0f, 1.0f));
                 }
 
                 // Test particle_size port
                 bool hasSize = inputs.count("particle_size") > 0;
                 check("ParticleNode has particle_size port", hasSize);
                 if (hasSize) {
+                    auto* psys = particles("BBFx/Fire");
+                    const float before = psys ? psys->getDefaultWidth() : 0.0f;
                     inputs.at("particle_size")->setValue(20.0f);
                     pNode->update();
-                    check("particle_size change accepted", true);
+                    check("particle_size scales the particles", psys && std::abs(psys->getDefaultWidth() - before * 20.0f) < 0.01f);
                 }
             }
 
@@ -2617,7 +2471,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto* tmplDef = spec ? spec->getParam("template") : nullptr;
                 if (tmplDef) tmplDef->stringVal = "BBFx/ParticleTunnel";
                 pNode->update();
-                check("BBFx/ParticleTunnel template loads", true);
+                check("BBFx/ParticleTunnel template loads", particles("BBFx/ParticleTunnel") != nullptr);
             }
             lua.script("dbg.delete('test_tunnel_e')");
             lua.script("_dbg_process_pending()");
@@ -2631,7 +2485,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto* tmplDef = spec ? spec->getParam("template") : nullptr;
                 if (tmplDef) tmplDef->stringVal = "BBFx/StarField";
                 pNode->update();
-                check("BBFx/StarField still works (non-regression)", true);
+                check("BBFx/StarField still works (non-regression)", particles("BBFx/StarField") != nullptr);
             }
             lua.script("dbg.delete('test_star_e')");
             lua.script("_dbg_process_pending()");
@@ -2641,124 +2495,60 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "\n--- v3.5.1 Lot F: Presets Correction ---" << std::endl;
         {
             // Test alias loading — perlin_pulse (alias → perlin_explosion)
-            lua.script("dbg.preset('perlin_pulse')");
-            lua.script("_dbg_process_pending()");
-            check("Alias perlin_pulse loads without crash", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("Alias perlin_pulse loads", presetLoads("perlin_pulse"));
 
             // Test alias — mirror_kaleidoscope (alias → mandelbrot_explorer)
-            lua.script("dbg.preset('mirror_kaleidoscope')");
-            lua.script("_dbg_process_pending()");
-            check("Alias mirror_kaleidoscope loads without crash", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("Alias mirror_kaleidoscope loads", presetLoads("mirror_kaleidoscope"));
 
             // Test alias — color_shift (alias → hue_cycle)
-            lua.script("dbg.preset('color_shift')");
-            lua.script("_dbg_process_pending()");
-            check("Alias color_shift loads without crash", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("Alias color_shift loads", presetLoads("color_shift"));
 
             // Test glitch_fx uses glitch_block.frag
-            lua.script("dbg.preset('glitch_fx')");
-            lua.script("_dbg_process_pending()");
-            check("glitch_fx preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("glitch_fx preset loads", presetLoads("glitch_fx"));
 
             // Test motion_trail uses motion_trail.frag
-            lua.script("dbg.preset('motion_trail')");
-            lua.script("_dbg_process_pending()");
-            check("motion_trail preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("motion_trail preset loads", presetLoads("motion_trail"));
 
             // Test particle_symphony creates multiple nodes
-            lua.script("dbg.preset('particle_symphony')");
-            lua.script("_dbg_process_pending()");
-            check("particle_symphony preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("particle_symphony preset loads", presetLoads("particle_symphony"));
         }
 
         // ── v3.5.1 Lot G: Shaders GPU ────────────────────────────────
         std::cout << "\n--- v3.5.1 Lot G: Shaders GPU ---" << std::endl;
         {
             // Test wave_gpu_morph preset
-            lua.script("dbg.preset('wave_gpu_morph')");
-            lua.script("_dbg_process_pending()");
-            check("wave_gpu_morph preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("wave_gpu_morph preset loads", presetLoads("wave_gpu_morph"));
 
             // Test datamosh preset
-            lua.script("dbg.preset('datamosh')");
-            lua.script("_dbg_process_pending()");
-            check("datamosh preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("datamosh preset loads", presetLoads("datamosh"));
 
             // Test julia_explorer preset
-            lua.script("dbg.preset('julia_explorer')");
-            lua.script("_dbg_process_pending()");
-            check("julia_explorer preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("julia_explorer preset loads", presetLoads("julia_explorer"));
 
             // Test explode_mesh preset
-            lua.script("dbg.preset('explode_mesh')");
-            lua.script("_dbg_process_pending()");
-            check("explode_mesh preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("explode_mesh preset loads", presetLoads("explode_mesh"));
 
             // Test fbm_clouds preset
-            lua.script("dbg.preset('fbm_clouds')");
-            lua.script("_dbg_process_pending()");
-            check("fbm_clouds preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("fbm_clouds preset loads", presetLoads("fbm_clouds"));
         }
 
         // ── v3.5.1 Lot H: Post-process + vec + feedback ──────────────────
         std::cout << "\n--- v3.5.1 Lot H: Post-process + vec + feedback ---" << std::endl;
         {
             // Test halftone preset loads
-            lua.script("dbg.preset('halftone_comic')");
-            lua.script("_dbg_process_pending()");
-            check("halftone_comic preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("halftone_comic preset loads", presetLoads("halftone_comic"));
 
             // Test oil_painting preset loads
-            lua.script("dbg.preset('oil_painting')");
-            lua.script("_dbg_process_pending()");
-            check("oil_painting preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("oil_painting preset loads", presetLoads("oil_painting"));
 
             // Test feedback_tunnel preset loads
-            lua.script("dbg.preset('feedback_tunnel')");
-            lua.script("_dbg_process_pending()");
-            check("feedback_tunnel preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("feedback_tunnel preset loads", presetLoads("feedback_tunnel"));
 
             // Test sketch_mode preset loads
-            lua.script("dbg.preset('sketch_mode')");
-            lua.script("_dbg_process_pending()");
-            check("sketch_mode preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("sketch_mode preset loads", presetLoads("sketch_mode"));
 
             // Test radial_zoom preset loads
-            lua.script("dbg.preset('radial_zoom')");
-            lua.script("_dbg_process_pending()");
-            check("radial_zoom preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("radial_zoom preset loads", presetLoads("radial_zoom"));
 
             // Test catalogue has 29+ effects (22 original + 7 new)
             {
@@ -2767,18 +2557,10 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             }
 
             // Test color_grade_cinematic preset
-            lua.script("dbg.preset('color_grade_cinematic')");
-            lua.script("_dbg_process_pending()");
-            check("color_grade_cinematic preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("color_grade_cinematic preset loads", presetLoads("color_grade_cinematic"));
 
             // Test glitch_corruption preset
-            lua.script("dbg.preset('glitch_corruption')");
-            lua.script("_dbg_process_pending()");
-            check("glitch_corruption preset loads", true);
-            lua.script("dbg.clear()");
-            lua.script("_dbg_process_pending()");
+            check("glitch_corruption preset loads", presetLoads("glitch_corruption"));
         }
 
         // ── v3.5.1 Lot I: Templates fonctionnels ──────────────────────────
@@ -2789,8 +2571,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 lua.script("_dbg_flush_deletes()");
                 auto* anim = Animator::instance();
                 int before = anim ? (int)anim->getRegisteredNodeNames().size() : 0;
-                lua.script("local t = dofile('lua/templates/" + name + ".lua'); if t and t.setup then t.setup() end");
-                lua.script("_dbg_process_pending()");
+                app->openSceneScript("lua/templates/" + name + ".lua", "template: " + name);
                 int after = anim ? (int)anim->getRegisteredNodeNames().size() : 0;
                 int delta = after - before;
                 check("template " + name + " creates >= " + std::to_string(minNodes) + " nodes (got " + std::to_string(delta) + ")",
@@ -2804,8 +2585,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_flush_deletes()");
             auto* animator = Animator::instance();
             int baseline = animator ? (int)animator->getRegisteredNodeNames().size() : 0;
-            lua.script("local t = dofile('lua/templates/empty.lua'); if t and t.setup then t.setup() end");
-            lua.script("_dbg_process_pending()");
+            app->openSceneScript("lua/templates/empty.lua", "template: empty");
             int emptyCount = animator ? (int)animator->getRegisteredNodeNames().size() : 0;
             check("template empty creates 0 extra nodes", emptyCount == baseline);
 
@@ -2906,7 +2686,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "\n--- v3.5.1 Lot L: Asset Browser Panel ---" << std::endl;
         {
             // AssetBrowserPanel instantiation check (no crash)
-            { AssetBrowserPanel testPanel; check("AssetBrowserPanel created without crash", true); }
+            { AssetBrowserPanel testPanel; check("AssetBrowserPanel starts empty", testPanel.heritageRenderedCount() == 0); }
 
             // ResourceEnumerator extended methods
             auto meshes = ResourceEnumerator::listMeshes();
@@ -2943,37 +2723,17 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             check("OVR-001 creation FullscreenOverlayNode with material BaseWhite",
                   fsoA != nullptr);
 
-            // v3.5.2 Sprint S8 Lot AK : `camera_locked` est désormais alias
-            // interne de `screen_aligned` (le BillboardSet attaché à la camera
-            // ne rendait pas dans le viewport). Les 2 modes user-facing créent
-            // tous deux un Rectangle2D NDC visible plein écran.
-            check("OVR-002 FSO rebuild produced a renderable Rectangle2D (camera_locked → screen_aligned alias)",
+            check("OVR-002 l'incrustation est un rectangle plein écran",
                   fsoA != nullptr && fsoA->getScreenQuad() != nullptr);
 
-            // OVR-003: toggle modes — both resolve to ScreenAligned internally post-Lot-AK.
-            bool toggleOk = true;
+            // OVR-003 : un ancien projet peut demander le mode retiré ou ses deux réglages.
+            bool oldOk = false;
             if (fsoA) {
-                lua.script("dbg.set_param('test_ovr_a', 'mode', 'screen_aligned')");
-                fsoA->update();
-                if (fsoA->getCurrentMode() != FullscreenOverlayNode::Mode::ScreenAligned) toggleOk = false;
-                if (fsoA->getScreenQuad() == nullptr) toggleOk = false;
                 lua.script("dbg.set_param('test_ovr_a', 'mode', 'camera_locked')");
                 fsoA->update();
-                // Both modes internally resolve to ScreenAligned (Rectangle2D) — alias.
-                if (fsoA->getCurrentMode() != FullscreenOverlayNode::Mode::ScreenAligned) toggleOk = false;
-                if (fsoA->getScreenQuad() == nullptr) toggleOk = false;
-            } else { toggleOk = false; }
-            check("OVR-003 toggle modes (camera_locked alias screen_aligned) no crash", toggleOk);
-
-            // OVR-004: z_offset port — Rectangle2D NDC ne dépend pas du z_offset visuellement
-            // mais l'état est conservé pour future restoration camera_locked-natif.
-            bool zOk = false;
-            if (fsoA && fsoA->getInputs().count("z_offset")) {
-                fsoA->getInputs().at("z_offset")->setValue(0.123f);
-                fsoA->update();
-                zOk = (std::abs(fsoA->getCurrentZOffset() - 0.123f) < 1e-4f);
+                oldOk = fsoA->getScreenQuad() != nullptr && !fsoA->getInputs().count("camera_target") && !fsoA->getInputs().count("z_offset");
             }
-            check("OVR-004 z_offset port accepts value (NDC mode tracks state)", zOk);
+            check("OVR-003 l'ancien mode camera_locked reste plein écran, sans réglage inutile", oldOk);
 
             // OVR-005: alpha port animated -> diffuse alpha applied to cloned material
             bool alphaOk = false;
@@ -3118,6 +2878,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     int idx0 = cyc2->getCurrentIndex();
                     // 1.5s @ dt=0.05s = 30 ticks. With period 0.5s, expect ~3 advances.
                     for (int i = 0; i < 30; ++i) {
+                        if (root) root->advance(0.05f);
                         cyc2->getInputs().at("dt")->setValue(0.05f);
                         cyc2->update();
                     }
@@ -3282,7 +3043,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
             // BLD-009: time-integrated *_speed ports (Lot AU.21 — = the 2006 TimePulseController).
             // Layer A scrolls at +1.0 uv/s, layer B at -0.5 uv/s (opposite sign). dt = 0.1 s × 3 ticks →
-            // layer A accumulator = 0.3, layer B = -0.15. tick() (not update()) — onFrameAdvance arms once/frame.
+            // layer A accumulator = 0.3, layer B = -0.15.
             bool speedOk = false;
             {
                 lua.script("dbg.texture_blend('bld_int', 'BumpyMetal.jpg', 'Water01.jpg')");
@@ -3299,7 +3060,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     if (!matPtr.isNull()) {
                         auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
                         auto* tusB = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(2);
-                        // Each *armed* tick integrates dt*speed once. 3 ticks × 0.1 × +1.0 = +0.3 ;  × -0.5 = -0.15.
+                        // Each tick integrates dt*speed once. 3 ticks × 0.1 × +1.0 = +0.3 ;  × -0.5 = -0.15.
                         speedOk = std::abs(tusA->getTextureUScroll() - 0.3f)  < 1e-4f
                                && std::abs(tusB->getTextureUScroll() - (-0.15f)) < 1e-4f;
                     }
@@ -3515,7 +3276,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     //         (on appelle ts.tick avec next=1 manuellement, en l'absence de propagation
                     //         dans le test isolé).
                     gp->getOutputs().at("buttonA")->setValue(1.0f);
-                    rt->tick();   // armed : rising edge buttonA → trigger=1
+                    rt->tick();   // rising edge buttonA → trigger=1
                     float trig = rt->getOutputs().at("trigger")->getValue();
                     ts->getInputs().at("next")->setValue(trig);   // simule propagation rt.trigger → ts.next
                     ts->tick();   // edge detect sur next → triggerNext (puis snap car dt>>transition)
@@ -3618,7 +3379,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 if (root) root->setBPM(120.0f);
                 std::vector<float> betas;
                 for (int i = 0; i < 60; ++i) {
-                    xfd->getInputs().at("dt")->setValue(0.05f);
+                    if (root) root->advance(0.05f);
                     xfd->update();
                     betas.push_back(xfd->getCurrentBeta());
                 }
@@ -3695,8 +3456,16 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     if (p) texVal = p->stringVal;
                 }
                 if (!texVal.empty()) {
-                    if (entryCount >= 10) {
-                        // Heritage mode: noms heritage resolus via assets.resolve.
+                    static const char* kHeritage[] = {
+                        "ambientcg_bark004", "ambientcg_metal043a", "polyhaven_brown_planks_03", "ambientcg_marble006",
+                        "polyhaven_concrete_layers", "ambientcg_pavingstones072", "ambientcg_paintedmetal003",
+                        "polyhaven_factory_brick", "ambientcg_rock035", "polyhaven_mossy_cobblestone"};
+                    const bool present = entryCount >= 10 && std::all_of(std::begin(kHeritage), std::end(kHeritage), [](const char* n) {
+                        const auto t = Ogre::TextureManager::getSingleton().getByName(AssetManifest::instance().resolve(n));
+                        return t && t->isLoaded();
+                    });
+                    if (present) {
+                        // Les dix textures du catalogue sont sur le disque.
                         fan3 = (texVal.find("ambientcg_") != std::string::npos
                               || texVal.find("polyhaven_") != std::string::npos);
                     } else {
@@ -3916,6 +3685,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 vlb->update();
                 int idx0 = vlb->getCurrentIndex();
                 for (int i = 0; i < 30; ++i) {
+                    if (root) root->advance(0.05f);
                     vlb->getInputs().at("dt")->setValue(0.05f);
                     vlb->update();
                 }
@@ -4018,8 +3788,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_process_pending()");
             auto* jsr = dynamic_cast<JoystickRouterNode*>(
                 animator ? animator->getRegisteredNode("test_jsr") : nullptr);
-            // NOTE: tick() (not update()) is the real per-frame entry point — it fires
-            // onFrameAdvance(), which arms JoystickRouterNode's once-per-frame edge eval.
             bool gateHeld = false, gateRel = false;
             if (jsr) {
                 jsr->getInputs().at("button")->setValue(1.0f);
@@ -4084,12 +3852,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 animator ? animator->getRegisteredNode("test_tfb") : nullptr);
             if (tfb) tfb->update();
 
-            // TFB-001: material generated + 2 RTTs allocated
-            bool tfbInit = (tfb != nullptr
-                         && !tfb->getPrevFrameRTT().isNull()
-                         && !tfb->getAccumRTT().isNull()
-                         && !tfb->getGeneratedMaterialName().empty());
-            check("TFB-001 material + 2 RTTs allocated", tfbInit);
+            // TFB-001 : le matériau montre l'image de l'écho
+            bool tfbInit = false;
+            if (tfb) {
+                auto mat = Ogre::MaterialManager::getSingleton().getByName(tfb->getGeneratedMaterialName());
+                tfbInit = mat && mat->getTechnique(0)->getPass(0)->getNumTextureUnitStates() == 1
+                       && Ogre::TextureManager::getSingleton().getByName(
+                              mat->getTechnique(0)->getPass(0)->getTextureUnitState(0)->getTextureName());
+            }
+            check("TFB-001 the material shows the echo image", tfbInit);
 
             // TFB-002: BlendMode toggle reflected
             bool bmAdditive = false, bmMax = false;
@@ -4116,27 +3887,26 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             }
             check("TFB-003 clear trigger fires once on rising edge", clearOk);
 
-            // TFB-004: _swapForTest swaps RTT names so the material reflects new ordering
-            bool swapOk = false;
+            // TFB-004 : la source débranchée, la traînée s'efface peu à peu
+            bool fades = false;
             if (tfb) {
-                std::string prevAccumName;
-                {
-                    auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
-                        tfb->getGeneratedMaterialName());
-                    if (!matPtr.isNull()) {
-                        auto* tus0 = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
-                        prevAccumName = tus0->getTextureName();
-                    }
-                }
-                tfb->_swapForTest();
-                auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
-                    tfb->getGeneratedMaterialName());
-                if (!matPtr.isNull()) {
-                    auto* tus0 = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
-                    swapOk = (tus0->getTextureName() != prevAccumName);
-                }
+                auto brightness = [tfb] {
+                    double sum = 0.0;
+                    for (size_t i = 0; i < tfb->getTrail().size(); i += 4) sum += tfb->getTrail()[i];
+                    return sum;
+                };
+                lua.script("dbg.create('NoiseTextureNode', 'test_tfb_src'); _dbg_process_pending()");
+                lua.script("dbg.link('test_tfb_src', 'texture_ready', 'test_tfb', 'source_texture')");
+                auto* source = animator->getRegisteredNode("test_tfb_src");
+                for (int i = 0; source && i < 3; ++i) { source->tick(); tfb->tick(); }
+                const double full = brightness();
+                lua.script("dbg.unlink('test_tfb_src', 'texture_ready', 'test_tfb', 'source_texture')");
+                tfb->tick();
+                const double after = brightness();
+                fades = full > 0.0 && after > 0.0 && after < full;
+                lua.script("dbg.delete('test_tfb_src'); _dbg_process_pending(); _dbg_flush_deletes()");
             }
-            check("TFB-004 _swapForTest swaps TUS textures", swapOk);
+            check("TFB-004 the trail outlives its source, then fades", fades);
 
             // TFB-005: cleanup -> RTTs + material removed
             std::string matN;
@@ -4146,7 +3916,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             lua.script("_dbg_flush_deletes()");
             bool tfbCleaned = (animator->getRegisteredNode("test_tfb") == nullptr)
                           && Ogre::MaterialManager::getSingleton().getByName(matN).isNull();
-            check("TFB-005 cleanup -> material + RTTs destroyed", tfbCleaned);
+            check("TFB-005 cleanup -> material destroyed", tfbCleaned);
         }
 
         // ── v3.5.2 Lot L: VideoSlicerNode ──────────────────────────────
@@ -4428,32 +4198,32 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             check("LRN-001 manager empty after clearAll", mgr.bindingCount() == 0);
 
             // LRN-002: add MIDI CC binding
-            LBM::Binding b1{"fullscreen.alpha", LBM::SourceType::MidiCC, 42, 1.0f, 0.0f, false};
+            LBM::Binding b1{{"fullscreen", "alpha"}, LBM::SourceType::MidiCC, 42, 1.0f, 0.0f, false};
             mgr.addBinding(b1);
             check("LRN-002 add MIDI CC binding -> count==1",
                   mgr.bindingCount() == 1
                   && mgr.findBindingIndex(LBM::SourceType::MidiCC, 42) == 0);
 
             // LRN-003: add Gamepad axis binding (different source)
-            LBM::Binding b2{"blend.scroll_u", LBM::SourceType::GamepadAxis, 0, 2.0f, 0.0f, false};
+            LBM::Binding b2{{"blend", "scroll_u"}, LBM::SourceType::GamepadAxis, 0, 2.0f, 0.0f, false};
             mgr.addBinding(b2);
             check("LRN-003 add Gamepad axis binding (count=2, idx=1)",
                   mgr.bindingCount() == 2
                   && mgr.findBindingIndex(LBM::SourceType::GamepadAxis, 0) == 1);
 
             // LRN-004: add Keyboard key binding
-            LBM::Binding b3{"effect.bypass", LBM::SourceType::KeyboardKey, /*F=*/70, 1.0f, 0.0f, false};
+            LBM::Binding b3{{"effect", "bypass"}, LBM::SourceType::KeyboardKey, /*F=*/70, 1.0f, 0.0f, false};
             mgr.addBinding(b3);
             check("LRN-004 add Keyboard key binding (count=3)", mgr.bindingCount() == 3);
 
             // LRN-005: scale + offset transform
-            LBM::Binding bScale{"x", LBM::SourceType::MidiCC, 1, 2.0f, 0.5f, false};
+            LBM::Binding bScale{{"x", "x"}, LBM::SourceType::MidiCC, 1, 2.0f, 0.5f, false};
             float v = LBM::applyTransform(bScale, 0.25f);
             check("LRN-005 scale=2 + offset=0.5 on raw 0.25 -> 1.0",
                   std::abs(v - 1.0f) < 1e-4f);
 
             // LRN-006: invert
-            LBM::Binding bInv{"y", LBM::SourceType::GamepadAxis, 1, 1.0f, 0.0f, true};
+            LBM::Binding bInv{{"y", "y"}, LBM::SourceType::GamepadAxis, 1, 1.0f, 0.0f, true};
             float vi = LBM::applyTransform(bInv, 0.3f);
             check("LRN-006 invert=true on raw 0.3 -> 0.7",
                   std::abs(vi - 0.7f) < 1e-4f);
@@ -4586,7 +4356,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                   && m.getEntry("alien_cells")->hash == fakeSha);
 
             // AMS-002: hash from buffer (deterministic + SHA-256 64-hex)
-            const char* test = "Hello, BBFx v3.5.2!";
+            const char* test = "Hello, BBFx!";
             std::string h1 = AssetManifest::computeBufferHash(test, std::strlen(test));
             std::string h2 = AssetManifest::computeBufferHash(test, std::strlen(test));
             check("AMS-002 computeBufferHash deterministic + 64-hex (SHA-256)",
@@ -5297,7 +5067,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 // chacun. Probe via dbg.create temporaire + count tooltips != "".
                 struct ProbeNode { const char* type; std::vector<const char*> ports; };
                 std::vector<ProbeNode> probes = {
-                    {"FullscreenOverlayNode",  {"alpha", "visible", "camera_target"}},
+                    {"FullscreenOverlayNode",  {"alpha", "visible", "material_source"}},
                     {"TextureCycleNode",       {"next", "prev", "transition_progress"}},
                     {"TextureBlendNode",       {"scroll_u_a", "mask_offset_v", "material_ready"}},
                     {"VideoCrossfadeNode",     {"clip_a", "beta", "material_ready"}},
@@ -5491,21 +5261,20 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 lua.script("_dbg_process_pending()");
                 lua.script("_dbg_flush_deletes()");
 
-                // HYG-002 (v3.5.2 Sprint S7 Lot AA) — TheoraClipNode factory accepte
-                // un override 'filename' via _preset_params (anciennement hardcoded
-                // bombe.ogg). Test : create_with_param avec un filename explicite,
-                // verifier que le clip charge le bon fichier (material_out non vide).
-                lua.script("dbg.create_with_param('TheoraClipNode','hyg_tcn','filename','resources/video/bombe.ogg')");
+                // HYG-002 — le fichier demandé à la création est celui que le nœud lit
+                // (un autre que celui d'office).
+                lua.script("dbg.create_with_param('TheoraClipNode','hyg_tcn','filename','resources/video/bombe_reverse.ogg')");
                 lua.script("_dbg_process_pending()");
                 bool hyg2 = false;
                 if (auto* n = anim->getRegisteredNode("hyg_tcn")) {
                     if (auto* ps = n->getParamSpec()) {
-                        if (auto* p = ps->getParam("material_out")) {
-                            hyg2 = !p->stringVal.empty();
-                        }
+                        auto* material = ps->getParam("material_out");
+                        auto* file = ps->getParam("filename");
+                        hyg2 = material && !material->stringVal.empty() && n->getErrorText().empty()
+                               && file && file->stringVal == "resources/video/bombe_reverse.ogg";
                     }
                 }
-                check("HYG-002 TheoraClipNode factory accepte filename via _preset_params", hyg2);
+                check("HYG-002 TheoraClipNode lit le fichier demandé à la création", hyg2);
                 lua.script("dbg.delete('hyg_tcn')");
                 lua.script("_dbg_process_pending()");
                 lua.script("_dbg_flush_deletes()");
@@ -5615,10 +5384,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 }
                 size_t entryCount = AssetManifest::instance().entryCount();
                 if (entryCount < 10) {
-                    // Skip-with-PASS : pipeline pas runé sur cette machine. Documente clairement.
-                    std::cout << "[HRT-001] Heritage Pack manifest has " << entryCount
-                              << " entries (< 10) — skipping runtime e2e (PASS-by-default)." << std::endl;
-                    check("HRT-001 Heritage Pack runtime e2e (skip if manifest empty)", true);
+                    std::cout << "[HRT-001] Heritage Pack manifest has only " << entryCount << " entries" << std::endl;
+                    check("HRT-001 Heritage Pack manifest is filled", false);
                 } else {
                     // Pick first non-gray-pair texture entry, resolveAndLoad,
                     // verify TextureManager has it.
@@ -5667,9 +5434,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 std::string h = assets["compute_sha256"]("resources/video/bombe.ogg");
                 check("ASP-002 sha256(bombe.ogg) is 64 hex chars", h.size() == 64);
                 std::string root = assets["cache_root"]();
-                check("ASP-003 cache_root resolves under .bbfx/cache",
-                      root.find(".bbfx/cache") != std::string::npos
-                      || root.find(".bbfx\\cache") != std::string::npos);
+                check("ASP-003 cache_root is the cache folder of the user",
+                      std::filesystem::path(root) == UserPaths::cacheDir() / "cache");
                 std::string unknown = assets["resolve"]("__nonexistent_asset__");
                 check("ASP-004 resolve unknown name returns empty", unknown.empty());
                 bool isC = assets["is_cached"]("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef");
@@ -5744,7 +5510,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         // Press 1 → toggle ON->OFF (toggled flips from default 0... but FSO enabled starts 1).
                         // We just verify the link propagates: set router button high → rising edge → toggled flips.
                         jr->getInputs().at("button")->setValue(1.0f);
-                        jr->tick();   // tick() fires onFrameAdvance → arms the edge eval → rising edge → toggled = 1.0
+                        jr->tick();   // front montant → toggled = 1
                         // toggled=1.0 propagated? Manually copy (no propagation in test path):
                         float tv = jr->getOutputs().at("toggled")->getValue();
                         fso->getInputs().at("enabled")->setValue(tv);
@@ -5766,25 +5532,21 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 }
                 check("ENB-003 JoystickRouter toggled → node.enabled toggles node on/off via DAG", enb3);
 
-                // Lot AU.24 — ENB-DIS-001 : a programmatic setEnabled(false) (same path
-                // as the UI "Disable" context-menu → SetEnabledCommand) must NOT be
-                // overwritten by the next tick when the `enabled` port still sits at
-                // its default 1.0. Regression introduced by Lot AT (edge-detect was on
-                // mEnabled instead of on the port value).
+                // ENB-DIS-001 : un nœud éteint par setEnabled(false), comme par le menu, le
+                // reste aux images suivantes. Son entrée `enabled` porte le même état.
                 bool enbDis = false;
                 {
                     lua.script("dbg.create('TextureBlendNode','_enb_dis')");
                     lua.script("_dbg_process_pending()");
                     auto* n = anim ? anim->getRegisteredNode("_enb_dis") : nullptr;
                     if (n && n->getInputs().count("enabled")) {
-                        // Port stays at 1.0 throughout. UI toggles call setEnabled() directly.
                         float portStart = n->getInputs().at("enabled")->getValue();
                         n->setEnabled(false);
                         bool wentOff = !n->isEnabled();
-                        // 5 ticks must not revive the node — port value unchanged.
+                        // 5 ticks must not revive the node: its port carries the same state.
                         for (int i = 0; i < 5; ++i) n->tick();
                         bool stayedOff = !n->isEnabled();
-                        bool portUntouched = (n->getInputs().at("enabled")->getValue() == portStart);
+                        bool portFollows = portStart >= 0.5f && n->getInputs().at("enabled")->getValue() < 0.5f;
                         // Manually move the port → must drive setEnabled(true).
                         n->getInputs().at("enabled")->setValue(0.0f);
                         n->tick();
@@ -5792,14 +5554,14 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         n->getInputs().at("enabled")->setValue(1.0f);
                         n->tick();
                         bool followsPortUp = n->isEnabled();
-                        enbDis = wentOff && stayedOff && portUntouched
+                        enbDis = wentOff && stayedOff && portFollows
                               && followsPortDown && followsPortUp;
                     }
                     lua.script("dbg.delete('_enb_dis')");
                     lua.script("_dbg_process_pending()");
                     lua.script("_dbg_flush_deletes()");
                 }
-                check("ENB-DIS-001 programmatic setEnabled(false) survives ticks while port stays 1.0 (Disable UI no-longer rebounds)", enbDis);
+                check("ENB-DIS-001 programmatic setEnabled(false) survives ticks and its port follows", enbDis);
             }
 
             // ── v3.5.2 Sprint S8 Lot AU: Demo Showcase Pack ──────────────────────
@@ -5935,9 +5697,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     }
                     return -999.0f;
                 };
-                // Use the real per-frame entry point tick() — not update() — so the
-                // once-per-frame hook (onFrameAdvance, used by JoystickRouterNode for
-                // edge detection) fires exactly as it does in the Studio render loop.
                 auto tick = [&](const std::string& node) {
                     if (auto* n = anim ? anim->getRegisteredNode(node) : nullptr) n->tick();
                 };
@@ -5956,9 +5715,16 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 bool playBack = getOut("gpc_clip", "playing") > 0.5f;
                 check("GPC-001 TheoraClipNode `play` port: 1→playing, 0→paused, 1→playing", playOn && playOff && playBack);
                 // GPC-002: `speed` port accepted (fast-forward 2×; reverse clamped to 0, no crash)
-                setPort("gpc_clip", "speed", 2.0f); tick("gpc_clip");
-                setPort("gpc_clip", "speed", -1.0f); tick("gpc_clip");
-                check("GPC-002 TheoraClipNode `speed` port accepted (2× ff, reverse→0, no crash)", true);
+                {
+                    auto* clipNode = dynamic_cast<TheoraClipNode*>(Animator::instance()->getRegisteredNode("gpc_clip"));
+                    auto* clip = clipNode ? clipNode->getClip() : nullptr;
+                    setPort("gpc_clip", "speed", 2.0f); tick("gpc_clip");
+                    const float fast = clip ? clip->getTargetSpeed() : -1.0f;
+                    setPort("gpc_clip", "speed", -1.0f); tick("gpc_clip");
+                    const float still = clip ? clip->getTargetSpeed() : -1.0f;
+                    check("GPC-002 TheoraClipNode `speed`: 2 plays twice as fast, negative stops",
+                          std::abs(fast - 2.0f) < 0.01f && std::abs(still) < 0.01f);
+                }
 
                 // ── GPC-003: TextureCycleNode `next` rising edge advances current_index ──
                 lua.script("dbg.create('TextureCycleNode','gpc_cyc')", sol::script_pass_on_error);
@@ -6047,22 +5813,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                           moved >= 2);
                 }
 
-                // ── GPC-010: press_trigger pulse survives a re-entrant update() (DAG-cascade clobber repro) ──
-                // In the live loop, the router's update() is re-entered the next frame when the gamepad's
-                // button output propagates into its `gamepad` port (Animator::propagateFreshValues → update()).
-                // The one-frame `trigger` must NOT be cleared by that unarmed re-entrant call before the
-                // consumer has latched the 0→1 edge — only the next *armed* frame (tick()) clears it.
+                // ── GPC-010 : l'impulsion `trigger` dure une image, même si le bouton reste enfoncé ──
                 {
                     lua.script("dbg.set_param('gpc_rt','mode','press_trigger')", sol::script_pass_on_error);
                     setPort("gpc_rt", "button", 0.0f); tick("gpc_rt");
-                    setPort("gpc_rt", "button", 1.0f); tick("gpc_rt");                      // armed: rising edge → trigger=1
-                    float pTick = getOut("gpc_rt", "trigger");
-                    if (auto* n = anim ? anim->getRegisteredNode("gpc_rt") : nullptr) n->update();   // re-entrant, NOT armed
-                    float pReenter = getOut("gpc_rt", "trigger");
-                    tick("gpc_rt");                                                          // next armed frame: held → trigger=0
-                    float pAfter = getOut("gpc_rt", "trigger");
-                    check("GPC-010 press_trigger pulse survives a re-entrant update() (cleared only on the next armed frame)",
-                          pTick > 0.5f && pReenter > 0.5f && pAfter < 0.5f);
+                    setPort("gpc_rt", "button", 1.0f); tick("gpc_rt");
+                    float pressed = getOut("gpc_rt", "trigger");
+                    tick("gpc_rt");
+                    float held = getOut("gpc_rt", "trigger");
+                    check("GPC-010 press_trigger pulses for exactly one frame", pressed > 0.5f && held < 0.5f);
                 }
             }
 
@@ -6345,16 +6104,18 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     _aw_total = 0
                     for _,t in ipairs(dbg.types()) do
                         _aw_total = _aw_total + 1
-                        pcall(function() dbg.create(t, 'awsm_'..t) end)
+                        if t ~= 'RootTimeNode' then dbg.create(t, 'awsm_'..t) end
                     end
                     _dbg_process_pending()
                 )LUA", sol::script_pass_on_error);
                 {
                     int totalTypes = lua.script("return _aw_total").get<int>();
-                    int listCount  = lua.script("return #dbg.list()").get<int>();
-                    // Si un ctor de node crashait, le process serait mort avant ici.
-                    check("AW-SMOKE-001 les " + std::to_string(totalTypes) + " types de nodes se créent sans crash",
-                          totalTypes >= 60 && listCount >= totalTypes - 3);
+                    int created = 0;
+                    for (const auto& t : NodeTypeRegistry::instance().getTypeNames())
+                        if (Animator::instance()->getRegisteredNode("awsm_" + t)) ++created;
+                    // Tous, sauf le nœud de temps, unique et déjà présent.
+                    check("AW-SMOKE-001 les " + std::to_string(totalTypes) + " types de nœuds se créent sous le nom demandé",
+                          totalTypes >= 60 && created == totalTypes - 1);
                 }
                 lua.script("dbg.clear()", sol::script_pass_on_error);
 
@@ -6399,7 +6160,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     auto& lbm = LearnBindingManager::instance();
                     size_t before = lbm.bindingCount();
                     LearnBindingManager::Binding nb;
-                    nb.portPath = "aw_test.alpha"; nb.sourceType = LearnBindingManager::SourceType::MidiCC; nb.sourceId = 7;
+                    nb.target = {"aw_test", "alpha"}; nb.sourceType = LearnBindingManager::SourceType::MidiCC; nb.sourceId = 7;
                     lbm.addBinding(nb);
                     check("AW-LBM-003 addBinding incrémente le store", lbm.bindingCount() == before + 1);
                     lbm.removeBindingAt(lbm.bindingCount() - 1);
@@ -6491,7 +6252,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         m:getInput("target"):setValue(100.0)
                         m:getInput("rate"):setValue(1.0)
                         m:getInput("dt"):setValue(1.0)
-                        m:getInput("beat_sync"):setValue(1.0)   -- rate en unités/beat * (120/60=2) = 2/s
+                        m:getInput("beat_sync"):setValue(1.0)   -- vitesse en unités par battement
+                        root:advance(1.0)                       -- à 120 BPM : 2 battements
                         m:update()
                         local synced = m:getOutput("out"):getValue()
                         return {free, synced}
@@ -6500,22 +6262,21 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     if (r1.valid()) {
                         sol::table t = r1;
                         float free = t[1].get<float>(), synced = t[2].get<float>();
-                        // beat_sync scale rate par BPM/60=2 → synced avance 2× plus vite que free
+                        // Une seconde à 120 BPM fait 2 battements : 2× plus que la vitesse par seconde.
                         rampOk = (std::abs(free - 1.0f) < 0.05f) && (std::abs(synced - 2.0f) < 0.05f);
                     }
                     check("AW-RAMP-001 beat_sync : rate en unités/beat scalé par le BPM (2× à 120 BPM)", rampOk);
                 }
 
-                // ── DagSnapshot (D20) : capture le graphe en { "node.port": val } ──
+                // ── DagSnapshot (D20) : capture les entrées du graphe ──
                 {
                     lua.script("dbg.create('MathNode','aw_snap'); _dbg_process_pending()", sol::script_pass_on_error);
                     setPort("aw_snap","a",0.42f);
                     DagSnapshot snap;
                     if (auto* a2 = Animator::instance()) snap.capture(*a2);
-                    bool found = false;
-                    for (auto& [k, v] : snap.getData())
-                        if (k == "aw_snap.a" && std::abs(v - 0.42f) < 1e-3f) { found = true; break; }
-                    check("AW-SNAP-001 DagSnapshot::capture sérialise les ports (node.port=val)", found && !snap.getData().empty());
+                    const auto it = snap.getData().find({"aw_snap", "a"});
+                    check("AW-SNAP-001 DagSnapshot::capture garde la valeur de chaque entrée",
+                          it != snap.getData().end() && std::abs(it->second - 0.42f) < 1e-3f);
                 }
 
                 // ── OscInput preset queue (N4) : la file globale existe et se draine ──
@@ -6543,11 +6304,10 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     cc.status = MidiMessage::ControlChange | 0x00; // canal 1
                     cc.data1  = 42;   // CC#42
                     cc.data2  = 100;  // valeur
-                    cc.channel = 1;
-                    mlm.processMessages({cc});
+                    mlm.process({cc}, [](const MidiBinding&, float, bool) {});
                     bool captured = (mlm.getBindings().size() == before + 1);
                     bool rightCC = captured && mlm.getBindings().back().number == 42;
-                    check("AW-MLEARN-002 processMessages capture le binding CC (D17/D18)", captured && rightCC);
+                    check("AW-MLEARN-002 un message appris devient une liaison (D17/D18)", captured && rightCC);
                     if (captured) mlm.getBindings().pop_back(); // nettoyage
                 }
 
@@ -6557,13 +6317,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     lua.script("dbg.create('CompositorNode','aw_comp'); _dbg_process_pending()", sol::script_pass_on_error);
                     CompositorStackPanel csp;
                     csp.setAnimator(Animator::instance());
-                    csp.syncStackOrder();
                     bool inStack = false;
                     for (auto& s : csp.getStackOrder()) if (s == "aw_comp") inStack = true;
                     check("AW-COMP-001 CompositorNode présent dans le stack après sync", inStack);
                     // suppression via le mécanisme réel (gPendingDeletes drainé synchroniquement)
                     lua.script("dbg.ui_delete('aw_comp'); _dbg_flush_deletes()", sol::script_pass_on_error);
-                    csp.syncStackOrder();
                     bool stillInStack = false;
                     for (auto& s : csp.getStackOrder()) if (s == "aw_comp") stillInStack = true;
                     check("AW-COMP-002 node supprimé du DAG → retiré du stack (plus de réapparition)", !stillInStack);
@@ -6589,7 +6347,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     bool wrote = nep.savePreset("aw_test_preset", "aw_savep");
                     bool hasParams = false;
                     {
-                        std::ifstream ifs("lua/presets/aw_test_preset.lua");
+                        std::ifstream ifs(ResourceEnumerator::savedPresetFile("aw_test_preset"));
                         std::string content((std::istreambuf_iterator<char>(ifs)),
                                             std::istreambuf_iterator<char>());
                         // doit contenir le vrai param curve="smooth", PAS params = {}
@@ -6598,22 +6356,41 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     }
                     check("AW-PRESET-001 savePreset écrit le fichier", wrote);
                     check("AW-PRESET-002 savePreset sérialise les VRAIS params (pas params={})", hasParams);
-                    std::remove("lua/presets/aw_test_preset.lua");
+                    lua.script("dbg.load_preset('aw_test_preset'); _dbg_process_pending()", sol::script_pass_on_error);
+                    auto* copy = node("aw_test_preset");
+                    auto* curve = copy && copy->getParamSpec() ? copy->getParamSpec()->getParam("curve") : nullptr;
+                    check("AW-PRESET-003 un preset enregistré se recharge avec ses réglages",
+                          curve && copy->getTypeName() == "MapperNode" && curve->stringVal == "smooth");
+                    check("AW-PRESET-004 un preset livré ne peut pas être écrasé",
+                          !nep.savePreset("perlin_pulse", "aw_savep") && NodeEditorPanel::presetNameTaken("perlin_pulse")
+                          && !NodeEditorPanel::presetNameTaken("aw_test_preset"));
+                    std::remove(ResourceEnumerator::savedPresetFile("aw_test_preset").c_str());
                     lua.script("dbg.clear()", sol::script_pass_on_error);
                 }
 
                 // ── SurfaceEditor : push warp/blend zone → slot (D21) ──
                 {
-                    Zone z; OutputSlot s;
-                    s.warpEnabled = false; s.blendEnabled = false;
-                    z.warpEnabled = true; z.blendEnabled = true;
-                    SurfaceEditorPanel::applyZoneOverridesToSlot(z, s);
-                    check("AW-ZONE-001 zone warp+blend activés → slot activé (rendu lit slot)",
-                          s.warpEnabled && s.blendEnabled);
-                    z.warpEnabled = false; z.blendEnabled = false;
-                    SurfaceEditorPanel::applyZoneOverridesToSlot(z, s);
-                    check("AW-ZONE-002 zone warp+blend désactivés → slot désactivé",
-                          !s.warpEnabled && !s.blendEnabled);
+                    auto* outputs = app->getEngine()->getOutputManager();
+                    const int slotId = outputs->addOutput(640, 360, app->getEngine()->getSceneManager());
+                    const int zoneId = app->getSurfaceMap()->addZone("aw", 0.0f, 0.0f, 0.5f, 0.5f);
+                    outputs->assignZone(zoneId, slotId);
+                    auto* s = outputs->getSlot(slotId);
+                    auto* z = app->getSurfaceMap()->getZone(zoneId);
+                    check("AW-ZONE-000 une zone reliée est montrée par sa sortie", s && z && s->zoneId == zoneId && z->outputSlotId == slotId);
+                    s->warpEnabled = true; s->warpProfile.corners[0] = 0.15f;
+                    WarpProfile own; own.corners[0] = 0.3f;
+                    BlendProfile edges; edges.left = 0.2f;
+                    outputs->setZoneWarp(*z, true, own);
+                    outputs->setZoneBlend(*z, true, edges);
+                    check("AW-ZONE-001 la zone remplace les réglages de sa sortie",
+                          s->warpEnabled && s->blendEnabled && s->warpProfile.corners[0] == 0.3f && s->blendProfile.left == 0.2f);
+                    outputs->setZoneWarp(*z, false, own);
+                    outputs->setZoneBlend(*z, false, edges);
+                    check("AW-ZONE-002 la sortie retrouve les siens", s->warpEnabled && s->warpProfile.corners[0] == 0.15f
+                          && !s->blendEnabled && !s->blendProfile.isActive());
+                    outputs->removeZone(zoneId);
+                    check("AW-ZONE-003 une zone supprimée libère sa sortie", s->zoneId == -1);
+                    outputs->removeOutput(slotId);
                 }
 
                 // ── LearnPanel : poller live pousse la source sur le port (D16) ──
@@ -6622,28 +6399,22 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     auto& lbm = LearnBindingManager::instance();
                     size_t before = lbm.bindingCount();
                     LearnBindingManager::Binding b;
-                    b.portPath = "aw_d16.a";
+                    b.target = {"aw_d16", "a"};
                     b.sourceType = LearnBindingManager::SourceType::MidiCC;
                     b.sourceId = 99; b.scale = 1.0f; b.offset = 0.0f; b.invert = false;
                     lbm.addBinding(b);
                     // Injecte une valeur MIDI connue (CC#99 = 100 → cache 100/127 ≈ 0.787).
-                    bool injected = false;
-                    if (auto* midi = MidiDeviceManager::instance()) {
-                        MidiMessage cc;
-                        cc.status = MidiMessage::ControlChange | 0x00; cc.channel = 1;
-                        cc.data1 = 99; cc.data2 = 100;
-                        midi->injectMessage(cc);
-                        injected = true;
-                    }
-                    float expected = injected && MidiDeviceManager::instance()
-                                     ? MidiDeviceManager::instance()->getLastCCValue(1, 99) : -1.0f;
+                    MidiMessage cc;
+                    cc.status = MidiMessage::ControlChange;
+                    cc.data1 = 99; cc.data2 = 100;
+                    const float expected = cc.data2 / 127.0f;
                     LearnPanel lp;
-                    lp.update();   // le poller lit la source live et pousse sur le port
+                    lp.update({cc});
                     float portVal = getOut("aw_d16","out"); // out non concerné ; on lit le port 'a' :
                     if (auto* nd = node("aw_d16")) { auto& in = nd->getInputs();
                         auto it = in.find("a"); if (it != in.end()) portVal = it->second->getValue(); }
-                    check("AW-D16-001 poller : la valeur source injectée est poussée sur le port cible",
-                          injected && expected > 0.0f && std::abs(portVal - expected) < 1e-3f);
+                    check("AW-D16-001 le contrôle MIDI appris pousse sa valeur sur l'entrée",
+                          std::abs(portVal - expected) < 1e-3f);
                     // nettoyage
                     while (lbm.bindingCount() > before) lbm.removeBindingAt(lbm.bindingCount() - 1);
                     lua.script("dbg.clear()", sol::script_pass_on_error);
@@ -6760,31 +6531,19 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 lua.script("dbg.clear()", sol::script_pass_on_error);
             }
 
-            // FIN-001: v3.5.2 declared RELEASED (final summary)
-            std::cout << "[v3.5.2] All Sprint S1+S2+S3+S4 lots covered (E/J/N skipped — pipeline available; Syphon SKIP definitif). + Lot AU Demo Showcase Pack + AU.9 gamepad/router/node-control + AU.17 material routing." << std::endl;
-            check("FIN-001 v3.5.2 final assertion (sentinel)", true);
         }
+
+        // Une création ratée ne fait échouer aucun contrôle à elle seule : elle compte ici.
+        for (const auto& what : sFailedCreations) check("Création de " + what, false);
 
         std::cout << "\n=== Results: " << pass << " PASS, " << fail << " FAIL ===" << std::endl;
         if (fail == 0) std::cout << "ALL TESTS PASSED" << std::endl;
+        return fail;
     };
 
     // ── Help ───────────────────────────────────────────────────────────
-    // ── Crossfader commands (v3.2.5) ──────────────────────────────────
-    dbg["crossfade_capture_a"] = [app]() {
-        if (!app) return;
-        auto* perf = app->getPerformanceModePanel();
-        if (!perf) return;
-        auto* animator = Animator::instance();
-        if (!animator) return;
-        // Access crossfader snapshots via the public API we need to add
-        std::cout << "[dbg] crossfade_capture_a: requires PerformanceMode panel access" << std::endl;
-    };
-
-    // ── Trigger command (v3.2.5) ────────────────────────────────────────
-    dbg["trigger_page"] = [app](int pageIdx) {
-        if (!app) return;
-        std::cout << "[dbg] trigger_page: " << pageIdx << std::endl;
+    dbg["trigger_page"] = [app](int page) {
+        if (app && app->getPerformanceModePanel()) app->getPerformanceModePanel()->setCurrentTriggerPage(page);
     };
 
     // ── Fader assign command (v3.2.5) ───────────────────────────────────
@@ -6855,12 +6614,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         // directory, and generate a manifest. The `type` maps to the
         // template filename stem.
         lua.script(
-            "local body = bbfx.fs.readFile('lua/plugin/template_" + type + ".lua') "
-            "            or 'return { onEnable = function() end }'; "
+            "local body = bbfx.fs.readFile('lua/plugin/template_" + type + ".lua'); "
+            "if not body then print('[dbg] plugin_new_wizard: no such model'); return end "
             "local meta = { id = '" + id + "', name = '" + id + "', category = 'Custom', "
-            "                permissions = {} }; "
-            "local p = bbfx.authoring.writePlugin(meta, body, nil); "
-            "print('[dbg] plugin_new_wizard -> '..tostring(p))");
+            "                permissions = bbfx.authoring.detectPermissions(body) }; "
+            "local extra = {}; "
+            "if body:find('my_shader.frag', 1, true) then "
+            "    extra['my_shader.frag'] = 'lua/plugin/my_shader.frag' end "
+            "local p, why = bbfx.authoring.writePlugin(meta, body, extra); "
+            "print('[dbg] plugin_new_wizard -> '..tostring(p or why))");
     };
     dbg["plugin_hotreload_trigger"] = []() {
         PluginHotReloader::instance().invalidateAll();
@@ -7003,9 +6765,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     dbg["save"] = [app](const std::string& path) -> bool {
         if (!app) return false;
         try {
-            app->saveProject(path);
-            std::cout << "[dbg] save: " << path << std::endl;
-            return true;
+            const bool saved = app->saveProject(path);
+            std::cout << "[dbg] save: " << path << (saved ? "" : " (failed)") << std::endl;
+            return saved;
         } catch (...) { return false; }
     };
 
@@ -7034,8 +6796,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             std::string path = sPendingLoadPath;
             sPendingLoadPath.clear();
             try {
-                app->loadProject(path);
-                std::cout << "[dbg] load executed: " << path << std::endl;
+                if (app->loadProject(path)) std::cout << "[dbg] load executed: " << path << std::endl;
             } catch (const std::exception& e) {
                 std::cerr << "[dbg] load error: " << e.what() << std::endl;
             }
@@ -7043,19 +6804,16 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     });
 
     // ── Align/Distribute (v3.2.5) ──────────────────────────────────────
-    dbg["align"] = [app](const std::string& dir) {
-        if (!app || !app->getNodeEditorPanel()) return;
-        auto* panel = app->getNodeEditorPanel();
-        auto& sel = panel->getSelectedNodeNames();
-        if (sel.size() < 2) return;
-        // Delegate to pending positions via cached rects
-        // This mirrors the context menu logic
-        std::cout << "[dbg] align: " << dir << " (" << sel.size() << " nodes)" << std::endl;
+    dbg["align"] = [app](const std::string& edge) {
+        using Edge = NodeEditorPanel::Edge;
+        static const std::map<std::string, Edge> edges{
+            {"top", Edge::Top}, {"bottom", Edge::Bottom}, {"left", Edge::Left}, {"right", Edge::Right}};
+        if (const auto it = edges.find(edge); app && app->getNodeEditorPanel() && it != edges.end())
+            app->getNodeEditorPanel()->alignSelection(it->second);
     };
 
-    dbg["distribute"] = [app](const std::string& dir) {
-        if (!app || !app->getNodeEditorPanel()) return;
-        std::cout << "[dbg] distribute: " << dir << std::endl;
+    dbg["distribute"] = [app](const std::string& direction) {
+        if (app && app->getNodeEditorPanel()) app->getNodeEditorPanel()->distributeSelection(direction == "vertically");
     };
 
     // ── FX Stack reorder (v3.2.5) ──────────────────────────────────────
@@ -7090,18 +6848,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
     };
 
-    dbg["trigger_fire"] = [app](int page, int idx) {
-        if (!app || !app->getPerformanceModePanel()) return;
+    dbg["trigger_set_action"] = [app](int page, int idx, const std::string& action) {
         auto& pages = app->getPerformanceModePanel()->getTriggerPages();
-        if (page >= 0 && page < static_cast<int>(pages.size()) && idx >= 0 && idx < 16) {
-            auto& trig = pages[page][idx];
-            if (!trig.macroActions.empty()) {
-                std::cout << "[dbg] trigger_fire: macro (" << trig.macroActions.size() << " actions)" << std::endl;
-            } else if (!trig.action.empty()) {
-                app->getPerformanceModePanel()->executeTriggerActionPublic(trig.action);
-                std::cout << "[dbg] trigger_fire: " << trig.action << std::endl;
-            }
-        }
+        if (page < 0 || page >= static_cast<int>(pages.size()) || idx < 0 || idx >= 16) return;
+        pages[page][idx].macroActions.clear();
+        pages[page][idx].action = action;
+    };
+    // Un clic sur le déclencheur : allumé, puis éteint.
+    dbg["trigger_fire"] = [app](int page, int idx) {
+        if (app && app->getPerformanceModePanel()) app->getPerformanceModePanel()->clickTrigger(page, idx);
     };
 
     // ── Preset wheel (v3.2.5) ──────────────────────────────────────────
@@ -7125,7 +6880,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto& wheel = app->getPerformanceModePanel()->getWheelPresets();
         if (idx >= 0 && idx < static_cast<int>(wheel.size())) {
             // Load preset via dbg.preset
-            lua.script("dbg.preset('" + wheel[idx] + "')");
+            queuePreset(wheel[idx]);
             std::cout << "[dbg] wheel_fire: " << wheel[idx] << std::endl;
         }
     };
@@ -7134,26 +6889,23 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     dbg["material_edit"] = [](const std::string& matName, const std::string& prop,
                               float r, float g, float b) {
         try {
-            auto matPtr = Ogre::MaterialManager::getSingleton().getByName(matName,
-                Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-            if (matPtr && matPtr->isLoaded()) {
-                auto* pass = matPtr->getBestTechnique()->getPass(0);
-                if (prop == "diffuse") pass->setDiffuse(r, g, b, 1.0f);
-                else if (prop == "specular") pass->setSpecular(r, g, b, 1.0f);
-                else if (prop == "ambient") pass->setAmbient(r, g, b);
-                std::cout << "[dbg] material_edit: " << matName << "." << prop << std::endl;
-            }
+            auto look = MaterialEdits::read(matName);
+            if (!look) return;
+            const Ogre::ColourValue colour(r, g, b, 1.0f);
+            if (prop == "diffuse") look->diffuse = colour;
+            else if (prop == "specular") look->specular = colour;
+            else if (prop == "ambient") look->ambient = colour;
+            MaterialEdits::instance().apply(matName, *look);
+            std::cout << "[dbg] material_edit: " << matName << "." << prop << std::endl;
         } catch (...) {}
     };
-
-    dbg["material_create"] = [](const std::string& name) -> bool {
-        try {
-            Ogre::MaterialManager::getSingleton().create(name,
-                Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-            std::cout << "[dbg] material_create: " << name << std::endl;
-            return true;
-        } catch (...) { return false; }
+    dbg["material_look"] = [&lua](const std::string& name) -> std::optional<sol::table> {
+        const auto look = MaterialEdits::read(name);
+        if (!look) return std::nullopt;
+        return lua.create_table_with("r", look->diffuse.r, "g", look->diffuse.g, "b", look->diffuse.b, "shininess", look->shininess);
     };
+
+    dbg["material_create"] = [](const std::string& name) { return MaterialEdits::instance().create(name); };
 
     // ── Shader apply (v3.2.5) ──────────────────────────────────────────
     dbg["shader_apply"] = [&lua](const std::string& fragShader, const std::string& targetNode) {
@@ -7199,7 +6951,10 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* node = animator->getRegisteredNode(nodeName);
         auto* soNode = dynamic_cast<SceneObjectNode*>(node);
         if (soNode && soNode->getSceneNode()) {
-            soNode->getSceneNode()->setPosition(px, py, pz);
+            // Par les entrées : elles sont relues à chaque image.
+            soNode->getInputs().at("position.x")->setValue(px);
+            soNode->getInputs().at("position.y")->setValue(py);
+            soNode->getInputs().at("position.z")->setValue(pz);
             std::cout << "[dbg] transform: " << nodeName << " pos=" << px << "," << py << "," << pz << std::endl;
         }
     };
@@ -7229,14 +6984,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── Timeline record (v3.2.5) ───────────────────────────────────────
     dbg["record_start"] = [app]() {
-        if (!app) return;
-        // Toggle recording via the timeline panel
-        std::cout << "[dbg] record_start" << std::endl;
+        if (app && app->getTimelinePanel()) app->getTimelinePanel()->startRecording();
     };
 
     dbg["record_stop"] = [app]() {
-        if (!app) return;
-        std::cout << "[dbg] record_stop" << std::endl;
+        if (app && app->getTimelinePanel()) app->getTimelinePanel()->stopRecording();
     };
 
     // ── Run ImGui Test Engine tests (v3.2.5) ─────────────────────────
@@ -7271,16 +7023,13 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         msg.status = static_cast<uint8_t>(status | ((channel - 1) & 0x0F));
         msg.data1 = static_cast<uint8_t>(data1);
         msg.data2 = static_cast<uint8_t>(data2);
-        msg.channel = channel;
-        msg.timestamp = 0.0;
         mgr->injectMessage(msg);
         std::cout << "[dbg] midi_inject: ch=" << channel << " st=0x" << std::hex << status
                   << " d1=" << std::dec << data1 << " d2=" << data2 << std::endl;
     };
 
-    static bool sMidiMonitor = false;
     dbg["midi_monitor"] = [](bool on) {
-        sMidiMonitor = on;
+        if (auto* mgr = MidiDeviceManager::instance()) mgr->setMonitor(on);
         std::cout << "[dbg] midi_monitor: " << (on ? "ON" : "OFF") << std::endl;
     };
 
@@ -7297,9 +7046,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* mgr = MidiDeviceManager::instance();
         std::vector<std::string> result;
         if (mgr) {
-            auto msgs = mgr->poll();
-            for (auto& m : msgs) {
-                std::string info = "ch=" + std::to_string(m.channel) +
+            for (const auto& m : mgr->messages()) {
+                std::string info = "ch=" + std::to_string(m.channel()) +
                     " type=0x" + std::to_string(m.type()) +
                     " d1=" + std::to_string(m.data1) +
                     " d2=" + std::to_string(m.data2);
@@ -7310,43 +7058,27 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── MIDI Clock commands (v3.4 Lot L) ────────────────────────────
-    dbg["midi_clock_start"] = [](std::string nodeName, float bpm) {
+    const auto midiOutput = [](const std::string& name) -> MidiOutputNode* {
         auto* animator = Animator::instance();
-        if (!animator) { std::cout << "[dbg] midi_clock_start: no Animator" << std::endl; return; }
-        auto* n = animator->getRegisteredNode(nodeName);
-        if (!n || n->getTypeName() != "MidiOutputNode") {
-            std::cout << "[dbg] midi_clock_start: " << nodeName
-                      << " is not a MidiOutputNode" << std::endl;
-            return;
+        auto* node = animator ? dynamic_cast<MidiOutputNode*>(animator->getRegisteredNode(name)) : nullptr;
+        if (!node) std::cout << "[dbg] " << name << " is not a MidiOutputNode" << std::endl;
+        return node;
+    };
+    dbg["midi_clock_start"] = [midiOutput](std::string nodeName, float bpm) {
+        if (auto* node = midiOutput(nodeName)) {
+            node->getInputs().at("bpm")->setValue(bpm);
+            node->getParamSpec()->getParam("mode")->intVal = 1;
         }
-        static_cast<MidiOutputNode*>(n)->clockStart(bpm);
     };
 
-    dbg["midi_clock_stop"] = [](std::string nodeName) {
-        auto* animator = Animator::instance();
-        if (!animator) { std::cout << "[dbg] midi_clock_stop: no Animator" << std::endl; return; }
-        auto* n = animator->getRegisteredNode(nodeName);
-        if (!n || n->getTypeName() != "MidiOutputNode") {
-            std::cout << "[dbg] midi_clock_stop: " << nodeName
-                      << " is not a MidiOutputNode" << std::endl;
-            return;
-        }
-        static_cast<MidiOutputNode*>(n)->clockStop();
+    dbg["midi_clock_stop"] = [midiOutput](std::string nodeName) {
+        if (auto* node = midiOutput(nodeName)) node->getParamSpec()->getParam("mode")->intVal = 0;
     };
 
-    dbg["midi_clock_status"] = [](std::string nodeName) {
-        auto* animator = Animator::instance();
-        if (!animator) { std::cout << "[dbg] midi_clock_status: no Animator" << std::endl; return; }
-        auto* n = animator->getRegisteredNode(nodeName);
-        if (!n || n->getTypeName() != "MidiOutputNode") {
-            std::cout << "[dbg] midi_clock_status: " << nodeName
-                      << " is not a MidiOutputNode" << std::endl;
-            return;
-        }
-        auto* mn = static_cast<MidiOutputNode*>(n);
-        std::cout << "[dbg] midi_clock_status: " << nodeName
-                  << " running=" << (mn->isClockRunning() ? "yes" : "no")
-                  << " bpm=" << mn->getClockBpm() << std::endl;
+    dbg["midi_clock_status"] = [midiOutput](std::string nodeName) {
+        if (auto* node = midiOutput(nodeName))
+            std::cout << "[dbg] midi_clock_status: " << nodeName << " running=" << (node->isClockRunning() ? "yes" : "no")
+                      << " bpm=" << node->getClockBpm() << std::endl;
     };
 
     // ── MIDI Learn commands (v3.3) ──────────────────────────────────
@@ -7395,7 +7127,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     dbg["midi_clear_bindings"] = []() {
-        MidiLearnManager::instance().getBindings().clear();
+        MidiLearnManager::instance().clearBindings();
         std::cout << "[dbg] All MIDI bindings cleared" << std::endl;
     };
 
@@ -7596,7 +7328,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (!app) return;
         auto* sm = app->getSurfaceMap();
         if (!sm) return;
-        sm->removeZone(id);
+        app->getEngine()->getOutputManager()->removeZone(id);
         std::cout << "[dbg] zone_remove(" << id << ")" << std::endl;
     };
 
@@ -7604,12 +7336,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (!app) return;
         auto* sm = app->getSurfaceMap();
         if (!sm) return;
-        sm->assignZoneToSlot(zoneId, outputSlotId);
-        // Also set slot.zoneId so the blit shader knows which zone to crop
-        if (app->getEngine() && app->getEngine()->getOutputManager()) {
-            auto* s = app->getEngine()->getOutputManager()->getSlot(outputSlotId);
-            if (s) s->zoneId = zoneId;
-        }
+        app->getEngine()->getOutputManager()->assignZone(zoneId, outputSlotId);
         std::cout << "[dbg] zone_assign(" << zoneId << ", " << outputSlotId << ")" << std::endl;
     };
 
@@ -7679,7 +7406,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // ── PANIC ALL (v3.4 Lot M) ───────────────────────────────────────────────
     dbg["panic_all"] = [app]() {
         if (!app) { std::cout << "[dbg] panic_all: no StudioApp" << std::endl; return; }
-        app->panicAll();
+        app->panic(true);
     };
 
     // ── Spout Output (v3.4 Lot H) ─────────────────────────────────────────────
@@ -7763,7 +7490,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
         slot->gridWarpProfile.setPoint(row, col, x, y);
         if (!slot->gridWarpEnabled) mgr->enableGridWarp(id);
-        mgr->updateGridWarpParams(id);
         std::cout << "[dbg] output_gridwarp: slot=" << id
                   << " pt(" << row << "," << col << ")=(" << x << "," << y << ")" << std::endl;
     };
@@ -7775,7 +7501,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* slot = mgr->getSlot(id);
         if (!slot) return;
         slot->gridWarpProfile.reset();
-        if (slot->gridWarpEnabled) mgr->updateGridWarpParams(id);
         std::cout << "[dbg] output_gridwarp_reset: slot=" << id << " reset to identity" << std::endl;
     };
 
@@ -7835,18 +7560,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             std::cout << "[dbg] scene_apply: no zone snapshot for chord '" << chordName << "'" << std::endl;
             return;
         }
-        auto* surfMap = app->getSurfaceMap();
-        auto* outMgr = (app->getEngine()) ? app->getEngine()->getOutputManager() : nullptr;
-        Ogre::Camera* cam = nullptr;
-        if (app->getEngine() && app->getEngine()->getSceneManager()) {
-            auto it = app->getEngine()->getSceneManager()->getCameraIterator();
-            if (it.hasMoreElements()) cam = it.peekNextValue();
-        }
-        if (!surfMap || !outMgr) {
-            std::cout << "[dbg] scene_apply: no surface map or output manager" << std::endl;
-            return;
-        }
-        app->getPerformanceModePanel()->applyChordZoneSnapshot(chordName, *surfMap, *outMgr, cam);
+        app->getPerformanceModePanel()->applyChordZoneSnapshot(chordName);
         std::cout << "[dbg] scene_apply: applied zone snapshot '" << chordName << "'" << std::endl;
     };
 
@@ -7868,29 +7582,43 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
     };
 
-    dbg["run_ui_tests"] = [app]() {
+    dbg["run_ui_tests"] = [app](sol::optional<std::string> filter) {
         if (!app || !app->getTestEngine()) {
             std::cout << "[dbg] run_ui_tests: test engine not available" << std::endl;
             return;
         }
-        ImGuiTestEngine_QueueTests(app->getTestEngine(), ImGuiTestGroup_Tests);
+        ImGuiTestEngine_QueueTests(app->getTestEngine(), ImGuiTestGroup_Tests,
+                                   filter && !filter->empty() ? filter->c_str() : nullptr);
         std::cout << "[dbg] run_ui_tests: all UI tests queued" << std::endl;
+    };
+
+    // État des tests d'interface : { done, tested, passed, failed = {noms} }.
+    dbg["ui_tests_result"] = [app](sol::this_state ts) -> sol::object {
+        sol::state_view view(ts);
+        if (!app || !app->getTestEngine()) return sol::make_object(view, sol::lua_nil);
+        sol::table out = view.create_table(), failed = view.create_table();
+        int tested = 0, passed = 0;
+        const bool done = ImGuiTestEngine_IsTestQueueEmpty(app->getTestEngine());
+        ImVector<ImGuiTest*> tests;
+        ImGuiTestEngine_GetTestList(app->getTestEngine(), &tests);
+        for (auto* t : tests) {
+            // Compté ici : GetResultSummary n'admet pas qu'un essai soit en cours.
+            tested += t->Output.Status == ImGuiTestStatus_Success || t->Output.Status == ImGuiTestStatus_Error;
+            passed += t->Output.Status == ImGuiTestStatus_Success;
+            if (t->Output.Status != ImGuiTestStatus_Error) continue;
+            failed.add(std::string(t->Category) + "/" + t->Name);
+            if (done) std::cout << "[ui] " << t->Category << "/" << t->Name << "\n" << t->Output.Log.Buffer.c_str() << std::endl;
+        }
+        out["done"] = done;
+        out["tested"] = tested;
+        out["passed"] = passed;
+        out["failed"] = failed;
+        return out;
     };
 
     // Flush gPendingDeletes synchronously (for test suite W() calls)
     lua.set_function("_dbg_flush_deletes", [&lua]() {
-        if (gPendingDeletes.empty()) return;
-        auto names = std::move(gPendingDeletes);
-        gPendingDeletes.clear();
-        auto* animator = Animator::instance();
-        for (auto& n : names) {
-            if (!animator) break;
-            auto* node = animator->getRegisteredNode(n);
-            if (!node) continue;
-            animator->removeNode(node);
-            try { node->cleanup(); } catch (...) {}
-            delete node;
-        }
+        flushPendingDeletes();
     });
 
     dbg["help"] = []() {
@@ -7918,7 +7646,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "  dbg.midi_inject(ch,st,d1,d2)        Inject virtual MIDI message" << std::endl;
         std::cout << "  dbg.midi_monitor(bool)              Toggle MIDI monitor" << std::endl;
         std::cout << "  dbg.midi_send(ch,st,d1,d2)          Send MIDI output" << std::endl;
-        std::cout << "  dbg.midi_poll()                     Poll MIDI messages" << std::endl;
+        std::cout << "  dbg.midi_poll()                     MIDI messages of this frame" << std::endl;
         std::cout << "--- MIDI Clock Master (v3.4 Lot L) ---" << std::endl;
         std::cout << "  dbg.midi_clock_start(node,bpm)      Start clock master on MidiOutputNode" << std::endl;
         std::cout << "  dbg.midi_clock_stop(node)           Stop clock master" << std::endl;

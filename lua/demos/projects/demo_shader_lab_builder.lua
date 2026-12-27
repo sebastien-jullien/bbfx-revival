@@ -46,17 +46,17 @@ return {
         dbg.set_param("column","mesh_file", "column.mesh"); dbg.set_param("column","material","Examples/EnvMappedRustySteel")
         dbg.set("column","position.z",95.0); dbg.set("column","scale.x",0.3); dbg.set("column","scale.y",0.3); dbg.set("column","scale.z",0.3)
 
-        dbg.set("wave_sphere","amplitude",10.0); dbg.set("wave_sphere","frequency",4.0); dbg.set("wave_sphere","speed",2.0)
-        dbg.set("wave_knot",  "amplitude",4.0);  dbg.set("wave_knot","frequency",6.0);  dbg.set("wave_knot","speed",3.0)
-        dbg.set("perlin_cube","density",4.0); dbg.set("perlin_cube","displacement",0.3); dbg.set("perlin_cube","timeDensity",5.0)
-        dbg.set("perlin_col", "density",3.0); dbg.set("perlin_col","displacement",0.2); dbg.set("perlin_col","timeDensity",4.0)
+        dbg.set("wave_sphere","amplitude",10.0); dbg.set("wave_sphere","frequency",4.0); dbg.set("wave_sphere","speed",6.0)
+        dbg.set("wave_knot",  "amplitude",4.0);  dbg.set("wave_knot","frequency",6.0);  dbg.set("wave_knot","speed",15.0)
+        dbg.set("perlin_cube","density",4.0); dbg.set("perlin_cube","displacement",0.3); dbg.set("perlin_cube","timeDensity",1.67)
+        dbg.set("perlin_col", "density",3.0); dbg.set("perlin_col","displacement",0.2); dbg.set("perlin_col","timeDensity",0.8)
 
         dbg.set("hue_sphere","brightness",1.3); dbg.set("hue_sphere","saturation",1.0)
         dbg.set("hue_knot",  "brightness",1.2); dbg.set("hue_knot","saturation",1.0)
         dbg.set("hue_anim","operation",2.0); dbg.set("hue_anim","b",180.0)
 
         dbg.set_param("cam", "mode", "crane")
-        dbg.set("cam","crane_amplitude",60.0); dbg.set("cam","crane_speed",0.2)
+        dbg.set("cam","crane_amplitude",60.0); dbg.set("cam","crane_speed",0.4)
         dbg.set("light_key","position.x",80.0); dbg.set("light_key","position.y",110.0); dbg.set("light_key","position.z",80.0)
         dbg.set("light_fill","position.x",-80.0); dbg.set("light_fill","position.y",-20.0); dbg.set("light_fill","position.z",-50.0)
         dbg.set("light_fill","diffuse.r",0.35); dbg.set("light_fill","diffuse.g",0.4); dbg.set("light_fill","diffuse.b",0.8)

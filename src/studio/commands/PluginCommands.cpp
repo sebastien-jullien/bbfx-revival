@@ -43,7 +43,8 @@ void PluginDisableCommand::execute() {
 
 void PluginDisableCommand::undo() {
     if (mWasEnabled) {
-        PluginManager::instance().enable(mId);
+        // Rétabli, pas demandé : un plugin de scène ne remplace pas la scène ouverte.
+        PluginManager::instance().enable(mId, /*restored=*/true);
     }
 }
 

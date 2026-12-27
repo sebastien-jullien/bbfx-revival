@@ -38,9 +38,7 @@ return {
         _dbg_process_pending()
 
         dbg.set_param("studio_head", "mesh_file", "ogrehead.mesh")
-        dbg.set_param("studio_head", "material",  "BaseWhiteNoLighting")
         dbg.set_param("geosphere",   "mesh_file", "geosphere4500.mesh")
-        dbg.set_param("geosphere",   "material",  "BaseWhiteNoLighting")
         dbg.set_param("tex_rockwall",   "texture", "rockwall_NH.tga")
         dbg.set_param("tex_rockwall",   "lighting_mode", "emissive")
         dbg.set_param("tex_nm_bumps",   "texture", "NMBumpsOut.png")
@@ -61,7 +59,7 @@ return {
         dbg.set("color", "saturation", 0.552)
         dbg.set("perlin", "density", 4.0)
         dbg.set("perlin", "displacement", 0.15)
-        dbg.set("perlin", "timeDensity", 5.0)
+        dbg.set("perlin", "timeDensity", 1.67)
 
         dbg.set_param("studio_light", "light_type", "point")
         dbg.set("studio_light", "position.x", 50.0)
@@ -75,6 +73,8 @@ return {
 
         -- Links
         dbg.link("time", "dt",   "perlin",     "dt")
+        dbg.set("swarm", "speed", 4.0)
+        dbg.set_param("beat_enable", "attack", "0.005"); dbg.set_param("beat_enable", "decay", "0.0375")
         dbg.link("time", "dt",   "beat_enable", "dt")
         dbg.link("time", "beat", "beat_enable", "beat")
         dbg.link("time", "beatFrac", "beat_enable", "beatFrac")

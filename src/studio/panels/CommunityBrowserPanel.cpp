@@ -6,6 +6,7 @@
 
 #include <imgui.h>
 
+#include "../OpenExternal.h"
 #include "../../plugin/CommunityIndex.h"
 #include "../../plugin/GithubReactionsFetcher.h"
 #include "../../plugin/PluginManager.h"
@@ -33,16 +34,6 @@ const char* kCategoryOptions[] = {
     "Audio", "Scene", "Gamepad", "Custom",
     "OutputTemplate", "ScenePreset"
 };
-
-void openUrlInBrowser(const std::string& url) {
-    if (url.empty()) return;
-#ifdef _WIN32
-    std::string cmd = "start \"\" \"" + url + "\"";
-#else
-    std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
-#endif
-    std::system(cmd.c_str());
-}
 
 std::string formatInstalls(int n) {
     char buf[32];
@@ -329,7 +320,7 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     }
     const auto* e = CommunityIndex::instance().findById(mSelectedId);
     if (!e) {
-        ImGui::TextDisabled("(selection out of sync — pick another plugin)");
+        ImGui::TextDisabled("(selection out of sync - pick another plugin)");
         return;
     }
 
@@ -355,11 +346,11 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show all plugins from %s",
                                                        e->author.c_str());
         ImGui::SameLine();
-        ImGui::TextDisabled("—  %s  —  %s",
+        ImGui::TextDisabled("-  %s  -  %s",
                              e->license.c_str(),
                              e->category.c_str());
     } else {
-        ImGui::TextDisabled("by %s  —  %s  —  %s",
+        ImGui::TextDisabled("by %s  -  %s  -  %s",
                              e->author.c_str(),
                              e->license.c_str(),
                              e->category.c_str());
@@ -424,12 +415,12 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     // Action buttons
     if (ImGui::Button("Install", {140, 0})) startInstall(*e);
     ImGui::SameLine();
-    if (ImGui::Button("Homepage", {120, 0})) openUrlInBrowser(e->homepage);
+    if (ImGui::Button("Homepage", {120, 0})) openLink(e->homepage);
     ImGui::SameLine();
     if (ImGui::Button("Report", {80, 0})) {
         std::string reportUrl = e->homepage;
         if (reportUrl.empty()) reportUrl = "https://github.com/bonneballefx/bbfx-community-plugins/issues";
-        openUrlInBrowser(reportUrl);
+        openLink(reportUrl);
     }
 
     ImGui::Spacing();

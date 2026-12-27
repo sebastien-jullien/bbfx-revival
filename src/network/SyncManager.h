@@ -12,6 +12,10 @@
 
 namespace bbfx {
 
+/// La synchro entre deux BBFx n'est pas proposée par le Studio : elle ne règle ni l'ordre des
+/// messages, ni l'accès (prévu en 3.6). Son code et ses essais restent en place.
+inline constexpr bool kSyncInInterface = false;
+
 /// Orchestrates multi-machine BBFx synchronisation.
 ///
 /// Roles:
@@ -81,7 +85,7 @@ public:
     // ── JSON config ─────────────────────────────────────────────────────────
 
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j); ///< Restores role only; does not start.
+    void fromJson(const nlohmann::json& j); ///< Rôle et postes connus ; ne démarre rien.
 
 private:
     // ── Network helpers ──────────────────────────────────────────────────────
@@ -106,6 +110,7 @@ private:
     SyncRole mRole = SyncRole::STANDALONE;
     bool     mRunning = false;
     std::vector<PeerInfo> mPeers;
+    nlohmann::json mSavedPeers = nlohmann::json::array();   // postes notés dans le projet
 
     // Servers
     std::unique_ptr<UdpServer> mDiscoveryServer; ///< Listens for beacons

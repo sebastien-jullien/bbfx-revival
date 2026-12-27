@@ -1,7 +1,7 @@
 #version 330 core
 // Procedural fire — gradient noise + fire palette
 uniform float intensity;  // def 1.0
-uniform float speed;      // def 1.0
+uniform float speed;      // def 3.0
 uniform float detail;     // def 3.0
 uniform float time;
 uniform sampler2D tex0;

@@ -5,15 +5,15 @@
 return {
     name = "Particle Show",
     bpm = 140,
-    description = "4 particle systems with triggers",
+    description = "Four particle systems: fire, sparks, snow and stars",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(140) end
-        dbg.create("ParticleNode", "fire")
-        dbg.create("ParticleNode", "sparks")
-        dbg.create("ParticleNode", "snow")
-        dbg.create("ParticleNode", "stars")
+        dbg.create_with_param("ParticleNode", "fire", "template", "BBFx/Fire")
+        dbg.create_with_param("ParticleNode", "sparks", "template", "BBFx/SparkBurst")
+        dbg.create_with_param("ParticleNode", "snow", "template", "BBFx/Snowfall")
+        dbg.create_with_param("ParticleNode", "stars", "template", "BBFx/StarField")
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode", "light")
+        dbg.set("fire", "position.x", -45); dbg.set("fire", "position.y", -30)
+        dbg.set("sparks", "position.x", 45); dbg.set("sparks", "position.y", -10)
     end
 }

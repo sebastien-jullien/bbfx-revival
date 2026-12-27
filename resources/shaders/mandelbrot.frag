@@ -1,10 +1,10 @@
 #version 330 core
 uniform float time;
-uniform float zoom;
-uniform float center_x;
-uniform float center_y;
-uniform float max_iter;
-uniform float color_speed;
+uniform float zoom; // def 1.0
+uniform float center_x; // def -0.5
+uniform float center_y; // def 0.0
+uniform float max_iter; // def 50.0
+uniform float color_speed; // def 3.0
 in vec2 oUv0;
 out vec4 fragColor;
 void main() {

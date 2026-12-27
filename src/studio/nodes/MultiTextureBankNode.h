@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/AnimationNode.h"
+#include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
 #include <random>
 #include <string>
@@ -45,8 +46,7 @@ private:
     int  mPrevGotoIndex = -1;
     int  mPrevPresetIndexInput = -1;
 
-    float mBpmAccumulator = 0.0f;
-    float mPrevDt = 1.0f / 60.0f;
+    BeatGrid mBeatGrid;
 
     std::mt19937 mRng;
     bool  mRngInit = false;

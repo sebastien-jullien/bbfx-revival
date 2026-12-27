@@ -11,15 +11,16 @@ ShellServer.__index = ShellServer
 Config = Config or {}
 Config.shell = Config.shell or {host = "127.0.0.1", port = 33195, max_clients = 2}
 
+-- Démarre un serveur de commandes. `host` est l'adresse d'écoute : ce PC seulement par
+-- défaut. `open()` et `close()` ouvrent et ferment le port ensuite.
 function ShellServer:new(config)
     config = config or Config.shell
-    local port = config.port or 33195
-    local max_clients = config.max_clients or 2
 
     local o = {}
     setmetatable(o, ShellServer)
-    o._server = bbfx.TcpServer(port, max_clients)
-    o._server:start()
+    o._port = config.port or 33195
+    o._server = bbfx.TcpServer(o._port, config.max_clients or 2, config.host or "127.0.0.1")
+    o:open()
 
     -- Create LuaAnimationNode to poll each frame
     o._node = bbfx.LuaAnimationNode(UID("shell/"), function(self_node)
@@ -32,9 +33,29 @@ function ShellServer:new(config)
     animator:addNode(tn)
     animator:addNode(o._node)
     animator:addPort(tn, "dt", o._node, "dt")
-
-    Logger.info("[ShellServer] TCP server started on port " .. port)
     return o
+end
+
+-- Ouvre le port. Rend false s'il est déjà pris par un autre programme.
+function ShellServer:open()
+    local ok = self._server:start()
+    if ok then
+        Logger.info("[ShellServer] TCP server started on port " .. self._port)
+    else
+        Logger.error("[ShellServer] port " .. self._port .. " is not available")
+    end
+    return ok
+end
+
+function ShellServer:close()
+    if self._server:isRunning() then
+        self._server:stop()
+        Logger.info("[ShellServer] Stopped")
+    end
+end
+
+function ShellServer:isOpen()
+    return self._server:isRunning()
 end
 
 function ShellServer:_poll()
@@ -55,9 +76,4 @@ function ShellServer:_poll()
     end
 end
 
-function ShellServer:stop()
-    if self._server then
-        self._server:stop()
-        Logger.info("[ShellServer] Stopped")
-    end
-end
+ShellServer.stop = ShellServer.close

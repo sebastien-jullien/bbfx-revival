@@ -39,6 +39,7 @@ public:
                                  Callback cb);
 
     void unregisterByPlugin(const std::string& pluginId);
+    void clear() { mExact.clear(); mWildcard.clear(); }
 
     // Returns true if a registered widget drew the UI for this port.
     bool tryDraw(const std::string& nodeType,

@@ -1,14 +1,13 @@
 #pragma once
-#include <string>
-#include <map>
+#include "../core/PortRef.h"
 #include <functional>
+#include <string>
 
 namespace bbfx {
 
 class Animator;
 
 /// Captures and interpolates the complete state of the DAG for crossfader A/B.
-/// Format: map<"nodeName.portName", float> — compatible with ChordBlock::snapshot.
 class DagSnapshot {
 public:
     /// Capture ALL float port values from all registered nodes.
@@ -21,13 +20,14 @@ public:
                       Animator& animator,
                       std::function<bool(const std::string&, const std::string&)> isAutomated = nullptr);
 
-    const std::map<std::string, float>& getData() const { return mData; }
-    void setData(const std::map<std::string, float>& data) { mData = data; }
+    const PortValues& getData() const { return mData; }
+    void setData(PortValues data) { mData = std::move(data); }
     bool empty() const { return mData.empty(); }
     void clear() { mData.clear(); }
+    void renameNode(const std::string& from, const std::string& to) { bbfx::renameNode(mData, from, to); }
 
 private:
-    std::map<std::string, float> mData; // "nodeName.portName" → value
+    PortValues mData;
 };
 
 } // namespace bbfx

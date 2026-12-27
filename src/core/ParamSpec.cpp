@@ -1,5 +1,7 @@
 #include "ParamSpec.h"
 
+#include <algorithm>
+
 namespace bbfx {
 
 void ParamSpec::addParam(const ParamDef& def) {
@@ -90,9 +92,18 @@ nlohmann::json ParamSpec::toJson() const {
     return j;
 }
 
+/// Lit au plus `count` composantes. Un tableau de moins de trois nombres est ignoré.
+static void readComponents(const nlohmann::json& v, float* out, std::size_t count) {
+    if (!v.is_array() || v.size() < 3) return;
+    for (std::size_t i = 0; i < std::min(count, v.size()); ++i)
+        if (v[i].is_number()) out[i] = v[i].get<float>();
+}
+
 void ParamSpec::fromJson(const nlohmann::json& j) {
+    if (!j.is_object()) return;
     for (auto& p : mParams) {
-        if (!j.contains(p.name)) continue;
+        // Un miroir en lecture seule décrit le nœud vivant : une valeur enregistrée est périmée.
+        if (p.readOnly || !j.contains(p.name)) continue;
         const auto& v = j[p.name];
         switch (p.type) {
             case ParamType::FLOAT:
@@ -104,8 +115,14 @@ void ParamSpec::fromJson(const nlohmann::json& j) {
             case ParamType::BOOL:
                 if (v.is_boolean()) p.boolVal = v.get<bool>();
                 break;
-            case ParamType::STRING:
             case ParamType::ENUM:
+                if (v.is_string()) {
+                    p.stringVal = v.get<std::string>();
+                    const auto it = std::find(p.choices.begin(), p.choices.end(), p.stringVal);
+                    if (it != p.choices.end()) p.intVal = static_cast<int>(it - p.choices.begin());
+                }
+                break;
+            case ParamType::STRING:
             case ParamType::MESH:
             case ParamType::TEXTURE:
             case ParamType::MATERIAL:
@@ -115,19 +132,10 @@ void ParamSpec::fromJson(const nlohmann::json& j) {
                 if (v.is_string()) p.stringVal = v.get<std::string>();
                 break;
             case ParamType::COLOR:
-                if (v.is_array() && v.size() >= 3) {
-                    p.colorVal[0] = v[0].get<float>();
-                    p.colorVal[1] = v[1].get<float>();
-                    p.colorVal[2] = v[2].get<float>();
-                    if (v.size() >= 4) p.colorVal[3] = v[3].get<float>();
-                }
+                readComponents(v, p.colorVal, 4);
                 break;
             case ParamType::VEC3:
-                if (v.is_array() && v.size() >= 3) {
-                    p.vec3Val[0] = v[0].get<float>();
-                    p.vec3Val[1] = v[1].get<float>();
-                    p.vec3Val[2] = v[2].get<float>();
-                }
+                readComponents(v, p.vec3Val, 3);
                 break;
         }
     }

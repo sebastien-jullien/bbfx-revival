@@ -50,11 +50,7 @@ if not inStudio then
     print("\n--------------------------------------------------------------")
     print(string.format("  Lot P Tests (headless): %d PASS, %d FAIL", P, F))
     print("--------------------------------------------------------------\n")
-    if F > 0 then
-        for _, n in ipairs(fails) do print("  - " .. n) end
-        error("Lot P tests FAILED")
-    end
-    os.exit(0)
+    return P, fails   -- lu par v353_plugins.lua
 end
 
 -- ── Studio path : full widget surface ──────────────────────────────────
@@ -93,9 +89,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot P Tests (Studio): %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot P tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <deque>
 #include <string>
@@ -14,6 +15,9 @@ public:
     virtual void execute() = 0;
     virtual void undo() = 0;
     virtual std::string description() const = 0;
+private:
+    friend class CommandManager;
+    std::uint64_t mSerial = 0;
 };
 
 /// Groups multiple commands into a single undoable operation
@@ -21,6 +25,7 @@ class CompoundCommand : public Command {
 public:
     explicit CompoundCommand(const std::string& desc) : mDesc(desc) {}
     void add(std::unique_ptr<Command> cmd) { mCommands.push_back(std::move(cmd)); }
+    bool empty() const { return mCommands.empty(); }
     void execute() override;
     void undo() override;
     std::string description() const override { return mDesc; }
@@ -55,6 +60,16 @@ public:
     std::string redoDescription() const;
     void clear();
 
+    /// Repère de l'état du document : change à chaque commande et revient à sa valeur quand on
+    /// annule jusque-là.
+    struct Revision {
+        std::uint64_t command = 0, edits = 0;
+        bool operator==(const Revision&) const = default;
+    };
+    Revision revision() const { return {mUndoStack.empty() ? mBase : mUndoStack.back()->mSerial, mEdits}; }
+    /// Signale une modification du projet qui n'est pas une commande annulable.
+    void touch() { ++mEdits; }
+
     /// Access undo history for UndoHistoryPanel (v3.2.5)
     const std::deque<std::unique_ptr<Command>>& getUndoStack() const { return mUndoStack; }
     const std::deque<std::unique_ptr<Command>>& getRedoStack() const { return mRedoStack; }
@@ -63,6 +78,9 @@ private:
     CommandManager() = default;
     std::deque<std::unique_ptr<Command>> mUndoStack;
     std::deque<std::unique_ptr<Command>> mRedoStack;
+    std::uint64_t mNextSerial = 0;
+    std::uint64_t mBase = 0;     // dernière commande sortie du bas de la pile
+    std::uint64_t mEdits = 0;
     static constexpr size_t kMaxUndoDepth = 100;
 };
 

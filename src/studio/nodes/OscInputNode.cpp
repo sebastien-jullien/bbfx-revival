@@ -1,11 +1,14 @@
 #include "OscInputNode.h"
-#include "../../network/UdpServer.h"
-#include "../../osc/OscMessage.h"
+#include "../../core/PortRef.h"
+#include "../../osc/OscReceiver.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Animator.h"
+#include "../../core/PrimitiveNodes.h"
 #include "../../core/AnimationNode.h"
 #include <iostream>
 #include <algorithm>
+#include <cstring>
+#include <utility>
 
 namespace bbfx {
 
@@ -26,10 +29,6 @@ OscInputNode::OscInputNode(const std::string& name) : AnimationNode(name) {
     setParamSpec(&mSpec);
 }
 
-OscInputNode::~OscInputNode() {
-    if (mServer) mServer->stop();
-}
-
 // Simple glob match: * matches any substring, ? matches one char
 static bool globMatch(const std::string& pattern, const std::string& str) {
     size_t pi = 0, si = 0, starP = std::string::npos, starS = 0;
@@ -44,105 +43,58 @@ static bool globMatch(const std::string& pattern, const std::string& str) {
 }
 
 void OscInputNode::update() {
-    auto* portParam = mSpec.getParam("port");
-    int port = portParam ? portParam->intVal : 9000;
-
-    // Start/restart server if port changed
-    if (port != mCurrentPort) {
-        if (mServer) mServer->stop();
-        mServer = std::make_shared<UdpServer>();
-        mServer->start(port);
+    const int port = mSpec.getParam("port")->intVal;
+    const auto now = std::chrono::steady_clock::now();
+    if (port != mCurrentPort || (!mReceiver && now >= mNextTry)) {
         mCurrentPort = port;
+        mNextTry = now + std::chrono::seconds(10);
+        mReceiver.reset();
+        mReceiver = OscReceiver::open(port);
     }
 
-    if (!mServer) return;
-
-    auto* addrParam = mSpec.getParam("address");
-    std::string addrFilter = addrParam ? addrParam->stringVal : "/bbfx/*";
-
-    auto messages = mServer->poll();
     auto& outs = getOutputs();
+    outs["trigger"]->setValue(0.0f);        // une impulsion dure une image
+    if (!mReceiver) return;
 
-    // Reset trigger (it's a one-frame pulse)
-    outs["trigger"]->setValue(0.0f);
-
-    for (auto& msg : messages) {
-        // Address filter
-        if (!addrFilter.empty() && !globMatch(addrFilter, msg.address)) continue;
-
-        // ── OSC command dispatch (v3.3) ──────────────────────────────────
-        // /bbfx/fader/<N> <float> — set fader N value (0.0-1.0)
-        // /bbfx/set/<node>/<port> <float> — set DAG port value
-        // /bbfx/node/enable/<name> — enable node
-        // /bbfx/node/disable/<name> — disable node
-        auto* animator = Animator::instance();
-        if (animator) {
-            // /bbfx/set/<node>/<port> <float>
-            if (msg.address.rfind("/bbfx/set/", 0) == 0 && msg.address.size() > 10) {
-                std::string rest = msg.address.substr(10);
-                auto slash = rest.find('/');
-                if (slash != std::string::npos) {
-                    std::string nodeName = rest.substr(0, slash);
-                    std::string portName = rest.substr(slash + 1);
-                    auto* node = animator->getRegisteredNode(nodeName);
-                    if (node && !msg.args.empty()) {
-                        auto& inputs = node->getInputs();
-                        auto it = inputs.find(portName);
-                        if (it != inputs.end()) {
-                            it->second->setValue(msg.getFloat(0));
-                        }
-                    }
-                }
-            }
-            // /bbfx/node/enable/<name>
-            else if (msg.address.rfind("/bbfx/node/enable/", 0) == 0) {
-                std::string name = msg.address.substr(18);
-                auto* node = animator->getRegisteredNode(name);
-                if (node) node->setEnabled(true);
-            }
-            // /bbfx/node/disable/<name>
-            else if (msg.address.rfind("/bbfx/node/disable/", 0) == 0) {
-                std::string name = msg.address.substr(19);
-                auto* node = animator->getRegisteredNode(name);
-                if (node) node->setEnabled(false);
-            }
-            // /bbfx/preset/load/<name> — load preset by name
-            else if (msg.address.rfind("/bbfx/preset/load/", 0) == 0) {
-                std::string presetName = msg.address.substr(18);
-                std::cout << "[OSC] Preset recall: " << presetName << std::endl;
-                // N4 — empile la demande ; la boucle principale du Studio la draine et
-                // appelle dbg.preset(name) (le chargement touche le graphe → main-thread).
-                if (!presetName.empty()) gPendingOscPresetLoads.push_back(presetName);
-                outs["trigger"]->setValue(1.0f);
-            }
-            // /bbfx/bpm <float> — set BPM
-            else if (msg.address == "/bbfx/bpm" && !msg.args.empty()) {
-                float bpm = msg.getFloat(0);
-                if (bpm >= 20.0f && bpm <= 300.0f) {
-                    auto* rootTime = dynamic_cast<AnimationNode*>(animator->getRegisteredNode("__root_time"));
-                    if (rootTime) {
-                        auto& ins = rootTime->getInputs();
-                        auto it = ins.find("bpm");
-                        if (it != ins.end()) it->second->setValue(bpm);
-                    }
-                }
-            }
-        }
-
-        // ── Standard value routing ───────────────────────────────────────
-        if (msg.args.empty()) {
-            // Bang: set trigger to 1.0 for one frame
-            outs["trigger"]->setValue(1.0f);
-        } else {
-            // Route float args to value1..value8
-            for (size_t i = 0; i < msg.args.size() && i < 8; ++i) {
-                float val = msg.getFloat(i);
-                outs["value" + std::to_string(i + 1)]->setValue(val);
-            }
-        }
+    const std::string& filter = mSpec.getParam("address")->stringVal;
+    for (auto& msg : mReceiver->messages()) {
+        if (!filter.empty() && !globMatch(filter, msg.address)) continue;
+        runCommand(msg);
+        outs["trigger"]->setValue(1.0f);
+        for (size_t i = 0; i < msg.args.size() && i < 8; ++i)
+            outs["value" + std::to_string(i + 1)]->setValue(msg.getFloat(i));
     }
+}
 
-    fireUpdate();
+void OscInputNode::runCommand(OscMessage& msg) {
+    const std::string& address = msg.address;
+    // Ce qui suit un début d'adresse, ou rien.
+    const auto after = [&](const char* start) {
+        return address.rfind(start, 0) == 0 ? address.substr(std::strlen(start)) : std::string();
+    };
+    const std::string preset = after("/bbfx/preset/load/");
+    if (std::exchange(msg.handled, true)) return;
+
+    auto* animator = Animator::instance();
+    const auto enable = [&](const std::string& name, bool on) {
+        if (auto* node = animator ? animator->getRegisteredNode(name) : nullptr) node->setEnabled(on);
+    };
+    if (!preset.empty()) {
+        // Le chargement change le graphe : il attend la boucle principale.
+        std::cout << "[OSC] Preset recall: " << preset << std::endl;
+        gPendingOscPresetLoads.push_back(preset);
+    } else if (const auto target = after("/bbfx/set/"); !target.empty()) {
+        const auto slash = target.find('/');
+        if (slash != std::string::npos && !msg.args.empty())
+            if (auto* input = findInput({target.substr(0, slash), target.substr(slash + 1)})) input->setValue(msg.getFloat(0));
+    } else if (const auto on = after("/bbfx/node/enable/"); !on.empty()) {
+        enable(on, true);
+    } else if (const auto off = after("/bbfx/node/disable/"); !off.empty()) {
+        enable(off, false);
+    } else if (address == "/bbfx/bpm") {
+        const float bpm = msg.getFloat(0);
+        if (auto* time = RootTimeNode::instance(); time && bpm >= 20.0f && bpm <= 300.0f) time->setBPM(bpm);
+    }
 }
 
 } // namespace bbfx

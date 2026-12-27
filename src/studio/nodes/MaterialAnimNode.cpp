@@ -1,4 +1,5 @@
 #include "MaterialAnimNode.h"
+#include "MaterialOpacity.h"
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -73,6 +74,10 @@ void MaterialAnimNode::captureBackupIfNeeded() {
     mBackupTexVScale  = tus->getTextureVScale();
     mBackupTexRotateRad = tus->getTextureRotate().valueRadians();
     mBackupDiffuse = pass->getDiffuse();
+    mBackupAmbient = pass->getAmbient();
+    mBackupGlow = pass->getSelfIllumination();
+    mBackupLit = pass->getLightingEnabled();
+    mBackupDepthWrite = pass->getDepthWriteEnabled();
     mBackupSceneBlending = pass->getSourceBlendFactor() == Ogre::SBF_SOURCE_ALPHA
                            ? Ogre::SBT_TRANSPARENT_ALPHA : Ogre::SBT_REPLACE;
     mBackupCaptured = true;
@@ -81,15 +86,22 @@ void MaterialAnimNode::captureBackupIfNeeded() {
 void MaterialAnimNode::restoreBackup() {
     if (!mBackupCaptured || mBackupMaterialRef.isNull()) return;
     if (mBackupLayerIndex < 0) return;
-    if (mBackupMaterialRef->getNumTechniques() == 0) return;
-    auto* pass = mBackupMaterialRef->getTechnique(0)->getPass(0);
-    if (mBackupLayerIndex >= (int)pass->getNumTextureUnitStates()) return;
-    auto* tus = pass->getTextureUnitState(mBackupLayerIndex);
-    tus->setTextureScroll(mBackupTexUScroll, mBackupTexVScroll);
-    tus->setTextureScale(mBackupTexUScale, mBackupTexVScale);
-    tus->setTextureRotate(Ogre::Radian(mBackupTexRotateRad));
-    pass->setDiffuse(mBackupDiffuse);
-    pass->setSceneBlending(mBackupSceneBlending);
+    moveLayer(*mBackupMaterialRef, static_cast<unsigned short>(mBackupLayerIndex), [this](Ogre::TextureUnitState& layer) {
+        layer.setTextureScroll(mBackupTexUScroll, mBackupTexVScroll);
+        layer.setTextureScale(mBackupTexUScale, mBackupTexVScale);
+        layer.setTextureRotate(Ogre::Radian(mBackupTexRotateRad));
+    });
+    bool relit = false;
+    onEveryPass(*mBackupMaterialRef, [&](Ogre::Pass& pass) {
+        relit |= pass.getLightingEnabled() != mBackupLit;
+        pass.setLightingEnabled(mBackupLit);
+        pass.setDiffuse(mBackupDiffuse);
+        pass.setAmbient(mBackupAmbient);
+        pass.setSelfIllumination(mBackupGlow);
+        pass.setSceneBlending(mBackupSceneBlending);
+        pass.setDepthWriteEnabled(mBackupDepthWrite);
+    });
+    if (relit) rebuildShader(*mBackupMaterialRef);
     mBackupCaptured = false;
 }
 
@@ -130,8 +142,6 @@ void MaterialAnimNode::update() {
     };
 
     float dt = getf("dt", 0.0f);
-    if (dt <= 0.0f) dt = mPrevDt;
-    else mPrevDt = dt;
 
     // Accumulators
     float sus = getf("scroll_u_speed", 0.0f);
@@ -142,26 +152,23 @@ void MaterialAnimNode::update() {
     mScrollVOffset = std::fmod(mScrollVOffset + svs * dt, 1.0f);
     mRotateOffset  = std::fmod(mRotateOffset  + rs  * dt, 6.2831853f);
 
-    tus->setTextureScroll(mBackupTexUScroll + mScrollUOffset,
-                          mBackupTexVScroll + mScrollVOffset);
-    tus->setTextureRotate(Ogre::Radian(mBackupTexRotateRad + mRotateOffset));
-
-    float scaleU = getf("tex_scale_u", 1.0f);
-    float scaleV = getf("tex_scale_v", 1.0f);
-    tus->setTextureScale(mBackupTexUScale * scaleU, mBackupTexVScale * scaleV);
+    const float scaleU = getf("tex_scale_u", 1.0f);
+    const float scaleV = getf("tex_scale_v", 1.0f);
+    moveLayer(*mat, static_cast<unsigned short>(mLayerIndex), [&](Ogre::TextureUnitState& layer) {
+        layer.setTextureScroll(mBackupTexUScroll + mScrollUOffset, mBackupTexVScroll + mScrollVOffset);
+        layer.setTextureRotate(Ogre::Radian(mBackupTexRotateRad + mRotateOffset));
+        layer.setTextureScale(mBackupTexUScale * scaleU, mBackupTexVScale * scaleV);
+    });
 
     float alpha = getf("alpha", 1.0f);
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
-    auto* pass = mat->getTechnique(0)->getPass(0);
-    auto diff = mBackupDiffuse;
-    pass->setDiffuse(diff.r, diff.g, diff.b, alpha);
-    if (alpha < 0.999f) {
-        pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
-    } else {
-        pass->setSceneBlending(mBackupSceneBlending);
-    }
-
-    fireUpdate();
+    const bool opaque = alpha >= 0.999f;
+    if (!mBackupLit) setUnlitOpacity(*mat, alpha);
+    onEveryPass(*mat, [&](Ogre::Pass& pass) {
+        if (mBackupLit) pass.setDiffuse(mBackupDiffuse.r, mBackupDiffuse.g, mBackupDiffuse.b, alpha);
+        pass.setSceneBlending(opaque ? mBackupSceneBlending : Ogre::SBT_TRANSPARENT_ALPHA);
+        if (opaque) pass.setDepthWriteEnabled(mBackupDepthWrite);
+    });
 }
 
 void MaterialAnimNode::cleanup() {

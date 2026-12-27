@@ -45,7 +45,7 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
 
     // Fly-through params
     ParamDef flySpdDef; flySpdDef.name = "fly_speed"; flySpdDef.label = "Fly Speed"; flySpdDef.type = ParamType::FLOAT;
-    flySpdDef.floatVal = 5.0f; flySpdDef.minVal = 0; flySpdDef.maxVal = 50;
+    flySpdDef.floatVal = 10.0f; flySpdDef.minVal = 0; flySpdDef.maxVal = 50;
     mSpec.addParam(flySpdDef);
     ParamDef flyAxisDef; flyAxisDef.name = "fly_axis"; flyAxisDef.label = "Fly Axis"; flyAxisDef.type = ParamType::INT;
     flyAxisDef.intVal = 2; flyAxisDef.minVal = 0; flyAxisDef.maxVal = 2;
@@ -58,7 +58,7 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
 
     // Dolly zoom params
     ParamDef dollySpdDef; dollySpdDef.name = "dolly_speed"; dollySpdDef.label = "Dolly Speed"; dollySpdDef.type = ParamType::FLOAT;
-    dollySpdDef.floatVal = 2.0f; dollySpdDef.minVal = 0; dollySpdDef.maxVal = 10;
+    dollySpdDef.floatVal = 4.0f; dollySpdDef.minVal = 0; dollySpdDef.maxVal = 10;
     mSpec.addParam(dollySpdDef);
     ParamDef targetDistDef; targetDistDef.name = "target_distance"; targetDistDef.label = "Target Dist"; targetDistDef.type = ParamType::FLOAT;
     targetDistDef.floatVal = 15.0f; targetDistDef.minVal = 1; targetDistDef.maxVal = 100;
@@ -66,7 +66,7 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
 
     // Track params
     ParamDef dampDef; dampDef.name = "damping"; dampDef.label = "Damping"; dampDef.type = ParamType::FLOAT;
-    dampDef.floatVal = 0.1f; dampDef.minVal = 0; dampDef.maxVal = 1;
+    dampDef.floatVal = 0.01f; dampDef.minVal = 0; dampDef.maxVal = 1;
     mSpec.addParam(dampDef);
 
     // Crane params
@@ -74,7 +74,7 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
     craneAmpDef.floatVal = 10.0f; craneAmpDef.minVal = 0; craneAmpDef.maxVal = 50;
     mSpec.addParam(craneAmpDef);
     ParamDef craneSpdDef; craneSpdDef.name = "crane_speed"; craneSpdDef.label = "Crane Speed"; craneSpdDef.type = ParamType::FLOAT;
-    craneSpdDef.floatVal = 0.3f; craneSpdDef.minVal = 0; craneSpdDef.maxVal = 3;
+    craneSpdDef.floatVal = 0.6f; craneSpdDef.minVal = 0; craneSpdDef.maxVal = 3;
     mSpec.addParam(craneSpdDef);
 
     // Transition params
@@ -88,14 +88,14 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
     addInput(new AnimationPort("dt", 0.016f));
     addInput(new AnimationPort("fov", 45.0f));
     addInput(new AnimationPort("orbit_radius", 20.0f));
-    addInput(new AnimationPort("orbit_speed", 0.5f));
+    addInput(new AnimationPort("orbit_speed", 1.0f));
     addInput(new AnimationPort("orbit_height", 5.0f));
-    addInput(new AnimationPort("fly_speed", 5.0f));
+    addInput(new AnimationPort("fly_speed", 10.0f));
     addInput(new AnimationPort("shake_intensity", 0.0f));
-    addInput(new AnimationPort("dolly_speed", 2.0f));
+    addInput(new AnimationPort("dolly_speed", 4.0f));
     addInput(new AnimationPort("crane_amplitude", 10.0f));
-    addInput(new AnimationPort("crane_speed", 0.3f));
-    addInput(new AnimationPort("damping", 0.1f));
+    addInput(new AnimationPort("crane_speed", 0.6f));
+    addInput(new AnimationPort("damping", 0.01f));
 
     if (mScene) {
         try {
@@ -111,14 +111,20 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
     mDollyDist = 20.0f;
 }
 
+void CameraNode::giveBack() {
+    if (!mCamera || !mOwnNode || mCamera->getParentSceneNode() != mOwnNode) return;
+    mOwnNode->detachObject(mCamera);
+    if (mDemoCamNode) mDemoCamNode->attachObject(mCamera);
+    mCamera->setFOVy(Ogre::Degree(mOriginalFov));
+}
+
+void CameraNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (!en) giveBack();
+}
+
 void CameraNode::cleanup() {
-    if (mCamera && mOwnNode && mCamera->getParentSceneNode() == mOwnNode) {
-        mOwnNode->detachObject(mCamera);
-    }
-    if (mCamera && mDemoCamNode) {
-        try { mDemoCamNode->attachObject(mCamera); } catch (...) {}
-        mCamera->setFOVy(Ogre::Degree(mOriginalFov));
-    }
+    giveBack();
     if (mScene && mOwnNode) {
         try { mScene->destroySceneNode(mOwnNode); } catch (...) {}
         mOwnNode = nullptr;
@@ -209,8 +215,6 @@ void CameraNode::update() {
         }
         mCamera->setFOVy(Ogre::Degree(fov));
     }
-
-    fireUpdate();
 }
 
 void CameraNode::updateOrbit(float /*dt*/, float radius, float speed, float height, float /*fov*/) {
@@ -246,9 +250,9 @@ void CameraNode::updateShake(float dt, float intensity) {
     mShakeDecay = intensity;
 
     Ogre::Vector3 pos = mOwnNode->getPosition();
-    float offsetX = noise1D(mTime * 15.0f) * mShakeDecay * 2.0f;
-    float offsetY = noise1D(mTime * 15.0f + 100.0f) * mShakeDecay * 2.0f;
-    float offsetZ = noise1D(mTime * 15.0f + 200.0f) * mShakeDecay * 2.0f;
+    float offsetX = noise1D(mTime * 30.0f) * mShakeDecay * 2.0f;
+    float offsetY = noise1D(mTime * 30.0f + 100.0f) * mShakeDecay * 2.0f;
+    float offsetZ = noise1D(mTime * 30.0f + 200.0f) * mShakeDecay * 2.0f;
     pos += Ogre::Vector3(offsetX, offsetY, offsetZ);
     mOwnNode->setPosition(pos);
 }

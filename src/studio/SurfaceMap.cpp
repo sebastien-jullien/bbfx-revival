@@ -23,7 +23,11 @@ nlohmann::json Zone::toJson() const {
         {"warpEnabled",  warpEnabled},
         {"warp",         warpProfile.toJson()},
         {"blendEnabled", blendEnabled},
-        {"blend",        blendProfile.toJson()}
+        {"blend",        blendProfile.toJson()},
+        {"outputWarp",         outputWarp.toJson()},
+        {"outputWarpEnabled",  outputWarpEnabled},
+        {"outputBlend",        outputBlend.toJson()},
+        {"outputBlendEnabled", outputBlendEnabled}
     };
 }
 
@@ -41,6 +45,10 @@ void Zone::fromJson(const nlohmann::json& j) {
     if (j.contains("blendEnabled")) blendEnabled = j["blendEnabled"].get<bool>();
     if (j.contains("warp"))         warpProfile.fromJson(j["warp"]);
     if (j.contains("blend"))        blendProfile.fromJson(j["blend"]);
+    if (j.contains("outputWarp"))   outputWarp.fromJson(j["outputWarp"]);
+    if (j.contains("outputBlend"))  outputBlend.fromJson(j["outputBlend"]);
+    outputWarpEnabled  = j.value("outputWarpEnabled", false);
+    outputBlendEnabled = j.value("outputBlendEnabled", false);
 }
 
 // ── SurfaceMap CRUD ───────────────────────────────────────────────────────────

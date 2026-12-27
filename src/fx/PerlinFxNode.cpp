@@ -26,7 +26,7 @@ PerlinFxNode::PerlinFxNode(const string& defaultMesh, const string& clonePrefix,
     addInput(new AnimationPort("dt", 0.016f));
     addInput(new AnimationPort("displacement", 0.15f));
     addInput(new AnimationPort("density", 4.0f));
-    addInput(new AnimationPort("timeDensity", 5.0f));
+    addInput(new AnimationPort("timeDensity", 1.67f));
     // v3.5.2 Sprint S8 Lot AT — `enabled` port now provided by AnimationNode base
     // (replaces the old "enable" port). When `enabled` < 0.5 the whole node is
     // frozen (deformation stays at last value), achieving the same "toggle effect off".
@@ -37,7 +37,7 @@ PerlinFxNode::PerlinFxNode(const string& defaultMesh, const string& clonePrefix,
     targetDef.name = "target_entity";
     targetDef.type = ParamType::STRING;
     targetDef.readOnly = true; // N1 — mirror read-only (cible via le port entity-link)
-    targetDef.tooltip = "Cible résolue via le port entity-link (read-only).";
+    targetDef.tooltip = "Object linked to the entity input.";
     mSpec.addParam(targetDef);
     setParamSpec(&mSpec);
 }
@@ -82,6 +82,15 @@ void PerlinFxNode::addCloneForTarget(const std::string& targetName) {
     clone.entityCreated = false;
 
     mClones[targetName] = std::move(clone);
+}
+
+void PerlinFxNode::deformOwnCopy() {
+    FxClone copy;
+    copy.cloneMeshName = mClonePrefix;
+    copy.shader = std::make_unique<PerlinVertexShader>(mDefaultMesh, mClonePrefix);
+    copy.shader->enable();
+    copy.entityCreated = true;   // l'objet est au script
+    mClones[""] = std::move(copy);
 }
 
 void PerlinFxNode::removeClone(const std::string& targetName) {
@@ -259,27 +268,17 @@ void PerlinFxNode::update() {
         float dens = inputs.at("density")->getValue();
         float tdens = inputs.at("timeDensity")->getValue();
 
-        // D15 — port `dt` : s'il est connecté en amont (RootTimeNode.dt, ou un node
-        // de contrôle de temps), le DAG pilote l'avance temporelle du shader
-        // (pause/scrub/speed). Sinon, le FrameListener OGRE continue d'auto-animer
-        // (comportement historique, zéro régression).
-        bool dtLinked = false;
-        if (auto it = inputs.find("dt"); it != inputs.end()) {
-            auto srcs = Animator::instance()->getSourceNodes(it->second);
-            dtLinked = !srcs.empty();
-        }
-        float dt = dtLinked ? inputs.at("dt")->getValue() : 0.0f;
+        const float dt = inputs.at("dt")->getValue();
 
         for (auto& [name, clone] : mClones) {
             clone.shader->setDisplacement(disp);
             clone.shader->setDensity(dens);
             clone.shader->setTimeDensity(tdens);
-            clone.shader->setDagDrivenTime(dtLinked);
-            if (dtLinked) clone.shader->renderOneFrame(dt);
+            clone.shader->setDagDrivenTime(true);
+            clone.shader->renderOneFrame(dt);
         }
         outputs.at("mesh_dirty")->setValue(1.0f);
     }
-    fireUpdate();
 }
 
 void PerlinFxNode::enable() {
@@ -300,7 +299,7 @@ void PerlinFxNode::cleanup() {
         if (sceneObj)
             sceneObj->setFxHidden(false);
         // Destroy clone OGRE objects (not just hide)
-        if (sceneMgr && clone.entityCreated) {
+        if (sceneMgr && clone.entityCreated && !clone.sceneNodeName.empty()) {
             try {
                 if (sceneMgr->hasSceneNode(clone.sceneNodeName)) {
                     auto* sn = sceneMgr->getSceneNode(clone.sceneNodeName);

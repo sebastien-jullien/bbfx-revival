@@ -23,6 +23,9 @@ std::string MidiActivityPanel::typeName(uint8_t type) {
         case MidiMessage::PitchBend:    return "PitchBend";
         case MidiMessage::ChannelAftertouch: return "AfterT";
         case MidiMessage::PolyAftertouch: return "PolyAT";
+        case MidiMessage::Start:        return "Start";
+        case MidiMessage::Continue:     return "Continue";
+        case MidiMessage::Stop:         return "Stop";
         default: return "???";
     }
 }
@@ -37,8 +40,7 @@ void MidiActivityPanel::render() {
         return;
     }
 
-    // Poll new messages
-    auto msgs = mgr->poll();
+    const auto& msgs = mgr->messages();
     float dt = ImGui::GetIO().DeltaTime;
     mMpsTimer += dt;
     mMpsCounter += static_cast<int>(msgs.size());
@@ -48,15 +50,15 @@ void MidiActivityPanel::render() {
         mMpsTimer = 0.0f;
     }
 
-    for (auto& m : msgs) {
-        // Apply filters
+    for (const auto& m : msgs) {
+        if (m.type() == MidiMessage::Clock) continue;   // 24 par battement : comptés, pas listés
         if (mFilterDevice >= 0 && m.deviceId != mFilterDevice) continue;
-        if (mFilterChannel > 0 && m.channel != mFilterChannel) continue;
+        if (mFilterChannel > 0 && m.channel() != mFilterChannel) continue;
 
         LogEntry entry;
         entry.timestamp = m.timestamp;
         entry.deviceId = m.deviceId;
-        entry.channel = m.channel;
+        entry.channel = m.channel();
         entry.type = m.type();
         entry.data1 = m.data1;
         entry.data2 = m.data2;
@@ -112,7 +114,8 @@ void MidiActivityPanel::render() {
         else if (e.type == MidiMessage::ProgramChange)
             col = {1.0f, 0.8f, 0.2f, 1.0f}; // yellow
 
-        ImGui::TextColored(col, "Ch%d %s %s", e.channel, typeName(e.type).c_str(), e.decoded.c_str());
+        const std::string channel = e.channel > 0 ? "Ch" + std::to_string(e.channel) + " " : "";
+        ImGui::TextColored(col, "%s%s %s", channel.c_str(), typeName(e.type).c_str(), e.decoded.c_str());
     }
     if (mAutoScroll && !mLog.empty()) ImGui::SetScrollHereY(1.0f);
     ImGui::EndChild();

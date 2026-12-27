@@ -31,6 +31,7 @@ VideoSlicerNode::VideoSlicerNode(const std::string& name)
     speedDef.name = "playback_speed"; speedDef.label = "Playback Speed";
     speedDef.type = ParamType::FLOAT;
     speedDef.floatVal = 1.0f; speedDef.minVal = -4.0f; speedDef.maxVal = 4.0f;
+    speedDef.tooltip = "1 = normal speed, negative = backwards.";
     mSpec.addParam(speedDef);
 
     ParamDef matMir;
@@ -43,7 +44,7 @@ VideoSlicerNode::VideoSlicerNode(const std::string& name)
     setParamSpec(&mSpec);
 
     addInput(new AnimationPort("dt",        1.0f / 60.0f));
-    addInput(new AnimationPort("clip",      0.0f));   // entity-link
+    addInput((new AnimationPort("clip"))->linkOnly());
     addInput(new AnimationPort("playhead", -1.0f));   // -1 = no override
 
     addOutput(new AnimationPort("playhead_normalized", 0.0f));
@@ -51,7 +52,7 @@ VideoSlicerNode::VideoSlicerNode(const std::string& name)
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
     setPortTooltip("clip",               "Entity-link to the source TheoraClipNode (entity output).");
-    setPortTooltip("playhead",           "Direct seek time in seconds. -1 = let in_point/out_point loop drive playback.");
+    setPortTooltip("playhead",           "Position to show, 0..1 between in_point and out_point. Unlinked: the slice plays and loops by itself.");
     setPortTooltip("playhead_normalized","Current playhead within the slice (in_point..out_point) mapped to 0..1.");
     setPortTooltip("material_ready",     "Pulses 1.0 when the slice material is bound (route -> MaterialBridge).");
 }
@@ -67,10 +68,9 @@ void VideoSlicerNode::resolveClip() {
     for (auto* s : sources) {
         if (auto* tcn = dynamic_cast<TheoraClipNode*>(s)) { found = tcn; break; }
     }
-    if (found != mPrevClipNode) {
-        mPrevClipNode = found;
-        mClip = found ? dynamic_cast<TheoraClipNode*>(found)->getClip() : nullptr;
-    }
+    // Repris à chaque image : un nœud recréé peut réutiliser l'adresse de l'ancien.
+    mPrevClipNode = found;
+    mClip = found ? dynamic_cast<TheoraClipNode*>(found)->getClip() : nullptr;
 
     // Detect whether the playhead port has any source (= scrub mode).
     auto itP = in.find("playhead");
@@ -120,10 +120,9 @@ void VideoSlicerNode::update() {
     } else if (mAutoPlay) {
         // Auto-play within [in, out] segment, looping with playback_speed sign.
         float dt = in.at("dt")->getValue();
-        if (dt <= 0.0f) dt = mPrevDt;
-        else mPrevDt = dt;
         float segLen = std::max(0.0001f, mOutPoint - mInPoint);
-        float advance = mPlaybackSpeed * dt / segLen;
+        // Vitesse 1 : la vidéo passe à sa vitesse normale.
+        float advance = mPlaybackSpeed * dt / (segLen * dur);
         mInternalPlayhead += advance;
         // wrap
         if (mInternalPlayhead >= 1.0f) mInternalPlayhead -= std::floor(mInternalPlayhead);
@@ -138,8 +137,6 @@ void VideoSlicerNode::update() {
 
     if (out.count("playhead_normalized")) out.at("playhead_normalized")->setValue(mInternalPlayhead);
     if (out.count("material_ready"))      out.at("material_ready")->setValue(1.0f);
-
-    fireUpdate();
 }
 
 } // namespace bbfx

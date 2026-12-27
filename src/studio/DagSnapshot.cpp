@@ -14,8 +14,7 @@ void DagSnapshot::capture(Animator& animator) {
         auto* node = animator.getRegisteredNode(nodeName);
         if (!node) continue;
         for (auto& [portName, port] : node->getInputs()) {
-            std::string key = nodeName + "." + portName;
-            mData[key] = port->getValue();
+            mData[{nodeName, portName}] = port->getValue();
         }
     }
 }
@@ -24,7 +23,7 @@ void DagSnapshot::apply(const DagSnapshot& a, const DagSnapshot& b, float t,
                          Animator& animator,
                          std::function<bool(const std::string&, const std::string&)> isAutomated) {
     // Collect all keys from both snapshots
-    std::map<std::string, float> result;
+    PortValues result;
 
     for (auto& [key, valA] : a.mData) {
         auto itB = b.mData.find(key);
@@ -44,25 +43,9 @@ void DagSnapshot::apply(const DagSnapshot& a, const DagSnapshot& b, float t,
         }
     }
 
-    // Apply to DAG
-    for (auto& [key, value] : result) {
-        // Parse "nodeName.portName"
-        auto dotPos = key.find('.');
-        if (dotPos == std::string::npos) continue;
-        std::string nodeName = key.substr(0, dotPos);
-        std::string portName = key.substr(dotPos + 1);
-
-        // Skip automated ports
-        if (isAutomated && isAutomated(nodeName, portName)) continue;
-
-        auto* node = animator.getRegisteredNode(nodeName);
-        if (!node) continue;
-        auto& inputs = node->getInputs();
-        auto it = inputs.find(portName);
-        if (it != inputs.end()) {
-            it->second->setValue(value);
-        }
-    }
+    // Les ports automatisés gardent la valeur de leur piste.
+    if (isAutomated) std::erase_if(result, [&](const auto& v) { return isAutomated(v.first.node, v.first.port); });
+    applyValues(result);
 }
 
 } // namespace bbfx

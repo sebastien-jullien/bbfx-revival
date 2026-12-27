@@ -9,7 +9,7 @@
 --     -> move into user plugins dir -> scan -> enable)
 --   - installFromUrl plumbing (via a file:// or local http mock is not
 --     practical offline — we test the dir path + reject-nonzip branch)
--- Runs standalone: `bbfx.exe lua/tests/test_plugin_lot_f.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 --
 -- Uses PowerShell to create ZIPs on Windows (Compress-Archive cmdlet) so we
 -- don't need an external archiver in the test harness. On a POSIX host
@@ -103,8 +103,7 @@ check("F-001", "ZIP created from temp src dir", zipCreated,
 if not zipCreated then
     print("  SKIP (no ZIP tool) — ZIP-dependent tests skipped")
     wipe(srcDir); wipe(zipPath)
-    if F > 0 then error("Lot F setup failed") end
-    os.exit(0)
+    return P, fails   -- lu par v353_plugins.lua
 end
 
 -- ── F-002: bbfx.plugin.install(zip) goes through the ZIP pipeline ─────────
@@ -184,10 +183,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot F Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    print("Failures:")
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot F tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

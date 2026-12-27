@@ -1,271 +1,284 @@
 #include "SetEditorPanel.h"
 
 #include <imgui.h>
-#include <sol/sol.hpp>
 #include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <algorithm>
+#include <iterator>
 
 namespace bbfx {
 
-SetEditorPanel::SetEditorPanel(sol::state& lua) : mLua(lua) {}
+namespace {
 
-void SetEditorPanel::update(float deltaTime) {
-    if (!mPlaying || mSegments.empty()) return;
-    if (mCurrentSegment >= (int)mSegments.size()) {
-        stopPlayback();
+constexpr const char* kTransitions[] = {"cut", "crossfade", "fade_in", "fade_out"};
+constexpr const char* kTransitionHelp =
+    "How this segment gives way to the next one:\n"
+    "cut: at once\ncrossfade: the last image melts into the next scene\n"
+    "fade_in: the next scene comes out of black\nfade_out: this scene goes to black";
+
+bool inputText(const char* label, std::string& text) {
+    char buffer[512];
+    std::snprintf(buffer, sizeof(buffer), "%s", text.c_str());
+    if (!ImGui::InputText(label, buffer, sizeof(buffer))) return false;
+    text = buffer;
+    return true;
+}
+
+} // namespace
+
+// ── Lecture ─────────────────────────────────────────────────────────────────
+
+void SetEditorPanel::play(int from) {
+    if (mSegments.empty()) return;
+    mPlaying = true;
+    mLeavingTo = -1;
+    enter(std::clamp(from, 0, static_cast<int>(mSegments.size()) - 1), "cut", 0);
+}
+
+void SetEditorPanel::stop() {
+    mPlaying = false;
+    mElapsed = 0.0;
+    mLeavingTo = -1;
+    mArrival = 0.0;
+    if (mHost.veil) mHost.veil(0.0f, 0.0f);
+}
+
+void SetEditorPanel::skipFade() {
+    if (!mPlaying) return;
+    if (mLeavingTo >= static_cast<int>(mSegments.size())) { stop(); return; }
+    if (mLeavingTo >= 0) { enter(mLeavingTo, "cut", 0); return; }
+    mArrival = 0.0;
+    if (mHost.veil) mHost.veil(0.0f, 0.0f);
+}
+
+void SetEditorPanel::enter(int index, const std::string& transition, int beats) {
+    const bool melt = transition == "crossfade", fromBlack = transition == "fade_in";
+    if (melt && mHost.hold) mHost.hold();
+    if (mHost.veil) mHost.veil(melt ? 1.0f : 0.0f, fromBlack ? 1.0f : 0.0f);
+    mCurrent = index;
+    mElapsed = mArrived = 0.0;
+    mLeavingTo = -1;
+    mArrival = melt || fromBlack ? std::max(1, beats) : 0.0;
+    mArriveFromBlack = fromBlack;
+    mWait = 4;
+    const auto& segment = mSegments[static_cast<std::size_t>(index)];
+    if (mHost.open) mHost.open(segment);
+    std::cout << "[SetEditor] Now playing segment " << index + 1 << ": " << segment.name << std::endl;
+}
+
+void SetEditorPanel::go(int index) {
+    const auto& segment = mSegments[static_cast<std::size_t>(mCurrent)];
+    if (segment.transition == "fade_out") {
+        mLeavingTo = index;
+        mLeft = 0.0;
+    } else if (index < static_cast<int>(mSegments.size())) {
+        enter(index, segment.transition, segment.transitionBeats);
+    } else {
+        stop();
+        std::cout << "[SetEditor] Set playback finished" << std::endl;
+    }
+}
+
+void SetEditorPanel::step(int direction) {
+    const int next = mCurrent + direction;
+    if (next < 0 || next >= static_cast<int>(mSegments.size())) return;
+    if (mPlaying) go(next);
+    else mCurrent = next;
+}
+
+void SetEditorPanel::update(double beats) {
+    if (!mPlaying) return;
+    if (mCurrent >= static_cast<int>(mSegments.size())) { stop(); return; }
+    if (mWait > 0) { --mWait; return; }
+    const auto& segment = mSegments[static_cast<std::size_t>(mCurrent)];
+
+    if (mLeavingTo >= 0) {
+        const double length = std::max(1, segment.transitionBeats);
+        mLeft = std::min(length, mLeft + beats);
+        if (mHost.veil) mHost.veil(0.0f, static_cast<float>(mLeft / length));
+        // Après le dernier segment, l'image reste noire jusqu'à Stop.
+        if (mLeft >= length && mLeavingTo < static_cast<int>(mSegments.size())) enter(mLeavingTo, "fade_out", 0);
         return;
     }
-
-    auto& seg = mSegments[mCurrentSegment];
-    double beatsPerSecond = seg.bpm / 60.0;
-    double dBeats = beatsPerSecond * deltaTime;
-    mElapsedBeats += dBeats;
-
-    double totalBeats = seg.durationBars * 4.0; // 4 beats per bar
-
-    // Transition phase check (starts transitionBeats before end)
-    double transitionStart = totalBeats - seg.transitionBeats;
-    if (mElapsedBeats >= transitionStart && !mInTransition && seg.transition != "cut") {
-        mInTransition = true;
-        mTransitionBeats = 0.0;
+    if (mArrival > 0.0) {
+        mArrived = std::min(mArrival, mArrived + beats);
+        const float rest = static_cast<float>(1.0 - mArrived / mArrival);
+        if (mHost.veil) mHost.veil(mArriveFromBlack ? 0.0f : rest, mArriveFromBlack ? rest : 0.0f);
+        if (mArrived >= mArrival) mArrival = 0.0;
     }
-
-    // Update transition alpha
-    if (mInTransition && mCrossfadeAlphaCb) {
-        mTransitionBeats += dBeats;
-        float alpha = static_cast<float>(mTransitionBeats / seg.transitionBeats);
-        if (alpha > 1.0f) alpha = 1.0f;
-
-        if (seg.transition == "crossfade") {
-            mCrossfadeAlphaCb(alpha); // 0→1 blend to next
-        } else if (seg.transition == "fade_out") {
-            mCrossfadeAlphaCb(1.0f - alpha); // 1→0 fade out current
-        } else if (seg.transition == "fade_in") {
-            mCrossfadeAlphaCb(alpha); // 0→1 fade in next
-        }
-    }
-
-    // Auto-advance when segment duration is reached
-    if (mElapsedBeats >= totalBeats) {
-        int nextIdx = mCurrentSegment + 1;
-        if (nextIdx < (int)mSegments.size()) {
-            advanceToSegment(nextIdx);
-        } else {
-            // End of set
-            stopPlayback();
-            std::cout << "[SetEditor] Set playback finished" << std::endl;
-        }
-    }
+    mElapsed += beats;
+    // Un fondu au noir se termine avec le segment ; les autres passages commencent au suivant.
+    const double length = segment.durationBars * 4.0;
+    const double lead = segment.transition == "fade_out" ? std::min<double>(length, std::max(1, segment.transitionBeats)) : 0.0;
+    if (mElapsed >= length - lead) go(mCurrent + 1);
 }
 
-void SetEditorPanel::advanceToSegment(int index) {
-    if (index < 0 || index >= (int)mSegments.size()) return;
-    mCurrentSegment = index;
-    mElapsedBeats = 0.0;
-    mInTransition = false;
-    mTransitionBeats = 0.0;
-
-    auto& seg = mSegments[index];
-
-    // Set BPM
-    if (mSetBpmCb) mSetBpmCb(seg.bpm);
-
-    // Reset crossfade alpha
-    if (mCrossfadeAlphaCb) mCrossfadeAlphaCb(1.0f);
-
-    // Load source project if specified
-    if (!seg.source.empty() && mLoadProjectCb) {
-        mLoadProjectCb(seg.source);
-    }
-
-    std::cout << "[SetEditor] Now playing segment " << index << ": " << seg.name << std::endl;
-}
-
-void SetEditorPanel::stopPlayback() {
-    mPlaying = false;
-    mElapsedBeats = 0.0;
-    mInTransition = false;
-    mTransitionBeats = 0.0;
-    if (mCrossfadeAlphaCb) mCrossfadeAlphaCb(1.0f);
-}
+// ── Panneau ─────────────────────────────────────────────────────────────────
 
 void SetEditorPanel::render() {
     ImGui::Begin("Set Editor");
-
     ImGui::TextDisabled("VJ Set List");
 
-    // Transport controls
     if (ImGui::Button("+ Add Segment")) {
-        Segment seg;
-        seg.name = "Segment " + std::to_string(mSegments.size() + 1);
-        mSegments.push_back(seg);
+        Segment segment;
+        segment.name = "Segment " + std::to_string(mSegments.size() + 1);
+        mSegments.push_back(segment);
     }
     ImGui::SameLine();
     if (!mPlaying) {
-        if (ImGui::Button("Play Set") && !mSegments.empty()) {
-            mPlaying = true;
-            advanceToSegment(0);
-        }
-    } else {
-        if (ImGui::Button("Stop")) {
-            stopPlayback();
-        }
+        ImGui::BeginDisabled(mSegments.empty());
+        if (ImGui::Button("Play Set")) play(mCurrent);
+        ImGui::EndDisabled();
+    } else if (ImGui::Button("Stop")) {
+        stop();
     }
+    ImGui::SameLine();
+    if (ImGui::Button("Open...") && mHost.chooseSet)
+        if (const auto path = mHost.chooseSet(false); !path.empty()) loadSet(path);
+    ImGui::SameLine();
+    ImGui::BeginDisabled(mSegments.empty());
+    if (ImGui::Button("Save As...") && mHost.chooseSet)
+        if (const auto path = mHost.chooseSet(true); !path.empty()) saveSet(path);
+    ImGui::EndDisabled();
 
-    if (mPlaying && mCurrentSegment < (int)mSegments.size()) {
-        auto& seg = mSegments[mCurrentSegment];
-        double totalBeats = seg.durationBars * 4.0;
-        float progress = static_cast<float>(mElapsedBeats / totalBeats);
-        if (progress > 1.0f) progress = 1.0f;
-
-        ImGui::SameLine();
-        ImGui::TextColored({0, 1, 0, 1}, "PLAYING: %s", seg.name.c_str());
-
-        // Progress bar
+    if (mPlaying && mCurrent < static_cast<int>(mSegments.size())) {
+        const auto& segment = mSegments[static_cast<std::size_t>(mCurrent)];
+        const bool ended = mLeavingTo == static_cast<int>(mSegments.size()) && mLeft >= std::max(1, segment.transitionBeats);
+        ImGui::TextColored({0, 1, 0, 1}, "%s: %s", ended ? "FINISHED" : "PLAYING", segment.name.c_str());
         char overlay[64];
-        int currentBar = static_cast<int>(mElapsedBeats / 4.0) + 1;
-        std::snprintf(overlay, sizeof(overlay), "Bar %d / %d", currentBar, seg.durationBars);
-        ImGui::ProgressBar(progress, {-1, 0}, overlay);
-
-        // Transition indicator
-        if (mInTransition) {
-            ImGui::SameLine();
-            ImGui::TextColored({1.0f, 0.6f, 0.0f, 1.0f}, "[%s]", seg.transition.c_str());
-        }
+        std::snprintf(overlay, sizeof(overlay), "Bar %d / %d", std::min(segment.durationBars, static_cast<int>(mElapsed / 4.0) + 1), segment.durationBars);
+        ImGui::ProgressBar(static_cast<float>(std::min(1.0, mElapsed / (segment.durationBars * 4.0))), {-1, 0}, overlay);
+        if (mLeavingTo >= 0 || mArrival > 0.0) ImGui::TextColored({1.0f, 0.6f, 0.0f, 1.0f}, "Transition");
     }
-
     ImGui::Separator();
 
-    // Segment list
-    for (int i = 0; i < (int)mSegments.size(); i++) {
-        auto& seg = mSegments[i];
-        bool isCurrent = (i == mCurrentSegment && mPlaying);
-
-        ImGui::PushID(i);
-        if (isCurrent) ImGui::PushStyleColor(ImGuiCol_Header, {0.0f, 0.4f, 0.0f, 1.0f});
-
-        bool open = ImGui::TreeNode("##seg", "%d. %s", i + 1, seg.name.c_str());
-        if (isCurrent) ImGui::PopStyleColor();
-
-        // Drag to reorder
-        if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
-            int next = i + (ImGui::GetMouseDragDelta(0).y < 0.0f ? -1 : 1);
-            if (next >= 0 && next < (int)mSegments.size()) {
-                std::swap(mSegments[i], mSegments[next]);
-                ImGui::ResetMouseDragDelta();
-            }
-        }
-
-        if (open) {
-            char nameBuf[128];
-            std::strncpy(nameBuf, seg.name.c_str(), sizeof(nameBuf) - 1);
-            nameBuf[sizeof(nameBuf)-1] = '\0';
-            if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf)))
-                seg.name = nameBuf;
-
-            char srcBuf[256];
-            std::strncpy(srcBuf, seg.source.c_str(), sizeof(srcBuf) - 1);
-            srcBuf[sizeof(srcBuf)-1] = '\0';
-            if (ImGui::InputText("Source", srcBuf, sizeof(srcBuf)))
-                seg.source = srcBuf;
-
-            ImGui::SliderInt("Duration (bars)", &seg.durationBars, 1, 128);
-            ImGui::SliderFloat("BPM", &seg.bpm, 40, 200);
-
-            const char* transitions[] = {"cut", "crossfade", "fade_in", "fade_out"};
-            int transIdx = 0;
-            for (int t = 0; t < 4; t++) if (seg.transition == transitions[t]) transIdx = t;
-            if (ImGui::Combo("Transition", &transIdx, transitions, 4))
-                seg.transition = transitions[transIdx];
-
-            ImGui::SliderInt("Trans. beats", &seg.transitionBeats, 1, 16);
-
-            char notesBuf[512];
-            std::strncpy(notesBuf, seg.notes.c_str(), sizeof(notesBuf) - 1);
-            notesBuf[sizeof(notesBuf)-1] = '\0';
-            if (ImGui::InputTextMultiline("Notes", notesBuf, sizeof(notesBuf), {-1, 40}))
-                seg.notes = notesBuf;
-
-            if (ImGui::Button("Delete")) {
-                mSegments.erase(mSegments.begin() + i);
-                ImGui::TreePop();
-                ImGui::PopID();
-                break; // iterator invalidated
-            }
-
-            ImGui::TreePop();
-        }
-        ImGui::PopID();
+    for (int i = 0; i < static_cast<int>(mSegments.size()); ++i) {
+        const std::size_t count = mSegments.size();
+        renderSegment(i);
+        if (mSegments.size() != count) break;   // segment supprimé
     }
 
-    // Navigation
     if (!mSegments.empty()) {
         ImGui::Separator();
-        if (ImGui::Button("<< Prev")) prevSegment();
+        if (ImGui::Button("<< Prev")) step(-1);
         ImGui::SameLine();
-        if (ImGui::Button("Next >>")) nextSegment();
+        if (ImGui::Button("Next >>")) step(+1);
     }
-
     ImGui::End();
+    if (!ImGui::IsAnyItemActive()) keep();
 }
 
-void SetEditorPanel::nextSegment() {
-    if (mCurrentSegment < (int)mSegments.size() - 1) mCurrentSegment++;
-}
+void SetEditorPanel::renderSegment(int index) {
+    auto& segment = mSegments[static_cast<std::size_t>(index)];
+    ImGui::PushID(index);
+    ImGui::PushStyleColor(ImGuiCol_Text, index != mCurrent ? ImGui::GetStyleColorVec4(ImGuiCol_Text)
+                                         : mPlaying ? ImVec4{0.4f, 1.0f, 0.4f, 1.0f} : ImVec4{1.0f, 0.85f, 0.4f, 1.0f});
+    const bool open = ImGui::TreeNode("##seg", "%d. %s", index + 1, segment.name.c_str());
+    ImGui::PopStyleColor();
 
-void SetEditorPanel::prevSegment() {
-    if (mCurrentSegment > 0) mCurrentSegment--;
-}
-
-void SetEditorPanel::saveSet(const std::string& path) {
-    using json = nlohmann::json;
-    json j;
-    j["version"] = 1;
-    j["segments"] = json::array();
-    for (auto& seg : mSegments) {
-        j["segments"].push_back({
-            {"name", seg.name},
-            {"source", seg.source},
-            {"duration_bars", seg.durationBars},
-            {"bpm", seg.bpm},
-            {"transition", seg.transition},
-            {"transition_beats", seg.transitionBeats},
-            {"notes", seg.notes}
-        });
-    }
-    std::ofstream file(path);
-    if (file.is_open()) {
-        file << j.dump(2);
-        std::cout << "[SetEditor] Saved to " << path << std::endl;
-    }
-}
-
-void SetEditorPanel::loadSet(const std::string& path) {
-    using json = nlohmann::json;
-    std::ifstream file(path);
-    if (!file.is_open()) return;
-
-    json j;
-    file >> j;
-    mSegments.clear();
-    mCurrentSegment = 0;
-
-    if (j.contains("segments")) {
-        for (auto& s : j["segments"]) {
-            Segment seg;
-            seg.name = s.value("name", "Untitled");
-            seg.source = s.value("source", "");
-            seg.durationBars = s.value("duration_bars", 32);
-            seg.bpm = s.value("bpm", 120.0f);
-            seg.transition = s.value("transition", "cut");
-            seg.transitionBeats = s.value("transition_beats", 4);
-            seg.notes = s.value("notes", "");
-            mSegments.push_back(seg);
+    // Glisser une ligne la change de place ; le segment joué reste le même.
+    if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
+        const int next = index + (ImGui::GetMouseDragDelta(0).y < 0.0f ? -1 : 1);
+        if (next >= 0 && next < static_cast<int>(mSegments.size())) {
+            std::swap(mSegments[static_cast<std::size_t>(index)], mSegments[static_cast<std::size_t>(next)]);
+            if (mCurrent == index) mCurrent = next;
+            else if (mCurrent == next) mCurrent = index;
+            ImGui::ResetMouseDragDelta();
         }
     }
-    std::cout << "[SetEditor] Loaded " << mSegments.size() << " segments from " << path << std::endl;
+    if (open) {
+        inputText("Name", segment.name);
+        inputText("Project", segment.source);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Project to open. Empty: the current scene goes on.");
+        ImGui::SameLine();
+        if (ImGui::Button("...") && mHost.chooseProject)
+            if (const auto path = mHost.chooseProject(); !path.empty()) segment.source = path;
+        ImGui::SliderInt("Duration (bars)", &segment.durationBars, 1, 128, "%d", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat("BPM", &segment.bpm, 40, 200, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        int kind = static_cast<int>(std::find(std::begin(kTransitions), std::end(kTransitions), segment.transition) - std::begin(kTransitions));
+        if (kind == static_cast<int>(std::size(kTransitions))) kind = 0;
+        if (ImGui::Combo("Transition", &kind, kTransitions, static_cast<int>(std::size(kTransitions)))) segment.transition = kTransitions[kind];
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kTransitionHelp);
+        ImGui::SliderInt("Trans. beats", &segment.transitionBeats, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+        char notes[512];
+        std::snprintf(notes, sizeof(notes), "%s", segment.notes.c_str());
+        if (ImGui::InputTextMultiline("Notes", notes, sizeof(notes), {-1, 40})) segment.notes = notes;
+        if (ImGui::Button("Delete")) {
+            if (mPlaying && index == mCurrent) stop();
+            mSegments.erase(mSegments.begin() + index);
+            if (mCurrent > index || mCurrent >= static_cast<int>(mSegments.size())) mCurrent = std::max(0, mCurrent - 1);
+            mLeavingTo = -1;
+        }
+        ImGui::TreePop();
+    }
+    ImGui::PopID();
+}
+
+// ── Fichiers ────────────────────────────────────────────────────────────────
+
+nlohmann::json SetEditorPanel::toJson() const {
+    auto segments = nlohmann::json::array();
+    for (const auto& s : mSegments)
+        segments.push_back({{"name", s.name}, {"source", s.source}, {"duration_bars", s.durationBars}, {"bpm", s.bpm},
+                            {"transition", s.transition}, {"transition_beats", s.transitionBeats}, {"notes", s.notes}});
+    return {{"version", 1}, {"segments", std::move(segments)}};
+}
+
+void SetEditorPanel::fromJson(const nlohmann::json& set) {
+    std::vector<Segment> segments;
+    for (const auto& s : set.at("segments")) {
+        Segment segment;
+        segment.name = s.value("name", "Untitled");
+        segment.source = s.value("source", "");
+        segment.durationBars = std::clamp(s.value("duration_bars", 32), 1, 128);
+        segment.bpm = std::clamp(s.value("bpm", 120.0f), 20.0f, 1200.0f);
+        segment.transition = s.value("transition", "cut");
+        segment.transitionBeats = std::clamp(s.value("transition_beats", 4), 1, 16);
+        segment.notes = s.value("notes", "");
+        segments.push_back(std::move(segment));
+    }
+    if (mPlaying) stop();
+    mSegments = std::move(segments);
+    mCurrent = 0;
+}
+
+bool SetEditorPanel::saveSet(const std::string& path) const {
+    std::ofstream file(path, std::ios::trunc);
+    file << toJson().dump(2);
+    file.close();
+    if (file.good()) return true;
+    std::cerr << "[SetEditor] Cannot write " << path << std::endl;
+    return false;
+}
+
+bool SetEditorPanel::loadSet(const std::string& path) {
+    std::ifstream file(path);
+    if (!file) return false;
+    try {
+        fromJson(nlohmann::json::parse(file));
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[SetEditor] " << path << ": " << e.what() << std::endl;
+        return false;
+    }
+}
+
+void SetEditorPanel::keepIn(const std::string& path) {
+    mKeptPath = path;
+    std::error_code ec;
+    if (std::filesystem::exists(path, ec)) loadSet(path);
+    mKept = toJson().dump();
+}
+
+void SetEditorPanel::keep() {
+    if (mKeptPath.empty()) return;
+    auto now = toJson().dump();
+    if (now == mKept) return;
+    if (saveSet(mKeptPath)) mKept = std::move(now);
 }
 
 } // namespace bbfx

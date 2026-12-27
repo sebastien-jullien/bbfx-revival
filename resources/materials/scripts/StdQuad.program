@@ -1,4 +1,8 @@
 vertex_program StdQuad_vp_glsl glsl
 {
 	source StdQuad_vp.glsl
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
 }

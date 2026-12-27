@@ -58,6 +58,10 @@ struct PluginManifest {
     std::vector<std::string> dependencies;
     std::vector<PluginPermission> permissions;
 
+    /// Valeurs admises pour `category` et `license`.
+    static const std::vector<std::string>& categories();
+    static const std::vector<std::string>& licenses();
+
     static std::optional<PluginManifest> fromJson(const nlohmann::json& j, std::string& error);
     nlohmann::json toJson() const;
 

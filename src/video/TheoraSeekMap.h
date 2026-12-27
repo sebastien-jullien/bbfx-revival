@@ -1,54 +1,44 @@
 #pragma once
 
-#include <ogg/ogg.h>
-#include <vector>
-#include <string>
 #include <cstdint>
+#include <string>
+#include <vector>
 
 namespace bbfx {
 
 struct SeekEntry {
-    int64_t granulePos;
-    long fileOffset;
-    float time;
+    std::int64_t fileOffset;    ///< page Ogg où commence l'image
+    float start;                ///< début de son affichage, en secondes
 };
 
+/// Table des images d'une vidéo, gardée sur le disque d'une fois sur l'autre.
 class TheoraSeekMap {
 public:
-    TheoraSeekMap() = default;
-
-    void addFrame(int64_t granulePos, long fileOffset, float time);
-    void addKeyFrame(size_t index);
+    void addFrame(std::int64_t fileOffset, float start, bool keyframe);
 
     bool empty() const { return mEntries.empty(); }
-    size_t size() const { return mEntries.size(); }
+    int size() const { return static_cast<int>(mEntries.size()); }
+    const SeekEntry& at(int index) const { return mEntries.at(index); }
 
-    // Find the seek entry nearest to the given time
-    const SeekEntry* findNearest(float time) const;
-    // Find the nearest keyframe at or before the given time
-    const SeekEntry* findKeyframeBefore(float time) const;
-    // Lot AV.5 round 13 — find the INDEX (into mEntries) of the keyframe at or
-    // before the given time. Returns -1 if no keyframe. Used to track the
-    // current decoder frame index so getLastDecodedTime can look up the EXACT
-    // recorded time of each frame instead of relying on linear-approx
-    // (kf_t + framesDecoded × 1/fps) which drifts with dup frames.
-    int findKeyframeIndexBefore(float time) const;
-    // Get entry by frame index (0..size-1). Returns nullptr if out of range.
-    const SeekEntry* getEntryAt(size_t index) const {
-        return index < mEntries.size() ? &mEntries[index] : nullptr;
-    }
+    /// Dernière image clé jusqu'à `index` compris (0 s'il n'y en a pas).
+    int keyframeBefore(int index) const;
+    /// Nombre d'images clés qui commencent dans la même page que `keyframe`, avant elle.
+    int keyframesBeforeInPage(int keyframe) const;
+    /// À appeler après le dernier `addFrame`, avec la durée lue dans le fichier.
+    void finish(float duration, float frameRate);
+    /// Image affichée à l'instant `seconds`.
+    int frameAt(double seconds) const;
+    /// Début de l'image `index` ; après la dernière, durée de la vidéo.
+    double startOf(int index) const;
 
-    // Serialize/deserialize as simple text format (includes file size for staleness detection)
-    bool serialize(const std::string& filepath, size_t sourceFileSize = 0) const;
-    bool deserialize(const std::string& filepath, size_t sourceFileSize = 0);
-
-    // Generate a portable cache filename
+    bool serialize(const std::string& filepath, std::size_t sourceFileSize) const;
+    bool deserialize(const std::string& filepath, std::size_t sourceFileSize);
     static std::string cacheFilename(const std::string& videoFilename);
 
 private:
     std::vector<SeekEntry> mEntries;
-    std::vector<size_t> mKeyFrameIndices;
-    size_t mSourceFileSize = 0;
+    std::vector<int> mKeyframes;
+    float mDuration = 0.0f;
 };
 
 } // namespace bbfx

@@ -116,7 +116,7 @@ fragment_program BBFx/HeatDistort_fp glsl
     {
         param_named tex0 int 0
         param_named time float 0
-        param_named amplitude float 0.01
+        param_named amplitude float 1.0
         param_named frequency float 10.0
         param_named speed float 1.0
     }
@@ -292,13 +292,16 @@ material BBFx/QuadWarp
     }
 }
 
-// GridWarp — bilinear mesh deformation with 4x4 control-point grid (v3.4 Lot K)
+// GridWarp — grille souple de 4 x 4 points : gonfle, tord, ondule
 fragment_program BBFx/GridWarp_fp glsl
 {
     source grid_warp.frag
     default_params
     {
         param_named tex0  int  0
+        param_named bulge  float  0.35
+        param_named twist  float  0.0
+        param_named ripple float  0.0
     }
 }
 
@@ -761,10 +764,10 @@ fragment_program BBFx/ColorLUT_fp glsl
     {
         param_named tex0 int 0
         param_named lut_intensity float 1.0
-        param_named temperature float 0.0
+        param_named temperature float 0.3
         param_named tint float 0.0
-        param_named contrast float 0.0
-        param_named saturation float 0.0
+        param_named contrast float 0.2
+        param_named saturation float 0.3
     }
 }
 
@@ -795,7 +798,7 @@ fragment_program BBFx/RadialBlur_fp glsl
         param_named tex0 int 0
         param_named center_x float 0.5
         param_named center_y float 0.5
-        param_named intensity float 5.0
+        param_named intensity float 30.0
         param_named samples float 16.0
     }
 }
@@ -960,6 +963,43 @@ material BBFx/MotionTrailFB
                 filtering linear linear none
             }
             texture_unit PrevFrame
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+        }
+    }
+}
+
+// ── Voile : passage d'une scène à la suivante ──────────────────────────────
+
+fragment_program BBFx/Veil_fp glsl
+{
+    source veil.frag
+    default_params
+    {
+        param_named tex0 int 0
+        param_named heldTex int 1
+        param_named held float 0
+        param_named black float 0
+    }
+}
+
+material BBFx/Veil
+{
+    technique
+    {
+        pass
+        {
+            depth_check off
+            vertex_program_ref StdQuad_vp_glsl {}
+            fragment_program_ref BBFx/Veil_fp {}
+            texture_unit RT
+            {
+                tex_address_mode clamp
+                filtering linear linear none
+            }
+            texture_unit Held
             {
                 tex_address_mode clamp
                 filtering linear linear none

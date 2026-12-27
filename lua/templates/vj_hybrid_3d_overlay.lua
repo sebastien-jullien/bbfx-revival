@@ -7,13 +7,10 @@ return {
     bpm = 128,
     description = "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay screen-blended on top.",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(128) end
-
         -- ── Phase 1 : all creates ──
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode",  "light")
-        dbg.create_with_param("SceneObjectNode", "geo",   "mesh", "Geosphere8000.mesh")
+        dbg.create_with_param("SceneObjectNode", "geo",   "mesh_file", "geosphere8000.mesh")
         dbg.create("PerlinFxNode", "deform")
         dbg.create("TheoraClipNode", "video")
         dbg.create("FullscreenOverlayNode", "overlay")
@@ -21,10 +18,8 @@ return {
         _dbg_process_pending()  -- flush creates BEFORE set_param/link
 
         -- ── Phase 2 : param config ──
-        dbg.set_param("overlay", "mode",     "camera_locked")
-        dbg.set_param("overlay", "z_offset", "0.02")
         -- Alpha 0.4 (transparent → 3D scene visible through)
-        if dbg.set_port then dbg.set_port("overlay", "alpha", 0.4) end
+        dbg.set("overlay", "alpha", 0.4)
 
         -- ── Phase 3 : links ──
         dbg.link("geo", "entity", "deform", "entity")

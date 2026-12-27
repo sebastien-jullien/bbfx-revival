@@ -107,15 +107,18 @@ for i, s in ipairs(shipped) do
           "shipped " .. s.device .. " mapping loads",
           type(r) == "table" and r.ok == true and #r.mappings > 0,
           r and (r.error or r.deviceType))
+    -- Chaque liaison conduit un fader ou un pad du mode Performance, présents dans tout projet.
+    local lost
+    for _, m in ipairs(r and r.mappings or {}) do
+        local kind, rank = m.target:match("^performance%.(%a+)(%d+)$")
+        local last = ({ fader = 8, pad = 16 })[kind]
+        if not last or tonumber(rank) < 1 or tonumber(rank) > last then lost = m.target end
+    end
+    check(string.format("K-015.%d", i), "shipped " .. s.device .. " mapping aims at faders and pads", lost == nil, lost)
 end
 
 print("\n--------------------------------------------------------------")
 print(string.format("  Lot K Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot K tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

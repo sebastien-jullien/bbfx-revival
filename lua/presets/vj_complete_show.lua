@@ -44,9 +44,9 @@ return {
 
                 -- Two stacked overlays (video bg + textured fg)
                 {name="overlay_video", type="FullscreenOverlayNode",
-                  params={mode="screen_aligned", z_offset=0.02}},
+                  params={mode="screen_aligned"}},
                 {name="overlay_tex",   type="FullscreenOverlayNode",
-                  params={mode="screen_aligned", z_offset=0.01}},
+                  params={mode="screen_aligned"}},
 
                 -- v3.5.2 Sprint S8 Lot AE : MaterialBridges relient les producteurs
                 -- (xfade / blend) vers les ParamSpec.material des overlays via
@@ -73,7 +73,7 @@ return {
                 {from="gamepad",       fromPort="buttonB",      to="router_next",  toPort="button"},
                 {from="router_next",   fromPort="trigger",      to="bank",         toPort="next_preset"},
 
-                {from="audio",         fromPort="frame_ready",  to="spectro",      toPort="audio"},
+                {from="audio",         fromPort="audio",  to="spectro",      toPort="audio"},
 
                 -- v3.5.2 Sprint S8 Lot AE — DAG material flow :
                 --   xfade.material_out ⟶ bridge_video ⟶ overlay_video.material

@@ -1,8 +1,10 @@
 # Changelog
 
-## 1.0.0 — 2026-04-18
+## 1.1.0
+- The sound comes through the `audio` input. Version 1.0.0 read `bbfx.audio.getBands()`, which
+  does not exist, and never reacted to it.
+- The wave follows the tempo by itself; the `time` input is gone.
+- The shader works in a `ShaderFxNode`, and the "plasma_wave" preset shows it.
 
-- Initial release for BBFx v3.5.
-- Lua-side PlasmaWave node type registered at plugin enable.
-- Fragment shader `plasma_wave.frag` for GPU rendering.
-- Audio-reactive gain wired to FFT band[0] (requires `audio` permission).
+## 1.0.0
+- First release.

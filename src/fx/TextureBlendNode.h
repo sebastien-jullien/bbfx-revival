@@ -26,7 +26,6 @@ public:
     ~TextureBlendNode() override = default;
 
     void update() override;
-    void onFrameAdvance() override { mIntegrationArmed = true; }   // integrate the *_speed ports once per frame
     void cleanup() override;
     std::string getTypeName() const override { return "TextureBlendNode"; }
 
@@ -40,6 +39,7 @@ private:
 
     // Cached previous values — delta detection avoids per-frame OGRE re-apply.
     std::string mPrevTexA, mPrevTexB, mPrevMask;
+    std::string mMissing[3];   // image introuvable, par couche
     BlendMode mBlendMode = BlendMode::Alpha;
     BlendMode mPrevBlendMode = static_cast<BlendMode>(-1);
     bool mPrevMaskInvert = false;
@@ -58,7 +58,6 @@ private:
     float mScrollAccumUB = 0.0f, mScrollAccumVB = 0.0f;
     float mRotateAccumA  = 0.0f, mRotateAccumB  = 0.0f;
     float mMaskAccumU    = 0.0f, mMaskAccumV    = 0.0f;
-    bool  mIntegrationArmed = false;   // set by onFrameAdvance() — integrate once per frame, not per propagation re-entry
 
     static int sCounter;
 

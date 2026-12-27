@@ -156,9 +156,7 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
     if (mSelectedZoneId >= 0) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.1f, 0.1f, 1.f));
         if (ImGui::Button("Remove Zone")) {
-            mSurfaceMap->removeZone(mSelectedZoneId);
-            mSelectedZoneId = -1;
-            ToastSystem::instance().toast("Zone removed");
+            removeSelectedZone();
         }
         ImGui::PopStyleColor();
         ImGui::SameLine();
@@ -169,7 +167,10 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
     }
     if (ImGui::BeginPopup("ConfirmResetAll")) {
         ImGui::Text("Remove ALL zones?");
-        if (ImGui::Button("Yes")) { mSurfaceMap->clear(); mSelectedZoneId = -1; ToastSystem::instance().toast("All zones cleared"); ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button("Yes")) {
+            if (mOutputManager) for (const auto& zone : mSurfaceMap->getAllZones()) mOutputManager->assignZone(zone.id, -1);
+            mSurfaceMap->clear();
+            mSelectedZoneId = -1; ToastSystem::instance().toast("All zones cleared"); ImGui::CloseCurrentPopup(); }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
@@ -183,11 +184,11 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
     }
     if (ImGui::BeginPopup("CaptureScenePopup")) {
         if (mPerfPanel && mSurfaceMap) {
-            const auto& chordSnaps = mPerfPanel->getChordSnapshots();
-            if (chordSnaps.empty()) {
-                ImGui::TextDisabled("No chords — create chords in Timeline first");
+            const auto chords = chordNames ? chordNames() : std::vector<std::string>();
+            if (chords.empty()) {
+                ImGui::TextDisabled("No chords - create chords in Timeline first");
             } else {
-                for (const auto& [name, _] : chordSnaps) {
+                for (const auto& name : chords) {
                     bool hasScene = mPerfPanel->hasChordZoneSnapshot(name);
                     char label[128];
                     snprintf(label, sizeof(label), "%s%s", name.c_str(), hasScene ? " (has scene)" : "");
@@ -334,7 +335,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
         // Output assignment.
         if (z.outputSlotId >= 0) {
             char outLabel[32];
-            snprintf(outLabel, sizeof(outLabel), "→ Out %d", z.outputSlotId);
+            snprintf(outLabel, sizeof(outLabel), "-> Out %d", z.outputSlotId);
             dl->AddText({cx - ImGui::CalcTextSize(outLabel).x * 0.5f, cy + 4.f},
                         IM_COL32(200, 230, 255, 200), outLabel);
         }
@@ -384,9 +385,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
             ImGui::TextDisabled("Zone: %s", zone->name.c_str());
             ImGui::Separator();
             if (ImGui::MenuItem("Delete")) {
-                mSurfaceMap->removeZone(mSelectedZoneId);
-                mSelectedZoneId = -1;
-                ToastSystem::instance().toast("Zone removed");
+                removeSelectedZone();
             }
         }
         ImGui::EndPopup();
@@ -555,10 +554,7 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
 
     // Output slot assignment.
     ImGui::TextDisabled("Output:");
-    int currentOut = zone->outputSlotId;
-    if (ImGui::Button("None##out")) {
-        zone->outputSlotId = -1;
-    }
+    if (ImGui::Button("None##out") && mOutputManager) mOutputManager->assignZone(zone->id, -1);
     if (mOutputManager) {
         for (const auto& slot : mOutputManager->getAllSlots()) {
             ImGui::SameLine();
@@ -566,7 +562,7 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
             snprintf(label, sizeof(label), "Out %d##outbtn", slot.id);
             bool selected = (zone->outputSlotId == slot.id);
             if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.5f, 0.9f, 1.f));
-            if (ImGui::Button(label)) zone->outputSlotId = slot.id;
+            if (ImGui::Button(label)) mOutputManager->assignZone(zone->id, slot.id);
             if (selected) ImGui::PopStyleColor();
         }
     }
@@ -610,40 +606,60 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
 
     ImGui::Separator();
 
-    // Warp/Blend overrides.
-    // D21 — ces overrides ne servaient AVANT qu'au save/restore des ZoneSnapshots :
-    // le rendu réel lit `slot.warpProfile`/`slot.blendProfile` (OutputManager), jamais
-    // `zone->warpProfile`. On pousse donc l'override de la zone vers le slot de sortie
-    // assigné (zone->outputSlotId) pour qu'il soit effectivement rendu.
-    auto pushZoneOverridesToSlot = [&]() {
-        if (!mOutputManager || zone->outputSlotId < 0) return;
-        if (auto* slot = mOutputManager->getSlot(zone->outputSlotId))
-            applyZoneOverridesToSlot(*zone, *slot);
-    };
-
-    ImGui::TextDisabled("Per-Zone Warp:");
-    bool warpOn = zone->warpEnabled;
-    if (ImGui::Checkbox("Enable##zonewarp", &warpOn)) { zone->warpEnabled = warpOn; pushZoneOverridesToSlot(); }
-    ImGui::SameLine();
-    if (ImGui::Button("Reset##zwreset")) { zone->warpProfile.reset(); pushZoneOverridesToSlot(); }
-
-    ImGui::TextDisabled("Per-Zone Blend:");
-    bool blendOn = zone->blendEnabled;
-    if (ImGui::Checkbox("Enable##zoneblend", &blendOn)) { zone->blendEnabled = blendOn; pushZoneOverridesToSlot(); }
-
-    if (zone->outputSlotId < 0) {
-        ImGui::TextColored(ImVec4(0.9f,0.7f,0.2f,1.0f), "(assign zone to an output to apply)");
-    }
-
+    renderZoneProjection(*zone);
     ImGui::PopID();
 }
 
-// D21 — recopie des overrides warp/blend de la zone vers le slot (testable).
-void SurfaceEditorPanel::applyZoneOverridesToSlot(const Zone& zone, OutputSlot& slot) {
-    slot.warpEnabled  = zone.warpEnabled;
-    if (zone.warpEnabled)  slot.warpProfile  = zone.warpProfile;
-    slot.blendEnabled = zone.blendEnabled;
-    if (zone.blendEnabled) slot.blendProfile = zone.blendProfile;
+void SurfaceEditorPanel::renderZoneProjection(Zone& zone) {
+    if (!mOutputManager) return;
+    const auto* slot = mOutputManager->getSlot(zone.outputSlotId);
+    if (!slot) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "(assign the zone to an output to see these)");
+
+    // Un réglage encore neutre part de celui de la sortie : cocher la case ne fait rien sauter à l'écran.
+    ImGui::TextDisabled("Per-Zone Warp:");
+    bool warp = zone.warpEnabled;
+    WarpProfile shape = zone.warpProfile;
+    bool changed = ImGui::Checkbox("Enable##zonewarp", &warp);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Replaces the warp of the output, which comes back when you untick it");
+    if (changed && warp && slot && shape.isIdentity()) shape = slot->warpProfile;
+    if (warp) {
+        ImGui::SameLine();
+        if (ImGui::Button("Reset##zwreset")) { shape.reset(); changed = true; }
+        static constexpr const char* kCorners[4] = {"Top left", "Top right", "Bottom left", "Bottom right"};
+        for (int i = 0; i < 4; ++i) {
+            ImGui::SetNextItemWidth(160.0f);
+            changed |= ImGui::DragFloat2(kCorners[i], &shape.corners[i * 2], 0.002f, -0.5f, 1.5f, "%.3f");
+        }
+    }
+    if (changed) mOutputManager->setZoneWarp(zone, warp, shape);
+
+    ImGui::TextDisabled("Per-Zone Blend:");
+    bool blend = zone.blendEnabled;
+    BlendProfile edges = zone.blendProfile;
+    changed = ImGui::Checkbox("Enable##zoneblend", &blend);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Replaces the edge blend of the output, which comes back when you untick it");
+    if (changed && blend && slot && !edges.isActive()) edges = slot->blendProfile;
+    if (blend) {
+        ImGui::SameLine();
+        if (ImGui::Button("Reset##zbreset")) { edges.reset(); changed = true; }
+        const auto side = [&](const char* label, float& value, float lo, float hi) {
+            ImGui::SetNextItemWidth(160.0f);
+            changed |= ImGui::SliderFloat(label, &value, lo, hi, "%.3f");
+        };
+        side("Left##zb", edges.left, 0.0f, 0.5f);
+        side("Right##zb", edges.right, 0.0f, 0.5f);
+        side("Top##zb", edges.top, 0.0f, 0.5f);
+        side("Bottom##zb", edges.bottom, 0.0f, 0.5f);
+        side("Gamma##zb", edges.gamma, 1.0f, 3.0f);
+    }
+    if (changed) mOutputManager->setZoneBlend(zone, blend, edges);
+}
+
+void SurfaceEditorPanel::removeSelectedZone() {
+    if (mOutputManager) mOutputManager->removeZone(mSelectedZoneId);
+    else mSurfaceMap->removeZone(mSelectedZoneId);
+    mSelectedZoneId = -1;
+    ToastSystem::instance().toast("Zone removed");
 }
 
 } // namespace bbfx

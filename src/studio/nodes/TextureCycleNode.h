@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/AnimationNode.h"
+#include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
 #include <random>
 #include <string>
@@ -66,8 +67,7 @@ private:
     bool mPrevBeatState = false;
 
     // BPM accumulator
-    float mBpmAccumulator = 0.0f;
-    float mPrevDt = 0.0f;
+    BeatGrid mBeatGrid;
 
     int  pickRandomNext();
     void seedRngIfNeeded();

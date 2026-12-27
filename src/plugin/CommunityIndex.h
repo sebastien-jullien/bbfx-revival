@@ -53,7 +53,7 @@ struct CommunityIndexEntry {
 /// v3.5 Lot H — in-memory community index.
 ///
 /// Responsible for downloading the GitHub-hosted `index.json` (via
-/// HttpClient), caching it under `%APPDATA%/BBFx/.community-cache/`, and
+/// HttpClient), caching it under `Documents/BBFx/.community-cache/`, and
 /// exposing a sortable/filterable view of the entries.
 class CommunityIndex {
 public:
@@ -65,9 +65,6 @@ public:
     void setIndexUrl(const std::string& url);
     const std::string& indexUrl() const;
 
-    // Cache TTL (settings-driven, default 3600 s). Used by refresh() to
-    // skip fetch when the on-disk copy is still fresh.
-    void setCacheTtlSeconds(int seconds);
 
     // ── data access ───────────────────────────────────────────────────────
     const std::vector<CommunityIndexEntry>& entries() const { return mEntries; }
@@ -123,7 +120,6 @@ private:
     std::string mIndexUrl =
         "https://raw.githubusercontent.com/bonneballefx/"
         "bbfx-community-plugins/main/index.json";
-    int mCacheTtlSeconds = 3600;
 };
 
 } // namespace bbfx

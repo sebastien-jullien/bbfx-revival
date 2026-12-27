@@ -1,4 +1,7 @@
 #include "AnimationNode.h"
+#include <algorithm>
+#include <cmath>
+#include <iostream>
 #include "Animator.h"
 
 namespace bbfx {
@@ -25,28 +28,30 @@ void AnimationNode::addEnabledPort() {
         "from the DAG. Disabled = frozen update() + grayed out in editor.");
 }
 
+void AnimationNode::setEnabled(bool en) {
+    mEnabled = en;
+    auto it = mInputs.find("enabled");
+    if (it != mInputs.end() && (it->second->getValue() >= 0.5f) != en) it->second->setValue(en ? 1.0f : 0.0f);
+}
+
 void AnimationNode::syncEnabledFromPort() {
     auto it = mInputs.find("enabled");
     if (it == mInputs.end()) return;
-    float v = it->second->getValue();
-    // Edge-detect on the PORT VALUE (not on mEnabled) : the port only drives
-    // setEnabled() when its value actually changes. Otherwise a programmatic
-    // setEnabled(false) (UI toggle, SetEnabledCommand, OscInputNode, …) that
-    // leaves the port at its previous value would be overwritten on the next
-    // tick — the original Lot AT regression. mLastEnabledPortVal init = 1.0f
-    // (header) so the very first tick on a node whose ctor pushed port=0.0
-    // still fires setEnabled(false) (cf. TextureShareOutputNode).
-    if (v != mLastEnabledPortVal) {
-        setEnabled(v >= 0.5f);
-    }
-    mLastEnabledPortVal = v;
+    const bool wanted = it->second->getValue() >= 0.5f;
+    if (wanted != mEnabled) setEnabled(wanted);
 }
 
 void AnimationNode::tick() {
-    syncEnabledFromPort();
-    if (mEnabled) {
-        onFrameAdvance();   // once-per-frame hook (update() may be re-entered by DAG propagation)
+    try {
+        syncEnabledFromPort();
+        if (!mEnabled) return;
+        ++mUpdateCount;
         update();
+        mUpdateError.clear();
+    } catch (const std::exception& e) {
+        noteUpdateError(e.what());
+    } catch (...) {
+        noteUpdateError("unknown error");
     }
 }
 
@@ -74,6 +79,15 @@ AnimationNode::Ports& AnimationNode::getOutputs() { return mOutputs; }
 
 void AnimationNode::update() {}
 
+AnimationNode::UpdateErrorHook AnimationNode::sOnUpdateError = nullptr;
+
+void AnimationNode::noteUpdateError(const string& what) {
+    if (mUpdateError == what) return;   // la même faute à chaque image n'est dite qu'une fois
+    mUpdateError = what;
+    std::cerr << "[" << getTypeName() << "] '" << mName << "' : " << what << std::endl;
+    if (sOnUpdateError) sOnUpdateError(what.c_str());
+}
+
 void AnimationNode::setListener(AnimationNodeListener* listener) {
     mListener = listener;
 }
@@ -88,16 +102,17 @@ AnimationPort* AnimationNode::addOutput(AnimationPort* port) {
     return port;
 }
 
-void AnimationNode::fireUpdate() {
-    if (mListener) {
-        mListener->notifyUpdate(this);
-    }
+void AnimationNode::setErrorText(const string& text) {
+    if (text == mErrorText) return;
+    mErrorText = text;
+    if (!text.empty()) std::cerr << "[" << getTypeName() << "] " << mName << " : " << text << std::endl;
 }
 
 void AnimationNode::addPort(AnimationPort* port, Ports& ports) {
     port->mNode = this;
     setFullName(port);
     ports[port->getName()] = port;
+    if (mListener) mListener->notifyPortAdded(port);
 }
 
 void AnimationNode::setFullName(AnimationPort* port) const {
@@ -109,6 +124,34 @@ void AnimationNode::destroyPorts(Ports& ports) {
         delete it->second;
     }
     ports.clear();
+}
+
+std::optional<std::pair<float, float>> AnimationNode::knownRange(const string& port) const {
+    if (const auto* param = mParamSpec ? mParamSpec->getParam(port) : nullptr;
+        param && (param->type == ParamType::FLOAT || param->type == ParamType::INT) && param->maxVal > param->minVal)
+        return std::pair{param->minVal, param->maxVal};
+    if (port.starts_with("rotation.")) return std::pair{-360.0f, 360.0f};   // degrés
+    if (port.starts_with("position.")) return std::pair{-100.0f, 100.0f};
+    // Composante d'un réglage de couleur : « diffuse.r » pour « diffuse ».
+    if (const auto dot = port.rfind('.'); mParamSpec && dot != string::npos)
+        if (const auto* color = mParamSpec->getParam(port.substr(0, dot)); color && color->type == ParamType::COLOR)
+            return std::pair{0.0f, 1.0f};
+    return std::nullopt;
+}
+
+std::pair<float, float> AnimationNode::inputRange(const string& port) const {
+    if (const auto known = knownRange(port)) return *known;
+    const auto input = mInputs.find(port);
+    const float value = input == mInputs.end() ? 0.0f : input->second->getValue();
+    return {std::min(0.0f, value), std::max(1.0f, 2.0f * std::abs(value))};
+}
+
+void AnimationNode::removeInput(const string& port) {
+    const auto it = mInputs.find(port);
+    if (it == mInputs.end()) return;
+    if (mListener) mListener->notifyPortRemoved(it->second);
+    delete it->second;
+    mInputs.erase(it);
 }
 
 } // namespace bbfx

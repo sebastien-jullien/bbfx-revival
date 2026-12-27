@@ -8,7 +8,7 @@ namespace bbfx {
 struct Settings {
     int autoSaveInterval = 120;
     float defaultBPM = 120.0f;
-    float viewportScale = 1.0f;
+    float viewportScale = 1.0f;                // taille du rendu par rapport à la fenêtre
     int fontSize = 14;
     std::string lastProjectPath;
     std::vector<std::string> recentProjects;
@@ -16,7 +16,10 @@ struct Settings {
     // v3.5 Lot D: plugin persistence
     std::vector<std::string> enabledPlugins;   // ids auto-enabled at startup
     int64_t pluginsLastScanAt = 0;             // unix epoch seconds
-    int communityCacheTTL = 3600;              // seconds (Lot H uses this)
+    int communityCacheTTL = 3600;              // secondes : âge maximal de la liste en ligne
+
+    // Port 33195 : laisse les outils de ce PC commander BBFx (jamais le réseau).
+    bool commandPortEnabled = true;
 
     // v3.5.1 — TextureNode default lighting mode ("unlit", "lit", "emissive")
     std::string defaultLightingMode = "lit";
@@ -27,9 +30,8 @@ struct Settings {
     int windowWidth = 1400;
     int windowHeight = 900;
 
-    // v3.5 Lot V — GitHub publishing. `githubToken` is stored XOR-scrambled
-    // with a per-machine key; the raw OAuth token never lives on disk in
-    // clear-text. `githubLogin` caches the authenticated username.
+    // Publication sur GitHub : `githubToken` est chiffré (GitHubPublisher::encodeToken),
+    // `githubLogin` garde le nom du compte.
     std::string githubToken;
     std::string githubLogin;
 };

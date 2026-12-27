@@ -12,7 +12,7 @@ return {
             nodes = {
                 {name="mesh", type="SceneObjectNode", params={mesh_file="geosphere8000.mesh"}},
                 {name="shader", type="ShaderFxNode", params={frag_shader=params.frag_shader or "fbm_warp.frag"}},
-                {name="particles", type="ParticleNode", params={particle_template="BBFx/MagicDust"}},
+                {name="particles", type="ParticleNode", params={template="BBFx/MagicDust"}},
                 {name="cam", type="CameraNode"},
                 {name="light", type="LightNode"},
             },

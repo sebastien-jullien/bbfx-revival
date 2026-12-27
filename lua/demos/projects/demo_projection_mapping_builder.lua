@@ -25,7 +25,6 @@ return {
         _dbg_process_pending()
 
         dbg.set_param("center", "mesh_file", "geosphere4500.mesh")
-        dbg.set_param("center", "material",  "BaseWhiteNoLighting")
         dbg.set("center", "position.y", 10.0)
         dbg.set("center", "scale.x", 0.06); dbg.set("center","scale.y",0.06); dbg.set("center","scale.z",0.06)
 
@@ -54,7 +53,7 @@ return {
             end
         end
 
-        dbg.set("perlin","density",4.0); dbg.set("perlin","displacement",0.2); dbg.set("perlin","timeDensity",5.0)
+        dbg.set("perlin","density",4.0); dbg.set("perlin","displacement",0.2); dbg.set("perlin","timeDensity",1.0)
         dbg.set("hue","brightness",1.2); dbg.set("hue","saturation",1.0)
         dbg.set("hue_anim","operation",2.0); dbg.set("hue_anim","b",180.0)
         dbg.set("light","position.y",150.0)

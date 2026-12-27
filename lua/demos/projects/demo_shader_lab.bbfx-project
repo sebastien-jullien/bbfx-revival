@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-05-12T11:41:05Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:36Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -38,24 +77,6 @@
   },
   "graph": {
     "links": [
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "knot",
-        "to_port": "rotation.y"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "column",
-        "to_port": "rotation.y"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "hue_anim",
-        "to_port": "a"
-      },
       {
         "from_node": "time",
         "from_port": "dt",
@@ -123,6 +144,12 @@
         "to_port": "entity"
       },
       {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "hue_anim",
+        "to_port": "a"
+      },
+      {
         "from_node": "hue_anim",
         "from_port": "out",
         "to_node": "hue_sphere",
@@ -133,6 +160,18 @@
         "from_port": "out",
         "to_node": "hue_knot",
         "to_port": "hue_shift"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "knot",
+        "to_port": "rotation.y"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "column",
+        "to_port": "rotation.y"
       }
     ],
     "nodes": [
@@ -155,11 +194,11 @@
         "outputNames": [],
         "params": {
           "crane_amplitude": 10.0,
-          "crane_speed": 0.30000001192092896,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
+          "crane_speed": 0.6000000238418579,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
           "fly_axis": 2,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "mode": "crane",
           "orbit_height": 5.0,
@@ -171,21 +210,21 @@
         },
         "ports": {
           "crane_amplitude": 60.0,
-          "crane_speed": 0.20000000298023224,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
-          "dt": 0.01600000075995922,
+          "crane_speed": 0.4000000059604645,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
+          "dt": 0.02184710092842579,
           "enabled": 1.0,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "orbit_height": 5.0,
           "orbit_radius": 20.0,
-          "orbit_speed": 0.5,
+          "orbit_speed": 1.0,
           "shake_intensity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 360.0
         },
         "type": "CameraNode"
       },
@@ -193,6 +232,7 @@
         "id": "column",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -215,11 +255,12 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 95.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.0,
+          "rotation.y": 0.3291483521461487,
           "rotation.z": 0.0,
           "scale.x": 0.30000001192092896,
           "scale.y": 0.30000001192092896,
@@ -227,8 +268,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 0.0
         },
         "type": "SceneObjectNode"
       },
@@ -236,6 +277,7 @@
         "id": "cube",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -258,6 +300,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": -30.0,
@@ -270,8 +313,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1080.0
         },
         "type": "SceneObjectNode"
       },
@@ -291,15 +334,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
+          "a": 0.3291483521461487,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 0.0
         },
         "type": "MathNode"
       },
@@ -317,12 +360,12 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 0.0,
+          "hue_shift": 59.2467041015625,
           "saturation": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 228.0
         },
         "type": "ColorShiftNode"
       },
@@ -340,12 +383,12 @@
           "brightness": 1.2999999523162842,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 0.0,
+          "hue_shift": 59.2467041015625,
           "saturation": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 434.0
         },
         "type": "ColorShiftNode"
       },
@@ -353,6 +396,7 @@
         "id": "knot",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -375,20 +419,21 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": -30.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.0,
+          "rotation.y": 0.3291483521461487,
           "rotation.z": 0.0,
-          "scale.x": 1.0,
-          "scale.y": 1.0,
-          "scale.z": 1.0,
+          "scale.x": 0.4446605443954468,
+          "scale.y": 0.4446605443954468,
+          "scale.z": 0.4446605443954468,
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 720.0
         },
         "type": "SceneObjectNode"
       },
@@ -407,9 +452,9 @@
         "outputNames": [],
         "params": {
           "diffuse": [
-            1.0,
-            1.0,
-            1.0,
+            0.3499999940395355,
+            0.4000000059604645,
+            0.800000011920929,
             1.0
           ],
           "light_type": "point",
@@ -426,8 +471,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1800.0
         },
         "type": "LightNode"
       },
@@ -465,8 +510,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2072.0
         },
         "type": "LightNode"
       },
@@ -489,14 +534,14 @@
         "ports": {
           "density": 3.0,
           "displacement": 0.20000000298023224,
-          "dt": 0.01600000075995922,
+          "dt": 0.02184710092842579,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 4.0
+          "timeDensity": 0.800000011920929
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "PerlinFxNode"
       },
@@ -519,14 +564,14 @@
         "ports": {
           "density": 4.0,
           "displacement": 0.30000001192092896,
-          "dt": 0.01600000075995922,
+          "dt": 0.02184710092842579,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 5.0
+          "timeDensity": 1.6699999570846558
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 640.0
         },
         "type": "PerlinFxNode"
       },
@@ -534,6 +579,7 @@
         "id": "sphere",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -556,6 +602,7 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 30.0,
           "position.z": 0.0,
@@ -568,8 +615,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1440.0
         },
         "type": "SceneObjectNode"
       },
@@ -590,8 +637,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       },
@@ -615,17 +662,17 @@
         "ports": {
           "amplitude": 4.0,
           "axis": 1.0,
-          "dt": 0.01600000075995922,
+          "dt": 0.02184710092842579,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 6.0,
-          "speed": 3.0
+          "speed": 15.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 868.0
         },
-        "type": "AnimationNode"
+        "type": "WaveVertexShader"
       },
       {
         "id": "wave_sphere",
@@ -647,17 +694,17 @@
         "ports": {
           "amplitude": 10.0,
           "axis": 1.0,
-          "dt": 0.01600000075995922,
+          "dt": 0.02184710092842579,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 4.0,
-          "speed": 2.0
+          "speed": 6.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 1118.0
         },
-        "type": "AnimationNode"
+        "type": "WaveVertexShader"
       }
     ]
   },
@@ -668,6 +715,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -716,40 +765,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -851,29 +866,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
-    "bpm": 120.0,
+    "bpm": 100.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

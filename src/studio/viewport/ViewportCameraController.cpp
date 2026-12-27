@@ -211,16 +211,20 @@ void ViewportCameraController::focusOn(Ogre::SceneNode* target)
 {
     if (!target || mMode != Mode::Editor) return;
 
+    // Taille et centre tels qu'affichés : un maillage peut être très réduit, ou loin de son origine.
     mOrbitCenter = target->_getDerivedPosition();
-
-    // Try to get bounding radius from attached object
-    float radius = 10.0f;
+    float radius = 5.0f;
     if (target->numAttachedObjects() > 0) {
-        auto* obj = target->getAttachedObject(0);
-        radius = obj->getBoundingRadius();
-        if (radius < 1.0f) radius = 5.0f;
+        const auto& box = target->getAttachedObject(0)->getWorldBoundingBox(true);
+        if (box.isFinite() && box.getHalfSize().length() > 0.01f) {
+            mOrbitCenter = box.getCenter();
+            radius = box.getHalfSize().length();
+        }
     }
-    mOrbitDistance = radius * 2.5f;
+    // Recul qui fait tenir l'objet dans l'image, en hauteur comme en largeur.
+    const float up = mCamera->getFOVy().valueRadians() * 0.5f;
+    const float across = std::atan(std::tan(up) * mCamera->getAspectRatio());
+    mOrbitDistance = std::max(radius / std::sin(std::min(up, across)), kMinDistance);
     applyOrbit();
 }
 

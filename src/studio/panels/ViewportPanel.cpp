@@ -3,6 +3,8 @@
 #include "../../core/ParamSpec.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../ResourceEnumerator.h"
+#include "../SettingsManager.h"
+#include "../Debugger.h"
 #include "../commands/NodeCommands.h"
 #include "../commands/CommandManager.h"
 #include "../commands/EditCommands.h"
@@ -44,17 +46,13 @@ void ViewportPanel::updateOgreRender() {
     if (!root || !rt || rt->getNumViewports() == 0) return;
 
     Ogre::FrameEvent evt;
-    evt.timeSinceLastEvent = evt.timeSinceLastFrame = 0.016f;
+    const auto* time = RootTimeNode::instance();
+    evt.timeSinceLastEvent = evt.timeSinceLastFrame = time ? time->getOutputs().at("dt")->getValue() : 0.0f;
     root->_fireFrameStarted(evt);
 
     mEngine->updateRenderTarget();
 
-    // Apply PostProcessStack after scene render (v3.5.1)
-    auto* ppStack = mEngine->getPostProcessStack();
-    if (ppStack && ppStack->hasActiveEffects()) {
-        ppStack->apply(rt);
-    }
-
+    root->_fireFrameRenderingQueued(evt);   // compte l'image : textures animées et particules avancent
     root->_fireFrameEnded(evt);
 }
 
@@ -64,8 +62,9 @@ void ViewportPanel::syncSize() {
     // The viewport panel displays the RT in "cover" mode (see render()).
     int winW = 0, winH = 0;
     SDL_GetWindowSize(mEngine->getSDLWindow(), &winW, &winH);
-    auto w = static_cast<uint32_t>(winW > 0 ? winW : 1280);
-    auto h = static_cast<uint32_t>(winH > 0 ? winH : 720);
+    const float scale = std::clamp(SettingsManager::instance().get().viewportScale, 0.25f, 2.0f);
+    const auto w = static_cast<uint32_t>(static_cast<float>(winW > 0 ? winW : 1280) * scale);
+    const auto h = static_cast<uint32_t>(static_cast<float>(winH > 0 ? winH : 720) * scale);
     // Call every frame, not only on size change. resizeRenderTexture() early-returns
     // cheaply when nothing changed, and it is the *only* place that consumes
     // StudioEngine::mForceRTRebuild. loadProject() (and other callers) do
@@ -77,6 +76,19 @@ void ViewportPanel::syncSize() {
     mEngine->resizeRenderTexture(w, h);
     mLastWidth  = w;
     mLastHeight = h;
+}
+
+std::string ViewportPanel::objectUnderDrop(const ImVec2& imageMin, const ImVec2& imageMax) {
+    if (!mPicker) return {};
+    const std::string chosen = mPicker->getSelectedNodeName();
+    const ImVec2 mouse = ImGui::GetMousePos();
+    const float width = imageMax.x - imageMin.x, height = imageMax.y - imageMin.y;
+    if (width > 0.0f && height > 0.0f)
+        if (auto* hit = mPicker->pick((mouse.x - imageMin.x) / width, (mouse.y - imageMin.y) / height))
+            mPicker->select(hit);
+    // Un objet sans nœud (copie d'un effet Perlin) laisse la place au choix précédent.
+    const std::string under = mPicker->getSelectedNodeName();
+    return under.empty() ? chosen : under;
 }
 
 void ViewportPanel::render() {
@@ -103,15 +115,7 @@ void ViewportPanel::render() {
     mPendingW = static_cast<uint32_t>(panelSize.x);
     mPendingH = static_cast<uint32_t>(panelSize.y);
 
-    // Use PostProcessStack output if active, otherwise raw scene RT
-    ImTextureID texId = 0;
-    auto* ppStack = mEngine->getPostProcessStack();
-    if (ppStack && ppStack->hasActiveEffects()) {
-        texId = static_cast<ImTextureID>(ppStack->getOutputGLID());
-    }
-    if (!texId) {
-        texId = mEngine->getRenderTextureID();
-    }
+    const ImTextureID texId = mEngine->getRenderTextureID();
     if (texId) {
         // Cover mode: fill the panel without distortion, cropping edges that overflow.
         // Like CSS background-size:cover — no bars, no stretch.
@@ -161,6 +165,7 @@ void ViewportPanel::render() {
         mFpsFirstFrame = true; // skip first delta (relative mode produces garbage)
         mSavedMouseX = io.MousePos.x;
         mSavedMouseY = io.MousePos.y;
+        mLookTravel = mLookTime = 0.0f;
         SDL_SetWindowRelativeMouseMode(mEngine->getSDLWindow(), true);
         io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
     }
@@ -170,6 +175,18 @@ void ViewportPanel::render() {
         SDL_SetWindowRelativeMouseMode(mEngine->getSDLWindow(), false);
         SDL_WarpMouseInWindow(mEngine->getSDLWindow(),
                               mSavedMouseX, mSavedMouseY);
+        // Un clic bref et sans mouvement demande le menu ; tenir le bouton fait regarder autour.
+        if (mLookTravel < 6.0f && mLookTime < 0.35f) openMenu({mSavedMouseX, mSavedMouseY}, mImgRectMin, mImgRectMax);
+    }
+
+    // Les poignées suivent la barre d'outils et l'objet choisi, où que soit la souris.
+    if (mGizmo) {
+        const auto tool = mToolbar.getTool();
+        mGizmo->setTool(tool == ViewportToolbar::Tool::Rotate ? ViewportGizmo::Tool::Rotate
+                        : tool == ViewportToolbar::Tool::Scale ? ViewportGizmo::Tool::Scale : ViewportGizmo::Tool::Translate);
+        mGizmo->setSpace(mToolbar.getSpace() == ViewportToolbar::Space::Local ? ViewportGizmo::Space::Local : ViewportGizmo::Space::World);
+        mGizmo->setSnap(mToolbar.isSnapOn() || io.KeyCtrl, mToolbar.getSnapSize());
+        mGizmo->update();
     }
 
     // Hovered interactions (picking, gizmo, orbit, pan, zoom)
@@ -187,18 +204,6 @@ void ViewportPanel::render() {
         float h = rectMax.y - rectMin.y;
         float nx = (w > 0) ? (mousePos.x - rectMin.x) / w : 0;
         float ny = (h > 0) ? (mousePos.y - rectMin.y) / h : 0;
-
-        // Sync toolbar state to gizmo
-        if (mGizmo) {
-            auto toolbarTool = mToolbar.getTool();
-            ViewportGizmo::Tool gTool = ViewportGizmo::Tool::Translate;
-            if (toolbarTool == ViewportToolbar::Tool::Rotate) gTool = ViewportGizmo::Tool::Rotate;
-            if (toolbarTool == ViewportToolbar::Tool::Scale)  gTool = ViewportGizmo::Tool::Scale;
-            mGizmo->setTool(gTool);
-            mGizmo->setSpace(mToolbar.getSpace() == ViewportToolbar::Space::Local
-                             ? ViewportGizmo::Space::Local : ViewportGizmo::Space::World);
-            mGizmo->setSnap(mToolbar.isSnapOn() || io.KeyCtrl, mToolbar.getSnapSize());
-        }
 
         // Gizmo mouse events (highest priority)
         bool gizmoConsumed = false;
@@ -224,8 +229,6 @@ void ViewportPanel::render() {
                     gizmoConsumed = true;
                 }
             }
-            // Update gizmo visuals
-            mGizmo->update();
         }
 
         // Picking — left click without Alt (only if gizmo didn't consume)
@@ -234,21 +237,10 @@ void ViewportPanel::render() {
                 auto* hit = mPicker->pick(nx, ny);
                 if (hit) {
                     mPicker->select(hit);
-                    // Set gizmo target
-                    auto* _anim238 = Animator::instance(); // C6 — garde null
-                    auto* dagNode = _anim238 ? _anim238->getRegisteredNode(mPicker->getSelectedNodeName()) : nullptr;
-                    auto* soNode = dynamic_cast<SceneObjectNode*>(dagNode);
-                    if (soNode && soNode->getSceneNode()) {
-                        if (mGizmo) mGizmo->setTarget(soNode->getSceneNode(), dagNode);
-                        if (mCameraController) mCameraController->setOrbitLockTarget(soNode->getSceneNode());
-                    } else {
-                        if (mGizmo) mGizmo->clearTarget();
-                        if (mCameraController) mCameraController->setOrbitLockTarget(nullptr);
-                    }
+                    showSelected(mPicker->getSelectedNodeName());
                 } else {
                     mPicker->deselect();
-                    if (mGizmo) mGizmo->clearTarget();
-                    if (mCameraController) mCameraController->setOrbitLockTarget(nullptr);
+                    showSelected({});
                 }
             }
         }
@@ -274,6 +266,8 @@ void ViewportPanel::render() {
             mFpsFirstFrame = false;
             dx = dy = 0;
         }
+        mLookTravel += std::abs(dx) + std::abs(dy);
+        mLookTime += io.DeltaTime;
 
         bool ctrl = io.KeyCtrl;
         if (!ctrl) {
@@ -288,8 +282,12 @@ void ViewportPanel::render() {
             // On entering lock-on, auto-pick what's at screen center
             if (entering && mPicker) {
                 auto* hit = mPicker->pick(0.5f, 0.5f);
-                if (hit && hit->getParentSceneNode()) {
-                    mCameraController->setOrbitLockTarget(hit->getParentSceneNode());
+                // La caméra suit la place d'un nœud, qui prévient quand il s'en va ; le reste donne un point fixe.
+                if (auto* place = hit ? sceneNodeOf(Animator::instance()->getRegisteredNode(mPicker->findDAGNodeForEntity(hit))) : nullptr) {
+                    mCameraController->setOrbitLockTarget(place);
+                } else if (hit && hit->getParentSceneNode()) {
+                    mCameraController->setOrbitLockTarget(nullptr);
+                    mCameraController->setLockOnCenter(hit->getParentSceneNode()->_getDerivedPosition());
                 } else {
                     // Nothing hit — lock onto ground plane intersection
                     auto* cam = mEngine->getSceneManager()->getCamera("MainCamera");
@@ -371,75 +369,17 @@ void ViewportPanel::render() {
             if (mCreateSceneObjectFn)
                 mCreateSceneObjectFn(meshName, dropPos.x, dropPos.y, dropPos.z);
         }
-        // Accept preset drag — apply FX if object selected, else pass through
-        if (auto* payload = ImGui::AcceptDragDropPayload("PRESET_NAME")) {
-            std::string presetName(static_cast<const char*>(payload->Data));
-            if (mPicker && !mPicker->getSelectedNodeName().empty() && mApplyFxFn) {
-                mApplyFxFn(presetName, mPicker->getSelectedNodeName());
+        // Un preset déposé charge ses nœuds dans la scène ; sans objet 3D à lui, il habille l'objet visé.
+        if (auto* payload = ImGui::AcceptDragDropPayload("PRESET_NAME"))
+            Debugger::queuePreset(static_cast<const char*>(payload->Data), objectUnderDrop(mImgRectMin, mImgRectMax));
+        // Une texture, une matière ou un shader se pose sur l'objet visé.
+        for (const auto& [kind, type] : {std::pair{"TEXTURE_NAME", "TextureNode"}, {"MATERIAL_NAME", "MaterialNode"},
+                                         {"SHADER_NAME", "ShaderFxNode"}})
+            if (auto* payload = ImGui::AcceptDragDropPayload(kind)) {
+                const std::string file(static_cast<const char*>(payload->Data));
+                const std::string object = objectUnderDrop(mImgRectMin, mImgRectMax);
+                if (mCreateNodeFn) mCreateNodeFn(type, file, object);
             }
-        }
-        // Accept texture drag → create TextureNode + entity link
-        if (auto* payload = ImGui::AcceptDragDropPayload("TEXTURE_NAME")) {
-            std::string texName(static_cast<const char*>(payload->Data));
-            // Pick at drop position to find the object under the cursor
-            std::string targetName;
-            if (mPicker) {
-                // Save current selection as fallback (e.g. when Perlin clone is picked
-                // instead of original entity — clone can't be mapped to a DAG node)
-                std::string prevSelected = mPicker->getSelectedNodeName();
-                ImVec2 mousePos = ImGui::GetMousePos();
-                float imgW = mImgRectMax.x - mImgRectMin.x;
-                float imgH = mImgRectMax.y - mImgRectMin.y;
-                if (imgW > 0 && imgH > 0) {
-                    float nx = (mousePos.x - mImgRectMin.x) / imgW;
-                    float ny = (mousePos.y - mImgRectMin.y) / imgH;
-                    if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
-                        auto* hit = mPicker->pick(nx, ny);
-                        if (hit) mPicker->select(hit);
-                    }
-                }
-                targetName = mPicker->getSelectedNodeName();
-                // Fallback: if pick hit an unmappable object (e.g. FX clone),
-                // use the previously selected node
-                if (targetName.empty() && !prevSelected.empty())
-                    targetName = prevSelected;
-            }
-            if (mCreateNodeFn) {
-                mCreateNodeFn("TextureNode", texName, targetName);
-            }
-        }
-        // Accept material drag → create MaterialNode + entity link
-        if (auto* payload = ImGui::AcceptDragDropPayload("MATERIAL_NAME")) {
-            std::string matName(static_cast<const char*>(payload->Data));
-            std::string matTarget;
-            if (mPicker) {
-                std::string prevSelected = mPicker->getSelectedNodeName();
-                ImVec2 mp = ImGui::GetMousePos();
-                float imgW = mImgRectMax.x - mImgRectMin.x;
-                float imgH = mImgRectMax.y - mImgRectMin.y;
-                if (imgW > 0 && imgH > 0) {
-                    float nx = (mp.x - mImgRectMin.x) / imgW;
-                    float ny = (mp.y - mImgRectMin.y) / imgH;
-                    if (nx >= 0 && nx <= 1 && ny >= 0 && ny <= 1) {
-                        auto* hit = mPicker->pick(nx, ny);
-                        if (hit) mPicker->select(hit);
-                    }
-                }
-                matTarget = mPicker->getSelectedNodeName();
-                if (matTarget.empty() && !prevSelected.empty())
-                    matTarget = prevSelected;
-            }
-            if (mCreateNodeFn) {
-                mCreateNodeFn("MaterialNode", matName, matTarget);
-            }
-        }
-        // Accept shader drag → apply FX via the same path as presets
-        if (auto* payload = ImGui::AcceptDragDropPayload("SHADER_NAME")) {
-            std::string shaderName(static_cast<const char*>(payload->Data));
-            if (mPicker && !mPicker->getSelectedNodeName().empty() && mApplyFxFn) {
-                mApplyFxFn(shaderName, mPicker->getSelectedNodeName());
-            }
-        }
         // Accept particle drag → create ParticleNode
         if (auto* payload = ImGui::AcceptDragDropPayload("PARTICLE_NAME")) {
             std::string particleName(static_cast<const char*>(payload->Data));
@@ -447,44 +387,19 @@ void ViewportPanel::render() {
                 mCreateNodeFn("ParticleNode", particleName, "");
             }
         }
-        // Accept compositor drag → create CompositorNode
+        // Un effet déposé crée son nœud
         if (auto* payload = ImGui::AcceptDragDropPayload("COMPOSITOR_NAME")) {
             std::string compName(static_cast<const char*>(payload->Data));
             if (mCreateNodeFn) {
-                mCreateNodeFn("CompositorNode", compName, "");
+                mCreateNodeFn("PostProcessNode", compName, "");
             }
         }
         ImGui::EndDragDropTarget();
     }
 
-    // ── Viewport context menu ────────────────────────────────────────────────
-    // Right-click on selected object → object context menu
-    // Right-click in empty space → "Add Object" menu
-    if (mIsHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !mFpsCaptured) {
-        if (mPicker) {
-            ImVec2 mousePos = ImGui::GetMousePos();
-            ImVec2 rectMin = ImGui::GetItemRectMin();
-            ImVec2 rectMax = ImGui::GetItemRectMax();
-            float w = rectMax.x - rectMin.x;
-            float h = rectMax.y - rectMin.y;
-            float nx = (w > 0) ? (mousePos.x - rectMin.x) / w : 0.5f;
-            float ny = (h > 0) ? (mousePos.y - rectMin.y) / h : 0.5f;
-
-            auto* hit = mPicker->pick(nx, ny);
-            if (hit && !mPicker->getSelectedNodeName().empty()) {
-                // Check if the hit is the currently selected object
-                std::string hitDag = mPicker->getSelectedNodeName();
-                auto* _anim476 = Animator::instance(); // C6 — garde null
-                auto* hitNode = _anim476 ? _anim476->getRegisteredNode(hitDag) : nullptr;
-                if (hitNode) {
-                    ImGui::OpenPopup("ObjectContextMenu");
-                }
-            } else {
-                ImGui::OpenPopup("ViewportAddMenu");
-            }
-        }
-    }
-
+    // ── Menu du clic droit : l'objet visé, ou l'ajout d'un objet dans le vide ──
+    const auto placeMenu = [&] { ImGui::SetNextWindowPos(mMenuPos, ImGuiCond_Appearing); };
+    placeMenu();
     if (ImGui::BeginPopup("ObjectContextMenu")) {
         std::string selectedName = mPicker ? mPicker->getSelectedNodeName() : "";
         auto* _anim488 = Animator::instance(); // C6 — garde null
@@ -493,8 +408,8 @@ void ViewportPanel::render() {
         if (ImGui::BeginMenu("Apply FX")) {
             for (auto& fxType : {"PerlinFxNode", "ShaderFxNode", "WaveVertexShader"}) {
                 if (ImGui::MenuItem(fxType)) {
-                    if (mApplyFxFn && !selectedName.empty())
-                        mApplyFxFn(fxType, selectedName);
+                    if (mCreateNodeFn && !selectedName.empty())
+                        mCreateNodeFn(fxType, "", selectedName);
                 }
             }
             ImGui::EndMenu();
@@ -506,21 +421,15 @@ void ViewportPanel::render() {
         }
         if (ImGui::MenuItem("Delete", "Del")) {
             if (!selectedName.empty())
-                gPendingDeletes.push_back(selectedName);
+                mDeleteFn(selectedName);
         }
         if (ImGui::MenuItem("Focus", "F")) {
-            if (selectedNode && mCameraController) {
-                auto* soNode = dynamic_cast<SceneObjectNode*>(selectedNode);
-                if (soNode && soNode->getSceneNode())
-                    mCameraController->focusOn(soNode->getSceneNode());
-            }
+            focusSelected();
         }
         ImGui::Separator();
         if (selectedNode) {
             bool vis = selectedNode->isUserVisible();
-            if (ImGui::MenuItem(vis ? "Hide" : "Show", "H")) {
-                selectedNode->setUserVisible(!vis);
-            }
+            if (ImGui::MenuItem(vis ? "Hide" : "Show", "H")) toggleNodesVisible({selectedName});
             bool locked = selectedNode->isLocked();
             if (ImGui::MenuItem(locked ? "Unlock" : "Lock")) {
                 selectedNode->setLocked(!locked);
@@ -529,12 +438,13 @@ void ViewportPanel::render() {
         ImGui::EndPopup();
     }
 
+    placeMenu();
     if (ImGui::BeginPopup("ViewportAddMenu")) {
         if (ImGui::BeginMenu("Add Object")) {
             auto meshes = ResourceEnumerator::listMeshes();
             for (auto& mesh : meshes) {
                 if (ImGui::MenuItem(mesh.c_str())) {
-                    auto dropPos = viewportDropPosition(0.5f, 0.5f);
+                    const auto dropPos = viewportDropPosition(mMenuAt.x, mMenuAt.y);
                     if (mCreateSceneObjectFn)
                         mCreateSceneObjectFn(mesh, dropPos.x, dropPos.y, dropPos.z);
                 }
@@ -542,32 +452,6 @@ void ViewportPanel::render() {
             ImGui::EndMenu();
         }
         ImGui::EndPopup();
-    }
-
-    // ── Keyboard shortcuts (viewport focused + object selected) ──────────────
-    if (mIsHovered && mPicker && !mPicker->getSelectedNodeName().empty() && !mFpsCaptured) {
-        auto& io = ImGui::GetIO();
-        // Ctrl+D → Duplicate
-        if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D)) {
-            if (mDuplicateFn) mDuplicateFn(mPicker->getSelectedNodeName());
-        }
-        // Delete → Delete node
-        if (ImGui::IsKeyPressed(ImGuiKey_Delete)) {
-            gPendingDeletes.push_back(mPicker->getSelectedNodeName());
-        }
-        // H → Toggle visibility
-        if (ImGui::IsKeyPressed(ImGuiKey_H) && !io.KeyCtrl && !io.KeyAlt) {
-            auto* _anim560 = Animator::instance(); // C6 — garde null
-            auto* node = _anim560 ? _anim560->getRegisteredNode(mPicker->getSelectedNodeName()) : nullptr;
-            if (node) node->setUserVisible(!node->isUserVisible());
-        }
-    }
-
-    // ── Tool shortcuts (W/E/R — work when viewport is hovered) ──────────────
-    if (mIsHovered && !mFpsCaptured && !ImGui::GetIO().WantTextInput) {
-        if (ImGui::IsKeyPressed(ImGuiKey_A)) mToolbar.setTool(ViewportToolbar::Tool::Translate);
-        if (ImGui::IsKeyPressed(ImGuiKey_E)) mToolbar.setTool(ViewportToolbar::Tool::Rotate);
-        if (ImGui::IsKeyPressed(ImGuiKey_R)) mToolbar.setTool(ViewportToolbar::Tool::Scale);
     }
 
     // ── Overlay (tied to toolbar overlays toggle) ───────────────────────────
@@ -590,6 +474,38 @@ void ViewportPanel::render() {
     }
 
     ImGui::End();
+}
+
+void ViewportPanel::showSelected(const std::string& nodeName) {
+    if (mPicker) mPicker->selectByDAGName(nodeName);
+    auto* node = nodeName.empty() ? nullptr : Animator::instance()->getRegisteredNode(nodeName);
+    auto* sceneNode = sceneNodeOf(node);
+    if (mGizmo && sceneNode) mGizmo->setTarget(sceneNode, node);
+    else if (mGizmo) mGizmo->clearTarget();
+    if (mCameraController) mCameraController->setOrbitLockTarget(sceneNode);
+}
+
+Ogre::Vector3 ViewportPanel::getCameraPosition() const {
+    return mEngine->getSceneManager()->getCamera("MainCamera")->getDerivedPosition();
+}
+
+void ViewportPanel::focusSelected() {
+    auto* node = mPicker ? Animator::instance()->getRegisteredNode(mPicker->getSelectedNodeName()) : nullptr;
+    if (auto* sceneNode = sceneNodeOf(node); sceneNode && mCameraController) mCameraController->focusOn(sceneNode);
+}
+
+void ViewportPanel::openMenu(const ImVec2& at, const ImVec2& imageMin, const ImVec2& imageMax) {
+    const float w = imageMax.x - imageMin.x, h = imageMax.y - imageMin.y;
+    if (!mPicker || w <= 0.0f || h <= 0.0f) return;
+    mMenuPos = at;
+    mMenuAt = {(at.x - imageMin.x) / w, (at.y - imageMin.y) / h};
+    // Le menu d'un objet porte sur celui qui est sous la souris.
+    auto* hit = mPicker->pick(mMenuAt.x, mMenuAt.y);
+    if (hit && hit != mPicker->getSelected()) {
+        mPicker->select(hit);
+        showSelected(mPicker->getSelectedNodeName());
+    }
+    ImGui::OpenPopup(hit && !mPicker->getSelectedNodeName().empty() ? "ObjectContextMenu" : "ViewportAddMenu");
 }
 
 Ogre::Vector3 ViewportPanel::viewportDropPosition(float nx, float ny) const {

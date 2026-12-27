@@ -20,16 +20,24 @@ public:
 
     Ogre::Real getValue() const;
     virtual void setValue(Ogre::Real value);
+    /// Valeur à la création du nœud.
+    Ogre::Real getStartValue() const { return mStart; }
 
     /// Multi-link ports accept N incoming connections without overwriting.
     bool isMultiLink() const { return mMultiLink; }
+
+    /// Entrée qui désigne un nœud (manette, clip) : sa valeur n'est pas un réglage.
+    AnimationPort* linkOnly() { mLinkOnly = true; return this; }
+    bool isLinkOnly() const { return mMultiLink || mLinkOnly; }
 
 protected:
     AnimationNode* mNode = nullptr;
     string mName;
     string mFullName;
     Ogre::Real mValue = 0.0f;
+    Ogre::Real mStart = 0.0f;
     bool mMultiLink = false;
+    bool mLinkOnly = false;
 };
 
 } // namespace bbfx

@@ -44,6 +44,7 @@ camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 
 local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "v25_perlin")
 perlinFx:enable()
+perlinFx:getInput("density"):setValue(25)   -- taille du bruit, dans l'unité du maillage
 local head = Object:fromMesh("v25_perlin")
 
 -- ── Spline-animated particle (Compo pattern) ───────────────────────────────
@@ -51,11 +52,11 @@ local head = Object:fromMesh("v25_perlin")
 
 local animTarget = nil
 local ok, psys = pcall(function()
-    return Object:fromPsys("particle/starwars")
+    return Object:fromPsys("Examples/GreenyNimbus")
 end)
 if ok and psys then
     animTarget = psys
-    print("[demo_v25] Particle system loaded: particle/starwars")
+    print("[demo_v25] Particle system loaded: Examples/GreenyNimbus")
 else
     print("[demo_v25] Particle unavailable — spline animation skipped")
 end
@@ -97,8 +98,8 @@ print("[demo_v25] TextureCycle: " .. #texCycle.textures .. " presets, TextureSet
 
 local handles = build({
     nodes = {
-        {name="lfo",    type="LFO",      frequency=0.5, amplitude=30.0, waveform=0},
-        {name="ramp",   type="Ramp",     rate=2.0},
+        {name="lfo",    type="LFO",      frequency=0.5, amplitude=0.25, waveform=0},
+        {name="ramp",   type="Ramp",     rate=1.0},
         {name="perlin", type="existing", ref=perlinFx},
     },
     links = {
@@ -107,8 +108,19 @@ local handles = build({
     }
 })
 
--- Also instantiate PerlinPulse preset (parallel path, doesn't override above wiring)
-local pp = Preset:instantiate("PerlinPulse", {frequency=0.5, amplitude=20.0, rate=3.0})
+-- Un preset de script : une fabrique nommée, qui rend un groupe de nœuds et ce qu'il montre
+Preset:define("PerlinPulse", function(args)
+    local pulse = SubgraphNode:new("perlin_pulse")
+    pulse:addNode(LFONode:new({ frequency = args.frequency, amplitude = args.amplitude }), "lfo")
+    pulse:addNode(RampNode:new({ rate = args.rate }), "ramp")
+    pulse:link("lfo.out", "ramp.target")
+    pulse:exposeInput("frequency", "lfo", "frequency")
+    pulse:exposeOutput("value", "ramp", "out")
+    return pulse
+end)
+
+-- Also instantiate it (parallel path, doesn't override above wiring)
+local pp = Preset:instantiate("PerlinPulse", {frequency=0.5, amplitude=0.2, rate=1.0})
 print("[demo_v25] PerlinPulse preset instantiated (frequency=" ..
     pp:getOutput("value") .. " initial)")
 

@@ -3,6 +3,9 @@
 -- Send from TouchOSC, Max/MSP, or any OSC client:
 --   /bbfx/amplitude <float 0-1>
 
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_osc_control') then return end
+
 print("[demo_osc_control] Setting up OSC-controlled scene...")
 
 dbg.create("SceneObjectNode", "mesh")

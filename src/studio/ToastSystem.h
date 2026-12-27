@@ -7,7 +7,7 @@ namespace bbfx {
 
 enum class ToastSeverity { Info, Warning, Error };
 
-/// Non-intrusive toast notification system. Renders stacked at bottom-right.
+/// Messages brefs, empilés au-dessus d'un coin de l'écran.
 class ToastSystem {
 public:
     static ToastSystem& instance();
@@ -16,8 +16,16 @@ public:
                ToastSeverity severity = ToastSeverity::Info,
                float durationSec = 3.0f);
 
-    /// Call each frame in the main render loop.
-    void render();
+    /// Un message qui contient ce texte est affiché en ce moment.
+    bool isShowing(const std::string& text) const {
+        for (const auto& t : mToasts) if (t.message.find(text) != std::string::npos) return true;
+        return false;
+    }
+
+    void clear() { mToasts.clear(); }
+
+    /// À appeler à chaque image. `corner` : coin en bas à droite de la pile.
+    void render(ImVec2 corner);
 
 private:
     ToastSystem() = default;

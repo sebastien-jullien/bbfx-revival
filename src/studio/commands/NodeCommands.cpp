@@ -1,8 +1,10 @@
 #include "NodeCommands.h"
 #include "../NodeTypeRegistry.h"
 #include "../panels/NodeEditorPanel.h"
+#include "../nodes/SceneObjectNode.h"
+#include "../project/NodeState.h"
 #include "../../core/Animator.h"
-#include "../../fx/PerlinFxNode.h"
+#include <algorithm>
 #include <iostream>
 
 namespace bbfx {
@@ -13,36 +15,81 @@ std::vector<std::string> gPendingDeletes;
 // Static reference to the NodeEditorPanel for position save/restore
 static NodeEditorPanel* sNodeEditorPanel = nullptr;
 void setNodeEditorForCommands(NodeEditorPanel* panel) { sNodeEditorPanel = panel; }
+NodeEditorPanel* nodeEditorForCommands() { return sNodeEditorPanel; }
+
+// ── Destruction ──────────────────────────────────────────────────────────────
+
+static std::function<void(AnimationNode&)> sNodeDestroyHook;
+void setNodeDestroyHook(std::function<void(AnimationNode&)> hook) { sNodeDestroyHook = std::move(hook); }
+
+bool destroyNodeNow(const std::string& name) {
+    auto* animator = Animator::instance();
+    auto* node = animator ? animator->getRegisteredNode(name) : nullptr;
+    if (!node) return false;
+    if (sNodeDestroyHook) sNodeDestroyHook(*node);
+    animator->removeNode(node);
+    try { node->cleanup(); }
+    catch (const std::exception& e) {
+        std::cerr << "[NodeCommands] Cleaning '" << name << "': " << e.what() << std::endl;
+    }
+    catch (...) { std::cerr << "[NodeCommands] Cleaning '" << name << "': unknown error" << std::endl; }
+    delete node;
+    return true;
+}
+
+int flushPendingDeletes() {
+    int count = 0;
+    const auto names = std::move(gPendingDeletes);
+    gPendingDeletes.clear();
+    for (const auto& n : names)
+        if (destroyNodeNow(n)) ++count;
+    return count;
+}
 
 // ── CreateNodeCommand ────────────────────────────────────────────────────────
 
 CreateNodeCommand::CreateNodeCommand(const std::string& typeName,
                                      const std::string& nodeName,
-                                     sol::state& lua)
-    : mTypeName(typeName), mNodeName(nodeName), mLua(lua) {}
+                                     sol::state& lua, nlohmann::json saved)
+    : mTypeName(typeName), mNodeName(nodeName), mLua(lua), mSaved(std::move(saved)) {
+    if (mSaved.is_object()) mSaved["type"] = mTypeName;
+}
 
 void CreateNodeCommand::execute() {
     AnimationNode* node = nullptr;
+    auto* animator = Animator::instance();
+    const auto before = animator ? animator->getRegisteredNodeNames() : std::vector<std::string>{};
     try {
-        node = NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
+        node = mSaved.is_object() ? createNode(mSaved, mNodeName, mLua)
+                                  : NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
     } catch (const std::exception& e) {
         std::cerr << "[CreateNodeCommand] Exception creating " << mTypeName
                   << " '" << mNodeName << "': " << e.what() << std::endl;
     } catch (...) {
         std::cerr << "[CreateNodeCommand] Unknown exception creating " << mTypeName << std::endl;
     }
+    mCreated = node != nullptr;
     if (!node) {
         std::cerr << "[CreateNodeCommand] Failed to create " << mTypeName
                   << " '" << mNodeName << "'" << std::endl;
+        return;
+    }
+    mNodeName = node->getName(); // le nom demandé pouvait être pris
+    mCompanions.clear();
+    if (animator) {
+        for (const auto& name : animator->getRegisteredNodeNames())   // listes triées
+            if (name != mNodeName && !std::binary_search(before.begin(), before.end(), name))
+                mCompanions.push_back(name);
     }
     // Restore saved position on redo
     if (mHasSavedPos && sNodeEditorPanel) {
         sNodeEditorPanel->setNodePositions({{mNodeName, mSavedPosX, mSavedPosY}});
     }
-    mExecuted = true;
 }
 
 void CreateNodeCommand::undo() {
+    // Rien créé, rien à retirer : le nom peut désigner un nœud qui n'est pas le nôtre.
+    if (!mCreated) return;
     // Save position before destroying
     if (sNodeEditorPanel) {
         for (auto& np : sNodeEditorPanel->getNodePositions()) {
@@ -54,15 +101,9 @@ void CreateNodeCommand::undo() {
             }
         }
     }
-    auto* animator = Animator::instance();
-    if (!animator) return;
-    auto* node = animator->getRegisteredNode(mNodeName);
-    if (node) {
-        animator->removeNode(node);
-        try { node->cleanup(); }
-        catch (...) { std::cerr << "[NodeCommands] cleanup() threw for '" << mNodeName << "'" << std::endl; }
-        delete node;
-    }
+    destroyNodeNow(mNodeName);
+    for (const auto& name : mCompanions) destroyNodeNow(name);
+    mCreated = false;
 }
 
 std::string CreateNodeCommand::description() const {
@@ -81,18 +122,7 @@ void DeleteNodeCommand::execute() {
     auto* node = animator->getRegisteredNode(mNodeName);
     if (!node) { std::cerr << "[DELETE] node not found" << std::endl; return; }
 
-    mTypeName = node->getTypeName();
-
-    mSavedInputs.clear();
-    for (auto& [name, port] : node->getInputs()) {
-        mSavedInputs.push_back({name, port->getValue()});
-    }
-
-    // Save ParamSpec values (mesh_file, material, target_entity, etc.)
-    mSavedParams.clear();
-    if (node->getParamSpec()) {
-        mSavedParams = node->getParamSpec()->getParams();
-    }
+    mSaved = captureNode(*node);
 
     mSavedLinks.clear();
     auto allLinks = animator->getLinks();
@@ -122,42 +152,18 @@ void DeleteNodeCommand::execute() {
 }
 
 void DeleteNodeCommand::undo() {
-    // Re-create the node
-    auto* node = NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
-    if (!node) return;
-
-    // Restore ParamSpec values (mesh_file, material, target_entity, etc.)
-    if (node->getParamSpec() && !mSavedParams.empty()) {
-        for (auto& saved : mSavedParams) {
-            auto* p = node->getParamSpec()->getParam(saved.name);
-            if (p) *p = saved;
-        }
+    // Suppression demandée mais pas encore faite : il suffit d'y renoncer.
+    auto waiting = std::find(gPendingDeletes.begin(), gPendingDeletes.end(), mNodeName);
+    if (waiting != gPendingDeletes.end()) {
+        gPendingDeletes.erase(waiting);
+        return;
     }
-
-    // Restore input port values
-    for (auto& sp : mSavedInputs) {
-        auto& inputs = node->getInputs();
-        auto it = inputs.find(sp.name);
-        if (it != inputs.end()) {
-            it->second->setValue(sp.value);
-        }
-    }
-
-    // Restore links
-    auto* animator = Animator::instance();
-    if (!animator) return;
-    for (auto& sl : mSavedLinks) {
-        auto* fromNode = animator->getRegisteredNode(sl.fromNode);
-        auto* toNode = animator->getRegisteredNode(sl.toNode);
-        if (!fromNode || !toNode) continue;
-        auto& outputs = fromNode->getOutputs();
-        auto& inputs = toNode->getInputs();
-        auto fromIt = outputs.find(sl.fromPort);
-        auto toIt = inputs.find(sl.toPort);
-        if (fromIt != outputs.end() && toIt != inputs.end()) {
-            animator->link(fromIt->second, toIt->second);
-        }
-    }
+    // Les nœuds voisins et les liens sont rétablis par leurs propres commandes.
+    NodeTypeRegistry::WithoutCompanions scope;
+    std::string problem;
+    if (!restoreNode(mSaved, mNodeName, mLua, problem)) return;
+    if (!problem.empty()) std::cerr << "[DeleteNodeCommand] '" << mNodeName << "' : " << problem << std::endl;
+    for (const auto& l : mSavedLinks) restoreLink(l.fromNode, l.fromPort, l.toNode, l.toPort);
 
     // Restore position in node editor
     if (mHasSavedPos && sNodeEditorPanel) {
@@ -167,6 +173,77 @@ void DeleteNodeCommand::undo() {
 
 std::string DeleteNodeCommand::description() const {
     return "Delete '" + mNodeName + "'";
+}
+
+// ── Gestes sur plusieurs nœuds ───────────────────────────────────────────────
+
+namespace {
+
+std::string titleOf(const char* verb, const std::vector<std::string>& names) {
+    return names.size() == 1 ? verb + (" '" + names[0] + "'") : verb + (" " + std::to_string(names.size()) + " nodes");
+}
+
+/// Nœuds inscrits parmi ces noms, sans l'horloge.
+std::vector<std::string> ordinaryNodes(const std::vector<std::string>& names) {
+    std::vector<std::string> kept;
+    for (const auto& name : names) {
+        const auto* node = Animator::instance()->getRegisteredNode(name);
+        if (node && node->getTypeName() != "RootTimeNode") kept.push_back(name);
+    }
+    return kept;
+}
+
+} // namespace
+
+void deleteNodes(const std::vector<std::string>& names, sol::state& lua) {
+    const auto targets = ordinaryNodes(names);
+    if (targets.empty()) return;
+    auto compound = std::make_unique<CompoundCommand>(titleOf("Delete", targets));
+    for (const auto& name : targets) compound->add(std::make_unique<DeleteNodeCommand>(name, lua));
+    CommandManager::instance().execute(std::move(compound));
+}
+
+std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vector<std::string>& names, sol::state& lua) {
+    auto* animator = Animator::instance();
+    std::vector<std::pair<std::string, std::string>> copies;
+    const auto sources = ordinaryNodes(names);
+    if (sources.empty()) return copies;
+    const auto taken = [&](const std::string& name) {
+        return std::any_of(copies.begin(), copies.end(), [&](const auto& c) { return c.second == name; });
+    };
+    auto compound = std::make_unique<CompoundCommand>(titleOf("Duplicate", sources));
+    for (const auto& name : sources) {
+        auto* node = animator->getRegisteredNode(name);
+        std::string copy = animator->uniqueNodeName(name + "_copy");
+        for (int k = 2; taken(copy); ++k) copy = animator->uniqueNodeName(name + "_copy_" + std::to_string(k));
+        auto state = captureNode(*node);
+        if (auto* object = dynamic_cast<SceneObjectNode*>(node); object && object->getSceneNode())
+            if (auto& ports = state["ports"]; ports.contains("position.x")) {
+                const auto box = object->getSceneNode()->_getWorldAABB();
+                ports["position.x"] = ports["position.x"].get<float>() + (box.isFinite() ? std::max(2.0f, box.getSize().x) : 2.0f);
+            }
+        compound->add(std::make_unique<CreateNodeCommand>(node->getTypeName(), copy, lua, std::move(state)));
+        copies.emplace_back(name, copy);
+    }
+    CommandManager::instance().execute(std::move(compound));
+    return copies;
+}
+
+void toggleNodesVisible(const std::vector<std::string>& names) {
+    const auto targets = ordinaryNodes(names);
+    if (targets.empty()) return;
+    const bool show = !Animator::instance()->getRegisteredNode(targets[0])->isUserVisible();
+    auto compound = std::make_unique<CompoundCommand>(titleOf(show ? "Show" : "Hide", targets));
+    for (const auto& name : targets) {
+        const auto set = [name](bool visible) {
+            return [name, visible] {
+                if (auto* node = Animator::instance()->getRegisteredNode(name)) node->setUserVisible(visible);
+            };
+        };
+        compound->add(std::make_unique<LambdaCommand>(show ? "Show" : "Hide", set(show),
+                                                      set(Animator::instance()->getRegisteredNode(name)->isUserVisible())));
+    }
+    CommandManager::instance().execute(std::move(compound));
 }
 
 } // namespace bbfx

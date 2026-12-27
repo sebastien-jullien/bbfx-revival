@@ -1,5 +1,6 @@
 #include "plugin/CommunityIndex.h"
 
+#include "../studio/SettingsManager.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -45,7 +46,6 @@ CommunityIndex& CommunityIndex::instance() {
 
 void CommunityIndex::setIndexUrl(const std::string& url) { mIndexUrl = url; }
 const std::string& CommunityIndex::indexUrl() const { return mIndexUrl; }
-void CommunityIndex::setCacheTtlSeconds(int seconds) { mCacheTtlSeconds = seconds; }
 
 const CommunityIndexEntry* CommunityIndex::findById(const std::string& id) const {
     for (const auto& e : mEntries) if (e.id == id) return &e;
@@ -77,7 +77,7 @@ bool CommunityIndex::loadCached() {
     std::error_code ec;
     if (!fs::exists(path, ec)) return false;
 
-    // Check TTL: if the file is older than mCacheTtlSeconds, consider it
+    // Check TTL: if the file is older than the user's setting, consider it
     // stale (the caller will likely refresh).
     auto now = std::chrono::system_clock::now();
     auto ftime = fs::last_write_time(path, ec);
@@ -85,7 +85,7 @@ bool CommunityIndex::loadCached() {
     auto sctp = std::chrono::time_point_cast<std::chrono::system_clock::duration>(
         ftime - decltype(ftime)::clock::now() + now);
     auto ageSec = std::chrono::duration_cast<std::chrono::seconds>(now - sctp).count();
-    bool fresh = ageSec < mCacheTtlSeconds;
+    bool fresh = ageSec < SettingsManager::instance().get().communityCacheTTL;
 
     std::ifstream f(path);
     if (!f.is_open()) return false;

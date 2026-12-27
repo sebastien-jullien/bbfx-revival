@@ -1,56 +1,55 @@
 #include "TransformCommands.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
+#include "../nodes/LightNode.h"
+#include "../nodes/ParticleNode.h"
 #include "../nodes/SceneObjectNode.h"
-#include <OgreSceneNode.h>
-#include <OgreQuaternion.h>
-#include <OgreMath.h>
 
 namespace bbfx {
 
-TransformNodeCommand::TransformNodeCommand(
-    const std::string& nodeName, const std::string& desc,
-    float px, float py, float pz,
-    float sx, float sy, float sz,
-    float rx, float ry, float rz,
-    float npx, float npy, float npz,
-    float nsx, float nsy, float nsz,
-    float nrx, float nry, float nrz)
-    : mNodeName(nodeName), mDesc(desc)
-{
-    mOld[0]=px;  mOld[1]=py;  mOld[2]=pz;
-    mOld[3]=sx;  mOld[4]=sy;  mOld[5]=sz;
-    mOld[6]=rx;  mOld[7]=ry;  mOld[8]=rz;
-    mNew[0]=npx; mNew[1]=npy; mNew[2]=npz;
-    mNew[3]=nsx; mNew[4]=nsy; mNew[5]=nsz;
-    mNew[6]=nrx; mNew[7]=nry; mNew[8]=nrz;
+namespace {
+
+constexpr const char* kPosition[] = {"position.x", "position.y", "position.z"};
+
+} // namespace
+
+Ogre::SceneNode* sceneNodeOf(AnimationNode* node) {
+    if (auto* object = dynamic_cast<SceneObjectNode*>(node)) return object->getSceneNode();
+    if (auto* light = dynamic_cast<LightNode*>(node)) return light->getSceneNode();
+    if (auto* particles = dynamic_cast<ParticleNode*>(node)) return particles->getSceneNode();
+    return nullptr;
 }
 
-void TransformNodeCommand::execute()
-{
-    applyValues(mNew);
+bool canTurnAndScale(const AnimationNode* node) { return dynamic_cast<const SceneObjectNode*>(node) != nullptr; }
+
+Placement placementOf(const AnimationNode& node) {
+    if (const auto* object = dynamic_cast<const SceneObjectNode*>(&node))
+        return {object->getOffsetPos(), object->getOffsetRot(), object->getOffsetScale()};
+    Placement found;
+    const auto& inputs = node.getInputs();
+    for (int axis = 0; axis < 3; ++axis)
+        if (const auto it = inputs.find(kPosition[axis]); it != inputs.end()) found.pos[axis] = it->second->getValue();
+    return found;
 }
 
-void TransformNodeCommand::undo()
-{
-    applyValues(mOld);
-}
-
-void TransformNodeCommand::applyValues(const float vals[9])
-{
-    auto* animator = Animator::instance();
-    if (!animator) return;
-    auto* node = animator->getRegisteredNode(mNodeName);
-    if (!node) return;
-
-    // Apply as OFFSETS on SceneObjectNode (v3.3 offset system).
-    // This preserves DAG animation — offsets are added on top of port values.
-    auto* soNode = dynamic_cast<SceneObjectNode*>(node);
-    if (soNode) {
-        soNode->setOffsetPos(Ogre::Vector3(vals[0], vals[1], vals[2]));
-        soNode->setOffsetScale(Ogre::Vector3(vals[3], vals[4], vals[5]));
-        soNode->setOffsetRot(Ogre::Vector3(vals[6], vals[7], vals[8]));
+void place(AnimationNode& node, const Placement& placement) {
+    if (auto* object = dynamic_cast<SceneObjectNode*>(&node)) {
+        object->setOffsetPos(placement.pos);
+        object->setOffsetRot(placement.rot);
+        object->setOffsetScale(placement.scale);
+        return;
     }
+    auto& inputs = node.getInputs();
+    for (int axis = 0; axis < 3; ++axis)
+        if (const auto it = inputs.find(kPosition[axis]); it != inputs.end()) it->second->setValue(placement.pos[axis]);
+}
+
+TransformNodeCommand::TransformNodeCommand(std::string nodeName, const Placement& before, const Placement& after)
+    : mNodeName(std::move(nodeName)), mBefore(before), mAfter(after) {}
+
+void TransformNodeCommand::apply(const Placement& placement) {
+    auto* animator = Animator::instance();
+    if (auto* node = animator ? animator->getRegisteredNode(mNodeName) : nullptr) place(*node, placement);
 }
 
 } // namespace bbfx

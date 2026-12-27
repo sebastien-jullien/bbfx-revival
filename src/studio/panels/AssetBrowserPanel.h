@@ -35,6 +35,8 @@ public:
     /// Callback when user drops an asset onto the viewport.
     using DropCallback = std::function<void(const std::string& type, const std::string& name)>;
     void setDropCallback(DropCallback cb) { mDropCallback = std::move(cb); }
+    /// Ouvre une matière dans l'éditeur de matières.
+    void setEditMaterialCallback(std::function<void(const std::string&)> cb) { mEditMaterial = std::move(cb); }
 
     /// v3.5.2 Sprint S7 Lot Z — Heritage section visibility (for ABH-001 assertion).
     bool isHeritageSectionVisible() const { return mHeritageVisible; }
@@ -92,6 +94,7 @@ private:
     // ── Dependencies ────────────────────────────────────────────────────
     TextureThumbnailCache* mThumbCache = nullptr;
     DropCallback mDropCallback;
+    std::function<void(const std::string&)> mEditMaterial;
 
     // ── Favorites persistence path ──────────────────────────────────────
     std::string mFavoritesPath;

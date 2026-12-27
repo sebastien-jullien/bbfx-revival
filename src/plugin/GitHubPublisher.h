@@ -98,9 +98,12 @@ public:
                                                     const std::string& title,
                                                     const std::string& body);
 
-    /// Scramble/unscramble helpers — public for tests.
+    /// Jeton tel qu'il est écrit dans `settings.json` : chiffré par Windows pour ce compte
+    /// (DPAPI), illisible ailleurs. `decodeToken` comprend aussi l'écriture d'avant la 3.5.3.
     static std::string encodeToken(const std::string& raw);
-    static std::string decodeToken(const std::string& scrambled);
+    static std::string decodeToken(const std::string& stored);
+    /// Chiffre un jeton enregistré par une version d'avant. À appeler une fois au lancement.
+    static void protectStoredToken();
 
 private:
     // JSON-body helper.

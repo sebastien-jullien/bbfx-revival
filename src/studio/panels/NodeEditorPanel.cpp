@@ -1,4 +1,5 @@
 #include "NodeEditorPanel.h"
+#include "../ResourceEnumerator.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
@@ -6,6 +7,8 @@
 #include "../NodeTypeRegistry.h"
 #include "../commands/CommandManager.h"
 #include "../commands/NodeCommands.h"
+#include "../project/NodeState.h"
+#include "../../bindings/LuaJson.h"
 #include "../commands/LinkCommands.h"
 #include "../commands/EditCommands.h"
 #include "../../core/ParamSpec.h"
@@ -13,6 +16,8 @@
 #include "../nodes/MaterialBridgeNode.h"
 #include "../nodes/TextureNode.h"
 #include "../Debugger.h"
+#include "../PresetLoader.h"
+#include "../ToastSystem.h"
 #include "../../core/AssetManifest.h"
 
 #include <nlohmann/json.hpp>
@@ -105,6 +110,20 @@ int NodeEditorPanel::categoryColumn(const std::string& typeName) const {
     return 2;
 }
 
+// Rend l'éditeur actif le temps d'une lecture ou d'une écriture de position, puis
+// remet celui qui l'était : ces méthodes servent pendant et hors du dessin.
+class EditorScope {
+public:
+    explicit EditorScope(ned::EditorContext* context) : mPrevious(ned::GetCurrentEditor()) {
+        ned::SetCurrentEditor(context);
+    }
+    ~EditorScope() { ned::SetCurrentEditor(mPrevious); }
+    EditorScope(const EditorScope&) = delete;
+    EditorScope& operator=(const EditorScope&) = delete;
+private:
+    ned::EditorContext* mPrevious;
+};
+
 // Estimated visual height of a node (px) — used by auto-layout before the node
 // has been drawn (no cached rect yet). Matches roughly how imgui-node-editor
 // sizes a node: header + one row per port + padding.
@@ -127,6 +146,8 @@ void NodeEditorPanel::autoLayoutNodes(const std::vector<std::string>& newNames, 
     if (newNames.empty()) return;
     auto* anim = Animator::instance();
     if (!anim) return;
+    // Un preset peut arriver pendant que l'éditeur ne se dessine pas (OBJ-353-112).
+    EditorScope scope(mEditorContext);
 
     // Filter : only nodes that exist AND are at zero-ish position (preserve user layout).
     // A position is "zero-ish" if BOTH x and y are within [-1, 1] of zero — handles
@@ -148,8 +169,7 @@ void NodeEditorPanel::autoLayoutNodes(const std::vector<std::string>& newNames, 
             if (pp.name == n && !isZeroish(pp.x, pp.y)) { hasRealPending = true; break; }
         if (hasRealPending) continue;
         if (assumeFresh) {
-            // Just-created node — definitely no position. Don't probe ned (would
-            // crash: GetNodePosition() on a node id ned hasn't drawn yet).
+            // Just-created node — definitely no position.
             targets.insert(n);
             continue;
         }
@@ -270,9 +290,48 @@ void NodeEditorPanel::autoLayoutNodes(const std::vector<std::string>& newNames, 
         }
     }
 
+    // Le groupe se pose sous les nœuds déjà en place dans les mêmes colonnes : la
+    // seconde copie d'un preset ne recouvre pas la première.
+    float offsetY = 0.0f;
+    std::map<std::string, std::pair<ImVec2, float>> placed;   // position, hauteur
+    for (auto& [n, nd] : mNodes) {
+        float x = 0.0f, y = 0.0f;
+        if (targets.count(n) || !wantedPosition(n, x, y) || isZeroish(x, y)) continue;
+        placed[n] = {{x, y}, estimatedNodeHeight(n)};
+    }
+    for (bool moved = true; moved;) {
+        moved = false;
+        for (auto& n : targets) {
+            const float x = static_cast<float>(depth[n]) * kColW;
+            const float top = nodeY[n] + offsetY, bottom = top + nodeH[n];
+            for (auto& [other, box] : placed) {
+                const float otherTop = box.first.y, otherBottom = otherTop + box.second;
+                if (std::abs(box.first.x - x) >= kColW * 0.9f) continue;
+                if (bottom + kVGap <= otherTop || otherBottom + kVGap <= top) continue;
+                offsetY += otherBottom + kVGap - top;
+                moved = true;
+                break;
+            }
+            if (moved) break;
+        }
+    }
+
     for (int c = 0; c <= maxCol; ++c)
         for (auto& n : colNodes[c])
-            mPendingPositions.push_back({n, static_cast<float>(c) * kColW, nodeY[n]});
+            mPendingPositions.push_back({n, static_cast<float>(c) * kColW, nodeY[n] + offsetY});
+}
+
+bool NodeEditorPanel::wantedPosition(const std::string& name, float& x, float& y) const {
+    auto it = mNodes.find(name);
+    if (it == mNodes.end()) return false;
+    for (auto pp = mPendingPositions.rbegin(); pp != mPendingPositions.rend(); ++pp) {
+        if (pp->name == name) { x = pp->x; y = pp->y; return true; }
+    }
+    EditorScope scope(mEditorContext);
+    const ImVec2 pos = ned::GetNodePosition(it->second.id);
+    if (pos.x == FLT_MAX) return false;   // pas encore dessiné
+    x = pos.x; y = pos.y;
+    return true;
 }
 
 ImVec4 NodeEditorPanel::portColor(const std::string& portName) const {
@@ -328,6 +387,132 @@ NodeEditorPanel::~NodeEditorPanel() {
 
 // ── Sync DAG → editor ─────────────────────────────────────────────────────────
 
+void NodeEditorPanel::expectDrop(const std::string& nodeName) {
+    mDropPresetId = 0;
+    mDropNodes = {nodeName};
+    mDropWait = 0;
+}
+
+// Place sous la souris les nœuds déposés, dès qu'ils sont tous arrivés dans l'éditeur.
+// Appelé pendant le dessin : l'éditeur est actif.
+void NodeEditorPanel::placeDroppedNodes() {
+    if (mDropPresetId) {
+        const auto* inst = PresetLoader::find(mDropPresetId);
+        if (inst && inst->state == PresetLoader::State::Pending) return;
+        if (inst && inst->state == PresetLoader::State::Loaded) mDropNodes = inst->nodes;
+        mDropPresetId = 0;
+        mDropWait = 0;
+    }
+    if (mDropNodes.empty()) return;
+
+    std::vector<std::string> presetNodes;
+    for (auto& n : mDropNodes)
+        if (mNodes.count(n)) presetNodes.push_back(n);
+    // Une création est différée d'une image ; un nœud jamais créé ne bloque pas les autres.
+    if (presetNodes.size() < mDropNodes.size() && ++mDropWait < 30) return;
+    mDropNodes.clear();
+    if (presetNodes.empty()) return;
+    const auto canvasPos = ned::ScreenToCanvas(mDropScreenPos);
+
+    // Build adjacency from DAG links between these preset nodes
+    auto* animator = Animator::instance();
+    std::map<std::string, std::vector<std::string>> children; // parent → [children]
+    std::set<std::string> hasParent;
+    if (animator) {
+        auto links = animator->getLinks();
+        std::set<std::string> presetSet(presetNodes.begin(), presetNodes.end());
+        for (auto& lk : links) {
+            if (presetSet.count(lk.fromNode) && presetSet.count(lk.toNode)) {
+                // Reverse direction: FX (target) is root, mesh (source) is child
+                // This matches the visual flow: FX on left, mesh on right
+                children[lk.toNode].push_back(lk.fromNode);
+                hasParent.insert(lk.fromNode);
+            }
+        }
+    }
+
+    // Find roots (nodes with no parent within the preset)
+    std::vector<std::string> roots;
+    for (auto& n : presetNodes) {
+        if (!hasParent.count(n)) roots.push_back(n);
+    }
+    if (roots.empty()) roots.push_back(presetNodes[0]); // fallback
+
+    // BFS layout: horizontal = depth level, vertical = branch index
+    constexpr float kLevelSpacingX = 300.0f;
+    constexpr float kBranchSpacingY = 200.0f;
+    std::set<std::string> visited;
+    std::queue<std::pair<std::string, int>> bfsQueue; // (node, depth)
+    std::map<int, int> depthCount; // how many nodes at each depth (for Y offset)
+
+    for (auto& r : roots) {
+        bfsQueue.push({r, 0});
+        visited.insert(r);
+    }
+
+    while (!bfsQueue.empty()) {
+        auto [nodeName, depth] = bfsQueue.front();
+        bfsQueue.pop();
+
+        int yIdx = depthCount[depth]++;
+        float px = canvasPos.x + depth * kLevelSpacingX;
+        float py = canvasPos.y + yIdx * kBranchSpacingY;
+        mPendingPositions.push_back({nodeName, px, py});
+
+        for (auto& child : children[nodeName]) {
+            if (!visited.count(child)) {
+                visited.insert(child);
+                bfsQueue.push({child, depth + 1});
+            }
+        }
+    }
+
+    // Position any orphan nodes (not reached by BFS)
+    float orphanX = canvasPos.x + static_cast<int>(depthCount.size()) * kLevelSpacingX;
+    for (auto& n : presetNodes) {
+        if (!visited.count(n)) {
+            mPendingPositions.push_back({n, orphanX, canvasPos.y});
+            orphanX += kLevelSpacingX;
+        }
+    }
+}
+
+void NodeEditorPanel::forgetNode(const std::string& name) {
+    auto it = mNodes.find(name);
+    if (it == mNodes.end()) return;
+    mStaleNodeIds.push_back(it->second.id);
+    for (auto& pin : it->second.inputPins) mStalePinIds.push_back(pin);
+    for (auto& pin : it->second.outputPins) mStalePinIds.push_back(pin);
+    mNodes.erase(it);
+    mCachedNodeRects.erase(name);
+    std::erase_if(mPendingPositions, [&](const NodePosition& np) { return np.name == name; });
+}
+
+void NodeEditorPanel::renameNode(const std::string& from, const std::string& to) {
+    const auto move = [&](auto& byName) {
+        auto entry = byName.extract(from);
+        if (entry.empty()) return;
+        if constexpr (requires { entry.key(); }) entry.key() = to;
+        else entry.value() = to;
+        byName.insert(std::move(entry));
+    };
+    move(mNodes);
+    if (const auto it = mNodes.find(to); it != mNodes.end()) it->second.name = to;
+    move(mCachedNodeRects);
+    move(mNodeComments);
+    move(mPressedPositions);
+    move(mCollapsedNodes);
+    move(mSelectedNodes);
+    if (mSelectedNode == from) mSelectedNode = to;
+    if (mCommentTarget == from) mCommentTarget = to;
+    for (auto& group : mNodeGroups) std::replace(group.memberNames.begin(), group.memberNames.end(), from, to);
+    for (auto& pending : mPendingPositions) if (pending.name == from) pending.name = to;
+    for (auto& link : mLinks) {
+        if (link.fromNode == from) link.fromNode = to;
+        if (link.toNode == from) link.toNode = to;
+    }
+}
+
 void NodeEditorPanel::syncFromDAG() {
     auto* animator = Animator::instance();
     if (!animator) return;
@@ -341,16 +526,7 @@ void NodeEditorPanel::syncFromDAG() {
         for (auto& n : names) if (n == name) { found = true; break; }
         if (!found) toRemove.push_back(name);
     }
-    for (auto& name : toRemove) {
-        auto it = mNodes.find(name);
-        if (it != mNodes.end()) {
-            mStaleNodeIds.push_back(it->second.id);
-            // Also collect pin IDs
-            for (auto& pin : it->second.inputPins) mStalePinIds.push_back(pin);
-            for (auto& pin : it->second.outputPins) mStalePinIds.push_back(pin);
-        }
-        mNodes.erase(name);
-    }
+    for (auto& name : toRemove) forgetNode(name);
 
     // Add new nodes (links are synced afterwards in syncLinksFromDAG)
     std::vector<std::string> freshlyAdded;
@@ -496,91 +672,7 @@ void NodeEditorPanel::render() {
     }
 
 
-    // Convert deferred drop screen position to canvas coords (ned context is active here)
-    if (!mDropPresetName.empty()) {
-        auto canvasPos = ned::ScreenToCanvas(mDropScreenPos);
-        // For multi-node presets, node names are "presetName_xxx".
-        // Queue positions for all nodes that match the prefix.
-        std::string prefix = mDropPresetName + "_";
-        bool anyMatch = false;
-
-        // Collect all nodes belonging to this preset
-        std::vector<std::string> presetNodes;
-        for (auto& [name, nd] : mNodes) {
-            if (name == mDropPresetName || name.rfind(prefix, 0) == 0)
-                presetNodes.push_back(name);
-        }
-        anyMatch = !presetNodes.empty();
-
-        if (anyMatch) {
-            // Build adjacency from DAG links between these preset nodes
-            auto* animator = Animator::instance();
-            std::map<std::string, std::vector<std::string>> children; // parent → [children]
-            std::set<std::string> hasParent;
-            if (animator) {
-                auto links = animator->getLinks();
-                std::set<std::string> presetSet(presetNodes.begin(), presetNodes.end());
-                for (auto& lk : links) {
-                    if (presetSet.count(lk.fromNode) && presetSet.count(lk.toNode)) {
-                        // Reverse direction: FX (target) is root, mesh (source) is child
-                        // This matches the visual flow: FX on left, mesh on right
-                        children[lk.toNode].push_back(lk.fromNode);
-                        hasParent.insert(lk.fromNode);
-                    }
-                }
-            }
-
-            // Find roots (nodes with no parent within the preset)
-            std::vector<std::string> roots;
-            for (auto& n : presetNodes) {
-                if (!hasParent.count(n)) roots.push_back(n);
-            }
-            if (roots.empty()) roots.push_back(presetNodes[0]); // fallback
-
-            // BFS layout: horizontal = depth level, vertical = branch index
-            constexpr float kLevelSpacingX = 300.0f;
-            constexpr float kBranchSpacingY = 200.0f;
-            std::set<std::string> visited;
-            std::queue<std::pair<std::string, int>> bfsQueue; // (node, depth)
-            std::map<int, int> depthCount; // how many nodes at each depth (for Y offset)
-
-            for (auto& r : roots) {
-                bfsQueue.push({r, 0});
-                visited.insert(r);
-            }
-
-            while (!bfsQueue.empty()) {
-                auto [nodeName, depth] = bfsQueue.front();
-                bfsQueue.pop();
-
-                int yIdx = depthCount[depth]++;
-                float px = canvasPos.x + depth * kLevelSpacingX;
-                float py = canvasPos.y + yIdx * kBranchSpacingY;
-                mPendingPositions.push_back({nodeName, px, py});
-
-                for (auto& child : children[nodeName]) {
-                    if (!visited.count(child)) {
-                        visited.insert(child);
-                        bfsQueue.push({child, depth + 1});
-                    }
-                }
-            }
-
-            // Position any orphan nodes (not reached by BFS)
-            float orphanX = canvasPos.x + static_cast<int>(depthCount.size()) * kLevelSpacingX;
-            for (auto& n : presetNodes) {
-                if (!visited.count(n)) {
-                    mPendingPositions.push_back({n, orphanX, canvasPos.y});
-                    orphanX += kLevelSpacingX;
-                }
-            }
-        }
-        if (!anyMatch) {
-            // Nodes not yet synced — queue with prefix marker for retry
-            mPendingPositions.push_back({mDropPresetName, canvasPos.x, canvasPos.y});
-        }
-        mDropPresetName.clear();
-    }
+    placeDroppedNodes();
 
     // Deferred positioning for texture/material asset drops (same pattern)
     if (!mDropAssetNodeName.empty()) {
@@ -648,7 +740,9 @@ void NodeEditorPanel::render() {
                     break;
                 }
             }
-            if (isActive) {
+            if (!node->getErrorText().empty()) {
+                col = ImVec4(1.0f, 0.3f, 0.3f, 1.0f);
+            } else if (isActive) {
                 float t  = static_cast<float>(ImGui::GetTime());
                 float a  = 0.85f + 0.15f * std::sin(t * 2.0f);
                 col = ImVec4(0.40f, 1.00f, 0.40f, a);
@@ -661,6 +755,8 @@ void NodeEditorPanel::render() {
         ImGui::PushStyleColor(ImGuiCol_Text, col);
         if (!nodeEnabled) {
             ImGui::Text("[OFF] %s", nd.typeName.c_str());
+        } else if (node && !node->getErrorText().empty()) {
+            ImGui::Text("[ERROR] %s", nd.typeName.c_str());
         } else {
             ImGui::TextUnformatted(nd.typeName.c_str());
         }
@@ -672,28 +768,10 @@ void NodeEditorPanel::render() {
         if (nd.typeName == "SceneObjectNode" && node) {
             int fxCount = 0;
             std::string fxTooltip;
-            auto& outputs = node->getOutputs();
-            auto entityIt = outputs.find("entity");
-            if (entityIt != outputs.end()) {
-                auto* animator = Animator::instance();
-                if (animator) {
-                    for (auto& n2 : animator->getRegisteredNodeNames()) {
-                        auto* other = animator->getRegisteredNode(n2);
-                        if (!other || other == node) continue;
-                        auto& otherInputs = other->getInputs();
-                        auto otherEntityIt = otherInputs.find("entity");
-                        if (otherEntityIt != otherInputs.end()) {
-                            if (other->getParamSpec()) {
-                                auto* te = other->getParamSpec()->getParam("target_entity");
-                                if (te && te->stringVal == name) {
-                                    fxCount++;
-                                    if (!fxTooltip.empty()) fxTooltip += "\n";
-                                    fxTooltip += n2;
-                                }
-                            }
-                        }
-                    }
-                }
+            for (const auto& link : mLinks) {
+                if (link.fromNode != name || link.fromPort != "entity" || link.toPort != "entity") continue;
+                if (fxCount++) fxTooltip += "\n";
+                fxTooltip += link.toNode;
             }
             if (fxCount > 0) {
                 ImGui::SameLine();
@@ -839,43 +917,7 @@ void NodeEditorPanel::render() {
     // ── Handle new link creation ──────────────────────────────────────────────
     handleLinkCreation();
 
-    // ── Handle deletion (single BeginDelete/EndDelete scope) ──────────────────
-    // ── Delete key: delete selected node(s) via CommandManager (undoable) ──
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete) && !mSelectedNodes.empty()) {
-        // Filter out non-deletable nodes (RootTimeNode, BeatDetectorNode)
-        std::vector<std::string> toDelete;
-        for (auto& name : mSelectedNodes) {
-            auto it = mNodes.find(name);
-            if (it != mNodes.end()) {
-                if (it->second.typeName != "RootTimeNode" && it->second.typeName != "BeatDetectorNode")
-                    toDelete.push_back(name);
-            }
-        }
-
-        if (toDelete.size() == 1) {
-            CommandManager::instance().execute(
-                std::make_unique<DeleteNodeCommand>(toDelete[0], mLua));
-        } else if (toDelete.size() > 1) {
-            // Confirmation dialog for > 3 nodes
-            bool proceed = true;
-            if (toDelete.size() > 3) {
-                // ImGui popup needs to be deferred — use a flag
-                // For simplicity, skip confirmation and always delete (TODO: add modal in polish)
-                proceed = true;
-            }
-            if (proceed) {
-                auto compound = std::make_unique<CompoundCommand>(
-                    "Delete " + std::to_string(toDelete.size()) + " nodes");
-                for (auto& name : toDelete) {
-                    compound->add(std::make_unique<DeleteNodeCommand>(name, mLua));
-                }
-                CommandManager::instance().execute(std::move(compound));
-            }
-        }
-        mSelectedNode.clear();
-        mSelectedNodes.clear();
-    }
-
+    // ── Suppression de liens (celle des nœuds passe par deleteSelection) ───────
     handleDeletion();
 
     // ── Context menu ──────────────────────────────────────────────────────────
@@ -886,268 +928,25 @@ void NodeEditorPanel::render() {
         ned::Flow(lk.id);
     }
 
-    // ── Ctrl+D: duplicate selected nodes ──────────────────────────────────────
-    if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_D)) {
-        static int dupCounter = 0;
-        std::vector<ned::NodeId> selectedIds(ned::GetSelectedObjectCount());
-        int count = ned::GetSelectedNodes(selectedIds.data(), static_cast<int>(selectedIds.size()));
-        for (int i = 0; i < count; ++i) {
-            for (auto& [name, nd] : mNodes) {
-                if (nd.id == selectedIds[i]) {
-                    std::string newName = name + "_dup" + std::to_string(++dupCounter);
-                    CommandManager::instance().execute(
-                        std::make_unique<CreateNodeCommand>(nd.typeName, newName, mLua));
-                    break;
-                }
-            }
-        }
-    }
-
-    // ── Ctrl+G: create node group from multi-select ────────────────────────
-    if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_G) && mSelectedNodes.size() >= 2) {
-        static int grpShortcutCounter = 0;
-        NodeGroup grp;
-        grp.name = "Group " + std::to_string(++grpShortcutCounter);
-        grp.hue = static_cast<float>(grpShortcutCounter % 10) / 10.0f;
-        grp.memberNames.assign(mSelectedNodes.begin(), mSelectedNodes.end());
-        mNodeGroups.push_back(grp);
-        std::cout << "[NodeEditor] Created group '" << grp.name << "' with " << grp.memberNames.size() << " nodes" << std::endl;
-    }
-
-    // ── Ctrl+C: copy selected nodes + internal links to clipboard ─────────
-    if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C) && !mSelectedNodes.empty()) {
-        auto* anim = Animator::instance();
-        mClipboard = {};
-
-        // Compute centroid of selected nodes
-        float cx = 0, cy = 0;
-        int cnt = 0;
-        for (auto& name : mSelectedNodes) {
-            auto it = mNodes.find(name);
-            if (it != mNodes.end()) {
-                auto pos = ned::GetNodePosition(it->second.id);
-                cx += pos.x; cy += pos.y; cnt++;
-            }
-        }
-        if (cnt > 0) { cx /= cnt; cy /= cnt; }
-
-        // Serialize each selected node
-        for (auto& name : mSelectedNodes) {
-            auto it = mNodes.find(name);
-            if (it == mNodes.end()) continue;
-            NodeSnapshot snap;
-            snap.name = name;
-            snap.typeName = it->second.typeName;
-            auto pos = ned::GetNodePosition(it->second.id);
-            snap.relX = pos.x - cx;
-            snap.relY = pos.y - cy;
-
-            if (anim) {
-                auto* node = anim->getRegisteredNode(name);
-                if (node) {
-                    for (auto& [pname, port] : node->getInputs())
-                        snap.portValues[pname] = port->getValue();
-                    if (node->getParamSpec())
-                        snap.paramSpecJsonStr = node->getParamSpec()->toJson().dump();
-                }
-            }
-            mClipboard.nodes.push_back(std::move(snap));
-        }
-
-        // Serialize internal links (both endpoints in selection)
-        if (anim) {
-            auto dagLinks = anim->getLinks();
-            for (auto& dl : dagLinks) {
-                if (mSelectedNodes.count(dl.fromNode) && mSelectedNodes.count(dl.toNode)) {
-                    mClipboard.links.push_back({dl.fromNode, dl.fromPort, dl.toNode, dl.toPort});
-                }
-            }
-        }
-
-        std::cout << "[NodeEditor] Copied " << mClipboard.nodes.size()
-                  << " nodes, " << mClipboard.links.size() << " links" << std::endl;
-    }
-
-    // ── Ctrl+V: paste nodes from clipboard ───────────────────────────────────
-    if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V) && !mClipboard.nodes.empty()) {
-        auto* anim = Animator::instance();
-        if (anim) {
-            ++sCopyCounter;
-            std::string suffix = "_copy" + std::to_string(sCopyCounter);
-
-            // Build name mapping: original → pasted
-            std::map<std::string, std::string> nameMap;
-            for (auto& snap : mClipboard.nodes) {
-                std::string newName = snap.name + suffix;
-                // Ensure unique
-                while (anim->getRegisteredNode(newName) || mNodes.count(newName))
-                    newName += "_";
-                nameMap[snap.name] = newName;
-            }
-
-            // Build compound command
-            auto compound = std::make_unique<CompoundCommand>(
-                "Paste " + std::to_string(mClipboard.nodes.size()) + " nodes");
-
-            // Create nodes
-            for (auto& snap : mClipboard.nodes) {
-                compound->add(std::make_unique<CreateNodeCommand>(
-                    snap.typeName, nameMap[snap.name], mLua));
-            }
-
-            // Create internal links (using remapped names)
-            for (auto& lk : mClipboard.links) {
-                auto fromIt = nameMap.find(lk.fromNode);
-                auto toIt = nameMap.find(lk.toNode);
-                if (fromIt != nameMap.end() && toIt != nameMap.end()) {
-                    compound->add(std::make_unique<CreateLinkCommand>(
-                        fromIt->second, lk.fromPort, toIt->second, lk.toPort));
-                }
-            }
-
-            CommandManager::instance().execute(std::move(compound));
-
-            // Restore port values and ParamSpec after node creation
-            for (auto& snap : mClipboard.nodes) {
-                auto* newNode = anim->getRegisteredNode(nameMap[snap.name]);
-                if (!newNode) continue;
-
-                // Restore ParamSpec
-                if (!snap.paramSpecJsonStr.empty() && newNode->getParamSpec()) {
-                    try {
-                        auto j = nlohmann::json::parse(snap.paramSpecJsonStr);
-                        newNode->getParamSpec()->fromJson(j);
-                    } catch (...) {}
-                }
-
-                // Restore port values
-                for (auto& [pname, val] : snap.portValues) {
-                    auto& inputs = newNode->getInputs();
-                    auto portIt = inputs.find(pname);
-                    if (portIt != inputs.end())
-                        portIt->second->setValue(val);
-                }
-            }
-
-            // Position pasted nodes at offset from current view center
-            auto viewCenter = ned::ScreenToCanvas(ImVec2(
-                ImGui::GetWindowPos().x + ImGui::GetWindowWidth() * 0.5f,
-                ImGui::GetWindowPos().y + ImGui::GetWindowHeight() * 0.5f));
-            float offsetX = 100.0f * sCopyCounter;
-            float offsetY = 50.0f * sCopyCounter;
-            for (auto& snap : mClipboard.nodes) {
-                mPendingPositions.push_back({
-                    nameMap[snap.name],
-                    viewCenter.x + snap.relX + offsetX,
-                    viewCenter.y + snap.relY + offsetY
-                });
-            }
-
-            // Select pasted nodes
-            mSelectedNodes.clear();
-            for (auto& [orig, pasted] : nameMap) {
-                mSelectedNodes.insert(pasted);
-            }
-            mSelectedNode = mSelectedNodes.empty() ? "" : *mSelectedNodes.begin();
-
-            std::cout << "[NodeEditor] Pasted " << nameMap.size() << " nodes" << std::endl;
-        }
-    }
-
-    // ── Quick-add popup: double-click in void or Ctrl+Space ────────────────
-    // Guard: only trigger when the Node Editor window itself is hovered,
-    // not when double-clicking in Asset Browser or other panels.
-    bool neHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_RootWindow);
-    if ((ImGui::IsMouseDoubleClicked(0) && neHovered && !ned::GetHoveredNode() && !ned::GetHoveredLink() && !ned::GetHoveredPin()) ||
-        (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Space) && neHovered)) {
-        mShowQuickAdd = true;
-        mQuickAddPos = ned::ScreenToCanvas(ImGui::GetMousePos());
-        std::memset(mQuickAddBuf, 0, sizeof(mQuickAddBuf));
-        mQuickAddSelection = 0;
-    }
-
-    // ── Ctrl+L: Smart wire ───────────────────────────────────────────────────
-    if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_L) && mSelectedNodes.size() == 2) {
-        auto it = mSelectedNodes.begin();
-        std::string node1 = *it++;
-        std::string node2 = *it;
-        auto* anim = Animator::instance();
-        if (anim) {
-            auto* n1 = anim->getRegisteredNode(node1);
-            auto* n2 = anim->getRegisteredNode(node2);
-            if (n1 && n2) {
-                // Try to match output of n1 → input of n2
-                bool linked = false;
-                for (auto& [outName, outPort] : n1->getOutputs()) {
-                    for (auto& [inName, inPort] : n2->getInputs()) {
-                        if (outName == inName || (outName == "entity" && inName == "entity") ||
-                            (outName == "out" && (inName == "in" || inName == "amplitude"))) {
-                            CommandManager::instance().execute(
-                                std::make_unique<CreateLinkCommand>(node1, outName, node2, inName));
-                            linked = true;
-                            break;
-                        }
-                    }
-                    if (linked) break;
-                }
-                if (!linked) {
-                    // Try reverse: output of n2 → input of n1
-                    for (auto& [outName, outPort] : n2->getOutputs()) {
-                        for (auto& [inName, inPort] : n1->getInputs()) {
-                            if (outName == inName || (outName == "entity" && inName == "entity") ||
-                                (outName == "out" && (inName == "in" || inName == "amplitude"))) {
-                                CommandManager::instance().execute(
-                                    std::make_unique<CreateLinkCommand>(node2, outName, node1, inName));
-                                linked = true;
-                                break;
-                            }
-                        }
-                        if (linked) break;
-                    }
-                }
-                if (!linked)
-                    std::cout << "[NodeEditor] Smart wire: no compatible ports found" << std::endl;
-            }
-        }
-    }
-
-    // ── Bookmarks: Ctrl+1..9 save, 1..9 restore ──────────────────────────────
-    // Saves view origin + zoom via public GetView(). Restores via NavigateTo().
-    {
-        auto* edCtx = reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(mEditorContext);
-        for (int k = 0; k < 9; ++k) {
-            ImGuiKey key = static_cast<ImGuiKey>(static_cast<int>(ImGuiKey_1) + k);
-            if (ImGui::IsKeyPressed(key) && !ImGui::GetIO().KeyAlt && !ImGui::IsAnyItemActive()) {
-                if (ImGui::GetIO().KeyCtrl) {
-                    // Save: visible canvas rect
-                    auto vr = edCtx->GetViewRect();
-                    mBookmarkRects[k][0] = vr.Min.x;
-                    mBookmarkRects[k][1] = vr.Min.y;
-                    mBookmarkRects[k][2] = vr.Max.x;
-                    mBookmarkRects[k][3] = vr.Max.y;
-                    mBookmarkSet[k] = true;
-                } else if (mBookmarkSet[k]) {
-                    // Restore: navigate to saved view rect with zoom
-                    ImRect target(
-                        {mBookmarkRects[k][0], mBookmarkRects[k][1]},
-                        {mBookmarkRects[k][2], mBookmarkRects[k][3]});
-                    edCtx->NavigateTo(target, true, -1.0f);
-                }
-            }
-        }
-    }
+    // ── Ajout rapide : double-clic dans le vide de l'éditeur ─────────────────
+    mHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_RootWindow);
+    if (ImGui::IsMouseDoubleClicked(0) && mHovered && !ned::GetHoveredNode() && !ned::GetHoveredLink() && !ned::GetHoveredPin())
+        openQuickAdd();
 
     // ── Auto-fit view after nodes are drawn (delay 3 frames for layout) ────
-    static int navigateCountdown = 3;
-    if (navigateCountdown > 0 && !mNodes.empty()) {
-        --navigateCountdown;
-        if (navigateCountdown == 0) {
-            ned::NavigateToContent(0.5f);
-        }
-    }
+    if (mFitViewIn > 0 && !mNodes.empty() && --mFitViewIn == 0) ned::NavigateToContent(0.5f);
 
     // ── Selection tracking (must be inside Begin/End scope) ─────────────────
-    {
+    if (mWantedSelection) {
+        const bool drawn = std::all_of(mWantedSelection->begin(), mWantedSelection->end(), [this](const auto& n) { return mNodes.count(n) > 0; });
+        if (drawn || ++mWantedFor > 10) {
+            ned::ClearSelection();
+            for (const auto& name : *mWantedSelection)
+                if (const auto it = mNodes.find(name); it != mNodes.end()) ned::SelectNode(it->second.id, true);
+            mWantedSelection.reset();
+        }
+    }
+    if (!mWantedSelection) {
         int selCount = ned::GetSelectedObjectCount();
         std::vector<ned::NodeId> selectedIds(selCount > 0 ? selCount : 1);
         int actualCount = ned::GetSelectedNodes(selectedIds.data(), static_cast<int>(selectedIds.size()));
@@ -1194,6 +993,20 @@ void NodeEditorPanel::render() {
         auto nsz = ned::GetNodeSize(nd.id);
         mCachedNodeRects[name] = {npos.x, npos.y, nsz.x, nsz.y};
     }
+    // Un nœud déplacé à la souris modifie le projet.
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        mPressedPositions.clear();
+        for (const auto& [name, rect] : mCachedNodeRects) mPressedPositions[name] = {rect.x, rect.y};
+    }
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        for (const auto& [name, from] : mPressedPositions) {
+            const auto it = mCachedNodeRects.find(name);
+            if (it == mCachedNodeRects.end() || (it->second.x == from.x && it->second.y == from.y)) continue;
+            CommandManager::instance().touch();
+            break;
+        }
+        mPressedPositions.clear();
+    }
     // Cache screen→canvas transformation for use after ned::End
     // Store two reference points to compute the linear transform
     mCanvasRef0 = ned::ScreenToCanvas({0, 0});
@@ -1213,20 +1026,8 @@ void NodeEditorPanel::render() {
                 np.attempts++;
                 if (np.attempts < 3) remaining.push_back(np);
             } else {
-                std::string prefix = np.name + "_";
-                int nodeIdx = 0;
-                bool expanded = false;
-                for (auto& [name, nd] : mNodes) {
-                    if (name.rfind(prefix, 0) == 0) {
-                        float px = np.x + nodeIdx * 350.0f;
-                        float py = np.y + (nodeIdx % 2) * 100.0f;
-                        ned::SetNodePosition(nd.id, {px, py});
-                        nodeIdx++;
-                        expanded = true;
-                    }
-                }
-                if (!expanded) remaining.push_back(np);
-                else { np.attempts++; if (np.attempts < 3) remaining.push_back(np); }
+                // Nœud pas encore arrivé : on attend, mais pas indéfiniment.
+                if (++np.waited < 600) remaining.push_back(np);
             }
         }
         mPendingPositions = std::move(remaining);
@@ -1472,14 +1273,19 @@ void NodeEditorPanel::render() {
     if (ImGui::BeginPopupModal("Save as Preset", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text("Preset name:");
         ImGui::SetNextItemWidth(250.0f);
-        ImGui::InputText("##preset_name", mPresetNameBuf, sizeof(mPresetNameBuf));
+        if (ImGui::InputText("##preset_name", mPresetNameBuf, sizeof(mPresetNameBuf))) mPresetSaveFailed = false;
+        const std::string presetName(mPresetNameBuf);
+        const bool taken = !presetName.empty() && presetNameTaken(presetName);
+        if (taken) ImGui::TextColored({1.0f, 0.6f, 0.2f, 1.0f}, "A delivered preset already has this name.");
+        else if (mPresetSaveFailed) ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, "This preset could not be saved.");
 
         ImGui::Separator();
+        ImGui::BeginDisabled(taken || presetName.empty());
         if (ImGui::Button("Save", {100, 0})) {
-            std::string presetName(mPresetNameBuf);
-            if (!presetName.empty()) savePreset(presetName, mSelectedNode);
-            ImGui::CloseCurrentPopup();
+            mPresetSaveFailed = !savePreset(presetName, mSelectedNode);
+            if (!mPresetSaveFailed) ImGui::CloseCurrentPopup();
         }
+        ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Cancel", {100, 0})) {
             ImGui::CloseCurrentPopup();
@@ -1491,6 +1297,18 @@ void NodeEditorPanel::render() {
     // Use window-level drop target (works even after ned::End)
     if (ImGui::BeginDragDropTargetCustom(ImGui::GetCurrentWindow()->ContentRegionRect,
                                           ImGui::GetCurrentWindow()->ID)) {
+        // Objet 3D sous la souris au moment du dépôt, sinon celui déjà choisi.
+        const auto aimedObject = [this]() -> std::string {
+            const auto* animator = Animator::instance();
+            const auto isObject = [&](const std::string& name) {
+                const auto* node = animator ? animator->getRegisteredNode(name) : nullptr;
+                return node && node->getTypeName() == "SceneObjectNode";
+            };
+            const auto at = screenToCanvasCached(mDropScreenPos);
+            for (const auto& [name, rect] : mCachedNodeRects)
+                if (at.x >= rect.x && at.x <= rect.x + rect.w && at.y >= rect.y && at.y <= rect.y + rect.h && isObject(name)) return name;
+            return isObject(mSelectedNode) ? mSelectedNode : std::string();
+        };
         // Accept mesh drag → create SceneObjectNode
         if (auto* payload = ImGui::AcceptDragDropPayload("MESH_NAME")) {
             std::string meshName(static_cast<const char*>(payload->Data));
@@ -1500,27 +1318,20 @@ void NodeEditorPanel::render() {
             auto dotPos = nodeName.rfind('.');
             if (dotPos != std::string::npos) nodeName = nodeName.substr(0, dotPos);
             for (auto& ch : nodeName) { if (ch == '/' || ch == ' ') ch = '_'; }
+            nodeName = Animator::instance()->uniqueNodeName(nodeName);
             sol::optional<sol::table> dbg = mLua["dbg"];
             if (dbg) {
                 sol::optional<sol::function> cwpFn = (*dbg)["create_with_param"];
                 if (cwpFn) (*cwpFn)("SceneObjectNode", nodeName, "mesh_file", meshName);
             }
             // Trigger deferred positioning at drop location
-            mDropPresetName = nodeName;
+            expectDrop(nodeName);
         }
         if (auto* payload = ImGui::AcceptDragDropPayload("PRESET_NAME")) {
             std::string presetName(static_cast<const char*>(payload->Data));
-            // Save drop screen position — will be converted to canvas in next frame
             mDropScreenPos = ImGui::GetMousePos();
-            mDropPresetName = presetName;
-            // Use the deferred debugger queue to avoid Lua re-entrancy crash
-            sol::optional<sol::table> dbg = mLua["dbg"];
-            if (dbg) {
-                sol::optional<sol::function> presetFn = (*dbg)["preset"];
-                if (presetFn) {
-                    (*presetFn)(presetName);
-                }
-            }
+            mDropNodes.clear();
+            mDropPresetId = Debugger::queuePreset(presetName, aimedObject());
         }
         // Accept particle drag → create ParticleNode with correct template
         if (auto* payload = ImGui::AcceptDragDropPayload("PARTICLE_NAME")) {
@@ -1529,15 +1340,16 @@ void NodeEditorPanel::render() {
             // Generate a clean node name from the particle template name
             std::string nodeName = "particle_" + particleName;
             for (auto& ch : nodeName) { if (ch == '/' || ch == '.' || ch == ' ') ch = '_'; }
+            nodeName = Animator::instance()->uniqueNodeName(nodeName);
             sol::optional<sol::table> dbg = mLua["dbg"];
             if (dbg) {
                 sol::optional<sol::function> cwpFn = (*dbg)["create_with_param"];
                 if (cwpFn) (*cwpFn)("ParticleNode", nodeName, "template", particleName);
             }
             // Trigger deferred positioning at drop location
-            mDropPresetName = nodeName;
+            expectDrop(nodeName);
         }
-        // Accept compositor drag → create CompositorNode with correct compositor name
+        // Un effet déposé crée son nœud
         if (auto* payload = ImGui::AcceptDragDropPayload("COMPOSITOR_NAME")) {
             std::string compName(static_cast<const char*>(payload->Data));
             mDropScreenPos = ImGui::GetMousePos();
@@ -1545,88 +1357,27 @@ void NodeEditorPanel::render() {
             std::string nodeName = "comp_" + compName;
             // Replace dots/spaces with underscores for valid node name
             for (auto& ch : nodeName) { if (ch == '.' || ch == ' ') ch = '_'; }
+            nodeName = Animator::instance()->uniqueNodeName(nodeName);
             sol::optional<sol::table> dbg = mLua["dbg"];
             if (dbg) {
                 sol::optional<sol::function> cwpFn = (*dbg)["create_with_param"];
-                if (cwpFn) (*cwpFn)("CompositorNode", nodeName, "compositor", compName);
+                if (cwpFn) (*cwpFn)("PostProcessNode", nodeName, "compositor", compName);
             }
             // Trigger deferred positioning at drop location
-            mDropPresetName = nodeName;
+            expectDrop(nodeName);
         }
-        // Accept shader drag → create ShaderFxNode with the dropped shader
-        if (auto* payload = ImGui::AcceptDragDropPayload("SHADER_NAME")) {
-            std::string shaderName(static_cast<const char*>(payload->Data));
-            mDropScreenPos = ImGui::GetMousePos();
-            // Determine vert/frag paths by extension
-            bool isFrag = (shaderName.find(".frag") != std::string::npos);
-            std::string vertShader = isFrag ? "passthrough.vert" : shaderName;
-            std::string fragShader = isFrag ? shaderName : "passthrough.frag";
-            // Generate a clean node name
-            std::string nodeName = "shader_" + shaderName;
-            for (auto& ch : nodeName) { if (ch == '.' || ch == ' ') ch = '_'; }
-            // Use deferred creation with shader paths (injected into _preset_params at creation time)
-            sol::optional<sol::table> dbg = mLua["dbg"];
-            if (dbg) {
-                sol::optional<sol::function> cwsFn = (*dbg)["create_with_shader"];
-                if (cwsFn) (*cwsFn)(nodeName, vertShader, fragShader);
-            }
-            // Trigger deferred positioning at drop location
-            mDropPresetName = nodeName;
-        }
-        // Helper: find SceneObjectNode under cursor using cached transform + node rects
-        auto findSceneObjUnderCursor = [this]() -> std::string {
-            auto* anim = Animator::instance();
-            if (!anim) return "";
-            // Convert drop screen position to canvas coords using cached transform
-            auto canvasPos = screenToCanvasCached(mDropScreenPos);
-            for (auto& [name, rect] : mCachedNodeRects) {
-                if (canvasPos.x >= rect.x && canvasPos.x <= rect.x + rect.w &&
-                    canvasPos.y >= rect.y && canvasPos.y <= rect.y + rect.h) {
-                    auto* node = anim->getRegisteredNode(name);
-                    if (node && node->getTypeName() == "SceneObjectNode")
-                        return name;
-                }
-            }
-            return "";
-        };
-
         // Accept texture → create TextureNode + auto-link to SceneObjectNode under cursor
-        if (auto* payload = ImGui::AcceptDragDropPayload("TEXTURE_NAME")) {
-            std::string texName(static_cast<const char*>(payload->Data));
-            mDropScreenPos = ImGui::GetMousePos();
-            // Hit-test: find SceneObjectNode under cursor via cached rects
-            std::string linkTarget = findSceneObjUnderCursor();
-            // Fallback: use selected node
-            if (linkTarget.empty() && !mSelectedNode.empty()) {
-                auto* anim = Animator::instance();
-                auto* selNode = anim ? anim->getRegisteredNode(mSelectedNode) : nullptr;
-                if (selNode && selNode->getTypeName() == "SceneObjectNode")
-                    linkTarget = mSelectedNode;
+        for (const auto& [kind, type] : {std::pair{"TEXTURE_NAME", "TextureNode"}, {"MATERIAL_NAME", "MaterialNode"},
+                                         {"SHADER_NAME", "ShaderFxNode"}})
+            if (auto* payload = ImGui::AcceptDragDropPayload(kind)) {
+                const std::string file(static_cast<const char*>(payload->Data));
+                mDropScreenPos = ImGui::GetMousePos();
+                if (mCreateNodeFn) mCreateNodeFn(type, file, aimedObject());
             }
-            if (mCreateNodeFn) {
-                mCreateNodeFn("TextureNode", texName, linkTarget);
-            }
-        }
-        // Accept material → create MaterialNode + auto-link to SceneObjectNode under cursor
-        if (auto* payload = ImGui::AcceptDragDropPayload("MATERIAL_NAME")) {
-            std::string matName(static_cast<const char*>(payload->Data));
-            mDropScreenPos = ImGui::GetMousePos();
-            std::string linkTarget = findSceneObjUnderCursor();
-            if (linkTarget.empty() && !mSelectedNode.empty()) {
-                auto* anim = Animator::instance();
-                auto* selNode = anim ? anim->getRegisteredNode(mSelectedNode) : nullptr;
-                if (selNode && selNode->getTypeName() == "SceneObjectNode")
-                    linkTarget = mSelectedNode;
-            }
-            if (mCreateNodeFn) {
-                mCreateNodeFn("MaterialNode", matName, linkTarget);
-            }
-        }
-        // Accept template drag → load the template via Lua
         if (auto* payload = ImGui::AcceptDragDropPayload("TEMPLATE_NAME")) {
             std::string tmplName(static_cast<const char*>(payload->Data));
             mDropScreenPos = ImGui::GetMousePos();
-            mLua.script("local t = dofile('lua/templates/" + tmplName + ".lua'); if t and t.setup then t.setup() end");
+            if (mOpenTemplateFn) mOpenTemplateFn(tmplName);
         }
         // v3.5.2 Sprint S7 Lot Z — Heritage texture drop: auto-create
         // MaterialBridgeNode with the resolved filename, optionally linking
@@ -1634,13 +1385,7 @@ void NodeEditorPanel::render() {
         if (auto* payload = ImGui::AcceptDragDropPayload("HERITAGE_TEXTURE")) {
             std::string heritageName(static_cast<const char*>(payload->Data));
             mDropScreenPos = ImGui::GetMousePos();
-            std::string linkTarget = findSceneObjUnderCursor();
-            if (linkTarget.empty() && !mSelectedNode.empty()) {
-                auto* anim = Animator::instance();
-                auto* selNode = anim ? anim->getRegisteredNode(mSelectedNode) : nullptr;
-                if (selNode && selNode->getTypeName() == "SceneObjectNode")
-                    linkTarget = mSelectedNode;
-            }
+            const std::string linkTarget = aimedObject();
             // Resolve heritage name → OGRE filename + force-load via AssetCache.
             std::string filename = AssetManifest::instance().resolveAndLoad(heritageName);
             if (!filename.empty() && mCreateNodeFn) {
@@ -1649,7 +1394,7 @@ void NodeEditorPanel::render() {
                 // Reuse the TextureNode auto-link path — MaterialBridge will pick
                 // up the OGRE texture by filename via its existing auto-wrap pipeline.
                 mCreateNodeFn("TextureNode", filename, linkTarget);
-                mDropPresetName = nodeName;
+                expectDrop(nodeName);
             }
         }
         ImGui::EndDragDropTarget();
@@ -1659,11 +1404,20 @@ void NodeEditorPanel::render() {
 }
 
 // ── M10 — Save as Preset (extrait du modal pour testabilité) ──────────────────
+// Première ligne d'un preset enregistré depuis le Studio : lui seul peut être remplacé.
+static constexpr const char* kSavedPreset = "-- Preset saved from the Studio";
+
+bool NodeEditorPanel::presetNameTaken(const std::string& presetName) {
+    std::ifstream file(ResourceEnumerator::presetFile(presetName));
+    std::string firstLine;
+    return file && !(std::getline(file, firstLine) && firstLine.rfind(kSavedPreset, 0) == 0);
+}
+
 bool NodeEditorPanel::savePreset(const std::string& presetName, const std::string& nodeName) {
     if (presetName.empty()) return false;
     // Sécurité — le nom est saisi par l'utilisateur et concaténé dans un chemin :
     // on refuse tout séparateur, `..`, `:` (drive Windows) ou caractère de contrôle
-    // pour empêcher l'écriture hors de lua/presets/.
+    // pour empêcher l'écriture hors du dossier des presets.
     auto isUnsafe = [](const std::string& s) {
         if (s == "." || s == "..") return true;
         for (unsigned char c : s) {
@@ -1672,64 +1426,36 @@ bool NodeEditorPanel::savePreset(const std::string& presetName, const std::strin
         return s.find("..") != std::string::npos;
     };
     if (isUnsafe(presetName)) {
-        std::cout << "[NodeEditor] Nom de preset invalide (rejeté) : " << presetName << std::endl;
+        std::cout << "[NodeEditor] Invalid preset name: " << presetName << std::endl;
         return false;
     }
-    std::string path = "lua/presets/" + presetName + ".lua";
+    auto* animator = Animator::instance();
+    const auto* node = animator ? animator->getRegisteredNode(nodeName) : nullptr;
+    if (!node) return false;
+    if (presetNameTaken(presetName)) return false;
+    // Un preset enregistré par une version d'avant, dans `lua/presets`, est mis à jour sur place.
+    const std::string path = ResourceEnumerator::presetFile(presetName);
     std::ofstream ofs(path);
     if (!ofs.is_open()) {
         std::cout << "[NodeEditor] Failed to write preset file: " << path << std::endl;
         return false;
     }
 
-    std::string typeName = "LuaAnimationNode";
-    AnimationNode* node = nullptr;
-    auto* animator = Animator::instance();
-    if (animator && !nodeName.empty()) {
-        node = animator->getRegisteredNode(nodeName);
-        if (node) typeName = node->getTypeName();
-    }
-
-    // Sérialise les VRAIES valeurs de params (sauf mirrors read-only + COLOR/VEC3).
-    std::string paramsStr;
-    if (node) {
-        if (auto* spec = node->getParamSpec()) {
-            bool first = true;
-            for (auto& pd : spec->getParams()) {
-                if (pd.readOnly) continue;
-                std::string valStr;
-                switch (pd.type) {
-                    case ParamType::FLOAT: valStr = std::to_string(pd.floatVal); break;
-                    case ParamType::INT:   valStr = std::to_string(pd.intVal); break;
-                    case ParamType::BOOL:  valStr = pd.boolVal ? "true" : "false"; break;
-                    case ParamType::STRING:
-                    case ParamType::ENUM:
-                    case ParamType::MESH:
-                    case ParamType::TEXTURE:
-                    case ParamType::MATERIAL:
-                    case ParamType::SHADER:
-                    case ParamType::PARTICLE:
-                    case ParamType::COMPOSITOR:
-                        valStr = "\"" + pd.stringVal + "\""; break;
-                    default: continue; // COLOR / VEC3 : non sérialisés ici
-                }
-                if (!first) paramsStr += ", ";
-                paramsStr += pd.name + " = " + valStr;
-                first = false;
-            }
-        }
-    }
-
-    ofs << "-- " << presetName << ".lua -- BBFx Preset\n\n";
-    ofs << "return {\n";
-    ofs << "    name = \"" << presetName << "\",\n";
-    ofs << "    description = \"\",\n";
-    ofs << "    nodes = {\n";
-    ofs << "        { type = \"" << typeName << "\", name = \"" << presetName
-        << "\", params = {" << paramsStr << "} },\n";
-    ofs << "    }\n";
-    ofs << "}\n";
+    nlohmann::json state = captureNode(*node);
+    state.erase("id");
+    ofs << kSavedPreset << "\n"
+        << "return {\n"
+        << "    name = " << luaLiteral(presetName) << ", version = 2, category = \"My presets\",\n"
+        << "    description = " << luaLiteral(node->getTypeName() + " saved from the Studio") << ",\n"
+        << "    build = function()\n"
+        << "        return { state = " << luaLiteral(state, 8) << " }\n"
+        << "    end\n"
+        << "}\n";
     ofs.close();
+    if (!ofs) {
+        std::cerr << "[NodeEditor] Failed to write preset file: " << path << std::endl;
+        return false;
+    }
     std::cout << "[NodeEditor] Saved preset to " << path << std::endl;
     return true;
 }
@@ -1930,7 +1656,8 @@ void NodeEditorPanel::showNodeContextMenu() {
 
         auto emitNode = [&](const NodeTypeInfo* info) {
             if (ImGui::MenuItem(info->typeName.c_str())) {
-                std::string name = info->typeName + "_" + std::to_string(++counter);
+                std::string name = Animator::instance()->uniqueNodeName(
+                    info->typeName + "_" + std::to_string(++counter));
                 CommandManager::instance().execute(
                     std::make_unique<CreateNodeCommand>(info->typeName, name, mLua));
                 auto canvasPos = ned::ScreenToCanvas(mCreateMenuPos);
@@ -2066,14 +1793,11 @@ void NodeEditorPanel::showNodeContextMenu() {
                     auto sourceNodes = animator2->getSourceNodes(entityPort);
                     if (!sourceNodes.empty()) {
                         if (ImGui::MenuItem("Detach Particle")) {
-                            // Find and unlink all source entity ports connected to this particle's entity port
-                            for (auto* srcNode : sourceNodes) {
-                                auto& srcOuts = srcNode->getOutputs();
-                                auto srcEntityIt = srcOuts.find("entity");
-                                if (srcEntityIt != srcOuts.end()) {
-                                    animator2->unlink(srcEntityIt->second, entityPort);
-                                }
-                            }
+                            auto detach = std::make_unique<CompoundCommand>("Detach particle '" + mSelectedNode + "'");
+                            for (auto* source : sourceNodes)
+                                if (source->getOutputs().count("entity"))
+                                    detach->add(std::make_unique<DeleteLinkCommand>(source->getName(), "entity", mSelectedNode, "entity"));
+                            CommandManager::instance().execute(std::move(detach));
                         }
                     }
                 }
@@ -2090,21 +1814,12 @@ void NodeEditorPanel::showNodeContextMenu() {
                     std::strncpy(mCommentBuf, mNodeComments[mSelectedNode].c_str(), sizeof(mCommentBuf) - 1);
                 }
             }
-            if (hasComment && ImGui::MenuItem("Remove Comment")) {
-                mNodeComments.erase(mSelectedNode);
-            }
+            if (hasComment && ImGui::MenuItem("Remove Comment")) setNodeComment(mSelectedNode, "");
         }
 
         // Node group (Ctrl+G)
         if (mSelectedNodes.size() >= 2) {
-            if (ImGui::MenuItem("Group (Ctrl+G)")) {
-                static int grpCounter = 0;
-                NodeGroup grp;
-                grp.name = "Group " + std::to_string(++grpCounter);
-                grp.hue = static_cast<float>(grpCounter % 10) / 10.0f;
-                grp.memberNames.assign(mSelectedNodes.begin(), mSelectedNodes.end());
-                mNodeGroups.push_back(grp);
-            }
+            if (ImGui::MenuItem("Group (Ctrl+G)")) groupSelection();
         }
 
         // Remove from group (if node belongs to one)
@@ -2133,94 +1848,15 @@ void NodeEditorPanel::showNodeContextMenu() {
 
         // Align / Distribute — uses mCachedNodeRects (safe) + mPendingPositions (deferred apply)
         if (mSelectedNodes.size() >= 2 && ImGui::BeginMenu("Align")) {
-            // Helper: get cached position + size for each selected node
-            struct NodePosSize { std::string name; float x, y, w, h; };
-            auto getCached = [this]() {
-                std::vector<NodePosSize> result;
-                for (auto& sn : mSelectedNodes) {
-                    auto it = mCachedNodeRects.find(sn);
-                    if (it != mCachedNodeRects.end())
-                        result.push_back({sn, it->second.x, it->second.y, it->second.w, it->second.h});
-                }
-                return result;
-            };
-            if (ImGui::MenuItem("Top")) {
-                auto nodes = getCached();
-                float minY = FLT_MAX;
-                for (auto& nd : nodes) minY = std::min(minY, nd.y);
-                for (auto& nd : nodes)
-                    mPendingPositions.push_back({nd.name, nd.x, minY});
-            }
-            if (ImGui::MenuItem("Bottom")) {
-                auto nodes = getCached();
-                float maxBottom = -FLT_MAX;
-                for (auto& nd : nodes) maxBottom = std::max(maxBottom, nd.y + nd.h);
-                for (auto& nd : nodes)
-                    mPendingPositions.push_back({nd.name, nd.x, maxBottom - nd.h});
-            }
-            if (ImGui::MenuItem("Left")) {
-                auto nodes = getCached();
-                float minX = FLT_MAX;
-                for (auto& nd : nodes) minX = std::min(minX, nd.x);
-                for (auto& nd : nodes)
-                    mPendingPositions.push_back({nd.name, minX, nd.y});
-            }
-            if (ImGui::MenuItem("Right")) {
-                auto nodes = getCached();
-                float maxRight = -FLT_MAX;
-                for (auto& nd : nodes) maxRight = std::max(maxRight, nd.x + nd.w);
-                for (auto& nd : nodes)
-                    mPendingPositions.push_back({nd.name, maxRight - nd.w, nd.y});
-            }
+            if (ImGui::MenuItem("Top")) alignSelection(Edge::Top);
+            if (ImGui::MenuItem("Bottom")) alignSelection(Edge::Bottom);
+            if (ImGui::MenuItem("Left")) alignSelection(Edge::Left);
+            if (ImGui::MenuItem("Right")) alignSelection(Edge::Right);
             ImGui::EndMenu();
         }
         if (mSelectedNodes.size() >= 2 && ImGui::BeginMenu("Distribute")) {
-            if (ImGui::MenuItem("Horizontally (row)")) {
-                // Arrange all nodes in a horizontal row: same Y, sequential X with 30px gap
-                struct NPS { std::string name; float x, y, w, h; };
-                std::vector<NPS> nodes;
-                float avgY = 0;
-                for (auto& sn : mSelectedNodes) {
-                    auto it = mCachedNodeRects.find(sn);
-                    if (it != mCachedNodeRects.end()) {
-                        nodes.push_back({sn, it->second.x, it->second.y, it->second.w, it->second.h});
-                        avgY += it->second.y;
-                    }
-                }
-                if (!nodes.empty()) {
-                    avgY /= nodes.size();
-                    std::sort(nodes.begin(), nodes.end(), [](auto& a, auto& b) { return a.x < b.x; });
-                    constexpr float gap = 30.0f;
-                    float curX = nodes.front().x;
-                    for (size_t i = 0; i < nodes.size(); ++i) {
-                        mPendingPositions.push_back({nodes[i].name, curX, avgY});
-                        curX += nodes[i].w + gap;
-                    }
-                }
-            }
-            if (ImGui::MenuItem("Vertically (column)")) {
-                // Arrange all nodes in a vertical column: same X, sequential Y with 20px gap
-                struct NPS { std::string name; float x, y, w, h; };
-                std::vector<NPS> nodes;
-                float avgX = 0;
-                for (auto& sn : mSelectedNodes) {
-                    auto it = mCachedNodeRects.find(sn);
-                    if (it != mCachedNodeRects.end()) {
-                        nodes.push_back({sn, it->second.x, it->second.y, it->second.w, it->second.h});
-                        avgX += it->second.x;
-                    }
-                }
-                if (!nodes.empty()) {
-                    avgX /= nodes.size();
-                    std::sort(nodes.begin(), nodes.end(), [](auto& a, auto& b) { return a.y < b.y; });
-                    constexpr float gap = 20.0f;
-                    float curY = nodes.front().y;
-                    for (size_t i = 0; i < nodes.size(); ++i) {
-                        mPendingPositions.push_back({nodes[i].name, avgX, curY});
-                        curY += nodes[i].h + gap;
-                    }
-                }
-            }
+            if (ImGui::MenuItem("Horizontally (row)")) distributeSelection(false);
+            if (ImGui::MenuItem("Vertically (column)")) distributeSelection(true);
             ImGui::EndMenu();
         }
 
@@ -2235,7 +1871,8 @@ void NodeEditorPanel::showNodeContextMenu() {
             }
             if (sceneObjs.size() >= 2 && ImGui::BeginMenu("Apply FX...")) {
                 static int fxCounter = 0;
-                auto applyFx = [&](const std::string& typeName, const std::string& name) {
+                auto applyFx = [&](const std::string& typeName, const std::string& wanted) {
+                    const std::string name = Animator::instance()->uniqueNodeName(wanted);
                     auto compound = std::make_unique<CompoundCommand>("Batch Apply " + typeName);
                     compound->add(std::make_unique<CreateNodeCommand>(typeName, name, mLua));
                     for (auto& target : sceneObjs) {
@@ -2273,14 +1910,19 @@ void NodeEditorPanel::showNodeContextMenu() {
     if (ImGui::BeginPopup("QuickAddPopup")) {
         ImGui::SetNextItemWidth(250.0f);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-        ImGui::InputText("##quickadd", mQuickAddBuf, sizeof(mQuickAddBuf));
+        if (ImGui::InputText("##quickadd", mQuickAddBuf, sizeof(mQuickAddBuf))) mQuickAddSelection = 0;
 
         std::string filter(mQuickAddBuf);
         std::transform(filter.begin(), filter.end(), filter.begin(), ::tolower);
 
         // Build filtered list from node types
         auto byCategory = NodeTypeRegistry::instance().getByCategory();
-        static int qaCounter = 0;
+        const bool moved = ImGui::IsKeyPressed(ImGuiKey_UpArrow) || ImGui::IsKeyPressed(ImGuiKey_DownArrow);
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) && mQuickAddSelection > 0) mQuickAddSelection--;
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) mQuickAddSelection++;
+        const bool confirmed = ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false);
+        const NodeTypeInfo* chosen = nullptr;
+        const NodeTypeInfo* highlighted = nullptr;
         int idx = 0;
         for (auto& [cat, types] : byCategory) {
             for (auto* info : types) {
@@ -2288,48 +1930,19 @@ void NodeEditorPanel::showNodeContextMenu() {
                 std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
                 if (!filter.empty() && lower.find(filter) == std::string::npos) continue;
 
-                bool selected = (idx == mQuickAddSelection);
-                std::string label = info->typeName + " (" + cat + ")";
-                if (ImGui::Selectable(label.c_str(), selected)) {
-                    std::string name = info->typeName + "_" + std::to_string(++qaCounter);
-                    if (mPendingDragLink.active) {
-                        // Create node + auto-link from/to the dragged pin
-                        auto compound = std::make_unique<CompoundCommand>("Quick create + link");
-                        compound->add(std::make_unique<CreateNodeCommand>(info->typeName, name, mLua));
-                        // Determine which port of the new node to connect to
-                        // Simple heuristic: if drag from output, connect to first input; vice versa
-                        if (mPendingDragLink.isOutput) {
-                            // Dragged from output → connect to first input of new node
-                            std::string targetPort = "in"; // default
-                            // Check known port names
-                            if (mPendingDragLink.portName == "entity") targetPort = "entity";
-                            compound->add(std::make_unique<CreateLinkCommand>(
-                                mPendingDragLink.nodeName, mPendingDragLink.portName, name, targetPort));
-                        } else {
-                            // Dragged from input → connect from first output of new node
-                            std::string srcPort = "out";
-                            if (mPendingDragLink.portName == "entity") srcPort = "entity";
-                            compound->add(std::make_unique<CreateLinkCommand>(
-                                name, srcPort, mPendingDragLink.nodeName, mPendingDragLink.portName));
-                        }
-                        CommandManager::instance().execute(std::move(compound));
-                        mPendingDragLink.active = false;
-                    } else {
-                        CommandManager::instance().execute(
-                            std::make_unique<CreateNodeCommand>(info->typeName, name, mLua));
-                    }
-                    mPendingPositions.push_back({name, mQuickAddPos.x, mQuickAddPos.y});
-                    ImGui::CloseCurrentPopup();
-                }
+                const bool selected = idx == mQuickAddSelection;
+                if (selected) highlighted = info;
+                if (ImGui::Selectable((info->typeName + " (" + cat + ")").c_str(), selected)) chosen = info;
+                if (selected && moved) ImGui::SetScrollHereY();
                 idx++;
             }
         }
-
-        // Arrow key navigation
-        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow) && mQuickAddSelection > 0) mQuickAddSelection--;
-        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow)) mQuickAddSelection++;
         if (mQuickAddSelection >= idx) mQuickAddSelection = idx > 0 ? idx - 1 : 0;
-
+        if (confirmed && !chosen) chosen = highlighted;
+        if (chosen) {
+            quickAdd(chosen->typeName);
+            ImGui::CloseCurrentPopup();
+        }
         if (ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
 
         if (idx == 0) ImGui::TextDisabled("No results");
@@ -2418,12 +2031,7 @@ void NodeEditorPanel::showNodeContextMenu() {
         ImGui::InputTextMultiline("##commentText", mCommentBuf, sizeof(mCommentBuf), {300, 100});
         ImGui::Separator();
         if (ImGui::Button("OK", {80, 0})) {
-            std::string text(mCommentBuf);
-            if (text.empty()) {
-                mNodeComments.erase(mCommentTarget);
-            } else {
-                mNodeComments[mCommentTarget] = text;
-            }
+            setNodeComment(mCommentTarget, mCommentBuf);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -2436,16 +2044,302 @@ void NodeEditorPanel::showNodeContextMenu() {
     ned::Resume();
 }
 
+void NodeEditorPanel::quickAdd(const std::string& type) {
+    static int counter = 0;
+    const std::string name = Animator::instance()->uniqueNodeName(type + "_" + std::to_string(++counter));
+    if (mPendingDragLink.active) {
+        // Un fil lâché dans le vide relie aussitôt le nœud créé.
+        const auto& from = mPendingDragLink;
+        const bool entity = from.portName == "entity";
+        auto compound = std::make_unique<CompoundCommand>("Quick create + link");
+        compound->add(std::make_unique<CreateNodeCommand>(type, name, mLua));
+        if (from.isOutput)
+            compound->add(std::make_unique<CreateLinkCommand>(from.nodeName, from.portName, name, entity ? "entity" : "in"));
+        else
+            compound->add(std::make_unique<CreateLinkCommand>(name, entity ? "entity" : "out", from.nodeName, from.portName));
+        CommandManager::instance().execute(std::move(compound));
+        mPendingDragLink.active = false;
+    } else {
+        CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(type, name, mLua));
+    }
+    mPendingPositions.push_back({name, mQuickAddPos.x, mQuickAddPos.y});
+}
+
+void NodeEditorPanel::setNodeComment(const std::string& node, const std::string& text) {
+    const auto known = mNodeComments.find(node);
+    const std::string before = known == mNodeComments.end() ? "" : known->second;
+    if (text == before) return;
+    const auto write = [this, node](const std::string& content) {
+        if (content.empty()) mNodeComments.erase(node);
+        else mNodeComments[node] = content;
+    };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(text.empty() ? "Remove comment" : "Edit comment",
+        [write, text] { write(text); }, [write, before] { write(before); }));
+}
+
+void NodeEditorPanel::alignSelection(Edge edge) {
+    std::vector<std::pair<std::string, NodeRect>> nodes;
+    for (const auto& name : mSelectedNodes)
+        if (const auto it = mCachedNodeRects.find(name); it != mCachedNodeRects.end()) nodes.emplace_back(name, it->second);
+    if (nodes.size() < 2) return;
+    NodeRect box = nodes.front().second;   // coins opposés de l'ensemble
+    float right = box.x + box.w, bottom = box.y + box.h;
+    for (const auto& [name, r] : nodes) {
+        box.x = std::min(box.x, r.x);
+        box.y = std::min(box.y, r.y);
+        right = std::max(right, r.x + r.w);
+        bottom = std::max(bottom, r.y + r.h);
+    }
+    for (const auto& [name, r] : nodes) {
+        const float x = edge == Edge::Left ? box.x : edge == Edge::Right ? right - r.w : r.x;
+        const float y = edge == Edge::Top ? box.y : edge == Edge::Bottom ? bottom - r.h : r.y;
+        mPendingPositions.push_back({name, x, y});
+    }
+}
+
+void NodeEditorPanel::distributeSelection(bool column) {
+    std::vector<std::pair<std::string, NodeRect>> nodes;
+    float shared = 0.0f;   // place commune sur l'autre axe : la moyenne
+    for (const auto& name : mSelectedNodes)
+        if (const auto it = mCachedNodeRects.find(name); it != mCachedNodeRects.end()) {
+            nodes.emplace_back(name, it->second);
+            shared += column ? it->second.x : it->second.y;
+        }
+    if (nodes.size() < 2) return;
+    shared /= static_cast<float>(nodes.size());
+    std::sort(nodes.begin(), nodes.end(), [column](const auto& a, const auto& b) {
+        return column ? a.second.y < b.second.y : a.second.x < b.second.x;
+    });
+    const float gap = column ? 20.0f : 30.0f;
+    float next = column ? nodes.front().second.y : nodes.front().second.x;
+    for (const auto& [name, r] : nodes) {
+        mPendingPositions.push_back(column ? NodePosition{name, shared, next} : NodePosition{name, next, shared});
+        next += (column ? r.h : r.w) + gap;
+    }
+}
+
+void NodeEditorPanel::groupSelection(std::string name) {
+    if (mSelectedNodes.empty()) return;
+    const auto taken = [this](const std::string& n) {
+        return std::any_of(mNodeGroups.begin(), mNodeGroups.end(), [&](const NodeGroup& g) { return g.name == n; });
+    };
+    int number = static_cast<int>(mNodeGroups.size()) + 1;
+    if (name.empty())
+        while (taken(name = "Group " + std::to_string(number))) ++number;
+    mNodeGroups.push_back({name, static_cast<float>(number % 10) / 10.0f,
+                           {mSelectedNodes.begin(), mSelectedNodes.end()}});
+}
+
+void NodeEditorPanel::clearSelection() {
+    EditorScope scope(mEditorContext);
+    ned::ClearSelection();
+    mSelectedNode.clear();
+    mSelectedNodes.clear();
+    mWantedSelection.reset();
+}
+
+void NodeEditorPanel::deleteSelection() {
+    const std::vector<std::string> names(mSelectedNodes.begin(), mSelectedNodes.end());
+    mSelectedNode.clear();
+    mSelectedNodes.clear();
+    deleteNodes(names, mLua);
+}
+
+void NodeEditorPanel::duplicate(const std::vector<std::string>& names) {
+    std::set<std::string> copies;
+    for (const auto& [source, copy] : duplicateNodes(names, mLua)) {
+        float x = 0.0f, y = 0.0f;
+        EditorScope scope(mEditorContext);
+        if (wantedPosition(source, x, y)) mPendingPositions.push_back({copy, x + 40.0f, y + 40.0f});
+        copies.insert(copy);
+    }
+    if (!copies.empty()) setSelection(std::move(copies));
+}
+
+void NodeEditorPanel::copySelection() {
+    if (mSelectedNodes.empty()) return;
+    EditorScope scope(mEditorContext);
+    auto* anim = Animator::instance();
+    mClipboard = {};
+
+    // Compute centroid of selected nodes
+    float cx = 0, cy = 0;
+    int cnt = 0;
+    for (auto& name : mSelectedNodes) {
+        auto it = mNodes.find(name);
+        if (it != mNodes.end()) {
+            auto pos = ned::GetNodePosition(it->second.id);
+            cx += pos.x; cy += pos.y; cnt++;
+        }
+    }
+    if (cnt > 0) { cx /= cnt; cy /= cnt; }
+
+    // Serialize each selected node
+    for (auto& name : mSelectedNodes) {
+        auto it = mNodes.find(name);
+        if (it == mNodes.end()) continue;
+        NodeSnapshot snap;
+        snap.name = name;
+        snap.typeName = it->second.typeName;
+        auto pos = ned::GetNodePosition(it->second.id);
+        snap.relX = pos.x - cx;
+        snap.relY = pos.y - cy;
+
+        if (anim) {
+            auto* node = anim->getRegisteredNode(name);
+            if (node) snap.state = captureNode(*node);
+        }
+        mClipboard.nodes.push_back(std::move(snap));
+    }
+
+    // Serialize internal links (both endpoints in selection)
+    if (anim) {
+        auto dagLinks = anim->getLinks();
+        for (auto& dl : dagLinks) {
+            if (mSelectedNodes.count(dl.fromNode) && mSelectedNodes.count(dl.toNode)) {
+                mClipboard.links.push_back({dl.fromNode, dl.fromPort, dl.toNode, dl.toPort});
+            }
+        }
+    }
+
+    std::cout << "[NodeEditor] Copied " << mClipboard.nodes.size()
+              << " nodes, " << mClipboard.links.size() << " links" << std::endl;
+}
+
+void NodeEditorPanel::paste() {
+    if (mClipboard.nodes.empty()) return;
+    auto* anim = Animator::instance();
+    ++sCopyCounter;
+    std::string suffix = "_copy" + std::to_string(sCopyCounter);
+
+    // Build name mapping: original → pasted
+    std::map<std::string, std::string> nameMap;
+    for (auto& snap : mClipboard.nodes) {
+        std::string newName = snap.name + suffix;
+        // Ensure unique
+        while (anim->getRegisteredNode(newName) || mNodes.count(newName))
+            newName += "_";
+        nameMap[snap.name] = newName;
+    }
+
+    // Build compound command
+    auto compound = std::make_unique<CompoundCommand>(
+        "Paste " + std::to_string(mClipboard.nodes.size()) + " nodes");
+
+    // Create nodes
+    for (auto& snap : mClipboard.nodes) {
+        compound->add(std::make_unique<CreateNodeCommand>(
+            snap.typeName, nameMap[snap.name], mLua, snap.state));
+    }
+
+    // Create internal links (using remapped names)
+    for (auto& lk : mClipboard.links) {
+        auto fromIt = nameMap.find(lk.fromNode);
+        auto toIt = nameMap.find(lk.toNode);
+        if (fromIt != nameMap.end() && toIt != nameMap.end()) {
+            compound->add(std::make_unique<CreateLinkCommand>(
+                fromIt->second, lk.fromPort, toIt->second, lk.toPort));
+        }
+    }
+
+    CommandManager::instance().execute(std::move(compound));
+
+    // Au centre de la vue, décalé à chaque collage.
+    const ImVec2 viewCenter{(mViewRect[0] + mViewRect[2]) * 0.5f, (mViewRect[1] + mViewRect[3]) * 0.5f};
+    float offsetX = 100.0f * sCopyCounter;
+    float offsetY = 50.0f * sCopyCounter;
+    for (auto& snap : mClipboard.nodes) {
+        mPendingPositions.push_back({
+            nameMap[snap.name],
+            viewCenter.x + snap.relX + offsetX,
+            viewCenter.y + snap.relY + offsetY
+        });
+    }
+
+    std::set<std::string> pastedNodes;
+    for (const auto& [orig, pasted] : nameMap) pastedNodes.insert(pasted);
+    setSelection(std::move(pastedNodes));
+
+    std::cout << "[NodeEditor] Pasted " << nameMap.size() << " nodes" << std::endl;
+}
+
+void NodeEditorPanel::wireSelection() {
+    if (mSelectedNodes.size() != 2) return;
+    auto* animator = Animator::instance();
+    const std::string& first = *mSelectedNodes.begin();
+    const std::string& second = *mSelectedNodes.rbegin();
+    const auto wire = [&](const std::string& from, const std::string& to) {
+        auto* source = animator->getRegisteredNode(from);
+        auto* target = animator->getRegisteredNode(to);
+        if (!source || !target) return false;
+        for (const auto& [out, outPort] : source->getOutputs())
+            for (const auto& [in, inPort] : target->getInputs())
+                if (out == in || (out == "out" && (in == "in" || in == "amplitude"))) {
+                    CommandManager::instance().execute(std::make_unique<CreateLinkCommand>(from, out, to, in));
+                    return true;
+                }
+        return false;
+    };
+    if (!wire(first, second) && !wire(second, first))
+        ToastSystem::instance().toast("Smart wire: no compatible ports", ToastSeverity::Warning);
+}
+
+void NodeEditorPanel::openQuickAdd() {
+    EditorScope scope(mEditorContext);
+    const ImVec2 centre{(mViewRect[0] + mViewRect[2]) * 0.5f, (mViewRect[1] + mViewRect[3]) * 0.5f};
+    mShowQuickAdd = true;
+    mQuickAddPos = mHovered ? ned::ScreenToCanvas(ImGui::GetMousePos()) : centre;
+    std::memset(mQuickAddBuf, 0, sizeof(mQuickAddBuf));
+    mQuickAddSelection = 0;
+}
+
+void NodeEditorPanel::saveBookmark(int index) {
+    std::copy(std::begin(mViewRect), std::end(mViewRect), mBookmarkRects[index]);
+    mBookmarkSet[index] = true;
+}
+
+void NodeEditorPanel::restoreBookmark(int index) {
+    if (!mBookmarkSet[index]) return;
+    EditorScope scope(mEditorContext);
+    const float* rect = mBookmarkRects[index];
+    reinterpret_cast<ax::NodeEditor::Detail::EditorContext*>(mEditorContext)
+        ->NavigateTo(ImRect({rect[0], rect[1]}, {rect[2], rect[3]}), true, -1.0f);
+}
+
+void NodeEditorPanel::reset() {
+    mSelectedNode.clear();
+    mSelectedNodes.clear();
+    mNodeGroups.clear();
+    mNodeComments.clear();
+    mCollapsedNodes.clear();
+    mPendingPositions.clear();
+    mPressedPositions.clear();
+    std::fill(std::begin(mBookmarkSet), std::end(mBookmarkSet), false);
+    mFitViewIn = 3;
+}
+
+nlohmann::json NodeEditorPanel::annotationsToJson() const {
+    nlohmann::json groups = nlohmann::json::array();
+    for (const auto& g : mNodeGroups) groups.push_back({{"name", g.name}, {"hue", g.hue}, {"nodes", g.memberNames}});
+    return {{"groups", groups}, {"comments", mNodeComments}, {"collapsed", mCollapsedNodes}};
+}
+
+void NodeEditorPanel::annotationsFromJson(const nlohmann::json& j) {
+    mNodeGroups.clear();
+    for (const auto& g : j.value("groups", nlohmann::json::array()))
+        mNodeGroups.push_back({g.value("name", ""), g.value("hue", 0.5f), g.value("nodes", std::vector<std::string>{})});
+    mNodeComments = j.value("comments", std::map<std::string, std::string>{});
+    mCollapsedNodes = j.value("collapsed", std::set<std::string>{});
+}
+
 std::vector<NodeEditorPanel::NodePosition> NodeEditorPanel::getNodePositions() const {
     std::vector<NodePosition> positions;
-    // Don't change current editor if we're already inside a render scope
-    auto* prevEditor = ned::GetCurrentEditor();
-    if (!prevEditor) ned::SetCurrentEditor(mEditorContext);
+    EditorScope scope(mEditorContext);
     for (auto& [name, nd] : mNodes) {
-        auto pos = ned::GetNodePosition(nd.id);
-        positions.push_back({name, pos.x, pos.y});
+        float x = 0.0f, y = 0.0f;
+        wantedPosition(name, x, y);   // (0, 0) tant que le nœud n'a pas de place
+        positions.push_back({name, x, y});
     }
-    if (!prevEditor) ned::SetCurrentEditor(nullptr);
     return positions;
 }
 
@@ -2454,18 +2348,15 @@ void NodeEditorPanel::setNodePositions(const std::vector<NodePosition>& position
     // (syncFromDAG hasn't run). Apply what we can now, defer the rest.
     mPendingPositions.insert(mPendingPositions.end(), positions.begin(), positions.end());
 
-    ned::SetCurrentEditor(mEditorContext);
+    EditorScope scope(mEditorContext);
     for (auto& np : positions) {
         auto it = mNodes.find(np.name);
-        if (it != mNodes.end()) {
-            ned::SetNodePosition(it->second.id, {np.x, np.y});
-        }
+        if (it != mNodes.end()) ned::SetNodePosition(it->second.id, {np.x, np.y});
     }
-    ned::SetCurrentEditor(nullptr);
 }
 
 void NodeEditorPanel::positionNodeNextTo(const std::string& newNodeName, const std::string& targetNodeName) {
-    ned::SetCurrentEditor(mEditorContext);
+    EditorScope scope(mEditorContext);
     auto tIt = mNodes.find(targetNodeName);
     if (tIt != mNodes.end()) {
         auto tpos = ned::GetNodePosition(tIt->second.id);
@@ -2498,7 +2389,6 @@ void NodeEditorPanel::positionNodeNextTo(const std::string& newNodeName, const s
     } else {
         mPendingPositions.push_back({newNodeName, 0, 0});
     }
-    ned::SetCurrentEditor(nullptr);
 }
 
 } // namespace bbfx

@@ -1,4 +1,5 @@
 #include "ShaderGalleryPanel.h"
+#include "PanelText.h"
 #include "../ShaderPreviewRenderer.h"
 
 #include <imgui.h>
@@ -29,17 +30,18 @@ void ShaderGalleryPanel::render() {
         return;
     }
 
-    ImGui::TextDisabled("Double-click to apply shader to selected object");
+    ImGui::TextWrapped("Double-click: apply to the selected object. Drag: drop it on an object.");
     ImGui::Separator();
 
-    float panelWidth = ImGui::GetContentRegionAvail().x;
-    int cols = std::max(1, static_cast<int>(panelWidth / 80.0f)); // 64px + padding
-    float cellSize = 64.0f;
+    const float cellSize = 96.0f;
+    const auto& style = ImGui::GetStyle();
+    const float cell = cellSize + style.FramePadding.x * 2.0f + style.ItemSpacing.x;
+    const int cols = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / cell));
 
     for (int i = 0; i < static_cast<int>(mShaders.size()); ++i) {
         auto& shader = mShaders[i];
 
-        if (i % cols != 0) ImGui::SameLine();
+        if (i % cols != 0) ImGui::SameLine(style.WindowPadding.x + (i % cols) * cell);
 
         ImGui::BeginGroup();
 
@@ -59,7 +61,7 @@ void ShaderGalleryPanel::render() {
         // Double-click = apply
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
             if (mApplyCb) {
-                mApplyCb(shader.vertFile, shader.fragFile, mSelectedSceneObj);
+                mApplyCb(shader.fragFile);
             }
         }
 
@@ -80,14 +82,7 @@ void ShaderGalleryPanel::render() {
         ImGui::PopID();
         if (selected) ImGui::PopStyleColor();
 
-        // Name below thumbnail (truncated)
-        float textW = ImGui::CalcTextSize(shader.name.c_str()).x;
-        if (textW > cellSize) {
-            std::string truncated = shader.name.substr(0, 8) + "...";
-            ImGui::TextDisabled("%s", truncated.c_str());
-        } else {
-            ImGui::TextDisabled("%s", shader.name.c_str());
-        }
+        ImGui::TextDisabled("%s", fitText(shader.name, cellSize).c_str());
 
         ImGui::EndGroup();
     }

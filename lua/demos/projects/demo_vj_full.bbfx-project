@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-05-12T12:14:07Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:37Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -38,42 +77,6 @@
   },
   "graph": {
     "links": [
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "beat_trig",
-        "to_port": "beat"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "cycle",
-        "to_port": "beat"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beat",
-        "to_node": "galaxy",
-        "to_port": "emission_rate"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "beat_trig",
-        "to_port": "beatFrac"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "hue_anim",
-        "to_port": "a"
-      },
-      {
-        "from_node": "time",
-        "from_port": "beatFrac",
-        "to_node": "galaxy",
-        "to_port": "color.b"
-      },
       {
         "from_node": "time",
         "from_port": "dt",
@@ -88,8 +91,26 @@
       },
       {
         "from_node": "time",
+        "from_port": "beat",
+        "to_node": "beat_trig",
+        "to_port": "beat"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "beat_trig",
+        "to_port": "beatFrac"
+      },
+      {
+        "from_node": "time",
         "from_port": "dt",
         "to_node": "beat_trig",
+        "to_port": "dt"
+      },
+      {
+        "from_node": "time",
+        "from_port": "dt",
+        "to_node": "clip_bg",
         "to_port": "dt"
       },
       {
@@ -105,15 +126,15 @@
         "to_port": "dt"
       },
       {
-        "from_node": "geosphere",
-        "from_port": "entity",
-        "to_node": "perlin",
-        "to_port": "entity"
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "cycle",
+        "to_port": "beat"
       },
       {
         "from_node": "geosphere",
         "from_port": "entity",
-        "to_node": "hue",
+        "to_node": "perlin",
         "to_port": "entity"
       },
       {
@@ -129,10 +150,16 @@
         "to_port": "entity"
       },
       {
-        "from_node": "knot",
+        "from_node": "geosphere",
         "from_port": "entity",
-        "to_node": "bridge_knot",
+        "to_node": "hue",
         "to_port": "entity"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "hue_anim",
+        "to_port": "a"
       },
       {
         "from_node": "hue_anim",
@@ -141,10 +168,28 @@
         "to_port": "hue_shift"
       },
       {
+        "from_node": "time",
+        "from_port": "beatFrac",
+        "to_node": "galaxy",
+        "to_port": "color.b"
+      },
+      {
+        "from_node": "time",
+        "from_port": "beat",
+        "to_node": "galaxy",
+        "to_port": "emission_rate"
+      },
+      {
         "from_node": "beat_trig",
         "from_port": "trigger",
         "to_node": "confetti",
         "to_port": "enabled"
+      },
+      {
+        "from_node": "clip_bg",
+        "from_port": "material_ready",
+        "to_node": "bridge_bg",
+        "to_port": "material_source"
       },
       {
         "from_node": "backdrop",
@@ -153,10 +198,22 @@
         "to_port": "entity"
       },
       {
+        "from_node": "clip_bg",
+        "from_port": "material_ready",
+        "to_node": "backdrop",
+        "to_port": "material_source"
+      },
+      {
         "from_node": "blend",
         "from_port": "material_ready",
         "to_node": "bridge_knot",
         "to_port": "material_source"
+      },
+      {
+        "from_node": "knot",
+        "from_port": "entity",
+        "to_node": "bridge_knot",
+        "to_port": "entity"
       },
       {
         "from_node": "gamepad",
@@ -176,31 +233,26 @@
         "id": "backdrop",
         "inputNames": [
           "alpha",
-          "camera_target",
           "enabled",
           "material_source",
-          "visible",
-          "z_offset"
+          "visible"
         ],
         "outputNames": [
           "entity"
         ],
         "params": {
-          "material": "BaseWhite",
-          "mode": "camera_locked",
-          "z_offset": 0.009999999776482582
+          "material": "theora_resources_video_bombe_ogg_clip_bg_mat",
+          "mode": "screen_aligned"
         },
         "ports": {
           "alpha": 0.5,
-          "camera_target": 0.0,
           "enabled": 0.0,
-          "material_source": 0.0,
-          "visible": 1.0,
-          "z_offset": 0.009999999776482582
+          "material_source": 1.0,
+          "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "FullscreenOverlayNode"
       },
@@ -218,38 +270,53 @@
           "trigger"
         ],
         "params": {
-          "attack": 0.019999999552965164,
-          "decay": 0.15000000596046448,
+          "attack": 0.004999999888241291,
+          "decay": 0.03750000149011612,
           "intensity": 1.0,
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.0,
-          "beatFrac": 0.0,
-          "dt": 0.01600000075995922,
+          "beat": 0.35336560010910034,
+          "beatFrac": 0.35336560010910034,
+          "dt": 0.02069219946861267,
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 1080.0
         },
         "type": "BeatTriggerNode"
       },
       {
         "id": "blend",
         "inputNames": [
+          "dt",
           "enabled",
+          "factor",
+          "mask_offset_u",
+          "mask_offset_u_speed",
           "mask_offset_v",
+          "mask_offset_v_speed",
           "rotate_a",
+          "rotate_a_speed",
           "rotate_b",
+          "rotate_b_speed",
           "scroll_u_a",
+          "scroll_u_a_speed",
           "scroll_u_b",
+          "scroll_u_b_speed",
           "scroll_v_a",
+          "scroll_v_a_speed",
           "scroll_v_b",
+          "scroll_v_b_speed",
+          "tex_a_source",
+          "tex_b_source",
           "tex_scale_u_a",
           "tex_scale_u_b",
           "tex_scale_v_a",
-          "tex_scale_v_b"
+          "tex_scale_v_b",
+          "u_amp",
+          "v_amp"
         ],
         "outputNames": [
           "material_ready"
@@ -258,27 +325,42 @@
           "blend_mode": "screen",
           "mask": "aureola.png",
           "mask_invert": false,
-          "material_out": "",
+          "material_out": "TextureBlend/2/blend",
           "tex_a": "BumpyMetal.jpg",
           "tex_b": "Chrome.jpg"
         },
         "ports": {
+          "dt": 0.02069219946861267,
           "enabled": 1.0,
+          "factor": 1.0,
+          "mask_offset_u": 0.0,
+          "mask_offset_u_speed": 0.0,
           "mask_offset_v": 0.0,
+          "mask_offset_v_speed": 0.0,
           "rotate_a": 0.0,
+          "rotate_a_speed": 0.0,
           "rotate_b": 0.019999999552965164,
+          "rotate_b_speed": 0.0,
           "scroll_u_a": 0.03999999910593033,
+          "scroll_u_a_speed": 0.0,
           "scroll_u_b": 0.0,
+          "scroll_u_b_speed": 0.0,
           "scroll_v_a": 0.0,
+          "scroll_v_a_speed": 0.0,
           "scroll_v_b": 0.0,
+          "scroll_v_b_speed": 0.0,
+          "tex_a_source": 0.0,
+          "tex_b_source": 0.0,
           "tex_scale_u_a": 1.0,
           "tex_scale_u_b": 1.0,
           "tex_scale_v_a": 1.0,
-          "tex_scale_v_b": 1.0
+          "tex_scale_v_b": 1.0,
+          "u_amp": 10.0,
+          "v_amp": 10.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 184.0
         },
         "type": "TextureBlendNode"
       },
@@ -298,11 +380,11 @@
         "ports": {
           "enabled": 1.0,
           "entity": 0.0,
-          "material_source": 0.0
+          "material_source": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1700.0,
+          "y": 0.0
         },
         "type": "MaterialBridgeNode"
       },
@@ -322,11 +404,11 @@
         "ports": {
           "enabled": 1.0,
           "entity": 0.0,
-          "material_source": 0.0
+          "material_source": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 412.0
         },
         "type": "MaterialBridgeNode"
       },
@@ -349,11 +431,11 @@
         "outputNames": [],
         "params": {
           "crane_amplitude": 10.0,
-          "crane_speed": 0.30000001192092896,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
+          "crane_speed": 0.6000000238418579,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
           "fly_axis": 2,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "mode": "orbit",
           "orbit_height": 5.0,
@@ -365,23 +447,59 @@
         },
         "ports": {
           "crane_amplitude": 10.0,
-          "crane_speed": 0.30000001192092896,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
-          "dt": 0.01600000075995922,
+          "crane_speed": 0.6000000238418579,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
+          "dt": 0.02069219946861267,
           "enabled": 1.0,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "orbit_height": 50.0,
           "orbit_radius": 220.0,
-          "orbit_speed": 0.11999999731779099,
+          "orbit_speed": 0.23999999463558197,
           "shake_intensity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1374.0
         },
         "type": "CameraNode"
+      },
+      {
+        "id": "clip_bg",
+        "inputNames": [
+          "dt",
+          "enabled",
+          "loop",
+          "play",
+          "reverse",
+          "speed",
+          "time_control"
+        ],
+        "outputNames": [
+          "frame_ready",
+          "material_ready",
+          "playing"
+        ],
+        "params": {
+          "filename": "resources/video/bombe.ogg",
+          "material_out": "theora_resources_video_bombe_ogg_clip_bg_mat",
+          "reverse_filename": ""
+        },
+        "ports": {
+          "dt": 0.02069219946861267,
+          "enabled": 1.0,
+          "loop": 1.0,
+          "play": 1.0,
+          "reverse": 0.0,
+          "speed": 1.0,
+          "time_control": 0.0
+        },
+        "position": {
+          "x": 1020.0,
+          "y": 0.0
+        },
+        "type": "TheoraClipNode"
       },
       {
         "id": "confetti",
@@ -398,6 +516,7 @@
           "position.x",
           "position.y",
           "position.z",
+          "speed",
           "velocity"
         ],
         "outputNames": [],
@@ -412,18 +531,19 @@
           "color.g": -1.0,
           "color.r": -1.0,
           "emission_rate": -1.0,
-          "enabled": 1.0,
+          "enabled": 0.0,
           "entity": 0.0,
           "lifetime": -1.0,
           "particle_size": -1.0,
           "position.x": 0.0,
           "position.y": 60.0,
           "position.z": 0.0,
+          "speed": 1.0,
           "velocity": -1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 970.0
         },
         "type": "ParticleNode"
       },
@@ -446,16 +566,16 @@
         ],
         "params": {
           "auto_advance_bpm": 0.25,
-          "current_texture": "",
+          "current_texture": "BumpyMetal.jpg",
           "mode": "bpm_synced",
-          "next_texture": "",
+          "next_texture": "BumpyMetal.jpg",
           "random_seed": 0,
           "textures": "BumpyMetal.jpg;Chrome.jpg;RustySteel.jpg;NMHollyBumps.png",
-          "transition_time": 1.0
+          "transition_time": 0.33000001311302185
         },
         "ports": {
-          "beat": 0.0,
-          "dt": 0.01666666753590107,
+          "beat": 0.35336560010910034,
+          "dt": 0.02069219946861267,
           "enabled": 1.0,
           "goto_index": -1.0,
           "index": 0.0,
@@ -463,8 +583,8 @@
           "prev": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 1264.0
         },
         "type": "TextureCycleNode"
       },
@@ -483,6 +603,7 @@
           "position.x",
           "position.y",
           "position.z",
+          "speed",
           "velocity"
         ],
         "outputNames": [],
@@ -493,10 +614,10 @@
         },
         "ports": {
           "color.a": -1.0,
-          "color.b": -1.0,
+          "color.b": 0.35336560010910034,
           "color.g": -1.0,
           "color.r": -1.0,
-          "emission_rate": -1.0,
+          "emission_rate": 0.35336560010910034,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -504,11 +625,12 @@
           "position.x": -90.0,
           "position.y": 0.0,
           "position.z": 40.0,
+          "speed": 3.0,
           "velocity": -1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1734.0
         },
         "type": "ParticleNode"
       },
@@ -559,8 +681,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 340.0,
+          "y": 0.0
         },
         "type": "GamepadNode"
       },
@@ -568,6 +690,7 @@
         "id": "geosphere",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -583,13 +706,14 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 20.0,
           "position.z": 0.0,
@@ -602,8 +726,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 250.0
         },
         "type": "SceneObjectNode"
       },
@@ -621,12 +745,12 @@
           "brightness": 1.2999999523162842,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 0.0,
+          "hue_shift": 63.60580825805664,
           "saturation": 1.100000023841858
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 574.0
         },
         "type": "ColorShiftNode"
       },
@@ -646,15 +770,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
+          "a": 0.35336560010910034,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 874.0
         },
         "type": "MathNode"
       },
@@ -662,6 +786,7 @@
         "id": "knot",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -684,20 +809,21 @@
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 90.0,
           "position.y": 0.0,
           "position.z": -40.0,
           "rotation.x": 0.0,
           "rotation.y": 0.0,
           "rotation.z": 0.0,
-          "scale.x": 1.0,
-          "scale.y": 1.0,
-          "scale.z": 1.0,
+          "scale.x": 0.4446605443954468,
+          "scale.y": 0.4446605443954468,
+          "scale.z": 0.4446605443954468,
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 610.0
         },
         "type": "SceneObjectNode"
       },
@@ -716,9 +842,9 @@
         "outputNames": [],
         "params": {
           "diffuse": [
-            1.0,
-            1.0,
-            1.0,
+            0.30000001192092896,
+            0.4000000059604645,
+            0.800000011920929,
             1.0
           ],
           "light_type": "point",
@@ -735,8 +861,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2138.0
         },
         "type": "LightNode"
       },
@@ -774,8 +900,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 2410.0
         },
         "type": "LightNode"
       },
@@ -798,14 +924,14 @@
         "ports": {
           "density": 5.0,
           "displacement": 0.30000001192092896,
-          "dt": 0.01600000075995922,
+          "dt": 0.02069219946861267,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 4.0
+          "timeDensity": 1.3300000429153442
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 184.0
         },
         "type": "PerlinFxNode"
       },
@@ -834,8 +960,8 @@
           "gamepad": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 0.0
         },
         "type": "JoystickRouterNode"
       },
@@ -856,8 +982,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       },
@@ -881,17 +1007,17 @@
         "ports": {
           "amplitude": 8.0,
           "axis": 1.0,
-          "dt": 0.01600000075995922,
+          "dt": 0.02069219946861267,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 3.0,
-          "speed": 1.5
+          "speed": 4.5
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 780.0
         },
-        "type": "AnimationNode"
+        "type": "WaveVertexShader"
       }
     ]
   },
@@ -902,6 +1028,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -950,40 +1078,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -1085,29 +1179,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

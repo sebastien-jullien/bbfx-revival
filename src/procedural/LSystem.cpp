@@ -4,6 +4,8 @@
 #include <iostream>
 #include <stack>
 
+#include "ManualMesh.h"
+
 #include <OgreManualObject.h>
 #include <OgreMesh.h>
 #include <OgreResourceGroupManager.h>
@@ -109,6 +111,7 @@ std::string LSystem::generateMesh(const std::string& meshName) const {
     auto segs = segments();
     if (segs.empty()) return {};
     try {
+        releaseManualMesh(meshName);
         Ogre::ManualObject mo(meshName);
         mo.begin("BaseWhiteNoLighting", Ogre::RenderOperation::OT_LINE_LIST);
         for (auto& s : segs) {

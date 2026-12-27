@@ -23,9 +23,11 @@ void CompoundCommand::undo() {
 
 void CommandManager::execute(std::unique_ptr<Command> cmd) {
     cmd->execute();
+    cmd->mSerial = ++mNextSerial;
     mUndoStack.push_back(std::move(cmd));
     mRedoStack.clear();
     if (mUndoStack.size() > kMaxUndoDepth) {
+        mBase = mUndoStack.front()->mSerial;
         mUndoStack.pop_front();
     }
 }
@@ -58,6 +60,7 @@ std::string CommandManager::redoDescription() const {
 }
 
 void CommandManager::clear() {
+    mBase = revision().command;
     mUndoStack.clear();
     mRedoStack.clear();
 }

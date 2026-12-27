@@ -30,6 +30,12 @@ std::vector<std::string> PostProcessEffect::getParamNames() const {
     return names;
 }
 
+std::string effectMaterial(const std::string& name) {
+    if (name == "Old TV") return "BBFx/OldTV";
+    if (name == "B&W") return "BBFx/BlackAndWhite";
+    return "BBFx/" + name;
+}
+
 std::vector<PostProcessCatalogueEntry> getAvailableEffects() {
     return {
         {"Vignette",            "BBFx/Vignette"},

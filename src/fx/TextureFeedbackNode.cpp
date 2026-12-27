@@ -6,7 +6,6 @@
 #include <OgrePass.h>
 #include <OgreTextureUnitState.h>
 #include <OgreHardwarePixelBuffer.h>
-#include <OgreRenderTarget.h>
 #include <OgrePixelFormat.h>
 #include <iostream>
 #include <algorithm>
@@ -65,95 +64,33 @@ TextureFeedbackNode::TextureFeedbackNode(const std::string& name)
     addOutput(new AnimationPort("material_ready", 0.0f));
 
     mGeneratedMaterialName = "TextureFeedback/" + std::to_string(sCounter) + "/" + getName();
-    mPrevFrameRTTName = mGeneratedMaterialName + "_prev";
-    mAccumRTTName     = mGeneratedMaterialName + "_accum";
+    mFeedbackTexName = mGeneratedMaterialName + "_fb";
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
     setPortTooltip("displacement.x", "Per-frame X offset applied to the previous frame before re-blitting.");
     setPortTooltip("displacement.y", "Per-frame Y offset applied to the previous frame before re-blitting.");
     setPortTooltip("rotate",         "Per-frame rotation (radians) applied to the previous frame.");
-    setPortTooltip("clear",          "Trigger (rising edge) clears the accumulator RTT.");
+    setPortTooltip("clear",          "Trigger (rising edge) erases the trail.");
     setPortTooltip("material_ready", "Pulses 1.0 when the feedback material is bound (route -> MaterialBridge).");
     setPortTooltip("source_texture",
                    "Entity-link to upstream texture producer (NoiseTexture, Spectrogram, Theora, "
                    "Grayscale...). The source feeds the CPU feedback loop (stepFeedback) : it is "
-                   "blended with the decayed/transformed previous accumulator → real trails. The "
-                   "accumulated result is bound to TUS 0 of the material. Without a source the "
-                   "accumulator stays black.");
+                   "blended with the decayed/transformed previous image → real trails. Without a "
+                   "source, the trail fades out.");
 }
 
 TextureFeedbackNode::~TextureFeedbackNode() {
     cleanup();
 }
 
-void TextureFeedbackNode::initRTTs() {
-    if (!mPrevFrameRTT.isNull() && !mAccumRTT.isNull()) return;
-    auto& tm = Ogre::TextureManager::getSingleton();
-    if (mPrevFrameRTT.isNull()) {
-        mPrevFrameRTT = tm.createManual(mPrevFrameRTTName,
-                                        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-                                        Ogre::TEX_TYPE_2D,
-                                        mResolutionW, mResolutionH, 0,
-                                        Ogre::PF_R8G8B8A8,
-                                        Ogre::TU_RENDERTARGET);
-        clearRTT(mPrevFrameRTT);
-    }
-    if (mAccumRTT.isNull()) {
-        mAccumRTT = tm.createManual(mAccumRTTName,
-                                    Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-                                    Ogre::TEX_TYPE_2D,
-                                    mResolutionW, mResolutionH, 0,
-                                    Ogre::PF_R8G8B8A8,
-                                    Ogre::TU_RENDERTARGET);
-        clearRTT(mAccumRTT);
-    }
-}
-
-void TextureFeedbackNode::destroyRTTs() {
-    auto& tm = Ogre::TextureManager::getSingleton();
-    if (!mPrevFrameRTT.isNull()) {
-        tm.remove(mPrevFrameRTTName);
-        mPrevFrameRTT.setNull();
-    }
-    if (!mAccumRTT.isNull()) {
-        tm.remove(mAccumRTTName);
-        mAccumRTT.setNull();
-    }
-}
-
-void TextureFeedbackNode::clearRTT(Ogre::TexturePtr rtt) {
-    if (rtt.isNull()) return;
-    auto buf = rtt->getBuffer();
-    if (buf.isNull()) return;
-    // M6 — garde : un CPU-lock sur une texture TU_RENDERTARGET n'est pas supporté
-    // sur tous les backends (D3D) et peut lever une Ogre::Exception. On l'enveloppe
-    // (cf. GrayscaleNode) ; en cas d'échec on tente un clear via le render target.
-    try {
-        buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-        const auto& pb = buf->getCurrentLock();
-        size_t stride = pb.rowPitch * Ogre::PixelUtil::getNumElemBytes(pb.format);
-        if (pb.data && stride > 0) {
-            std::memset(pb.data, 0, stride * pb.getHeight());
-        }
-        buf->unlock();
-    } catch (const Ogre::Exception& e) {
-        // Backend refusant le CPU-lock d'un render-target : on n'a pas crashé, c'est
-        // l'objectif. La RTT démarre généralement déjà à zéro côté GPU.
-        std::cerr << "[TextureFeedbackNode] clearRTT CPU-lock non supporté ("
-                  << e.getDescription() << ") — ignoré sans crash" << std::endl;
-    }
-}
-
 void TextureFeedbackNode::ensureFeedbackTexture() {
     if (!mFeedbackTex.isNull()) return;
-    mFeedbackTexName = mGeneratedMaterialName + "_fb";
     mFeedbackTex = Ogre::TextureManager::getSingleton().createManual(
         mFeedbackTexName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
         Ogre::TEX_TYPE_2D, kFbW, kFbH, 0, Ogre::PF_BYTE_RGBA,
         Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
     mAccum.assign(static_cast<size_t>(kFbW) * kFbH * 4, 0);
     mSrcBuf.assign(static_cast<size_t>(kFbW) * kFbH * 4, 0);
-    mAccumInit = true;
 }
 
 void TextureFeedbackNode::stepFeedback(const std::string& srcTexName, float decay,
@@ -162,9 +99,8 @@ void TextureFeedbackNode::stepFeedback(const std::string& srcTexName, float deca
     if (mFeedbackTex.isNull()) return;
 
     // 1. Lecture (downsample) de la texture source dans mSrcBuf (kFbW×kFbH RGBA).
-    auto srcTex = Ogre::TextureManager::getSingleton().getByName(srcTexName);
     bool haveSrc = false;
-    if (!srcTex.isNull()) {
+    if (auto srcTex = srcTexName.empty() ? Ogre::TexturePtr() : Ogre::TextureManager::getSingleton().getByName(srcTexName)) {
         try {
             Ogre::PixelBox dst(kFbW, kFbH, 1, Ogre::PF_BYTE_RGBA, mSrcBuf.data());
             srcTex->getBuffer()->blitToMemory(dst);
@@ -223,46 +159,20 @@ void TextureFeedbackNode::stepFeedback(const std::string& srcTexName, float deca
 
 void TextureFeedbackNode::buildMaterialIfNeeded() {
     if (!mGeneratedMaterial.isNull()) return;
-    auto& mm = Ogre::MaterialManager::getSingleton();
-    // v3.5.2 final: clone the dedicated `BBFx/FeedbackNode` material that
-    // ships the proper feedback_node.frag fragment program. Falls back to
-    // BaseWhite if the material script failed to load (logs a warning).
-    auto base = mm.getByName("BBFx/FeedbackNode");
-    if (base.isNull()) {
-        std::cerr << "[TextureFeedbackNode] BBFx/FeedbackNode material missing — "
-                     "falling back to BaseWhite (no shader feedback)" << std::endl;
-        base = mm.getByName("BaseWhite");
-    }
-    if (base.isNull()) return;
-    mGeneratedMaterial = base->clone(mGeneratedMaterialName);
-
+    ensureFeedbackTexture();
+    // L'écho est déjà composé dans l'image : le matériau la montre telle quelle. Créé dans le
+    // groupe « General » pour que ses textures se trouvent (voir TextureBlendNode).
+    mGeneratedMaterial = Ogre::MaterialManager::getSingleton().create(
+        mGeneratedMaterialName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
     auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
-    while (pass->getNumTextureUnitStates() < 2) {
-        pass->createTextureUnitState();
-    }
-    pass->getTextureUnitState(0)->setTextureName(mAccumRTTName);
-    pass->getTextureUnitState(1)->setTextureName(mPrevFrameRTTName);
-
-    auto* mirror = mSpec.getParam("material_out");
-    if (mirror) mirror->stringVal = mGeneratedMaterialName;
-}
-
-void TextureFeedbackNode::_swapForTest() {
-    std::swap(mPrevFrameRTT, mAccumRTT);
-    std::swap(mPrevFrameRTTName, mAccumRTTName);
-    if (!mGeneratedMaterial.isNull()) {
-        auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
-        if (pass->getNumTextureUnitStates() >= 2) {
-            pass->getTextureUnitState(0)->setTextureName(mAccumRTTName);
-            pass->getTextureUnitState(1)->setTextureName(mPrevFrameRTTName);
-        }
-    }
+    pass->setLightingEnabled(false);
+    pass->createTextureUnitState(mFeedbackTexName)->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
+    if (auto* mirror = mSpec.getParam("material_out")) mirror->stringVal = mGeneratedMaterialName;
 }
 
 void TextureFeedbackNode::update() {
     if (!mEnabled) return;
 
-    initRTTs();
     buildMaterialIfNeeded();
 
     auto* bmParam = mSpec.getParam("blend_mode");
@@ -278,13 +188,12 @@ void TextureFeedbackNode::update() {
     bool clearVal = (itClear != in.end() && itClear->second->getValue() > 0.5f);
     mWasClearedThisFrame = false;
     if (clearVal && !mPrevClearState) {
-        clearRTT(mPrevFrameRTT);
-        clearRTT(mAccumRTT);
+        std::fill(mAccum.begin(), mAccum.end(), 0);
         mWasClearedThisFrame = true;
     }
     mPrevClearState = clearVal;
 
-    // Paramètres de feedback (lus une fois — servent au pas CPU ET aux uniforms shader).
+    // Paramètres de feedback.
     {
         auto* decayP = mSpec.getParam("decay");
         auto* zoomP  = mSpec.getParam("zoom");
@@ -297,12 +206,9 @@ void TextureFeedbackNode::update() {
     }
 
     // v3.5.2 Sprint S8 Lot AL — résout la texture amont via `source_texture`.
-    // M6 — au lieu de la binder telle quelle, elle alimente la boucle de feedback
-    // CPU (stepFeedback) ; c'est la texture ACCUMULÉE (traînées) qui est liée à TUS0.
-    bool sourceBound = false;
     std::string srcTexName;
     auto* animator = Animator::instance();
-    if (animator && !mGeneratedMaterial.isNull()) {
+    if (animator) {
         auto itSrc = in.find("source_texture");
         if (itSrc != in.end()) {
             auto sources = animator->getSourceNodes(itSrc->second);
@@ -326,74 +232,13 @@ void TextureFeedbackNode::update() {
         }
     }
 
-    // M6 — pas de feedback CPU + bind de l'accumulateur sur TUS0.
-    if (!mGeneratedMaterial.isNull()) {
-        if (mWasClearedThisFrame && mAccumInit)
-            std::fill(mAccum.begin(), mAccum.end(), 0); // le trigger clear vide aussi l'accumulateur CPU
-        if (!srcTexName.empty()) {
-            stepFeedback(srcTexName, mFbDecay, mFbZoom, mFbDx, mFbDy, mFbRot);
-            auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
-            if (pass->getNumTextureUnitStates() > 0 && !mFeedbackTex.isNull()) {
-                pass->getTextureUnitState(0)->setTextureName(mFeedbackTexName);
-                sourceBound = true;
-            }
-        }
-    }
-
-    // ── v3.5.2 final: push uniforms to the cloned material ──────────────
-    if (!mGeneratedMaterial.isNull()
-     && mGeneratedMaterial->getNumTechniques() > 0
-     && mGeneratedMaterial->getTechnique(0)->getNumPasses() > 0) {
-        auto* pass = mGeneratedMaterial->getTechnique(0)->getPass(0);
-        if (pass->hasFragmentProgram()) {
-            auto fp = pass->getFragmentProgramParameters();
-            if (!fp.isNull()) {
-                auto* decayP = mSpec.getParam("decay");
-                auto* zoomP  = mSpec.getParam("zoom");
-                float decay = decayP ? decayP->floatVal : 0.95f;
-                float zoom  = zoomP  ? zoomP->floatVal  : 1.0f;
-                float dx = 0, dy = 0, rot = 0;
-                if (auto it = in.find("displacement.x"); it != in.end()) dx = it->second->getValue();
-                if (auto it = in.find("displacement.y"); it != in.end()) dy = it->second->getValue();
-                if (auto it = in.find("rotate"); it != in.end()) rot = it->second->getValue();
-                int blendModeInt = static_cast<int>(mBlendMode);
-
-                auto setIfExists = [&](const std::string& name, auto value) {
-                    if (fp->_findNamedConstantDefinition(name) != nullptr) {
-                        fp->setNamedConstant(name, value);
-                    }
-                };
-                setIfExists("decay", decay);
-                setIfExists("zoom",  zoom);
-                setIfExists("rotateAngle", rot);
-                setIfExists("blendMode", blendModeInt);
-                if (fp->_findNamedConstantDefinition("displacement") != nullptr) {
-                    Ogre::Vector2 d(dx, dy);
-                    fp->setNamedConstant("displacement", d);
-                }
-            }
-        }
-
-        // RTT swap each frame: the texture written last frame becomes prevFrame
-        // input next frame. The PostProcessStack will blit the live viewport
-        // into mAccumRTT before the material is bound for the fullscreen pass.
-        // M6 — NE PAS réécraser TUS0 si une `source_texture` y a été bindée juste
-        // au-dessus (sinon la source n'était jamais affichée — bug du même update).
-        if (pass->getNumTextureUnitStates() >= 2) {
-            if (!sourceBound) pass->getTextureUnitState(0)->setTextureName(mAccumRTTName);
-            pass->getTextureUnitState(1)->setTextureName(mPrevFrameRTTName);
-        }
-    }
+    stepFeedback(srcTexName, mFbDecay, mFbZoom, mFbDx, mFbDy, mFbRot);
 
     auto& out = getOutputs();
     auto itReady = out.find("material_ready");
     if (itReady != out.end()) {
-        itReady->second->setValue((!mGeneratedMaterial.isNull()
-                                   && !mPrevFrameRTT.isNull()
-                                   && !mAccumRTT.isNull()) ? 1.0f : 0.0f);
+        itReady->second->setValue(mGeneratedMaterial.isNull() ? 0.0f : 1.0f);
     }
-
-    fireUpdate();
 }
 
 void TextureFeedbackNode::cleanup() {
@@ -401,15 +246,12 @@ void TextureFeedbackNode::cleanup() {
         Ogre::MaterialManager::getSingleton().remove(mGeneratedMaterialName);
         mGeneratedMaterial.setNull();
     }
-    destroyRTTs();
-    // M6 — libère la texture dynamique de feedback.
     if (!mFeedbackTex.isNull()) {
         Ogre::TextureManager::getSingleton().remove(mFeedbackTexName);
         mFeedbackTex.setNull();
     }
     mAccum.clear();
     mSrcBuf.clear();
-    mAccumInit = false;
 }
 
 } // namespace bbfx

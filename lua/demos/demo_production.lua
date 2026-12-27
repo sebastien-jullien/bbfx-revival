@@ -24,7 +24,6 @@ print("Controls:")
 print("  R      : Start/stop recording inputs")
 print("  P      : Replay last session (offline mode)")
 print("  E      : Export frames during replay")
-print("  H      : Toggle HUD")
 print("  ESC    : Quit")
 print("")
 print("Pipeline steps:")
@@ -50,6 +49,7 @@ camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 
 local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "prod_perlin")
 perlinFx:enable()
+perlinFx:getInput("density"):setValue(25)   -- taille du bruit, dans l'unité du maillage
 local head = Object:fromMesh("prod_perlin")
 
 -- Audio (optional)
@@ -58,7 +58,7 @@ _G._bbfx_audio = audioInst
 
 -- State
 local recording = false
-local sessionFile = "session.bbfx-session"
+local sessionFile = nil   -- dernière prise, datée, dans Documents/BBFx/recordings
 
 -- Main update
 local animator = bbfx.Animator.instance()
@@ -75,7 +75,7 @@ local updateNode = bbfx.LuaAnimationNode(UID("prodDemo/"), function(self)
     -- R: toggle record
     if keyboard:wasKeyPressed(114) then
         if not recording then
-            record(sessionFile)
+            sessionFile = record()
             recording = true
             print("[demo] Recording started...")
         else
@@ -87,14 +87,18 @@ local updateNode = bbfx.LuaAnimationNode(UID("prodDemo/"), function(self)
 
     -- P: replay offline
     if keyboard:wasKeyPressed(112) then
-        bbfx.Engine.instance():setOfflineMode(60)
-        replay(sessionFile)
-        print("[demo] Replaying in offline mode (60fps)...")
+        if sessionFile then
+            bbfx.Engine.instance():setOfflineMode(60)
+            replay(sessionFile)
+            print("[demo] Replaying in offline mode (60fps)...")
+        else
+            print("[demo] Nothing recorded yet: press R first.")
+        end
     end
 
     -- E: toggle export
     if keyboard:wasKeyPressed(101) then
-        if export_toggle("output/frames") then
+        if export_toggle() then
             print("[demo] Exporting PNG frames...")
         else
             print("[demo] Export stopped.")

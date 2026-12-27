@@ -5,9 +5,9 @@ in vec2 uv0;
 uniform mat4 worldViewProj;
 uniform mat4 world;
 uniform float time;
-uniform float amplitude;
-uniform float frequency;
-uniform float speed;
+uniform float amplitude; // def 5.0
+uniform float frequency; // def 0.1
+uniform float speed; // def 6.0
 out vec2 oUv0;
 out vec3 oNormal;
 void main() {

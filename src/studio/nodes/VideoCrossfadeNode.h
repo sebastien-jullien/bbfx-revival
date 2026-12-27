@@ -38,8 +38,6 @@ private:
     std::string mGeneratedMaterialName;
     std::string mPrevTexA, mPrevTexB;
     float mPrevBeta = -1.0f; // -1 forces first apply
-    float mAccumulatedTime = 0.0f;
-    float mPrevDt = 1.0f / 60.0f;
 
     static int sCounter;
 

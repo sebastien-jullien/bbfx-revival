@@ -1,8 +1,10 @@
 #pragma once
 
 #include "CommandManager.h"
-#include "../../core/ParamSpec.h"
+#include <nlohmann/json.hpp>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 #include <sol/forward.hpp>
 
@@ -11,21 +13,51 @@ namespace bbfx {
 /// Deferred deletion queue — filled by DeleteNodeCommand, processed by StudioApp::renderFrame()
 extern std::vector<std::string> gPendingDeletes;
 
+class AnimationNode;   // forward
 class NodeEditorPanel; // forward
+
+/// Appelé juste avant la destruction d'un nœud, pour que l'interface oublie ses
+/// références (sélection, gizmo, caméra, éditeur de nœuds). nullptr pour l'ôter.
+void setNodeDestroyHook(std::function<void(AnimationNode&)> hook);
+
+/// Détruit tout de suite un nœud inscrit. Rend false s'il n'existe pas.
+bool destroyNodeNow(const std::string& name);
+
+/// Détruit les nœuds en attente de suppression. Rend leur nombre.
+int flushPendingDeletes();
+
 void setNodeEditorForCommands(NodeEditorPanel* panel);
+NodeEditorPanel* nodeEditorForCommands();
+
+/// Supprime ces nœuds en une seule commande annulable. L'horloge, unique, reste.
+void deleteNodes(const std::vector<std::string>& names, sol::state& lua);
+
+/// Copie ces nœuds en une seule commande annulable ; un objet de la scène arrive à côté de
+/// son modèle. Rend le nom de chaque copie, dans l'ordre des nœuds copiés.
+std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vector<std::string>& names, sol::state& lua);
+
+/// Montre ou cache ces nœuds, selon l'état du premier. Annulable.
+void toggleNodesVisible(const std::vector<std::string>& names);
 
 class CreateNodeCommand : public Command {
 public:
+    /// `saved` : état du nœud à obtenir (voir captureNode), même incomplet.
     CreateNodeCommand(const std::string& typeName, const std::string& nodeName,
-                      sol::state& lua);
+                      sol::state& lua, nlohmann::json saved = nullptr);
     void execute() override;
     void undo() override;
     std::string description() const override;
+    /// Nom réel du nœud, connu après execute() (différent du nom demandé s'il était pris).
+    const std::string& nodeName() const { return mNodeName; }
+    /// Vrai si le dernier execute() a bien créé un nœud.
+    bool created() const { return mCreated; }
 private:
     std::string mTypeName;
     std::string mNodeName;
     sol::state& mLua;
-    bool mExecuted = false;
+    nlohmann::json mSaved;
+    bool mCreated = false;
+    std::vector<std::string> mCompanions; // nœuds créés avec lui (chaîne audio)
     float mSavedPosX = 0, mSavedPosY = 0;
     bool mHasSavedPos = false;
 };
@@ -38,13 +70,10 @@ public:
     std::string description() const override;
 private:
     std::string mNodeName;
-    std::string mTypeName;
     sol::state& mLua;
-    struct SavedPort { std::string name; float value; };
-    std::vector<SavedPort> mSavedInputs;
+    nlohmann::json mSaved;   // état du nœud, voir captureNode
     struct SavedLink { std::string fromNode, fromPort, toNode, toPort; };
     std::vector<SavedLink> mSavedLinks;
-    std::vector<ParamDef> mSavedParams;
     float mSavedPosX = 0, mSavedPosY = 0;
     bool mHasSavedPos = false;
 };

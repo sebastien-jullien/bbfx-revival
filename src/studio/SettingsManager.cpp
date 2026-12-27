@@ -1,12 +1,9 @@
 #include "SettingsManager.h"
+#include "../core/UserPaths.h"
 #include <nlohmann/json.hpp>
 #include <fstream>
 #include <filesystem>
 #include <iostream>
-
-#ifdef _WIN32
-#include <shlobj.h>
-#endif
 
 using json = nlohmann::json;
 
@@ -18,15 +15,7 @@ SettingsManager& SettingsManager::instance() {
 }
 
 static std::string getDefaultPath() {
-#ifdef _WIN32
-    char appdata[MAX_PATH];
-    if (SHGetFolderPathA(nullptr, CSIDL_APPDATA, nullptr, 0, appdata) == S_OK) {
-        std::string dir = std::string(appdata) + "\\BBFx";
-        std::filesystem::create_directories(dir);
-        return dir + "\\settings.json";
-    }
-#endif
-    return "bbfx-studio-settings.json";
+    return (UserPaths::settingsDir() / "settings.json").string();
 }
 
 void SettingsManager::load(const std::string& path) {
@@ -50,15 +39,13 @@ void SettingsManager::load(const std::string& path) {
         }
         if (j.contains("pluginsLastScanAt")) mSettings.pluginsLastScanAt = j["pluginsLastScanAt"];
         if (j.contains("communityCacheTTL")) mSettings.communityCacheTTL = j["communityCacheTTL"];
+        if (j.contains("commandPortEnabled")) mSettings.commandPortEnabled = j["commandPortEnabled"];
         if (j.contains("defaultLightingMode")) mSettings.defaultLightingMode = j["defaultLightingMode"];
         // v3.5.2 — Window geometry
         if (j.contains("windowX"))      mSettings.windowX = j["windowX"];
         if (j.contains("windowY"))      mSettings.windowY = j["windowY"];
         if (j.contains("windowWidth"))  mSettings.windowWidth = j["windowWidth"];
         if (j.contains("windowHeight")) mSettings.windowHeight = j["windowHeight"];
-        // v3.5 Lot V — GitHub publishing token (scrambled). `githubToken`
-        // here is already post-XOR ; callers should go through
-        // GitHubPublisher::decodeStoredToken to get the raw OAuth token.
         if (j.contains("githubToken")) mSettings.githubToken = j["githubToken"];
         if (j.contains("githubLogin")) mSettings.githubLogin = j["githubLogin"];
     } catch (const std::exception& e) {
@@ -79,6 +66,7 @@ void SettingsManager::save() const {
         j["enabledPlugins"] = mSettings.enabledPlugins;
         j["pluginsLastScanAt"] = mSettings.pluginsLastScanAt;
         j["communityCacheTTL"] = mSettings.communityCacheTTL;
+        j["commandPortEnabled"] = mSettings.commandPortEnabled;
         j["defaultLightingMode"] = mSettings.defaultLightingMode;
         // v3.5.2 — Window geometry
         j["windowX"]      = mSettings.windowX;
@@ -87,8 +75,14 @@ void SettingsManager::save() const {
         j["windowHeight"] = mSettings.windowHeight;
         j["githubToken"]       = mSettings.githubToken;
         j["githubLogin"]       = mSettings.githubLogin;
-        std::ofstream f(p);
-        f << j.dump(2);
+        const std::string text = j.dump(2, ' ', false, json::error_handler_t::replace);
+        {
+            std::ofstream f(p + ".tmp", std::ios::binary);
+            f << text;
+            f.flush();
+            if (!f) throw std::runtime_error("cannot write " + p + ".tmp");
+        }
+        std::filesystem::rename(p + ".tmp", p);
     } catch (const std::exception& e) {
         std::cerr << "[Settings] Failed to save: " << e.what() << std::endl;
     }

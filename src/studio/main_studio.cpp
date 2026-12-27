@@ -1,3 +1,4 @@
+#include "../core/UserPaths.h"
 #include "StudioApp.h"
 #include "SettingsManager.h"
 #include "../platform.h"
@@ -8,7 +9,7 @@
 #include "../plugin/PluginManager.h"
 #include "../plugin/PluginValidator.h"
 #include "../plugin/DeepLinkHandler.h"
-#include "../plugin/DeepLinkRegistry.h"
+#include "../plugin/GitHubPublisher.h"
 #include "SettingsManager.h"
 #include <ogre_lua/ogre_lua.h>
 
@@ -37,17 +38,17 @@ std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
 
 int main(int argc, char* argv[]) {
     try {
-        // Set working directory to executable location (so resources.cfg is found)
-        auto exePath = std::filesystem::path(argv[0]).parent_path();
-        if (!exePath.empty()) {
-            std::filesystem::current_path(exePath);
-        }
+#ifdef _MSC_VER
+        // Pendant les tests, une assertion s'écrit au journal au lieu d'attendre un clic.
+        if (bbfx::UserPaths::isOverridden()) _set_error_mode(_OUT_TO_STDERR);
+#endif
+        bbfx::UserPaths::enterProgramDir();
         auto projectRoot = findProjectRoot(std::filesystem::current_path());
 
         sol::state lua;
         lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string,
                            sol::lib::table, sol::lib::io, sol::lib::os,
-                           sol::lib::package, sol::lib::coroutine);
+                           sol::lib::package, sol::lib::coroutine, sol::lib::utf8);
 
         // Prepend lua/ to package.path
         std::string packagePath = lua["package"]["path"].get<std::string>();
@@ -59,7 +60,7 @@ int main(int argc, char* argv[]) {
 
         // Register bindings
         ogre_lua::register_all(lua);
-        bbfx::register_bbfx_bindings(lua);
+        const bbfx::BbfxBindings bindings(lua);
         // v3.5 Lot P — ImGui widget bindings (Studio-only, headless has no
         // ImGui context). Must come before plugin scan so plugins with
         // `ui` permission see bbfx.ui.* populated.
@@ -69,6 +70,7 @@ int main(int argc, char* argv[]) {
         // knows which plugins to turn on. StudioApp will load() again in its
         // constructor, which is idempotent.
         bbfx::SettingsManager::instance().load();
+        bbfx::GitHubPublisher::protectStoredToken();
 
         // v3.5 Lot A: scan installed plugins so they are discoverable by
         // bbfx.plugin.list() and by the Studio panels registered later.
@@ -81,15 +83,6 @@ int main(int argc, char* argv[]) {
             std::cout << "[Studio] Plugins: found " << ids.size()
                       << " at " << bbfx::PluginManager::instance().getUserPluginsDir()
                       << std::endl;
-        }
-
-        // v3.5 Lot D: auto-enable plugins persisted from previous sessions.
-        bbfx::PluginManager::instance().autoEnableFromSettings();
-
-        // v3.5 Lot I: register the bbfx:// URL scheme (HKCU, idempotent).
-        {
-            auto exe = std::filesystem::canonical(argv[0]).string();
-            bbfx::DeepLinkRegistry::registerScheme(exe);
         }
 
         // Create core singletons (owned here, shared via singletons)
@@ -105,6 +98,7 @@ int main(int argc, char* argv[]) {
         // Parse arguments
         std::string initialScript;
         std::string initialDemo;
+        std::string initialProject;
         std::string deepLink;
         bool forceDefault = false;
         bool forceReset = false;
@@ -119,7 +113,7 @@ int main(int argc, char* argv[]) {
                 auto& settings = bbfx::SettingsManager::instance();
                 settings.set(bbfx::Settings{}); // defaults
                 settings.save();
-                std::filesystem::remove("imgui.ini");
+                std::filesystem::remove(bbfx::UserPaths::settingsFile("imgui.ini"));
                 std::cout << "[Studio] --clear: factory reset (settings + layout deleted)" << std::endl;
                 forceDefault = true;
             } else if (arg == "--build") {
@@ -169,7 +163,7 @@ int main(int argc, char* argv[]) {
                         std::cerr << "[Studio] " << op << " requires an argument" << std::endl;
                         return 1;
                     }
-                    target = argv[++i];
+                    target = bbfx::UserPaths::fromCommandLine(argv[++i]);
                 }
                 bbfx::PluginManager::instance().scanDirectories();
                 int rc = 0;
@@ -180,7 +174,7 @@ int main(int argc, char* argv[]) {
                         std::cerr << "install failed: " << err << std::endl;
                         rc = 1;
                     } else {
-                        bbfx::PluginManager::instance().enable(id);
+                        bbfx::PluginManager::instance().enable(id, /*restored=*/true);
                         std::cout << "installed " << id << std::endl;
                     }
                 } else if (op == "--uninstall") {
@@ -200,7 +194,7 @@ int main(int argc, char* argv[]) {
                         std::cout << "valid: " << target << std::endl;
                     }
                 } else if (op == "--export-plugin") {
-                    std::cout << "export: interactive mode — use File > Export Plugin"
+                    std::cout << "export: interactive mode - use File > Export Plugin"
                                << std::endl;
                     rc = 0;
                 } else if (op == "--list-plugins") {
@@ -210,19 +204,18 @@ int main(int argc, char* argv[]) {
                 }
                 return rc;
             } else if (arg[0] != '-') {
-                initialScript = arg;
+                // Un projet (double-clic dans l'explorateur) ou un script de scène.
+                const bool project = std::filesystem::path(arg).extension() == ".bbfx-project";
+                (project ? initialProject : initialScript) = bbfx::UserPaths::fromCommandLine(arg);
             }
         }
 
         // --reset: bypass saved project + layout for this session (like first launch)
         // Does NOT modify settings on disk.
         if (forceReset) {
-            auto cwd = std::filesystem::current_path();
-            std::cout << "[Studio] --reset: cwd=" << cwd.string() << std::endl;
-            bool r1 = std::filesystem::remove("imgui.ini");
-            bool r2 = std::filesystem::remove("node_editor.json");
-            std::cout << "[Studio] --reset: removed imgui.ini=" << r1
-                      << " node_editor.json=" << r2 << std::endl;
+            const auto layout = bbfx::UserPaths::settingsFile("imgui.ini");
+            std::filesystem::remove(layout);
+            std::cout << "[Studio] --reset: removed " << layout.string() << std::endl;
             forceDefault = true;
             std::cout << "[Studio] --reset: fresh session (default template + reset layout)" << std::endl;
         }
@@ -232,7 +225,7 @@ int main(int argc, char* argv[]) {
         }
 
         // Run the Studio application
-        bbfx::StudioApp app(lua, initialScript, forceDefault, forceReset, initialDemo);
+        bbfx::StudioApp app(lua, initialScript, forceDefault, forceReset, initialDemo, initialProject);
         if (fullscreen) {
             SDL_SetWindowFullscreen(app.getEngine()->getSDLWindow(), true);
         }
@@ -245,6 +238,7 @@ int main(int argc, char* argv[]) {
         }
 
         app.run();
+        return app.exitCode();
 
     } catch (const Ogre::Exception& e) {
         std::cerr << "OGRE Exception: " << e.getFullDescription() << '\n';

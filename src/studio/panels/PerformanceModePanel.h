@@ -3,14 +3,27 @@
 #include <vector>
 #include <array>
 #include <functional>
+#include <map>
+#include <memory>
+#include <utility>
+#include <imgui.h>
 #include <sol/forward.hpp>
 #include "../DagSnapshot.h"
 #include "../ZoneSnapshot.h"
 
 namespace Ogre { class Camera; }
-namespace bbfx { class StudioEngine; class CompositorStackPanel; class SurfaceMap; class OutputManager; }
+namespace bbfx { class StudioEngine; class SurfaceMap; class OutputManager; class CompoundCommand; }
 
 namespace bbfx {
+
+class AnimationNode;
+struct MidiLearnTarget;
+
+/// Entrée d'un nœud proposée à un fader, avec sa course.
+struct FaderInput {
+    std::string port;
+    float min = 0.0f, max = 1.0f, value = 0.0f;
+};
 
 /// Performance Mode (F5): fullscreen viewport, trigger grid, faders, VU meters, BPM overlay, panic.
 class PerformanceModePanel {
@@ -18,6 +31,11 @@ public:
     explicit PerformanceModePanel(sol::state& lua);
 
     void render(StudioEngine* engine);
+    /// Coin en bas à droite de l'image du spectacle.
+    ImVec2 getViewCorner() const { return mViewCorner; }
+
+    /// Nouvelle scène : déclencheurs d'office, plus de faders, de clichés, de fondu ni de macro.
+    void reset();
 
     /// Callback for recording fader values to automation
     using RecordValueCb = std::function<void(const std::string& nodeName,
@@ -25,8 +43,17 @@ public:
     void setRecordValueCallback(RecordValueCb cb) { mRecordValueCb = std::move(cb); }
     void setRecordingState(bool rec, float beat) { mIsRecording = rec; mCurrentBeat = beat; }
 
-    /// Trigger the PANIC action from external code (e.g. StudioApp::panicAll). (v3.4 Lot M)
-    void triggerPanic();
+    /// À chaque image, mode Performance affiché ou non : macros, presets attendus et fondu A/B.
+    void update(float beat);
+
+    /// Mémorise la scène comme état de repos, celui que PANIC rend (OBJ-353-501).
+    void captureRest();
+    /// Vrai si un pad, un accord, une macro ou le fondu a la main sur la scène.
+    bool isLive() const;
+    /// Retour à l'état de repos : fondu, macro, accords et pads éteints sur toutes les pages,
+    /// nœuds chargés par les pads retirés. Un seul geste, annulable (OBJ-353-502 à 504).
+    std::unique_ptr<CompoundCommand> panicCommand(const std::string& title);
+    void setPanicCallback(std::function<void()> cb) { mPanicFn = std::move(cb); }
 
 private:
     void renderTriggerGrid();
@@ -36,7 +63,7 @@ private:
     void renderPanicButton();
 
     sol::state& mLua;
-    StudioEngine* mCurrentEngine = nullptr; ///< Transient, valid only during render()
+    StudioEngine* mCurrentEngine = nullptr;
 
     struct FaderSlot {
         std::string nodeName;
@@ -44,17 +71,22 @@ private:
         float value = 0.0f;
         float minVal = 0.0f;
         float maxVal = 1.0f;
-        // MIDI binding (v3.3)
-        int midiCC = -1;           // CC number (-1 = no binding)
-        int midiChannel = -1;      // channel (-1 = any)
-        int midiDeviceId = -1;     // device (-1 = any)
     };
     FaderSlot mFaders[8];
+    int mHoveredFader = -1;
+    static MidiLearnTarget midiTarget(const char* type, int index);
+    /// « CC 7 ch 1 », ou rien si la cible n'est reliée à aucun contrôle.
+    static std::string midiSource(const MidiLearnTarget& target);
+    static void toggleFaderLearn(int index);
+    void writeFader(const FaderSlot& fader, bool record);
+    static FaderInput faderInput(AnimationNode& node, const std::string& port, float value);
+    /// Entrées d'un nœud qu'on a envie de pousser en direct.
+    static std::vector<FaderInput> mainInputs(AnimationNode& node);
+    static void assign(FaderSlot& fader, const std::string& node, const FaderInput& input);
     RecordValueCb mRecordValueCb;
     bool mIsRecording = false;
     float mCurrentBeat = 0.0f;
 
-    float mBPM = 120.0f;
     float mRMS = 0.0f;
     float mBands[3] = {}; // low, mid, high
 
@@ -64,11 +96,10 @@ private:
         bool momentary = false; // true = active on press, off on release
         float hue = 0.0f;      // HSV hue 0-1 for button color
         bool active = false;    // current state
+        std::vector<int> presetInstances; // copies de presets chargées par ce déclencheur
         std::vector<std::string> macroActions; // v3.2.5: multi-action sequence (empty = single action)
-        // MIDI binding (v3.3)
-        int midiNote = -1;         // note number (-1 = no binding)
-        int midiChannel = -1;      // channel (-1 = any)
-        int midiDeviceId = -1;     // device (-1 = any)
+        bool held = false;      // tenu par un contrôleur
+        PortValues before;      // valeurs que ce pad a remplacées, rendues au deuxième appui
     };
 
     // MacroRunner state machine for deferred execution of macro sequences
@@ -77,7 +108,10 @@ private:
         int currentIndex = 0;
         float targetBeat = 0.0f;
         bool running = false;
-        void start(const std::vector<std::string>& actions) {
+        int page = -1, slot = -1;   // déclencheur qui a lancé la macro
+        void start(const std::vector<std::string>& actions, int fromPage, int fromSlot) {
+            page = fromPage;
+            slot = fromSlot;
             pendingActions = actions;
             currentIndex = 0;
             running = true;
@@ -89,7 +123,7 @@ private:
 
 public:
     // Auto-assign (v3.2.5)
-    void autoAssignFaders(const std::vector<std::string>& createdNodeNames);
+    void autoAssignFaders(const std::vector<std::string>& nodeNames);
     /// Auto-assign all DAG nodes' heuristic ports to empty faders
     void autoAssignAllFaders();
 private:
@@ -101,28 +135,68 @@ private:
     std::vector<std::array<TriggerSlot, 16>> mTriggerPages;
     int mCurrentTriggerPage = 0;
 
-    void executeTriggerAction(const std::string& action);
+    /// Presets demandés dont on attend l'arrivée pour leur donner des faders.
+    std::vector<int> mAwaitedPresets;
+    void followAwaitedPresets();
     void activateTrigger(TriggerSlot& trig);
     void deactivateTrigger(TriggerSlot& trig);
 
-    // Rest snapshot for PANIC restore
-    DagSnapshot mRestSnapshot;
-    bool mRestCaptured = false;
+    std::function<void()> mPanicFn;
+    void advanceMacro();
+
+    DagSnapshot mRestSnapshot;      ///< état de repos, vide tant qu'aucune scène n'est chargée
 
     // Chord snapshots: chord name → DAG state
     std::map<std::string, DagSnapshot> mChordSnapshots;
 
     // Zone snapshots: chord name → zone warp/blend + camera state (v3.4 Lot O)
     std::map<std::string, ZoneSnapshot> mChordZoneSnapshots;
+    /// Surfaces telles qu'elles étaient juste avant que le spectacle les déplace.
     ZoneSnapshot mRestZoneSnapshot;
+    bool mZonesMoved = false;
+    struct Stage {
+        SurfaceMap* map = nullptr;
+        OutputManager* outputs = nullptr;
+        Ogre::Camera* camera = nullptr;
+        explicit operator bool() const { return map != nullptr; }
+    };
+    Stage stage() const;
+    void moveZones(const ZoneSnapshot& a, const ZoneSnapshot& b, float t);
+    void restZones();
 
-    // Crossfader A/B (v3.2.5)
-    DagSnapshot mSnapshotA, mSnapshotB;
-    ZoneSnapshot mZoneSnapshotA, mZoneSnapshotB; ///< Zone snapshot crossfade (v3.4 Lot O)
+    // ── Fondu A/B ──────────────────────────────────────────────────────
+    /// Un côté du fondu : un état de la scène, ou un preset dont les nœuds n'apparaissent
+    /// qu'en allant vers ce côté.
+    struct FadeSide {
+        std::string name = "(empty)";
+        DagSnapshot dag;
+        ZoneSnapshot zones;
+        int preset = 0;         ///< copie chargée pour ce côté
+        bool empty() const { return dag.empty(); }
+    };
+    FadeSide mSides[2];
     float mCrossfadePos = 0.0f;
+    float mAppliedPos = -1.0f;  ///< dernière position posée sur la scène (-1 : à reposer)
     bool mCrossfadeActive = false;
-    std::string mSnapshotAName = "(empty)";
-    std::string mSnapshotBName = "(empty)";
+    void captureSide(FadeSide& side, const FadeSide& other);
+    void advanceCrossfade();
+    void applyCrossfade();
+
+    /// Tout ce que le spectacle a changé : de quoi annuler un PANIC.
+    struct LiveState {
+        DagSnapshot dag;
+        ZoneSnapshot zones, restZones;
+        bool zonesMoved = false;
+        std::vector<std::array<std::pair<bool, std::vector<int>>, 16>> triggers;
+        std::vector<std::string> chords;
+        FadeSide sides[2];
+        float crossfade = 0.0f;
+        bool crossfadeActive = false;
+    };
+    LiveState liveState() const;
+    void backToRest();
+    void restore(const LiveState& before);
+    std::vector<int> livePresets() const;
     // Auto-crossfade
     bool mAutoFading = false;
     float mAutoStartBeat = 0.0f;
@@ -132,24 +206,21 @@ private:
     bool mAutoBounce = false;
 
     void renderCrossfader();
+    std::vector<std::pair<std::string, ImVec4>> mLayout;
+    void note(const char* name, ImVec2 from, ImVec2 to) { mLayout.emplace_back(name, ImVec4(from.x, from.y, to.x, to.y)); }
+    void noteItem(const char* name);
+    ImVec2 mViewCorner{0.0f, 0.0f};
 
-    // Compositor chain (delegates to CompositorStackPanel)
-    CompositorStackPanel* mCompositorStack = nullptr;
-    bool mCompositorsPending = false;
-    uint32_t mLastPerfW = 0, mLastPerfH = 0; // cached F5 viewport size for resize detection
-
-public:
-    void setCompositorStack(CompositorStackPanel* stack) { mCompositorStack = stack; }
-    void applyCompositorChain(StudioEngine* engine);
-    void removeCompositorChain(StudioEngine* engine);
 
 public:
+    /// Emplacement de chaque élément dessiné à la dernière image : x0, y0, x1, y1 en pixels.
+    const std::vector<std::pair<std::string, ImVec4>>& getLayout() const { return mLayout; }
 
-    /// Rebuild fader/trigger MIDI bindings from MidiLearnManager (single source of truth)
-    void syncMidiBindingsFromManager();
+public:
 
-    /// Force recapture of rest snapshot on next render (call after loadProject)
-    void resetRestSnapshot() { mRestCaptured = false; }
+    /// Un contrôleur pousse un fader (0 à 1) ou appuie sur un pad de la page affichée.
+    void moveFader(int index, float part);
+    void holdTrigger(int slot, bool pressed);
 
     /// Chord snapshot management (for ChordSystem → DagSnapshot connection)
     void captureChordSnapshot(const std::string& chordName);
@@ -162,13 +233,24 @@ public:
 
     /// Zone snapshot management (v3.4 Lot O — Scene Switcher)
     void captureChordZoneSnapshot(const std::string& chordName, const SurfaceMap& map, const Ogre::Camera* cam);
-    void applyChordZoneSnapshot(const std::string& chordName, SurfaceMap& map, OutputManager& mgr, Ogre::Camera* cam);
+    void applyChordZoneSnapshot(const std::string& chordName);
     void removeChordZoneSnapshot(const std::string& chordName);
-    bool hasChordZoneSnapshot(const std::string& chordName) const { return mChordZoneSnapshots.count(chordName) > 0; }
+    /// Vrai si l'accord a une scène de surfaces à appliquer.
+    bool hasChordZoneSnapshot(const std::string& chordName) const {
+        const auto it = mChordZoneSnapshots.find(chordName);
+        return it != mChordZoneSnapshots.end() && !it->second.empty();
+    }
+    /// Exécute l'action d'un pad ou de la timeline. Rend le numéro du preset demandé, ou 0.
+    int executeTriggerAction(const std::string& action);
+    bool isChordActive(const std::string& name) const;
+    /// Un nœud change de nom : faders, pads, clichés et fondu le suivent.
+    void renameNode(const std::string& from, const std::string& to);
+    /// L'accord change de nom sur la timeline : ses clichés et les pads qui l'appellent suivent.
+    void renameChord(const std::string& from, const std::string& to);
+    void setEngine(StudioEngine* engine) { mCurrentEngine = engine; }
     auto& getChordZoneSnapshots() { return mChordZoneSnapshots; }
     const auto& getChordZoneSnapshots() const { return mChordZoneSnapshots; }
     void setChordZoneSnapshots(const std::map<std::string, ZoneSnapshot>& snaps) { mChordZoneSnapshots = snaps; }
-    ZoneSnapshot& getRestZoneSnapshot() { return mRestZoneSnapshot; }
 
     /// Returns the name of the active chord that has a zone snapshot, or empty string if none.
     std::string getActiveSceneChord() const {
@@ -189,6 +271,9 @@ public:
     auto& getTriggerPages() { return mTriggerPages; }
     const auto& getTriggerPages() const { return mTriggerPages; }
     int getCurrentTriggerPage() const { return mCurrentTriggerPage; }
+    void nextTriggerPage() { if (!mTriggerPages.empty()) mCurrentTriggerPage = (mCurrentTriggerPage + 1) % static_cast<int>(mTriggerPages.size()); }
+    /// Commence, ou abandonne, l'apprentissage MIDI du fader survolé.
+    void learnHoveredFader() { if (mHoveredFader >= 0) toggleFaderLearn(mHoveredFader); }
     auto& getFaders() { return mFaders; }
     const auto& getFaders() const { return mFaders; }
     auto& getWheelPresets() { return mWheelPresets; }
@@ -202,7 +287,18 @@ public:
         mAutoTargetPos = (mCrossfadePos < 0.5f) ? 1.0f : 0.0f;
         mCrossfadeActive = true;
     }
-    void executeTriggerActionPublic(const std::string& action) { executeTriggerAction(action); }
+    float getCrossfadePos() const { return mCrossfadePos; }
+    bool isCrossfading() const { return mAutoFading; }
+    /// Mémorise l'état de la scène sur le côté A ou B du fondu.
+    void captureCrossfade(bool sideB);
+    /// Charge un preset d'un seul côté du fondu. Un côté encore vide prend la scène actuelle.
+    void loadPresetOnSide(bool sideB, const std::string& preset);
+    /// Clic sur un déclencheur : l'allume, ou l'éteint s'il l'est déjà.
+    void clickTrigger(int page, int slot);
+    void setCurrentTriggerPage(int page) {
+        if (page >= 0 && page < static_cast<int>(mTriggerPages.size())) mCurrentTriggerPage = page;
+    }
+    bool isMacroRunning() const { return mMacroRunner.running; }
 };
 
 } // namespace bbfx

@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -51,6 +52,7 @@ private:
     std::chrono::steady_clock::time_point mLastScan{};
     std::chrono::steady_clock::time_point mLastChange{};
     std::string                           mPendingPlugin;
+    std::set<std::string> mBroken;   // dernier rechargement en erreur : à réactiver une fois corrigé
 
     // watched: pluginId -> { file -> mtime }
     std::unordered_map<std::string,

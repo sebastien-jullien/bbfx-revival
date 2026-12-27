@@ -7,7 +7,7 @@ return {
         ParamSpec.shader("vert_shader", "passthrough.vert"),
         ParamSpec.shader("frag_shader", "sphere_trace.frag"),
         ParamSpec.float("morph", 0.5, {min=0, max=1, label="Morph"}),
-        ParamSpec.float("rotation_speed", 1.0, {min=0, max=5, label="Rotation Speed"}),
+        ParamSpec.float("rotation_speed", 3.0, {min=0, max=15, label="Rotation Speed"}),
     }),
     build = function(params)
         return {

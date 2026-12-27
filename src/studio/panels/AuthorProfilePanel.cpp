@@ -6,20 +6,11 @@
 #include <imgui.h>
 
 #include "../../plugin/CommunityIndex.h"
+#include "../OpenExternal.h"
 
 namespace bbfx {
 
 namespace {
-
-void openUrlInBrowser(const std::string& url) {
-    if (url.empty()) return;
-#ifdef _WIN32
-    std::string cmd = "start \"\" \"" + url + "\"";
-#else
-    std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
-#endif
-    std::system(cmd.c_str());
-}
 
 std::string formatInstalls(int n) {
     char buf[32];
@@ -39,7 +30,7 @@ void AuthorProfilePanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 520, 420 }, ImGuiCond_FirstUseEver);
-    std::string title = "Author — " + (mAuthor.empty() ? std::string("(none)")
+    std::string title = "Author - " + (mAuthor.empty() ? std::string("(none)")
                                                        : mAuthor) + "##bbfx_author";
     if (!ImGui::Begin(title.c_str(), open)) {
         ImGui::End();
@@ -83,7 +74,7 @@ void AuthorProfilePanel::render(bool* open) {
     ImGui::Spacing();
     if (ImGui::Button("Search GitHub for this author")) {
         std::string q = "https://github.com/search?q=" + mAuthor + "+bbfx&type=users";
-        openUrlInBrowser(q);
+        openLink(q);
     }
 
     ImGui::Separator();
@@ -98,7 +89,7 @@ void AuthorProfilePanel::render(bool* open) {
                 if (mOnSelect) mOnSelect(e->id);
             }
             ImGui::Indent();
-            ImGui::TextDisabled("%s  —  %s  —  %s installs",
+            ImGui::TextDisabled("%s  -  %s  -  %s installs",
                                  e->category.c_str(),
                                  e->license.c_str(),
                                  formatInstalls(e->installs).c_str());

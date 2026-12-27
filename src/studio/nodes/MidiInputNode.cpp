@@ -2,7 +2,7 @@
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiMessage.h"
 #include "../../core/AnimationPort.h"
-#include <iostream>
+#include <algorithm>
 
 namespace bbfx {
 
@@ -80,129 +80,98 @@ MidiInputNode::MidiInputNode(const std::string& name) : AnimationNode(name) {
 }
 
 void MidiInputNode::update() {
-    auto* mgr = MidiDeviceManager::instance();
-    if (!mgr) return;
-
-    int filterChannel = 0;
-    auto* chanParam = mSpec.getParam("channel");
-    if (chanParam) filterChannel = chanParam->intVal;
-
-    auto messages = mgr->poll();
+    const auto* midi = MidiDeviceManager::instance();
+    if (!midi) return;
     auto& outs = getOutputs();
-
-    // Reset one-frame pulses
     outs["clock_pulse"]->setValue(0.0f);
     outs["clock_beat"]->setValue(0.0f);
 
-    for (auto& msg : messages) {
-        // Channel filter
-        if (filterChannel > 0 && msg.channel != filterChannel) continue;
-
-        uint8_t type = msg.type();
-
-        if (type == MidiMessage::NoteOn && msg.data2 > 0) {
-            outs["note"]->setValue(static_cast<float>(msg.data1));
-            outs["velocity"]->setValue(msg.data2 / 127.0f);
-            outs["gate"]->setValue(1.0f);
-
-            // Check note triggers
-            for (int i = 1; i <= 4; ++i) {
-                auto* p = mSpec.getParam("trig" + std::to_string(i) + "_note");
-                if (p && (p->intVal == -1 || p->intVal == msg.data1)) {
-                    outs["trig" + std::to_string(i)]->setValue(1.0f);
-                }
-            }
-        }
-        else if (type == MidiMessage::NoteOff || (type == MidiMessage::NoteOn && msg.data2 == 0)) {
-            outs["gate"]->setValue(0.0f);
-            outs["velocity"]->setValue(0.0f);
-
-            for (int i = 1; i <= 4; ++i) {
-                auto* p = mSpec.getParam("trig" + std::to_string(i) + "_note");
-                if (p && (p->intVal == -1 || p->intVal == msg.data1)) {
-                    outs["trig" + std::to_string(i)]->setValue(0.0f);
-                }
-            }
-        }
-        else if (type == MidiMessage::ControlChange) {
-            outs["cc_number"]->setValue(static_cast<float>(msg.data1));
-
-            auto* ccModeParam = mSpec.getParam("cc_mode");
-            bool relativeMode = (ccModeParam && ccModeParam->intVal == 1);
-
-            if (relativeMode) {
-                // Relative/encoder: data2 < 64 = increment, >= 64 = decrement
-                float delta = (msg.data2 < 64) ? (msg.data2 / 127.0f) : -((128 - msg.data2) / 127.0f);
-                float cur = outs["cc_value"]->getValue();
-                outs["cc_value"]->setValue(std::max(0.0f, std::min(1.0f, cur + delta)));
-            } else {
-                outs["cc_value"]->setValue(msg.data2 / 127.0f);
-            }
-
-            // Route to configured CC outputs
-            for (int i = 1; i <= 8; ++i) {
-                auto* p = mSpec.getParam("cc" + std::to_string(i) + "_number");
-                if (p && p->intVal == msg.data1) {
-                    if (relativeMode) {
-                        float delta = (msg.data2 < 64) ? (msg.data2 / 127.0f) : -((128 - msg.data2) / 127.0f);
-                        float cur = outs["cc" + std::to_string(i)]->getValue();
-                        outs["cc" + std::to_string(i)]->setValue(std::max(0.0f, std::min(1.0f, cur + delta)));
-                    } else {
-                        outs["cc" + std::to_string(i)]->setValue(msg.data2 / 127.0f);
-                    }
-                }
-            }
-
-            // Bank select
-            if (msg.data1 == 0) outs["bank_msb"]->setValue(static_cast<float>(msg.data2));
-            if (msg.data1 == 32) outs["bank_lsb"]->setValue(static_cast<float>(msg.data2));
-        }
-        else if (type == MidiMessage::PitchBend) {
-            int bend = (msg.data2 << 7) | msg.data1; // 0-16383, center=8192
-            outs["pitch_bend"]->setValue((bend - 8192) / 8192.0f); // -1.0 to 1.0
-        }
-        else if (type == MidiMessage::ChannelAftertouch) {
-            outs["aftertouch"]->setValue(msg.data1 / 127.0f);
-        }
-        else if (type == MidiMessage::ProgramChange) {
-            outs["program"]->setValue(static_cast<float>(msg.data1));
-        }
-
-        // MIDI Clock messages (system real-time, no channel)
-        if (msg.status == MidiMessage::Clock) {
-            outs["clock_pulse"]->setValue(1.0f);
-            mClockCount++;
-            // Estimate BPM from clock interval (24 ppqn)
-            if (msg.timestamp > 0.0 && mLastClockTime > 0.0) {
-                double interval = msg.timestamp - mLastClockTime;
-                if (interval > 0.0 && interval < 1.0) { // sanity: <1 second
-                    // 24 clocks per beat → beat duration = interval * 24
-                    double beatDuration = interval * 24.0;
-                    double bpm = 60.0 / beatDuration;
-                    // Smooth with low-pass filter
-                    mClockBPM = (mClockBPM > 0.0) ? mClockBPM * 0.9 + bpm * 0.1 : bpm;
-                    outs["clock_bpm"]->setValue(static_cast<float>(mClockBPM));
-                }
-            }
-            mLastClockTime = msg.timestamp;
-            // Beat pulse every 24 clocks
-            if (mClockCount >= 24) {
-                outs["clock_beat"]->setValue(1.0f);
-                mClockCount = 0;
-            }
-        }
-        else if (msg.status == MidiMessage::Start || msg.status == MidiMessage::Continue) {
-            mTransportRunning = true;
-            mClockCount = 0;
-            outs["transport"]->setValue(1.0f);
-        }
-        else if (msg.status == MidiMessage::Stop) {
-            mTransportRunning = false;
-            outs["transport"]->setValue(0.0f);
-        }
+    const int channel = mSpec.getParam("channel")->intVal;
+    for (const auto& msg : midi->messages()) {
+        if (msg.channel() == 0) receiveSystem(msg);
+        else if (channel == 0 || msg.channel() == channel) receive(msg);
     }
+}
 
-    fireUpdate();
+void MidiInputNode::setTriggers(int note, float value) {
+    for (int i = 1; i <= 4; ++i) {
+        const std::string trigger = "trig" + std::to_string(i);
+        const int wanted = mSpec.getParam(trigger + "_note")->intVal;
+        if (wanted == -1 || wanted == note) getOutputs()[trigger]->setValue(value);
+    }
+}
+
+void MidiInputNode::receive(const MidiMessage& msg) {
+    auto& outs = getOutputs();
+    const float value = msg.data2 / 127.0f;
+    if (msg.isNoteOn()) {
+        outs["note"]->setValue(msg.data1);
+        outs["velocity"]->setValue(value);
+        outs["gate"]->setValue(1.0f);
+        setTriggers(msg.data1, 1.0f);
+    } else if (msg.isNoteOff()) {
+        outs["gate"]->setValue(0.0f);
+        outs["velocity"]->setValue(0.0f);
+        setTriggers(msg.data1, 0.0f);
+    } else if (msg.type() == MidiMessage::ControlChange) {
+        const bool relative = mSpec.getParam("cc_mode")->intVal == 1;
+        // Bouton sans fin : 1 à 63 monte, 64 à 127 descend.
+        const float step = msg.data2 < 64 ? value : (msg.data2 - 128) / 127.0f;
+        const auto write = [&](AnimationPort* port) {
+            port->setValue(relative ? std::clamp(port->getValue() + step, 0.0f, 1.0f) : value);
+        };
+        outs["cc_number"]->setValue(msg.data1);
+        write(outs["cc_value"]);
+        for (int i = 1; i <= 8; ++i) {
+            const std::string output = "cc" + std::to_string(i);
+            if (mSpec.getParam(output + "_number")->intVal == msg.data1) write(outs[output]);
+        }
+        if (msg.data1 == 0) outs["bank_msb"]->setValue(msg.data2);
+        if (msg.data1 == 32) outs["bank_lsb"]->setValue(msg.data2);
+    } else if (msg.type() == MidiMessage::PitchBend) {
+        const int bend = (msg.data2 << 7) | msg.data1;      // 0 à 16383, repos à 8192
+        outs["pitch_bend"]->setValue((bend - 8192) / 8192.0f);
+    } else if (msg.type() == MidiMessage::ChannelAftertouch) {
+        outs["aftertouch"]->setValue(msg.data1 / 127.0f);
+    } else if (msg.type() == MidiMessage::ProgramChange) {
+        outs["program"]->setValue(msg.data1);
+    }
+}
+
+void MidiInputNode::receiveSystem(const MidiMessage& msg) {
+    auto& outs = getOutputs();
+    if (msg.type() == MidiMessage::Start || msg.type() == MidiMessage::Continue) {
+        if (msg.type() == MidiMessage::Start) mClockCount = 0;
+        outs["transport"]->setValue(1.0f);
+        return;
+    }
+    if (msg.type() == MidiMessage::Stop) {
+        outs["transport"]->setValue(0.0f);
+        return;
+    }
+    if (msg.type() != MidiMessage::Clock) return;
+
+    // Une seule horloge à la fois : celle d'un autre appareil prend la suite quand la première se tait.
+    const auto now = std::chrono::steady_clock::now();
+    if (msg.deviceId != mClockDevice) {
+        if (!mClocks.empty() && now - mLastClock < std::chrono::seconds(1)) return;
+        mClocks.clear();
+        mClockDevice = msg.deviceId;
+    }
+    mLastClock = now;
+
+    outs["clock_pulse"]->setValue(1.0f);
+    if (mClockCount == 0) outs["clock_beat"]->setValue(1.0f);
+    mClockCount = (mClockCount + 1) % 24;
+
+    // Tempo moyen des deux derniers battements : les heures d'arrivée sont à une milliseconde près.
+    constexpr size_t kWindow = 48, kEnough = 12;
+    if (!mClocks.empty() && msg.timestamp - mClocks.back() > 0.25) mClocks.clear();     // l'horloge s'était arrêtée
+    mClocks.push_back(msg.timestamp);
+    if (mClocks.size() > kWindow + 1) mClocks.pop_front();
+    const double elapsed = mClocks.back() - mClocks.front();
+    if (mClocks.size() > kEnough && elapsed > 0.0)
+        outs["clock_bpm"]->setValue(static_cast<float>(60.0 / 24.0 * (mClocks.size() - 1) / elapsed));
 }
 
 } // namespace bbfx

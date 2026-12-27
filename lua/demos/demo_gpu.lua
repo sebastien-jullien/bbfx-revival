@@ -40,23 +40,14 @@ camNode:attachObject(cam)
 camNode:setPosition(Ogre.Vector3(0, 0, 300))
 camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 
--- Geosphere with GPU Perlin shader (falls back to CPU PerlinFxNode if GPU shader fails)
-local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "gpu_perlin")
-perlinFx:enable()
-local head = Object:fromMesh("gpu_perlin")
-
-local gpuFx = nil
-local ok, err = pcall(function()
-    gpuFx = Shader:load("shaders/perlin_deform.glsl", {
-        mesh = head.movable,
-        displacement = 15.0,
-        frequency = 3.0,
-        speed = 1.5
-    })
-end)
-if not ok then
-    print("[demo_gpu] GPU shader failed, using CPU PerlinFxNode: " .. tostring(err))
-end
+-- Tête OGRE déformée par la carte graphique (perlin_deform.glsl)
+local head = Object:fromMesh("ogrehead.mesh")
+local gpuFx = Shader:load("perlin_deform.glsl", {
+    mesh = head.movable,
+    displacement = 4.0,    -- dans l'unité du maillage
+    frequency = 0.04,
+    speed = 1.0
+})
 
 -- Audio chain
 local audioInst = Audio:start()
@@ -70,7 +61,7 @@ hudInst:show()
 local animator = bbfx.Animator.instance()
 local tn = bbfx.RootTimeNode.instance()
 
-local baseDisplacement = 15.0
+local baseDisplacement = 4.0
 
 local updateNode = bbfx.LuaAnimationNode(UID("gpuDemo/"), function(self)
     local dtPort = self:getInput("dt")
@@ -80,14 +71,8 @@ local updateNode = bbfx.LuaAnimationNode(UID("gpuDemo/"), function(self)
     -- Rotate mesh
     head.node:yaw(Ogre.Radian(dt * 0.3))
 
-    -- Audio → displacement modulation (GPU shader or CPU fallback)
-    local rms = audioInst:getRMS()
-    if gpuFx then
-        gpuFx:setUniform("displacement", baseDisplacement + rms * 60.0)
-    else
-        local dispPort = perlinFx:getInput("displacement")
-        if dispPort then dispPort:setValue(baseDisplacement + rms * 60.0) end
-    end
+    -- Audio → displacement
+    gpuFx:setUniform("displacement", baseDisplacement * (1 + audioInst:getRMS() * 4))
 
     -- Update HUD
     hudInst:update(audioInst)
@@ -96,11 +81,11 @@ local updateNode = bbfx.LuaAnimationNode(UID("gpuDemo/"), function(self)
     if keyboard:wasKeyPressed(104) then hudInst:toggle() end  -- H
     if keyboard:wasKeyPressed(112) then perf() end             -- P
     if keyboard:wasKeyPressed(91) then                          -- [
-        baseDisplacement = math.max(1.0, baseDisplacement - 2.0)
+        baseDisplacement = baseDisplacement * 0.8
         print("[demo_gpu] Displacement: " .. baseDisplacement)
     end
     if keyboard:wasKeyPressed(93) then                          -- ]
-        baseDisplacement = baseDisplacement + 2.0
+        baseDisplacement = baseDisplacement * 1.25
         print("[demo_gpu] Displacement: " .. baseDisplacement)
     end
 end)

@@ -7,7 +7,7 @@ return {
         ParamSpec.shader("vert_shader", "passthrough.vert"),
         ParamSpec.shader("frag_shader", "cellular_automata.frag"),
         ParamSpec.float("scale", 20.0, {min=5, max=100, label="Scale"}),
-        ParamSpec.float("speed", 1.0, {min=0, max=5, label="Speed"}),
+        ParamSpec.float("speed", 3.0, {min=0, max=15, label="Speed"}),
         ParamSpec.float("threshold", 0.5, {min=0, max=1, label="Threshold"}),
     }),
     build = function(params)

@@ -15,12 +15,11 @@ void ToastSystem::toast(const std::string& message, ToastSeverity severity, floa
     }
 }
 
-void ToastSystem::render() {
+void ToastSystem::render(ImVec2 corner) {
     if (mToasts.empty()) return;
 
     float dt = ImGui::GetIO().DeltaTime;
-    ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-    float yOffset = displaySize.y - 40; // start from bottom
+    float yOffset = corner.y;
 
     // Iterate in reverse (newest at bottom)
     for (int i = static_cast<int>(mToasts.size()) - 1; i >= 0; --i) {
@@ -44,7 +43,7 @@ void ToastSystem::render() {
         ImVec2 textSize = ImGui::CalcTextSize(t.message.c_str());
         float boxW = textSize.x + 20;
         float boxH = textSize.y + 10;
-        float boxX = displaySize.x - boxW - 10;
+        float boxX = corner.x - boxW;
         float boxY = yOffset - boxH;
 
         ImGui::SetNextWindowPos({boxX, boxY});

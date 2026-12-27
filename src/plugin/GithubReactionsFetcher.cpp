@@ -1,5 +1,6 @@
 #include "plugin/GithubReactionsFetcher.h"
 
+#include "../studio/SettingsManager.h"
 #include <chrono>
 
 #include <nlohmann/json.hpp>
@@ -25,7 +26,7 @@ GithubReactionsFetcher::cached(int issueNumber) const {
     if (it == mCache.end()) return Result{};
     auto age = std::chrono::duration_cast<std::chrono::seconds>(
         std::chrono::steady_clock::now() - it->second.at).count();
-    if (age > mCacheTtlSec) return Result{};
+    if (age > SettingsManager::instance().get().communityCacheTTL) return Result{};
     return it->second.r;
 }
 

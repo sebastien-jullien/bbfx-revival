@@ -17,16 +17,13 @@ public:
     void render();
     void setPreviewRenderer(ShaderPreviewRenderer* renderer) { mRenderer = renderer; }
 
-    /// Callback: (shaderVertPath, shaderFragPath, targetNodeName)
-    using ApplyShaderCb = std::function<void(const std::string&, const std::string&, const std::string&)>;
+    /// Pose un shader sur l'objet choisi.
+    using ApplyShaderCb = std::function<void(const std::string& shaderFile)>;
     void setApplyCallback(ApplyShaderCb cb) { mApplyCb = std::move(cb); }
-
-    void setSelectedSceneObject(const std::string& name) { mSelectedSceneObj = name; }
 
 private:
     ShaderPreviewRenderer* mRenderer = nullptr;
     ApplyShaderCb mApplyCb;
-    std::string mSelectedSceneObj;
     int mSelectedShader = -1;
 
     struct ShaderInfo {

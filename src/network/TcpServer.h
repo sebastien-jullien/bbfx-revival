@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <vector>
 #include <queue>
@@ -26,6 +27,13 @@ namespace bbfx {
 /// Thread-safe TCP server for the BBFx shell.
 /// Accepts connections on a port, reads lines from clients,
 /// and queues them for the main thread to process.
+///
+/// Il n'écoute que sur ce PC, sauf adresse donnée explicitement (OBJ-353-140), et
+/// refuse ce qui ne vient pas d'un client de commandes : requête HTTP d'une page web
+/// ouverte sur ce PC, ligne démesurée, client en trop.
+///
+/// Les connexions n'appartiennent qu'au fil réseau, du démarrage à l'arrêt. Le reste du
+/// programme ne lui parle que par les deux files protégées et les compteurs atomiques.
 class TcpServer {
 public:
     struct Message {
@@ -33,10 +41,15 @@ public:
         std::string text;
     };
 
-    TcpServer(int port, int maxClients = 2);
+    static constexpr const char* LOCAL_ONLY = "127.0.0.1";
+    static constexpr const char* ALL_INTERFACES = "0.0.0.0";
+    static constexpr std::size_t MAX_LINE = 64 * 1024;
+
+    explicit TcpServer(int port, int maxClients = 2, const std::string& bindAddress = LOCAL_ONLY);
     ~TcpServer();
 
-    void start();
+    /// Rend faux si le port est déjà pris ou l'adresse invalide.
+    bool start();
     void stop();
 
     /// Poll for received messages (call from main thread).
@@ -46,25 +59,37 @@ public:
     void send(int clientId, const std::string& msg);
 
     bool isRunning() const { return mRunning.load(); }
+    int clientCount() const { return mClientCount.load(); }
 
 private:
-    void listenLoop();
-    void closeSocket(SocketType& sock);
-
-    int mPort;
-    int mMaxClients;
-    SocketType mListenSocket = INVALID_SOCK;
-    std::atomic<bool> mRunning{false};
-    std::thread mThread;
-
     // Client tracking
     struct Client {
         SocketType socket = INVALID_SOCK;
         int id = 0;
         std::string lineBuffer;
+        std::string outBuffer;      // réponse en cours d'envoi
+        bool greeted = false;       // première ligne examinée
+        bool closing = false;       // fermer une fois outBuffer envoyé
     };
-    std::vector<Client> mClients;
+
+    void listenLoop();
+    void closeSocket(SocketType& sock);
+    void acceptClients();
+    /// Rend faux quand la connexion doit être fermée.
+    bool receive(Client& client);
+    bool flush(Client& client);
+    void queueLines(Client& client);
+
+    int mPort;
+    int mMaxClients;
+    std::string mBindAddress;
+    SocketType mListenSocket = INVALID_SOCK;
+    std::atomic<bool> mRunning{false};
+    std::thread mThread;
+
+    std::vector<Client> mClients;   // fil réseau seulement
     int mNextClientId = 1;
+    std::atomic<int> mClientCount{0};
 
     // Thread-safe message queues
     std::mutex mInMutex;

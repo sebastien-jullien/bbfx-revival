@@ -1,14 +1,21 @@
 {
   "name": "PS5 DualSense - VJ default",
   "deviceType": "PS5",
-  "description": "Camera driven by gyroscope, faders on the touchpad, L2/R2 intensity and speed.",
+  "description": "L2 and R2 on faders 1 and 2, sticks on faders 3 to 6, buttons and directional pad on pads 1 to 8.",
   "mappings": [
-    { "source": "gyroX",        "target": "camera.rotX",       "scale": 0.02, "offset": 0.0, "invert": false },
-    { "source": "gyroY",        "target": "camera.rotY",       "scale": 0.02, "offset": 0.0, "invert": false },
-    { "source": "touchpad0X",   "target": "mixer.fader1",      "scale": 1.0,  "offset": 0.0, "invert": false },
-    { "source": "touchpad0Y",   "target": "mixer.fader2",      "scale": 1.0,  "offset": 0.0, "invert": true  },
-    { "source": "leftTrigger",  "target": "fx.intensity",      "scale": 1.0,  "offset": 0.0, "invert": false },
-    { "source": "rightTrigger", "target": "fx.speed",          "scale": 2.0,  "offset": 0.0, "invert": false },
-    { "source": "buttonA",      "target": "triggers.flash",    "scale": 1.0,  "offset": 0.0, "invert": false }
+    { "source": "leftTrigger",  "target": "performance.fader1",   "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "rightTrigger", "target": "performance.fader2",   "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "leftStickX",   "target": "performance.fader3",   "scale": 0.5, "offset": 0.5, "invert": false },
+    { "source": "leftStickY",   "target": "performance.fader4",   "scale": 0.5, "offset": 0.5, "invert": true },
+    { "source": "rightStickX",  "target": "performance.fader5",   "scale": 0.5, "offset": 0.5, "invert": false },
+    { "source": "rightStickY",  "target": "performance.fader6",   "scale": 0.5, "offset": 0.5, "invert": true },
+    { "source": "buttonA",      "target": "performance.pad1",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonB",      "target": "performance.pad2",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonX",      "target": "performance.pad3",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonY",      "target": "performance.pad4",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadUp",       "target": "performance.pad5",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadRight",    "target": "performance.pad6",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadDown",     "target": "performance.pad7",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadLeft",     "target": "performance.pad8",     "scale": 1.0, "offset": 0.0, "invert": false }
   ]
 }

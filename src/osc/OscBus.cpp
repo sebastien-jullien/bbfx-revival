@@ -3,8 +3,7 @@
 #include <algorithm>
 #include <iostream>
 
-#include "../midi/MidiMessage.h"
-#include "../network/UdpServer.h"
+#include "OscReceiver.h"
 
 namespace bbfx {
 
@@ -21,24 +20,19 @@ OscBus::~OscBus() {
 
 void OscBus::shutdown() {
     std::lock_guard<std::mutex> lock(mMutex);
-    if (mServer) {
-        mServer->stop();
-        mServer.reset();
-    }
+    mReceiver.reset();
     mSubs.clear();
-    mMidiLearnCbs.clear();
     mLastValues.clear();
 }
 
 bool OscBus::listen(int port) {
     if (port <= 0 || port > 65535) return false;
     std::lock_guard<std::mutex> lock(mMutex);
-    if (mServer && mCurrentPort == port) return true;
-    if (mServer) mServer->stop();
-    mServer = std::make_unique<UdpServer>();
-    if (!mServer->start(port)) {
+    if (mReceiver && mCurrentPort == port) return true;
+    mReceiver.reset();
+    mReceiver = OscReceiver::open(port);
+    if (!mReceiver) {
         std::cerr << "[OscBus] listen(" << port << ") failed" << std::endl;
-        mServer.reset();
         return false;
     }
     mCurrentPort = port;
@@ -51,8 +45,8 @@ void OscBus::tick() {
     std::vector<Subscription> subsCopy;
     {
         std::lock_guard<std::mutex> lock(mMutex);
-        if (!mServer) return;
-        msgs = mServer->poll();
+        if (!mReceiver) return;
+        msgs = mReceiver->messages();
         for (auto& m : msgs) {
             if (!m.args.empty()) {
                 mLastValues[m.address] = m.args.front();
@@ -108,8 +102,8 @@ std::optional<OscArg> OscBus::last(const std::string& address) const {
 
 std::vector<std::string> OscBus::discoveredAddresses() const {
     std::lock_guard<std::mutex> lock(mMutex);
-    if (!mServer) return {};
-    return mServer->getDiscoveredAddresses();
+    if (!mReceiver) return {};
+    return mReceiver->addresses();
 }
 
 bool OscBus::match(const std::string& pattern, const std::string& address) {
@@ -137,43 +131,6 @@ bool OscBus::match(const std::string& pattern, const std::string& address) {
         if (p[i] != a[i]) return false;
     }
     return true;
-}
-
-// ── MIDI learn bridge ──────────────────────────────────────────────────────
-
-void OscBus::registerMidiLearnCallback(const std::string& paramName, sol::function cb) {
-    std::lock_guard<std::mutex> lock(mMutex);
-    mMidiLearnCbs[paramName] = std::move(cb);
-}
-
-void OscBus::pumpMidiLearn(const MidiMessage* msgs, size_t n) {
-    if (!msgs || n == 0) return;
-    std::unordered_map<std::string, sol::function> cbsCopy;
-    {
-        std::lock_guard<std::mutex> lock(mMutex);
-        cbsCopy.swap(mMidiLearnCbs);  // one-shot — consume all pending cbs
-    }
-    if (cbsCopy.empty()) return;
-    // Pick the first CC or Note message and invoke every pending cb once.
-    for (size_t i = 0; i < n; ++i) {
-        const auto& m = msgs[i];
-        uint8_t t = m.type();
-        if (t == MidiMessage::ControlChange || t == MidiMessage::NoteOn) {
-            const char* kind = (t == MidiMessage::ControlChange) ? "cc" : "note";
-            float value = m.data2 / 127.0f;
-            for (auto& kv : cbsCopy) {
-                try {
-                    kv.second(kind, m.channel, (int)m.data1, value);
-                } catch (const std::exception& e) {
-                    std::cerr << "[OscBus] midi learn cb error: " << e.what() << std::endl;
-                }
-            }
-            return;
-        }
-    }
-    // Nothing matched — restore the pending callbacks for next frame.
-    std::lock_guard<std::mutex> lock(mMutex);
-    for (auto& kv : cbsCopy) mMidiLearnCbs[kv.first] = kv.second;
 }
 
 } // namespace bbfx

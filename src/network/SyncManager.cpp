@@ -1,4 +1,5 @@
 #include "SyncManager.h"
+#include "../core/PortRef.h"
 #include "../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
 #include "../osc/OscMessage.h"
 #include <iostream>
@@ -61,7 +62,7 @@ void SyncManager::start() {
 
     // TCP command server — master only.
     if (mRole == SyncRole::MASTER) {
-        mCommandServer = std::make_unique<TcpServer>(SYNC_COMMAND_PORT, 16);
+        mCommandServer = std::make_unique<TcpServer>(SYNC_COMMAND_PORT, 16, TcpServer::ALL_INTERFACES);
         mCommandServer->start();
         std::cout << "[SyncManager] TCP command server on port " << SYNC_COMMAND_PORT << std::endl;
     }
@@ -274,17 +275,14 @@ void SyncManager::handleCommand(const std::string& text) {
         if (mOnChord) mOnChord(name);
     } else if (text.rfind(CMD_SET, 0) == 0) {
         // "SET nodeName.portName value"
-        std::string rest = text.substr(std::strlen(CMD_SET));
-        std::istringstream iss(rest);
-        std::string dotted; float value = 0.f;
-        if (iss >> dotted >> value) {
-            auto dot = dotted.rfind('.');
-            if (dot != std::string::npos) {
-                std::string node = dotted.substr(0, dot);
-                std::string port = dotted.substr(dot + 1);
-                std::cout << "[SyncManager] SET " << node << "." << port << " = " << value << std::endl;
-                if (mOnSet) mOnSet(node, port, value);
-            }
+        const std::string rest = text.substr(std::strlen(CMD_SET));
+        const auto first = rest.find_first_not_of(' ');
+        const auto space = rest.find_last_of(' ');
+        if (first != std::string::npos && space != std::string::npos && space > first) {
+            const auto ref = PortRef::split(rest.substr(first, space - first));
+            const float value = std::strtof(rest.c_str() + space + 1, nullptr);
+            std::cout << "[SyncManager] SET " << ref.label() << " = " << value << std::endl;
+            if (mOnSet) mOnSet(ref.node, ref.port, value);
         }
     } else if (text.rfind(CMD_SNAPSHOT, 0) == 0) {
         std::string json = text.substr(std::strlen(CMD_SNAPSHOT));
@@ -349,7 +347,7 @@ void SyncManager::sendPanic() {
 void SyncManager::connectToMaster(const PeerInfo& master) {
     // Slave starts a TcpServer so master can connect back via TCP.
     if (!mCommandServer) {
-        mCommandServer = std::make_unique<TcpServer>(SYNC_COMMAND_PORT, 1);
+        mCommandServer = std::make_unique<TcpServer>(SYNC_COMMAND_PORT, 1, TcpServer::ALL_INTERFACES);
         mCommandServer->start();
         if (mCommandServer->isRunning()) {
             mConnectedToMaster = true;
@@ -446,12 +444,13 @@ std::string SyncManager::localHostname() const {
 nlohmann::json SyncManager::toJson() const {
     nlohmann::json j;
     j["role"] = syncRoleName(mRole);
-    auto peers = nlohmann::json::array();
+    // Les postes du projet restent notés, même s'ils ne sont pas là aujourd'hui.
+    auto peers = mSavedPeers;
     for (const auto& p : mPeers) {
-        if (p.connected) {
-            peers.push_back({{"hostname", p.hostname}, {"ip", p.ip}});
-        }
+        const nlohmann::json peer{{"hostname", p.hostname}, {"ip", p.ip}};
+        if (p.connected && std::find(peers.begin(), peers.end(), peer) == peers.end()) peers.push_back(peer);
     }
+    j["knownPeers"] = peers;
     j["knownPeers"] = peers;
     return j;
 }
@@ -460,7 +459,7 @@ void SyncManager::fromJson(const nlohmann::json& j) {
     if (j.contains("role")) {
         mRole = syncRoleFromString(j["role"].get<std::string>());
     }
-    // knownPeers are rediscovered at runtime; no need to restore them.
+    mSavedPeers = j.value("knownPeers", nlohmann::json::array());
 }
 
 } // namespace bbfx

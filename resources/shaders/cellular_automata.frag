@@ -1,7 +1,7 @@
 #version 330 core
 // Procedural cellular automata approximation
 uniform float scale;      // def 20.0
-uniform float speed;      // def 1.0
+uniform float speed;      // def 3.0
 uniform float threshold;  // def 0.5
 uniform float time;
 uniform sampler2D tex0;

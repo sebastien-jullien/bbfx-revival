@@ -1,0 +1,145 @@
+#include "UserPaths.h"
+
+#include <cstdlib>
+#include <ctime>
+#include <iostream>
+#include <system_error>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <shlobj.h>
+#else
+#include <pwd.h>
+#include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+
+namespace bbfx {
+
+namespace {
+
+const fs::path& overrideDir() {
+    static const fs::path dir = [] {
+#ifdef _WIN32
+        const wchar_t* value = _wgetenv(L"BBFX_USER_DIR");
+        return value ? fs::path(value) : fs::path();
+#else
+        const char* value = std::getenv("BBFX_USER_DIR");
+        return value ? fs::path(value) : fs::path();
+#endif
+    }();
+    return dir;
+}
+
+#ifdef _WIN32
+fs::path knownFolder(REFKNOWNFOLDERID id) {
+    wchar_t* raw = nullptr;
+    fs::path result;
+    if (SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &raw)) && raw) result = raw;
+    CoTaskMemFree(raw);
+    return result.empty() ? fs::current_path() : result;
+}
+#else
+fs::path homeDir() {
+    if (const char* home = std::getenv("HOME")) return home;
+    if (const passwd* pw = getpwuid(getuid())) return pw->pw_dir;
+    return fs::current_path();
+}
+#endif
+
+fs::path ensure(fs::path dir) {
+    std::error_code ec;
+    fs::create_directories(dir, ec);
+    if (ec) std::cerr << "[UserPaths] Dossier inaccessible : " << dir << " (" << ec.message() << ")" << std::endl;
+    return dir;
+}
+
+fs::path& launchDir() {
+    static fs::path dir = fs::current_path();
+    return dir;
+}
+
+} // namespace
+
+fs::path UserPaths::programFile() {
+#ifdef _WIN32
+    std::wstring name(32768, L'\0');
+    name.resize(GetModuleFileNameW(nullptr, name.data(), static_cast<DWORD>(name.size())));
+    return name;
+#else
+    std::error_code ec;
+    return fs::read_symlink("/proc/self/exe", ec);
+#endif
+}
+
+fs::path UserPaths::programDir() {
+    const auto file = programFile();
+    return file.empty() ? fs::current_path() : file.parent_path();
+}
+
+void UserPaths::enterProgramDir() {
+    launchDir();
+    fs::current_path(programDir());
+}
+
+std::string UserPaths::fromCommandLine(const std::string& argument) {
+    std::error_code ec;
+    const fs::path given = argument;
+    if (given.is_relative() && fs::exists(launchDir() / given, ec)) return (launchDir() / given).lexically_normal().string();
+    return argument;
+}
+
+fs::path UserPaths::settingsFile(const std::string& name) {
+    const auto file = settingsDir() / name;
+    std::error_code ec;
+    if (!isOverridden() && !fs::exists(file, ec) && fs::exists(programDir() / name, ec))
+        fs::copy_file(programDir() / name, file, ec);
+    return file;
+}
+
+fs::path UserPaths::documentsDir(const std::string& folder) { return ensure(documentsDir() / folder); }
+
+fs::path UserPaths::datedFile(const fs::path& folder, const std::string& extension) {
+    const std::time_t now = std::time(nullptr);
+    char stem[40] = {};
+    std::strftime(stem, sizeof(stem), "BBFx_%Y-%m-%d_%H-%M-%S", std::localtime(&now));
+    fs::path file = folder / (std::string(stem) + extension);
+    std::error_code ec;
+    for (int i = 2; fs::exists(file, ec); ++i) file = folder / (std::string(stem) + "_" + std::to_string(i) + extension);
+    return file;
+}
+
+bool UserPaths::isOverridden() { return !overrideDir().empty(); }
+
+fs::path UserPaths::settingsDir() {
+    if (isOverridden()) return ensure(overrideDir() / "settings");
+#ifdef _WIN32
+    return ensure(knownFolder(FOLDERID_RoamingAppData) / "BBFx");
+#else
+    return ensure(homeDir() / ".config" / "BBFx");
+#endif
+}
+
+fs::path UserPaths::documentsDir() {
+    if (isOverridden()) return ensure(overrideDir() / "documents");
+#ifdef _WIN32
+    return ensure(knownFolder(FOLDERID_Documents) / "BBFx");
+#else
+    return ensure(homeDir() / "Documents" / "BBFx");
+#endif
+}
+
+fs::path UserPaths::cacheDir() {
+    if (isOverridden()) return ensure(overrideDir() / "cache");
+#ifdef _WIN32
+    return ensure(knownFolder(FOLDERID_Profile) / ".bbfx");
+#else
+    return ensure(homeDir() / ".bbfx");
+#endif
+}
+
+} // namespace bbfx

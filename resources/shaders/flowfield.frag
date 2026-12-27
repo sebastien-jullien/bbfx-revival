@@ -1,8 +1,8 @@
 #version 330 core
 uniform float time;
-uniform float scale;
-uniform float speed;
-uniform float curl;
+uniform float scale; // def 3.0
+uniform float speed; // def 3.0
+uniform float curl; // def 2.0
 in vec2 oUv0;
 out vec4 fragColor;
 vec2 rotate2(vec2 v, float a) { float c = cos(a), s = sin(a); return vec2(v.x*c - v.y*s, v.x*s + v.y*c); }

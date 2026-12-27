@@ -118,7 +118,7 @@ void ArtnetInput::parsePacket(const uint8_t* data, size_t len) {
     if (18 + dataLen > (int)len) return;
 
     QueuedPacket q;
-    q.universe = universe & 0x0F;  // clamp to 0-15 for the public API
+    q.universe = universe & kLastUniverse;
     q.data.fill(0);
     int n = std::min(dataLen, 512);
     std::memcpy(q.data.data(), data + 18, n);

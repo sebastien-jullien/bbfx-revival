@@ -3,7 +3,7 @@
 -- ============================================================================
 -- Coverage: I-1302..I-1311 (PluginSandbox, loadfile/require guards,
 --           sandbox-facing bbfx.plugin.*, lifecycle, violation reporter)
--- Runs standalone: `bbfx-studio.exe lua/tests/test_plugin_lot_b.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 -- ============================================================================
 
 print("\n================================================================")
@@ -364,14 +364,6 @@ bbfx.plugin.scan()  -- re-scan so following tests see a clean registry
 -- ── Summary ────────────────────────────────────────────────────────────────
 print("\n--------------------------------------------------------------")
 print(string.format("  Lot B Tests: %d PASS, %d FAIL", P, F))
-if F > 0 then
-    print("  Failures:")
-    for _, n in ipairs(fails) do print("    - " .. n) end
-end
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    error("Lot B tests FAILED — aborting startup")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

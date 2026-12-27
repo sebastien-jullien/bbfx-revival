@@ -1,4 +1,5 @@
 #include "network/HttpClient.h"
+#include "core/Version.h"
 
 #include <cctype>
 #include <cstdio>
@@ -211,10 +212,20 @@ HttpClient::HttpClient() {
 }
 
 HttpClient::~HttpClient() {
-    mRunning = false;
+    shutdown();
+    curl_global_cleanup();
+}
+
+void HttpClient::shutdown() {
+    {
+        std::lock_guard<std::mutex> lk(mWorkerMtx);
+        mRunning = false;
+        mWorkerQueue = {};
+    }
     mWorkerCv.notify_all();
     if (mWorker.joinable()) mWorker.join();
-    curl_global_cleanup();
+    std::lock_guard<std::mutex> lk(mMainMtx);
+    mMainQueue = {};
 }
 
 void HttpClient::workerLoop() {
@@ -278,7 +289,7 @@ static HttpResponse doGetSync(const std::string& url, int timeoutSeconds) {
     curl_easy_setopt(c, CURLOPT_WRITEDATA,     &r.body);
     curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
     curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/3.5.0");
+    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
     CURLcode rc = curl_easy_perform(c);
     if (rc != CURLE_OK) r.error = curl_easy_strerror(rc);
     long status = 0;
@@ -317,7 +328,7 @@ static HttpResponse doMethodBodySync(const std::string& method,
     curl_easy_setopt(c, CURLOPT_WRITEDATA,      &r.body);
     curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
     curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/3.5.0");
+    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
     for (const auto& [k, v] : headers) {
         std::string h = k + ": " + v;
         hdrs = curl_slist_append(hdrs, h.c_str());
@@ -389,7 +400,7 @@ void HttpClient::post(const std::string& url,
             curl_easy_setopt(c, CURLOPT_WRITEDATA,     &r.body);
             curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
             curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-            curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/3.5.0");
+            curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
             for (const auto& [k, v] : headers) {
                 std::string h = k + ": " + v;
                 hdrs = curl_slist_append(hdrs, h.c_str());
@@ -445,7 +456,7 @@ void HttpClient::download(HttpDownloadRequest req) {
                     curl_easy_setopt(c, CURLOPT_NOPROGRESS, req.onProgress ? 0L : 1L);
                     curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progressCbLinked);
                     curl_easy_setopt(c, CURLOPT_XFERINFODATA, &link);
-                    curl_easy_setopt(c, CURLOPT_USERAGENT, "bbfx/3.5.0");
+                    curl_easy_setopt(c, CURLOPT_USERAGENT, "bbfx/" BBFX_VERSION_STRING);
                     CURLcode rc = curl_easy_perform(c);
                     if (rc != CURLE_OK) {
                         error = curl_easy_strerror(rc);

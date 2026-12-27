@@ -1,5 +1,6 @@
 #include "SceneCommands.h"
 #include "NodeCommands.h"
+#include "../project/NodeState.h"
 #include "../../core/Animator.h"
 #include "../NodeTypeRegistry.h"
 #include "../nodes/SceneObjectNode.h"
@@ -67,80 +68,6 @@ std::string generateSceneObjectName(const std::string& meshFile, Animator* anima
     // Extreme fallback
     static int sFallbackCounter = 0;
     return baseName + "_" + std::to_string(++sFallbackCounter);
-}
-
-// ─── DuplicateNodeCommand ────────────────────────────────────────────────────
-
-DuplicateNodeCommand::DuplicateNodeCommand(const std::string& sourceNodeName, sol::state& lua)
-    : mSourceName(sourceNodeName), mLua(lua)
-{
-}
-
-void DuplicateNodeCommand::execute() {
-    auto* animator = Animator::instance();
-    if (!animator) return;
-
-    auto* sourceNode = animator->getRegisteredNode(mSourceName);
-    if (!sourceNode) return;
-
-    mTypeName = sourceNode->getTypeName();
-
-    // Save params from source
-    if (!mExecuted && sourceNode->getParamSpec()) {
-        mParams = sourceNode->getParamSpec()->getParams();
-    }
-
-    // Generate name on first execution
-    if (!mExecuted) {
-        std::string meshFile = "geosphere4500.mesh";
-        if (sourceNode->getParamSpec()) {
-            auto* meshParam = sourceNode->getParamSpec()->getParam("mesh_file");
-            if (meshParam && !meshParam->stringVal.empty())
-                meshFile = meshParam->stringVal;
-        }
-        mNewName = generateSceneObjectName(meshFile, animator);
-        mExecuted = true;
-    }
-
-    // Create the node
-    auto* newNode = NodeTypeRegistry::instance().create(mTypeName, mNewName, mLua);
-    if (!newNode) return;
-
-    // Copy params
-    if (newNode->getParamSpec()) {
-        for (auto& pd : mParams) {
-            auto* param = newNode->getParamSpec()->getParam(pd.name);
-            if (param) *param = pd;
-        }
-    }
-
-    // Offset position
-    auto& inputs = newNode->getInputs();
-    auto posIt = inputs.find("position.x");
-    if (posIt != inputs.end()) {
-        float srcX = 0;
-        auto& srcInputs = sourceNode->getInputs();
-        auto srcPosIt = srcInputs.find("position.x");
-        if (srcPosIt != srcInputs.end()) srcX = srcPosIt->second->getValue();
-        posIt->second->setValue(srcX + 2.0f);
-    }
-    // Copy Y and Z from source
-    for (const char* port : {"position.y", "position.z"}) {
-        auto dstIt = inputs.find(port);
-        auto srcIt = sourceNode->getInputs().find(port);
-        if (dstIt != inputs.end() && srcIt != sourceNode->getInputs().end())
-            dstIt->second->setValue(srcIt->second->getValue());
-    }
-}
-
-void DuplicateNodeCommand::undo() {
-    if (mNewName.empty()) return;
-    // Queue for deferred deletion (same pattern as DeleteNodeCommand)
-    gPendingDeletes.push_back(mNewName);
-}
-
-std::string DuplicateNodeCommand::description() const {
-    return "Duplicate " + mSourceName + " → " + mNewName;
 }
 
 // ─── ReparentNodeCommand ─────────────────────────────────────────────────────

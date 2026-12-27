@@ -22,6 +22,26 @@ WarpNode::WarpNode(const std::string& name) : AnimationNode(name) {
     addInput(new AnimationPort("br_y", 1.0f));
 }
 
+static OutputManager* outputs() {
+    auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
+    return engine ? engine->getOutputManager() : nullptr;
+}
+
+void WarpNode::giveBack() {
+    auto* manager = outputs();
+    auto* slot = manager && mFound ? manager->getSlot(mOutput) : nullptr;
+    if (slot) {
+        slot->warpProfile = *mFound;
+        manager->updateWarpParams(mOutput);
+    }
+    mFound.reset();
+}
+
+void WarpNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (!en) giveBack();
+}
+
 void WarpNode::update() {
     auto& in = getInputs();
     auto safeGet = [&](const char* name, float def) -> float {
@@ -30,12 +50,13 @@ void WarpNode::update() {
     };
     int outputId = static_cast<int>(safeGet("output_id", 0.0f));
 
-    auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
-    if (!engine) return;
-    auto* mgr = engine->getOutputManager();
+    auto* mgr = outputs();
     if (!mgr) return;
+    if (outputId != mOutput) giveBack();
     auto* slot = mgr->getSlot(outputId);
     if (!slot) return;
+    mOutput = outputId;
+    if (!mFound) mFound = slot->warpProfile;
 
     float* c = slot->warpProfile.corners;
     c[0] = std::clamp(safeGet("tl_x", 0.0f), 0.0f, 1.0f);
@@ -50,8 +71,6 @@ void WarpNode::update() {
     if (slot->warpEnabled) {
         mgr->updateWarpParams(outputId);
     }
-
-    fireUpdate();
 }
 
 } // namespace bbfx

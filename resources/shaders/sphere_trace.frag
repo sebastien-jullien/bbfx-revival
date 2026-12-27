@@ -1,7 +1,7 @@
 #version 330 core
 uniform float time;
-uniform float morph;
-uniform float rotation_speed;
+uniform float morph; // def 0.5
+uniform float rotation_speed; // def 3.0
 in vec2 oUv0;
 out vec4 fragColor;
 float sdSphere(vec3 p, float r) { return length(p) - r; }

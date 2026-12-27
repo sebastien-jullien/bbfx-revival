@@ -1,5 +1,6 @@
 #pragma once
 
+#include "OwnedTexture.h"
 #include "PostProcessEffect.h"
 #include <OgreTexture.h>
 #include <OgreRenderTexture.h>
@@ -56,35 +57,46 @@ public:
 
     // ── Rendering pipeline ───────────────────────────────────────────────────
 
-    /// Apply the effect chain to the source RenderTexture.
-    /// After calling, getOutput() returns the processed result.
-    /// If no effects are active, getOutput() returns the source directly (no copy).
-    void apply(Ogre::RenderTexture* sourceRT);
+    /// Passe l'image de la scène dans les effets actifs, puis dans le voile. `keep` : l'image
+    /// compte pour les effets de traînée ; faux quand la même image est redessinée.
+    void apply(const Ogre::TexturePtr& source, bool keep = true);
 
-    /// Get the output texture (result of apply, or source if no effects active).
+    /// Image traitée, ou rien si aucun effet ni voile n'est actif.
     Ogre::TexturePtr getOutput() const { return mOutputTex; }
-
-    /// Get the GL texture ID of the output for ImGui::Image().
-    unsigned int getOutputGLID() const;
 
     /// Returns true if any effects are active.
     bool hasActiveEffects() const;
 
-    /// Set cumulative time (used for time-dependent shaders).
-    void setTime(float t) { mTime = t; }
+    // ── Voile : passage d'une scène à la suivante ────────────────────────────
+
+    /// Garde une copie de cette image, pour la fondre dans les suivantes.
+    void hold(const Ogre::TexturePtr& image);
+    /// Part de l'image gardée et part de noir, de 0 à 1.
+    void setVeil(float held, float black);
+    float getHeldPart() const { return mHeldPart; }
+    float getBlackPart() const { return mBlackPart; }
+
+    /// Réglages d'un effet et leur valeur d'office, dans l'ordre de leur nom.
+    static std::map<std::string, float> settings(const std::string& materialName);
+
+    /// Fait avancer les effets animés (grain, vieille télévision…) de la durée d'une image.
+    void advance(float dt) { mTime += dt; }
 
 private:
     Ogre::SceneManager* mSceneMgr = nullptr;
 
     // Ping-pong render textures
-    Ogre::TexturePtr mPingTex;
-    Ogre::TexturePtr mPongTex;
+    OwnedTexture mPingTex;
+    OwnedTexture mPongTex;
     Ogre::RenderTexture* mPingRT = nullptr;
     Ogre::RenderTexture* mPongRT = nullptr;
 
     // Feedback RTT — stores previous frame's output for temporal effects
-    Ogre::TexturePtr mPrevFrameTex;
+    OwnedTexture mPrevFrameTex;
     Ogre::RenderTexture* mPrevFrameRT = nullptr;
+
+    OwnedTexture mHeldTex;                  // image gardée, pour un fondu enchaîné
+    float mHeldPart = 0.0f, mBlackPart = 0.0f;
 
     uint32_t mWidth = 0;
     uint32_t mHeight = 0;
@@ -101,10 +113,11 @@ private:
 
     float mTime = 0.0f;
 
+    /// `second` : deuxième image lue par le matériau, s'il en demande une.
     void renderQuad(Ogre::RenderTexture* target, Ogre::TexturePtr source,
                     const std::string& materialName,
                     const std::map<std::string, float>& params,
-                    bool needsPrevFrame = false);
+                    const Ogre::TexturePtr& second = {});
 
     void destroyRTTs();
 };

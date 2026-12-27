@@ -29,7 +29,6 @@ return {
         _dbg_process_pending()
 
         dbg.set_param("geosphere", "mesh_file", "geosphere4500.mesh")
-        dbg.set_param("geosphere", "material",  "BaseWhiteNoLighting")
         dbg.set_param("knot",      "mesh_file", "knot.mesh")
         dbg.set_param("knot",      "material",  "Examples/Chrome")
         dbg.set_param("athene",    "mesh_file", "athene.mesh")
@@ -44,11 +43,11 @@ return {
 
         dbg.set("perlin", "density", 6.0)
         dbg.set("perlin", "displacement", 0.35)
-        dbg.set("perlin", "timeDensity", 4.0)
+        dbg.set("perlin", "timeDensity", 1.33)
 
         dbg.set("wave_knot", "amplitude", 8.0)
         dbg.set("wave_knot", "frequency", 3.0)
-        dbg.set("wave_knot", "speed", 1.5)
+        dbg.set("wave_knot", "speed", 7.5)
         dbg.set("wave_knot", "axis", 1.0)
 
         dbg.set("hue_knot", "brightness", 1.2)
@@ -59,7 +58,7 @@ return {
         -- CameraNode in orbit mode : the view circles the scene.
         dbg.set_param("cam_orbit", "mode", "orbit")
         dbg.set("cam_orbit", "orbit_radius", 200.0)
-        dbg.set("cam_orbit", "orbit_speed",   0.15)
+        dbg.set("cam_orbit", "orbit_speed", 0.3)
         dbg.set("cam_orbit", "orbit_height",  40.0)
 
         dbg.set("light_key",  "position.x", 100.0); dbg.set("light_key","position.y",120.0); dbg.set("light_key","position.z",100.0)

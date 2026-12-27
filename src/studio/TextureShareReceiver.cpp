@@ -17,7 +17,7 @@ class NullTextureReceiver : public TextureShareReceiver {
 public:
     bool init(const std::string& sourceName) override {
         mSourceName = sourceName;
-        std::cout << "[TextureShare] No receiver backend available — "
+        std::cout << "[TextureShare] No receiver backend available - "
                      "init(\"" << sourceName << "\") returning false." << std::endl;
         return false;
     }

@@ -2,7 +2,7 @@
 #include "../../network/UdpServer.h"
 #include "../../osc/OscMessage.h"
 #include "../../core/AnimationPort.h"
-#include <cmath>
+#include <algorithm>
 
 namespace bbfx {
 
@@ -22,45 +22,29 @@ OscOutputNode::OscOutputNode(const std::string& name) : AnimationNode(name) {
 
 void OscOutputNode::update() {
     auto& ins = getInputs();
+    std::array<float, 8> values;
+    for (size_t i = 0; i < values.size(); ++i) values[i] = ins["value" + std::to_string(i + 1)]->getValue();
 
-    // Rate limiting
-    auto* rateParam = mSpec.getParam("max_rate");
-    int maxRate = rateParam ? rateParam->intVal : 60;
-    if (++mSendCounter < (60 / maxRate)) return;
-    mSendCounter = 0;
+    const std::string& ip = mSpec.getParam("target_ip")->stringVal;
+    const int port = mSpec.getParam("target_port")->intVal;
+    const std::string& address = mSpec.getParam("address")->stringVal;
+    const std::string to = ip + ":" + std::to_string(port) + address;
 
-    // Check if any value changed
-    bool changed = false;
-    for (int i = 0; i < 8; ++i) {
-        float val = ins["value" + std::to_string(i + 1)]->getValue();
-        if (std::abs(val - mLastValues[i]) > 0.001f) {
-            mLastValues[i] = val;
-            changed = true;
-        }
-    }
+    const bool down = ins["send"]->getValue() >= 0.5f;
+    if (down && !mSendDown) mSentTo.clear();        // redemandé
+    mSendDown = down;
+    if (values == mSent && to == mSentTo) return;
 
-    // Also check explicit send trigger
-    float sendTrig = ins["send"]->getValue();
-
-    if (!changed && sendTrig < 0.5f) return;
-
-    // Build and send OSC message
-    auto* ipParam = mSpec.getParam("target_ip");
-    auto* portParam = mSpec.getParam("target_port");
-    auto* addrParam = mSpec.getParam("address");
-
-    std::string ip = ipParam ? ipParam->stringVal : "127.0.0.1";
-    int port = portParam ? portParam->intVal : 9001;
-    std::string addr = addrParam ? addrParam->stringVal : "/bbfx/out";
+    const auto now = std::chrono::steady_clock::now();
+    if (now < mNextSend) return;        // la valeur du moment partira à la prochaine occasion
+    mNextSend = now + std::chrono::microseconds(1000000 / std::max(1, mSpec.getParam("max_rate")->intVal));
 
     OscMessage msg;
-    msg.address = addr;
-    for (int i = 0; i < 8; ++i) {
-        msg.args.push_back(mLastValues[i]);
-    }
-
+    msg.address = address;
+    msg.args.assign(values.begin(), values.end());
     UdpServer::send(ip, port, msg);
-    fireUpdate();
+    mSent = values;
+    mSentTo = to;
 }
 
 } // namespace bbfx

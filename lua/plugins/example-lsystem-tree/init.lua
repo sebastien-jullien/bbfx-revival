@@ -1,60 +1,56 @@
--- ============================================================================
--- BBFx v3.5 example plugin — L-System Tree
--- ============================================================================
--- Generates a procedural fractal tree from a simple L-system and returns
--- its OGRE mesh name. Uses bbfx.lsystem.* from Lot R.
+-- L-System Tree: a branching tree computed from an L-system.
 --
--- Default axiom + rule produce a classic Koch-style branching tree.
--- ============================================================================
+-- The node publishes the name of its mesh in the text output `meshName`. Link that output to
+-- the `mesh_source` input of a SceneObjectNode to see the tree; the "tree" preset does it.
 
-local currentMeshName = nil
-local currentKey      = nil
+local function clamp(value, low, high)
+    return math.max(low, math.min(high, value))
+end
 
-local function makeMesh(iterations, angle, length)
-    local ls = bbfx.lsystem.create({
-        axiom = "F",
-        rules = { F = "F[+F]F[-F]F" },
-        iterations = math.max(1, math.floor(iterations or 3)),
-        angle = angle or 25.7,
-        step  = length or 1.0,
-    })
-    local name = string.format("lsys_tree_%d_%.1f_%.1f",
-        iterations or 3, angle or 25.7, length or 1.0)
-    ls.generateMesh(name)
-    return name
+local function process(self, ports, state)
+    local iterations = math.floor(clamp(ports.iterations, 1, 5))
+    local angle = clamp(ports.angle, 5, 90)
+    local length = clamp(ports.length, 0.1, 5)
+    -- Computing the tree is only worth it when a setting changes what we see.
+    local key = string.format("%d:%.1f:%.2f", iterations, angle, length)
+    if key ~= state.key then
+        state.key = key
+        state.mesh = bbfx.lsystem.create({
+            axiom = "F",
+            rules = { F = "F[+F]F[-F]F" },
+            iterations = iterations,
+            angle = angle,
+            step = length,
+        }).generateMesh(self:getName() .. "_tree")
+    end
+    ports.meshName = state.mesh
 end
 
 return {
     onEnable = function(ctx)
-        local plugin = ctx and ctx.plugin or bbfx.plugin
-        if plugin and plugin.registerNodeType then
-            plugin.registerNodeType("LSystemTree", {
-                category = "Scene",
-                color    = { 0.3, 0.8, 0.4, 1.0 },
-                inputs   = { "iterations", "angle", "length" },
-                outputs  = { "meshName" },
-                params   = {
-                    iterations = { default = 3,    min = 1,   max = 5    },
-                    angle      = { default = 25.7, min = 5.0, max = 90.0 },
-                    length     = { default = 1.0,  min = 0.1, max = 5.0  },
-                },
-                process = function(self, ports)
-                    local it  = ports.iterations or 3
-                    local ang = ports.angle or 25.7
-                    local len = ports.length or 1.0
-                    local key = string.format("%d:%.2f:%.2f", it, ang, len)
-                    if key ~= currentKey then
-                        currentMeshName = makeMesh(it, ang, len)
-                        currentKey = key
-                    end
-                    ports.meshName = currentMeshName or ""
-                end,
-            })
-        end
-    end,
-
-    onDisable = function()
-        currentMeshName = nil
-        currentKey      = nil
+        ctx.plugin.registerNodeType("LSystemTree", {
+            category = "Scene",
+            color    = { 0.3, 0.8, 0.4, 1.0 },
+            inputs   = { "iterations", "angle", "length" },
+            outputs  = { "meshName" },
+            params   = {
+                iterations = { default = 3,    min = 1,   max = 5  },
+                angle      = { default = 25.7, min = 5.0, max = 90 },
+                length     = { default = 1.0,  min = 0.1, max = 5  },
+            },
+            process = process,
+        })
+        ctx.plugin.registerPreset("tree", {
+            category = "Geometry",
+            nodes = {
+                { name = "tree",   type = "example.lsystem-tree.LSystemTree", params = { iterations = 4 } },
+                { name = "object", type = "SceneObjectNode", params = { ["rotation.z"] = 90, ["position.y"] = -10,
+                    ["scale.x"] = 0.7, ["scale.y"] = 0.7, ["scale.z"] = 0.7 } },
+            },
+            links = {
+                { from = "tree", fromPort = "meshName", to = "object", toPort = "mesh_source" },
+            },
+            primary = "tree",
+        })
     end,
 }

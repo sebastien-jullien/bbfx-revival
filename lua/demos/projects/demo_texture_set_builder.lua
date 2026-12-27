@@ -75,7 +75,7 @@ return {
             "BumpyMetal.jpg|RustySteel.jpg|-0.7;"
          .. "Chrome.jpg|Water01.jpg|-0.7;"
          .. "clouds.jpg|BumpyMetal.jpg|-0.5")
-        dbg.set_param("tset", "transition_time", "1.0")
+        dbg.set_param("tset", "transition_time", "0.2")
 
         -- ── Routers manette ──
         -- A (idx 0) press_trigger → next du Set.

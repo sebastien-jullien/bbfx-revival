@@ -4,6 +4,7 @@
 #include "../nodes/SceneObjectNode.h"
 #include "../nodes/LightNode.h"
 #include "../nodes/ParticleNode.h"
+#include "../StudioEngine.h"
 #include <OgreEntity.h>
 #include <OgreAny.h>
 #include <OgreMesh.h>
@@ -229,6 +230,7 @@ void ViewportPicker::applyHighlight()
     std::string overlayName = "bbfx_sel_overlay_" + std::to_string(++sOverlayCounter);
     mHighlightEntity = mScene->createEntity(overlayName, meshPtr->getName());
     mHighlightEntity->setQueryFlags(0);  // not pickable
+    mHighlightEntity->setVisibilityFlags(StudioEngine::kEditorAids);
     mHighlightEntity->setRenderQueueGroup(Ogre::RENDER_QUEUE_OVERLAY - 1);
     for (unsigned i = 0; i < mHighlightEntity->getNumSubEntities(); ++i) {
         mHighlightEntity->getSubEntity(i)->setMaterialName("bbfx/selection_highlight");

@@ -1,4 +1,4 @@
-# BBFx Revival — v3.5.2
+# BBFx Revival — v3.5.3
 
 **Real-time 3D animation and effects engine** — a modern C++20 revival of the 2006 BBFx (BonneBalle Effects) engine.
 
@@ -41,6 +41,8 @@ BBFx provides a Lua-scriptable animation DAG (directed acyclic graph) that drive
   - **Lot AW (post-release functional audit, 2026-05-30)**: exhaustive Studio audit — **59/59 dead controls/stubs wired** : Mixer `weighted` + weight ports, Splitter dynamic outputs, Accumulator min/max/wrap/reset, NoiseTexture real Gustavson simplex + lacunarity/persistence, BeatTrigger subdivision + attack ramp, Math `noise` op, Skybox real skybox/color/gradient, Camera transitions armed, TextureBlitter RGBA + 6 patterns, LFO/Ramp `beat_sync`, **TextureFeedback real CPU feedback loop** (256² accumulator with decay/zoom/rotation trails), **ArtnetVideoMapper real RTT readback** + `readback_rate_hz`, LearnPanel live MIDI/gamepad/keyboard poller, MIDI learn outside Performance Mode, CompositorStack real delete, NodeEditor "Save as Preset" serializes real params, undoable ParamSpec edits (EditParamCommand), Art-Net POSIX send path. Honest removals: FullscreenOverlay `camera_locked` mode (didn't render — circular billboard↔camera reference), VideoLibrary `volume` param (TheoraClip decodes video only, no audio). **+68 anti-regression tests** (`dbg.test()` 378 → **446 PASS / 0 FAIL**), studio + headless build 0 warnings. 13 rounds.
   - **Lot AZ (post-release, 2026-06-01)**: reactivated **AnimationStateNode** (animated-mesh pipeline) — disabled since the 2006 port (it crashed via `SceneManager::getAnimation` on the ninja skeleton), now reimplemented cleanly using `entity->getAnimationState` and re-registered under a new **"Animation"** menu category → the **64th creatable node type is now real** (was 63 registered + 1 commented). Connects to an upstream rigged `SceneObjectNode` (ninja/robot/fish) via an entity-link, picks a clip (`animation_name`), and drives it by the `time` port (absolute scrub) or `dt`×`speed` auto-advance; read-only `available_animations`/`target_entity` mirrors. Ships with a **10th demo `demo_anim_joystick`** (rigged ninja whose Walk playback direction+speed are driven by the left stick). **+14 tests** (8 ANIM-001..008 + 4 DEMO + 2 ANIM-009/010, `dbg.test()` 446 → **460 PASS / 0 FAIL**).
   - **Final statistics**: 14 new DAG nodes + reactivated AnimationStateNode (**64 creatable types**), 100 presets + 17 scene templates, LearnPanel + AssetManifest + live Lua REPL, **460 tests PASS / 0 FAIL**, build studio + headless exit 0 / 0 warnings.
+
+**v3.5.3 "Stabilization"** adds no feature: it makes what is there work. Every node is computed exactly once per frame, projects save and reopen everything (outputs, zones, triggers, bindings, automation, groups) and never lose work, all 100 presets, 17 templates and 10 demos have been fixed and checked on screen, audio, video, MIDI, OSC and multi-output have been reworked, plugins actually create their nodes, the export produces an exact image sequence at any frame rate, and nothing is written in the program folder any more. See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
@@ -105,8 +107,8 @@ BBFx provides a Lua-scriptable animation DAG (directed acyclic graph) that drive
 - **Preset Browser** — filesystem scan, drag-to-graph instantiation, effect rack with bypass, 8-slot quick access bar
 - **Performance Mode (F5)** — fullscreen viewport 80%, 4x4 trigger grid, 8 configurable faders, VU meters, BPM overlay, PANIC button
 - **Project Save/Load** — `.bbfx-project` JSON format, auto-save, recent projects
-- **Export Dialog** — frame-by-frame PNG export with progress bar, offline rendering
-- **CPack NSIS** — Windows installer with shortcuts and `.bbfx-project` file association
+- **Export Dialog** — PNG image sequence at any size and frame rate, computed with an exact time step
+- **Package** — self-contained folder and ZIP (`cmake --build … --target package`); Windows installer when NSIS is available, with shortcuts and file associations
 
 ### BBFx Studio++ (v3.1)
 - **Studio++ completion** — all stubs wired, full feature parity
@@ -212,12 +214,12 @@ BBFx provides a Lua-scriptable animation DAG (directed acyclic graph) that drive
 - **MidiLearnManager** — singleton, learn mode (fader/trigger/port), conflict detection (auto-replace), toJson/fromJson serialization
 - **MidiMappingPanel** — real-time binding table from MidiLearnManager, Learn buttons, edit min/max, delete
 - **MidiActivityPanel** — live MIDI monitor, color-coded by type (green=notes, blue=CC, yellow=PC), channel filter
-- **OscInputNode** — UDP listener with glob pattern matching, 8 value outputs, trigger bang, command dispatch (/bbfx/set, /bbfx/node/enable|disable, /bbfx/preset/load, /bbfx/bpm)
+- **OscInputNode** — UDP listener with glob pattern matching, 8 value outputs, trigger bang
 - **OscOutputNode** — UDP sender, rate-limited (max_rate configurable), delta detection
 - **OscBrowserPanel** — hierarchical tree of auto-discovered OSC addresses, click-to-copy
 - **OutputPanel** — second SDL3 window for projector, resolution presets (720p/1080p/4K), fullscreen (F11), multi-monitor selection via SDL_GetDisplays, preview 16:9
 - **NdiOutputNode** — skeleton with #ifdef BBFX_HAS_NDI, ParamSpec (source_name, width, height, fps), graceful no-op without SDK
-- **MappingProfile** — MIDI+OSC binding profiles, save/load .bbfx-mapping JSON, 3 controller presets (APC Mini, nanoKONTROL2, Launchpad)
+- **MIDI mappings** — save/load `.bbfx-mapping` files, 3 controller presets (APC Mini, nanoKONTROL2, Launchpad)
 - **Menu Connect** — MIDI Activity, MIDI Mapping, OSC Browser, Load/Save Mapping Preset, Clear All
 - **Status bar** — MIDI (devices/bindings) and Output (On/Off) indicators
 - **Performance Mode overhaul** — trigger activate/deactivate with proper node cleanup (synchronous deletion), rest snapshot + PANIC restore (not all-to-zero), ChordSystem→DagSnapshot (capture/apply/remove), trigger menus (Load Preset, Toggle Compositor, Set Param), auto-descriptive labels + tooltips, Quick Assign faders, crossfader lerp fix + repositioned in right column
@@ -232,8 +234,7 @@ BBFx provides a Lua-scriptable animation DAG (directed acyclic graph) that drive
 - **GridWarp** — subdivided mesh distortion with NxM control points, mesh-based GLSL shader, drag-to-deform, grid density configuration
 - **WarpWizard** — step-by-step calibration workflow (output selection → warp type → preview → apply), live feedback, undo/redo integration
 - **SurfaceMap** — multi-zone manager (add/remove/rename/select zones), zone-to-output assignment, WarpProfile + BlendProfile + GridWarpProfile per zone, SurfaceEditorPanel
-- **SyncManager** — UDP clock protocol (master/slave auto-detect), beat/bar/phase synchronization, network latency compensation, BPM broadcast, transport lock
-- **NetworkPanel** — master/slave status, connected peers list, latency display, manual BPM override, Start/Stop sync controls
+- **SyncManager** — UDP clock protocol (master/slave auto-detect), beat/bar/phase synchronization, network latency compensation, BPM broadcast, transport lock. Not offered in 3.5.3: back in 3.6 with a password
 - **TextureShareSender** — cross-platform texture sharing abstraction (Spout2 on Windows via spout2dx, DmaBuf stub on Linux, Null fallback), per-output enable/config, factory pattern
 - **NdiOutputNode** — full NDI output implementation with libndi, resolution/fps configuration, ParamSpec (source_name, width, height, fps)
 - **ArtnetOutputNode** — Art-Net DMX output, universe/channel addressing, 8 DAG-driven channels for lighting control
@@ -318,7 +319,7 @@ sol2 bindings (src/bindings/bbfx_bindings.cpp)
     |
 C++ core
   ├── Engine          -- SDL3 window + OGRE render loop
-  ├── Animator        -- Boost.Graph DAG, BFS propagation, pre/post op queues, multiLink ports
+  ├── Animator        -- DAG, one computation per node and per frame in dependency order, multiLink ports
   ├── PrimitiveNodes  -- RootTimeNode (resume/seekTo), LuaAnimationNode, AnimationStateNode
   ├── Automation      -- AutomationData, AutomationEngine (per-frame DAG injection)
   ├── FX              -- Perlin (CPU+GPU), TextureBlitter, WaveVertex, Shader, ColorShift
@@ -435,27 +436,25 @@ ogre-lua  (standalone: SceneManager, Particles, Compositors, MeshManager…)
 ### Build
 
 ```bash
-git clone https://github.com/user/bbfx-revival.git
-git clone https://github.com/user/ogre-lua.git   # sibling directory
-
-cd bbfx-revival
-cmake --preset windows-release    # or linux-release
-cmake --build --preset windows-release
-ctest --preset windows-release
+# From the bbfx-revival/ folder
+cmake --preset windows-release                         # once
+cmake --build build/windows-release --config Release
 ```
 
 ### Run
 
 ```bash
-# From the build output directory
-./bbfx lua/bbfx_minimal.lua
+# From any folder
+bbfx-studio                               # the Studio
+bbfx-studio "my show.bbfx-project"        # a project
+bbfx lua/bbfx_minimal.lua                 # the engine alone, with a script
 ```
 
 ---
 
 ## Demos
 
-All demos run from the build output directory (`build/windows-debug/Debug/` or equivalent):
+Studio demos are in **File → Open Demo**. The scripts below run from any folder:
 
 | Demo | Launch | Description |
 |------|--------|-------------|
@@ -475,7 +474,9 @@ All demos run from the build output directory (`build/windows-debug/Debug/` or e
 | **OSC Control** | `./bbfx-studio lua/demos/demo_osc_control.lua` | OSC remote control from tablet/phone |
 | **Dual Output** | `./bbfx-studio lua/demos/demo_dual_output.lua` | Second window for projector output |
 | **Multi Output** | `./bbfx-studio lua/demos/demo_multi_output.lua` | Multi-projector setup with warp/blend calibration |
-| **Network Sync** | `./bbfx-studio lua/demos/demo_network_sync.lua` | Master/slave beat synchronization over network |
+| **Procedural** | `./bbfx lua/demos/demo_procedural.lua` | Meshes, SDF, L-system and fractal textures, all computed |
+| **Render to Texture** | `./bbfx lua/demos/demo_rtt.lua` | A second camera filmed onto a screen in the scene |
+| **Media** | `./bbfx lua/demos/demo_media.lua` | Video, image, image sequence, GIF and OBJ model |
 | **Projection Mapping** | `./bbfx-studio lua/demos/demo_projection_mapping.lua` | Surface mapping with QuadWarp, EdgeBlend, GridWarp |
 
 ### Production pipeline
@@ -485,7 +486,7 @@ All demos run from the build output directory (`build/windows-debug/Debug/` or e
 ./bbfx lua/demos/demo_production.lua   # press R to start, R again to stop
 
 # 2. Replay offline and export PNG frames
-./bbfx lua/demos/demo_production.lua   # press P → E (exports frame_000001.png …)
+./bbfx lua/demos/demo_production.lua   # press P → E (exports to Documents/BBFx/exports)
 
 # 3. Encode to video
 ffmpeg -framerate 60 -i frame_%06d.png -c:v libx264 -pix_fmt yuv420p out.mp4
@@ -528,14 +529,16 @@ animator:addNode(spinner)
 
 ```lua
 -- Audio-reactive GPU shader
+require("object")
 require("audio")
 require("shader")
 
-Audio:start()
-local s = Shader:load("resources/shaders/perlin_gpu.glsl", { amplitude = 0, speed = 1.5 })
+local mic  = Audio:start()
+local head = Object:fromMesh("ogrehead.mesh")
+local s = Shader:load("perlin_deform.glsl", { mesh = head.movable, displacement = 4, frequency = 0.04, speed = 1 })
 
 local modulate = bbfx.LuaAnimationNode("modulate", function()
-    s:setUniform("amplitude", Audio:getRMS() * 3.0)
+    s:setUniform("displacement", 4 + mic:getRMS() * 20)
 end)
 animator:addNode(modulate)
 ```
@@ -550,7 +553,6 @@ animator:addNode(modulate)
 | SDL3 | 3.x | Window, input, audio capture |
 | sol2 | 3.x | Lua/C++ bindings |
 | Lua | 5.4+ | Scripting runtime |
-| Boost.Graph | 1.90+ | Animation DAG |
 | Dear ImGui | 1.92.7 | Studio GUI (panels, inspector, menus) — docking branch |
 | imgui-node-editor | — | Visual node graph editor |
 | libtheora | 1.2.0 | Theora video decoding |
@@ -568,29 +570,34 @@ animator:addNode(modulate)
 
 ## Tests
 
-```bash
-ctest --preset windows-release
+The whole test campaign runs with one command, from the root of the repository. It uses its own settings folder and makes no sound:
+
+```powershell
+.\bbfx-tests.ps1                      # Debug and Release
+.\bbfx-tests.ps1 -Only presets,ui     # some stages
 ```
 
-| Test | Description |
+| Stage | What it checks |
 |------|-------------|
-| `tests/lua/test_regression.lua` | Headless ogre-lua binding regression tests |
-| `tests/test_longrun.lua` | 60-second stability test |
-| `tests/benchmark.lua` | Frame time and Lua node overhead benchmarks |
-| `tests/test_plugin_lot_*.lua` | Plugin system tests per lot (A-W), 673 assertions total |
-| `tests/test_v35_non_regression.lua` | v3.5 non-regression: v3.4 suite + v3.5 bindings |
+| `regression`, `engine`, `demos` | The engine alone: bindings, graph, and the 22 script demos |
+| `autotest` | `dbg.test()`, the internal suite (462 checks) |
+| `graph`, `types`, `projects`, `plugins`… | `lua/tests/v353_*.lua`: one suite per area, about 1,800 checks |
+| `ui` | Real clicks and keys, through the ImGui Test Engine |
+| `startup`, `port`, `package`, `intact` | Crash and recovery, local command port, delivered folder on its own, user files untouched |
+
+`tests/benchmark.lua` measures frame time and node cost, `tests/test_longrun.lua` looks for leaks over a long run.
 
 ---
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md) — Full architecture reference (v2.0–v3.5), all modules, Lua API, design decisions
+- [`docs/architecture.md`](docs/architecture.md) — Full architecture reference (v2.0–v3.5.3), all modules, Lua API, design decisions
 - [`docs/user_manual.md`](docs/user_manual.md) — Complete Studio user manual (panels, nodes, shortcuts, workflows)
 - [`docs/dependencies.md`](docs/dependencies.md) — Dependency inventory and version tracking
-- [`docs/plugin-api.md`](docs/plugin-api.md) — Plugin API reference (27 Lua namespaces)
-- [`docs/plugin-authoring-guide.md`](docs/plugin-authoring-guide.md) — Plugin creation and publishing guide
-- [`docs/sandbox-security.md`](docs/sandbox-security.md) — Sandbox security model and penetration tests
-- [`docs/gamepad-mapping-guide.md`](docs/gamepad-mapping-guide.md) — Gamepad mapping and profile guide
+- [`docs/plugin-api.md`](../docs/plugin-api.md) — Plugin API reference (27 Lua namespaces)
+- [`docs/plugin-authoring-guide.md`](../docs/plugin-authoring-guide.md) — Plugin creation and publishing guide
+- [`docs/sandbox-security.md`](../docs/sandbox-security.md) — Sandbox security model and penetration tests
+- [`docs/gamepad-mapping-guide.md`](../docs/gamepad-mapping-guide.md) — Gamepad mapping and profile guide
 - [`lua/demos/USAGE.md`](lua/demos/USAGE.md) — Demo and Studio usage reference
 
 ---

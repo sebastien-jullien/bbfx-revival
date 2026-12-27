@@ -1,18 +1,23 @@
 {
   "name": "Switch Pro - Performance",
   "deviceType": "SwitchPro",
-  "description": "Gyro-steered camera, dpad scene switcher, sticks for dual parameter control.",
+  "description": "Every button on a pad, sticks on faders 1 to 4: the triggers of this controller are buttons.",
   "mappings": [
-    { "source": "gyroX",        "target": "camera.rotY",      "scale": 0.025, "offset": 0.0, "invert": false },
-    { "source": "gyroZ",        "target": "camera.rotX",      "scale": 0.025, "offset": 0.0, "invert": false },
-    { "source": "leftStickX",   "target": "param.hueShift",   "scale": 180.0, "offset": 0.0, "invert": false },
-    { "source": "leftStickY",   "target": "param.intensity",  "scale": 1.0,   "offset": 0.0, "invert": true  },
-    { "source": "rightStickX",  "target": "param.warpStrength","scale": 1.0,  "offset": 0.0, "invert": false },
-    { "source": "rightStickY",  "target": "param.feedback",   "scale": 1.0,   "offset": 0.0, "invert": true  },
-    { "source": "dpadUp",       "target": "scene.next",       "scale": 1.0,   "offset": 0.0, "invert": false },
-    { "source": "dpadDown",     "target": "scene.prev",       "scale": 1.0,   "offset": 0.0, "invert": false },
-    { "source": "dpadLeft",     "target": "scene.back",       "scale": 1.0,   "offset": 0.0, "invert": false },
-    { "source": "dpadRight",    "target": "scene.forward",    "scale": 1.0,   "offset": 0.0, "invert": false },
-    { "source": "rightTrigger", "target": "fx.burst",         "scale": 1.0,   "offset": 0.0, "invert": false }
+    { "source": "leftStickX",   "target": "performance.fader1",   "scale": 0.5, "offset": 0.5, "invert": false },
+    { "source": "leftStickY",   "target": "performance.fader2",   "scale": 0.5, "offset": 0.5, "invert": true },
+    { "source": "rightStickX",  "target": "performance.fader3",   "scale": 0.5, "offset": 0.5, "invert": false },
+    { "source": "rightStickY",  "target": "performance.fader4",   "scale": 0.5, "offset": 0.5, "invert": true },
+    { "source": "buttonA",      "target": "performance.pad1",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonB",      "target": "performance.pad2",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonX",      "target": "performance.pad3",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "buttonY",      "target": "performance.pad4",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadUp",       "target": "performance.pad5",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadRight",    "target": "performance.pad6",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadDown",     "target": "performance.pad7",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "dpadLeft",     "target": "performance.pad8",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "leftBumper",   "target": "performance.pad9",     "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "rightBumper",  "target": "performance.pad10",    "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "leftTrigger",  "target": "performance.pad11",    "scale": 1.0, "offset": 0.0, "invert": false },
+    { "source": "rightTrigger", "target": "performance.pad12",    "scale": 1.0, "offset": 0.0, "invert": false }
   ]
 }

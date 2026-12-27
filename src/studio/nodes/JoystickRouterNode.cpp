@@ -32,7 +32,7 @@ JoystickRouterNode::JoystickRouterNode(const std::string& name)
 
     setParamSpec(&mSpec);
 
-    addInput(new AnimationPort("gamepad", 0.0f));   // entity-link
+    addInput((new AnimationPort("gamepad"))->linkOnly());
     addInput(new AnimationPort("button",  0.0f));   // direct override (bypasses gamepad)
     addInput(new AnimationPort("axis",    0.0f));   // direct override
 
@@ -136,49 +136,36 @@ void JoystickRouterNode::update() {
 
     const bool buttonDown = (btnVal > 0.5f);
 
-    // Edge detection runs at most ONCE per frame (mFrameArmed is set by onFrameAdvance()
-    // from tick()). update() is re-entered several times within a single frame by the
-    // DAG propagation cascade — if mPrevButtonState were updated on every call, the
-    // rising edge would be consumed mid-frame and the one-frame `trigger` pulse would be
-    // cleared before it has been propagated to downstream consumers (TextureCycle.next,
-    // TheoraClip.play, …). Between frames the cached mLast* outputs simply persist, so
-    // the pulse survives re-entrant propagation calls until it has reached its consumers.
-    if (mFrameArmed) {
-        mFrameArmed = false;
-        const bool risingEdge = (buttonDown && !mPrevButtonState);
-        // I-2053 diag (Lot AV.3) — trace 1 ligne par rising edge live, pour identifier
-        // les problèmes de mapping gamepad (ex. Thrustmaster Dual Analog 4 où certains
-        // contrôleurs ne renvoient pas SDL_GAMEPAD_BUTTON_SOUTH=0 sur le bouton attendu).
-        if (risingEdge) {
-            BBFX_DLOG("[JR " << getName() << "] rising edge button_index=" << mButtonIndex
-                      << " btnVal=" << btnVal << " mode="
-                      << (mMode == RouterMode::PressTrigger ? "press_trigger"
-                          : mMode == RouterMode::Toggle ? "toggle" : "hold_gate"));
-        }
-        mPrevButtonState = buttonDown;
-        mLastTrigger = 0.0f;
-        switch (mMode) {
-        case RouterMode::PressTrigger:
-            mLastTrigger = risingEdge ? 1.0f : 0.0f;
-            break;
-        case RouterMode::Toggle:
-            if (risingEdge) mToggleState = !mToggleState;
-            break;
-        case RouterMode::HoldGate:
-            break;   // gated value is level-based, recomputed below every call
-        }
-        mLastToggled = mToggleState ? 1.0f : 0.0f;
+    const bool risingEdge = (buttonDown && !mPrevButtonState);
+    // I-2053 diag (Lot AV.3) — trace 1 ligne par rising edge live, pour identifier
+    // les problèmes de mapping gamepad (ex. Thrustmaster Dual Analog 4 où certains
+    // contrôleurs ne renvoient pas SDL_GAMEPAD_BUTTON_SOUTH=0 sur le bouton attendu).
+    if (risingEdge) {
+        BBFX_DLOG("[JR " << getName() << "] rising edge button_index=" << mButtonIndex
+                  << " btnVal=" << btnVal << " mode="
+                  << (mMode == RouterMode::PressTrigger ? "press_trigger"
+                      : mMode == RouterMode::Toggle ? "toggle" : "hold_gate"));
     }
+    mPrevButtonState = buttonDown;
+    mLastTrigger = 0.0f;
+    switch (mMode) {
+    case RouterMode::PressTrigger:
+        mLastTrigger = risingEdge ? 1.0f : 0.0f;
+        break;
+    case RouterMode::Toggle:
+        if (risingEdge) mToggleState = !mToggleState;
+        break;
+    case RouterMode::HoldGate:
+        break;   // la sortie suit le niveau, calculée plus bas
+    }
+    mLastToggled = mToggleState ? 1.0f : 0.0f;
 
-    // Level outputs — safe (and cheap) to recompute on every call.
     mLastGated = (mMode == RouterMode::HoldGate && buttonDown) ? axVal : 0.0f;
 
     auto& out = getOutputs();
     out.at("gated_value")->setValue(mLastGated);
     out.at("trigger"    )->setValue(mLastTrigger);
     out.at("toggled"    )->setValue(mLastToggled);
-
-    fireUpdate();
 }
 
 } // namespace bbfx

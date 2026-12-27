@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include "../OpenExternal.h"
 #include "../../plugin/PluginManager.h"
 #include "../../plugin/PluginRegistry.h"
 #include "../../plugin/PluginErrorLog.h"
@@ -67,27 +68,6 @@ const ImVec4& badgeColor(PluginState s) {
         case PluginState::DISCOVERED: return kYellow;
     }
     return kGray;
-}
-
-void openInExplorer(const std::filesystem::path& p) {
-#ifdef _WIN32
-    std::string cmd = "explorer \"" + p.string() + "\"";
-    std::system(cmd.c_str());
-#else
-    std::string cmd = "xdg-open \"" + p.string() + "\" >/dev/null 2>&1 &";
-    std::system(cmd.c_str());
-#endif
-}
-
-void openUrlInBrowser(const std::string& url) {
-    if (url.empty()) return;
-#ifdef _WIN32
-    std::string cmd = "start \"\" \"" + url + "\"";
-    std::system(cmd.c_str());
-#else
-    std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
-    std::system(cmd.c_str());
-#endif
 }
 
 bool matchesSearch(const PluginInfo& p, const std::string& query, bool regex) {
@@ -225,19 +205,18 @@ void PluginManagerPanel::renderInstalledTab() {
         bool enabled = p->state == PluginState::ENABLED;
         ImGui::PushID(p->id.c_str());
 
-        // Toggle (disabled for FAILED plugins — user must uninstall/fix).
-        bool disableCheckbox = p->state == PluginState::FAILED;
-        ImGui::BeginDisabled(disableCheckbox);
+        // Cocher un plugin en erreur le relit et le réessaie.
         if (ImGui::Checkbox("##enabled", &enabled)) {
             if (enabled) {
                 CommandManager::instance().execute(
-                    std::make_unique<PluginEnableCommand>(p->id));
+                    std::make_unique<PluginEnableCommand>(row.id));
+                if (const auto* now = pm.getPlugin(row.id); now && now->state != PluginState::ENABLED)
+                    ToastSystem::instance().toast(row.id + ": " + now->lastError, ToastSeverity::Error, 6.0f);
             } else {
                 CommandManager::instance().execute(
                     std::make_unique<PluginDisableCommand>(p->id));
             }
         }
-        ImGui::EndDisabled();
         ImGui::SameLine();
 
         // Name + version + state badge.
@@ -265,21 +244,13 @@ void PluginManagerPanel::renderInstalledTab() {
         if (ImGui::SmallButton("...")) ImGui::OpenPopup("action_menu");
         if (ImGui::BeginPopup("action_menu")) {
             if (ImGui::MenuItem("Open folder")) {
-                openInExplorer(p->directoryPath);
+                openFolder(p->directoryPath);
             }
             if (!p->manifest.homepage.empty()) {
-                if (ImGui::MenuItem("Homepage")) openUrlInBrowser(p->manifest.homepage);
+                if (ImGui::MenuItem("Homepage")) openLink(p->manifest.homepage);
             }
-            if (ImGui::MenuItem("Reload",
-                                 nullptr, false,
-                                 p->state != PluginState::FAILED && !p->isBuiltin)) {
-                // Soft reload: unload + load. Preserves enabled state.
-                bool wasEnabled = (p->state == PluginState::ENABLED);
-                PluginManager::instance().unload(p->id);
-                if (PluginManager::instance().load(p->id) && wasEnabled) {
-                    PluginManager::instance().enable(p->id);
-                }
-            }
+            // Relit le plugin sur le disque ; un plugin actif, ou arrêté par une erreur, repart.
+            if (ImGui::MenuItem("Reload")) PluginManager::instance().reload(p->id);
             ImGui::Separator();
             if (ImGui::MenuItem("Uninstall...", nullptr, false, !p->isBuiltin)) {
                 mPendingUninstall = p->id;
@@ -301,7 +272,7 @@ void PluginManagerPanel::renderInstalledTab() {
     ImGui::EndChild();
 
     ImGui::Separator();
-    ImGui::TextDisabled("%zu plugins — %s total on disk",
+    ImGui::TextDisabled("%zu plugins - %s total on disk",
                         rows.size(), humanSize(totalSize).c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("  |  Ctrl+Shift+X to toggle this panel");

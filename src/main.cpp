@@ -1,6 +1,7 @@
 #include "platform.h"
 #include "core/Engine.h"
 #include "core/Animator.h"
+#include "core/UserPaths.h"
 #include "bindings/bbfx_bindings.h"
 #include "plugin/PluginManager.h"
 #include "network/HttpClient.h"
@@ -28,7 +29,6 @@ std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
 }
 
 std::filesystem::path resolveLuaScriptPath(const std::filesystem::path& projectRoot,
-                                           const std::filesystem::path& exeDir,
                                            const std::string& argPath) {
     std::filesystem::path requested(argPath);
     if (requested.is_absolute() && std::filesystem::exists(requested)) {
@@ -40,26 +40,18 @@ std::filesystem::path resolveLuaScriptPath(const std::filesystem::path& projectR
             return fromProject;
         }
     }
-    auto fromExe = exeDir / requested;
-    if (std::filesystem::exists(fromExe)) {
-        return fromExe;
-    }
     return requested;
 }
 } // namespace
 
 int main(int argc, char* argv[]) {
     try {
-        // Set working directory to executable location (so resources.cfg is found)
-        auto exePath = std::filesystem::path(argv[0]).parent_path();
-        if (!exePath.empty()) {
-            std::filesystem::current_path(exePath);
-        }
+        bbfx::UserPaths::enterProgramDir();
         auto projectRoot = findProjectRoot(std::filesystem::current_path());
         sol::state lua;
         lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string,
                            sol::lib::table, sol::lib::io, sol::lib::os,
-                           sol::lib::package);
+                           sol::lib::package, sol::lib::coroutine, sol::lib::utf8);
 
         // Prepend lua/ to package.path so scripts in lua/demos/ can require
         // modules that live in lua/ (helpers, object, effect, etc.)
@@ -74,7 +66,7 @@ int main(int argc, char* argv[]) {
         ogre_lua::register_all(lua);
 
         // Register bbfx bindings (bbfx.Engine, bbfx.Animator, etc.)
-        bbfx::register_bbfx_bindings(lua);
+        const bbfx::BbfxBindings bindings(lua);
 
         // Parse arguments (before Engine construction so --d3d11 takes effect)
         std::string scriptArg;
@@ -84,7 +76,7 @@ int main(int argc, char* argv[]) {
                 bbfx::Engine::setRendererOverride("Direct3D11 Rendering Subsystem");
                 std::cout << "[BBFx] --d3d11: using Direct3D11 renderer" << std::endl;
             } else if (arg[0] != '-') {
-                scriptArg = arg;
+                scriptArg = bbfx::UserPaths::fromCommandLine(arg);
             }
         }
 
@@ -119,7 +111,7 @@ int main(int argc, char* argv[]) {
 
         // Run Lua script if provided
         if (!scriptArg.empty()) {
-            auto scriptPath = resolveLuaScriptPath(projectRoot, exePath, scriptArg);
+            auto scriptPath = resolveLuaScriptPath(projectRoot, scriptArg);
             auto result = lua.safe_script_file(scriptPath.string(), sol::script_pass_on_error);
             if (!result.valid()) {
                 sol::error err = result;

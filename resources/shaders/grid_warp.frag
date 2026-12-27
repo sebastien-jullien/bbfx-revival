@@ -1,47 +1,34 @@
 #version 330 core
 
-// Grid Warp — bilinear mesh deformation over a 4x4 control-point grid (v3.4 Lot K)
-//
-// grid[i] packs two control points per vec4:
-//   grid[i].xy = source UV for control point (i*2)
-//   grid[i].zw = source UV for control point (i*2+1)
-// Points are stored row-major: point (row, col) = index row*4 + col.
-// Identity: point (r,c) = (c/3, r/3) for a 4x4 grid.
+// L'image est posée sur une grille souple de 4 x 4 points, que l'on gonfle, tord et fait onduler.
 
 uniform sampler2D tex0;
-uniform vec4 grid[8]; // 16 vec2 packed into 8 vec4
+uniform float time;
+uniform float bulge; // def 0.35
+uniform float twist; // def 0.0
+uniform float ripple; // def 0.0
 
 in  vec2 oUv0;
 out vec4 fragColor;
 
-const int N = 4; // grid dimension (NxN control points, (N-1)x(N-1) cells)
+const int N = 4;
 
-// Unpack control point index idx from the packed grid array
-vec2 getGridPoint(int idx) {
-    int i   = idx / 2;
-    bool lo = (idx % 2 == 0);
-    return lo ? grid[i].xy : grid[i].zw;
+/// Endroit de l'image que montre un point de la grille.
+vec2 point(int row, int col) {
+    vec2 at = vec2(col, row) / float(N - 1) * 2.0 - 1.0;
+    float inside = max(1.0 - dot(at, at) * 0.5, 0.0);      // les quatre coins ne bougent pas
+    float angle = twist * inside;
+    at = mat2(cos(angle), sin(angle), -sin(angle), cos(angle)) * at * (1.0 - bulge * inside);
+    at += ripple * inside * vec2(sin(time * 2.0 + float(row) * 1.7), cos(time * 1.6 + float(col) * 1.7));
+    return at * 0.5 + 0.5;
 }
 
 void main() {
-    vec2 p = oUv0;
-    float invN1 = 1.0 / float(N - 1);
-
-    // Find cell (ci, cj) — clamp to last cell at the boundary
-    int ci = clamp(int(p.x / invN1), 0, N - 2);
-    int cj = clamp(int(p.y / invN1), 0, N - 2);
-
-    // Local coords within the cell [0, 1]
-    float s = clamp((p.x - float(ci) * invN1) / invN1, 0.0, 1.0);
-    float t = clamp((p.y - float(cj) * invN1) / invN1, 0.0, 1.0);
-
-    // Bilinear interpolation of the 4 cell corners (row-major: row=cj, col=ci)
-    vec2 tl = getGridPoint( cj      * N + ci);
-    vec2 tr = getGridPoint( cj      * N + ci + 1);
-    vec2 bl = getGridPoint((cj + 1) * N + ci);
-    vec2 br = getGridPoint((cj + 1) * N + ci + 1);
-
-    vec2 uv = mix(mix(tl, tr, s), mix(bl, br, s), t);
-
+    vec2 cell = clamp(oUv0, 0.0, 1.0) * float(N - 1);
+    ivec2 corner = ivec2(min(cell, float(N) - 1.001));
+    // Passage adouci d'un point à l'autre : pas de pli aux bords des cases.
+    vec2 t = smoothstep(0.0, 1.0, cell - vec2(corner)) * 0.5 + (cell - vec2(corner)) * 0.5;
+    vec2 uv = mix(mix(point(corner.y, corner.x),     point(corner.y, corner.x + 1),     t.x),
+                  mix(point(corner.y + 1, corner.x), point(corner.y + 1, corner.x + 1), t.x), t.y);
     fragColor = texture(tex0, clamp(uv, 0.0, 1.0));
 }

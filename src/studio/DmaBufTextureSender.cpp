@@ -43,7 +43,7 @@ bool DmaBufTextureSender::init(int width, int height) {
               << " (" << mWidth << "x" << mHeight << ")" << std::endl;
     return true;
 #else
-    std::cout << "[DMA-BUF] SDK not available — output disabled (BBFX_HAS_DMABUF not defined)" << std::endl;
+    std::cout << "[DMA-BUF] SDK not available - output disabled (BBFX_HAS_DMABUF not defined)" << std::endl;
     mInitialised = false;
     return false;
 #endif

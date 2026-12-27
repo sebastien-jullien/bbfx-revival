@@ -1,7 +1,31 @@
-cmake_minimum_required(VERSION 3.20)
-project(BBFx VERSION 3.5.2 LANGUAGES CXX)
-# v3.5.2 Sprint S8 Lot AU — version source-of-truth = src/core/Version.h
-# (BBFX_VERSION_STRING). Keep major.minor.patch in sync here for CPack.
+cmake_minimum_required(VERSION 3.21)
+
+# ── Numéro de version : une seule source, src/core/Version.h ────────────────
+file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/src/core/Version.h" _bbfx_version_line
+     REGEX "^#define BBFX_VERSION_STRING")
+string(REGEX REPLACE ".*\"([0-9.]+)\".*" "\\1" _bbfx_version "${_bbfx_version_line}")
+
+# ── vcpkg : retrouvé même si VCPKG_ROOT est vide (console neuve) ────────────
+if(NOT CMAKE_TOOLCHAIN_FILE OR NOT EXISTS "${CMAKE_TOOLCHAIN_FILE}")
+    set(_bbfx_toolchain "")
+    foreach(_root "$ENV{VCPKG_ROOT}" "C:/vcpkg" "$ENV{USERPROFILE}/vcpkg"
+                  "$ENV{HOME}/vcpkg" "${CMAKE_CURRENT_LIST_DIR}/extern/vcpkg" "/opt/vcpkg")
+        if(_root AND EXISTS "${_root}/scripts/buildsystems/vcpkg.cmake")
+            set(_bbfx_toolchain "${_root}/scripts/buildsystems/vcpkg.cmake")
+            break()
+        endif()
+    endforeach()
+    if(NOT _bbfx_toolchain)
+        message(FATAL_ERROR "vcpkg est introuvable. Définissez VCPKG_ROOT ou installez vcpkg dans C:/vcpkg.")
+    endif()
+    set(CMAKE_TOOLCHAIN_FILE "${_bbfx_toolchain}" CACHE FILEPATH "vcpkg" FORCE)
+endif()
+
+project(BBFx VERSION ${_bbfx_version} LANGUAGES CXX)
+if(WIN32)
+    enable_language(RC)
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/core/Version.h)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -43,6 +67,22 @@ if(MSVC)
     add_compile_options(/bigobj /EHsc)
 endif()
 
+# ── Détecteur d'erreurs mémoire (préréglage windows-asan) ─────────────────────
+# Avant les dépendances compilées ici : tout le programme doit porter la même option.
+option(BBFX_ASAN "Arrêter le programme à la première erreur mémoire (MSVC)" OFF)
+if(BBFX_ASAN)
+    if(NOT MSVC)
+        message(FATAL_ERROR "BBFX_ASAN : prévu pour MSVC")
+    endif()
+    add_compile_options(/fsanitize=address /Zi /Oy-)
+    add_link_options(/DEBUG /INCREMENTAL:NO)
+endif()
+
+# ── sol2 : mêmes contrôles en Debug et en Release ───────────────────────────
+# Sans ces options, un script qui se trompe d'argument affiche une erreur en Debug et
+# plante en Release. Un nombre à virgule donné pour un entier est arrondi dans les deux.
+add_compile_definitions(SOL_ALL_SAFETIES_ON=1 SOL_SAFE_NUMERICS=0 SOL_NO_CHECK_NUMBER_PRECISION=1)
+
 # ── ogre-lua dependency (fetched from GitHub) ────────────────────────────────
 # Override with: cmake -DFETCHCONTENT_SOURCE_DIR_OGRE-LUA=/path/to/local/ogre-lua
 include(FetchContent)
@@ -65,12 +105,14 @@ add_library(imgui_studio STATIC
     ${imgui_SOURCE_DIR}/imgui_draw.cpp
     ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
 )
 target_include_directories(imgui_studio PUBLIC
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
+    ${imgui_SOURCE_DIR}/misc/cpp
 )
 target_link_libraries(imgui_studio PUBLIC SDL3::SDL3)
 if(WIN32)
@@ -80,7 +122,7 @@ endif()
 # ── Dear ImGui Test Engine ────────────────────────────────────────────────────
 FetchContent_Declare(imgui_test_engine
     GIT_REPOSITORY https://github.com/ocornut/imgui_test_engine.git
-    GIT_TAG        main
+    GIT_TAG        d1ef3072ed915d4068732b86bcc7b7eb69fd9986   # main, 29/05/2026
 )
 FetchContent_MakeAvailable(imgui_test_engine)
 
@@ -110,7 +152,7 @@ set(IMGUI_DIR ${imgui_SOURCE_DIR} CACHE PATH "ImGui source directory for imgui-n
 
 FetchContent_Declare(imgui_node_editor
     GIT_REPOSITORY https://github.com/thedmd/imgui-node-editor.git
-    GIT_TAG        develop
+    GIT_TAG        b302971455b3719ec9b5fb94b2f92d27c62b9ff0   # develop, 22/07/2024
 )
 FetchContent_MakeAvailable(imgui_node_editor)
 
@@ -153,7 +195,6 @@ find_package(OGRE  REQUIRED COMPONENTS Overlay)
 find_package(SDL3  REQUIRED CONFIG)
 find_package(sol2  REQUIRED CONFIG)
 find_package(Lua   REQUIRED)
-find_package(Boost REQUIRED COMPONENTS graph)
 find_package(Ogg REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(rtmidi CONFIG REQUIRED)
@@ -181,15 +222,18 @@ find_library(THEORADEC_LIBRARY NAMES theoradec)
 # ── Core library ─────────────────────────────────────────────────────────────
 add_library(bbfx-core
     src/core/AnimationPort.cpp
+    src/core/PortRef.cpp
     src/core/AnimationNode.cpp
     src/core/Animator.cpp
     src/core/PrimitiveNodes.cpp
     src/core/Engine.cpp
     src/core/StatsOverlay.cpp
+    src/fx/MeshTexCoords.cpp
     src/fx/SoftwareVertexShader.cpp
     src/fx/PerlinVertexShader.cpp
     src/fx/PerlinFxNode.cpp
     src/fx/TextureBlitter.cpp
+    src/fx/OwnedTexture.cpp
     src/fx/TextureBlitterNode.cpp
     src/fx/WaveVertexShader.cpp
     src/fx/ColorShiftNode.cpp
@@ -202,9 +246,11 @@ add_library(bbfx-core
     src/fx/SpectrogramTextureNode.cpp
     src/fx/GrayscaleNode.cpp
     src/bindings/bbfx_bindings.cpp
+    src/bindings/LuaJson.cpp
     src/core/ParamSpec.cpp
     src/core/AssetManifest.cpp
     src/core/Sha256.cpp
+    src/core/UserPaths.cpp
     src/core/AutomationData.cpp
     src/core/AutomationEngine.cpp
     src/input/KeyboardManager.cpp
@@ -228,10 +274,12 @@ add_library(bbfx-core
     src/network/UdpServer.cpp
     src/osc/OscMessage.cpp
     src/osc/OscBus.cpp
+    src/osc/OscReceiver.cpp
     # v3.5 Lot M — MIDI stack moved to bbfx-core so bbfx_bindings.cpp can
     # reference it from the headless executable as well. rtmidi is linked
     # into bbfx-core a few lines below.
     src/midi/MidiDeviceManager.cpp
+    src/midi/MidiDriver.cpp
     src/midi/MidiLearnManager.cpp
     src/midi/MidiClockGenerator.cpp
     src/midi/MappingProfile.cpp
@@ -267,7 +315,6 @@ add_library(bbfx-core
     src/video/TheoraReader.cpp
     src/video/TheoraBlitter.cpp
     src/video/TheoraClip.cpp
-    src/video/ReversableClip.cpp
     src/video/TextureCrossfader.cpp
     src/video/TheoraClipNode.cpp
     src/record/InputRecorder.cpp
@@ -278,6 +325,7 @@ add_library(bbfx-core
     src/plugin/PluginManager.cpp
     src/plugin/PluginRegistry.cpp
     src/plugin/PluginSandbox.cpp
+    src/plugin/PluginNode.cpp
     src/plugin/PluginSandboxApi.cpp
     src/plugin/InspectorWidgetRegistry.cpp
     src/plugin/PluginErrorLog.cpp
@@ -291,6 +339,7 @@ add_library(bbfx-core
     # ResourceEnumerator is used by PluginManager::load/unload to invalidate
     # the AssetBrowser cache when plugins come or go. Pure OGRE dependency,
     # fits naturally in core alongside NodeTypeRegistry.
+    src/studio/MaterialEdits.cpp
     src/studio/ResourceEnumerator.cpp
     # SettingsManager is used by PluginManager to persist enabled plugins
     # across sessions (auto-enable at startup). Pure nlohmann/json dep,
@@ -302,6 +351,7 @@ add_library(bbfx-core
     # in core even though the file sits under src/studio/nodes/ for
     # historical reasons.
     src/studio/nodes/SceneObjectNode.cpp
+    src/studio/nodes/EntityRef.cpp
     # NodeTypeRegistry is needed in core because the plugin sandbox API
     # (src/plugin/PluginSandboxApi.cpp) has to register custom node types
     # even when the headless engine is used. It only depends on ImGui for
@@ -325,7 +375,6 @@ target_link_libraries(bbfx-core PUBLIC
     SDL3::SDL3
     sol2::sol2
     ${LUA_LIBRARIES}
-    Boost::graph
     ogre-lua
     Ogg::ogg
     nlohmann_json::nlohmann_json
@@ -362,15 +411,20 @@ endif()
 
 # ── Exécutable principal (headless) ───────────────────────────────────────────
 add_executable(bbfx src/main.cpp)
+if(MSVC)
+    target_sources(bbfx PRIVATE src/bbfx.manifest src/bbfx.rc)
+endif()
 target_link_libraries(bbfx PRIVATE bbfx-core)
 
 # ── Windows-specific link libraries ──────────────────────────────────────────
 if(WIN32)
-    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32)
+    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32)
 endif()
 
 # ── BBFx Studio (ImGui GUI application) ───────────────────────────────────────
 add_executable(bbfx-studio
+    $<$<BOOL:${MSVC}>:src/bbfx.manifest>
+    $<$<BOOL:${MSVC}>:src/bbfx.rc>
     src/studio/main_studio.cpp
     src/studio/StudioApp.cpp
     src/studio/StudioEngine.cpp
@@ -391,6 +445,7 @@ add_executable(bbfx-studio
     src/studio/panels/GamepadPanel.cpp
     src/studio/panels/PluginAuthoringDialog.cpp
     src/studio/MarkdownRenderer.cpp
+    src/studio/OpenExternal.cpp
     # MIDI stack + OscMessage.cpp + UdpServer.cpp moved to bbfx-core
     # (v3.5 Lot M).
     src/studio/nodes/MidiInputNode.cpp
@@ -399,6 +454,8 @@ add_executable(bbfx-studio
     src/studio/nodes/OscOutputNode.cpp
     src/studio/nodes/NdiOutputNode.cpp
     src/studio/Debugger.cpp
+    src/studio/PresetLoader.cpp
+    src/studio/TestHooks.cpp
     src/studio/LearnBindingManager.cpp
     # MeshGenerator.cpp moved to bbfx-core (v3.5 Lot R).
     # SceneObjectNode.cpp moved to bbfx-core above
@@ -415,7 +472,6 @@ add_executable(bbfx-studio
     src/studio/nodes/MultiTextureBankNode.cpp
     src/studio/nodes/ArtnetVideoMapperNode.cpp
     src/studio/nodes/ParticleNode.cpp
-    src/studio/nodes/CompositorNode.cpp
     src/studio/nodes/PostProcessNode.cpp
     src/studio/nodes/TextureNode.cpp
     src/studio/nodes/MaterialNode.cpp
@@ -429,12 +485,14 @@ add_executable(bbfx-studio
     src/studio/nodes/MapperNode.cpp
     src/studio/nodes/TriggerNode.cpp
     src/studio/nodes/SplitterNode.cpp
+    src/studio/nodes/MissingNode.cpp
     src/studio/commands/CommandManager.cpp
     src/studio/commands/NodeCommands.cpp
     src/studio/commands/LinkCommands.cpp
     src/studio/commands/EditCommands.cpp
     src/studio/commands/ChordCommands.cpp
     src/studio/commands/PluginCommands.cpp
+    src/studio/commands/GraphCommands.cpp
     src/studio/panels/ViewportPanel.cpp
     src/studio/panels/NodeEditorPanel.cpp
     src/studio/panels/InspectorPanel.cpp
@@ -482,6 +540,7 @@ add_executable(bbfx-studio
     src/studio/panels/SceneHierarchyPanel.cpp
     src/studio/panels/AssetBrowserPanel.cpp
     src/studio/panels/LearnPanel.cpp
+    src/studio/project/NodeState.cpp
     src/studio/project/ProjectSerializer.cpp
     src/studio/project/ExportDialog.cpp
     # imgui-node-editor (compiled directly — FetchContent target unreliable)
@@ -515,104 +574,46 @@ if(WIN32)
     set_target_properties(bbfx-studio PROPERTIES WIN32_EXECUTABLE FALSE)
 endif()
 
-# ── Copy OGRE plugin DLLs next to executables (Windows) ──────────────────────
-if(WIN32)
-    add_custom_command(TARGET bbfx-studio POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${OGRE_PLUGIN_DIR}"
-            "$<TARGET_FILE_DIR:bbfx-studio>"
-        COMMENT "Copying OGRE release plugins to bbfx-studio output directory"
-    )
-    get_filename_component(_ogre_prefix2 "${OGRE_PLUGIN_DIR}" DIRECTORY)
-    get_filename_component(_ogre_prefix2 "${_ogre_prefix2}" DIRECTORY)
-    set(_ogre_debug_plugins2 "${_ogre_prefix2}/debug/plugins/ogre")
-    if(EXISTS "${_ogre_debug_plugins2}")
-        add_custom_command(TARGET bbfx-studio POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${_ogre_debug_plugins2}"
-                "$<TARGET_FILE_DIR:bbfx-studio>"
-            COMMENT "Copying OGRE debug plugins to bbfx-studio output directory"
-        )
-    endif()
+# ── Fichiers d'exécution : lua, resources, data, tests ───────────────────────
+# Synchronisés à chaque compilation, même quand aucun exécutable n'est relié.
+# Voir cmake/SyncRuntimeFiles.cmake : un fichier retiré des sources disparaît de
+# la sortie, un fichier posé à la main y reste.
+if(CMAKE_CONFIGURATION_TYPES)
+    set(BBFX_RUNTIME_DIR "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>")
+else()
+    set(BBFX_RUNTIME_DIR "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
-
+# Plugins OGRE : copiés ici une seule fois. Deux copies simultanées par bbfx et bbfx-studio
+# faisaient échouer la compilation au hasard.
+set(BBFX_PLUGIN_COPY)
 if(WIN32)
-    add_custom_command(TARGET bbfx POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_directory
-            "${OGRE_PLUGIN_DIR}"
-            "$<TARGET_FILE_DIR:bbfx>"
-        COMMENT "Copying OGRE release plugins to output directory"
-    )
-    get_filename_component(_ogre_prefix "${OGRE_PLUGIN_DIR}" DIRECTORY)
-    get_filename_component(_ogre_prefix "${_ogre_prefix}" DIRECTORY)
-    set(_ogre_debug_plugins "${_ogre_prefix}/debug/plugins/ogre")
-    if(EXISTS "${_ogre_debug_plugins}")
-        add_custom_command(TARGET bbfx POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${_ogre_debug_plugins}"
-                "$<TARGET_FILE_DIR:bbfx>"
-            COMMENT "Copying OGRE debug plugins to output directory"
-        )
-    endif()
+    cmake_path(GET OGRE_PLUGIN_DIR PARENT_PATH _ogre_prefix)
+    cmake_path(GET _ogre_prefix PARENT_PATH _ogre_prefix)
+    foreach(_plugins "${OGRE_PLUGIN_DIR}" "${_ogre_prefix}/debug/plugins/ogre")
+        if(EXISTS "${_plugins}")
+            list(APPEND BBFX_PLUGIN_COPY COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
+                "${_plugins}" "${BBFX_RUNTIME_DIR}")
+        endif()
+    endforeach()
 endif()
-
-# ── Copy scripts and resources next to bbfx-studio ───────────────────────────
-add_custom_command(TARGET bbfx-studio POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/lua"
-        "$<TARGET_FILE_DIR:bbfx-studio>/lua"
-    COMMENT "Copying Lua scripts to bbfx-studio"
+if(BBFX_ASAN)
+    cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH _compiler_dir)
+    list(APPEND BBFX_PLUGIN_COPY COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${_compiler_dir}/clang_rt.asan_dynamic-x86_64.dll" "${BBFX_RUNTIME_DIR}")
+endif()
+add_custom_target(bbfx-runtime-files
+    ${BBFX_PLUGIN_COPY}
+    COMMAND ${CMAKE_COMMAND}
+        "-DSRC=${CMAKE_CURRENT_SOURCE_DIR}"
+        "-DDST=${BBFX_RUNTIME_DIR}"
+        "-DDIRS=lua|resources|data|tests"
+        "-DFILES=resources.cfg"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/SyncRuntimeFiles.cmake"
+    VERBATIM
+    COMMENT "Synchronisation des scripts et des ressources"
 )
-add_custom_command(TARGET bbfx-studio POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources"
-        "$<TARGET_FILE_DIR:bbfx-studio>/resources"
-    COMMENT "Copying resources to bbfx-studio"
-)
-add_custom_command(TARGET bbfx-studio POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources.cfg"
-        "$<TARGET_FILE_DIR:bbfx-studio>/resources.cfg"
-    COMMENT "Copying resources.cfg to bbfx-studio"
-)
-add_custom_command(TARGET bbfx-studio POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/data"
-        "$<TARGET_FILE_DIR:bbfx-studio>/data"
-    COMMENT "Copying data (templates) to bbfx-studio"
-)
-
-# ── Copy scripts and resources next to executable ────────────────────────────
-add_custom_command(TARGET bbfx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/lua"
-        "$<TARGET_FILE_DIR:bbfx>/lua"
-    COMMENT "Copying Lua scripts"
-)
-add_custom_command(TARGET bbfx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/tests"
-        "$<TARGET_FILE_DIR:bbfx>/tests"
-    COMMENT "Copying test scripts"
-)
-add_custom_command(TARGET bbfx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/particles"
-        "$<TARGET_FILE_DIR:bbfx>/resources/particles"
-    COMMENT "Copying particle scripts"
-)
-add_custom_command(TARGET bbfx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources.cfg"
-        "$<TARGET_FILE_DIR:bbfx>/resources.cfg"
-    COMMENT "Copying resources.cfg"
-)
-add_custom_command(TARGET bbfx POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources"
-        "$<TARGET_FILE_DIR:bbfx>/resources"
-    COMMENT "Copying OGRE resources (models, materials, textures)"
-)
+add_dependencies(bbfx bbfx-runtime-files)
+add_dependencies(bbfx-studio bbfx-runtime-files)
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 enable_testing()
@@ -620,52 +621,95 @@ enable_testing()
 add_test(
     NAME test_regression
     COMMAND $<TARGET_FILE:test_runner> --headless
-        tests/lua/test_regression.lua
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/lua/test_regression.lua"
     WORKING_DIRECTORY "$<TARGET_FILE_DIR:test_runner>"
 )
 
-# ── CPack — Windows NSIS installer ────────────────────────────────────────────
+# ── Installation ──────────────────────────────────────────────────────────────
+# Un dossier autonome : programmes, bibliothèques, lua, resources et data côte à côte.
+# BBFx y trouve tout d'après l'emplacement de l'exécutable et n'y écrit jamais rien.
+#   cmake --build <dossier> --config Release --target package
+if(WIN32)
+    set(BBFX_INSTALL_DIR ".")
+    set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
+    include(InstallRequiredSystemLibraries)   # le PC peut ne pas avoir les bibliothèques de Visual C++
+else()
+    set(BBFX_INSTALL_DIR "bin")
+endif()
+install(TARGETS bbfx-studio bbfx RUNTIME DESTINATION "${BBFX_INSTALL_DIR}")
+foreach(_folder lua resources data)
+    install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_folder}" DESTINATION "${BBFX_INSTALL_DIR}"
+        PATTERN "CVS" EXCLUDE PATTERN "tests" EXCLUDE PATTERN "dbg_autotest.lua" EXCLUDE
+        # Copies de travail de la vidéo de démonstration : seules bombe.ogg et bombe_reverse.ogg servent.
+        REGEX "/video/(bombe_(clean|intermediate|original|test|with|reverse_).*|.*\\.dll)$" EXCLUDE)
+endforeach()
+install(FILES resources.cfg LICENSE README.md CHANGELOG.md DESTINATION "${BBFX_INSTALL_DIR}")
+if(WIN32)
+    # Les greffons d'OGRE sont chargés par leur nom : eux et les bibliothèques des deux programmes.
+    install(CODE "
+        set(_built \"$<TARGET_FILE_DIR:bbfx-studio>\")
+        set(_plugins)
+        foreach(_name RenderSystem_GL3Plus RenderSystem_Direct3D11 Plugin_ParticleFX Plugin_OctreeSceneManager Codec_STBI)
+            list(APPEND _plugins \"\${_built}/\${_name}.dll\")
+        endforeach()
+        file(GET_RUNTIME_DEPENDENCIES
+            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\"
+            MODULES \${_plugins}
+            RESOLVED_DEPENDENCIES_VAR _found UNRESOLVED_DEPENDENCIES_VAR _missing
+            DIRECTORIES \"\${_built}\"
+            PRE_EXCLUDE_REGEXES \"^api-ms-\" \"^ext-ms-\"
+            POST_EXCLUDE_REGEXES \"[Ss]ystem32\" \"[Ss]ys[Ww][Oo][Ww]64\" \"[Ww]in[Ss]x[Ss]\")
+        if(_missing)
+            message(FATAL_ERROR \"Bibliothèques introuvables : \${_missing}\")
+        endif()
+        file(INSTALL \${_plugins} \${_found} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${BBFX_INSTALL_DIR}\")
+    ")
+endif()
+
+# ── Paquets ───────────────────────────────────────────────────────────────────
 set(CPACK_PACKAGE_NAME              "BBFx-Studio")
 set(CPACK_PACKAGE_VENDOR            "Sébastien JULLIEN")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "BBFx Studio — Real-time 3D Animation Engine")
 set(CPACK_PACKAGE_VERSION           "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_VERSION_MAJOR     "${PROJECT_VERSION_MAJOR}")
-set(CPACK_PACKAGE_VERSION_MINOR     "${PROJECT_VERSION_MINOR}")
-set(CPACK_PACKAGE_VERSION_PATCH     "${PROJECT_VERSION_PATCH}")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "BBFx-Studio")
+set(CPACK_PACKAGE_EXECUTABLES       "bbfx-studio;BBFx Studio")
+set(CPACK_CREATE_DESKTOP_LINKS      "bbfx-studio")
 set(CPACK_RESOURCE_FILE_LICENSE     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
+set(CPACK_THREADS 0)
 
 if(WIN32)
-    set(CPACK_GENERATOR "NSIS")
+    set(CPACK_GENERATOR "ZIP")
+    find_program(NSIS_MAKENSIS NAMES makensis PATHS "$ENV{ProgramFiles}/NSIS" "$ENV{ProgramFiles\(x86\)}/NSIS")
+    if(NSIS_MAKENSIS)
+        list(APPEND CPACK_GENERATOR "NSIS")
+    else()
+        message(STATUS "NSIS absent : seule l'archive ZIP sera produite")
+    endif()
     set(CPACK_NSIS_DISPLAY_NAME       "BBFx Studio ${PROJECT_VERSION}")
     set(CPACK_NSIS_PACKAGE_NAME       "BBFx Studio")
+    set(CPACK_NSIS_EXECUTABLES_DIRECTORY ".")
     set(CPACK_NSIS_MUI_ICON           "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.ico")
     set(CPACK_NSIS_MUI_UNIICON        "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.ico")
-    set(CPACK_NSIS_CREATE_ICONS_EXTRA
-        "CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\BBFx Studio.lnk' '$INSTDIR\\\\bin\\\\bbfx-studio.exe'")
-    set(CPACK_NSIS_DELETE_ICONS_EXTRA
-        "Delete '$SMPROGRAMS\\\\$MUI_TEMP\\\\BBFx Studio.lnk'")
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
-    # .bbfx-project file association
+    # Double-clic sur un projet et liens bbfx://. La désinstallation ne retire que le programme et
+    # ces associations : projets, réglages et plugins personnels sont dans les dossiers de l'utilisateur.
     set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "
-        WriteRegStr HKCR '.bbfx-project' '' 'BBFxStudio.Project'
-        WriteRegStr HKCR 'BBFxStudio.Project' '' 'BBFx Studio Project'
-        WriteRegStr HKCR 'BBFxStudio.Project\\\\shell\\\\open\\\\command' '' '\\\"$INSTDIR\\\\bin\\\\bbfx-studio.exe\\\" \\\"%1\\\"'
+        WriteRegStr HKLM 'Software\\Classes\\.bbfx-project' '' 'BBFxStudio.Project'
+        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project' '' 'BBFx Studio Project'
+        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project\\DefaultIcon' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\",0'
+        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project\\shell\\open\\command' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\" \\\"%1\\\"'
+        WriteRegStr HKLM 'Software\\Classes\\bbfx' '' 'URL:BBFx Protocol'
+        WriteRegStr HKLM 'Software\\Classes\\bbfx' 'URL Protocol' ''
+        WriteRegStr HKLM 'Software\\Classes\\bbfx\\shell\\open\\command' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\" --deep-link \\\"%1\\\"'
     ")
     set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "
-        DeleteRegKey HKCR '.bbfx-project'
-        DeleteRegKey HKCR 'BBFxStudio.Project'
+        DeleteRegKey HKLM 'Software\\Classes\\.bbfx-project'
+        DeleteRegKey HKLM 'Software\\Classes\\BBFxStudio.Project'
+        DeleteRegKey HKLM 'Software\\Classes\\bbfx'
     ")
 else()
     set(CPACK_GENERATOR "TGZ")
 endif()
-
-# Install rules for packaging
-install(TARGETS bbfx-studio RUNTIME DESTINATION bin)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/lua"       DESTINATION share/bbfx)
-install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources"  DESTINATION share/bbfx)
-install(FILES     "${CMAKE_CURRENT_SOURCE_DIR}/resources.cfg" DESTINATION bin)
-install(FILES     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE"    DESTINATION .)
 
 include(CPack)
 

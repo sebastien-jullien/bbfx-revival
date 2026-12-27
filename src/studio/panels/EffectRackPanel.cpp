@@ -1,5 +1,4 @@
 #include "EffectRackPanel.h"
-#include "GamepadPanel.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../input/InputManager.h"
@@ -27,7 +26,7 @@ void EffectRackPanel::render() {
         return;
     }
 
-    const auto& names = animator->getRegisteredNodeNames();
+    const auto names = animator->getVisibleNodeNames();
     if (names.empty()) {
         ImGui::TextDisabled("No nodes in graph");
         ImGui::End();
@@ -47,7 +46,7 @@ void EffectRackPanel::render() {
     // Gamepad learn status banner
     if (!mGamepadLearnNodeName.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.8f, 0.2f, 1.f));
-        ImGui::Text("GAMEPAD LEARN: move a control for '%s'...", mGamepadLearnNodeName.c_str());
+        ImGui::Text("GAMEPAD LEARN: press a button for '%s'...", mGamepadLearnNodeName.c_str());
         ImGui::PopStyleColor();
         ImGui::SameLine();
         if (ImGui::SmallButton("Cancel##glearn")) mGamepadLearnNodeName.clear();
@@ -116,7 +115,7 @@ void EffectRackPanel::render() {
                 t.nodeName = name;
                 mlm.startLearn(t);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI: %s %d (click to re-learn)",
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI: %s %d turns this effect on, then off (click to re-learn)",
                 midiBinding->midiType == "cc" ? "CC" : "Note", midiBinding->number);
         } else {
             if (ImGui::SmallButton("M##midi")) {
@@ -125,7 +124,7 @@ void EffectRackPanel::render() {
                 t.nodeName = name;
                 mlm.startLearn(t);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI Learn");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI Learn: the next button or note you press turns this effect on, then off");
         }
 
         // ── Gamepad Learn button ─────────────────────────────────────────
@@ -143,32 +142,12 @@ void EffectRackPanel::render() {
             snprintf(badge, sizeof(badge), "%s##gp", gpIt->second.c_str());
             if (ImGui::SmallButton(badge)) {
                 // Re-learn
-                mGamepadLearnNodeName = name;
-                if (mGamepadPanel) {
-                    mGamepadPanel->setLearnCallback([this](const std::string& source) {
-                        if (!mGamepadLearnNodeName.empty()) {
-                            mGamepadBindings[mGamepadLearnNodeName] = source;
-                            std::cout << "[EffectRack] Gamepad: " << mGamepadLearnNodeName
-                                      << " → " << source << std::endl;
-                            mGamepadLearnNodeName.clear();
-                        }
-                    });
-                }
+                learnGamepad(name);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Gamepad: %s (click to re-learn)", gpIt->second.c_str());
         } else {
             if (ImGui::SmallButton("G##gp")) {
-                mGamepadLearnNodeName = name;
-                if (mGamepadPanel) {
-                    mGamepadPanel->setLearnCallback([this](const std::string& source) {
-                        if (!mGamepadLearnNodeName.empty()) {
-                            mGamepadBindings[mGamepadLearnNodeName] = source;
-                            std::cout << "[EffectRack] Gamepad: " << mGamepadLearnNodeName
-                                      << " → " << source << std::endl;
-                            mGamepadLearnNodeName.clear();
-                        }
-                    });
-                }
+                learnGamepad(name);
             }
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("Gamepad Learn");
         }
@@ -212,74 +191,33 @@ void EffectRackPanel::render() {
 
 // ── Binding update (called unconditionally, even when panel is hidden) ────────
 
-void EffectRackPanel::updateBindings() {
-    applyMidiBindings();
-    applyGamepadBindings();
+void EffectRackPanel::learnGamepad(const std::string& node) {
+    mGamepadLearnNodeName = node;
+    if (auto* input = InputManager::instance()) mGamepad.start(input->getJoystick());
 }
 
-// ── MIDI binding application ─────────────────────────────────────────────────
-
-void EffectRackPanel::applyMidiBindings() {
-    auto* midiMgr = MidiDeviceManager::instance();
-    if (!midiMgr) return;
-
-    auto* animator = Animator::instance();
-    if (!animator) return;
-
-    auto& mlm = MidiLearnManager::instance();
-    for (const auto& binding : mlm.getBindings()) {
-        if (binding.target.type != "rack_toggle") continue;
-        if (binding.target.nodeName.empty()) continue;
-
-        auto* node = animator->getRegisteredNode(binding.target.nodeName);
-        if (!node) continue;
-
-        if (binding.midiType == "cc") {
-            // Read from state cache (no queue drain needed)
-            float val = midiMgr->getLastCCValue(binding.channel, binding.number);
-            bool shouldEnable = (val > 0.5f);
-            if (shouldEnable != node->isEnabled()) {
-                node->setEnabled(shouldEnable);
-            }
-        } else if (binding.midiType == "note") {
-            // Note down = enable, note up = disable
-            bool noteDown = midiMgr->isNoteDown(binding.channel, binding.number);
-            if (noteDown != node->isEnabled()) {
-                node->setEnabled(noteDown);
-            }
-        }
-    }
-}
-
-// ── Gamepad binding application ──────────────────────────────────────────────
-
-void EffectRackPanel::applyGamepadBindings() {
+void EffectRackPanel::updateGamepad() {
     auto* im = InputManager::instance();
-    if (!im) return;
+    auto* animator = Animator::instance();
+    if (!im || !animator) return;
     auto& gm = im->getJoystick();
 
-    auto* animator = Animator::instance();
-    if (!animator) return;
+    if (!mGamepadLearnNodeName.empty()) {
+        // Seul un bouton allume et éteint : un stick ou une gâchette n'est pas retenu.
+        const auto* control = mGamepad.moved(gm);
+        if (control && control->button) {
+            mGamepadBindings[mGamepadLearnNodeName] = control->name;
+            mGamepadPrevButtonState[mGamepadLearnNodeName] = true;      // l'appui qui apprend ne bascule pas
+            mGamepadLearnNodeName.clear();
+        }
+    }
 
     for (const auto& [nodeName, source] : mGamepadBindings) {
         auto* node = animator->getRegisteredNode(nodeName);
-        if (!node) continue;
+        const auto* control = findGamepadControl(source);
+        if (!node || !control || !control->button) continue;
 
-        // Detect button tokens (start with "button" or "dpad")
-        bool isButton = (source.rfind("button", 0) == 0 || source.rfind("dpad", 0) == 0);
-        if (!isButton) continue;  // Only buttons toggle enable — axes don't make sense for on/off
-
-        // Map token to button index
-        static const std::map<std::string, int> kButtonMap = {
-            {"buttonA", 0}, {"buttonB", 1}, {"buttonX", 2}, {"buttonY", 3},
-            {"buttonBack", 4}, {"buttonGuide", 5}, {"buttonStart", 6},
-            {"buttonL3", 7}, {"buttonR3", 8}, {"buttonL1", 9}, {"buttonR1", 10},
-            {"dpadUp", 11}, {"dpadDown", 12}, {"dpadLeft", 13}, {"dpadRight", 14},
-        };
-        auto it = kButtonMap.find(source);
-        if (it == kButtonMap.end()) continue;
-
-        bool pressed = gm.isButtonDown(0, it->second);
+        bool pressed = gm.isButtonDown(0, control->id);
         bool& prev = mGamepadPrevButtonState[nodeName];
 
         // Rising edge → toggle
@@ -299,6 +237,7 @@ bool EffectRackPanel::handleKeyEvent(const SDL_Event& evt) {
     if (evt.type != SDL_EVENT_KEY_DOWN) return false;
 
     SDL_Keycode key = evt.key.key;
+    if (key == SDLK_ESCAPE) { cancelLearn(); return true; }
 
     // Don't capture modifier-only keys
     if (key == SDLK_LSHIFT || key == SDLK_RSHIFT ||
@@ -326,39 +265,20 @@ bool EffectRackPanel::handleKeyEvent(const SDL_Event& evt) {
     }
 
     std::cout << "[EffectRack] Key: " << mKeyLearnNodeName
-              << " → " << sdlKeyName(key) << std::endl;
+              << " -> " << sdlKeyName(key) << std::endl;
     mKeyLearnNodeName.clear();
     return true;  // consumed
 }
 
-void EffectRackPanel::processKeyboardBindings() {
-    if (mKeyBindings.empty()) return;
-
-    auto* im = InputManager::instance();
-    if (!im) return;
-    auto& kb = im->getKeyboard();
-
-    // Don't process if ImGui is capturing keyboard (text input active)
-    if (ImGui::GetIO().WantCaptureKeyboard) return;
-
-    auto* animator = Animator::instance();
-    if (!animator) return;
-
-    for (const auto& [nodeName, key] : mKeyBindings) {
-        auto* node = animator->getRegisteredNode(nodeName);
+bool EffectRackPanel::pressKey(SDL_Keycode key) {
+    bool used = false;
+    for (const auto& [name, bound] : mKeyBindings) {
+        const auto* node = bound == key ? Animator::instance()->getRegisteredNode(name) : nullptr;
         if (!node) continue;
-
-        bool pressed = kb.isKeyDown(key);
-        bool& prev = mKeyPrevState[nodeName];
-
-        // Rising edge → toggle
-        if (pressed && !prev) {
-            bool newEnabled = !node->isEnabled();
-            CommandManager::instance().execute(
-                std::make_unique<SetEnabledCommand>(nodeName, !newEnabled, newEnabled));
-        }
-        prev = pressed;
+        CommandManager::instance().execute(std::make_unique<SetEnabledCommand>(name, node->isEnabled(), !node->isEnabled()));
+        used = true;
     }
+    return used;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -383,6 +303,19 @@ bool EffectRackPanel::isConflictingKey(SDL_Keycode key) {
 
 // ── Serialisation ────────────────────────────────────────────────────────────
 
+void EffectRackPanel::renameNode(const std::string& from, const std::string& to) {
+    const auto move = [&](auto& bindings) {
+        auto entry = bindings.extract(from);
+        if (entry.empty()) return;
+        entry.key() = to;
+        bindings.insert(std::move(entry));
+    };
+    move(mGamepadBindings);
+    move(mKeyBindings);
+    if (mGamepadLearnNodeName == from) mGamepadLearnNodeName = to;
+    if (mKeyLearnNodeName == from) mKeyLearnNodeName = to;
+}
+
 nlohmann::json EffectRackPanel::toJson() const {
     nlohmann::json j;
 
@@ -404,7 +337,15 @@ nlohmann::json EffectRackPanel::toJson() const {
     return j;
 }
 
+bool EffectRackPanel::cancelLearn() {
+    const bool learning = !mKeyLearnNodeName.empty() || !mGamepadLearnNodeName.empty();
+    mKeyLearnNodeName.clear();
+    mGamepadLearnNodeName.clear();
+    return learning;
+}
+
 void EffectRackPanel::fromJson(const nlohmann::json& j) {
+    cancelLearn();
     mKeyBindings.clear();
     mGamepadBindings.clear();
 

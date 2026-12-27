@@ -64,6 +64,12 @@ function ChordSystem:getActive()
     return names
 end
 
+--- Forget every chord (new scene)
+function ChordSystem:reset()
+    self._active = {}
+    self._chords = {}
+end
+
 --- Deactivate all chords (panic)
 function ChordSystem:panic()
     for name, _ in pairs(self._active) do

@@ -60,7 +60,10 @@ void CreateLinkCommand::execute() {
 
     // Auto-create entity→entity link when connecting data ports between
     // a SceneObjectNode (entity output) and a node with entity input
-    if (mFromPort != "entity" && mToPort != "entity" && !mAutoEntityCreated) {
+    // (pas pour un port de référence comme `mesh_source`, qui dit déjà ce qu'il lit).
+    const auto* target = Animator::instance() ? Animator::instance()->getRegisteredNode(mToNode) : nullptr;
+    const bool reference = target && target->getInputs().count(mToPort) && target->getInputs().at(mToPort)->isMultiLink();
+    if (mFromPort != "entity" && mToPort != "entity" && !reference && !mAutoEntityCreated) {
         auto* animator = Animator::instance();
         if (animator) {
             auto* fn = animator->getRegisteredNode(mFromNode);
@@ -104,7 +107,7 @@ void CreateLinkCommand::undo() {
 }
 
 std::string CreateLinkCommand::description() const {
-    return "Link " + mFromNode + "." + mFromPort + " → " + mToNode + "." + mToPort;
+    return "Link " + mFromNode + "." + mFromPort + " -> " + mToNode + "." + mToPort;
 }
 
 // ── DeleteLinkCommand ────────────────────────────────────────────────────────
@@ -125,7 +128,7 @@ void DeleteLinkCommand::undo() {
 }
 
 std::string DeleteLinkCommand::description() const {
-    return "Delete link " + mFromNode + "." + mFromPort + " → " + mToNode + "." + mToPort;
+    return "Delete link " + mFromNode + "." + mFromPort + " -> " + mToNode + "." + mToPort;
 }
 
 } // namespace bbfx

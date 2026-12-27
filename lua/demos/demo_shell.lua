@@ -46,13 +46,14 @@ camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 -- Geosphere with Perlin + LFO
 local perlinFx = bbfx.PerlinFxNode("ogrehead.mesh", "shell_perlin")
 perlinFx:enable()
+perlinFx:getInput("density"):setValue(25)   -- taille du bruit, dans l'unité du maillage
 local head = Object:fromMesh("shell_perlin")
 
 -- Declarative graph: LFO → Ramp → Perlin
 local handles = build({
     nodes = {
-        {name="lfo",    type="LFO",      frequency=0.5, amplitude=30.0, waveform=0},
-        {name="ramp",   type="Ramp",     rate=2.0},
+        {name="lfo",    type="LFO",      frequency=0.5, amplitude=0.25, waveform=0},
+        {name="ramp",   type="Ramp",     rate=1.0},
         {name="perlin", type="existing", ref=perlinFx},
     },
     links = {

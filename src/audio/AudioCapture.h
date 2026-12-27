@@ -2,8 +2,10 @@
 
 #include "../bbfx.h"
 #include "../core/AnimationNode.h"
+#include <cstdint>
+#include <memory>
+#include <string>
 #include <vector>
-#include <mutex>
 #include <atomic>
 
 struct SDL_AudioStream;
@@ -27,12 +29,25 @@ public:
     AudioCapture(int sampleRate = 44100, int bufferSize = 2048);
     ~AudioCapture();
 
+    /// Capture commune à tous les nœuds audio du Studio, ouverte à la première
+    /// demande. Le micro se libère avec le dernier nœud qui la tient (OBJ-353-121).
+    static std::shared_ptr<AudioCapture> shared();
+
+    /// Rend faux si aucun micro n'est utilisable ; `getError()` dit pourquoi.
     bool start();
+    const std::string& getError() const { return mError; }
     void stop();
     bool isRunning() const { return mRunning.load(); }
 
-    /// Copy the latest bufferSize samples into out. Returns true if new data available.
-    bool poll(std::vector<float>& out);
+    /// Copie les derniers échantillons s'il en est arrivé depuis `seen`, que chaque lecteur
+    /// garde pour lui : plusieurs nœuds peuvent lire le même micro.
+    bool poll(std::vector<float>& out, std::uint64_t& seen);
+    /// Ajoute des échantillons. Un seul fil écrit à la fois : celui du micro, ou les tests
+    /// une fois la capture arrêtée.
+    void write(const float* samples, int count);
+
+    /// Échantillons reçus depuis le début.
+    std::uint64_t getReceived() const { return mWritten.load(std::memory_order_acquire); }
 
     int getSampleRate() const { return mSampleRate; }
     int getBufferSize() const { return mBufferSize; }
@@ -46,21 +61,23 @@ private:
     SDL_AudioStream* mStream = nullptr;
     std::atomic<bool> mRunning{false};
 
-    // Ring buffer
-    std::mutex mMutex;
-    std::vector<float> mRingBuffer;
-    int mWritePos = 0;
-    bool mNewData = false;
-    std::atomic<bool> mCallbackFired{false};  // N3 — écrit sur le thread audio (hors lock), lu ailleurs
-    // C3 (mitigation) — buffer temporaire réutilisé par le callback audio RT
-    // (évite une allocation tas par callback ; la version lock-free complète est en 3.5.3).
-    std::vector<float> mCbTemp;
+    // Anneau à un seul écrivain. Le fil du micro n'attend jamais : il pose ses échantillons
+    // puis avance `mWritten`. L'anneau est assez long pour qu'il ne rattrape pas une lecture.
+    static constexpr int kBlocksKept = 8;
+    int mCapacity;
+    std::unique_ptr<std::atomic<float>[]> mRing;
+    std::atomic<std::uint64_t> mWritten{0};   ///< échantillons reçus depuis le début
+    std::string mError;
 };
 
-/// AnimationNode wrapper for AudioCapture.
-/// Polls the capture each frame and exposes a samples_ready output port.
+/// Nœud de capture : lit le micro à chaque image.
+/// Sorties : `audio` (à relier à un analyseur ou à un spectrogramme) et
+/// `samples_ready` (1 quand de nouveaux échantillons sont arrivés).
 class AudioCaptureNode : public AnimationNode {
 public:
+    /// Capture tenue par le nœud : elle vit aussi longtemps que lui.
+    AudioCaptureNode(const string& name, std::shared_ptr<AudioCapture> capture);
+    /// Capture tenue par l'appelant (API Lua), qui doit la garder vivante.
     AudioCaptureNode(const string& name, AudioCapture* capture);
     ~AudioCaptureNode() override = default;
 
@@ -70,11 +87,19 @@ public:
     /// Access the latest sample buffer (for downstream nodes like AudioAnalyzer)
     const std::vector<float>& getSamples() const { return mSamples; }
     bool hasFreshData() const { return mFreshData; }
+    /// Numéro du dernier bloc reçu : un lecteur sait s'il l'a déjà traité.
+    uint64_t getSerial() const { return mSerial; }
+    /// Vrai tant que des échantillons arrivent (faux sans micro, ou micro débranché).
+    bool isReceiving() const;
+    int getSampleRate() const { return mCapture ? mCapture->getSampleRate() : 44100; }
 
 private:
-    AudioCapture* mCapture;
+    std::shared_ptr<AudioCapture> mCapture;
     std::vector<float> mSamples;
+    std::uint64_t mSeen = 0;     ///< repère de lecture dans la capture
     bool mFreshData = false;
+    uint64_t mSerial = 0;
+    uint64_t mLastDataTick = 0;
 };
 
 } // namespace bbfx

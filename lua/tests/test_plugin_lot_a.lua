@@ -2,7 +2,7 @@
 -- BBFx v3.5 Lot A — Plugin foundation tests
 -- ============================================================================
 -- Coverage: I-1290..I-1301 (PluginManager + Manifest + Validator + Registry)
--- Runs standalone: `bbfx-studio.exe lua/tests/test_plugin_lot_a.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 -- ============================================================================
 
 print("\n================================================================")
@@ -29,8 +29,8 @@ check("A-005", "bbfx.plugin.validatePath is a function",
       type(bbfx.plugin.validatePath) == "function")
 
 -- ── Current BBFx version is exposed and correct ─────────────────────────────
-check("A-006", "bbfx.plugin.currentBBFxVersion() == '3.5.2'",
-      bbfx.plugin.currentBBFxVersion() == "3.5.2")
+check("A-006", "bbfx.plugin.currentBBFxVersion() est la version du Studio",
+      bbfx.plugin.currentBBFxVersion() == dbg.version())
 
 -- ── Scan returns a non-negative count ───────────────────────────────────────
 local count = bbfx.plugin.scan()
@@ -183,15 +183,8 @@ os.execute('rmdir "' .. testPluginDir .. '" 2>/dev/null')
 -- ── Summary ─────────────────────────────────────────────────────────────────
 print("\n--------------------------------------------------------------")
 print(string.format("  Lot A Tests: %d PASS, %d FAIL", P, F))
-if F > 0 then
-    print("  Failures:")
-    for _, n in ipairs(fails) do print("    - " .. n) end
-end
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    error("Lot A tests FAILED — aborting startup")
-end
 
 -- Exit cleanly (bbfx.exe otherwise drops into its main render loop).
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

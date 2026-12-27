@@ -1,6 +1,15 @@
 #include "GitHubPublisher.h"
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <windows.h>
+#include <wincrypt.h>
+#endif
 #include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <sstream>
 
@@ -11,10 +20,7 @@ namespace bbfx {
 
 namespace {
 
-// ── Token scramble ─────────────────────────────────────────────────────────
-// Not cryptographic — just a per-machine XOR pad so cleartext doesn't sit
-// in plain JSON. Real secure storage (Windows DPAPI / macOS Keychain /
-// Linux Secret Service) is deferred ; this stops casual inspection.
+// Écriture d'avant la 3.5.3, encore lue pour être convertie. Sert aussi hors de Windows.
 constexpr uint8_t kScramble[] = {
     0x42, 0x42, 0x46, 0x78, 0x2D, 0x4C, 0x6F, 0x74, 0x56, 0x21,
 };
@@ -55,19 +61,50 @@ std::map<std::string, std::string> authHeaders(const std::string& token) {
     };
 }
 
+#ifdef _WIN32
+constexpr const char* kProtected = "dpapi:";
+
+/// Chiffre (ou déchiffre) pour le compte Windows courant. Vide si Windows refuse.
+std::string protect(const std::string& bytes, bool on) {
+    DATA_BLOB in{static_cast<DWORD>(bytes.size()), reinterpret_cast<BYTE*>(const_cast<char*>(bytes.data()))}, out{};
+    const BOOL ok = on ? CryptProtectData(&in, L"BBFx", nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out)
+                       : CryptUnprotectData(&in, nullptr, nullptr, nullptr, nullptr, CRYPTPROTECT_UI_FORBIDDEN, &out);
+    if (!ok) return {};
+    std::string result(reinterpret_cast<char*>(out.pbData), out.cbData);
+    SecureZeroMemory(out.pbData, out.cbData);
+    LocalFree(out.pbData);
+    return result;
+}
+#endif
+
 } // anonymous
 
+void GitHubPublisher::protectStoredToken() {
+#ifdef _WIN32
+    auto settings = SettingsManager::instance().get();
+    if (settings.githubToken.empty() || settings.githubToken.rfind(kProtected, 0) == 0) return;
+    settings.githubToken = encodeToken(decodeToken(settings.githubToken));
+    SettingsManager::instance().set(settings);
+    SettingsManager::instance().save();
+#endif
+}
+
 std::string GitHubPublisher::encodeToken(const std::string& raw) {
+    if (raw.empty()) return {};
+#ifdef _WIN32
+    const std::string bytes = protect(raw, true);
+    if (bytes.empty()) std::cerr << "[GitHub] Windows cannot protect the token: it will not be kept" << std::endl;
+    return bytes.empty() ? bytes : kProtected + b64Encode(bytes);
+#else
     std::string out(raw);
     for (size_t i = 0; i < out.size(); ++i) {
         out[i] = static_cast<char>(out[i] ^ kScramble[i % sizeof(kScramble)]);
     }
     return b64Encode(out);
+#endif
 }
 
-std::string GitHubPublisher::decodeToken(const std::string& scrambled) {
-    // Decode base64 first.
-    if (scrambled.empty()) return {};
+static std::string b64Decode(const std::string& scrambled) {
     auto idx = [](char c) -> int {
         if (c >= 'A' && c <= 'Z') return c - 'A';
         if (c >= 'a' && c <= 'z') return 26 + c - 'a';
@@ -88,7 +125,14 @@ std::string GitHubPublisher::decodeToken(const std::string& scrambled) {
         if (scrambled[i+2] != '=') bin += static_cast<char>((v >> 8) & 0xFF);
         if (scrambled[i+3] != '=') bin += static_cast<char>((v >> 0) & 0xFF);
     }
-    // Unscramble.
+    return bin;
+}
+
+std::string GitHubPublisher::decodeToken(const std::string& stored) {
+#ifdef _WIN32
+    if (stored.rfind(kProtected, 0) == 0) return protect(b64Decode(stored.substr(std::strlen(kProtected))), false);
+#endif
+    std::string bin = b64Decode(stored);
     for (size_t i = 0; i < bin.size(); ++i) {
         bin[i] = static_cast<char>(bin[i] ^ kScramble[i % sizeof(kScramble)]);
     }

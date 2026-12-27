@@ -1,6 +1,7 @@
 #include "bbfx_imgui_bindings.h"
 
 #include <cstdint>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "ScriptPanelRegistry.h"
 #include "../plugin/InspectorWidgetRegistry.h"
 #include "../plugin/PluginManager.h"
+#include "../core/Animator.h"
 #include "../core/ParamSpec.h"
 
 namespace bbfx {
@@ -279,7 +281,8 @@ void registerImguiBindings(sol::state& lua) {
         ScriptPanelRegistry::instance().registerPanel(tCurrentPluginId, title, std::move(drawFn));
     };
     ui["unregisterPanel"] = [](const std::string& title) {
-        ScriptPanelRegistry::instance().unregisterPanel(title);
+        // Un plugin ne retire que les siens.
+        ScriptPanelRegistry::instance().unregisterPanel(title, tCurrentPluginId);
     };
     ui["registerInspectorWidget"] = [](const std::string& portName, sol::function drawFn) {
         // Wildcard registration (matches any node type that has a port
@@ -289,6 +292,13 @@ void registerImguiBindings(sol::state& lua) {
             tCurrentPluginId, portName,
             [drawFn](const std::string& nodeName, const std::string& portName,
                       ParamDef& param) -> bool {
+                // La valeur choisie va aussi à l'entrée du même nom, que le nœud lit.
+                const auto toPort = [&](float value) {
+                    auto* animator = Animator::instance();
+                    auto* node = animator ? animator->getRegisteredNode(nodeName) : nullptr;
+                    if (!node) return;
+                    if (const auto it = node->getInputs().find(portName); it != node->getInputs().end()) it->second->setValue(value);
+                };
                 try {
                     // Pass the current value and expect (changed, newValue).
                     sol::protected_function_result r;
@@ -296,14 +306,14 @@ void registerImguiBindings(sol::state& lua) {
                         r = drawFn(nodeName, portName, param.floatVal);
                         if (r.valid()) {
                             auto ret = r.get<std::tuple<bool, float>>();
-                            if (std::get<0>(ret)) param.floatVal = std::get<1>(ret);
+                            if (std::get<0>(ret)) toPort(param.floatVal = std::get<1>(ret));
                             return true;
                         }
                     } else if (param.type == ParamType::INT) {
                         r = drawFn(nodeName, portName, param.intVal);
                         if (r.valid()) {
                             auto ret = r.get<std::tuple<bool, int>>();
-                            if (std::get<0>(ret)) param.intVal = std::get<1>(ret);
+                            if (std::get<0>(ret)) toPort(static_cast<float>(param.intVal = std::get<1>(ret)));
                             return true;
                         }
                     } else if (param.type == ParamType::STRING) {
@@ -325,9 +335,9 @@ void registerImguiBindings(sol::state& lua) {
             });
     };
 
-    // Per-plugin teardown helper — called by PluginManager on disable.
-    // We expose it as a free function so plugin lifecycle code can strip
-    // all UI registrations for a plugin in one call.
+    PluginManager::instance().setPanelsHook([](const std::string& pluginId) {
+        ScriptPanelRegistry::instance().unregisterByPlugin(pluginId);
+    });
     ui["_unregisterAllForPlugin"] = [](const std::string& pluginId) {
         ScriptPanelRegistry::instance().unregisterByPlugin(pluginId);
         InspectorWidgetRegistry::instance().unregisterByPlugin(pluginId);

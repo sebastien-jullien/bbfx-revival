@@ -25,7 +25,7 @@ function LFONode:new(params)
 
     local t = 0.0  -- accumulated time (in seconds)
 
-    local node = bbfx.LuaAnimationNode(UID("lfo/"), function(self)
+    local node = bbfx.LuaAnimationNode(params.name or UID("lfo/"), function(self)
         local dtPort   = self:getInput("dt")
         local freqPort = self:getInput("frequency")
         local ampPort  = self:getInput("amplitude")
@@ -116,7 +116,7 @@ function RampNode:new(params)
     local rate_default = params.rate or 1.0
     local current = params.initial or 0.0
 
-    local node = bbfx.LuaAnimationNode(UID("ramp/"), function(self)
+    local node = bbfx.LuaAnimationNode(params.name or UID("ramp/"), function(self)
         local dtPort     = self:getInput("dt")
         local targetPort = self:getInput("target")
         local ratePort   = self:getInput("rate")
@@ -127,13 +127,11 @@ function RampNode:new(params)
         local target = targetPort:getValue()
         local rate   = ratePort:getValue()
 
-        -- D7 — beat_sync : si actif, `rate` est exprimé en unités/BEAT (au lieu
-        -- d'unités/seconde) → on le scale par le tempo courant (beats/seconde).
+        -- `beat_sync` : la vitesse est donnée par battement et non par seconde.
         local bsPort = self:getInput("beat_sync")
-        if bsPort and bsPort:getValue() >= 0.5 then
-            local root = bbfx.RootTimeNode.instance()
-            local bpm  = root and root:getBPM() or 120.0
-            rate = rate * (bpm / 60.0)
+        local time = bbfx.RootTimeNode.instance()
+        if bsPort and bsPort:getValue() >= 0.5 and time then
+            dt = math.max(0.0, time:getBeat() - time:getPreviousBeat())
         end
 
         local diff = target - current
@@ -184,7 +182,7 @@ function DelayNode:new(params)
     local buffer = {}    -- ring buffer: {value, timestamp}
     local time_acc = 0.0
 
-    local node = bbfx.LuaAnimationNode(UID("delay/"), function(self)
+    local node = bbfx.LuaAnimationNode(params.name or UID("delay/"), function(self)
         local dtPort    = self:getInput("dt")
         local inPort    = self:getInput("in")
         local dPort     = self:getInput("delay_time")
@@ -251,7 +249,7 @@ function EnvelopeFollowerNode:new(params)
 
     local current = 0.0
 
-    local node = bbfx.LuaAnimationNode(UID("envelope/"), function(self)
+    local node = bbfx.LuaAnimationNode(params.name or UID("envelope/"), function(self)
         local dtPort      = self:getInput("dt")
         local inPort      = self:getInput("in")
         local attackPort  = self:getInput("attack")

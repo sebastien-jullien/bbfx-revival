@@ -137,15 +137,8 @@ void ZoneSnapshot::apply(const ZoneSnapshot& a, const ZoneSnapshot& b, float t,
         // Push to SurfaceMap zone
         auto* zone = map.getZone(zoneId);
         if (zone) {
-            zone->warpProfile  = wp;
-            zone->warpEnabled  = warpEn;
-            zone->blendProfile = bp;
-            zone->blendEnabled = blendEn;
-
-            // If zone has an assigned output slot, push to OutputManager via applyZoneWarpBlend
-            if (zone->outputSlotId >= 0) {
-                mgr.applyZoneWarpBlend(zone->outputSlotId, wp, warpEn, bp, blendEn);
-            }
+            mgr.setZoneWarp(*zone, warpEn, wp);
+            mgr.setZoneBlend(*zone, blendEn, bp);
         }
     }
 

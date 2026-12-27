@@ -8,6 +8,9 @@ namespace bbfx {
 class MidiMappingPanel {
 public:
     void render();
+
+private:
+    int mNumber = 1;    // fader ou pad à relier, compté à partir de 1
 };
 
 } // namespace bbfx

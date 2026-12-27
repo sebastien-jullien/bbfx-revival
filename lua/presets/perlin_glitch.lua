@@ -7,7 +7,7 @@ return {
         ParamSpec.mesh("mesh", "geosphere4500.mesh", {label="Mesh"}),
         ParamSpec.float("displacement", 0.3, {min=0, max=20, label="Displacement"}),
         ParamSpec.float("density", 6.0, {min=0.1, max=20, label="Noise Scale"}),
-        ParamSpec.float("timeDensity", 8.0, {min=0.1, max=20, label="Speed"}),
+        ParamSpec.float("timeDensity", 2.67, {min=0.1, max=20, label="Speed"}),
     }),
     build = function(params)
         return {
@@ -20,7 +20,7 @@ return {
             links = {
                 {from="mesh", fromPort="entity", to="fx", toPort="entity"},
             },
-            params = params,
+            params = {displacement=params.displacement, density=params.density, timeDensity=params.timeDensity},
         }
     end
 }

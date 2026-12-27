@@ -57,8 +57,8 @@ MaterialBridgeNode::MaterialBridgeNode(const std::string& name)
 
     // Sprint S6 Lot W + S8 Lot AC: port tooltips for InspectorPanel hover help.
     setPortTooltip("entity",
-        "Link to a SceneObjectNode (mesh sub-entities), FullscreenOverlayNode (camera_locked / screen_aligned), "
-        "or BillboardLayerNode (3D billboard) target. The resolved `material_in` is applied to the target.");
+        "Link to a SceneObjectNode, a FullscreenOverlayNode "
+        "or a BillboardLayerNode: it takes the material resolved here.");
     setPortTooltip("material_source",
         "Optional dynamic input: link to any node exposing a 'material_out' / 'texture_out' / "
         "'current_texture' mirror. Pulled each frame, overrides static material_in.");
@@ -408,7 +408,7 @@ void MaterialBridgeNode::onLinkChanged() {
 void MaterialBridgeNode::update() {
     // Resolve targets first (handles new/removed entity links).
     resolveTargets();
-    if (!mEnabled) { fireUpdate(); return; }
+    if (!mEnabled) return;
 
     // If material_in (or material_source) became empty, detach (graceful disable).
     std::string requested = resolveMaterialIn();
@@ -417,7 +417,6 @@ void MaterialBridgeNode::update() {
             for (auto& t : mCurrentTargets) detachFromEntity(t);
             mLastResolvedMaterial.clear();
         }
-        fireUpdate();
         return;
     }
 
@@ -434,8 +433,6 @@ void MaterialBridgeNode::update() {
     if (dirty) {
         for (auto& t : mCurrentTargets) applyToEntity(t);
     }
-
-    fireUpdate();
 }
 
 void MaterialBridgeNode::cleanup() {

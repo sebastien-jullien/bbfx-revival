@@ -28,6 +28,30 @@ LuaAnimationNode::LuaAnimationNode(const string& name, sol::function update)
 
 LuaAnimationNode::~LuaAnimationNode() = default;
 
+bool LuaAnimationNode::setSource(sol::state_view lua, const std::string& body) {
+    std::string error;
+    auto chunk = lua.load("return function(node)\n" + body + "\nend", "=" + getName());
+    if (chunk.valid()) {
+        sol::protected_function make = chunk;
+        auto made = make();
+        if (made.valid()) {
+            mUpdateHook = made.get<sol::function>();
+            mSource = body;
+            mScripted = false;
+            setErrorText("");
+            return true;
+        }
+        const sol::error err = made;
+        error = err.what();
+    } else {
+        const sol::error err = chunk;
+        error = err.what();
+    }
+    if (mSource.empty()) mSource = body;
+    setErrorText(error);
+    return false;
+}
+
 void LuaAnimationNode::addInput(const string& name) {
     AnimationNode::addInput(new AnimationPort(name, 0.0f));
 }
@@ -36,33 +60,35 @@ void LuaAnimationNode::addOutput(const string& name) {
     AnimationNode::addOutput(new AnimationPort(name, 0.0f));
 }
 
-void LuaAnimationNode::update() {
-    if (!mUpdateHook.valid()) return;
+std::string LuaAnimationNode::runHook() {
+    if (!mUpdateHook.valid()) return {};
+    const auto result = mUpdateHook(this);
+    if (result.valid()) return {};
+    const sol::error err = result;
+    return err.what();
+}
 
+void LuaAnimationNode::update() {
+    std::string error;
+    const auto run = [&] {
+        const auto failed = runHook();
+        if (error.empty()) error = failed;
+    };
     if (mTargetNodeNames.size() <= 1) {
-        // Single target or no target: call once (original behavior)
-        auto result = mUpdateHook(this);
-        if (!result.valid()) {
-            sol::error err = result;
-            cerr << "LuaAnimationNode update error: " << err.what() << endl;
-        }
+        run();
     } else {
-        // Multi-target: call the update hook once per target,
-        // temporarily setting mTargetNodeName to each target.
-        // This way, getTargetSceneNode() returns the correct target
-        // for scripts using the single-target API.
-        std::string saved = mTargetNodeName;
-        for (auto& name : mTargetNodeNames) {
+        // Plusieurs objets reliés : un appel par objet, pour que getTargetSceneNode() rende
+        // chacun à son tour.
+        const std::string first = mTargetNodeName;
+        const auto targets = mTargetNodeNames;
+        for (const auto& name : targets) {
             mTargetNodeName = name;
-            auto result = mUpdateHook(this);
-            if (!result.valid()) {
-                sol::error err = result;
-                cerr << "LuaAnimationNode update error on target '" << name << "': " << err.what() << endl;
-                continue;
-            }
+            run();
         }
-        mTargetNodeName = saved;
+        mTargetNodeName = first;
     }
+    // tick() la garde sur le nœud, la montre une seule fois et l'efface au premier succès.
+    if (!error.empty()) throw std::runtime_error(error);
 }
 
 void LuaAnimationNode::onLinkChanged() {
@@ -144,7 +170,7 @@ AnimationStateNode::AnimationStateNode(const std::string& name, Ogre::SceneManag
 
     ParamDef animDef; animDef.name = "animation_name"; animDef.label = "Animation";
     animDef.type = ParamType::STRING; animDef.stringVal = "";
-    animDef.tooltip = "Nom du clip à jouer (vide = premier disponible). Voir available_animations.";
+    animDef.tooltip = "Name of the animation to play (empty: the first one). See available_animations.";
     mSpec.addParam(animDef);
 
     ParamDef loopDef; loopDef.name = "loop"; loopDef.label = "Loop";
@@ -152,11 +178,11 @@ AnimationStateNode::AnimationStateNode(const std::string& name, Ogre::SceneManag
     mSpec.addParam(loopDef);
 
     ParamDef tgtDef; tgtDef.name = "target_entity"; tgtDef.type = ParamType::STRING;
-    tgtDef.readOnly = true; tgtDef.tooltip = "Cible résolue via le port entity-link (read-only).";
+    tgtDef.readOnly = true; tgtDef.tooltip = "Object linked to the entity input.";
     mSpec.addParam(tgtDef);
 
     ParamDef availDef; availDef.name = "available_animations"; availDef.type = ParamType::STRING;
-    availDef.readOnly = true; availDef.tooltip = "Clips d'animation disponibles sur le mesh cible (read-only).";
+    availDef.readOnly = true; availDef.tooltip = "Animations of the linked object.";
     mSpec.addParam(availDef);
 
     setParamSpec(&mSpec);
@@ -205,7 +231,6 @@ void AnimationStateNode::update() {
     if (!set || set->getAnimationStates().empty()) {
         disableActive();
         setMirror("available_animations", "");
-        fireUpdate();
         return;
     }
 
@@ -236,11 +261,11 @@ void AnimationStateNode::update() {
     // hardware-skinning à ses matériaux pour que le shader généré applique les
     // matrices d'os. Sans ça, le mesh reste en bind pose sous RTShaderSystem.
     // (Idempotent par entité ; l'ancienne entité détruite est remplacée au resolve.)
-    if (ent != mPreparedEntity) {
+    if (ent != mPreparedEntity.get()) {
         Ogre::RTShader::HardwareSkinningFactory::prepareEntityForSkinning(ent);
         if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
             sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
-        mPreparedEntity = ent;
+        mPreparedEntity.reset(ent);
     }
 
     const float length = state->getLength();
@@ -284,18 +309,19 @@ void AnimationStateNode::update() {
         ent->getSkeleton()->_notifyManualBonesDirty();
         ent->_updateAnimation();
     }
-
-    fireUpdate();
 }
 
 void AnimationStateNode::cleanup() {
     disableActive();
-    mPreparedEntity = nullptr;   // le sous-état RTSS vit dans le matériau de l'entité (libéré avec elle)
+    mPreparedEntity.reset();   // le sous-état RTSS vit dans le matériau de l'entité (libéré avec elle)
 }
 
 // ── RootTimeNode ────────────────────────────────────────────────────────────
 
 RootTimeNode* RootTimeNode::sInstance = nullptr;
+
+// Une image plus longue ne fait pas sauter les animations.
+static constexpr float kMaxFrameTime = 0.1f;
 
 RootTimeNode::RootTimeNode() : AnimationNode("time") {
     assert(!sInstance);
@@ -316,79 +342,83 @@ RootTimeNode* RootTimeNode::instance() {
     return sInstance;
 }
 
-void RootTimeNode::reset() {
-    mTotalTime = 0.0f;
-    mLastTime = std::chrono::steady_clock::now();
-    mFrameTimePort->setValue(0.0f);
-    mTotalTimePort->setValue(0.0f);
-    mBeatPort->setValue(0.0f);
-    mBeatFracPort->setValue(0.0f);
-    fireUpdate();
+void RootTimeNode::publishBeat() {
+    mTotalTimePort->setValue(static_cast<float>(mTotalTime));
+    mBeatPort->setValue(static_cast<float>(mBeat));
+    mBeatFracPort->setValue(static_cast<float>(mBeat - std::floor(mBeat)));
 }
 
-void RootTimeNode::resume() {
+void RootTimeNode::reset() {
+    seekToBeat(0.0f);
+}
+
+void RootTimeNode::seekToBeat(float beat) {
+    mBeat = std::max(0.0f, beat);
+    mTotalTime = mBeat * 60.0 / getBPM();
+    mPreviousBeat = std::nextafter(static_cast<float>(mBeat), -1.0f);
+    mSought = true;
     mLastTime = std::chrono::steady_clock::now();
+    mFrameTimePort->setValue(0.0f);
+    publishBeat();
 }
 
 void RootTimeNode::seekTo(float totalTime) {
+    seekToBeat(totalTime * getBPM() / 60.0f);
     mTotalTime = totalTime;
-    mLastTime = std::chrono::steady_clock::now();
-
-    float bpm = mBPMPort->getValue();
-    if (bpm > 0.0f) {
-        float beatsPerSec = bpm / 60.0f;
-        float currentBeat = mTotalTime * beatsPerSec;
-        mBeatPort->setValue(currentBeat);
-        mBeatFracPort->setValue(currentBeat - std::floor(currentBeat));
-    }
-    mTotalTimePort->setValue(mTotalTime);
-    mFrameTimePort->setValue(0.0f);
-    fireUpdate();
+    publishBeat();
 }
 
 Ogre::Real RootTimeNode::getTotalTime() const {
-    return mTotalTime;
+    return static_cast<Ogre::Real>(mTotalTime);
 }
 
 void RootTimeNode::setBPM(float bpm) {
-    if (bpm <= 0.0f) return;
-    float oldBPM = mBPMPort->getValue();
-    if (std::abs(bpm - oldBPM) > 0.01f && oldBPM > 0.0f) {
-        // Adjust totalTime so beat count stays continuous (no jump)
-        float currentBeat = mTotalTime * oldBPM / 60.0f;
-        mTotalTime = currentBeat * 60.0f / bpm;
-        mTotalTimePort->setValue(mTotalTime);
-    }
-    mBPMPort->setValue(bpm);
+    if (bpm > 0.0f) mBPMPort->setValue(bpm);
 }
 
 float RootTimeNode::getBPM() const {
-    return mBPMPort->getValue();
+    const float bpm = mBPMPort->getValue();
+    return bpm > 0.0f ? bpm : mLastBPM;
+}
+
+float RootTimeNode::elapsed() {
+    const auto now = std::chrono::steady_clock::now();
+    const float seconds = std::chrono::duration<float>(now - mLastTime).count();
+    mLastTime = now;
+    return mFixedStep > 0.0f ? mFixedStep : seconds;
+}
+
+void RootTimeNode::setFixedStep(float seconds) {
+    mFixedStep = std::max(0.0f, seconds);
+    mLastTime = std::chrono::steady_clock::now();
+}
+
+float RootTimeNode::frameTime(float seconds) const {
+    return mFixedStep > 0.0f ? seconds : std::min(seconds, kMaxFrameTime);
 }
 
 void RootTimeNode::update() {
-    auto now = std::chrono::steady_clock::now();
-    auto elapsed = std::chrono::duration<float>(now - mLastTime).count();
-    mLastTime = now;
-    if (elapsed > 0.1f) elapsed = 0.1f;  // Clamp max dt to prevent time jumps
-    mTotalTime += elapsed;
-    mFrameTimePort->setValue(elapsed);
-    mTotalTimePort->setValue(mTotalTime);
+    advance(elapsed());
+}
 
-    // Beat-synced outputs: beat number and fractional beat (0..1 sawtooth)
-    float bpm = mBPMPort->getValue();
-    if (bpm > 0.0f) {
-        float beatsPerSec = bpm / 60.0f;
-        float currentBeat = mTotalTime * beatsPerSec;
-        mBeatPort->setValue(currentBeat);
-        mBeatFracPort->setValue(currentBeat - std::floor(currentBeat));
-    }
-    fireUpdate();
+void RootTimeNode::idle() {
+    if (!mSought) mPreviousBeat = mBeat;
+    mFrameTimePort->setValue(frameTime(elapsed()));
+}
+
+void RootTimeNode::advance(float seconds) {
+    if (!mSought) mPreviousBeat = mBeat;
+    mSought = false;
+    mTotalTime += seconds;
+    mLastBPM = getBPM();
+    mBeat += seconds * mLastBPM / 60.0;
+    mFrameTimePort->setValue(frameTime(seconds));
+    publishBeat();
 }
 
 // ── AccumulatorNode ─────────────────────────────────────────────────────────
 
-AccumulatorNode::AccumulatorNode() : AnimationNode("accumulator") {
+AccumulatorNode::AccumulatorNode(const std::string& name) : AnimationNode(name) {
     mInput = addInput(new AnimationPort("delta", 0.0f));
     // D8 — bornes/wrap/reset (défaut min==max==0 ⇒ accumulation non bornée = legacy).
     mReset = addInput(new AnimationPort("reset", 0.0f));
@@ -411,7 +441,6 @@ void AccumulatorNode::update() {
         current = bounded ? lo : Ogre::Real(0);
         mPrevReset = true;
         mSum->setValue(current);
-        fireUpdate();
         return;
     }
     mPrevReset = reset;
@@ -431,7 +460,6 @@ void AccumulatorNode::update() {
         }
     }
     mSum->setValue(result);
-    fireUpdate();  // D8 — l'ancienne version ne notifiait pas l'aval
 }
 
 } // namespace bbfx

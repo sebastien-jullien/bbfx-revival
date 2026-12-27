@@ -7,19 +7,11 @@
 
 #include <imgui.h>
 
+#include "OpenExternal.h"
+
 namespace bbfx {
 
 namespace {
-
-void openUrl(const std::string& url) {
-    if (url.empty()) return;
-#ifdef _WIN32
-    std::string cmd = "start \"\" \"" + url + "\"";
-#else
-    std::string cmd = "xdg-open \"" + url + "\" >/dev/null 2>&1 &";
-#endif
-    std::system(cmd.c_str());
-}
 
 // Split a markdown line into inline tokens + render them.
 // Tokens recognised, in priority order:
@@ -73,7 +65,7 @@ void renderInline(const std::string& line) {
                     ImGui::TextUnformatted(label.c_str());
                     ImGui::PopStyleColor();
                     if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", url.c_str());
-                    if (ImGui::IsItemClicked()) openUrl(url);
+                    if (ImGui::IsItemClicked()) openLink(url);
                     ImGui::SameLine(0.0f, 0.0f);
                     p = endUrl + 1;
                     continue;

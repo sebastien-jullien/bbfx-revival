@@ -1,0 +1,26 @@
+#include <windows.h>
+#include "core/Version.h"
+
+1 ICON "../resources/icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION BBFX_VERSION_MAJOR,BBFX_VERSION_MINOR,BBFX_VERSION_PATCH,0
+PRODUCTVERSION BBFX_VERSION_MAJOR,BBFX_VERSION_MINOR,BBFX_VERSION_PATCH,0
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Sebastien JULLIEN"
+            VALUE "FileDescription", "BBFx Studio"
+            VALUE "FileVersion", BBFX_VERSION_STRING
+            VALUE "ProductName", "BBFx"
+            VALUE "ProductVersion", BBFX_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

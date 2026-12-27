@@ -1,6 +1,11 @@
 #include "NodeTypeRegistry.h"
 
+#include "../core/Animator.h"
+#include "../core/PrimitiveNodes.h"
 #include "../plugin/PluginRegistry.h"
+
+#include <iostream>
+#include <utility>
 
 namespace bbfx {
 
@@ -60,11 +65,63 @@ std::vector<std::string> NodeTypeRegistry::getTypeNames() const {
 
 AnimationNode* NodeTypeRegistry::create(const std::string& typeName,
                                          const std::string& nodeName,
-                                         sol::state& lua) {
+                                         sol::state& lua,
+                                         const nlohmann::json& saved) {
     auto it = mTypes.find(typeName);
     if (it == mTypes.end()) return nullptr;
     if (!it->second.factory) return nullptr;
-    return it->second.factory(nodeName, lua);
+    // Un nom déjà pris est changé avant la construction : le nœud nomme d'après lui ses
+    // objets 3D, ses textures et ses matériaux, qui se heurteraient à ceux du premier.
+    std::string name = nodeName;
+    auto* animator = Animator::instance();
+    if (animator && typeName != "RootTimeNode") {
+        name = animator->uniqueNodeName(nodeName);
+        if (name != nodeName) {
+            std::cerr << "[Nodes] The name '" << nodeName << "' is already used: the new node is called '"
+                      << name << "'" << std::endl;
+        }
+    }
+    // Copies : une fabrique ou un compagnon peut créer un autre nœud, ou changer le catalogue.
+    const NodeTypeInfo info = it->second;
+    AnimationNode* node = nullptr;
+    {
+        struct Restore {
+            nlohmann::json& state;
+            nlohmann::json previous;
+            ~Restore() { state = std::move(previous); }
+        } restore{mCreationState, std::exchange(mCreationState, saved)};
+        node = info.factory(name, lua);
+    }
+    if (!node) return nullptr;
+    if (auto* luaNode = dynamic_cast<LuaAnimationNode*>(node)) {
+        luaNode->setTypeName(typeName);
+        luaNode->setScripted(false);
+    }
+    if (saved.is_object() && saved.contains("params") && node->getParamSpec()) {
+        node->getParamSpec()->fromJson(saved["params"]);
+        node->rebuildFromParams();
+    }
+    if (info.complete && mWithoutCompanions == 0) info.complete(*node, lua);
+    return node;
+}
+
+std::string NodeTypeRegistry::creationText(const std::string& param, const std::string& fallback) const {
+    if (!mCreationState.is_object() || !mCreationState.contains("params")) return fallback;
+    const auto& params = mCreationState["params"];
+    const auto it = params.is_object() ? params.find(param) : params.end();
+    if (it == params.end() || !it->is_string()) return fallback;
+    const auto text = it->get<std::string>();
+    return text.empty() ? fallback : text;
+}
+
+void NodeTypeRegistry::completeAll(sol::state& lua) {
+    auto* animator = Animator::instance();
+    if (!animator) return;
+    for (const auto& name : animator->getRegisteredNodeNames()) {
+        auto* node = animator->getRegisteredNode(name);
+        const auto* info = node ? getType(node->getTypeName()) : nullptr;
+        if (info && info->complete) info->complete(*node, lua);
+    }
 }
 
 } // namespace bbfx

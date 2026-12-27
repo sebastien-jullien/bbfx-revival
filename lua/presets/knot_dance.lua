@@ -9,8 +9,8 @@ return {
             type = "CompositionNode",
             nodes = {
                 {name="mesh", type="SceneObjectNode", params={mesh_file="knot.mesh"}},
-                {name="perlin", type="PerlinFxNode", params={amplitude=0.15, speed=0.8}},
-                {name="color", type="ColorShiftNode", params={hue_shift=0.7, speed=0.3}},
+                {name="perlin", type="PerlinFxNode", params={displacement=0.15, timeDensity=2.08}},
+                {name="color", type="ColorShiftNode", params={hue_shift=252}},
                 {name="cam", type="CameraNode"},
                 {name="light", type="LightNode"},
             },

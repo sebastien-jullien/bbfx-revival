@@ -27,6 +27,7 @@ public:
     /// recreated (mesh change).  FX nodes compare this against a cached value
     /// to detect entity replacement (avoids dangling-pointer / address-reuse UB).
     int getEntityVersion() const { return mEntityVersion; }
+    /// Maillage affiché : celui du nœud relié à `mesh_source`, sinon le réglage `mesh_file`.
     std::string getMeshName() const { return mCurrentMesh; }
 
     // ── Transform offsets (v3.3) ──────────────────────────────────────────
@@ -66,6 +67,7 @@ private:
     Ogre::MovableObject* mMovable = nullptr;
     ParamSpec mSpec;
     std::string mCurrentMesh;
+    std::string mMeshError;     // maillage qui n'a pas pu être lu
     std::string mCurrentMaterial;
     Ogre::Vector3 mOffsetPos   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetRot   = Ogre::Vector3::ZERO;
@@ -74,13 +76,21 @@ private:
     // Cached: which ports have an incoming DAG link with enabled source
     bool mLinkedPosX = false, mLinkedPosY = false, mLinkedPosZ = false;
     bool mLinkedRotX = false, mLinkedRotY = false, mLinkedRotZ = false;
+    bool mTurned = false;            // les entrées de rotation ont tourné l'objet
+    bool mVisibleSetting = true;    // réglage « visible » déjà passé à l'entrée du même nom
     bool mLinkedSclX = false, mLinkedSclY = false, mLinkedSclZ = false;
     bool mLinkedVis  = false;
     bool mFxHidden = false; // FX clone replaces this entity visually
     int mEntityVersion = 0; // bumped on entity (re)creation
     int mLinkRefreshCounter = 0; // refresh link cache every N frames
 
+    /// Échelle donnée d'office aux entrées, pour que l'objet se voie depuis la caméra de départ.
+    float mDisplayScale = 1.0f;
+
     void createDefaultObject();
+    std::string wantedMesh() const;
+    void fitDisplayScale();
+    Ogre::Entity* createEntity(const std::string& name, const std::string& mesh);
 };
 
 } // namespace bbfx

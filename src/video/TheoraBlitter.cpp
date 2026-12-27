@@ -1,121 +1,76 @@
 #include "TheoraBlitter.h"
-#include <OgreImage.h>
-#include <OgreTechnique.h>
+#include <OgreHardwarePixelBuffer.h>
+#include <OgreMaterialManager.h>
 #include <OgrePass.h>
-#include <cstring>
+#include <OgreTechnique.h>
+#include <OgreTextureManager.h>
 #include <algorithm>
-#include <iostream>
 
 namespace bbfx {
 
-bool TheoraBlitter::sTablesInit = false;
-int TheoraBlitter::sY[256];
-int TheoraBlitter::sRV[256];
-int TheoraBlitter::sGU[256];
-int TheoraBlitter::sGV[256];
-int TheoraBlitter::sBU[256];
+namespace {
 
-void TheoraBlitter::initTables() {
-    if (sTablesInit) return;
-    for (int i = 0; i < 256; i++) {
-        sY[i]  = (int)((1.164f * (i - 16)) * 8192.0f);
-        sRV[i] = (int)((1.596f * (i - 128)) * 8192.0f);
-        sGU[i] = (int)((-0.391f * (i - 128)) * 8192.0f);
-        sGV[i] = (int)((-0.813f * (i - 128)) * 8192.0f);
-        sBU[i] = (int)((2.018f * (i - 128)) * 8192.0f);
+/// Contributions de chaque composante, en virgule fixe (13 bits), d'après la norme BT.601.
+struct Tables {
+    int y[256], rv[256], gu[256], gv[256], bu[256];
+    Tables() {
+        for (int i = 0; i < 256; ++i) {
+            y[i]  = static_cast<int>( 1.164f * (i - 16)  * 8192.0f);
+            rv[i] = static_cast<int>( 1.596f * (i - 128) * 8192.0f);
+            gu[i] = static_cast<int>(-0.391f * (i - 128) * 8192.0f);
+            gv[i] = static_cast<int>(-0.813f * (i - 128) * 8192.0f);
+            bu[i] = static_cast<int>( 2.018f * (i - 128) * 8192.0f);
+        }
     }
-    sTablesInit = true;
-}
+};
 
-TheoraBlitter::TheoraBlitter() {
-    initTables();
+std::uint8_t channel(int value) { return static_cast<std::uint8_t>(std::clamp(value >> 13, 0, 255)); }
+
+} // namespace
+
+TheoraBlitter::TheoraBlitter(const std::string& textureName, int width, int height)
+    : mTextureName(textureName), mMaterialName(textureName + "_mat"), mWidth(width), mHeight(height)
+{
+    mTexture = Ogre::TextureManager::getSingleton().createManual(
+        mTextureName, "General", Ogre::TEX_TYPE_2D, width, height, 0, Ogre::PF_BYTE_RGBA,
+        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
+    auto material = Ogre::MaterialManager::getSingleton().create(mMaterialName, "General");
+    auto* pass = material->getTechnique(0)->getPass(0);
+    pass->createTextureUnitState(mTextureName);
+    pass->setLightingEnabled(false);
 }
 
 TheoraBlitter::~TheoraBlitter() {
-    // v3.5.2: explicitly remove the manually-created texture and material from
-    // their respective managers. Default destructor only drops shared_ptrs,
-    // and OGRE keeps the resource registered, which raises ItemIdentityException
-    // on a second clip loading the same source file.
-    if (!mTextureName.empty()) {
-        auto& tm = Ogre::TextureManager::getSingleton();
-        if (!tm.getByName(mTextureName).isNull()) {
-            tm.remove(mTextureName);
-        }
-    }
-    if (!mMaterialName.empty()) {
-        auto& mm = Ogre::MaterialManager::getSingleton();
-        if (!mm.getByName(mMaterialName).isNull()) {
-            mm.remove(mMaterialName);
-        }
-    }
+    // OGRE garde ses ressources tant qu'on ne les retire pas : le même fichier ne pourrait pas se rouvrir.
+    auto& textures = Ogre::TextureManager::getSingleton();
+    if (textures.getByName(mTextureName)) textures.remove(mTextureName);
+    auto& materials = Ogre::MaterialManager::getSingleton();
+    if (materials.getByName(mMaterialName)) materials.remove(mMaterialName);
 }
 
-void TheoraBlitter::setup(const std::string& textureName, int width, int height, BlitMode mode) {
-    mTextureName = textureName;
-    mMaterialName = textureName + "_mat";
-    mWidth = width;
-    mHeight = height;
-    mMode = mode;
-    mBitmap.resize(width * height * 4, 0); // RGBA
-
-    // Create OGRE texture
-    mTexture = Ogre::TextureManager::getSingleton().createManual(
-        mTextureName, "General",
-        Ogre::TEX_TYPE_2D, width, height, 0,
-        Ogre::PF_BYTE_RGBA,
-        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
-
-    // Create material
-    mMaterial = Ogre::MaterialManager::getSingleton().create(mMaterialName, "General");
-    auto* pass = mMaterial->getTechnique(0)->getPass(0);
-    pass->createTextureUnitState(mTextureName);
-    pass->setLightingEnabled(false);
-
-    std::cout << "[theora_blitter] Setup: " << width << "x" << height << " " << textureName << std::endl;
-}
-
-void TheoraBlitter::decodeYCbCrToRGBA(th_ycbcr_buffer ycbcr) {
-    // YCbCr 4:2:0 → RGBA
-    uint8_t* dst = mBitmap.data();
-    int yStride = ycbcr[0].stride;
-    int cbStride = ycbcr[1].stride;
-    int crStride = ycbcr[2].stride;
-    uint8_t* yData = ycbcr[0].data;
-    uint8_t* cbData = ycbcr[1].data;
-    uint8_t* crData = ycbcr[2].data;
-
-    for (int y = 0; y < mHeight; y++) {
-        int yIdx = y * yStride;
-        int cIdx = (y / 2) * cbStride;
-        for (int x = 0; x < mWidth; x++) {
-            int yVal = sY[yData[yIdx + x]];
-            int cb = cbData[cIdx + x / 2];
-            int cr = crData[cIdx + x / 2];
-
-            int r = (yVal + sRV[cr]) >> 13;
-            int g = (yVal + sGU[cb] + sGV[cr]) >> 13;
-            int b = (yVal + sBU[cb]) >> 13;
-
-            r = std::clamp(r, 0, 255);
-            g = std::clamp(g, 0, 255);
-            b = std::clamp(b, 0, 255);
-
-            int pixelIdx = (y * mWidth + x) * 4;
-            dst[pixelIdx + 0] = static_cast<uint8_t>(r);
-            dst[pixelIdx + 1] = static_cast<uint8_t>(g);
-            dst[pixelIdx + 2] = static_cast<uint8_t>(b);
-            dst[pixelIdx + 3] = 255; // Alpha
+void TheoraBlitter::convert(const th_ycbcr_buffer ycbcr, int left, int top, int width, int height,
+                            std::vector<std::uint8_t>& rgba) {
+    static const Tables t;
+    rgba.resize(static_cast<std::size_t>(width) * height * 4);
+    // La couleur peut être enregistrée à demi-définition, dans un sens ou dans les deux.
+    const int halfX = ycbcr[1].width < ycbcr[0].width, halfY = ycbcr[1].height < ycbcr[0].height;
+    auto* out = rgba.data();
+    for (int row = top; row < top + height; ++row) {
+        const auto* luma = ycbcr[0].data + static_cast<std::ptrdiff_t>(ycbcr[0].stride) * row;
+        const auto* blue = ycbcr[1].data + static_cast<std::ptrdiff_t>(ycbcr[1].stride) * (row >> halfY);
+        const auto* red  = ycbcr[2].data + static_cast<std::ptrdiff_t>(ycbcr[2].stride) * (row >> halfY);
+        for (int column = left; column < left + width; ++column, out += 4) {
+            const int y = t.y[luma[column]], cb = blue[column >> halfX], cr = red[column >> halfX];
+            out[0] = channel(y + t.rv[cr]);
+            out[1] = channel(y + t.gu[cb] + t.gv[cr]);
+            out[2] = channel(y + t.bu[cb]);
+            out[3] = 255;
         }
     }
 }
 
-void TheoraBlitter::blit(th_ycbcr_buffer ycbcr) {
-    decodeYCbCrToRGBA(ycbcr);
-
-    // Upload to OGRE texture
-    auto buffer = mTexture->getBuffer();
-    Ogre::PixelBox pixelBox(mWidth, mHeight, 1, Ogre::PF_BYTE_RGBA, mBitmap.data());
-    buffer->blitFromMemory(pixelBox);
+void TheoraBlitter::upload(std::vector<std::uint8_t>& rgba) {
+    mTexture->getBuffer()->blitFromMemory(Ogre::PixelBox(mWidth, mHeight, 1, Ogre::PF_BYTE_RGBA, rgba.data()));
 }
 
 } // namespace bbfx

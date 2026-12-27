@@ -2,6 +2,7 @@
 
 #include "../core/AnimationNode.h"
 #include "../core/ParamSpec.h"
+#include "OwnedTexture.h"
 #include <OgreTexture.h>
 #include <string>
 
@@ -36,7 +37,7 @@ public:
     void cleanup() override;
     std::string getTypeName() const override { return "GrayscaleNode"; }
 
-    Ogre::TexturePtr getTexture() const { return mTex; }
+    Ogre::TexturePtr getTexture() const { return mTex.get(); }
     const std::string& getTextureName() const { return mTexName; }
 
     // Test hook — exposes the most-recent (mix, intensity, sourceName) used
@@ -48,11 +49,10 @@ public:
     const std::string& lastSourceName() const { return mPrevSource; }
 
 private:
-    void ensureTexture(unsigned w, unsigned h);
     void renderToTexture();
 
     ParamSpec        mSpec;
-    Ogre::TexturePtr mTex;
+    OwnedTexture mTex;
     std::string      mTexName;
 
     // Last rendered state (used for dirty-tracking: re-render only on change).

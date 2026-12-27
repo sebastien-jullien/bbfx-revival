@@ -12,7 +12,7 @@ namespace bbfx {
 /// (float 0..1 each).
 ///
 /// Params :
-///   universe      (int 0-15) — which universe to sample
+///   universe      (int 0-32767) — which universe to sample
 ///   channel_count (int 1-512)
 class ArtnetInputNode : public AnimationNode {
 public:
@@ -20,9 +20,11 @@ public:
     ~ArtnetInputNode() override = default;
 
     void update() override;
+    void rebuildFromParams() override { rebuildPorts(channelCount()); }
     std::string getTypeName() const override { return "ArtnetInputNode"; }
 
 private:
+    int channelCount() const;
     void rebuildPorts(int count);
 
     ParamSpec mSpec;

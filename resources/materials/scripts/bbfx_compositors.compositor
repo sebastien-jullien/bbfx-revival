@@ -284,7 +284,7 @@ compositor QuadWarp
     }
 }
 
-// GridWarp — bilinear 4x4 mesh deformation for multi-point projection calibration (v3.4 Lot K)
+// GridWarp — grille souple de 4 x 4 points (le calage des projecteurs a son propre shader)
 // Applied after QuadWarp (or standalone) for finer warp control.
 compositor GridWarp
 {

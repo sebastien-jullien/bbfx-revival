@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/AnimationNode.h"
+#include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
 #include "../../video/TheoraClip.h"
 #include <memory>
@@ -66,8 +67,7 @@ private:
     float mPrevSeek = -1.0f;
 
     // BPM accumulator
-    float mBpmAccumulator = 0.0f;
-    float mPrevDt = 1.0f / 60.0f;
+    BeatGrid mBeatGrid;
 
     // Cached parsed clip list (semicolon-separated)
     std::string mPrevClipsCsv;

@@ -1,12 +1,14 @@
 #include "ResourceEnumerator.h"
+#include "../fx/PostProcessEffect.h"
+#include "../core/UserPaths.h"
 #include <OgreMeshManager.h>
 #include <OgreMaterialManager.h>
 #include <OgreTextureManager.h>
 #include <OgreTexture.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreParticleSystemManager.h>
-#include <OgreCompositorManager.h>
 #include <algorithm>
+#include <array>
 #include <filesystem>
 
 namespace bbfx {
@@ -106,12 +108,7 @@ std::vector<std::string> ResourceEnumerator::listParticleTemplates() {
 std::vector<std::string> ResourceEnumerator::listCompositors() {
     if (sCacheDirty || sCompositors.empty()) {
         sCompositors.clear();
-        auto it = Ogre::CompositorManager::getSingleton().getResourceIterator();
-        while (it.hasMoreElements()) {
-            auto res = it.peekNextValue();
-            if (res) sCompositors.push_back(res->getName());
-            it.moveNext();
-        }
+        for (const auto& effect : getAvailableEffects()) sCompositors.push_back(effect.name);
         std::sort(sCompositors.begin(), sCompositors.end());
     }
     return sCompositors;
@@ -165,11 +162,34 @@ static std::vector<std::string> scanLuaDir(const std::string& dir) {
     return result;
 }
 
-std::vector<std::string> ResourceEnumerator::listPresets() {
-    if (sPresets.empty()) {
-        sPresets = scanLuaDir("lua/presets");
+namespace {
+const std::string kDeliveredPresets = "lua/presets";
+std::string savedPresets() { return UserPaths::documentsDir("presets").string(); }
+} // namespace
+
+const std::vector<std::string>& ResourceEnumerator::listPresets() {
+    static std::array<std::filesystem::file_time_type, 2> scanned;
+    std::error_code ec;
+    const std::array changed{std::filesystem::last_write_time(kDeliveredPresets, ec),
+                             std::filesystem::last_write_time(savedPresets(), ec)};
+    if (sPresets.empty() || changed != scanned) {
+        scanned = changed;
+        sPresets = scanLuaDir(kDeliveredPresets);
+        for (auto& name : scanLuaDir(savedPresets())) sPresets.push_back(std::move(name));
+        std::sort(sPresets.begin(), sPresets.end());
+        sPresets.erase(std::unique(sPresets.begin(), sPresets.end()), sPresets.end());
     }
     return sPresets;
+}
+
+std::string ResourceEnumerator::presetFile(const std::string& name) {
+    const std::string delivered = kDeliveredPresets + "/" + name + ".lua";
+    std::error_code ec;
+    return std::filesystem::exists(delivered, ec) ? delivered : savedPresetFile(name);
+}
+
+std::string ResourceEnumerator::savedPresetFile(const std::string& name) {
+    return savedPresets() + "/" + name + ".lua";
 }
 
 std::vector<std::string> ResourceEnumerator::listTemplates() {
@@ -177,6 +197,14 @@ std::vector<std::string> ResourceEnumerator::listTemplates() {
         sTemplates = scanLuaDir("lua/templates");
     }
     return sTemplates;
+}
+
+std::vector<std::string> ResourceEnumerator::listDemos() {
+    const std::string suffix = "_builder";
+    std::vector<std::string> demos;
+    for (const auto& name : scanLuaDir("lua/demos/projects"))
+        if (name.ends_with(suffix)) demos.push_back(name.substr(0, name.size() - suffix.size()));
+    return demos;
 }
 
 std::vector<std::string> ResourceEnumerator::listPostProcessEffects() {

@@ -1,54 +1,36 @@
 #pragma once
 
-#include <OgreTexture.h>
-#include <OgreTextureManager.h>
 #include <OgreMaterial.h>
-#include <OgreMaterialManager.h>
-#include <OgreHardwarePixelBuffer.h>
-#include <OgrePixelFormat.h>
+#include <OgreTexture.h>
 #include <theora/theoradec.h>
+#include <cstdint>
 #include <string>
 #include <vector>
-#include <cstdint>
 
 namespace bbfx {
 
+/// Texture et matériau qui montrent une vidéo.
 class TheoraBlitter {
 public:
-    enum BlitMode { RAW, ALPHA, BLEND };
-
-    TheoraBlitter();
+    TheoraBlitter(const std::string& textureName, int width, int height);
     ~TheoraBlitter();
 
-    void setup(const std::string& textureName, int width, int height, BlitMode mode = RAW);
-    void blit(th_ycbcr_buffer ycbcr);
+    /// Recopie en RVBA la partie visible d'une image décodée. Sans contexte graphique : le fil
+    /// de décodage peut l'appeler.
+    static void convert(const th_ycbcr_buffer ycbcr, int left, int top, int width, int height,
+                        std::vector<std::uint8_t>& rgba);
+    /// Montre une image convertie.
+    void upload(std::vector<std::uint8_t>& rgba);
 
     const std::string& getTextureName() const { return mTextureName; }
     const std::string& getMaterialName() const { return mMaterialName; }
 
 private:
-    void decodeYCbCrToRGBA(th_ycbcr_buffer ycbcr);
-
     std::string mTextureName;
     std::string mMaterialName;
     Ogre::TexturePtr mTexture;
-    Ogre::MaterialPtr mMaterial;
-    int mWidth = 0;
-    int mHeight = 0;
-    BlitMode mMode = RAW;
-    std::vector<uint8_t> mBitmap; // RGBA buffer
-
-    // YUV→RGB lookup tables
-    static bool sTablesInit;
-    static int sY[256];
-    static int sRV[256];
-    static int sGU[256];
-    static int sGV[256];
-    static int sBU[256];
-    static void initTables();
-    int mBlitCount = 0;
-public:
-    void resetDiagnostics() { mBlitCount = 0; }
+    int mWidth;
+    int mHeight;
 };
 
 } // namespace bbfx

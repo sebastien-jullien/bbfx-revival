@@ -1,19 +1,38 @@
 #include "BeatDetector.h"
+#include "../core/Animator.h"
 #include <algorithm>
 #include <numeric>
 
 namespace bbfx {
 
-BeatDetectorNode::BeatDetectorNode(const string& name, AudioAnalyzerNode* analyzer)
-    : AnimationNode(name), mAnalyzer(analyzer)
+BeatDetectorNode::BeatDetectorNode(const string& name)
+    : AnimationNode(name)
 {
+    addInput(new AnimationPort("audio", 0.0f, true)); // lien vers l'analyseur
+    setPortTooltip("audio", "Audio link from an AudioAnalyzerNode.");
     addInput(new AnimationPort("sensitivity"));
+    setPortTooltip("sensitivity", "0 only reacts to the strongest hits, 1 to the slightest rise in level.");
     addInput(new AnimationPort("dt"));
     addOutput(new AnimationPort("beat"));
     addOutput(new AnimationPort("bpm"));
 
     // Default sensitivity
     mInputs["sensitivity"]->setValue(0.5f);
+}
+
+BeatDetectorNode::BeatDetectorNode(const string& name, AudioAnalyzerNode* analyzer)
+    : BeatDetectorNode(name)
+{
+    if (auto* animator = Animator::instance(); animator && analyzer)
+        animator->link(analyzer->getOutputs().at("audio"), mInputs.at("audio"));
+}
+
+AudioAnalyzerNode* BeatDetectorNode::findAnalyzer() const {
+    auto* animator = Animator::instance();
+    if (!animator) return nullptr;
+    for (auto* source : animator->getSourceNodes(mInputs.at("audio")))
+        if (auto* analyzer = dynamic_cast<AudioAnalyzerNode*>(source)) return analyzer;
+    return nullptr;
 }
 
 void BeatDetectorNode::update() {
@@ -25,7 +44,8 @@ void BeatDetectorNode::update() {
     mTime += dt;
 
     float sensitivity = mInputs["sensitivity"]->getValue();
-    float energy = mAnalyzer->getRMS();
+    const AudioAnalyzerNode* analyzer = findAnalyzer();
+    float energy = analyzer ? analyzer->getRMS() : 0.0f;
 
     // Add to history
     mEnergyHistory.push_back(energy);
@@ -41,7 +61,7 @@ void BeatDetectorNode::update() {
     }
 
     // Onset detection: current energy > average * threshold
-    float threshold = 1.0f + sensitivity * 2.0f; // sensitivity 0..1 → threshold 1..3
+    const float threshold = 3.0f - std::clamp(sensitivity, 0.0f, 1.0f) * 2.0f;   // de 3 fois la moyenne à 1
     bool isBeat = (energy > avg * threshold) && (energy > 0.01f);
 
     // Anti-bounce: minimum interval between beats
@@ -75,10 +95,6 @@ void BeatDetectorNode::update() {
     // Write outputs
     mOutputs["beat"]->setValue(isBeat ? 1.0f : 0.0f);
     mOutputs["bpm"]->setValue(mCurrentBPM);
-
-    if (isBeat) {
-        fireUpdate();
-    }
 }
 
 } // namespace bbfx

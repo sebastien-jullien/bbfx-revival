@@ -22,7 +22,7 @@ void main() {
     }
     float t = i / max_iter;
     // Smooth coloring
-    vec3 col = 0.5 + 0.5 * cos(6.28318 * (t * color_speed + time * 0.1 + vec3(0.0, 0.33, 0.67)));
+    vec3 col = 0.5 + 0.5 * cos(6.28318 * (t * color_speed + time * 0.3 + vec3(0.0, 0.33, 0.67)));
     if (i >= max_iter) col = vec3(0.0);
     fragColor = vec4(col, 1.0);
 }

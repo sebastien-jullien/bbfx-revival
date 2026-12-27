@@ -17,11 +17,12 @@
 
 #define BBFX_VERSION_MAJOR 3
 #define BBFX_VERSION_MINOR 5
-#define BBFX_VERSION_PATCH 2
+#define BBFX_VERSION_PATCH 3
 
-#define BBFX_VERSION_STRING "3.5.2"
-#define BBFX_VERSION_NAME   "VJ Reference Edition"
+#define BBFX_VERSION_STRING "3.5.3"
+#define BBFX_VERSION_NAME   "Stabilisation"
 
+#ifndef RC_INVOKED   // aussi lu par src/bbfx.rc
 namespace bbfx {
 
 constexpr const char* kVersionString = BBFX_VERSION_STRING;
@@ -31,3 +32,4 @@ constexpr int         kVersionMinor  = BBFX_VERSION_MINOR;
 constexpr int         kVersionPatch  = BBFX_VERSION_PATCH;
 
 } // namespace bbfx
+#endif

@@ -14,8 +14,7 @@ void MidiClockGenerator::computeInterval() {
 void MidiClockGenerator::sendRealtime(uint8_t msg) {
     auto* mgr = MidiDeviceManager::instance();
     if (!mgr) return;
-    // Send to output device 0 (first open output); data bytes unused for realtime.
-    mgr->sendMessage(0, msg, 0, 0);
+    mgr->sendMessage(mOutput, msg, 0, 0);
 }
 
 void MidiClockGenerator::start(float bpm) {

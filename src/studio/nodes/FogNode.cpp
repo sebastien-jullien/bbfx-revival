@@ -42,7 +42,11 @@ void FogNode::update() {
 
     mScene->setFog(mode, col, in.at("density")->getValue(),
                    in.at("start")->getValue(), in.at("end")->getValue());
-    fireUpdate();
+}
+
+void FogNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (!en && mScene) mScene->setFog(Ogre::FOG_NONE);
 }
 
 void FogNode::cleanup() {

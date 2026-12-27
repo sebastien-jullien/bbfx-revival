@@ -5,6 +5,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <regex>
 #include <vector>
 
 #include <OgreHardwarePixelBuffer.h>
@@ -80,8 +81,13 @@ bool SequencePlayer::loadSequence(const std::string& dir, const std::string& pat
                    << "' is not a directory" << std::endl;
         return false;
     }
+    // Le motif vient parfois d'un plugin : un seul « %d » ou « %04d », rien d'autre.
+    static const std::regex kPattern("[^%]*%(0?[1-9])?d[^%]*");
+    if (!std::regex_match(pattern, kPattern)) {
+        std::cerr << "[SequencePlayer] loadSequence: '" << pattern << "' needs exactly one %d or %04d" << std::endl;
+        return false;
+    }
     char buf[512];
-    int n = (end >= start) ? (end - start + 1) : 0;
     for (int i = start; i <= end; ++i) {
         std::snprintf(buf, sizeof(buf), pattern.c_str(), i);
         std::filesystem::path p = std::filesystem::path(dir) / buf;
@@ -162,7 +168,7 @@ bool SequencePlayer::loadGif(const std::string& path) {
         if (avg > 0) mFps = static_cast<float>(1000.0 / avg);
     }
     stbi_image_free(data);
-    // delays is freed by stb when data is freed — do not free separately.
+    if (delays) stbi_image_free(delays);
     mBackend = "stb";
     return !mFrames.empty();
 #endif

@@ -89,7 +89,6 @@ void GamepadNode::update() {
     if (idx < 0 || idx >= mgr.getCount()) {
         // No device — zero everything. (Keeps downstream graph idle.)
         for (auto& [name, port] : getOutputs()) port->setValue(0.0f);
-        fireUpdate();
         return;
     }
 
@@ -172,8 +171,6 @@ void GamepadNode::update() {
             }
         }
     }
-
-    fireUpdate();
 }
 
 } // namespace bbfx

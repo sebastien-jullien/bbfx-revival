@@ -22,7 +22,7 @@ void main() {
 
     // Block displacement
     vec2 block = floor(uv / vec2(blockW, blockH));
-    float blockNoise = hash(block + floor(time * 3.0));
+    float blockNoise = hash(block + floor(time * 9.0));
     float threshold = 1.0 - intensity * 0.8;
 
     if (blockNoise > threshold) {
@@ -31,7 +31,7 @@ void main() {
     }
 
     // Scanlines
-    float scanline = sin(uv.y * texSize.y * 1.5 + time * 10.0) * 0.03 * intensity;
+    float scanline = sin(uv.y * texSize.y * 1.5 + time * 30.0) * 0.03 * intensity;
 
     // RGB channel separation
     float shift = rgb_shift * intensity;
@@ -40,7 +40,7 @@ void main() {
     float b = texture(tex0, uv - vec2(shift, 0.0)).b;
 
     // Noise burst
-    float noise = hash(uv * texSize + time * 100.0) * intensity * 0.15;
+    float noise = hash(uv * texSize + time * 300.0) * intensity * 0.15;
 
     fragColor = vec4(r + noise + scanline, g + noise, b + noise - scanline, 1.0);
 }

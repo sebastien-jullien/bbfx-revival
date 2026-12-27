@@ -13,6 +13,10 @@ namespace bbfx {
 /// Provides sliders, dropdowns, inline Lua editor, and rename/delete actions.
 class InspectorPanel {
 public:
+    /// Supprime un nœud, de façon annulable.
+    void setDeleteCallback(std::function<void(const std::string&)> fn) { mDeleteFn = std::move(fn); }
+    /// Demande un fichier : filtre de la boîte de dialogue, rend un chemin ou rien.
+    void setChooseFileCallback(std::function<std::string(const char*)> fn) { mChooseFileFn = std::move(fn); }
     explicit InspectorPanel(sol::state& lua);
 
     void render();
@@ -35,13 +39,17 @@ private:
     void renderFloatPorts();
     void renderEnumPorts();
     void renderLuaEditor();
-    void renderShaderUniforms();
+    /// Menu du clic droit sur le dernier élément dessiné : piste de la timeline et commande MIDI.
+    void portMenu(const class AnimationNode& node, const std::string& port, float lowest, float highest);
     void renderRenameDelete();
 
     sol::state& mLua;
     std::string mSelectedNode;
     std::set<std::string> mSelectedNodes;
-    char mLuaSourceBuf[8192] = {};
+    /// Champ qui modifie une entrée. Une édition donne une seule commande annulable, à la fin.
+    void portField(const std::string& portName, class AnimationPort& port, const std::function<bool(float&)>& field);
+    std::string mLuaSource;        // texte en cours d'édition
+    std::string mLuaSourceNode;    // nœud auquel il appartient
     bool mLuaModified = false;
     std::string mLuaError;
 
@@ -75,6 +83,10 @@ private:
 public:
     void setThumbCache(class TextureThumbnailCache* cache) { mThumbCache = cache; }
     auto& getFxStackOrder() { return mFxStackOrder; }
+    std::function<void(const std::string&)> mDeleteFn;
+    std::function<std::string(const char*)> mChooseFileFn;
+    void fileField(const std::string& id, const ParamDef& param);
+    std::string mTypedFile, mTypedFileId;   // chemin en cours de saisie, et son champ
 };
 
 } // namespace bbfx

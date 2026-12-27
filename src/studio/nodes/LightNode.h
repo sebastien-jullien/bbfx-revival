@@ -21,6 +21,7 @@ private:
     Ogre::SceneNode* mSceneNode = nullptr;
     Ogre::Light* mLight = nullptr;
     ParamSpec mSpec;
+    float mDiffuse[3] = {1.0f, 1.0f, 1.0f};   // couleur de la dernière image
 };
 
 } // namespace bbfx

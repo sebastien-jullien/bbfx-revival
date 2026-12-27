@@ -44,6 +44,5 @@ void MixerNode::update() {
         default: result = count > 0 ? sum / count : 0; break;
     }
     getOutputs().at("out")->setValue(result);
-    fireUpdate();
 }
 } // namespace bbfx

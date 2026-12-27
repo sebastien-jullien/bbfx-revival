@@ -16,6 +16,9 @@ public:
     void update() override;
     void setEnabled(bool en) override;
     std::string getTypeName() const override { return "PerlinFxNode"; }
+    /// Usage par script, sans objet du graphe : déforme une copie du maillage sous le nom donné
+    /// à la construction. Le script crée lui-même l'objet qui la montre.
+    void deformOwnCopy();
     void enable();
     void disable();
     void cleanup() override;

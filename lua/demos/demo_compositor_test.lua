@@ -1,5 +1,5 @@
--- Test FINAL : GL3Plus + setClearEveryFrame(false) + Bloom (OGRE natif)
--- + vérification des erreurs OGRE dans les logs
+-- demo_compositor_test.lua — une tête OGRE avec puis sans l'effet Bloom
+-- Trois images sont gardées dans Documents/BBFx/screenshots.
 package.path = "lua/?.lua;" .. package.path
 require 'helpers'
 require 'object'
@@ -7,7 +7,8 @@ require 'effect'
 require 'camera'
 bbfx_globals()
 
-print("=== Test FINAL: GL3Plus + Bloom ===")
+print("=== BBFx Bloom demo ===")
+local function shot() return bbfx.userFile("screenshots", ".png") end
 Effect.ambient(0.3, 0.3, 0.3)
 Effect.bg(Ogre.ColourValue(0.05, 0.05, 0.15))
 local headObj = Object:fromMesh("ogrehead.mesh")
@@ -37,7 +38,7 @@ local updateNode = bbfx.LuaAnimationNode("test", function(self)
     st.camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 
     if frameCount == 30 then
-        rw:writeContentsToFile("final_BEFORE.png")
+        rw:writeContentsToFile(shot())
         print("[TEST] BEFORE (frame 30)")
     end
     if frameCount == 60 then
@@ -50,11 +51,11 @@ local updateNode = bbfx.LuaAnimationNode("test", function(self)
         print("[TEST] Bloom: add=" .. tostring(ok1) .. " enable=" .. tostring(ok2))
     end
     if frameCount == 120 then
-        rw:writeContentsToFile("final_BLOOM_120.png")
+        rw:writeContentsToFile(shot())
         print("[TEST] BLOOM frame 120")
     end
     if frameCount == 180 then
-        rw:writeContentsToFile("final_BLOOM_180.png")
+        rw:writeContentsToFile(shot())
         print("[TEST] BLOOM frame 180")
     end
 end)

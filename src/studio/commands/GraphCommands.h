@@ -1,0 +1,66 @@
+#pragma once
+
+#include <functional>
+#include <set>
+#include <string>
+#include <vector>
+
+#include <nlohmann/json.hpp>
+#include <sol/forward.hpp>
+
+#include "../project/ProjectSerializer.h"
+#include "CommandManager.h"
+
+namespace bbfx {
+
+class OutputManager;
+
+/// Lit un graphe donné par un script : {nodes, links} dans la forme des projets, ou avec les
+/// noms courts (`name` pour `id`, from/fromPort/to/toPort). Lève une exception qui dit ce qui
+/// ne va pas.
+nlohmann::json graphFromScript(nlohmann::json graph);
+
+/// Graphe de la scène à mettre dans un plugin : sans l'horloge ni les nœuds du programme, mais
+/// avec les liens qui viennent de l'horloge. `only` : ces nœuds seulement.
+nlohmann::json captureScene(const std::set<std::string>* only = nullptr);
+
+/// Pose un graphe dans la scène, à la place des nœuds présents ou en plus d'eux. À exécuter
+/// entre deux images : des nœuds partent.
+class ApplyGraphCommand : public Command {
+public:
+    ApplyGraphCommand(std::string title, nlohmann::json graph, bool add, sol::state& lua);
+    void execute() override;
+    void undo() override;
+    std::string description() const override { return mTitle; }
+    /// Éléments qui n'ont pas pu être mis en place.
+    const std::vector<std::string>& problems() const { return mProblems; }
+private:
+    std::vector<std::string> build(const nlohmann::json& graph);
+
+    std::string mTitle;
+    nlohmann::json mGraph, mBefore;
+    bool mAdd;
+    sol::state& mLua;
+    std::vector<std::string> mCreated, mProblems;
+};
+
+/// Remplace les sorties.
+class ApplyOutputsCommand : public Command {
+public:
+    using Apply = std::function<void(const nlohmann::json&)>;
+    ApplyOutputsCommand(std::string title, nlohmann::json before, nlohmann::json after, Apply apply)
+        : mTitle(std::move(title)), mBefore(std::move(before)), mAfter(std::move(after)), mApply(std::move(apply)) {}
+    void execute() override { mApply(mAfter); }
+    void undo() override { mApply(mBefore); }
+    std::string description() const override { return mTitle; }
+private:
+    std::string mTitle;
+    nlohmann::json mBefore, mAfter;
+    Apply mApply;
+};
+
+/// Redonne vie aux nœuds en attente d'un type qui existe de nouveau, avec leurs valeurs et
+/// leurs liens. Rend leur nombre. À appeler entre deux images.
+int reviveMissingNodes(sol::state& lua);
+
+} // namespace bbfx

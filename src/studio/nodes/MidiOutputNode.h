@@ -2,7 +2,6 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 #include "../../midi/MidiClockGenerator.h"
-#include <memory>
 
 namespace bbfx {
 
@@ -11,19 +10,15 @@ namespace bbfx {
 /// When send_cc transitions 0→1, sends CC message.
 ///
 /// Mode: "note_cc" (default) or "clock_master" (v3.4 Lot L).
-/// In clock_master mode: generates MIDI Timing Clock (24 PPQN) at the configured BPM.
+/// In clock_master mode: generates MIDI Timing Clock (24 PPQN) at the tempo of the `bpm` input.
 class MidiOutputNode : public AnimationNode {
 public:
     explicit MidiOutputNode(const std::string& name);
-    ~MidiOutputNode() override;
     void update() override;
     std::string getTypeName() const override { return "MidiOutputNode"; }
 
-    /// Clock master helpers (also callable from dbg commands).
-    void clockStart(float bpm);
-    void clockStop();
-    bool isClockRunning() const;
-    float getClockBpm() const;
+    bool isClockRunning() const { return mClock.isRunning(); }
+    float getClockBpm() const { return mClock.getBpm(); }
 
 private:
     ParamSpec mSpec;
@@ -32,9 +27,7 @@ private:
     float mLastLedNote = -1.0f;
     float mLastLedVel = -1.0f;
 
-    // ── Clock master (v3.4 Lot L) ─────────────────────────────────────
-    std::unique_ptr<MidiClockGenerator> mClockGen;
-    float mLastClockBpm = 0.0f; ///< BPM value from last frame (for change detection)
+    MidiClockGenerator mClock;
 };
 
 } // namespace bbfx

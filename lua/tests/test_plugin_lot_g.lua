@@ -7,7 +7,7 @@
 --   - bbfx.plugin.install/uninstall pipeline is the source of truth the
 --     panel lists from
 -- UI click-driven tests (imgui_test_engine) are deferred to Lot W.
--- Runs standalone: `bbfx.exe lua/tests/test_plugin_lot_g.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 -- ============================================================================
 
 print("\n================================================================")
@@ -115,9 +115,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot G Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot G tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

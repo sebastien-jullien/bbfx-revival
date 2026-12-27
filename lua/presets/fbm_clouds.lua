@@ -7,7 +7,7 @@ return {
         ParamSpec.shader("vert_shader", "passthrough.vert"),
         ParamSpec.shader("frag_shader", "fbm_warp.frag"),
         ParamSpec.float("scale", 3.0, {min=0.5, max=10, label="Scale"}),
-        ParamSpec.float("speed", 0.3, {min=0, max=2, label="Speed"}),
+        ParamSpec.float("speed", 0.9, {min=0, max=6, label="Speed"}),
         ParamSpec.float("warp_strength", 1.0, {min=0, max=5, label="Warp"}),
         ParamSpec.float("octaves", 4.0, {min=1, max=8, label="Octaves"}),
     }),

@@ -280,24 +280,12 @@ void TextureCycleNode::update() {
         }
     }
 
-    // BPM-synced auto advance — uses dt port if available (fallback 1/60).
+    // Avance au tempo : `auto_advance_bpm` pas par battement.
     if (mMode == Mode::BpmSynced && mAutoAdvanceBpm > 0.0f) {
-        float dt = 0.0f;
-        auto itDt = in.find("dt");
-        if (itDt != in.end()) dt = itDt->second->getValue();
-        if (dt <= 0.0f) dt = (mPrevDt > 0.0f) ? mPrevDt : (1.0f / 60.0f);
-        else mPrevDt = dt;
-
-        auto* root = RootTimeNode::instance();
-        float bpm = root ? root->getBPM() : 120.0f;
-        if (bpm <= 0.0f) bpm = 120.0f;
-        float period = 60.0f / (bpm * mAutoAdvanceBpm);
-        if (period <= 0.0f) period = 1.0f;
-        mBpmAccumulator += dt;
-        while (mBpmAccumulator >= period) {
-            triggerNext();
-            mBpmAccumulator -= period;
-        }
+        const auto* time = RootTimeNode::instance();
+        for (int i = mBeatGrid.steps(time ? time->getBeat() : 0.0f, mAutoAdvanceBpm); i > 0; --i) triggerNext();
+    } else {
+        mBeatGrid.restart();
     }
 
     // Advance transition
@@ -305,7 +293,6 @@ void TextureCycleNode::update() {
         float dt = 0.0f;
         auto itDt = in.find("dt");
         if (itDt != in.end()) dt = itDt->second->getValue();
-        if (dt <= 0.0f) dt = (mPrevDt > 0.0f) ? mPrevDt : (1.0f / 60.0f);
         mTransitionProgress += dt / mTransitionTime;
         if (mTransitionProgress >= 1.0f) {
             mCurrentIndex = mNextIndex;
@@ -332,8 +319,6 @@ void TextureCycleNode::update() {
     if (curMir) curMir->stringVal = getCurrentTexture();
     auto* nxtMir = mSpec.getParam("next_texture");
     if (nxtMir) nxtMir->stringVal = getNextTexture();
-
-    fireUpdate();
 }
 
 } // namespace bbfx

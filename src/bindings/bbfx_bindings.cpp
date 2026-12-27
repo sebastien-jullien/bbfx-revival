@@ -1,10 +1,13 @@
 #include "bbfx_bindings.h"
+#include "LuaJson.h"
 #include <algorithm>
 #include <filesystem>
+#include <map>
 #include <fstream>
 #include <sstream>
 #include <chrono>
 #include "../core/Engine.h"
+#include "../core/UserPaths.h"
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/StatsOverlay.h"
@@ -37,6 +40,7 @@
 #include "../plugin/PluginAuthoringBackend.h"
 #include "../plugin/PluginManager.h"
 // v3.5 Lot U — hot reloader
+#include "../plugin/InspectorWidgetRegistry.h"
 #include "../plugin/PluginHotReloader.h"
 #include "../plugin/PluginValidator.h"
 // v3.5 Lot V — GitHub publishing
@@ -80,6 +84,7 @@
 #include <OgreViewport.h>
 #include <OgreRenderWindow.h>
 #include <OgreParticleSystem.h>
+#include <OgreCompositorChain.h>
 #include <OgreCompositorManager.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreImage.h>
@@ -89,6 +94,16 @@
 #include <OgreTextureManager.h>
 
 namespace bbfx {
+
+BbfxBindings::~BbfxBindings() {
+    HttpClient::instance().shutdown();
+    ArtnetInput::instance().stop();
+    ArtnetInput::instance().clearCallbacks();
+    OscBus::instance().shutdown();
+    MidiLearnManager::instance().cancelLearn();
+    PluginManager::instance().releaseLua();
+    InspectorWidgetRegistry::instance().clear();
+}
 
 void register_bbfx_bindings(sol::state& lua) {
     auto bbfx = lua.create_named_table("bbfx");
@@ -101,6 +116,13 @@ void register_bbfx_bindings(sol::state& lua) {
         };
         assets["resolve"] = [](const std::string& name) -> std::string {
             return AssetManifest::instance().resolve(name);
+        };
+        // Charge une texture du catalogue déjà présente sur le disque. Rend son nom, ou "" si
+        // elle n'a pas été téléchargée : l'appelant prend alors une texture livrée.
+        assets["load"] = [](const std::string& name) -> std::string {
+            const std::string file = AssetManifest::instance().resolveAndLoad(name);
+            const auto texture = file.empty() ? nullptr : Ogre::TextureManager::getSingleton().getByName(file);
+            return texture && texture->isLoaded() ? file : std::string();
         };
         assets["is_cached"] = [](const std::string& hash) -> bool {
             return AssetManifest::isCached(hash);
@@ -126,6 +148,11 @@ void register_bbfx_bindings(sol::state& lua) {
             return std::make_tuple(p, err);
         };
     }
+
+    // Où un script peut écrire : jamais à côté du programme.
+    bbfx["userFile"] = [](const std::string& folder, const std::string& extension) {
+        return UserPaths::datedFile(UserPaths::documentsDir(folder), extension).generic_string();
+    };
 
     // ── I-028: Engine bindings ──────────────────────────────────────────
     lua.new_usertype<Engine>("bbfx_Engine",
@@ -221,6 +248,7 @@ void register_bbfx_bindings(sol::state& lua) {
     // AnimationNode base (must be registered before derived types for sol::bases)
     lua.new_usertype<AnimationNode>("bbfx_AnimationNode",
         sol::no_constructor,
+        "getErrorText", &AnimationNode::getErrorText,
         "getName", &AnimationNode::getName,
         "update", &AnimationNode::update,
         "getOutput", [](AnimationNode& self, const std::string& name) -> AnimationPort* {
@@ -252,6 +280,10 @@ void register_bbfx_bindings(sol::state& lua) {
         "instance", []() -> RootTimeNode* { return RootTimeNode::instance(); },
         "reset", &RootTimeNode::reset,
         "getTotalTime", &RootTimeNode::getTotalTime,
+        "getBeat", &RootTimeNode::getBeat,
+        "getPreviousBeat", &RootTimeNode::getPreviousBeat,
+        "seekToBeat", &RootTimeNode::seekToBeat,
+        "advance", &RootTimeNode::advance,
         "setBPM", &RootTimeNode::setBPM,
         "getBPM", &RootTimeNode::getBPM,
         "update", &RootTimeNode::update,
@@ -262,13 +294,18 @@ void register_bbfx_bindings(sol::state& lua) {
     lua.new_usertype<LuaAnimationNode>("bbfx_LuaAnimationNode",
         sol::call_constructor, sol::factories(
             [](const std::string& name, sol::function update) {
-                return new LuaAnimationNode(name, std::move(update));
+                auto* node = new LuaAnimationNode(name, std::move(update));
+                node->setScripted(true);
+                return node;
             }
         ),
         "addInput", &LuaAnimationNode::addInput,
         "addOutput", &LuaAnimationNode::addOutput,
         "update", &LuaAnimationNode::update,
         "setUpdateFunction", &LuaAnimationNode::setUpdateFunction,
+        "setSource", [](LuaAnimationNode& self, const std::string& body, sol::this_state s) {
+            return self.setSource(s, body);
+        },
         "getTargetNodeName", &LuaAnimationNode::getTargetNodeName,
         "getTargetSceneNode", &LuaAnimationNode::getTargetSceneNode,
         "getTargetSceneNodes", &LuaAnimationNode::getTargetSceneNodes,
@@ -278,7 +315,7 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx["LuaAnimationNode"] = lua["bbfx_LuaAnimationNode"];
 
     lua.new_usertype<AccumulatorNode>("bbfx_AccumulatorNode",
-        sol::call_constructor, sol::constructors<AccumulatorNode()>(),
+        sol::call_constructor, sol::constructors<AccumulatorNode(), AccumulatorNode(const std::string&)>(),
         "update", &AccumulatorNode::update,
         sol::base_classes, sol::bases<AnimationNode>()
     );
@@ -600,20 +637,20 @@ void register_bbfx_bindings(sol::state& lua) {
                         static_cast<uint8_t>(std::clamp(note, 0, 127)),
                         0);
     };
-    // bbfx.midi.learn(paramName, callback) — captures the next CC/note and
-    // invokes `callback(messageType, channel, number, value)`. Uses the
-    // existing MidiLearnManager but with a custom "lua" target so it does
-    // not conflict with fader/trigger bindings.
+    // bbfx.midi.learn(nom, fonction) : appelle fonction(genre, canal, numéro, valeur) au prochain
+    // contrôle ou à la prochaine note, une seule fois.
     midiNs["learn"] = [](const std::string& paramName, sol::function cb) {
-        auto& mlm = MidiLearnManager::instance();
-        MidiLearnTarget t;
-        t.type = "lua";
-        t.portName = paramName;
-        mlm.startLearn(t);
-        // We register a one-shot observer in OscBus::luaLearnCallback.
-        // Since MidiLearnManager itself only wires fader/trigger/port
-        // bindings, we intercept via an extra hook registered here.
-        OscBus::instance().registerMidiLearnCallback(paramName, cb);
+        MidiLearnTarget target;
+        target.type = "lua";
+        target.portName = paramName;
+        MidiLearnManager::instance().startLearn(target, [cb = std::move(cb)](const MidiMessage& m) {
+            const char* kind = m.type() == MidiMessage::ControlChange ? "cc" : "note";
+            const sol::protected_function call = cb;
+            if (auto done = call(kind, m.channel(), static_cast<int>(m.data1), m.data2 / 127.0f); !done.valid()) {
+                const sol::error error = done;
+                std::cerr << "[MidiLearn] " << error.what() << std::endl;
+            }
+        });
     };
     midiNs["cancelLearn"] = []() {
         MidiLearnManager::instance().cancelLearn();
@@ -671,18 +708,25 @@ void register_bbfx_bindings(sol::state& lua) {
     auto artnetNs = bbfx.get_or("artnet", sol::table(lua, sol::create));
     bbfx["artnet"] = artnetNs;
 
-    artnetNs["send"] = [](const std::string& ip, int universe, int channel, int value) -> bool {
-        if (universe < 0 || universe > 15)  return false;
+    // Dernier état envoyé à chaque univers : un canal modifié laisse les autres où ils sont.
+    static std::map<std::pair<std::string, int>, std::vector<uint8_t>> sentUniverses;
+    const auto universeOf = [](const std::string& ip, int universe) -> std::vector<uint8_t>& {
+        auto& data = sentUniverses[{ip, universe}];
+        data.resize(512, 0);
+        return data;
+    };
+    artnetNs["send"] = [universeOf](const std::string& ip, int universe, int channel, int value) -> bool {
+        if (universe < 0 || universe > ArtnetInput::kLastUniverse) return false;
         if (channel < 1  || channel > 512)  return false;
-        std::vector<uint8_t> data(512, 0);
+        auto& data = universeOf(ip, universe);
         data[channel - 1] = static_cast<uint8_t>(std::clamp(value, 0, 255));
         auto pkt = ArtnetInput::buildDmxPacket(universe, data, 0);
         return ArtnetInput::sendRaw(ip, ArtnetInput::ARTNET_PORT, pkt);
     };
-    artnetNs["sendBulk"] = [](const std::string& ip, int universe, int start,
+    artnetNs["sendBulk"] = [universeOf](const std::string& ip, int universe, int start,
                                 sol::table values) -> bool {
-        if (universe < 0 || universe > 15) return false;
-        std::vector<uint8_t> data(512, 0);
+        if (universe < 0 || universe > ArtnetInput::kLastUniverse) return false;
+        auto& data = universeOf(ip, universe);
         int i = start;
         for (auto& kv : values) {
             if (i < 1 || i > 512) break;
@@ -922,7 +966,9 @@ void register_bbfx_bindings(sol::state& lua) {
     lua.new_usertype<PerlinFxNode>("bbfx_PerlinFxNode",
         sol::call_constructor, sol::factories(
             [](const std::string& meshName, const std::string& cloneName) {
-                return new PerlinFxNode(meshName, cloneName);
+                auto* node = new PerlinFxNode(meshName, cloneName);
+                node->deformOwnCopy();
+                return node;
             }
         ),
         "enable", &PerlinFxNode::enable,
@@ -1004,7 +1050,6 @@ void register_bbfx_bindings(sol::state& lua) {
             }
         ),
         "doReverse", &ReversableClip::doReverse,
-        "isReversed", &ReversableClip::isReversed,
         sol::base_classes, sol::bases<TheoraClip>()
     );
     bbfx["ReversableClip"] = lua["bbfx_ReversableClip"];
@@ -1050,12 +1095,14 @@ void register_bbfx_bindings(sol::state& lua) {
     // ── v2.6: TcpServer bindings ────────────────────────────────────────
     lua.new_usertype<TcpServer>("bbfx_TcpServer",
         sol::call_constructor, sol::factories(
+            [](int port, int maxClients, const std::string& address) { return new TcpServer(port, maxClients, address); },
             [](int port, int maxClients) { return new TcpServer(port, maxClients); },
             [](int port) { return new TcpServer(port); }
         ),
         "start", &TcpServer::start,
         "stop", &TcpServer::stop,
         "isRunning", &TcpServer::isRunning,
+        "clientCount", &TcpServer::clientCount,
         "poll", [](TcpServer& self) -> sol::as_table_t<std::vector<sol::table>> {
             // Not directly convertible — use wrapper in Lua
             return sol::as_table(std::vector<sol::table>{});
@@ -1197,9 +1244,22 @@ void register_bbfx_bindings(sol::state& lua) {
                 return new ShaderFxNode(name, vertPath, "", scene);
             }
         ),
+        "getMaterialName", [](const ShaderFxNode& node) { return node.getMaterial() ? node.getMaterial()->getName() : std::string(); },
         sol::base_classes, sol::bases<AnimationNode>()
     );
     bbfx["ShaderFxNode"] = lua["bbfx_ShaderFxNode"];
+
+    // Matériau qui montre une texture telle quelle, sans ombre. Rend son nom.
+    bbfx.set_function("texturedMaterial", [](const std::string& texture) {
+        const std::string name = "textured/" + texture;
+        auto& materials = Ogre::MaterialManager::getSingleton();
+        if (!materials.getByName(name)) {
+            auto* pass = materials.create(name, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)->getTechnique(0)->getPass(0);
+            pass->setLightingEnabled(false);
+            pass->createTextureUnitState(texture);
+        }
+        return name;
+    });
 
     // ── v2.7: Overlay bindings ────────────────────────────────────────
 
@@ -1439,6 +1499,8 @@ void register_bbfx_bindings(sol::state& lua) {
         int i = 1;
         for (auto pm : p->manifest.permissions) perms[i++] = toString(pm);
         t["permissions"] = perms;
+        t["presets"] = lua.create_table();   // noms complets, tels que les donne le navigateur
+        for (const auto& [name, content] : p->presets) t.get<sol::table>("presets").add(name);
         return t;
     };
     pluginNs["validatePath"] = [&lua](const std::string& path) -> sol::table {
@@ -1473,6 +1535,10 @@ void register_bbfx_bindings(sol::state& lua) {
     };
     pluginNs["unload"] = [](const std::string& id) -> bool {
         return PluginManager::instance().unload(id);
+    };
+
+    pluginNs["reload"] = [](const std::string& id) -> bool {
+        return PluginManager::instance().reload(id);
     };
 
     // v3.5 Lot D: user-facing install/uninstall. ZIP install lands in Lot F.
@@ -1696,72 +1762,8 @@ void register_bbfx_bindings(sol::state& lua) {
     auto jsonNs = bbfx.get_or("json", sol::table(lua, sol::create));
     bbfx["json"] = jsonNs;
 
-    // Forward declarations for recursive table <-> json conversion.
-    struct JsonConv {
-        static nlohmann::json fromLua(sol::object o) {
-            using nlohmann::json;
-            if (o.get_type() == sol::type::nil)      return nullptr;
-            if (o.is<bool>())                          return o.as<bool>();
-            if (o.is<int64_t>())                       return o.as<int64_t>();
-            if (o.is<double>())                        return o.as<double>();
-            if (o.is<std::string>())                   return o.as<std::string>();
-            if (o.is<sol::table>()) {
-                sol::table t = o.as<sol::table>();
-                // Heuristic : table is an array iff it has only integer
-                // keys 1..n with nothing missing.
-                bool isArray = true;
-                size_t count = 0;
-                for (auto& kv : t) {
-                    ++count;
-                    if (!kv.first.is<int64_t>()) { isArray = false; break; }
-                }
-                if (isArray && count == t.size()) {
-                    json arr = json::array();
-                    for (size_t i = 1; i <= count; ++i) {
-                        arr.push_back(fromLua(t[i]));
-                    }
-                    return arr;
-                }
-                json obj = json::object();
-                for (auto& kv : t) {
-                    std::string key = kv.first.is<std::string>()
-                        ? kv.first.as<std::string>()
-                        : (kv.first.is<int64_t>()
-                            ? std::to_string(kv.first.as<int64_t>())
-                            : std::string());
-                    if (!key.empty()) obj[key] = fromLua(kv.second);
-                }
-                return obj;
-            }
-            return nullptr;
-        }
-        static sol::object toLua(sol::state_view lua, const nlohmann::json& j) {
-            using nlohmann::json;
-            if (j.is_null())    return sol::make_object(lua, sol::nil);
-            if (j.is_boolean()) return sol::make_object(lua, j.get<bool>());
-            if (j.is_number_integer())
-                                return sol::make_object(lua, j.get<int64_t>());
-            if (j.is_number())  return sol::make_object(lua, j.get<double>());
-            if (j.is_string())  return sol::make_object(lua, j.get<std::string>());
-            if (j.is_array()) {
-                sol::table t = lua.create_table();
-                int i = 1;
-                for (auto& v : j) t[i++] = toLua(lua, v);
-                return t;
-            }
-            if (j.is_object()) {
-                sol::table t = lua.create_table();
-                for (auto it = j.begin(); it != j.end(); ++it) {
-                    t[it.key()] = toLua(lua, it.value());
-                }
-                return t;
-            }
-            return sol::make_object(lua, sol::nil);
-        }
-    };
-
     jsonNs["encode"] = [](sol::object o) -> std::string {
-        try { return JsonConv::fromLua(o).dump(); }
+        try { return luaToJson(o).dump(); }
         catch (const std::exception& e) {
             std::cerr << "[bbfx.json.encode] " << e.what() << std::endl;
             return "null";
@@ -1770,7 +1772,7 @@ void register_bbfx_bindings(sol::state& lua) {
     jsonNs["decode"] = [&lua](const std::string& s) -> sol::object {
         try {
             nlohmann::json j = nlohmann::json::parse(s);
-            return JsonConv::toLua(lua, j);
+            return jsonToLua(lua, j);
         } catch (const std::exception& e) {
             std::cerr << "[bbfx.json.decode] " << e.what() << std::endl;
             return sol::make_object(lua, sol::nil);
@@ -2022,9 +2024,9 @@ void register_bbfx_bindings(sol::state& lua) {
     auto rtNs = bbfx.get_or("renderTexture", sol::table(lua, sol::create));
     bbfx["renderTexture"] = rtNs;
 
-    rtNs["create"] = [&lua](const std::string& name, int w, int h,
+    rtNs["create"] = [&lua](const std::string& name, int w, int height,
                               sol::optional<sol::table> optsTbl) -> sol::object {
-        if (w <= 0 || h <= 0) return sol::make_object(lua, sol::nil);
+        if (w <= 0 || height <= 0) return sol::make_object(lua, sol::nil);
         std::string fmt = "RGBA8";
         int  msaa = 0;
         bool depth = true;
@@ -2037,10 +2039,12 @@ void register_bbfx_bindings(sol::state& lua) {
                                                    : Ogre::PF_A8R8G8B8;
         auto& tm = Ogre::TextureManager::getSingleton();
         try {
-            if (auto existing = tm.getByName(name); existing) tm.remove(existing);
+            // Vidée avant d'être retirée : OGRE détruit une cible de rendu par son nom, et une
+            // ancienne encore citée par un matériau emporterait la nouvelle.
+            if (auto existing = tm.getByName(name); existing) { existing->unload(); tm.remove(existing); }
             auto tex = tm.createManual(name,
                          Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-                         Ogre::TEX_TYPE_2D, w, h, 0, pf,
+                         Ogre::TEX_TYPE_2D, w, height, 0, pf,
                          Ogre::TU_RENDERTARGET, nullptr, false, msaa);
             auto* rt = tex->getBuffer()->getRenderTarget();
             if (!rt) {
@@ -2059,7 +2063,7 @@ void register_bbfx_bindings(sol::state& lua) {
             h["_name"] = name;
             h["getTextureName"] = [name]() { return name; };
             h["getWidth"]  = [w]() { return w; };
-            h["getHeight"] = [hh = h]() { return hh; };  // capture height value
+            h["getHeight"] = [height]() { return height; };
             h["setCamera"] = [name](const std::string& cameraName) -> bool {
                 auto* eng = Engine::instance();
                 auto* sm = eng ? eng->getSceneManager() : nullptr;
@@ -2082,9 +2086,8 @@ void register_bbfx_bindings(sol::state& lua) {
                 auto* rt2 = tex->getBuffer()->getRenderTarget();
                 if (rt2) rt2->update();
             };
-            h["readPixels"] = [name, w, h_val = h, &lua]() mutable -> sol::table {
+            h["readPixels"] = [name, &lua]() -> sol::table {
                 sol::table out = lua.create_table();
-                (void)w; (void)h_val;
                 auto& tm2 = Ogre::TextureManager::getSingleton();
                 auto tex = tm2.getByName(name);
                 if (!tex) return out;
@@ -2107,7 +2110,7 @@ void register_bbfx_bindings(sol::state& lua) {
             };
             h["release"] = [name]() {
                 auto& tm2 = Ogre::TextureManager::getSingleton();
-                if (auto tex = tm2.getByName(name); tex) tm2.remove(tex);
+                if (auto tex = tm2.getByName(name); tex) { tex->unload(); tm2.remove(tex); }
             };
             return h;
         } catch (const std::exception& e) {
@@ -2125,13 +2128,15 @@ void register_bbfx_bindings(sol::state& lua) {
         auto& tm = Ogre::TextureManager::getSingleton();
         std::string name = textureName ? *textureName : std::string();
         if (name.empty()) {
-            // No explicit source — try the main render target via Engine.
             auto* eng = Engine::instance();
             if (!eng) return false;
-            auto* rw = eng->getRenderWindow();
-            if (!rw) return false;
-            try { rw->writeContentsToFile(path); return true; }
-            catch (...) { return false; }
+            try {
+                eng->savePicture(path);
+                return true;
+            } catch (const std::exception& e) {
+                std::cerr << "[bbfx.frameBuffer] saveToFile failed: " << e.what() << std::endl;
+                return false;
+            }
         }
         auto tex = tm.getByName(name);
         if (!tex) return false;
@@ -2176,40 +2181,32 @@ void register_bbfx_bindings(sol::state& lua) {
             return { 0, 0 };
         }
         auto* eng = Engine::instance();
-        auto* rw = eng ? eng->getRenderWindow() : nullptr;
-        if (!rw) return { 0, 0 };
-        return { (int)rw->getWidth(), (int)rw->getHeight() };
+        const auto* picture = eng ? eng->getPictureTarget() : nullptr;     // l'image que saveToFile enregistre
+        if (!picture) return { 0, 0 };
+        return { (int)picture->getWidth(), (int)picture->getHeight() };
     };
 
     // ── bbfx.compositor.* ───────────────────────────────────────────────
     auto compNs = bbfx.get_or("compositor", sol::table(lua, sol::create));
     bbfx["compositor"] = compNs;
 
-    compNs["enable"] = [](const std::string& name) -> bool {
+    /// Allume ou éteint un effet sur l'image de la scène.
+    const auto setEffect = [](const std::string& name, bool on) {
         auto* eng = Engine::instance();
-        auto* rw = eng ? eng->getRenderWindow() : nullptr;
-        if (!rw || rw->getNumViewports() == 0) return false;
-        try {
-            auto& cm = Ogre::CompositorManager::getSingleton();
-            auto* vp = rw->getViewport(0);
-            if (!cm.getByName(name)) return false;
-            cm.addCompositor(vp, name);
-            cm.setCompositorEnabled(vp, name, true);
-            return true;
-        } catch (...) { return false; }
+        auto* target = eng ? eng->getPictureTarget() : nullptr;
+        auto& manager = Ogre::CompositorManager::getSingleton();
+        if (!target || target->getNumViewports() == 0 || !manager.getByName(name)) return false;
+        auto* view = target->getViewport(0);
+        const auto* chain = manager.getCompositorChain(view);
+        if (chain->getCompositorPosition(name) == Ogre::CompositorChain::NPOS) {
+            if (!on) return true;
+            if (!manager.addCompositor(view, name)) return false;
+        }
+        manager.setCompositorEnabled(view, name, on);
+        return true;
     };
-    compNs["disable"] = [](const std::string& name) -> bool {
-        auto* eng = Engine::instance();
-        auto* rw = eng ? eng->getRenderWindow() : nullptr;
-        if (!rw || rw->getNumViewports() == 0) return false;
-        try {
-            auto& cm = Ogre::CompositorManager::getSingleton();
-            auto* vp = rw->getViewport(0);
-            cm.setCompositorEnabled(vp, name, false);
-            cm.removeCompositor(vp, name);
-            return true;
-        } catch (...) { return false; }
-    };
+    compNs["enable"] = [setEffect](const std::string& name) { return setEffect(name, true); };
+    compNs["disable"] = [setEffect](const std::string& name) { return setEffect(name, false); };
     compNs["listAvailable"] = [&lua]() -> sol::table {
         sol::table t = lua.create_table();
         int i = 1;
@@ -2259,6 +2256,7 @@ void register_bbfx_bindings(sol::state& lua) {
         if (auto v = t.get<sol::optional<std::string>>("license"))       m.license     = *v;
         if (auto v = t.get<sol::optional<std::string>>("category"))      m.category    = *v;
         if (auto v = t.get<sol::optional<std::string>>("bbfx_version"))  m.bbfxVersion = *v;
+        m.overwrite = t.get_or("overwrite", false);
         if (auto tags = t.get<sol::optional<sol::table>>("tags")) {
             for (auto& kv : *tags) {
                 if (kv.second.is<std::string>()) m.tags.emplace_back(kv.second.as<std::string>());
@@ -2283,10 +2281,16 @@ void register_bbfx_bindings(sol::state& lua) {
         return t;
     };
 
-    authNs["writePlugin"] = [luaToMeta](sol::table metaTbl,
+    // Le dossier écrit, ou nil et la raison.
+    using Written = std::tuple<sol::object, sol::object>;
+    const auto written = [&lua](const std::filesystem::path& path, const std::string& error) -> Written {
+        if (path.empty()) return {sol::lua_nil, sol::make_object(lua, error)};
+        return {sol::make_object(lua, path.string()), sol::lua_nil};
+    };
+    authNs["writePlugin"] = [luaToMeta, written](sol::table metaTbl,
                                             const std::string& initLuaBody,
                                             sol::optional<sol::table> extraTbl)
-                                -> std::string {
+                                -> Written {
         auto m = luaToMeta(metaTbl);
         std::vector<std::pair<std::string, std::string>> extra;
         if (extraTbl) {
@@ -2297,40 +2301,22 @@ void register_bbfx_bindings(sol::state& lua) {
                 }
             }
         }
-        auto dest = PluginManager::instance().getUserPluginsDir();
-        auto path = PluginAuthoringBackend::writePlugin(dest, m, initLuaBody, extra);
-        return path.string();
+        std::string error;
+        const auto path = PluginAuthoringBackend::writeForUser(m, initLuaBody, extra, &error);
+        return written(path, error);
     };
 
-    authNs["exportScenePreset"] = [luaToMeta](sol::table metaTbl, sol::table sceneTbl)
-                                       -> std::string {
-        auto m = luaToMeta(metaTbl);
-        // Lua table -> json via existing JsonConv path : serialize via the
-        // bbfx.json.encode binding for consistency.
-        sol::state_view L(metaTbl.lua_state());
-        sol::function encode = L["bbfx"]["json"]["encode"];
-        std::string js = encode(sceneTbl).get<std::string>();
-        auto path = PluginAuthoringBackend::exportScenePreset(m, nlohmann::json::parse(js));
-        return path.string();
+    const auto exporter = [luaToMeta, written](auto write) {
+        return [luaToMeta, written, write](sol::table meta, sol::table content) -> Written {
+            std::string error;
+            const auto path = write(luaToMeta(meta), luaToJson(content), &error);
+            return written(path, error);
+        };
     };
-    authNs["exportOutputTemplate"] = [luaToMeta](sol::table metaTbl, sol::table outTbl)
-                                           -> std::string {
-        auto m = luaToMeta(metaTbl);
-        sol::state_view L(metaTbl.lua_state());
-        sol::function encode = L["bbfx"]["json"]["encode"];
-        std::string js = encode(outTbl).get<std::string>();
-        auto path = PluginAuthoringBackend::exportOutputTemplate(m, nlohmann::json::parse(js));
-        return path.string();
-    };
-    authNs["exportSubgraph"] = [luaToMeta](sol::table metaTbl, sol::table specTbl)
-                                     -> std::string {
-        auto m = luaToMeta(metaTbl);
-        sol::state_view L(metaTbl.lua_state());
-        sol::function encode = L["bbfx"]["json"]["encode"];
-        std::string js = encode(specTbl).get<std::string>();
-        auto path = PluginAuthoringBackend::exportSubgraph(m, nlohmann::json::parse(js));
-        return path.string();
-    };
+    authNs["exportScenePreset"]    = exporter(&PluginAuthoringBackend::exportScenePreset);
+    authNs["exportOutputTemplate"] = exporter(&PluginAuthoringBackend::exportOutputTemplate);
+    authNs["exportSubgraph"]       = exporter(&PluginAuthoringBackend::exportSubgraph);
+    authNs["suggestId"]            = &PluginAuthoringBackend::suggestId;
 
     // v3.5 Lot U — hot reloader + validator bindings.
     authNs["validatePath"] = [&lua](const std::string& p) -> sol::table {

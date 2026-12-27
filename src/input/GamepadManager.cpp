@@ -2,6 +2,9 @@
 
 #include <algorithm>
 
+#include <cmath>
+#include <map>
+
 namespace bbfx {
 
 const char* GamepadManager::typeName(Type t) {
@@ -55,72 +58,108 @@ GamepadManager::~GamepadManager() {
     }
 }
 
+const std::vector<GamepadControl>& gamepadControls() {
+    static const std::vector<GamepadControl> controls = {
+        {"leftStickX",    false, SDL_GAMEPAD_AXIS_LEFTX},
+        {"leftStickY",    false, SDL_GAMEPAD_AXIS_LEFTY},
+        {"rightStickX",   false, SDL_GAMEPAD_AXIS_RIGHTX},
+        {"rightStickY",   false, SDL_GAMEPAD_AXIS_RIGHTY},
+        {"leftTrigger",   false, SDL_GAMEPAD_AXIS_LEFT_TRIGGER},
+        {"rightTrigger",  false, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER},
+        {"buttonA",       true,  SDL_GAMEPAD_BUTTON_SOUTH},
+        {"buttonB",       true,  SDL_GAMEPAD_BUTTON_EAST},
+        {"buttonX",       true,  SDL_GAMEPAD_BUTTON_WEST},
+        {"buttonY",       true,  SDL_GAMEPAD_BUTTON_NORTH},
+        {"back",          true,  SDL_GAMEPAD_BUTTON_BACK},
+        {"guide",         true,  SDL_GAMEPAD_BUTTON_GUIDE},
+        {"start",         true,  SDL_GAMEPAD_BUTTON_START},
+        {"leftStickBtn",  true,  SDL_GAMEPAD_BUTTON_LEFT_STICK},
+        {"rightStickBtn", true,  SDL_GAMEPAD_BUTTON_RIGHT_STICK},
+        {"leftBumper",    true,  SDL_GAMEPAD_BUTTON_LEFT_SHOULDER},
+        {"rightBumper",   true,  SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER},
+        {"dpadUp",        true,  SDL_GAMEPAD_BUTTON_DPAD_UP},
+        {"dpadDown",      true,  SDL_GAMEPAD_BUTTON_DPAD_DOWN},
+        {"dpadLeft",      true,  SDL_GAMEPAD_BUTTON_DPAD_LEFT},
+        {"dpadRight",     true,  SDL_GAMEPAD_BUTTON_DPAD_RIGHT},
+    };
+    return controls;
+}
+
+const GamepadControl* findGamepadControl(const std::string& name) {
+    static const std::map<std::string, std::string> formerNames = {
+        {"triggerL", "leftTrigger"}, {"triggerR", "rightTrigger"}, {"buttonBack", "back"}, {"buttonGuide", "guide"},
+        {"buttonStart", "start"}, {"buttonL3", "leftStickBtn"}, {"buttonR3", "rightStickBtn"},
+        {"buttonL1", "leftBumper"}, {"buttonR1", "rightBumper"},
+    };
+    const auto former = formerNames.find(name);
+    const std::string& current = former == formerNames.end() ? name : former->second;
+    for (const auto& control : gamepadControls())
+        if (control.name == current) return &control;
+    return nullptr;
+}
+
+namespace {
+
+float position(const GamepadManager& gamepads, int index, const GamepadControl& control) {
+    return control.button ? (gamepads.isButtonDown(index, control.id) ? 1.0f : 0.0f) : gamepads.getAxisValue(index, control.id);
+}
+
+} // namespace
+
+void GamepadListener::start(const GamepadManager& gamepads, int index) {
+    mRest.clear();
+    for (const auto& control : gamepadControls()) mRest.push_back(position(gamepads, index, control));
+}
+
+const GamepadControl* GamepadListener::moved(const GamepadManager& gamepads, int index) {
+    constexpr float kFrank = 0.5f;      // une demi-course : ni tremblement ni dérive d'un stick
+    const auto& controls = gamepadControls();
+    if (mRest.size() != controls.size()) start(gamepads, index);
+    for (std::size_t i = 0; i < controls.size(); ++i) {
+        const float now = position(gamepads, index, controls[i]);
+        if (std::abs(now - mRest[i]) > kFrank && std::abs(now) > kFrank) return &controls[i];
+        if (std::abs(now) < std::abs(mRest[i])) mRest[i] = now;      // une commande tenue au départ a été relâchée
+    }
+    return nullptr;
+}
+
 void GamepadManager::init() {
     int count = 0;
     SDL_JoystickID* ids = SDL_GetJoysticks(&count);
-    if (!ids) return;
-    for (int i = 0; i < count; ++i) {
-        SDL_JoystickID id = ids[i];
-        Entry entry;
-        entry.id = id;
-        if (SDL_IsGamepad(id)) {
-            entry.gamepad = SDL_OpenGamepad(id);
-            if (!entry.gamepad) continue;
-            entry.type = classify(entry.gamepad);
-            const char* n = SDL_GetGamepadName(entry.gamepad);
-            entry.name = n ? n : "Gamepad";
-
-            // Attempt to enable the sensors — silently succeed/fail.
-            if (SDL_SetGamepadSensorEnabled(entry.gamepad, SDL_SENSOR_GYRO, true)) {
-                entry.hasGyro = true;
-            }
-            if (SDL_SetGamepadSensorEnabled(entry.gamepad, SDL_SENSOR_ACCEL, true)) {
-                entry.hasAccel = true;
-            }
-
-            // Lot K — detect touchpad + LED capabilities.
-            entry.hasTouchpad = SDL_GetNumGamepadTouchpads(entry.gamepad) > 0;
-            entry.hasLED      = SDL_GetBooleanProperty(
-                SDL_GetGamepadProperties(entry.gamepad),
-                SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
-
-            SDL_Log("[GamepadManager] Opened %s (%s) id=%u gyro=%d accel=%d "
-                    "touchpad=%d led=%d",
-                    entry.name.c_str(), typeName(entry.type), id,
-                    entry.hasGyro, entry.hasAccel,
-                    entry.hasTouchpad, entry.hasLED);
-        } else {
-            entry.joystick = SDL_OpenJoystick(id);
-            if (!entry.joystick) continue;
-            entry.type = Type::Generic;
-            const char* n = SDL_GetJoystickName(entry.joystick);
-            entry.name = n ? n : "Joystick";
-            SDL_Log("[GamepadManager] Opened raw joystick '%s' id=%u",
-                    entry.name.c_str(), id);
-        }
-        mEntries.push_back(std::move(entry));
-    }
+    for (int i = 0; ids && i < count; ++i) open(ids[i]);
     SDL_free(ids);
+}
+
+void GamepadManager::open(SDL_JoystickID id) {
+    // SDL annonce aussi les manettes déjà branchées au démarrage : une seule entrée chacune.
+    for (const auto& known : mEntries)
+        if (known.id == id) return;
+    Entry entry;
+    entry.id = id;
+    if (SDL_IsGamepad(id)) {
+        entry.gamepad = SDL_OpenGamepad(id);
+        if (!entry.gamepad) return;
+        entry.type = classify(entry.gamepad);
+        const char* name = SDL_GetGamepadName(entry.gamepad);
+        entry.name = name ? name : "Gamepad";
+        entry.hasGyro = SDL_SetGamepadSensorEnabled(entry.gamepad, SDL_SENSOR_GYRO, true);
+        entry.hasAccel = SDL_SetGamepadSensorEnabled(entry.gamepad, SDL_SENSOR_ACCEL, true);
+        entry.hasTouchpad = SDL_GetNumGamepadTouchpads(entry.gamepad) > 0;
+        entry.hasLED = SDL_GetBooleanProperty(SDL_GetGamepadProperties(entry.gamepad), SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
+    } else {
+        entry.joystick = SDL_OpenJoystick(id);
+        if (!entry.joystick) return;
+        const char* name = SDL_GetJoystickName(entry.joystick);
+        entry.name = name ? name : "Joystick";
+    }
+    SDL_Log("[GamepadManager] Opened %s (%s) id=%u gyro=%d accel=%d touchpad=%d led=%d", entry.name.c_str(),
+            typeName(entry.type), id, entry.hasGyro, entry.hasAccel, entry.hasTouchpad, entry.hasLED);
+    mEntries.push_back(std::move(entry));
 }
 
 void GamepadManager::handleEvent(const SDL_Event& evt) {
     if (evt.type == SDL_EVENT_GAMEPAD_ADDED) {
-        SDL_Gamepad* gp = SDL_OpenGamepad(evt.gdevice.which);
-        if (gp) {
-            Entry e;
-            e.id = evt.gdevice.which;
-            e.gamepad = gp;
-            e.type = classify(gp);
-            const char* n = SDL_GetGamepadName(gp);
-            e.name = n ? n : "Gamepad";
-            if (SDL_SetGamepadSensorEnabled(gp, SDL_SENSOR_GYRO,  true)) e.hasGyro  = true;
-            if (SDL_SetGamepadSensorEnabled(gp, SDL_SENSOR_ACCEL, true)) e.hasAccel = true;
-            e.hasTouchpad = SDL_GetNumGamepadTouchpads(gp) > 0;
-            e.hasLED      = SDL_GetBooleanProperty(
-                SDL_GetGamepadProperties(gp),
-                SDL_PROP_GAMEPAD_CAP_RGB_LED_BOOLEAN, false);
-            mEntries.push_back(std::move(e));
-        }
+        open(evt.gdevice.which);
     } else if (evt.type == SDL_EVENT_GAMEPAD_REMOVED) {
         for (auto it = mEntries.begin(); it != mEntries.end(); ++it) {
             if (it->id == evt.gdevice.which && it->gamepad) {
@@ -130,17 +169,7 @@ void GamepadManager::handleEvent(const SDL_Event& evt) {
             }
         }
     } else if (evt.type == SDL_EVENT_JOYSTICK_ADDED) {
-        if (!SDL_IsGamepad(evt.jdevice.which)) {
-            SDL_Joystick* js = SDL_OpenJoystick(evt.jdevice.which);
-            if (js) {
-                Entry e;
-                e.id = evt.jdevice.which;
-                e.joystick = js;
-                const char* n = SDL_GetJoystickName(js);
-                e.name = n ? n : "Joystick";
-                mEntries.push_back(std::move(e));
-            }
-        }
+        open(evt.jdevice.which);
     } else if (evt.type == SDL_EVENT_JOYSTICK_REMOVED) {
         for (auto it = mEntries.begin(); it != mEntries.end(); ++it) {
             if (it->id == evt.jdevice.which && it->joystick) {

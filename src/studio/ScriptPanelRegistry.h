@@ -25,11 +25,13 @@ public:
                           const std::string& title,
                           sol::function drawFn);
 
-    /// Remove a specific panel; safe if it does not exist.
-    void unregisterPanel(const std::string& title);
+    /// Remove a specific panel; safe if it does not exist. `pluginId` non vide : seulement s'il
+    /// est à ce plugin.
+    void unregisterPanel(const std::string& title, const std::string& pluginId = {});
 
     /// Remove every panel contributed by `pluginId` (called on disable).
     void unregisterByPlugin(const std::string& pluginId);
+    void clear() { std::lock_guard<std::mutex> lock(mMutex); mPanels.clear(); }
 
     /// Draw all registered panels (called from StudioApp::renderPanels
     /// each frame). Each panel wraps its callback in ImGui::Begin/End
@@ -53,6 +55,7 @@ private:
         std::string   title;
         sol::function drawFn;
         bool          visible = true;
+        std::string   lastError;   // dite une fois, tant que la même revient
     };
     mutable std::mutex mMutex;
     std::vector<Entry> mPanels;

@@ -3,6 +3,8 @@
 #include "../StudioEngine.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/Animator.h"
+#include "../../core/UserPaths.h"
+#include "../ToastSystem.h"
 #include "../../audio/AudioAnalyzer.h"
 #include "../../audio/BeatDetector.h"
 #include "../../record/InputRecorder.h"
@@ -19,32 +21,65 @@
 
 namespace bbfx {
 
-void TimelinePanel::ensureDefaultChords() {
-    if (!mChordBlocks.empty()) return;
-    mChordBlocks.push_back({"Intro",   0.0f,   4.0f, 0.5f});
-    mChordBlocks.push_back({"Verse",   4.0f,   12.0f, 0.6f});
-    mChordBlocks.push_back({"Chorus",  12.0f,  20.0f, 0.0f});
-    mChordBlocks.push_back({"Bridge",  20.0f,  24.0f, 0.8f});
-    mChordBlocks.push_back({"Drop",    24.0f,  32.0f, 0.3f});
+void TimelinePanel::reset() {
+    if (mRecording) stopRecording();
+    mPaused = false;
+    mChordBlocks = {{"Intro", 0.0f, 4.0f, 0.5f}, {"Verse", 4.0f, 12.0f, 0.6f}, {"Chorus", 12.0f, 20.0f, 0.0f},
+                    {"Bridge", 20.0f, 24.0f, 0.8f}, {"Drop", 24.0f, 32.0f, 0.3f}};
+    mAutomation = {};   // vidée sur place : le moteur d'automation la désigne
+    mScrollX = mLaneScrollY = 0.0f;
+    mSelectedLane = mSelectedCue = mContextChordIdx = mDraggedBlock = -1;
+    mSelectedKeyframes.clear();
+    mDraggingKeyframe = mBoxSelecting = mDraggingTangent = false;
+    mDraggingLoop = false;
+    mShowEditKfPopup = mShowLFOPopup = false;
+    mEditKfLane = mEditKfIdx = mLFOLane = -1;
+    mCueCounter = 1;
+    mLastRecorded.clear();
 }
 
 void TimelinePanel::stop() {
-    mPaused = false;
+    mPaused = true;
     if (auto* t = RootTimeNode::instance()) t->reset();
 }
 
-void TimelinePanel::togglePause() {
-    bool wasPaused = mPaused;
-    mPaused = !mPaused;
-    // On unpause transition, reset mLastTime to avoid time jump
-    if (wasPaused && !mPaused) {
-        if (auto* t = RootTimeNode::instance()) t->resume();
+void TimelinePanel::renameNode(const std::string& from, const std::string& to) {
+    for (auto& lane : mAutomation.lanes) {
+        if (lane.nodeName != from) continue;
+        if (lane.id == from + "." + lane.portName) lane.id = to + "." + lane.portName;
+        lane.nodeName = to;
+        if (lane.displayName.starts_with(from)) lane.displayName.replace(0, from.size(), to);
     }
+    for (auto& chord : mChordBlocks) bbfx::renameNode(chord.snapshot, from, to);
+    for (auto& event : mAutomation.triggerEvents)
+        renameNodeInAction(event.action, from, to);
 }
 
+void TimelinePanel::renameChord(size_t index, const std::string& name) {
+    const std::string old = mChordBlocks.at(index).name;
+    auto compound = std::make_unique<CompoundCommand>("Rename chord '" + old + "' -> '" + name + "'");
+    compound->add(std::make_unique<RenameChordCommand>(mChordBlocks, index, name));
+    // Deux accords peuvent porter le même nom : les clichés restent à celui qui le garde.
+    const bool shared = std::count_if(mChordBlocks.begin(), mChordBlocks.end(),
+                                      [&](const ChordBlock& c) { return c.name == old; }) > 1;
+    if (mPerfPanel && !shared)
+        compound->add(std::make_unique<LambdaCommand>("Chord snapshots",
+            [panel = mPerfPanel, old, name]() { panel->renameChord(old, name); },
+            [panel = mPerfPanel, old, name]() { panel->renameChord(name, old); }));
+    CommandManager::instance().execute(std::move(compound));
+}
+
+void TimelinePanel::togglePause() {
+    mPaused = !mPaused;
+}
+
+// Colonne des noms, à gauche des accords comme des pistes : un battement est partout à la même place.
+static constexpr float kHeaderWidth = 100.0f;
+static constexpr float kRulerHeight = 20.0f, kChordHeight = 35.0f;
+
 void TimelinePanel::render(StudioEngine* engine) {
-    ensureDefaultChords();
     ImGui::Begin("Timeline", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    mFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
 
     renderTransport(engine);
     ImGui::SameLine(0, 10);
@@ -67,11 +102,9 @@ void TimelinePanel::render(StudioEngine* engine) {
 
     ImGui::SameLine(0, 20);
     renderBPMDisplay();
+    renderAudioSpectrum();
 
-    // Push BPM from timeline into RootTimeNode so beat/beatFrac outputs are synced
     if (auto* time = RootTimeNode::instance()) {
-        time->setBPM(mBPM);
-
         // Feed the recorder with time advancement and beat events
         if (mRecording && mRecorder) {
             float dt = time->getOutputs().at("dt")->getValue();
@@ -89,55 +122,36 @@ void TimelinePanel::render(StudioEngine* engine) {
         }
     }
 
-    // Sync BPM from BeatDetectorNode if present (auto-detect overrides manual)
-    auto* animator = Animator::instance();
-    if (animator) {
-        for (auto& name : animator->getRegisteredNodeNames()) {
-            auto* node = animator->getRegisteredNode(name);
-            if (node && node->getTypeName() == "BeatDetectorNode") {
-                auto& outputs = node->getOutputs();
-                auto bpmIt = outputs.find("bpm");
-                if (bpmIt != outputs.end()) {
-                    float detectedBPM = bpmIt->second->getValue();
-                    if (detectedBPM > 20.0f) mBPM = detectedBPM;
-                }
-                break;
-            }
-        }
-    }
-
     ImGui::Separator();
 
-    // Timeline canvas
-    ImVec2 canvasPos  = ImGui::GetCursorScreenPos();
-    ImVec2 canvasSize = ImGui::GetContentRegionAvail();
-    canvasSize.y = std::max(canvasSize.y, 80.0f);
+    const float currentBeat = RootTimeNode::instance() ? RootTimeNode::instance()->getBeat() : 0.0f;
 
-    float currentBeat = 0.0f;
-    if (auto* time = RootTimeNode::instance()) {
-        auto& outputs = time->getOutputs();
-        auto it = outputs.find("time");
-        if (it != outputs.end()) {
-            currentBeat = it->second->getValue() * (mBPM / 60.0f);
-        }
-    }
-
+    // Règle et accords, à hauteur fixe : le reste du panneau est aux pistes.
+    const ImVec2 corner = ImGui::GetCursorScreenPos();
+    const ImVec2 canvasSize{std::max(ImGui::GetContentRegionAvail().x - kHeaderWidth, 40.0f), kRulerHeight + kChordHeight + 5.0f};
+    const ImVec2 canvasPos = mCanvasPos = {corner.x + kHeaderWidth, corner.y};
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
-    // Clip to canvas
-    draw->PushClipRect(canvasPos, {canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y}, true);
+    ImGui::SetCursorScreenPos({corner.x + 2.0f, corner.y + 2.0f});
+    if (ImGui::SmallButton("+Lane")) {
+        AutomationLane newLane;
+        newLane.id = "lane_" + std::to_string(mAutomation.lanes.size());
+        newLane.displayName = "Unassigned";
+        newLane.hue = std::fmod(mAutomation.lanes.size() * 0.125f, 1.0f);
+        CommandManager::instance().execute(std::make_unique<AddLaneCommand>(&mAutomation, newLane));
+    }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add automation lane");
+    draw->AddText({corner.x + 4.0f, corner.y + kRulerHeight + 10.0f}, IM_COL32(150, 150, 150, 220), "Chords");
 
-    renderMarkers(mPixelsPerBeat, currentBeat);
+    ImGui::PushClipRect(canvasPos, {canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y}, true);
+    renderMarkers(canvasSize.x, canvasSize.y);
     renderChordBlocks(mPixelsPerBeat);
+    renderCueMarkers(canvasSize.y);
+    renderLoopRegion();
+    draw->AddLine({beatX(currentBeat), canvasPos.y}, {beatX(currentBeat), canvasPos.y + canvasSize.y}, IM_COL32(0, 255, 255, 220), 2.0f);
+    ImGui::PopClipRect();
 
-    // Playhead
-    float playheadX = canvasPos.x + currentBeat * mPixelsPerBeat - mScrollX;
-    draw->AddLine({playheadX, canvasPos.y}, {playheadX, canvasPos.y + canvasSize.y},
-                  IM_COL32(0, 255, 255, 220), 2.0f);
-
-    draw->PopClipRect();
-
-    // Invisible button for interactions
+    // Le fond vient en dernier : les accords, les repères et la boucle répondent avant lui.
     ImGui::SetCursorScreenPos(canvasPos);
     ImGui::InvisibleButton("##timeline_canvas", canvasSize);
 
@@ -151,57 +165,39 @@ void TimelinePanel::render(StudioEngine* engine) {
     }
 
     // Scroll: middle mouse drag or Ctrl+left drag
-    if (ImGui::IsItemActive()) {
-        bool middleDrag = ImGui::IsMouseDragging(ImGuiMouseButton_Middle);
-        bool ctrlLeftDrag = ImGui::GetIO().KeyCtrl && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-        if (middleDrag || ctrlLeftDrag) {
-            ImVec2 delta = middleDrag
-                ? ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle)
-                : ImGui::GetMouseDragDelta(ImGuiMouseButton_Left);
-            mScrollX -= delta.x;
-            if (mScrollX < 0.0f) mScrollX = 0.0f;
-            if (middleDrag) ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
-            else ImGui::ResetMouseDragDelta(ImGuiMouseButton_Left);
-        }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle)) {
+        mScrollX = std::max(0.0f, mScrollX - ImGui::GetMouseDragDelta(ImGuiMouseButton_Middle).x);
+        ImGui::ResetMouseDragDelta(ImGuiMouseButton_Middle);
+    } else if (ImGui::IsItemActive() && ImGui::GetIO().KeyCtrl && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        mScrollX = std::max(0.0f, mScrollX - ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x);
+        ImGui::ResetMouseDragDelta(ImGuiMouseButton_Left);
     }
 
-    // Seek: left click (without Ctrl, without Shift) on timeline area
-    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)
-        && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift) {
-        float mouseX = ImGui::GetMousePos().x - canvasPos.x + mScrollX;
-        float clickedBeat = mouseX / mPixelsPerBeat;
-        if (clickedBeat >= 0.0f) {
-            float seekTime = clickedBeat * 60.0f / mBPM;
-            if (auto* time = RootTimeNode::instance()) {
-                time->seekTo(seekTime);
-            }
-        }
+    const bool pressed = ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (pressed && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift && beatAtMouse() >= 0.0f) {
+        mSelectedCue = -1;
+        if (auto* time = RootTimeNode::instance()) time->seekToBeat(beatAtMouse());
     }
 
-    // Shift+drag on timeline area = create loop region
-    if (ImGui::IsItemHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left)
-        && ImGui::GetIO().KeyShift) {
-        float mouseX = ImGui::GetMousePos().x - canvasPos.x + mScrollX;
-        float clickedBeat = mouseX / mPixelsPerBeat;
-        mCreatingLoop = true;
-        mAutomation.loopRegion.startBeat = std::max(0.0f, clickedBeat);
-        mAutomation.loopRegion.endBeat = mAutomation.loopRegion.startBeat;
-        mAutomation.loopRegion.active = true;
+    // Maj + glisser : nouvelle boucle. Un bord de la boucle se glisse aussi (renderLoopRegion).
+    if (pressed && ImGui::GetIO().KeyShift) {
+        mDraggingLoop = true;
+        mLoopBefore = mAutomation.loopRegion;
+        mLoopAnchor = std::max(0.0f, std::round(beatAtMouse()));
     }
-    if (mCreatingLoop && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-        float mouseX = ImGui::GetMousePos().x - canvasPos.x + mScrollX;
-        float beat = std::max(0.0f, mouseX / mPixelsPerBeat);
-        if (beat > mAutomation.loopRegion.startBeat)
-            mAutomation.loopRegion.endBeat = beat;
-        else {
-            mAutomation.loopRegion.endBeat = mAutomation.loopRegion.startBeat;
-            mAutomation.loopRegion.startBeat = beat;
+    if (mDraggingLoop) {
+        const float beat = std::max(0.0f, std::round(beatAtMouse()));
+        LoopRegion region = mLoopBefore;
+        region.startBeat = std::min(mLoopAnchor, beat);
+        region.endBeat = std::max(mLoopAnchor, beat);
+        region.active = region.endBeat > region.startBeat;
+        mAutomation.loopRegion = region.active ? region : mLoopBefore;
+        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+            mDraggingLoop = false;
+            mAutomation.loopRegion = mLoopBefore;
+            const bool same = region.startBeat == mLoopBefore.startBeat && region.endBeat == mLoopBefore.endBeat && mLoopBefore.active;
+            if (region.active && !same) CommandManager::instance().execute(std::make_unique<SetLoopRegionCommand>(&mAutomation, region));
         }
-    }
-    if (mCreatingLoop && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-        mCreatingLoop = false;
-        if (mAutomation.loopRegion.endBeat - mAutomation.loopRegion.startBeat < 0.5f)
-            mAutomation.loopRegion.active = false;  // Too small, cancel
     }
 
     // Right-click context menu on chord blocks
@@ -218,9 +214,7 @@ void TimelinePanel::render(StudioEngine* engine) {
                     ImGuiInputTextFlags_EnterReturnsTrue)) {
                 std::string newName(mRenameChordBuf);
                 if (!newName.empty()) {
-                    CommandManager::instance().execute(
-                        std::make_unique<RenameChordCommand>(
-                            mChordBlocks, static_cast<size_t>(mContextChordIdx), newName));
+                    renameChord(static_cast<size_t>(mContextChordIdx), newName);
                 }
                 ImGui::CloseCurrentPopup();
             }
@@ -240,36 +234,13 @@ void TimelinePanel::render(StudioEngine* engine) {
             // Chord snapshot
             if (ImGui::MenuItem("Store Snapshot")) {
                 cb.snapshot.clear();
-                auto* animator = Animator::instance();
-                if (animator) {
-                    for (auto& lane : mAutomation.lanes) {
-                        if (lane.muted || lane.nodeName.empty()) continue;
-                        auto* node = animator->getRegisteredNode(lane.nodeName);
-                        if (!node) continue;
-                        auto& inputs = node->getInputs();
-                        auto it = inputs.find(lane.portName);
-                        if (it != inputs.end()) {
-                            cb.snapshot[lane.nodeName + "." + lane.portName] = it->second->getValue();
-                        }
-                    }
+                for (auto& lane : mAutomation.lanes) {
+                    if (lane.muted) continue;
+                    const PortRef ref{lane.nodeName, lane.portName};
+                    if (auto* port = findInput(ref)) cb.snapshot[ref] = port->getValue();
                 }
             }
-            if (!cb.snapshot.empty() && ImGui::MenuItem("Recall Snapshot")) {
-                auto* animator = Animator::instance();
-                if (animator) {
-                    for (auto& [key, val] : cb.snapshot) {
-                        auto dot = key.find('.');
-                        if (dot == std::string::npos) continue;
-                        std::string nodeName = key.substr(0, dot);
-                        std::string portName = key.substr(dot + 1);
-                        auto* node = animator->getRegisteredNode(nodeName);
-                        if (!node) continue;
-                        auto& inputs = node->getInputs();
-                        auto it = inputs.find(portName);
-                        if (it != inputs.end()) it->second->setValue(val);
-                    }
-                }
-            }
+            if (!cb.snapshot.empty() && ImGui::MenuItem("Recall Snapshot")) applyValues(cb.snapshot);
             ImGui::SetNextItemWidth(80);
             ImGui::InputFloat("Transition", &cb.transitionBeats, 0.5f, 1.0f, "%.1f beats");
             if (cb.transitionBeats < 0.0f) cb.transitionBeats = 0.0f;
@@ -285,22 +256,25 @@ void TimelinePanel::render(StudioEngine* engine) {
         ImGui::EndPopup();
     }
 
-    // Render overlays: cue markers, loop region
-    draw->PushClipRect(canvasPos, {canvasPos.x + canvasSize.x, canvasPos.y + canvasSize.y}, true);
-    renderCueMarkers(mPixelsPerBeat, canvasPos.y, canvasSize.y);
-    renderLoopRegion(mPixelsPerBeat, canvasPos.y);
-    draw->PopClipRect();
+    if (ImGui::BeginPopup("CueContextMenu")) {
+        if (mSelectedCue >= 0 && mSelectedCue < static_cast<int>(mAutomation.cueMarkers.size())) {
+            ImGui::SetNextItemWidth(120.0f);
+            if (ImGui::InputText("##renameCue", mRenameCueBuf, sizeof(mRenameCueBuf), ImGuiInputTextFlags_EnterReturnsTrue)) {
+                if (mRenameCueBuf[0])
+                    CommandManager::instance().execute(std::make_unique<RenameCueMarkerCommand>(&mAutomation, mSelectedCue, mRenameCueBuf));
+                ImGui::CloseCurrentPopup();
+            }
+            if (ImGui::MenuItem("Delete")) {
+                CommandManager::instance().execute(std::make_unique<DeleteCueMarkerCommand>(&mAutomation, mSelectedCue));
+                mSelectedCue = -1;
+            }
+        }
+        ImGui::EndPopup();
+    }
 
-    // Handle keyboard shortcuts for automation
-    handleAutomationKeys(currentBeat);
-
-    ImGui::Separator();
-
-    // Automation lanes
+    renderQuantize();
+    ImGui::SetCursorScreenPos({corner.x, corner.y + canvasSize.y + 2.0f});
     renderAutomationLanes(mPixelsPerBeat, currentBeat);
-
-    ImGui::Separator();
-    renderAudioSpectrum();
 
     // Track previous beat for trigger events
     mPrevBeat = currentBeat;
@@ -316,10 +290,9 @@ void TimelinePanel::renderTransport(StudioEngine* engine) {
     ImGui::SameLine();
     // Stop
     if (ImGui::Button("[]", {32, 0})) {
-        mPaused = false;
-        auto* time = RootTimeNode::instance();
-        if (time) time->reset();
+        stop();
     }
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Stop: back to the start");
     ImGui::SameLine();
     // Record — save state BEFORE the button can toggle it
     bool wasRecording = mRecording;
@@ -327,27 +300,10 @@ void TimelinePanel::renderTransport(StudioEngine* engine) {
         ImGui::PushStyleColor(ImGuiCol_Button, {0.8f, 0.0f, 0.0f, 1.0f});
     }
     if (ImGui::Button("REC", {40, 0})) {
-        mRecording = !mRecording;
         if (mRecording) {
-            mRecorder = std::make_unique<InputRecorder>();
-            mRecorder->start("session.bbfx-session");
-            std::cout << "[Timeline] Recording started -> session.bbfx-session" << std::endl;
+            stopRecording();
         } else {
-            if (mRecorder) {
-                mRecorder->stop();
-                mRecorder.reset();
-            }
-            // Post-record: thin redundant keyframes on armed lanes
-            int totalRemoved = 0;
-            for (auto& lane : mAutomation.lanes) {
-                if (lane.armed && lane.keyframes.size() >= 3) {
-                    totalRemoved += AutomationData::thinRedundantKeyframes(lane);
-                }
-            }
-            if (totalRemoved > 0)
-                std::cout << "[Timeline] Post-record: removed " << totalRemoved << " redundant keyframes" << std::endl;
-            mLastRecordedValues.clear();
-            std::cout << "[Timeline] Recording stopped" << std::endl;
+            startRecording();
         }
     }
     if (wasRecording) {
@@ -360,7 +316,8 @@ void TimelinePanel::renderTransport(StudioEngine* engine) {
         if (ImGui::SmallButton(mRecordReplace ? "RPL" : "OVR")) {
             mRecordReplace = !mRecordReplace;
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip(mRecordReplace ? "Replace mode" : "Overdub mode");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(mRecordReplace ? "Replace: a command you move erases what its lane already holds, as far as you play"
+                                                                : "Overdub: the take is added to what the lanes already hold");
     }
 
     // Loop indicator
@@ -378,53 +335,106 @@ void TimelinePanel::renderTransport(StudioEngine* engine) {
     }
 }
 
+static constexpr float kMinTempo = 20.0f, kMaxTempo = 1200.0f;
+
+static void setTempo(RootTimeNode& time, float bpm) {
+    bpm = std::clamp(bpm, kMinTempo, kMaxTempo);
+    if (bpm == time.getBPM()) return;
+    time.setBPM(bpm);
+    CommandManager::instance().touch();
+}
+
 void TimelinePanel::renderBPMDisplay() {
+    auto* time = RootTimeNode::instance();
+    if (!time) return;
     ImGui::SetNextItemWidth(80.0f);
-    ImGui::InputFloat("BPM", &mBPM, 1.0f, 5.0f, "%.1f");
-    mBPM = std::clamp(mBPM, 20.0f, 1200.0f);
+    const bool changed = ImGui::InputFloat("BPM", &mBpmEdit, 1.0f, 5.0f, "%.1f");
+    // Un tempo tapé s'applique à la validation, les boutons + et - tout de suite.
+    if (ImGui::IsItemDeactivatedAfterEdit() || (changed && !ImGui::GetIO().WantTextInput))
+        setTempo(*time, mBpmEdit);
+    if (!ImGui::IsItemActive()) mBpmEdit = time->getBPM();
 }
 
 void TimelinePanel::changeBPM(float delta) {
-    mBPM = std::clamp(mBPM + delta, 20.0f, 1200.0f);
     if (auto* time = RootTimeNode::instance())
-        time->setBPM(mBPM);
+        setTempo(*time, time->getBPM() + delta);
 }
 
-void TimelinePanel::renderMarkers(float pixelsPerBeat, float currentBeat) {
-    ImDrawList* draw  = ImGui::GetWindowDrawList();
-    ImVec2 pos        = ImGui::GetCursorScreenPos();
-    ImVec2 avail      = ImGui::GetContentRegionAvail();
-
-    int firstBeat = static_cast<int>(mScrollX / pixelsPerBeat);
-    int lastBeat  = firstBeat + static_cast<int>(avail.x / pixelsPerBeat) + 2;
-
-    for (int b = firstBeat; b <= lastBeat; ++b) {
-        float x = pos.x + b * pixelsPerBeat - mScrollX;
-        bool isBar = (b % 4 == 0);
-        ImU32 col  = isBar
-            ? IM_COL32(180, 180, 180, 180)
-            : IM_COL32(100, 100, 100, 120);
-        draw->AddLine({x, pos.y}, {x, pos.y + 60.0f}, col, isBar ? 1.5f : 1.0f);
-        if (isBar) {
+void TimelinePanel::renderMarkers(float width, float height) {
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float top = mCanvasPos.y;
+    const int first = static_cast<int>(mScrollX / mPixelsPerBeat);
+    const int last = first + static_cast<int>(width / mPixelsPerBeat) + 2;
+    // Dézoomée, la règle espace ses numéros au lieu de les superposer.
+    int labelled = 1;
+    while (labelled * 4 * mPixelsPerBeat < 50.0f) labelled *= 2;
+    for (int b = first; b <= last; ++b) {
+        const float x = beatX(static_cast<float>(b));
+        const bool isBar = b % 4 == 0;
+        draw->AddLine({x, top}, {x, top + height}, isBar ? IM_COL32(180, 180, 180, 180) : IM_COL32(100, 100, 100, 120), isBar ? 1.5f : 1.0f);
+        if (isBar && (b / 4) % labelled == 0) {
             char label[16];
             snprintf(label, sizeof(label), "Bar %d", b / 4 + 1);
-            draw->AddText({x + 3, pos.y + 2}, IM_COL32(180, 180, 180, 200), label);
+            draw->AddText({x + 3, top + 2}, IM_COL32(180, 180, 180, 200), label);
         }
+    }
+}
+
+std::optional<ImVec2> TimelinePanel::chordPoint(const std::string& name, float beat) const {
+    for (const auto& chord : mChordBlocks)
+        if (chord.name == name) return ImVec2{beatX(beat), mCanvasPos.y + kRulerHeight + kChordHeight / 2};
+    return std::nullopt;
+}
+
+std::optional<ImVec2> TimelinePanel::lanePoint(const std::string& node, const std::string& port, float beat, float value) const {
+    for (std::size_t i = 0; i < std::min(mAutomation.lanes.size(), mLaneSpans.size()); ++i) {
+        const auto& lane = mAutomation.lanes[i];
+        const auto [top, bottom] = mLaneSpans[i];
+        if (lane.nodeName != node || lane.portName != port || bottom <= top) continue;
+        const float range = lane.maxVal > lane.minVal ? lane.maxVal - lane.minVal : 1.0f;
+        return ImVec2{beatX(beat), bottom - (value - lane.minVal) / range * (bottom - top)};
+    }
+    return std::nullopt;
+}
+
+void TimelinePanel::dragChord(size_t index, bool left, bool right) {
+    auto& cb = mChordBlocks[index];
+    if (ImGui::IsItemActivated()) {
+        mDraggedBlock = static_cast<int>(index);
+        mDragOldStart = cb.startBeat;
+        mDragOldEnd = cb.endBeat;
+    }
+    if (mDraggedBlock != static_cast<int>(index)) return;
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
+        // Toujours compté depuis la place d'origine : un mouvement lent finit par compter.
+        const float moved = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x / mPixelsPerBeat;
+        if (left && right) {
+            cb.startBeat = std::max(0.0f, std::round(mDragOldStart + moved));
+            cb.endBeat = cb.startBeat + (mDragOldEnd - mDragOldStart);
+        } else if (left) {
+            cb.startBeat = std::max(0.0f, std::min(std::round(mDragOldStart + moved), mDragOldEnd - 1.0f));
+        } else {
+            cb.endBeat = std::max(mDragOldStart + 1.0f, std::round(mDragOldEnd + moved));
+        }
+    }
+    if (ImGui::IsItemDeactivated()) {
+        mDraggedBlock = -1;
+        if (cb.startBeat != mDragOldStart || cb.endBeat != mDragOldEnd)
+            CommandManager::instance().execute(std::make_unique<ResizeChordCommand>(
+                mChordBlocks, index, mDragOldStart, mDragOldEnd, cb.startBeat, cb.endBeat));
     }
 }
 
 void TimelinePanel::renderChordBlocks(float pixelsPerBeat) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 pos       = ImGui::GetCursorScreenPos();
-
     constexpr float EDGE_GRAB_WIDTH = 6.0f;
 
     for (size_t i = 0; i < mChordBlocks.size(); ++i) {
         auto& cb = mChordBlocks[i];
-        float x0 = pos.x + cb.startBeat * pixelsPerBeat - mScrollX;
-        float x1 = pos.x + cb.endBeat   * pixelsPerBeat - mScrollX;
-        float y0 = pos.y + 20.0f;
-        float y1 = pos.y + 55.0f;
+        float x0 = beatX(cb.startBeat);
+        float x1 = beatX(cb.endBeat);
+        float y0 = mCanvasPos.y + kRulerHeight;
+        float y1 = y0 + kChordHeight;
 
         // Color from hue
         float r, g, b;
@@ -447,61 +457,12 @@ void TimelinePanel::renderChordBlocks(float pixelsPerBeat) {
             // Tooltip handled below
         }
 
-        // ── Left edge resize handle ──────────────────────────────────────────
-        ImGui::SetCursorScreenPos({x0 - EDGE_GRAB_WIDTH / 2, y0});
-        std::string leftId = "##chordL_" + std::to_string(i);
-        ImGui::InvisibleButton(leftId.c_str(), {EDGE_GRAB_WIDTH, y1 - y0});
-        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-        if (ImGui::IsItemActivated()) {
-            mResizingBlock = static_cast<int>(i);
-            mResizingLeft = true;
-            mResizeOldStart = cb.startBeat;
-            mResizeOldEnd = cb.endBeat;
-        }
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            float delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x / pixelsPerBeat;
-            float newStart = std::round(mResizeOldStart + delta);
-            if (newStart < 0.0f) newStart = 0.0f;
-            if (newStart < cb.endBeat - 1.0f) cb.startBeat = newStart;
-            ImGui::ResetMouseDragDelta(ImGuiMouseButton_Left);
-            mResizeOldStart = cb.startBeat;
-        }
-        if (ImGui::IsItemDeactivated() && mResizingBlock == static_cast<int>(i) && mResizingLeft) {
-            if (cb.startBeat != mResizeOldStart || cb.endBeat != mResizeOldEnd) {
-                CommandManager::instance().execute(
-                    std::make_unique<ResizeChordCommand>(
-                        mChordBlocks, i, mResizeOldStart, mResizeOldEnd,
-                        cb.startBeat, cb.endBeat));
-            }
-            mResizingBlock = -1;
-        }
-
-        // ── Right edge resize handle ─────────────────────────────────────────
-        ImGui::SetCursorScreenPos({x1 - EDGE_GRAB_WIDTH / 2, y0});
-        std::string rightId = "##chordR_" + std::to_string(i);
-        ImGui::InvisibleButton(rightId.c_str(), {EDGE_GRAB_WIDTH, y1 - y0});
-        if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-        if (ImGui::IsItemActivated()) {
-            mResizingBlock = static_cast<int>(i);
-            mResizingLeft = false;
-            mResizeOldStart = cb.startBeat;
-            mResizeOldEnd = cb.endBeat;
-        }
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            float delta = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x / pixelsPerBeat;
-            float newEnd = std::round(mResizeOldEnd + delta);
-            if (newEnd > cb.startBeat + 1.0f) cb.endBeat = newEnd;
-            ImGui::ResetMouseDragDelta(ImGuiMouseButton_Left);
-            mResizeOldEnd = cb.endBeat;
-        }
-        if (ImGui::IsItemDeactivated() && mResizingBlock == static_cast<int>(i) && !mResizingLeft) {
-            if (cb.startBeat != mResizeOldStart || cb.endBeat != mResizeOldEnd) {
-                CommandManager::instance().execute(
-                    std::make_unique<ResizeChordCommand>(
-                        mChordBlocks, i, mResizeOldStart, mResizeOldEnd,
-                        cb.startBeat, cb.endBeat));
-            }
-            mResizingBlock = -1;
+        // ── Bords ────────────────────────────────────────────────────────────
+        for (const bool left : {true, false}) {
+            ImGui::SetCursorScreenPos({(left ? x0 : x1) - EDGE_GRAB_WIDTH / 2, y0});
+            ImGui::InvisibleButton(((left ? "##chordL_" : "##chordR_") + std::to_string(i)).c_str(), {EDGE_GRAB_WIDTH, y1 - y0});
+            if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+            dragChord(i, left, !left);
         }
 
         // ── Body drag ────────────────────────────────────────────────────────
@@ -518,116 +479,98 @@ void TimelinePanel::renderChordBlocks(float pixelsPerBeat) {
             ImGui::OpenPopup("ChordContextMenu");
         }
 
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-            mDraggedBlock = static_cast<int>(i);
-            float deltaBeat = ImGui::GetMouseDragDelta(ImGuiMouseButton_Left).x / pixelsPerBeat;
-            float duration = cb.endBeat - cb.startBeat;
-
-            float newStart = std::round(cb.startBeat + deltaBeat);
-            if (newStart < 0.0f) newStart = 0.0f;
-
-            cb.startBeat = newStart;
-            cb.endBeat   = newStart + duration;
-            ImGui::ResetMouseDragDelta(ImGuiMouseButton_Left);
-        } else if (mDraggedBlock == static_cast<int>(i) && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            mDraggedBlock = -1;
-        }
+        dragChord(i, true, true);
     }
 }
 
 void TimelinePanel::renderAudioSpectrum() {
-    ImGui::TextDisabled("Spectrum");
-
-    // Try to read spectrum from an AudioAnalyzerNode in the DAG
     auto* animator = Animator::instance();
-    if (animator) {
-        for (auto& name : animator->getRegisteredNodeNames()) {
-            auto* node = animator->getRegisteredNode(name);
-            if (node && node->getTypeName() == "AudioAnalyzerNode") {
-                auto* analyzerNode = dynamic_cast<AudioAnalyzerNode*>(node);
-                if (analyzerNode) {
-                    for (int b = 0; b < 8; ++b) {
-                        mSpectrumBands[b] = analyzerNode->getBand(b);
-                    }
-                }
-                break;
-            }
-        }
-    }
+    AudioAnalyzerNode* analyzer = nullptr;
+    if (animator)
+        for (const auto& name : animator->getRegisteredNodeNames())
+            if ((analyzer = dynamic_cast<AudioAnalyzerNode*>(animator->getRegisteredNode(name)))) break;
+    if (!analyzer) return;
 
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 pos       = ImGui::GetCursorScreenPos();
-
-    static const char* bandNames[] = {"Sub","Bass","Lo","LoMid","Mid","HiMid","Hi","Air"};
+    static const char* bandNames[] = {"Sub", "Bass", "Low", "Low mid", "Mid", "High mid", "High", "Air"};
     static const ImU32 bandCols[] = {
         IM_COL32(0,100,200,255), IM_COL32(0,150,200,255), IM_COL32(0,200,200,255),
         IM_COL32(0,200,150,255), IM_COL32(0,200,0,255),   IM_COL32(200,200,0,255),
         IM_COL32(255,100,0,255), IM_COL32(255,0,0,255)
     };
-
-    float barW = 24.0f;
-    float maxH = 40.0f;
-    ImGui::Dummy({barW * 8, maxH});
-
+    constexpr float kBar = 9.0f;
+    ImGui::SameLine(0, 20);
+    const ImVec2 pos = ImGui::GetCursorScreenPos();
+    const float height = ImGui::GetFrameHeight();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImGui::Dummy({kBar * 8, height});
+    draw->AddRectFilled(pos, {pos.x + kBar * 8, pos.y + height}, IM_COL32(0, 0, 0, 80), 2.0f);
     for (int b = 0; b < 8; ++b) {
-        float h = mSpectrumBands[b] * maxH;
-        float x0 = pos.x + b * barW;
-        float y1 = pos.y + maxH;
-        float y0 = y1 - h;
-        draw->AddRectFilled({x0 + 2, y0}, {x0 + barW - 2, y1}, bandCols[b], 2.0f);
-        draw->AddText({x0 + 4, pos.y + maxH + 2}, IM_COL32(160,160,160,200), bandNames[b]);
+        const float level = std::clamp(analyzer->getBand(b), 0.0f, 1.0f) * height;
+        draw->AddRectFilled({pos.x + b * kBar + 1, pos.y + height - level}, {pos.x + (b + 1) * kBar - 1, pos.y + height}, bandCols[b], 1.0f);
+    }
+    if (ImGui::IsItemHovered()) {
+        const int b = std::clamp(static_cast<int>((ImGui::GetMousePos().x - pos.x) / kBar), 0, 7);
+        ImGui::SetTooltip("%s: %.2f", bandNames[b], analyzer->getBand(b));
     }
 }
 
 // ── Cue Markers ─────────────────────────────────────────────────────────────
 
-void TimelinePanel::renderCueMarkers(float pixelsPerBeat, float canvasTop, float canvasHeight) {
+void TimelinePanel::renderCueMarkers(float height) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 wPos = ImGui::GetWindowPos();
-
+    const float top = mCanvasPos.y;
     for (int i = 0; i < static_cast<int>(mAutomation.cueMarkers.size()); ++i) {
-        auto& cue = mAutomation.cueMarkers[i];
-        float x = wPos.x + cue.beat * pixelsPerBeat - mScrollX + 80.0f; // offset for header
-        ImU32 col = (i == mSelectedCue) ? IM_COL32(255, 220, 50, 255) : IM_COL32(255, 200, 0, 180);
+        const auto& cue = mAutomation.cueMarkers[i];
+        const float x = beatX(cue.beat);
+        const ImU32 col = i == mSelectedCue ? IM_COL32(255, 220, 50, 255) : IM_COL32(255, 200, 0, 180);
+        for (float y = top; y < top + height; y += 6.0f)
+            draw->AddLine({x, y}, {x, std::min(y + 3.0f, top + height)}, col, 1.0f);
+        draw->AddTriangleFilled({x - 5, top}, {x + 5, top}, {x, top + 8}, col);
+        // Le nom sous la règle, pour ne pas couvrir les numéros de mesure.
+        draw->AddText({x + 4, top + kRulerHeight + kChordHeight - 14.0f}, col, cue.name.c_str());
 
-        // Dashed vertical line
-        for (float y = canvasTop; y < canvasTop + canvasHeight; y += 6.0f) {
-            draw->AddLine({x, y}, {x, std::min(y + 3.0f, canvasTop + canvasHeight)}, col, 1.0f);
+        ImGui::SetCursorScreenPos({x - 6.0f, top});
+        ImGui::InvisibleButton(("##cue_" + std::to_string(i)).c_str(), {12.0f, 10.0f});
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", cue.name.c_str());
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            mSelectedCue = i;
+            if (auto* time = RootTimeNode::instance()) time->seekToBeat(cue.beat);
         }
-
-        // Triangle marker at top
-        draw->AddTriangleFilled({x - 5, canvasTop}, {x + 5, canvasTop}, {x, canvasTop + 8}, col);
-
-        // Label
-        draw->AddText({x + 4, canvasTop + 1}, col, cue.name.c_str());
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            mSelectedCue = i;
+            snprintf(mRenameCueBuf, sizeof(mRenameCueBuf), "%s", cue.name.c_str());
+            ImGui::OpenPopup("CueContextMenu");
+        }
     }
 }
 
 // ── Loop Region ─────────────────────────────────────────────────────────────
 
-void TimelinePanel::renderLoopRegion(float pixelsPerBeat, float canvasTop) {
-    if (!mAutomation.loopRegion.active) return;
+void TimelinePanel::renderLoopRegion() {
+    const auto region = mAutomation.loopRegion;
+    if (!region.active) return;
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImVec2 wPos = ImGui::GetWindowPos();
-    float headerW = 80.0f;
-
-    float x0 = wPos.x + mAutomation.loopRegion.startBeat * pixelsPerBeat - mScrollX + headerW;
-    float x1 = wPos.x + mAutomation.loopRegion.endBeat * pixelsPerBeat - mScrollX + headerW;
-
-    // Green overlay
-    draw->AddRectFilled({x0, canvasTop}, {x1, canvasTop + 16.0f}, IM_COL32(0, 200, 0, 60));
-    draw->AddRect({x0, canvasTop}, {x1, canvasTop + 16.0f}, IM_COL32(0, 200, 0, 150), 0, 0, 1.0f);
+    const float x0 = beatX(region.startBeat), x1 = beatX(region.endBeat), top = mCanvasPos.y;
+    draw->AddRectFilled({x0, top}, {x1, top + 16.0f}, IM_COL32(0, 200, 0, 60));
+    draw->AddRect({x0, top}, {x1, top + 16.0f}, IM_COL32(0, 200, 0, 150), 0, 0, 1.0f);
+    for (const bool start : {true, false}) {
+        ImGui::SetCursorScreenPos({(start ? x0 : x1) - 4.0f, top + 1.0f});
+        ImGui::InvisibleButton(start ? "##loopL" : "##loopR", {8.0f, 15.0f});
+        if (ImGui::IsItemHovered() || ImGui::IsItemActive()) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        if (!ImGui::IsItemActivated()) continue;
+        mDraggingLoop = true;
+        mLoopBefore = region;
+        mLoopAnchor = start ? region.endBeat : region.startBeat;
+    }
 }
 
 // ── Automation Lanes ────────────────────────────────────────────────────────
 
 void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat) {
     auto* animator = Animator::instance();
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-
-    float headerW = 80.0f;
-    float collapsedH = 24.0f * mLaneZoomY;
-    float expandedH = 80.0f * mLaneZoomY;
+    const float headerW = kHeaderWidth;
+    float collapsedH = std::max(20.0f, 24.0f * mLaneZoomY);
+    float expandedH = std::max(40.0f, 80.0f * mLaneZoomY);
 
     // Calculate total height
     float totalH = 0.0f;
@@ -635,28 +578,23 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
         totalH += lane.collapsed ? collapsedH : expandedH;
     }
 
-    float availH = std::min(totalH + 30.0f, 300.0f); // Max 300px, or less if fewer lanes
-    if (mAutomation.lanes.empty()) availH = 30.0f;
-
-    // Begin child for scrolling
-    ImGui::BeginChild("##AutoLanes", {0, availH}, false, ImGuiWindowFlags_NoScrollbar);
+    // Les pistes prennent tout le bas du panneau et défilent.
+    const float availH = std::max(ImGui::GetContentRegionAvail().y, 20.0f);
+    ImGui::BeginChild("##AutoLanes", {0, availH}, false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    // Un geste ne commence ici que si rien ne passe devant : fenêtre, menu ou liste ouverte.
+    const bool hovered = ImGui::IsWindowHovered();
+    const bool clicked = hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    const bool doubleClicked = hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
 
     ImVec2 regionPos = ImGui::GetCursorScreenPos();
     ImVec2 regionSize = ImGui::GetContentRegionAvail();
-
-    // Add Lane button
-    if (ImGui::SmallButton("+Lane")) {
-        AutomationLane newLane;
-        newLane.id = "lane_" + std::to_string(mAutomation.lanes.size());
-        newLane.displayName = "Unassigned";
-        newLane.hue = std::fmod(mAutomation.lanes.size() * 0.125f, 1.0f);
-        CommandManager::instance().execute(
-            std::make_unique<AddLaneCommand>(&mAutomation, newLane));
-    }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add automation lane");
+    mLaneSpans.assign(mAutomation.lanes.size(), {});
+    if (mAutomation.lanes.empty())
+        ImGui::TextDisabled("No automation yet: press +Lane, or right-click an input in the Inspector.");
 
     // Vertical scroll with mouse wheel
-    if (ImGui::IsWindowHovered()) {
+    if (hovered) {
         float wheel = ImGui::GetIO().MouseWheel;
         if (ImGui::GetIO().KeyCtrl && wheel != 0.0f) {
             // Ctrl+wheel = zoom lanes vertically
@@ -664,9 +602,9 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             mLaneZoomY = std::clamp(mLaneZoomY, 0.3f, 2.5f);
         } else if (wheel != 0.0f) {
             mLaneScrollY -= wheel * 20.0f;
-            mLaneScrollY = std::clamp(mLaneScrollY, 0.0f, std::max(0.0f, totalH - availH));
         }
     }
+    mLaneScrollY = std::clamp(mLaneScrollY, 0.0f, std::max(0.0f, totalH - availH));
 
     float curY = regionPos.y - mLaneScrollY;
 
@@ -689,6 +627,8 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
         // Header area (left side)
         ImGui::SetCursorScreenPos({regionPos.x + 2, laneTop + 2});
 
+        // Boutons serrés : les trois tiennent dans la colonne.
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {2.0f, 0.0f});
         // Mute button
         std::string muteId = "M##mute" + std::to_string(li);
         bool wasMuted = lane.muted;
@@ -712,14 +652,16 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
         // Collapse toggle
         std::string colId = (lane.collapsed ? ">##col" : "v##col") + std::to_string(li);
         if (ImGui::SmallButton(colId.c_str())) lane.collapsed = !lane.collapsed;
+        ImGui::PopStyleVar();
 
-        // Display name (clickable for selection + port assignment)
-        ImGui::SetCursorScreenPos({regionPos.x + 2, laneTop + 16});
-        std::string nameId = "##lanename" + std::to_string(li);
-        ImGui::SetNextItemWidth(headerW - 6);
-        if (ImGui::Selectable(lane.displayName.c_str(), li == mSelectedLane, 0, {headerW - 6, 14})) {
-            mSelectedLane = li;
-        }
+        // Le nom : sous les boutons, nœud puis entrée ; à leur droite quand la piste est repliée.
+        const std::string title = lane.collapsed || lane.nodeName.empty() ? lane.displayName : lane.nodeName + "\n" + lane.portName;
+        const ImVec2 nameSize = lane.collapsed ? ImVec2{220.0f, 14.0f} : ImVec2{headerW - 6, ImGui::CalcTextSize(title.c_str()).y};
+        ImGui::SetCursorScreenPos(lane.collapsed ? ImVec2{regionPos.x + headerW + 4, laneTop + 2} : ImVec2{regionPos.x + 2, laneTop + 20});
+        ImGui::PushClipRect(ImGui::GetCursorScreenPos(), {ImGui::GetCursorScreenPos().x + nameSize.x, laneBot}, true);
+        if (ImGui::Selectable((title + "##lanename" + std::to_string(li)).c_str(), li == mSelectedLane, 0, nameSize)) mSelectedLane = li;
+        ImGui::PopClipRect();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%g to %g\nRight-click for more", lane.displayName.c_str(), lane.minVal, lane.maxVal);
 
         // Right-click on lane header = context menu
         if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
@@ -732,18 +674,14 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             // Port assignment submenu
             if (ImGui::BeginMenu("Assign Port")) {
                 if (animator) {
-                    for (auto& nodeName : animator->getRegisteredNodeNames()) {
+                    for (auto& nodeName : animator->getVisibleNodeNames()) {
                         if (nodeName == "time") continue; // Skip RootTimeNode
                         auto* node = animator->getRegisteredNode(nodeName);
                         if (!node) continue;
                         if (ImGui::BeginMenu(nodeName.c_str())) {
                             for (auto& [portName, port] : node->getInputs()) {
                                 if (ImGui::MenuItem(portName.c_str())) {
-                                    float pMin = 0.0f, pMax = 1.0f;
-                                    if (auto* spec = node->getParamSpec()) {
-                                        auto* pd = spec->getParam(portName);
-                                        if (pd) { pMin = pd->minVal; pMax = pd->maxVal; }
-                                    }
+                                    const auto [pMin, pMax] = node->inputRange(portName);
                                     std::string disp = nodeName + " / " + portName;
                                     CommandManager::instance().execute(
                                         std::make_unique<AssignLanePortCommand>(
@@ -767,11 +705,15 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             if (ImGui::MenuItem("Delete Lane")) {
                 CommandManager::instance().execute(
                     std::make_unique<DeleteLaneCommand>(&mAutomation, li));
+                mSelectedKeyframes.clear();     // les rangs des pistes suivantes changent
+                mSelectedLane = -1;
                 ImGui::EndPopup();
                 continue;
             }
             ImGui::EndPopup();
         }
+
+        if (!lane.collapsed) mLaneSpans[li] = {laneTop + 2, laneBot - 2};
 
         // ── Draw curves and keyframes (only if expanded) ────────────────────
         if (!lane.collapsed && !lane.keyframes.empty()) {
@@ -783,15 +725,12 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             float valRange = lane.maxVal - lane.minVal;
             if (valRange <= 0.0f) valRange = 1.0f;
 
-            auto beatToX = [&](float beat) -> float {
-                return graphL + beat * pixelsPerBeat - mScrollX;
-            };
+            auto beatToX = [&](float beat) { return beatX(beat); };
             auto valToY = [&](float val) -> float {
                 return graphB - ((val - lane.minVal) / valRange) * graphH;
             };
-            auto yToVal = [&](float y) -> float {
-                return lane.minVal + (1.0f - (y - graphT) / graphH) * valRange;
-            };
+            // Une courbe qui défile ne passe pas sur la colonne des noms.
+            draw->PushClipRect({graphL, laneTop}, {graphR, laneBot}, true);
 
             // Draw value grid lines
             for (int g = 0; g <= 4; ++g) {
@@ -887,7 +826,7 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                     draw->AddCircleFilled({hInX, hInY}, 4.0f, IM_COL32(255, 255, 255, 220));
 
                     // Hit-test on handles for drag start
-                    if (!mDraggingTangent && !mDraggingKeyframe && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    if (!mDraggingTangent && !mDraggingKeyframe && clicked) {
                         ImVec2 mp = ImGui::GetMousePos();
                         float dxOut = mp.x - hOutX, dyOut = mp.y - hOutY;
                         float dxIn = mp.x - hInX, dyIn = mp.y - hInY;
@@ -917,13 +856,13 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                 // Tooltip on hover
                 ImVec2 mousePos = ImGui::GetMousePos();
                 float dx = mousePos.x - cx, dy = mousePos.y - cy;
-                if (dx*dx + dy*dy < 64.0f) { // within 8px radius
+                if (hovered && mousePos.x >= graphL && dx*dx + dy*dy < 64.0f) { // within 8px radius
                     ImGui::SetTooltip("Beat: %.2f  Value: %.3f\n%s",
                         kfs[ki].beat, kfs[ki].value,
                         interpolationModeToString(kfs[ki].mode));
 
                     // Click to select
-                    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+                    if (clicked && !mDraggingKeyframe && !mDraggingTangent) {
                         if (!ImGui::GetIO().KeyShift) mSelectedKeyframes.clear();
                         auto key = std::make_pair(li, ki);
                         if (mSelectedKeyframes.count(key))
@@ -949,7 +888,8 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                     }
 
                     // Double-click to edit
-                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                    if (doubleClicked) {
+                        mDraggingKeyframe = false;
                         mShowEditKfPopup = true;
                         mEditKfLane = li;
                         mEditKfIdx = ki;
@@ -961,7 +901,7 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             }
 
             // Box select: start on single click in empty lane area (not on keyframe, not shift)
-            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !mDraggingKeyframe && !ImGui::GetIO().KeyShift) {
+            if (clicked && !mDraggingKeyframe && !mDraggingTangent && !ImGui::GetIO().KeyShift) {
                 ImVec2 mp = ImGui::GetMousePos();
                 if (mp.x > graphL && mp.x < graphR && mp.y > graphT && mp.y < graphB) {
                     bool onKf = false;
@@ -970,7 +910,7 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                         float ddx = mp.x - cx, ddy = mp.y - cy;
                         if (ddx*ddx + ddy*ddy < 64.0f) { onKf = true; break; }
                     }
-                    if (!onKf && !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                    if (!onKf && !doubleClicked) {
                         mBoxSelecting = true;
                         mBoxSelectStart = mp;
                         mSelectedKeyframes.clear();
@@ -1001,7 +941,7 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
             }
 
             // Double-click in empty lane area = create keyframe
-            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            if (doubleClicked) {
                 ImVec2 mousePos = ImGui::GetMousePos();
                 if (mousePos.x > graphL && mousePos.x < graphR &&
                     mousePos.y > graphT && mousePos.y < graphB) {
@@ -1013,44 +953,29 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                         float dx = mousePos.x - cx, dy = mousePos.y - cy;
                         if (dx*dx + dy*dy < 64.0f) { onKf = true; break; }
                     }
-                    if (!onKf) {
-                        float beat = (mousePos.x - graphL + mScrollX) / pixelsPerBeat;
-                        float val = yToVal(mousePos.y);
-                        val = std::clamp(val, lane.minVal, lane.maxVal);
-                        beat = std::max(0.0f, beat);
-                        Keyframe kf;
-                        kf.beat = beat;
-                        kf.value = val;
-                        CommandManager::instance().execute(
-                            std::make_unique<AddKeyframeCommand>(&mAutomation, li, kf));
-                    }
+                    if (!onKf) createKeyframeAtMouse(li, graphT, graphB);
                 }
             }
+            draw->PopClipRect();
         } else if (!lane.collapsed && lane.keyframes.empty()) {
             // Empty lane - show hint
             float graphL = regionPos.x + headerW;
             ImGui::SetCursorScreenPos({graphL + 10, laneTop + laneH/2 - 7});
             ImGui::TextDisabled("Double-click to add keyframe");
 
-            // Double-click creates first keyframe
-            if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                ImVec2 mp = ImGui::GetMousePos();
-                float graphR = regionPos.x + regionSize.x;
-                float graphT = laneTop + 2, graphB = laneBot - 2;
-                if (mp.x > graphL && mp.x < graphR && mp.y > graphT && mp.y < graphB) {
-                    float beat = (mp.x - graphL + mScrollX) / pixelsPerBeat;
-                    float graphH = graphB - graphT;
-                    float valRange = lane.maxVal - lane.minVal;
-                    if (valRange <= 0) valRange = 1;
-                    float val = lane.minVal + (1.0f - (mp.y - graphT) / graphH) * valRange;
-                    val = std::clamp(val, lane.minVal, lane.maxVal);
-                    Keyframe kf; kf.beat = std::max(0.0f, beat); kf.value = val;
-                    CommandManager::instance().execute(
-                        std::make_unique<AddKeyframeCommand>(&mAutomation, li, kf));
-                }
-            }
+            const ImVec2 mp = ImGui::GetMousePos();
+            if (doubleClicked && mp.x > graphL && mp.y > laneTop + 2 && mp.y < laneBot - 2) createKeyframeAtMouse(li, laneTop + 2, laneBot - 2);
         }
     }
+
+    // La tête de lecture et les repères traversent aussi les pistes.
+    draw->PushClipRect({regionPos.x + headerW, regionPos.y}, {regionPos.x + regionSize.x, regionPos.y + regionSize.y}, true);
+    if (!mAutomation.lanes.empty()) {
+        draw->AddLine({beatX(currentBeat), regionPos.y}, {beatX(currentBeat), regionPos.y + regionSize.y}, IM_COL32(0, 255, 255, 140), 1.5f);
+        for (const auto& cue : mAutomation.cueMarkers)
+            draw->AddLine({beatX(cue.beat), regionPos.y}, {beatX(cue.beat), regionPos.y + regionSize.y}, IM_COL32(255, 200, 0, 60));
+    }
+    draw->PopClipRect();
 
     // Keyframe context menu
     if (ImGui::BeginPopup("##kfCtx")) {
@@ -1101,22 +1026,20 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
         ImGui::Combo("Mode", &mEditKfMode, modes, 6);
 
         if (ImGui::Button("OK") || ImGui::IsKeyPressed(ImGuiKey_Enter)) {
-            if (mEditKfLane >= 0 && mEditKfIdx >= 0) {
-                auto& kf = mAutomation.lanes[mEditKfLane].keyframes[mEditKfIdx];
-                float oldBeat = kf.beat, oldVal = kf.value;
-                auto oldMode = kf.mode;
-                if (oldBeat != mEditKfBeat || oldVal != mEditKfValue) {
-                    CommandManager::instance().execute(
-                        std::make_unique<MoveKeyframeCommand>(
-                            &mAutomation, mEditKfLane, mEditKfIdx,
-                            oldBeat, oldVal, mEditKfBeat, mEditKfValue));
+            if (const auto* kf = keyframeAt({mEditKfLane, mEditKfIdx})) {
+                // Le mode d'abord : déplacée, l'image clé peut changer de rang.
+                auto edit = std::make_unique<CompoundCommand>("Edit keyframe");
+                bool any = false;
+                if (static_cast<int>(kf->mode) != mEditKfMode) {
+                    edit->add(std::make_unique<SetInterpolationModeCommand>(&mAutomation, mEditKfLane, mEditKfIdx, static_cast<InterpolationMode>(mEditKfMode)));
+                    any = true;
                 }
-                if (static_cast<int>(oldMode) != mEditKfMode) {
-                    CommandManager::instance().execute(
-                        std::make_unique<SetInterpolationModeCommand>(
-                            &mAutomation, mEditKfLane, mEditKfIdx,
-                            static_cast<InterpolationMode>(mEditKfMode)));
+                if (kf->beat != mEditKfBeat || kf->value != mEditKfValue) {
+                    edit->add(std::make_unique<MoveKeyframeCommand>(&mAutomation, mEditKfLane, mEditKfIdx, kf->beat, kf->value, mEditKfBeat, mEditKfValue));
+                    any = true;
                 }
+                if (any) CommandManager::instance().execute(std::move(edit));
+                mSelectedKeyframes.clear();
             }
             ImGui::CloseCurrentPopup();
         }
@@ -1148,6 +1071,7 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
         if (ImGui::Button("Generate") && mLFOLane >= 0 &&
             mLFOLane < static_cast<int>(mAutomation.lanes.size())) {
             auto& lane = mAutomation.lanes[mLFOLane];
+            auto wave = std::make_unique<CompoundCommand>("Generate LFO");
             int pointsPerCycle = (mLFOWaveform == 0) ? 8 : (mLFOWaveform == 1) ? 2 : 4;
             for (int c = 0; c < mLFOCycles; ++c) {
                 for (int p = 0; p < pointsPerCycle; ++p) {
@@ -1169,10 +1093,10 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                     kf.value = std::clamp(mLFOOffset + val * mLFOAmplitude, lane.minVal, lane.maxVal);
                     kf.mode = (mLFOWaveform == 0) ? InterpolationMode::Smooth :
                               (mLFOWaveform == 1) ? InterpolationMode::Step : InterpolationMode::Linear;
-                    CommandManager::instance().execute(
-                        std::make_unique<AddKeyframeCommand>(&mAutomation, mLFOLane, kf));
+                    wave->add(std::make_unique<AddKeyframeCommand>(&mAutomation, mLFOLane, kf));
                 }
             }
+            CommandManager::instance().execute(std::move(wave));
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -1209,6 +1133,11 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
                     std::make_unique<MoveKeyframeCommand>(
                         &mAutomation, mDragKfLane, mDragKfIdx,
                         mDragKfOldBeat, mDragKfOldValue, newBeat, newVal));
+                // Elle a pu passer devant une autre : la sélection la suit.
+                const auto& moved = mAutomation.lanes[mDragKfLane].keyframes;
+                mSelectedKeyframes.clear();
+                for (int k = 0; k < static_cast<int>(moved.size()); ++k)
+                    if (moved[k].beat == newBeat && moved[k].value == newVal) mSelectedKeyframes.insert({mDragKfLane, k});
             }
         }
         mDraggingKeyframe = false;
@@ -1256,155 +1185,171 @@ void TimelinePanel::renderAutomationLanes(float pixelsPerBeat, float currentBeat
     ImGui::EndChild();
 }
 
-// ── Keyboard shortcuts for automation ───────────────────────────────────────
+void TimelinePanel::createKeyframeAtMouse(int laneIndex, float top, float bottom) {
+    const auto& lane = mAutomation.lanes[laneIndex];
+    const float part = 1.0f - (ImGui::GetMousePos().y - top) / (bottom - top);
+    Keyframe kf;
+    kf.beat = std::max(0.0f, beatAtMouse());
+    kf.value = std::clamp(lane.minVal + part * (lane.maxVal - lane.minVal), lane.minVal, lane.maxVal);
+    CommandManager::instance().execute(std::make_unique<AddKeyframeCommand>(&mAutomation, laneIndex, kf));
+}
 
-void TimelinePanel::handleAutomationKeys(float currentBeat) {
-    if (!ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)) return;
-    auto& io = ImGui::GetIO();
-    if (io.WantCaptureKeyboard) return;
+// ── Gestes sur les repères, la boucle et les images clés ─────────────────────
 
-    // M = Add cue marker at playhead
-    if (ImGui::IsKeyPressed(ImGuiKey_M) && !io.KeyCtrl) {
-        CueMarker cue;
-        cue.beat = currentBeat;
-        cue.name = "Cue " + std::to_string(mCueCounter++);
-        CommandManager::instance().execute(
-            std::make_unique<AddCueMarkerCommand>(&mAutomation, cue));
-    }
+void TimelinePanel::addCue() {
+    CueMarker cue;
+    cue.beat = mPrevBeat;
+    cue.name = "Cue " + std::to_string(mCueCounter++);
+    CommandManager::instance().execute(std::make_unique<AddCueMarkerCommand>(&mAutomation, cue));
+}
 
-    // L = Toggle loop
-    if (ImGui::IsKeyPressed(ImGuiKey_L) && !io.KeyCtrl) {
-        mAutomation.loopRegion.active = !mAutomation.loopRegion.active;
-    }
+void TimelinePanel::toggleLoop() {
+    const auto toggle = [this] { mAutomation.loopRegion.active = !mAutomation.loopRegion.active; };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Toggle loop", toggle, toggle));
+}
 
-    // Delete = delete selected keyframes or cue
-    if (ImGui::IsKeyPressed(ImGuiKey_Delete)) {
-        if (mSelectedCue >= 0 && mSelectedCue < static_cast<int>(mAutomation.cueMarkers.size())) {
-            CommandManager::instance().execute(
-                std::make_unique<DeleteCueMarkerCommand>(&mAutomation, mSelectedCue));
-            mSelectedCue = -1;
-        } else if (!mSelectedKeyframes.empty()) {
-            // Delete in reverse order to maintain indices
-            std::vector<std::pair<int,int>> sorted(mSelectedKeyframes.begin(), mSelectedKeyframes.end());
-            std::sort(sorted.rbegin(), sorted.rend());
-            for (auto& [lane, kf] : sorted) {
-                if (lane < static_cast<int>(mAutomation.lanes.size()) &&
-                    kf < static_cast<int>(mAutomation.lanes[lane].keyframes.size())) {
-                    CommandManager::instance().execute(
-                        std::make_unique<DeleteKeyframeCommand>(&mAutomation, lane, kf));
-                }
-            }
-            mSelectedKeyframes.clear();
-        }
+void TimelinePanel::goToCue(int direction) {
+    int best = -1;
+    const auto& cues = mAutomation.cueMarkers;
+    for (int i = 0; i < static_cast<int>(cues.size()); ++i) {
+        const float ahead = (cues[i].beat - mPrevBeat) * direction;
+        if (ahead > 0.1f && (best < 0 || ahead < (cues[best].beat - mPrevBeat) * direction)) best = i;
     }
+    if (best < 0) return;
+    if (auto* time = RootTimeNode::instance()) time->seekToBeat(cues[best].beat);
+    mSelectedCue = best;
+}
 
-    // Ctrl+Left/Right = navigate cues
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) {
-        // Find cue before currentBeat
-        float bestBeat = -1.0f;
-        int bestIdx = -1;
-        for (int i = 0; i < static_cast<int>(mAutomation.cueMarkers.size()); ++i) {
-            if (mAutomation.cueMarkers[i].beat < currentBeat - 0.1f) {
-                if (mAutomation.cueMarkers[i].beat > bestBeat) {
-                    bestBeat = mAutomation.cueMarkers[i].beat;
-                    bestIdx = i;
-                }
-            }
-        }
-        if (bestIdx >= 0) {
-            float seekTime = bestBeat * 60.0f / mBPM;
-            if (auto* time = RootTimeNode::instance()) time->seekTo(seekTime);
-            mSelectedCue = bestIdx;
-        }
+bool TimelinePanel::deleteSelection() {
+    if (mSelectedCue >= 0 && mSelectedCue < static_cast<int>(mAutomation.cueMarkers.size())) {
+        CommandManager::instance().execute(std::make_unique<DeleteCueMarkerCommand>(&mAutomation, mSelectedCue));
+        mSelectedCue = -1;
+        return true;
     }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_RightArrow)) {
-        // Find cue after currentBeat
-        float bestBeat = 1e9f;
-        int bestIdx = -1;
-        for (int i = 0; i < static_cast<int>(mAutomation.cueMarkers.size()); ++i) {
-            if (mAutomation.cueMarkers[i].beat > currentBeat + 0.1f) {
-                if (mAutomation.cueMarkers[i].beat < bestBeat) {
-                    bestBeat = mAutomation.cueMarkers[i].beat;
-                    bestIdx = i;
-                }
-            }
-        }
-        if (bestIdx >= 0) {
-            float seekTime = bestBeat * 60.0f / mBPM;
-            if (auto* time = RootTimeNode::instance()) time->seekTo(seekTime);
-            mSelectedCue = bestIdx;
-        }
+    auto compound = std::make_unique<CompoundCommand>("Delete keyframes");
+    int count = 0;
+    // De la dernière à la première : les rangs qui restent à supprimer ne bougent pas.
+    for (auto it = mSelectedKeyframes.rbegin(); it != mSelectedKeyframes.rend(); ++it) {
+        if (!keyframeAt(*it)) continue;
+        compound->add(std::make_unique<DeleteKeyframeCommand>(&mAutomation, it->first, it->second));
+        ++count;
     }
+    mSelectedKeyframes.clear();
+    if (count > 0) CommandManager::instance().execute(std::move(compound));
+    return count > 0;
+}
 
-    // Ctrl+Q = Quantize
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_Q)) {
-        ImGui::OpenPopup("Quantize");
-    }
-    if (ImGui::BeginPopup("Quantize")) {
-        ImGui::Text("Quantize Keyframes");
-        ImGui::Separator();
-        float grids[] = {1.0f, 0.5f, 0.25f, 4.0f};
-        const char* labels[] = {"1 Beat", "1/2 Beat", "1/4 Beat", "1 Bar (4 beats)"};
-        for (int g = 0; g < 4; ++g) {
-            if (ImGui::MenuItem(labels[g])) {
-                float grid = grids[g];
-                if (!mSelectedKeyframes.empty()) {
-                    for (auto& [li, ki] : mSelectedKeyframes) {
-                        if (li < static_cast<int>(mAutomation.lanes.size()) &&
-                            ki < static_cast<int>(mAutomation.lanes[li].keyframes.size())) {
-                            auto& kf = mAutomation.lanes[li].keyframes[ki];
-                            float newBeat = std::round(kf.beat / grid) * grid;
-                            if (newBeat != kf.beat) {
-                                CommandManager::instance().execute(
-                                    std::make_unique<MoveKeyframeCommand>(
-                                        &mAutomation, li, ki,
-                                        kf.beat, kf.value, newBeat, kf.value));
-                            }
-                        }
-                    }
-                } else if (mSelectedLane >= 0 && mSelectedLane < static_cast<int>(mAutomation.lanes.size())) {
-                    auto& kfs = mAutomation.lanes[mSelectedLane].keyframes;
-                    for (int ki = 0; ki < static_cast<int>(kfs.size()); ++ki) {
-                        float newBeat = std::round(kfs[ki].beat / grid) * grid;
-                        if (newBeat != kfs[ki].beat) {
-                            CommandManager::instance().execute(
-                                std::make_unique<MoveKeyframeCommand>(
-                                    &mAutomation, mSelectedLane, ki,
-                                    kfs[ki].beat, kfs[ki].value, newBeat, kfs[ki].value));
-                        }
-                    }
-                }
-            }
-        }
-        ImGui::EndPopup();
-    }
+const Keyframe* TimelinePanel::keyframeAt(std::pair<int, int> at) const {
+    const auto [lane, index] = at;
+    if (lane < 0 || lane >= static_cast<int>(mAutomation.lanes.size())) return nullptr;
+    const auto& keyframes = mAutomation.lanes[lane].keyframes;
+    return index >= 0 && index < static_cast<int>(keyframes.size()) ? &keyframes[index] : nullptr;
+}
 
-    // Ctrl+C = Copy keyframes
-    // Ctrl+V = Paste keyframes
-    // (simplified: store in static vector)
-    static std::vector<Keyframe> sClipboard;
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_C) && !mSelectedKeyframes.empty()) {
-        sClipboard.clear();
-        float minBeat = 1e9f;
-        for (auto& [li, ki] : mSelectedKeyframes) {
-            if (li < static_cast<int>(mAutomation.lanes.size()) &&
-                ki < static_cast<int>(mAutomation.lanes[li].keyframes.size())) {
-                auto kf = mAutomation.lanes[li].keyframes[ki];
-                if (kf.beat < minBeat) minBeat = kf.beat;
-                sClipboard.push_back(kf);
-            }
-        }
-        // Relativize beats
-        for (auto& kf : sClipboard) kf.beat -= minBeat;
+void TimelinePanel::selectKeyframe(const std::string& node, const std::string& port, int index) {
+    for (int i = 0; i < static_cast<int>(mAutomation.lanes.size()); ++i) {
+        if (mAutomation.lanes[i].nodeName != node || mAutomation.lanes[i].portName != port) continue;
+        mSelectedLane = i;
+        mSelectedCue = -1;
+        mSelectedKeyframes = {{i, index}};
     }
-    if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_V) && !sClipboard.empty() &&
-        mSelectedLane >= 0 && mSelectedLane < static_cast<int>(mAutomation.lanes.size())) {
-        for (auto kf : sClipboard) {
-            kf.beat += currentBeat;
-            CommandManager::instance().execute(
-                std::make_unique<AddKeyframeCommand>(&mAutomation, mSelectedLane, kf));
-        }
+}
+
+bool TimelinePanel::copyKeyframes() {
+    std::vector<Keyframe> copied;
+    for (const auto& at : mSelectedKeyframes)
+        if (const auto* keyframe = keyframeAt(at)) copied.push_back(*keyframe);
+    if (copied.empty()) return false;
+    const float first = std::min_element(copied.begin(), copied.end(), [](const auto& a, const auto& b) { return a.beat < b.beat; })->beat;
+    for (auto& keyframe : copied) keyframe.beat -= first;
+    mCopiedKeyframes = std::move(copied);
+    return true;
+}
+
+bool TimelinePanel::pasteKeyframes() {
+    if (mCopiedKeyframes.empty() || mSelectedLane < 0 || mSelectedLane >= static_cast<int>(mAutomation.lanes.size())) return false;
+    auto compound = std::make_unique<CompoundCommand>("Paste keyframes");
+    for (auto keyframe : mCopiedKeyframes) {
+        keyframe.beat += mPrevBeat;
+        compound->add(std::make_unique<AddKeyframeCommand>(&mAutomation, mSelectedLane, keyframe));
     }
+    CommandManager::instance().execute(std::move(compound));
+    return true;
+}
+
+void TimelinePanel::renderQuantize() {
+    if (mOpenQuantize) ImGui::OpenPopup("Quantize");
+    mOpenQuantize = false;
+    if (!ImGui::BeginPopup("Quantize")) return;
+    ImGui::Text("Quantize Keyframes");
+    ImGui::Separator();
+    static constexpr std::pair<const char*, float> kGrids[] = {{"1 Beat", 1.0f}, {"1/2 Beat", 0.5f}, {"1/4 Beat", 0.25f}, {"1 Bar (4 beats)", 4.0f}};
+    for (const auto& [label, grid] : kGrids) {
+        if (!ImGui::MenuItem(label)) continue;
+        // Les images clés choisies ; à défaut, toutes celles de la piste choisie.
+        auto targets = mSelectedKeyframes;
+        if (targets.empty())
+            for (int i = 0; keyframeAt({mSelectedLane, i}); ++i) targets.insert({mSelectedLane, i});
+        auto compound = std::make_unique<CompoundCommand>("Quantize keyframes");
+        for (const auto& at : targets) {
+            const auto* keyframe = keyframeAt(at);
+            const float beat = keyframe ? std::round(keyframe->beat / grid) * grid : 0.0f;
+            if (keyframe && beat != keyframe->beat)
+                compound->add(std::make_unique<MoveKeyframeCommand>(&mAutomation, at.first, at.second, keyframe->beat, keyframe->value, beat, keyframe->value));
+        }
+        if (!compound->empty()) CommandManager::instance().execute(std::move(compound));
+    }
+    ImGui::EndPopup();
+}
+
+void TimelinePanel::startRecording() {
+    const auto file = UserPaths::datedFile(UserPaths::documentsDir("recordings"), ".bbfx-session").string();
+    auto recorder = std::make_unique<InputRecorder>();
+    recorder->start(file);
+    if (!recorder->isRecording()) {
+        ToastSystem::instance().toast("Cannot record to " + file, ToastSeverity::Error, 6.0f);
+        return;
+    }
+    mRecorder = std::move(recorder);
+    mRecordingFile = file;
+    mRecording = true;
+    mLastRecorded.clear();
+    mLanesBefore.clear();
+    for (const auto& lane : mAutomation.lanes) mLanesBefore[lane.id] = lane.keyframes;
+}
+
+void TimelinePanel::stopRecording() {
+    mRecording = false;
+    if (mRecorder) {
+        mRecorder->stop();
+        mRecorder.reset();
+        ToastSystem::instance().toast("Take saved: " + mRecordingFile, ToastSeverity::Info, 5.0f);
+    }
+    // Les pistes jouées par la prise, allégées de leurs points inutiles ; toute la prise s'annule d'un coup.
+    const auto* time = RootTimeNode::instance();
+    std::map<std::string, std::vector<Keyframe>> before, after;
+    for (auto& lane : mAutomation.lanes) {
+        const auto last = mLastRecorded.find({lane.nodeName, lane.portName});
+        if (last == mLastRecorded.end()) continue;
+        if (mRecordReplace && time) eraseBetween(lane, last->second.beat, time->getBeat());
+        AutomationData::thinTake(lane, mLanesBefore[lane.id]);
+        before[lane.id] = mLanesBefore[lane.id];
+        after[lane.id] = lane.keyframes;
+    }
+    mLastRecorded.clear();
+    mLanesBefore.clear();
+    if (after.empty()) return;
+    const auto write = [this](const std::map<std::string, std::vector<Keyframe>>& lanes) {
+        mSelectedKeyframes.clear();
+        for (auto& lane : mAutomation.lanes)
+            if (const auto it = lanes.find(lane.id); it != lanes.end()) lane.keyframes = it->second;
+    };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Record automation",
+        [write, after] { write(after); }, [write, before] { write(before); }));
+}
+
+void TimelinePanel::eraseBetween(AutomationLane& lane, float from, float to) {
+    std::erase_if(lane.keyframes, [&](const Keyframe& k) { return k.beat > from && k.beat <= to; });
 }
 
 // ── Add lane from Inspector ─────────────────────────────────────────────────
@@ -1435,26 +1380,29 @@ void TimelinePanel::addLaneForPort(const std::string& nodeName, const std::strin
 void TimelinePanel::recordValue(const std::string& nodeName, const std::string& portName,
                                  float value, float currentBeat) {
     if (!mRecording) return;
+    const auto lane = std::find_if(mAutomation.lanes.begin(), mAutomation.lanes.end(), [&](const AutomationLane& l) {
+        return l.armed && l.nodeName == nodeName && l.portName == portName;
+    });
+    if (lane == mAutomation.lanes.end()) return;
 
-    std::string key = nodeName + "." + portName;
-
-    // Deduplication filter
-    auto it = mLastRecordedValues.find(key);
-    if (it != mLastRecordedValues.end() && std::abs(value - it->second) < 0.01f) return;
-    mLastRecordedValues[key] = value;
-
-    // Find matching armed lane
-    for (int li = 0; li < static_cast<int>(mAutomation.lanes.size()); ++li) {
-        auto& lane = mAutomation.lanes[li];
-        if (lane.armed && lane.nodeName == nodeName && lane.portName == portName) {
-            Keyframe kf;
-            kf.beat = currentBeat;
-            kf.value = value;
-            CommandManager::instance().execute(
-                std::make_unique<AddKeyframeCommand>(&mAutomation, li, kf));
-            break;
+    Keyframe point;
+    point.beat = currentBeat;
+    point.value = value;
+    const auto [last, first] = mLastRecorded.try_emplace({nodeName, portName}, point);
+    if (!first) {
+        if (std::abs(value - last->second.value) < 0.004f * (lane->maxVal - lane->minVal)) return;
+        if (mRecordReplace) {
+            // Tant que la commande n'a pas bougé, elle gardait sa valeur.
+            constexpr float kInstant = 0.05f;
+            eraseBetween(*lane, last->second.beat, currentBeat);
+            if (Keyframe held = last->second; currentBeat - held.beat > 2.0f * kInstant) {
+                held.beat = currentBeat - kInstant;
+                AutomationData::insertKeyframe(*lane, held);
+            }
         }
+        last->second = point;
     }
+    AutomationData::insertKeyframe(*lane, point);
 }
 
 } // namespace bbfx

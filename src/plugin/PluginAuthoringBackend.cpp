@@ -7,16 +7,40 @@
 #include <regex>
 
 #include "PluginManager.h"
+#include "PluginValidator.h"
+#include "../bindings/LuaJson.h"
 
 namespace bbfx {
 
 namespace fs = std::filesystem;
 
+/// Lettres accentuées du latin (U+00C0 à U+017F) ramenées à leur lettre simple.
+static std::string withoutAccents(const std::string& text) {
+    static const char* const kLatin1[] = {
+        "a","a","a","a","a","a","ae","c","e","e","e","e","i","i","i","i","d","n","o","o","o","o","o","","o","u","u","u","u","y","th","ss",
+        "a","a","a","a","a","a","ae","c","e","e","e","e","i","i","i","i","d","n","o","o","o","o","o","","o","u","u","u","u","y","th","y"};
+    static const char kExtended[] = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiijjjjkkkllllllllllnnnnnnnnnooooooo"
+                                    "orrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        if (c < 0xC3 || c > 0xC5 || i + 1 >= text.size()) {
+            out += text[i];
+            continue;
+        }
+        const int letter = (c & 0x1F) << 6 | (static_cast<unsigned char>(text[++i]) & 0x3F);
+        if (letter < 0x100) out += kLatin1[letter - 0xC0];
+        else if (letter == 0x152 || letter == 0x153) out += "oe";
+        else out += kExtended[letter - 0x100];
+    }
+    return out;
+}
+
 std::string PluginAuthoringBackend::slugify(const std::string& name) {
     std::string out;
     out.reserve(name.size());
     bool prevDash = false;
-    for (char c : name) {
+    for (char c : withoutAccents(name)) {
         if (std::isalnum(static_cast<unsigned char>(c))) {
             out += static_cast<char>(std::tolower(c));
             prevDash = false;
@@ -28,6 +52,20 @@ std::string PluginAuthoringBackend::slugify(const std::string& name) {
     }
     while (!out.empty() && (out.back() == '-' || out.back() == '.')) out.pop_back();
     return out;
+}
+
+std::string PluginAuthoringBackend::suggestId(const std::string& author, const std::string& name) {
+    const auto part = [](const std::string& text, const char* fallback) {
+        auto slug = slugify(text);
+        std::replace(slug.begin(), slug.end(), '.', '-');
+        return slug.empty() ? std::string(fallback) : slug;
+    };
+    return part(author, "me") + "." + part(name, "plugin");
+}
+
+bool PluginAuthoringBackend::exists(const std::string& id) {
+    std::error_code ec;
+    return isValidId(id) && fs::exists(PluginManager::instance().getUserPluginsDir() / id, ec);
 }
 
 bool PluginAuthoringBackend::isValidId(const std::string& id) {
@@ -53,6 +91,10 @@ std::vector<std::string> PluginAuthoringBackend::detectPermissions(
         {"bbfx.fs",           "fs"},
         {"bbfx.ui",           "ui"},
         {"bbfx.scene",        "scene"},
+        {"bbfx.output",       "scene"},
+        {"bbfx.renderTexture", "scene"},
+        {"bbfx.assets",       "network"},
+        {"frameBuffer.saveToFile", "fs"},
         {"bbfx.models",       "models"},
         {"bbfx.audio",        "audio"},
     };
@@ -95,6 +137,8 @@ nlohmann::json buildManifest(const PluginAuthoringBackend::Metadata& meta) {
 void writeText(const fs::path& p, const std::string& body) {
     std::ofstream f(p, std::ios::binary);
     f.write(body.data(), static_cast<std::streamsize>(body.size()));
+    f.close();
+    if (!f) throw std::runtime_error("cannot write " + p.string());
 }
 
 } // anonymous
@@ -103,138 +147,112 @@ fs::path PluginAuthoringBackend::writePlugin(
     const fs::path& destRoot,
     const Metadata& meta,
     const std::string& initLuaBody,
-    const std::vector<std::pair<std::string, std::string>>& extraFiles)
+    const std::vector<std::pair<std::string, std::string>>& extraFiles,
+    std::string* error)
 {
-    if (meta.id.empty()) {
-        std::cerr << "[PluginAuthoringBackend] writePlugin: empty id" << std::endl;
-        return {};
-    }
-    if (!isValidId(meta.id)) {
-        std::cerr << "[PluginAuthoringBackend] writePlugin: invalid id '"
-                   << meta.id << "'" << std::endl;
-        return {};
-    }
-    std::error_code ec;
-    fs::path pluginDir = destRoot / meta.id;
-    fs::create_directories(pluginDir, ec);
-    if (ec) {
-        std::cerr << "[PluginAuthoringBackend] cannot create " << pluginDir
-                   << ": " << ec.message() << std::endl;
-        return {};
-    }
+    std::error_code ignored;
+    fs::path draft;
     try {
-        // manifest.json
-        writeText(pluginDir / "manifest.json",
-                    buildManifest(meta).dump(2) + "\n");
-        // init.lua
-        writeText(pluginDir / "init.lua",
-                    initLuaBody.empty() ? std::string("return {}\n") : initLuaBody);
-        // README.md (template)
-        std::string readme = "# " + meta.name + "\n\n" + meta.description + "\n\n"
+        if (!isValidId(meta.id))
+            throw std::runtime_error("invalid id '" + meta.id + "': two words of lowercase letters, digits or '-', joined by one dot");
+        const fs::path pluginDir = destRoot / meta.id;
+        const bool taken = fs::exists(pluginDir);
+        if (taken && !meta.overwrite) throw std::runtime_error("a plugin named '" + meta.id + "' already exists");
+
+        // Le plugin s'écrit à côté et ne prend sa place qu'une fois complet et valide.
+        const fs::path next = destRoot / ("." + meta.id + ".new");
+        fs::remove_all(next);
+        fs::create_directories(next);
+        draft = next;
+        writeText(draft / "manifest.json", buildManifest(meta).dump(2) + "\n");
+        writeText(draft / "init.lua", initLuaBody.empty() ? std::string("return {}\n") : initLuaBody);
+        writeText(draft / "README.md", "# " + (meta.name.empty() ? meta.id : meta.name) + "\n\n" + meta.description + "\n\n"
             + "**Author:** " + meta.author + "\n\n"
             + "**License:** " + meta.license + "\n\n"
-            + "Generated by BBFx Studio Plugin Authoring.\n";
-        writeText(pluginDir / "README.md", readme);
-        // Copy resources
-        for (auto& [rel, src] : extraFiles) {
+            + "Generated by BBFx Studio Plugin Authoring.\n");
+        for (const auto& [rel, src] : extraFiles) {
             if (rel.empty() || src.empty()) continue;
-            fs::path dst = pluginDir / rel;
-            fs::create_directories(dst.parent_path(), ec);
-            fs::copy_file(src, dst,
-                           fs::copy_options::overwrite_existing, ec);
-            if (ec) {
-                std::cerr << "[PluginAuthoringBackend] copy " << src << " -> "
-                           << dst << " failed: " << ec.message() << std::endl;
-            }
+            fs::create_directories((draft / rel).parent_path());
+            fs::copy_file(src, draft / rel, fs::copy_options::overwrite_existing);
         }
+        if (const auto check = PluginValidator::validatePath(draft); !check.ok) {
+            std::string why;
+            for (const auto& e : check.errors) why += (why.empty() ? "" : "; ") + e;
+            throw std::runtime_error(why);
+        }
+
+        const fs::path previous = destRoot / ("." + meta.id + ".previous");
+        if (taken) {
+            fs::remove_all(previous);
+            fs::rename(pluginDir, previous);
+        }
+        try {
+            fs::rename(draft, pluginDir);
+        } catch (...) {
+            if (taken) fs::rename(previous, pluginDir, ignored);
+            throw;
+        }
+        return pluginDir;
     } catch (const std::exception& e) {
-        std::cerr << "[PluginAuthoringBackend] writePlugin failed: "
-                   << e.what() << std::endl;
-        // Rollback: best-effort remove the partially-created directory.
-        fs::remove_all(pluginDir, ec);
+        if (!draft.empty()) fs::remove_all(draft, ignored);
+        std::cerr << "[PluginAuthoringBackend] " << meta.id << ": " << e.what() << std::endl;
+        if (error) *error = e.what();
         return {};
     }
-    return pluginDir;
 }
 
-fs::path PluginAuthoringBackend::exportScenePreset(
-    const Metadata& inMeta, const nlohmann::json& sceneJson)
-{
-    Metadata meta = inMeta;
-    if (meta.category != "Scene") meta.category = "Scene";
-    // Auto-set permission `scene` since the init.lua restores scene state.
-    if (std::find(meta.permissions.begin(), meta.permissions.end(),
-                   std::string("scene")) == meta.permissions.end()) {
-        meta.permissions.emplace_back("scene");
-    }
-    std::string init =
-        "-- v3.5 Lot S — Scene preset plugin.\n"
-        "-- Restores a captured scene state when enabled.\n"
-        "local scene = " + sceneJson.dump() + "\n"
-        "return {\n"
-        "    onEnable = function()\n"
-        "        if bbfx.scene and bbfx.scene.applyPreset then\n"
-        "            bbfx.scene.applyPreset(scene)\n"
-        "        else\n"
-        "            print('[" + meta.id + "] bbfx.scene.applyPreset not available')\n"
-        "        end\n"
-        "    end,\n"
-        "    capture = scene,\n"
-        "}\n";
-    return writePlugin(PluginManager::instance().getUserPluginsDir(),
-                        meta, init, {});
+fs::path PluginAuthoringBackend::writeForUser(const Metadata& meta, const std::string& init,
+                                              const std::vector<std::pair<std::string, std::string>>& extraFiles,
+                                              std::string* error) {
+    auto& manager = PluginManager::instance();
+    const auto dir = writePlugin(manager.getUserPluginsDir(), meta, init, extraFiles, error);
+    if (dir.empty()) return dir;
+    const auto* known = manager.getPlugin(meta.id);
+    if (known && known->state == PluginState::ENABLED) manager.reload(meta.id);
+    manager.scanDirectories();
+    return dir;
 }
 
-fs::path PluginAuthoringBackend::exportOutputTemplate(
-    const Metadata& inMeta, const nlohmann::json& outputJson)
-{
-    Metadata meta = inMeta;
-    if (meta.category != "OutputTemplate") meta.category = "OutputTemplate";
-    // Output manager config restoration needs `scene` perm (applies
-    // cameras + render target changes).
-    if (std::find(meta.permissions.begin(), meta.permissions.end(),
-                   std::string("scene")) == meta.permissions.end()) {
-        meta.permissions.emplace_back("scene");
-    }
-    std::string init =
-        "-- v3.5 Lot S — Output template plugin.\n"
-        "local outputs = " + outputJson.dump() + "\n"
-        "return {\n"
-        "    onEnable = function()\n"
-        "        if bbfx.output and bbfx.output.applyTemplate then\n"
-        "            bbfx.output.applyTemplate(outputs)\n"
-        "        else\n"
-        "            print('[" + meta.id + "] bbfx.output.applyTemplate not available')\n"
-        "        end\n"
-        "    end,\n"
-        "    capture = outputs,\n"
-        "}\n";
-    return writePlugin(PluginManager::instance().getUserPluginsDir(),
-                        meta, init, {});
+namespace {
+
+fs::path install(PluginAuthoringBackend::Metadata meta, const std::string& init, std::string* error) {
+    if (std::find(meta.permissions.begin(), meta.permissions.end(), "scene") == meta.permissions.end())
+        meta.permissions.emplace_back("scene");   // l'activation change la scène ou ses sorties
+    return PluginAuthoringBackend::writeForUser(meta, init, {}, error);
 }
 
-fs::path PluginAuthoringBackend::exportSubgraph(
-    const Metadata& inMeta, const nlohmann::json& subgraphJson)
-{
-    Metadata meta = inMeta;
-    if (meta.category.empty()) meta.category = "Node";
-    std::string init =
-        "-- v3.5 Lot S — Node subgraph plugin.\n"
-        "-- Re-instantiates a captured subgraph on each enable.\n"
-        "local spec = " + subgraphJson.dump() + "\n"
+std::string restoring(const char* what, const char* name, const nlohmann::json& content, const std::string& call) {
+    return std::string("-- ") + what + ", exported by BBFx Studio.\n"
+        "local " + name + " = " + luaLiteral(content) + "\n"
+        "\n"
         "return {\n"
-        "    onEnable = function()\n"
-        "        for _, n in ipairs(spec.nodes or {}) do\n"
-        "            if bbfx.createNode then bbfx.createNode(n.type, n.name) end\n"
-        "        end\n"
-        "        for _, l in ipairs(spec.links or {}) do\n"
-        "            if bbfx.link then bbfx.link(l.src, l.srcPort, l.dst, l.dstPort) end\n"
-        "        end\n"
+        "    onEnable = function(ctx)\n"
+        "        -- Brought back at launch, on reload or by an undo: the open project stays as it is.\n"
+        "        if ctx.restored then return end\n"
+        "        " + call + "\n"
         "    end,\n"
-        "    spec = spec,\n"
+        "    capture = " + name + ",\n"
         "}\n";
-    return writePlugin(PluginManager::instance().getUserPluginsDir(),
-                        meta, init, {});
+}
+
+} // namespace
+
+fs::path PluginAuthoringBackend::exportScenePreset(const Metadata& inMeta, const nlohmann::json& scene, std::string* error) {
+    Metadata meta = inMeta;
+    meta.category = "Scene";
+    return install(meta, restoring("Scene preset", "scene", scene, "bbfx.scene.applyPreset(scene)"), error);
+}
+
+fs::path PluginAuthoringBackend::exportOutputTemplate(const Metadata& inMeta, const nlohmann::json& outputs, std::string* error) {
+    Metadata meta = inMeta;
+    meta.category = "OutputTemplate";
+    return install(meta, restoring("Output template", "outputs", outputs, "bbfx.output.applyTemplate(outputs)"), error);
+}
+
+fs::path PluginAuthoringBackend::exportSubgraph(const Metadata& inMeta, const nlohmann::json& subgraph, std::string* error) {
+    Metadata meta = inMeta;
+    if (meta.category.empty() || meta.category == "Node") meta.category = "Custom";
+    return install(meta, restoring("Node subgraph", "graph", subgraph, "bbfx.scene.applyPreset(graph, { add = true })"), error);
 }
 
 } // namespace bbfx

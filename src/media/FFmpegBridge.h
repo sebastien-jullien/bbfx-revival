@@ -1,6 +1,7 @@
 #pragma once
 
-#include <atomic>
+#include <condition_variable>
+#include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -38,7 +39,7 @@ public:
     bool open(const std::string& source, int width, int height, double fps);
 
     void close();
-    bool isOpen() const { return mRunning; }
+    bool isOpen() const { return mOpen; }
 
     // Transport
     void play();
@@ -52,8 +53,8 @@ public:
     double getSpeed() const { return mSpeed; }
     bool   isLoop()   const { return mLoop; }
 
-    /// Poll the frame reader thread and — if a fresh frame is available —
-    /// upload it into the OGRE texture. Call once per frame (main thread).
+    /// Avance la lecture de `dt` secondes et montre l'image due. À appeler à chaque image,
+    /// depuis le fil principal. La première image paraît même en pause.
     void update(float dt);
 
     /// Name of the OGRE texture carrying the current frame. Empty if
@@ -65,11 +66,11 @@ public:
     double getFPS()  const { return mFps;    }
 
 private:
-    // Reader thread entry point — consumes stdout of the ffmpeg child
-    // and pushes decoded frames into the ring buffer.
-    void readerLoop();
+    void readerLoop();         // lit la sortie d'ffmpeg, une image d'avance
     bool startSubprocess(const std::string& source, double startSeconds);
-    void killSubprocess();
+    bool startAt(double seconds);
+    void stopSubprocess();     // arrête ffmpeg, puis le fil de lecture, puis ferme le tuyau
+    void upload(const std::vector<uint8_t>& frame);
 
     std::string  mSource;
     std::string  mTextureName;
@@ -80,19 +81,22 @@ private:
     double mFps     = 30.0;
     double mSpeed   = 1.0;
     double mPosition = 0.0;    // seconds, updated on each frame consumed
-    double mFrameAccum = 0.0;  // seconds since last frame uploaded
+    double mDue = 0.0;         // temps écoulé depuis la dernière image montrée
+    bool   mOpen = false;
+    bool   mFirstFrame = true; // pas encore montrée depuis l'ouverture ou le dernier saut
 
-    std::atomic<bool> mRunning{false};
-    std::atomic<bool> mPlaying{false};
+    bool mPlaying = false;
     bool mLoop = false;
 
     std::thread mReaderThread;
 
-    // Ring buffer — one latest-frame slot (if we fall behind we drop,
-    // the bridge is about latency not perfect sync).
+    // Une image d'avance : ffmpeg attend qu'elle soit prise, la vidéo garde donc sa vitesse.
     std::mutex mFrameMutex;
+    std::condition_variable mFrameTaken;
     std::vector<uint8_t> mPendingFrame;
     bool mFramePending = false;
+    bool mStopping = false;
+    bool mEnded = false;       // ffmpeg n'enverra plus rien
 
     // Platform-specific handles kept opaque (uintptr_t on Windows for
     // PROCESS_INFORMATION-derived handles, -1 on POSIX).

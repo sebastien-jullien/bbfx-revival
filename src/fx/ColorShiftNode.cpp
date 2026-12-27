@@ -1,9 +1,9 @@
 #include "ColorShiftNode.h"
+#include "../core/LiveMaterial.h"
 #include "../core/Animator.h"
 #include "../studio/nodes/SceneObjectNode.h"
 #include <OgreEntity.h>
 #include <OgreSubEntity.h>
-#include <OgreRTShaderSystem.h>
 #include <cmath>
 #include <iostream>
 
@@ -21,6 +21,13 @@ ColorShiftNode::ColorShiftNode(const std::string& nodeName)
 }
 
 ColorShiftNode::~ColorShiftNode() = default;
+
+/// Matières que montrent les parties de l'objet.
+static std::vector<std::string> materialsOf(const Ogre::Entity& entity) {
+    std::vector<std::string> names;
+    for (const auto* part : entity.getSubEntities()) names.push_back(part->getMaterialName());
+    return names;
+}
 
 Ogre::ColourValue ColorShiftNode::hsvToRgb(float h, float s, float v) {
     // Normalize hue to 0-360
@@ -70,7 +77,7 @@ void ColorShiftNode::resolveTarget() {
 
     // No target — detach if we were attached
     if (targetName.empty()) {
-        if (mEntity) detachFromEntity();
+        if (mAttached) detachFromEntity();
         mTargetNodeName.clear();
         return;
     }
@@ -79,83 +86,75 @@ void ColorShiftNode::resolveTarget() {
     if (!animator) return;
     auto* targetNode = animator->getRegisteredNode(targetName);
     if (!targetNode) {
-        if (mEntity) detachFromEntity();
+        if (mAttached) detachFromEntity();
         mTargetNodeName.clear();
         return;
     }
 
     auto* sceneObj = dynamic_cast<SceneObjectNode*>(targetNode);
     if (!sceneObj || !sceneObj->getEntity()) {
-        if (mEntity) detachFromEntity();
+        if (mAttached) detachFromEntity();
         mTargetNodeName.clear();
         return;
     }
 
     // If target mesh is disabled, detach
     if (!sceneObj->isEnabled()) {
-        if (mEntity) detachFromEntity();
+        if (mAttached) detachFromEntity();
         return;
     }
 
     // Target changed — detach from old, attach to new
     if (targetName != mTargetNodeName) {
-        if (mEntity) detachFromEntity();
+        if (mAttached) detachFromEntity();
         mTargetNodeName = targetName;
         mEntityVersion = -1;
     }
 
-    // Entity recreated (mesh change during project load) — detach so we reattach
+    // Objet recréé, ou habillé d'une autre matière par un autre nœud : la teinte suit celle qu'on voit.
     int curVersion = sceneObj->getEntityVersion();
-    if (mEntity && curVersion != mEntityVersion) {
+    if (mAttached && (curVersion != mEntityVersion || materialsOf(*sceneObj->getEntity()) != mMaterialNames)) {
         detachFromEntity();
     }
 
     // Apply if not yet applied
-    if (!mEntity) {
+    if (!mAttached) {
         applyToEntity(sceneObj->getEntity());
         mEntityVersion = curVersion;
     }
 }
 
 void ColorShiftNode::applyToEntity(Ogre::Entity* entity) {
-    if (!entity) return;
-    if (mEntity == entity) return;
+    if (!entity || mAttached) return;
 
-    mEntity = entity;
+    mAttached = true;
     mMaterialNames.clear();
     mOriginalColors.clear();
     mSavedOriginal = false;
 
-    // Capture all sub-entity material names
-    for (unsigned i = 0; i < entity->getNumSubEntities(); ++i) {
-        mMaterialNames.push_back(entity->getSubEntity(i)->getMaterialName());
-    }
+    mMaterialNames = materialsOf(*entity);
 
     std::cout << "[ColorShift] Attached to '" << mTargetNodeName
               << "' (" << mMaterialNames.size() << " materials)" << std::endl;
 }
 
 void ColorShiftNode::detachFromEntity() {
-    if (!mEntity) return;
+    if (!mAttached) return;
 
     // Restore original colors
     if (mSavedOriginal) {
         for (size_t i = 0; i < mMaterialNames.size() && i < mOriginalColors.size(); ++i) {
             auto mat = Ogre::MaterialManager::getSingleton().getByName(mMaterialNames[i]);
             if (!mat || mat->getNumTechniques() == 0) continue;
-            try {
-                auto* pass = mat->getTechnique(0)->getPass(0);
-                pass->setEmissive(mOriginalColors[i].emissive);
-                pass->setDiffuse(mOriginalColors[i].diffuse);
-                pass->setAmbient(mOriginalColors[i].ambient);
-                auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr();
-                if (sg) sg->invalidateMaterial(
-                    Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME, mMaterialNames[i]);
-            } catch (...) {}
+            onEveryPass(*mat, [&](Ogre::Pass& pass) {
+                pass.setEmissive(mOriginalColors[i].emissive);
+                pass.setDiffuse(mOriginalColors[i].diffuse);
+                pass.setAmbient(mOriginalColors[i].ambient);
+            });
         }
     }
 
-    mEntity = nullptr;
+    mAttached = false;
     mMaterialNames.clear();
     mOriginalColors.clear();
     mSavedOriginal = false;
@@ -165,7 +164,7 @@ void ColorShiftNode::detachFromEntity() {
 void ColorShiftNode::update() {
     // Resolve target entity each frame (handles deletion/reconnection)
     resolveTarget();
-    if (!mEntity || mMaterialNames.empty()) return;
+    if (!mAttached || mMaterialNames.empty()) return;
 
     auto& inputs = getInputs();
     float hue = inputs.at("hue_shift")->getValue();
@@ -183,20 +182,13 @@ void ColorShiftNode::update() {
             mOriginalColors.push_back({pass->getEmissive(), pass->getDiffuse(), pass->getAmbient()});
         }
 
-        pass->setEmissive(col);
-        pass->setDiffuse(col);
-        pass->setAmbient(col);
-
-        // Force RTSS to regenerate shaders with new material properties
-        try {
-            auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr();
-            if (sg) sg->invalidateMaterial(
-                Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME, mMaterialNames[i]);
-        } catch (...) {}
+        onEveryPass(*mat, [&](Ogre::Pass& shown) {
+            shown.setEmissive(col);
+            shown.setDiffuse(col);
+            shown.setAmbient(col);
+        });
     }
     if (!mSavedOriginal && !mMaterialNames.empty()) mSavedOriginal = true;
-
-    fireUpdate();
 }
 
 void ColorShiftNode::cleanup() {

@@ -8,6 +8,7 @@ class CameraNode : public AnimationNode {
 public:
     CameraNode(const std::string& name, Ogre::SceneManager* scene);
     void update() override;
+    void setEnabled(bool en) override;
     void cleanup() override;
     std::string getTypeName() const override { return "CameraNode"; }
 
@@ -18,6 +19,9 @@ public:
     /// Access the underlying OGRE camera (used by FullscreenOverlayNode for
     /// camera-locked attach in v3.5.2).
     Ogre::Camera* getCamera() const { return mCamera; }
+
+    /// Position calculée par le mode en cours, même quand la caméra de l'éditeur a la main.
+    Ogre::Vector3 getPosition() const { return mOwnNode ? mOwnNode->getPosition() : Ogre::Vector3::ZERO; }
 
 private:
     Ogre::SceneManager* mScene;
@@ -50,6 +54,8 @@ private:
     float mTransitionStartFov = 45.0f;
     float mTransitionEndFov = 45.0f;
 
+    /// Rend la caméra au décor, avec son angle d'origine.
+    void giveBack();
     void updateOrbit(float dt, float radius, float speed, float height, float fov);
     void updateFlyThrough(float dt, float speed, int axis);
     void updateShake(float dt, float intensity);

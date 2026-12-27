@@ -37,11 +37,32 @@ ShaderFxNode::ShaderFxNode(const std::string& name,
     targetDef.name = "target_entity";
     targetDef.type = ParamType::STRING;
     targetDef.readOnly = true; // N1 — mirror read-only (cible via le port entity-link)
-    targetDef.tooltip = "Cible résolue via le port entity-link (read-only).";
+    targetDef.tooltip = "Object linked to the entity input.";
     mSpec.addParam(targetDef);
+    // Les deux programmes, choisis à la création, suivent le nœud dans le projet.
+    const auto addProgram = [this](const char* id, const char* label, const std::string& file) {
+        ParamDef d;
+        d.name = id;
+        d.label = label;
+        d.type = ParamType::SHADER;
+        d.stringVal = file;
+        d.readOnly = d.creationOnly = true;
+        d.tooltip = "Shader file, chosen when the node is created.";
+        mSpec.addParam(d);
+    };
+    addProgram("vert_shader", "Vertex shader", vertPath);
+    addProgram("frag_shader", "Fragment shader", fragPath);
     setParamSpec(&mSpec);
 
-    loadShader(vertPath, fragPath.empty() ? "shaders/passthrough.frag" : fragPath);
+    loadShader(vertPath, fragPath.empty() ? "passthrough.frag" : fragPath);
+}
+
+std::vector<std::pair<std::string, float>> ShaderFxNode::floatUniforms(const std::string& source) {
+    static const std::regex declaration(R"(uniform\s+float\s+(\w+)\s*;(?:[^\n]*?\bdef\s+(-?\d+(?:\.\d+)?))?)");
+    std::vector<std::pair<std::string, float>> found;
+    for (std::sregex_iterator it(source.begin(), source.end(), declaration), end; it != end; ++it)
+        found.emplace_back((*it)[1].str(), (*it)[2].matched ? std::stof((*it)[2].str()) : 0.0f);
+    return found;
 }
 
 void ShaderFxNode::parseUniforms(const std::string& source) {
@@ -54,16 +75,10 @@ void ShaderFxNode::parseUniforms(const std::string& source) {
         "tex0", "rt0", "prevFrame"
     };
 
-    // Match uniform float
-    std::regex floatRx(R"(uniform\s+float\s+(\w+)\s*;)");
-    std::sregex_iterator it(source.begin(), source.end(), floatRx);
-    std::sregex_iterator end;
-
-    for (; it != end; ++it) {
-        std::string uname = (*it)[1].str();
+    for (const auto& [uname, value] : floatUniforms(source)) {
         if (ogreAutoParams.count(uname) == 0) {
-            mUniforms.push_back({uname, 0.0f});
-            addInput(new AnimationPort(uname, 0.0f));
+            mUniforms.push_back({uname, value});
+            addInput(new AnimationPort(uname, value));
             if (uname == "bass" || uname == "mid" || uname == "high")
                 mHasAudioUniforms = true;
         }
@@ -71,8 +86,7 @@ void ShaderFxNode::parseUniforms(const std::string& source) {
 
     // Match uniform vec2/vec3/vec4 → expand to component ports
     std::regex vecRx(R"(uniform\s+(vec[234])\s+(\w+)\s*;)");
-    std::sregex_iterator vit(source.begin(), source.end(), vecRx);
-    for (; vit != end; ++vit) {
+    for (std::sregex_iterator vit(source.begin(), source.end(), vecRx), end; vit != end; ++vit) {
         std::string type = (*vit)[1].str();
         std::string uname = (*vit)[2].str();
         if (ogreAutoParams.count(uname) != 0 || autoSamplers.count(uname) != 0) continue;
@@ -92,8 +106,15 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
     auto& matMgr = Ogre::MaterialManager::getSingleton();
     std::string grp = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
 
+    // Un plugin range ses shaders dans son propre groupe.
+    const auto open = [&](const std::string& path) {
+        auto& groups = Ogre::ResourceGroupManager::getSingleton();
+        const bool elsewhere = !groups.resourceExists(grp, path) && groups.resourceExistsInAnyGroup(path);
+        return groups.openResource(path, elsewhere ? groups.findGroupContainingResource(path) : grp);
+    };
+
     // Read vertex shader source to parse uniforms
-    auto vertDataStream = Ogre::ResourceGroupManager::getSingleton().openResource(vertPath, grp);
+    auto vertDataStream = open(vertPath);
     std::string vertSource = vertDataStream->getAsString();
     parseUniforms(vertSource);
 
@@ -107,7 +128,7 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
     vp->setParameter("input_operation_type", "triangle_list");
 
     // Read fragment shader and parse its uniforms too
-    auto fragDataStream = Ogre::ResourceGroupManager::getSingleton().openResource(fragPath, grp);
+    auto fragDataStream = open(fragPath);
     std::string fragSource = fragDataStream->getAsString();
     parseUniforms(fragSource);
 
@@ -136,24 +157,20 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
         mNeedsTex0 = true;
     }
 
-    // Set OGRE auto-params
     mVertParams = pass->getVertexProgramParameters();
-    mVertParams->setNamedAutoConstant("worldViewProj",
-        Ogre::GpuProgramParameters::ACT_WORLDVIEWPROJ_MATRIX);
-    mVertParams->setNamedAutoConstant("world",
-        Ogre::GpuProgramParameters::ACT_WORLD_MATRIX);
-
     mFragParams = pass->getFragmentProgramParameters();
-    try {
-        mFragParams->setNamedAutoConstant("lightDiffuse",
-            Ogre::GpuProgramParameters::ACT_LIGHT_DIFFUSE_COLOUR, 0);
-        mFragParams->setNamedAutoConstant("ambientLight",
-            Ogre::GpuProgramParameters::ACT_AMBIENT_LIGHT_COLOUR);
-        mFragParams->setNamedAutoConstant("materialDiffuse",
-            Ogre::GpuProgramParameters::ACT_SURFACE_DIFFUSE_COLOUR);
-    } catch (...) {
-        // Fragment shader may not use all auto-params
-    }
+    // Un réglage peut n'exister que dans un des deux programmes.
+    mVertParams->setIgnoreMissingParams(true);
+    mFragParams->setIgnoreMissingParams(true);
+    using Params = Ogre::GpuProgramParameters;
+    const auto bind = [](const Ogre::GpuProgramParametersSharedPtr& params, const char* name, Params::AutoConstantType type) {
+        if (params->_findNamedConstantDefinition(name, false)) params->setNamedAutoConstant(name, type, 0);
+    };
+    bind(mVertParams, "worldViewProj", Params::ACT_WORLDVIEWPROJ_MATRIX);
+    bind(mVertParams, "world", Params::ACT_WORLD_MATRIX);
+    bind(mFragParams, "lightDiffuse", Params::ACT_LIGHT_DIFFUSE_COLOUR);
+    bind(mFragParams, "ambientLight", Params::ACT_AMBIENT_LIGHT_COLOUR);
+    bind(mFragParams, "materialDiffuse", Params::ACT_SURFACE_DIFFUSE_COLOUR);
 
     BBFX_DLOG("[ShaderFxNode] Loaded: " << vertPath << " + " << fragPath
               << " (" << mUniforms.size() << " uniforms"
@@ -258,9 +275,9 @@ void ShaderFxNode::resolveTarget() {
 
 void ShaderFxNode::applyToEntity(Ogre::Entity* entity) {
     if (!entity || !mMaterial) return;
-    if (mEntity == entity) return; // already applied
+    if (mEntity.get() == entity) return; // already applied
 
-    mEntity = entity;
+    mEntity.reset(entity);
     mOriginalMaterials.clear();
 
     // If shader needs tex0, copy the original diffuse texture to our material
@@ -278,35 +295,33 @@ void ShaderFxNode::applyToEntity(Ogre::Entity* entity) {
         }
     }
 
-    for (unsigned i = 0; i < mEntity->getNumSubEntities(); ++i) {
-        mOriginalMaterials.push_back(mEntity->getSubEntity(i)->getMaterialName());
-        mEntity->getSubEntity(i)->setMaterial(mMaterial);
+    for (unsigned i = 0; i < entity->getNumSubEntities(); ++i) {
+        mOriginalMaterials.push_back(entity->getSubEntity(i)->getMaterialName());
+        entity->getSubEntity(i)->setMaterial(mMaterial);
     }
 }
 
 void ShaderFxNode::detachFromEntity() {
-    if (!mEntity) return;
-    try {
-        for (unsigned i = 0; i < mEntity->getNumSubEntities() && i < mOriginalMaterials.size(); ++i) {
-            auto origMat = Ogre::MaterialManager::getSingleton().getByName(mOriginalMaterials[i]);
-            if (origMat) mEntity->getSubEntity(i)->setMaterial(origMat);
-        }
-    } catch (...) {}
-    mEntity = nullptr;
+    // Si l'objet a été recréé ou supprimé, il n'y a plus rien à lui rendre.
+    if (auto* entity = mEntity.get()) {
+        try {
+            for (unsigned i = 0; i < entity->getNumSubEntities() && i < mOriginalMaterials.size(); ++i) {
+                auto origMat = Ogre::MaterialManager::getSingleton().getByName(mOriginalMaterials[i]);
+                if (origMat) entity->getSubEntity(i)->setMaterial(origMat);
+            }
+        } catch (...) {}
+    }
+    mEntity.reset();
     mOriginalMaterials.clear();
 }
 
-float ShaderFxNode::computeBpmFallback(const std::string& uniformName,
-                                       float totalTime, float bpm) const {
-    if (bpm <= 0.0f) bpm = 120.0f;
-    float beatsPerSec = bpm / 60.0f;
-
+float ShaderFxNode::beatPulse(const std::string& uniformName, float beat) const {
     // Multiplier: bass=quarter notes (1x), mid=eighth notes (2x), high=sixteenth notes (4x)
     float mult = 1.0f;
     if (uniformName == "mid")  mult = 2.0f;
     if (uniformName == "high") mult = 4.0f;
 
-    float phase = totalTime * beatsPerSec * mult;
+    float phase = beat * mult;
     float frac = phase - std::floor(phase); // 0..1 sawtooth
 
     // Exponential decay envelope: sharp attack, smooth decay
@@ -326,14 +341,12 @@ void ShaderFxNode::update() {
 
     // BPM fallback: check which audio ports are unconnected (only if shader has audio uniforms)
     bool bpmFallbackBass = false, bpmFallbackMid = false, bpmFallbackHigh = false;
-    float bpmVal = 120.0f;
-    float totalTime = 0.0f;
+    float beat = 0.0f;
     if (mHasAudioUniforms) {
         auto* animator = Animator::instance();
         auto* timeNode = RootTimeNode::instance();
         if (animator && timeNode) {
-            bpmVal = timeNode->getBPM();
-            totalTime = timeNode->getTotalTime();
+            beat = timeNode->getBeat();
             auto& ins = getInputs();
             auto checkPort = [&](const std::string& name) -> bool {
                 auto it = ins.find(name);
@@ -375,17 +388,11 @@ void ShaderFxNode::update() {
         if ((u.name == "bass" && bpmFallbackBass) ||
             (u.name == "mid"  && bpmFallbackMid)  ||
             (u.name == "high" && bpmFallbackHigh)) {
-            val = computeBpmFallback(u.name, totalTime, bpmVal);
+            val = beatPulse(u.name, beat);
         }
 
-        if (mVertParams) {
-            try { mVertParams->setNamedConstant(u.name, val); }
-            catch (...) {}
-        }
-        if (mFragParams) {
-            try { mFragParams->setNamedConstant(u.name, val); }
-            catch (...) {}
-        }
+        mVertParams->setNamedConstant(u.name, val);
+        mFragParams->setNamedConstant(u.name, val);
     }
 
     // Set vec uniforms
@@ -397,20 +404,18 @@ void ShaderFxNode::update() {
         }
         if (size == 2) {
             Ogre::Vector2 v(comps[0], comps[1]);
-            if (mVertParams) { try { mVertParams->setNamedConstant(name, v); } catch (...) {} }
-            if (mFragParams) { try { mFragParams->setNamedConstant(name, v); } catch (...) {} }
+            mVertParams->setNamedConstant(name, v);
+            mFragParams->setNamedConstant(name, v);
         } else if (size == 3) {
             Ogre::Vector3 v(comps[0], comps[1], comps[2]);
-            if (mVertParams) { try { mVertParams->setNamedConstant(name, v); } catch (...) {} }
-            if (mFragParams) { try { mFragParams->setNamedConstant(name, v); } catch (...) {} }
+            mVertParams->setNamedConstant(name, v);
+            mFragParams->setNamedConstant(name, v);
         } else if (size == 4) {
             Ogre::Vector4 v(comps[0], comps[1], comps[2], comps[3]);
-            if (mVertParams) { try { mVertParams->setNamedConstant(name, v); } catch (...) {} }
-            if (mFragParams) { try { mFragParams->setNamedConstant(name, v); } catch (...) {} }
+            mVertParams->setNamedConstant(name, v);
+            mFragParams->setNamedConstant(name, v);
         }
     }
-
-    fireUpdate();
 }
 
 void ShaderFxNode::cleanup() {

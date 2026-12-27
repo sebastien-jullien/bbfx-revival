@@ -2,6 +2,8 @@
 
 #include <iostream>
 
+#include "ManualMesh.h"
+
 #include <OgreHardwareVertexBuffer.h>
 #include <OgreManualObject.h>
 #include <OgreMesh.h>
@@ -18,13 +20,18 @@ namespace {
 
 constexpr size_t kFloatsPerVertex = 8;  // pos3 + normal3 + uv2
 
-void setMeshName(Ogre::MeshPtr mesh, const std::string& name) {
-    if (!mesh) return;
-    // OGRE does not expose a "rename" API, but we can re-register a
-    // shallow clone under the requested name if it differs.
-    if (mesh->getName() == name) return;
-    Ogre::MeshPtr aliased = mesh->clone(name);
-    (void)aliased;
+/// Publie sous son nom un maillage fabriqué sous un nom provisoire.
+std::string publish(const Ogre::MeshPtr& mesh, const std::string& name) {
+    if (!mesh || name.empty()) return {};
+    try {
+        releaseManualMesh(name);
+        mesh->clone(name);
+        Ogre::MeshManager::getSingleton().remove(mesh);
+        return name;
+    } catch (const std::exception& e) {
+        std::cerr << "[GeometryGenerator] " << name << " failed: " << e.what() << std::endl;
+        return {};
+    }
 }
 
 } // anonymous
@@ -41,6 +48,7 @@ std::string GeometryGenerator::createMesh(const std::string& name,
         return {};
     }
     try {
+        releaseManualMesh(name);
         Ogre::ManualObject mo(name);
         std::string mat = material.empty() ? "BaseWhiteNoLighting" : material;
         mo.begin(mat, Ogre::RenderOperation::OT_TRIANGLE_LIST);
@@ -120,30 +128,26 @@ bool GeometryGenerator::updateVertices(const std::string& meshName,
     }
 }
 
-std::string GeometryGenerator::createSphere(const std::string& name, float /*radius*/,
+std::string GeometryGenerator::createSphere(const std::string& name, float radius,
                                                    int rings, int segments) {
-    auto mesh = MeshGenerator::generateSphere(rings, segments);
-    setMeshName(mesh, name);
-    return mesh ? name : std::string();
+    auto mesh = MeshGenerator::generateSphere(rings, segments, radius);
+    return publish(mesh, name);
 }
 std::string GeometryGenerator::createPlane(const std::string& name, float w, float h,
                                                  int segX, int segY) {
     auto mesh = MeshGenerator::generatePlane(w, h, segX, segY);
-    setMeshName(mesh, name);
-    return mesh ? name : std::string();
+    return publish(mesh, name);
 }
 std::string GeometryGenerator::createCylinder(const std::string& name, float radius,
                                                     float height, int segments) {
     auto mesh = MeshGenerator::generateCylinder(radius, height, segments);
-    setMeshName(mesh, name);
-    return mesh ? name : std::string();
+    return publish(mesh, name);
 }
 std::string GeometryGenerator::createTorus(const std::string& name,
                                                  float majorRadius, float minorRadius,
                                                  int rings, int segments) {
     auto mesh = MeshGenerator::generateTorus(majorRadius, minorRadius, rings, segments);
-    setMeshName(mesh, name);
-    return mesh ? name : std::string();
+    return publish(mesh, name);
 }
 
 } // namespace bbfx

@@ -1,6 +1,9 @@
 #include "Engine.h"
 #include "StatsOverlay.h"
 #include "AssetManifest.h"
+#include "PrimitiveNodes.h"
+#include "UserPaths.h"
+#include "../video/TheoraClip.h"
 #include "../record/VideoExporter.h"
 #include <OgreOverlaySystem.h>
 #include <OgreViewport.h>
@@ -47,6 +50,15 @@ private:
 };
 
 static std::unique_ptr<ShaderGeneratorResolver> sShaderResolver;
+
+class ShaderRelease : public Ogre::RenderQueueListener {
+public:
+    void postRenderQueues() override {
+        auto* render = Ogre::Root::getSingleton().getRenderSystem();
+        for (int type = 0; type < Ogre::GPT_COUNT; ++type)
+            render->unbindGpuProgram(static_cast<Ogre::GpuProgramType>(type));
+    }
+};
 
 std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
     auto current = std::filesystem::absolute(start);
@@ -100,7 +112,7 @@ Engine::Engine(sol::state& lua, SDL_WindowFlags extraWindowFlags, bool deferOgre
 
 // ── Phase 2: OGRE init ────────────────────────────────────────────────────────
 void Engine::initOGRE(bool externalGLContext) {
-    mRoot = new Ogre::Root("", "", "bbfx.log");
+    mRoot = new Ogre::Root("", "", (UserPaths::settingsDir() / "bbfx.log").string());
     loadOgrePlugins();
 
     // If --d3d11 was requested at runtime but D3D11 plugin wasn't compiled in,
@@ -129,6 +141,12 @@ void Engine::initOGRE(bool externalGLContext) {
         throw Exception("No render system available");
     }
     mRoot->setRenderSystem(rs);
+    // Les deux programmes d'un objet se raccordent par le nom de leurs variables. Séparés, ils se
+    // raccorderaient par l'ordre de déclaration : un shader choisi seul rendait l'objet invisible.
+    if (rs->getConfigOptions().count("Separate Shader Objects")) rs->setConfigOption("Separate Shader Objects", "No");
+    // Diagnostic : les refus du pilote graphique vont dans le journal.
+    if (std::getenv("BBFX_GL_DEBUG") && rs->getConfigOptions().count("Debug Layer"))
+        rs->setConfigOption("Debug Layer", "On");
     mRoot->initialise(false);
 
     Ogre::NameValuePairList params;
@@ -139,6 +157,7 @@ void Engine::initOGRE(bool externalGLContext) {
 
     mOverlaySystem = new Ogre::OverlaySystem();
     mSceneManager->addRenderQueueListener(mOverlaySystem);
+    releaseShadersAfterDrawing(*mSceneManager);
 
     // Initialize RTSS (auto-generates shaders for fixed-function materials)
     if (Ogre::RTShader::ShaderGenerator::initialize()) {
@@ -246,6 +265,11 @@ void Engine::loadResources() {
     Ogre::ResourceGroupManager::getSingleton().initialiseAllResourceGroups();
 }
 
+void Engine::releaseShadersAfterDrawing(Ogre::SceneManager& scene) {
+    static ShaderRelease release;
+    scene.addRenderQueueListener(&release);
+}
+
 void Engine::fillWindowParams(Ogre::NameValuePairList& params, bool externalGLContext) {
     params["externalWindowHandle"] = getNativeWindowHandle(mWindow);
     if (externalGLContext) {
@@ -272,8 +296,7 @@ void Engine::startRendering() {
         time->reset();
     }
 
-    mStopQueued = false;
-    SDL_Event evt;
+    SDL_Event evt;   // un script a pu demander l'arrêt avant la première image
 
     while (!mStopQueued) {
         // Input capture (once per frame, before events)
@@ -345,13 +368,20 @@ void Engine::stopRendering() {
 }
 
 void Engine::setOfflineMode(int fps) {
-    mOfflineMode = true;
-    mOfflineDt = 1.0f / static_cast<float>(fps);
-    std::cout << "[Engine] Offline mode: " << fps << " fps (dt=" << mOfflineDt << ")" << std::endl;
+    const float step = 1.0f / static_cast<float>(std::max(1, fps));
+    if (auto* time = RootTimeNode::instance()) time->setFixedStep(step);
+    TheoraClip::setSynchronous(true);
+    std::cout << "[Engine] Offline mode: " << fps << " fps (dt=" << step << ")" << std::endl;
+}
+
+float Engine::getOfflineDt() const {
+    const auto* time = RootTimeNode::instance();
+    return time ? time->getFixedStep() : 0.0f;
 }
 
 void Engine::setOnlineMode() {
-    mOfflineMode = false;
+    if (auto* time = RootTimeNode::instance()) time->setFixedStep(0.0f);
+    TheoraClip::setSynchronous(false);
     std::cout << "[Engine] Online mode (real-time)" << std::endl;
 }
 
@@ -365,9 +395,17 @@ void Engine::clearVideoExporter(VideoExporter* exporter) {
     }
 }
 
+Ogre::RenderTarget* Engine::getPictureTarget() const { return mRenderWindow; }
+
+void Engine::savePicture(const std::string& path) {
+    if (!mRenderWindow) throw std::runtime_error("nothing to capture");
+    mRenderWindow->writeContentsToFile(path);
+}
+
 void Engine::screenshot() {
     if (mRenderWindow) {
-        Ogre::String filename = mRenderWindow->writeContentsToTimestampedFile("screenshot_", ".png");
+        const auto filename = UserPaths::datedFile(UserPaths::documentsDir("screenshots"), ".png").string();
+        savePicture(filename);
         cout << "[screenshot] Saved: " << filename << endl;
     }
 }

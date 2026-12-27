@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-06-01T21:39:02Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -89,21 +128,21 @@
         "outputNames": [],
         "params": {
           "animation_name": "Walk",
-          "available_animations": "",
+          "available_animations": "Attack1, Attack2, Attack3, Backflip, Block, Climb, Crouch, Death1, Death2, HighJump, Idle1, Idle2, Idle3, Jump, JumpNoHeight, Kick, SideKick, Spin, Stealth, Walk",
           "loop": true,
-          "target_entity": ""
+          "target_entity": "ninja"
         },
         "ports": {
-          "dt": 0.0,
+          "dt": 0.01799979992210865,
           "enabled": 1.0,
           "entity": 0.0,
           "play": 1.0,
-          "speed": 1.0,
+          "speed": 1.7000000476837158,
           "time": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "AnimationStateNode"
       },
@@ -126,11 +165,11 @@
         "outputNames": [],
         "params": {
           "crane_amplitude": 10.0,
-          "crane_speed": 0.30000001192092896,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
+          "crane_speed": 0.6000000238418579,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
           "fly_axis": 2,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "mode": "orbit",
           "orbit_height": 5.0,
@@ -142,21 +181,21 @@
         },
         "ports": {
           "crane_amplitude": 10.0,
-          "crane_speed": 0.30000001192092896,
-          "damping": 0.10000000149011612,
-          "dolly_speed": 2.0,
-          "dt": 0.01600000075995922,
+          "crane_speed": 0.6000000238418579,
+          "damping": 0.009999999776482582,
+          "dolly_speed": 4.0,
+          "dt": 0.01799979992210865,
           "enabled": 1.0,
-          "fly_speed": 5.0,
+          "fly_speed": 10.0,
           "fov": 45.0,
           "orbit_height": 18.0,
           "orbit_radius": 80.0,
-          "orbit_speed": 0.11999999731779099,
+          "orbit_speed": 0.23999999463558197,
           "shake_intensity": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 566.0
         },
         "type": "CameraNode"
       },
@@ -207,8 +246,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 340.0,
+          "y": 0.0
         },
         "type": "GamepadNode"
       },
@@ -227,9 +266,9 @@
         "outputNames": [],
         "params": {
           "diffuse": [
-            1.0,
-            1.0,
-            1.0,
+            0.30000001192092896,
+            0.4000000059604645,
+            0.800000011920929,
             1.0
           ],
           "light_type": "point",
@@ -246,8 +285,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 926.0
         },
         "type": "LightNode"
       },
@@ -285,8 +324,8 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 1198.0
         },
         "type": "LightNode"
       },
@@ -294,6 +333,7 @@
         "id": "ninja",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -309,13 +349,14 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "ninja.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": -20.0,
           "position.z": 0.0,
@@ -328,8 +369,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 206.0
         },
         "type": "SceneObjectNode"
       },
@@ -349,15 +390,15 @@
           "operation": "add"
         },
         "ports": {
-          "a": 0.0,
-          "b": 0.17000000178813934,
+          "a": -0.0,
+          "b": 1.7000000476837158,
           "enabled": 1.0,
           "operation": 0.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 0.0
         },
         "type": "MathNode"
       },
@@ -378,14 +419,14 @@
         },
         "ports": {
           "a": 0.0,
-          "b": -0.5,
+          "b": -5.0,
           "enabled": 1.0,
           "operation": 2.0,
           "t": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 0.0
         },
         "type": "MathNode"
       },
@@ -406,8 +447,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       }
@@ -420,6 +461,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -468,40 +511,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -603,29 +612,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

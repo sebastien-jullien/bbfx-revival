@@ -11,9 +11,11 @@
 
 #include "plugin/InspectorWidgetRegistry.h"
 #include "plugin/PluginErrorLog.h"
+#include "plugin/PluginNode.h"
 #include "plugin/PluginRegistry.h"
 #include "plugin/PluginSandbox.h"
 #include "plugin/PluginValidator.h"
+#include "core/UserPaths.h"
 #include "network/HttpClient.h"
 #include "network/ZipExtractor.h"
 #include "studio/NodeTypeRegistry.h"
@@ -21,10 +23,8 @@
 #include "studio/SettingsManager.h"
 
 #ifdef _WIN32
-#include <shlobj.h>
 #include <windows.h>
 #else
-#include <pwd.h>
 #include <unistd.h>
 #endif
 
@@ -50,54 +50,24 @@ PluginManager& PluginManager::instance() {
     return inst;
 }
 
-static fs::path detectUserDocumentsDir() {
-#ifdef _WIN32
-    wchar_t* path = nullptr;
-    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Documents, 0, nullptr, &path)) && path) {
-        fs::path p(path);
-        CoTaskMemFree(path);
-        return p;
-    }
-    return fs::current_path();
-#else
-    const char* home = std::getenv("HOME");
-    if (!home) {
-        struct passwd* pw = getpwuid(getuid());
-        if (pw) home = pw->pw_dir;
-    }
-    return home ? fs::path(home) / "Documents" : fs::current_path();
-#endif
-}
-
-static fs::path detectExecutableDir() {
-#ifdef _WIN32
-    wchar_t buf[MAX_PATH];
-    DWORD len = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-    if (len > 0 && len < MAX_PATH) {
-        return fs::path(std::wstring(buf, len)).parent_path();
-    }
-    return fs::current_path();
-#else
-    char buf[4096];
-    ssize_t len = readlink("/proc/self/exe", buf, sizeof(buf) - 1);
-    if (len > 0) {
-        buf[len] = 0;
-        return fs::path(buf).parent_path();
-    }
-    return fs::current_path();
-#endif
-}
-
 fs::path PluginManager::getUserPluginsDir() const {
-    return detectUserDocumentsDir() / "BBFx" / "plugins";
+    return UserPaths::documentsDir() / "plugins";
 }
 
 fs::path PluginManager::getBundledPluginsDir() const {
-    return detectExecutableDir() / "plugins";
+    return UserPaths::programDir() / "lua" / "plugins";
 }
 
+namespace {
+
+bool isRunning(const PluginInfo& info) {
+    return info.state == PluginState::LOADED || info.state == PluginState::ENABLED;
+}
+
+} // namespace
+
 void PluginManager::scanDirectories() {
-    mPlugins.clear();
+    auto previous = std::exchange(mPlugins, {});
 
     fs::path userDir = getUserPluginsDir();
     fs::path bundledDir = getBundledPluginsDir();
@@ -109,6 +79,55 @@ void PluginManager::scanDirectories() {
 
     scanSingleDirectory(userDir, /*isBuiltin=*/false);
     scanSingleDirectory(bundledDir, /*isBuiltin=*/true);
+
+    std::vector<std::string> restart;
+    for (auto& [id, old] : previous) {
+        if (!isRunning(old) && old.state != PluginState::DISABLED) continue;
+        const auto found = mPlugins.find(id);
+        if (found != mPlugins.end() && found->second.directoryPath == old.directoryPath) {
+            found->second = std::move(old);
+            continue;
+        }
+        // Son dossier est parti, ou une version installée prend la place du plugin livré.
+        if (old.state == PluginState::ENABLED && found != mPlugins.end()) restart.push_back(id);
+        dropSandbox(old);
+    }
+    for (const auto& id : restart) enable(id, /*restored=*/true);
+}
+
+std::optional<PluginInfo> PluginManager::readPlugin(const fs::path& dir, bool isBuiltin) {
+    std::error_code ec;
+    const fs::path manifestPath = dir / "manifest.json";
+    if (!fs::exists(manifestPath, ec)) return std::nullopt;
+
+    std::string err;
+    std::optional<PluginManifest> manifest;
+    try {
+        std::ifstream f(manifestPath);
+        manifest = PluginManifest::fromJson(nlohmann::json::parse(f), err);
+    } catch (const std::exception& e) {
+        err = e.what();
+    }
+    if (!manifest) {
+        // Sans identifiant lisible il ne peut pas figurer dans la liste : on le dit au moins.
+        PluginErrorLog::instance().push(dir.filename().string(), PluginErrorLog::Severity::Error,
+                                        "manifest.json: " + err, "scan");
+        std::cerr << "[PluginManager] " << dir.filename().string() << ": manifest.json: " << err << std::endl;
+        return std::nullopt;
+    }
+
+    PluginInfo info;
+    info.id = manifest->id;
+    info.directoryPath = dir;
+    info.manifest = std::move(*manifest);
+    info.isBuiltin = isBuiltin;
+    info.resourceGroupName = "Plugin_" + info.id;
+    info.installedAt = std::chrono::system_clock::now();
+
+    const PluginValidator::Result res = PluginValidator::validate(info.directoryPath, info.manifest);
+    info.state = res.ok ? PluginState::VALIDATED : PluginState::FAILED;
+    for (const auto& error : res.errors) info.lastError += (info.lastError.empty() ? "" : "; ") + error;
+    return info;
 }
 
 void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
@@ -120,54 +139,29 @@ void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
     for (const auto& entry : fs::directory_iterator(dir, ec)) {
         if (ec) break;
         if (!entry.is_directory()) continue;
-
-        fs::path manifestPath = entry.path() / "manifest.json";
-        if (!fs::exists(manifestPath, ec)) continue;
-
-        std::ifstream f(manifestPath);
-        if (!f.is_open()) continue;
-
-        nlohmann::json j;
-        try {
-            f >> j;
-        } catch (const std::exception&) {
-            continue;
-        }
-
-        std::string err;
-        auto manifestOpt = PluginManifest::fromJson(j, err);
-        if (!manifestOpt) continue;
-
-        PluginInfo info;
-        info.id = manifestOpt->id;
-        info.directoryPath = entry.path();
-        info.manifest = std::move(*manifestOpt);
-        info.isBuiltin = isBuiltin;
-        info.state = PluginState::DISCOVERED;
-        info.resourceGroupName = "Plugin_" + info.id;
-        info.installedAt = std::chrono::system_clock::now();
-
+        // Export en cours ou interrompu.
+        if (entry.path().filename().string().rfind(".", 0) == 0) continue;
+        auto info = readPlugin(entry.path(), isBuiltin);
+        if (!info) continue;
         // If we already saw this id from user dir, prefer the user version
         // (user installation overrides bundled).
-        auto it = mPlugins.find(info.id);
+        auto it = mPlugins.find(info->id);
         if (it != mPlugins.end() && !it->second.isBuiltin) continue;
-
-        // Validate after basic parse.
-        PluginValidator::Result res = PluginValidator::validate(info.directoryPath, info.manifest);
-        if (res.ok) {
-            info.state = PluginState::VALIDATED;
-        } else {
-            info.state = PluginState::FAILED;
-            std::ostringstream oss;
-            for (size_t i = 0; i < res.errors.size(); ++i) {
-                if (i) oss << "; ";
-                oss << res.errors[i];
-            }
-            info.lastError = oss.str();
-        }
-
-        mPlugins[info.id] = std::move(info);
+        mPlugins[info->id] = std::move(*info);
     }
+}
+
+bool PluginManager::refresh(PluginInfo& info) {
+    tearDownRegistrations(info);
+    auto fresh = readPlugin(info.directoryPath, info.isBuiltin);
+    if (!fresh || fresh->id != info.id) {
+        info.lastError = "its folder or its manifest can no longer be read";
+        info.state = PluginState::FAILED;
+        return false;
+    }
+    fresh->installedAt = info.installedAt;
+    info = std::move(*fresh);
+    return info.state == PluginState::VALIDATED;
 }
 
 std::vector<std::string> PluginManager::listPlugins() const {
@@ -198,15 +192,64 @@ void PluginManager::setLuaState(sol::state& lua) {
     mLua = &lua;
 }
 
-void PluginManager::tearDownRegistrations(PluginInfo& info) {
+void PluginManager::releaseLua() {
+    for (auto& [id, info] : mPlugins) {
+        tearDownRegistrations(info);
+        info.onEnable = info.onDisable = info.onUnload = {};
+        info.sandbox = {};
+    }
+    mPendingTearDown.clear();
+    mLua = nullptr;
+}
+
+void PluginManager::tearDownRegistrations(PluginInfo& info, const std::string& reason) {
     // Remove every NodeTypeRegistry entry that was contributed by this plugin
     // before the sandbox is destroyed — otherwise the factory would still
     // hold a sol::function pointing at a dead environment.
+    PluginNode::stop(info.id, reason);
     NodeTypeRegistry::instance().unregisterByPlugin(info.id);
     InspectorWidgetRegistry::instance().unregisterByPlugin(info.id);
+    if (mReleasePanels) mReleasePanels(info.id);
     info.registeredNodeTypes.clear();
     info.registeredPresets.clear();
+    info.presets.clear();
     PluginRegistry::instance().clearPlugin(info.id);
+    std::erase(mPendingTearDown, info.id);
+}
+
+void PluginManager::dropSandbox(PluginInfo& info) {
+    if (info.onUnload.valid() && info.state != PluginState::FAILED) {
+        const auto r = info.onUnload();
+        if (!r.valid()) {
+            const sol::error err = r;
+            info.lastError = std::string("onUnload error: ") + err.what();
+            std::cerr << "[PluginManager] " << info.id << ": " << info.lastError << std::endl;
+        }
+    }
+    tearDownRegistrations(info);
+    info.onEnable = info.onDisable = info.onUnload = {};
+    info.sandbox = {};
+}
+
+bool PluginManager::fail(PluginInfo& info, const std::string& error, const char* where) {
+    info.lastError = error;
+    info.state = PluginState::FAILED;
+    std::cerr << "[PluginManager] " << info.id << ": " << error << std::endl;
+    PluginErrorLog::instance().push(info.id, PluginErrorLog::Severity::Error, error, where);
+    tearDownRegistrations(info, "its plugin has failed");
+    return false;
+}
+
+void PluginManager::processPending() {
+    for (const auto& id : std::exchange(mPendingTearDown, {}))
+        if (auto* info = getPluginMutable(id)) tearDownRegistrations(*info, "its plugin has failed");
+}
+
+std::optional<sol::table> PluginManager::preset(const std::string& fullId) const {
+    const auto* info = getPlugin(PluginRegistry::instance().ownerOfPreset(fullId));
+    if (!info) return std::nullopt;
+    const auto it = info->presets.find(fullId);
+    return it == info->presets.end() ? std::nullopt : std::optional<sol::table>(it->second);
 }
 
 bool PluginManager::load(const std::string& id) {
@@ -221,10 +264,11 @@ bool PluginManager::load(const std::string& id) {
     }
     if (info->state != PluginState::VALIDATED && info->state != PluginState::DISABLED &&
         info->state != PluginState::UNLOADED) {
-        info->lastError = "load refused in state " + std::string(toString(info->state));
+        std::cerr << "[PluginManager] load refused for " << id << ", state " << toString(info->state) << std::endl;
         return false;
     }
-
+    dropSandbox(*info);
+    info->lastError.clear();
     info->state = PluginState::DISCOVERED;  // reset intermediate
 
     // Create the OGRE resource group for this plugin up-front so the sandbox
@@ -232,50 +276,18 @@ bool PluginManager::load(const std::string& id) {
     // destroyed at unload(). ensureResourceGroup() inside
     // PluginSandboxApi.cpp remains idempotent as a safety net for plugins
     // that are loaded without going through this code path (tests).
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (!rgm.resourceGroupExists(info->resourceGroupName)) {
-        rgm.createResourceGroup(info->resourceGroupName, /*inGlobalPool=*/false);
-    }
-    bool locationKnown = false;
-    try {
-        const auto locs = rgm.listResourceLocations(info->resourceGroupName);
-        for (const auto& l : *locs) {
-            if (l == info->directoryPath.string()) { locationKnown = true; break; }
-        }
-    } catch (const std::exception&) { /* fresh group */ }
-    if (!locationKnown) {
-        try {
-            rgm.addResourceLocation(info->directoryPath.string(), "FileSystem",
-                                    info->resourceGroupName, /*recursive=*/true);
-        } catch (const std::exception& e) {
-            std::cerr << "[PluginManager] addResourceLocation " << id << ": "
-                      << e.what() << std::endl;
-        }
-    }
-    if (!rgm.isResourceGroupInitialised(info->resourceGroupName)) {
-        try {
-            rgm.initialiseResourceGroup(info->resourceGroupName);
-        } catch (const std::exception& e) {
-            std::cerr << "[PluginManager] initialiseResourceGroup " << id << ": "
-                      << e.what() << std::endl;
-        }
-    }
+    PluginSandbox::ensureResourceGroup(*info);
 
     // Build the sandbox and execute init.lua.
     info->sandbox = PluginSandbox::create(*mLua, *info);
 
     std::filesystem::path entryPath = info->directoryPath / info->manifest.entry;
+    // Texte seulement : du code compilé échapperait aux contrôles de Lua.
     auto result = mLua->safe_script_file(entryPath.string(), info->sandbox,
-                                          sol::script_pass_on_error);
+                                          sol::script_pass_on_error, sol::load_mode::text);
     if (!result.valid()) {
         sol::error err = result;
-        info->lastError = std::string("init.lua error: ") + err.what();
-        info->state = PluginState::FAILED;
-        std::cerr << "[PluginManager] " << id << ": " << info->lastError << std::endl;
-        PluginErrorLog::instance().push(id, PluginErrorLog::Severity::Error,
-                                         info->lastError, "load");
-        tearDownRegistrations(*info);
-        return false;
+        return fail(*info, std::string("init.lua error: ") + err.what(), "load");
     }
 
     // init.lua may return a table with lifecycle hooks.
@@ -294,13 +306,7 @@ bool PluginManager::load(const std::string& id) {
             auto r = cb();
             if (!r.valid()) {
                 sol::error err = r;
-                info->lastError = std::string("onLoad error: ") + err.what();
-                info->state = PluginState::FAILED;
-                std::cerr << "[PluginManager] " << id << ": " << info->lastError << std::endl;
-                PluginErrorLog::instance().push(id, PluginErrorLog::Severity::Error,
-                                                 info->lastError, "onLoad");
-                tearDownRegistrations(*info);
-                return false;
+                return fail(*info, std::string("onLoad error: ") + err.what(), "onLoad");
             }
         }
     }
@@ -311,7 +317,7 @@ bool PluginManager::load(const std::string& id) {
     if (info->state == PluginState::FAILED) {
         std::cerr << "[PluginManager] " << id << " load aborted: "
                   << info->lastError << std::endl;
-        tearDownRegistrations(*info);
+        tearDownRegistrations(*info, "its plugin has failed");
         return false;
     }
 
@@ -324,33 +330,31 @@ bool PluginManager::load(const std::string& id) {
     return true;
 }
 
-bool PluginManager::enable(const std::string& id) {
+bool PluginManager::enable(const std::string& id, bool restored) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
     if (info->state == PluginState::ENABLED) return true;
-    if (info->state == PluginState::VALIDATED || info->state == PluginState::UNLOADED) {
-        if (!load(id)) return false;
-    }
-    if (info->state != PluginState::LOADED && info->state != PluginState::DISABLED) {
-        info->lastError = "enable refused in state " + std::string(toString(info->state));
-        return false;
-    }
+    if (info->state == PluginState::FAILED && !refresh(*info)) return false;
+    if (info->state != PluginState::LOADED && !load(id)) return false;
     if (info->onEnable.valid()) {
-        auto r = info->onEnable();
+        const sol::object api = info->sandbox["bbfx"]["plugin"];
+        const sol::table context = mLua->create_table_with("plugin", api, "restored", restored);
+        const auto r = info->onEnable(context);
         if (!r.valid()) {
-            sol::error err = r;
-            info->lastError = std::string("onEnable error: ") + err.what();
-            info->state = PluginState::FAILED;
-            std::cerr << "[PluginManager] " << id << ": " << info->lastError << std::endl;
-            PluginErrorLog::instance().push(id, PluginErrorLog::Severity::Error,
-                                             info->lastError, "onEnable");
-            return false;
+            const sol::error err = r;
+            return fail(*info, std::string("onEnable error: ") + err.what(), "onEnable");
         }
+    }
+    // Une règle du bac à sable enfreinte par onEnable l'a déjà arrêté.
+    if (info->state == PluginState::FAILED) {
+        tearDownRegistrations(*info, "its plugin has failed");
+        return false;
     }
     info->state = PluginState::ENABLED;
     info->lastUsedAt = std::chrono::system_clock::now();
     persistEnabled(id, true);
     std::cout << "[PluginManager] " << id << " ENABLED" << std::endl;
+    if (mOnEnabled) mOnEnabled(id);
     return true;
 }
 
@@ -358,9 +362,11 @@ bool PluginManager::disable(const std::string& id) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
     if (info->state == PluginState::DISABLED) return true;
-    if (info->state != PluginState::ENABLED && info->state != PluginState::LOADED) {
-        return false;
+    if (info->state == PluginState::FAILED) {   // déjà arrêté : ne plus l'essayer au lancement
+        persistEnabled(id, false);
+        return true;
     }
+    if (!isRunning(*info)) return false;
     if (info->onDisable.valid()) {
         auto r = info->onDisable();
         if (!r.valid()) {
@@ -370,8 +376,10 @@ bool PluginManager::disable(const std::string& id) {
             std::cerr << "[PluginManager] " << id << ": " << info->lastError << std::endl;
         }
     }
+    tearDownRegistrations(*info);
     info->state = PluginState::DISABLED;
     persistEnabled(id, false);
+    ResourceEnumerator::invalidateCache();
     std::cout << "[PluginManager] " << id << " DISABLED" << std::endl;
     return true;
 }
@@ -380,27 +388,11 @@ bool PluginManager::unload(const std::string& id) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
     if (info->state == PluginState::ENABLED) disable(id);
-    if (info->onUnload.valid()) {
-        auto r = info->onUnload();
-        if (!r.valid()) {
-            sol::error err = r;
-            info->lastError = std::string("onUnload error: ") + err.what();
-            std::cerr << "[PluginManager] " << id << ": " << info->lastError << std::endl;
-        }
-    }
-
-    // Drop all references from the plugin's environment before it becomes
-    // unreachable — factories captured sol::function objects rooted in it.
-    tearDownRegistrations(*info);
-    info->onEnable = {};
-    info->onDisable = {};
-    info->onUnload = {};
-    info->sandbox = sol::environment();
-
-    auto& rgm = Ogre::ResourceGroupManager::getSingleton();
-    if (rgm.resourceGroupExists(info->resourceGroupName)) {
+    dropSandbox(*info);
+    if (auto* rgm = Ogre::ResourceGroupManager::getSingletonPtr();
+        rgm && rgm->resourceGroupExists(info->resourceGroupName)) {
         try {
-            rgm.destroyResourceGroup(info->resourceGroupName);
+            rgm->destroyResourceGroup(info->resourceGroupName);
         } catch (const std::exception& e) {
             std::cerr << "[PluginManager] unload " << id
                       << ": destroyResourceGroup: " << e.what() << std::endl;
@@ -412,6 +404,17 @@ bool PluginManager::unload(const std::string& id) {
     ResourceEnumerator::invalidateCache();
     std::cout << "[PluginManager] " << id << " UNLOADED" << std::endl;
     return true;
+}
+
+bool PluginManager::reload(const std::string& id, bool activate) {
+    auto* info = getPluginMutable(id);
+    if (!info) return false;
+    const auto& wanted = SettingsManager::instance().get().enabledPlugins;
+    const bool active = activate || info->state == PluginState::ENABLED
+        || std::find(wanted.begin(), wanted.end(), id) != wanted.end();
+    unload(id);
+    if (!refresh(*info)) return false;
+    return !active || enable(id, /*restored=*/true);
 }
 
 bool PluginManager::uninstall(const std::string& id) {
@@ -623,16 +626,16 @@ void PluginManager::persistEnabled(const std::string& id, bool enabled) {
 }
 
 void PluginManager::autoEnableFromSettings() {
-    const auto& list = SettingsManager::instance().get().enabledPlugins;
+    const auto list = SettingsManager::instance().get().enabledPlugins;
     for (const auto& id : list) {
         auto* info = getPluginMutable(id);
         if (!info) {
             std::cerr << "[PluginManager] autoEnable: '" << id
-                      << "' is in settings but not installed — skipped" << std::endl;
+                      << "' is in settings but not installed - skipped" << std::endl;
             continue;
         }
         if (info->state != PluginState::VALIDATED) continue;
-        if (!enable(id)) {
+        if (!enable(id, /*restored=*/true)) {
             std::cerr << "[PluginManager] autoEnable: '" << id
                       << "' failed: " << info->lastError << std::endl;
         }
@@ -653,14 +656,11 @@ void PluginManager::onSandboxViolation(const std::string& id, const std::string&
     PluginErrorLog::instance().push(id, PluginErrorLog::Severity::Error,
                                      detail, "sandbox");
 
-    // If the plugin is currently active, disable it immediately. Keep the
-    // state machine coherent — a failing plugin stays in FAILED until the
-    // user explicitly unloads it.
-    if (info->state == PluginState::ENABLED || info->state == PluginState::LOADED) {
-        // Do not call onDisable here — a misbehaving plugin's own handler
-        // cannot be trusted. Tear down registrations directly.
-        tearDownRegistrations(*info);
-    }
+    // Do not call onDisable here — a misbehaving plugin's own handler
+    // cannot be trusted. Ses nœuds s'arrêtent tout de suite ; le reste de ce qu'il a inscrit
+    // part entre deux images, car il peut être en train de se dessiner ou de calculer.
+    PluginNode::stop(id, "its plugin has failed");
+    if (isRunning(*info)) mPendingTearDown.push_back(id);
     info->state = PluginState::FAILED;
 }
 

@@ -29,8 +29,7 @@ return {
     description = "Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele",
     tags = {"vj", "2006", "fanions", "heritage", "texture_cycle", "joystick", "killer"},
     params = ParamSpec.declare({
-        ParamSpec.float("transition_time", 1.0, {min=0.1, max=10, label="Transition Time (s)"}),
-        ParamSpec.float("scroll_amplitude", 0.1, {min=0, max=1, label="Scroll Amplitude"}),
+        ParamSpec.float("transition_time", 0.2, {min=0.1, max=10, label="Transition Time (s)"}),
     }),
     build = function(params)
         -- 10 paires gray/color analogues a setFanions.textures.lua:351-362.
@@ -59,7 +58,7 @@ return {
         if use_heritage then
             pool = {}
             for _, n in ipairs(heritage_color) do
-                local fn = bbfx.assets.resolve(n)
+                local fn = bbfx.assets.load(n)
                 if fn ~= "" then table.insert(pool, fn) end
             end
             -- Si 10 noms Heritage choisis ne sont pas tous dans le manifest
@@ -90,9 +89,9 @@ return {
                 {name="cam",                type="CameraNode"},
                 {name="light",              type="LightNode"},
                 {name="cycle1",             type="TextureCycleNode",
-                  params={textures=cycle1_textures, transition_time=params.transition_time or 1.0}},
+                  params={textures=cycle1_textures, transition_time=params.transition_time or 0.2}},
                 {name="cycle2",             type="TextureCycleNode",
-                  params={textures=cycle2_textures, transition_time=params.transition_time or 1.0}},
+                  params={textures=cycle2_textures, transition_time=params.transition_time or 0.2}},
                 {name="blend",              type="TextureBlendNode",
                   params={tex_a=blend_tex_a, tex_b=blend_tex_b,
                           mask="aureola.png", blend_mode="alpha"}},
@@ -137,7 +136,6 @@ return {
                 {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_a"},
                 {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_b"},
             },
-            params = params,
         }
     end
 }

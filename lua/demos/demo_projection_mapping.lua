@@ -8,6 +8,9 @@
 -- Usage:
 --   bbfx-studio.exe lua/demos/demo_projection_mapping.lua
 
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_projection_mapping') then return end
+
 print("[demo_projection_mapping] Setting up 2-zone projection mapping...")
 
 -- ── Scene ─────────────────────────────────────────────────────────────────────

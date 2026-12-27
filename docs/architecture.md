@@ -2183,3 +2183,54 @@ Non-regression v3.5 (673 tests preserves), test chargement projets v3.5 (Composi
 
 *Section v3.5.1 ajoutee en avril 2026. Sebastien Jullien.*
 
+---
+
+## v3.5.3 — Stabilisation
+
+Ce chapitre décrit le fonctionnement actuel. Là où un chapitre plus ancien dit autre chose, c'est celui-ci qui vaut.
+
+### Moteur
+- **Un calcul par nœud et par image.** `Animator` range les nœuds dans l'ordre de leurs dépendances et appelle `AnimationNode::tick()` une fois chacun. Dans une boucle, le nœud qui la ferme reçoit la valeur de l'image d'avant. La propagation en largeur (BFS) et Boost.Graph ont disparu.
+- **`enabled`** est la seule source de l'état d'un nœud. `tick()` le lit ; un nœud éteint n'est plus calculé et retire son effet (`setEnabled(false)`).
+- **Erreurs** : une exception dans un nœud est gardée par ce nœud (`getErrorText()`), affichée dans l'éditeur, et n'arrête ni l'image ni les autres.
+- **Temps** : `RootTimeNode` donne un `dt` réel ; au-delà de 0,1 s les animations ralentissent et le tempo reste juste. `setFixedStep(pas)` impose un pas exact (export, relecture).
+- Les liens vers une entité passent par `EntityRef` : un objet supprimé ou recréé ne laisse pas de pointeur mort.
+
+### Studio
+- **Actions entre deux images** : tout ce qui change le graphe ou la fenêtre de rendu depuis l'interface passe par `StudioApp::mBetweenFrames`.
+- **Projets** : `ProjectSerializer` écrit un document complet dans un fichier temporaire puis le met en place. Ce qu'il ne connaît pas est conservé. Ce qui manque à l'ouverture est listé dans un rapport (`renderLoadReport`).
+- **Annulation** : `CommandManager` ; les commandes de graphe (`GraphCommands`) capturent les nœuds avec leurs liens, réglages, groupes et associations.
+- **Raccourcis** : un seul point d'entrée, `StudioApp::handleShortcut`, qui suit la disposition du clavier et la fenêtre qui a la main.
+- **Réglages** : `StudioApp::applySettings()` les applique tous ; chaque réglage a un effet.
+
+### Emplacements (`src/core/UserPaths`)
+
+| Emplacement | Contenu |
+|---|---|
+| dossier du programme | ressources livrées, jamais écrit ; `enterProgramDir()` s'y place au lancement |
+| `Documents\BBFx\{projects,presets,mappings,exports,recordings,screenshots,plugins,autosave}` | fichiers de l'utilisateur |
+| `%APPDATA%\BBFx` | `settings.json`, `imgui.ini`, favoris, `bbfx.log` |
+| `BBFX_USER_DIR` | variable d'environnement qui déplace les deux précédents (essais) |
+
+### Export et prises
+- `ExportDialog` règle un pas fixe, verrouille la taille du rendu (`StudioEngine::lockRenderSize`) et enregistre chaque image après le rendu (`saveFrame`). Les vidéos passent en décodage synchrone.
+- Une prise (`InputRecorder`) = un fichier daté.
+
+### Entrées et sorties
+- **MIDI** : les messages reçus sont gardés pour l'image en cours et lus par tous (`MidiDeviceManager::messages()`). Appareils suivis à chaud, retenus par leur nom.
+- **OSC** : un seul `OscReceiver` par port, partagé par les nœuds.
+- **Vidéo** : `TheoraClip::frameUpdate(dt)` conduit la lecture ; le décodage a son fil. **FFmpegBridge** vérifie le fichier, garde une image d'avance et suit `update(dt)` ; il lance `ffmpeg.exe`, qui doit être installé.
+- **Sorties** : `OutputManager` rouvre chaque sortie sur son écran, retenu par son nom.
+- **Port 33195** : limité à ce PC, désactivable.
+
+### Plugins
+- `PluginNode` porte les nœuds déclarés par un plugin ; `PluginSandbox` lui donne un environnement Lua à part, sans fichiers, réseau ni compte sauf autorisation.
+- `PluginAuthoringBackend` écrit les plugins exportés (sous-graphe, scène, gabarit de sorties).
+- Jeton GitHub chiffré par Windows (DPAPI, préfixe `dpapi:`).
+- `DeepLinkRegistry::associate()` n'est appelé que sur demande.
+
+### Livraison
+- `cmake --install` rassemble un dossier autonome : programmes, bibliothèques, greffons OGRE, Lua (plugins compris), ressources, données. `--target package` en fait un ZIP, et un installeur si NSIS est présent.
+
+### Essais
+- `bbfx-tests.ps1` à la racine lance toute la recette. Les suites sont dans `lua/tests/v353_*.lua` (moteur : `tests/lua/`), les vrais clics dans les essais ImGui Test Engine. Préréglage `windows-asan` pour les contrôles mémoire.

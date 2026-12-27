@@ -1,28 +1,11 @@
--- Auto-run debugger test suite after a short delay
--- This script is loaded by the Studio at startup
-print("[dbg_autotest] Scheduling test suite...")
+-- Autotest du Studio : dbg.test() après quelques images, puis fermeture.
+-- Code de sortie : 0 si tout passe, 1 sur un échec, 2 si le Studio s'arrête avant la fin.
+dbg.expect_verdict()
 
--- We need to wait a few frames for everything to initialize
 local frame = 0
-local function tick()
+dbg.each_frame(function()
     frame = frame + 1
-    if frame == 5 then
-        print("[dbg_autotest] Running dbg.test()...")
-        dbg.test()
-        print("[dbg_autotest] Done.")
-        os.exit(0)
-    end
-end
-
--- Register a frame callback via the animation system
-local animator = bbfx.Animator.instance()
-local testNode = bbfx.LuaAnimationNode("_dbg_autotest", function(self)
-    tick()
+    if frame < 5 then return end
+    dbg.each_frame(nil)
+    dbg.quit(dbg.test() == 0 and 0 or 1)
 end)
-testNode:addInput("dt")
-animator:addNode(testNode)
-
-local rootTime = bbfx.RootTimeNode.instance()
-if rootTime then
-    animator:addPort(rootTime, "dt", testNode, "dt")
-end

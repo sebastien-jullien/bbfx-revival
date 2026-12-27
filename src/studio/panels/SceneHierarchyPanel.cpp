@@ -22,7 +22,7 @@ bool SceneHierarchyPanel::isSceneNode(AnimationNode* node) const {
     return type == "SceneObjectNode" || type == "LightNode" ||
            type == "ParticleNode" || type == "CameraNode" ||
            type == "SkyboxNode" || type == "FogNode" ||
-           type == "CompositorNode";
+           type == "CompositorNode" || type == "PostProcessNode";
 }
 
 const char* SceneHierarchyPanel::getIconForType(const std::string& typeName) const {
@@ -32,7 +32,7 @@ const char* SceneHierarchyPanel::getIconForType(const std::string& typeName) con
     if (typeName == "CameraNode")      return "[C]";
     if (typeName == "SkyboxNode")      return "[S]";
     if (typeName == "FogNode")         return "[F]";
-    if (typeName == "CompositorNode")  return "[X]";
+    if (typeName == "CompositorNode" || typeName == "PostProcessNode") return "[X]";
     return "[?]";
 }
 
@@ -52,9 +52,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
 
     // Visibility toggle
     bool visible = node->isUserVisible();
-    if (ImGui::SmallButton(visible ? "O" : "o")) {
-        node->setUserVisible(!visible);
-    }
+    if (ImGui::SmallButton(visible ? "O" : "o")) toggleNodesVisible({name});
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(visible ? "Hide" : "Show");
     ImGui::SameLine();
 
@@ -109,11 +107,9 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
         if (ImGui::MenuItem("Focus")) {
             mSelectedNode = name;
             if (mSelectionCallback) mSelectionCallback(name);
-            // Focus is handled by StudioApp via the selection callback
+            if (mFocusCallback) mFocusCallback(name);
         }
-        if (ImGui::MenuItem(visible ? "Hide" : "Show")) {
-            node->setUserVisible(!visible);
-        }
+        if (ImGui::MenuItem(visible ? "Hide" : "Show")) toggleNodesVisible({name});
         if (ImGui::MenuItem(locked ? "Unlock" : "Lock")) {
             node->setLocked(!locked);
         }
@@ -121,8 +117,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
         if (ImGui::MenuItem("Delete")) {
             mSelectedNode = name;
             if (mSelectionCallback) mSelectionCallback(name);
-            // Use deferred deletion
-            gPendingDeletes.push_back(name);
+            mDeleteFn(name);
         }
         ImGui::EndPopup();
     }

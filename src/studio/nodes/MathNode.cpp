@@ -57,7 +57,6 @@ void MathNode::update() {
         default: result = a + b; break;
     }
     getOutputs().at("out")->setValue(result);
-    fireUpdate();
 }
 
 } // namespace bbfx

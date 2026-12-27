@@ -1,5 +1,4 @@
 #include "LightNode.h"
-#include "../../core/Animator.h"
 
 namespace bbfx {
 
@@ -59,21 +58,15 @@ void LightNode::update() {
     mSceneNode->setPosition(in.at("position.x")->getValue(),
                             in.at("position.y")->getValue(),
                             in.at("position.z")->getValue());
-    // D1 — diffuse : les ports DAG sont prioritaires S'ILS sont liés (sinon ils
-    // étaient écrasés chaque frame par le COLOR ParamSpec → tout lien DAG sur
-    // diffuse.r/g/b était clobberé). Inspector COLOR ne sync pas vers les ports,
-    // donc on pulle le COLOR uniquement quand aucun des 3 ports n'est lié.
-    auto* anim = Animator::instance();
-    auto isLinked = [&](const char* p) {
-        auto it = in.find(p);
-        return it != in.end() && anim && !anim->getSourceNodes(it->second).empty();
-    };
-    bool diffLinked = isLinked("diffuse.r") || isLinked("diffuse.g") || isLinked("diffuse.b");
-    auto* diffParam = mSpec.getParam("diffuse");
-    if (!diffLinked && diffParam && diffParam->type == ParamType::COLOR) {
-        in.at("diffuse.r")->setValue(diffParam->colorVal[0]);
-        in.at("diffuse.g")->setValue(diffParam->colorVal[1]);
-        in.at("diffuse.b")->setValue(diffParam->colorVal[2]);
+    // La couleur se règle par le paramètre (inspecteur) ou par les trois entrées (liens,
+    // scripts, faders) : celui des deux qui vient de changer entraîne l'autre.
+    if (auto* color = mSpec.getParam("diffuse")) {
+        const char* ports[3] = {"diffuse.r", "diffuse.g", "diffuse.b"};
+        for (int i = 0; i < 3; ++i) {
+            auto* port = in.at(ports[i]);
+            if (color->colorVal[i] != mDiffuse[i]) port->setValue(color->colorVal[i]);
+            mDiffuse[i] = color->colorVal[i] = port->getValue();
+        }
     }
     mLight->setDiffuseColour(in.at("diffuse.r")->getValue(),
                              in.at("diffuse.g")->getValue(),
@@ -100,8 +93,6 @@ void LightNode::update() {
             mLight->setSpotlightRange(Ogre::Degree(30), Ogre::Degree(45), 1.0f);
         }
     }
-
-    fireUpdate();
 }
 
 void LightNode::cleanup() {

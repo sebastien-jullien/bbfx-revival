@@ -14,9 +14,16 @@ public:
     void render();
     void addLog(const std::string& text);
 
+    /// Complète la ligne devant le curseur : commandes, champs d'une table, noms entre guillemets.
+    struct Completion {
+        size_t start = 0;                   ///< début du mot à remplacer
+        std::string text;                   ///< ce qui le remplace : le début commun à tous les choix
+        std::vector<std::string> choices;
+    };
+    Completion complete(const std::string& beforeCursor) const;
+
 private:
     void executeCommand(const std::string& cmd);
-    std::vector<std::string> getCompletions(const std::string& prefix) const;
     void loadPersistentHistory();
     void appendPersistentHistory(const std::string& cmd);
     static bool containsSecret(const std::string& cmd);

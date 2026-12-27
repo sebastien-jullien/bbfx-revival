@@ -1,0 +1,463 @@
+#include "PresetLoader.h"
+#include "ResourceEnumerator.h"
+#include "../bindings/LuaJson.h"
+#include "ToastSystem.h"
+#include "../plugin/PluginManager.h"
+
+#include "commands/CommandManager.h"
+#include "commands/LinkCommands.h"
+#include "commands/NodeCommands.h"
+#include "../core/Animator.h"
+#include "../core/PrimitiveNodes.h"
+
+#include <algorithm>
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <set>
+#include <sol/sol.hpp>
+
+namespace bbfx {
+
+namespace {
+
+// Valeur d'un paramètre de preset, détachée de Lua : une commande gardée dans
+// l'historique ne doit pas retenir d'objet Lua.
+struct PresetValue {
+    enum class Kind { Number, Text, Flag };
+    std::string name;
+    Kind kind = Kind::Number;
+    float number = 0.0f;
+    std::string text;
+    bool flag = false;
+};
+using PresetValues = std::vector<PresetValue>;
+
+struct PresetNode {
+    std::string type;
+    std::string localName;      // vide pour un preset à un seul nœud
+    nlohmann::json creation = nlohmann::json::object();   // réglages donnés à la fabrique
+    nlohmann::json state;                                 // nœud enregistré depuis le Studio
+    PresetValues values;                                  // posé une fois les nœuds créés
+};
+
+struct PresetLink { std::string from, fromPort, to, toPort; };
+
+struct PresetGraph {
+    std::vector<PresetNode> nodes;
+    std::vector<PresetLink> links;
+    std::string primary;
+};
+
+std::map<int, PresetLoader::Instance> sInstances;
+std::map<std::string, int> sOwners;     // nom de nœud → copie
+int sNextId = 1;
+constexpr std::size_t kMaxRemembered = 512;
+
+PresetValues readValues(const sol::table& table) {
+    PresetValues out;
+    for (const auto& [key, val] : table) {
+        if (key.get_type() != sol::type::string) continue;
+        PresetValue v;
+        v.name = key.as<std::string>();
+        switch (val.get_type()) {
+            case sol::type::number:  v.kind = PresetValue::Kind::Number; v.number = val.as<float>(); break;
+            case sol::type::string:  v.kind = PresetValue::Kind::Text;   v.text = val.as<std::string>(); break;
+            case sol::type::boolean: v.kind = PresetValue::Kind::Flag;   v.flag = val.as<bool>(); break;
+            default: continue;
+        }
+        out.push_back(std::move(v));
+    }
+    // L'ordre d'une table Lua n'est pas défini : on le fixe.
+    std::sort(out.begin(), out.end(),
+              [](const PresetValue& a, const PresetValue& b) { return a.name < b.name; });
+    return out;
+}
+
+sol::table toLua(sol::state& lua, const PresetValues& values) {
+    sol::table t = lua.create_table();
+    for (const auto& v : values) {
+        if (v.kind == PresetValue::Kind::Number)    t[v.name] = v.number;
+        else if (v.kind == PresetValue::Kind::Text) t[v.name] = v.text;
+        else                                        t[v.name] = v.flag;
+    }
+    return t;
+}
+
+void addTo(nlohmann::json& params, const PresetValues& values) {
+    for (const auto& v : values) {
+        if (v.kind == PresetValue::Kind::Number)    params[v.name] = v.number;
+        else if (v.kind == PresetValue::Kind::Text) params[v.name] = v.text;
+        else                                        params[v.name] = v.flag;
+    }
+}
+
+const std::string* textOf(const PresetValues& values, const std::string& name) {
+    for (const auto& v : values)
+        if (v.name == name && v.kind == PresetValue::Kind::Text && !v.text.empty()) return &v.text;
+    return nullptr;
+}
+
+/// Pose les valeurs sur l'entrée et le réglage du même nom. Rend les noms que le nœud n'a pas.
+std::vector<std::string> applyValues(AnimationNode& node, const PresetValues& values) {
+    std::vector<std::string> unknown;
+    auto* spec = node.getParamSpec();
+    auto& inputs = node.getInputs();
+    for (const auto& v : values) {
+        const float asNumber = v.kind == PresetValue::Kind::Flag ? (v.flag ? 1.0f : 0.0f) : v.number;
+        const auto input = inputs.find(v.name);
+        if (input != inputs.end() && v.kind != PresetValue::Kind::Text) input->second->setValue(asNumber);
+        auto* param = spec ? spec->getParam(v.name) : nullptr;
+        if (!param) {
+            if (input == inputs.end()) unknown.push_back(v.name);
+            continue;
+        }
+        if (v.kind == PresetValue::Kind::Text) {
+            param->stringVal = v.text;
+        } else if (v.kind == PresetValue::Kind::Flag) {
+            if (param->type == ParamType::BOOL) param->boolVal = v.flag;
+        } else if (param->type == ParamType::INT) {
+            param->intVal = static_cast<int>(v.number);
+        } else if (param->type == ParamType::BOOL) {
+            param->boolVal = v.number >= 0.5f;
+        } else {
+            param->floatVal = v.number;
+        }
+    }
+    return unknown;
+}
+
+/// Table d'un preset : celle d'un plugin, sinon celle de son fichier. Vide, avec la raison, en cas d'échec.
+std::optional<sol::table> findPreset(sol::state& lua, const std::string& name, std::string& error) {
+    if (auto provided = PluginManager::instance().preset(name)) return provided;
+    const std::string path = ResourceEnumerator::presetFile(name);
+    std::error_code ec;
+    if (!std::filesystem::exists(path, ec)) {
+        error = "file not found: " + path;
+        return std::nullopt;
+    }
+    auto result = lua.safe_script_file(path, sol::script_pass_on_error);
+    if (!result.valid()) {
+        error = result.get<sol::error>().what();
+        return std::nullopt;
+    }
+    if (result.get_type() != sol::type::table) {
+        error = "the file does not return a table";
+        return std::nullopt;
+    }
+    return result.get<sol::table>();
+}
+
+/// Traduit le preset en liste de nœuds et de liens.
+bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, std::string& error) {
+    const auto found = findPreset(lua, name, error);
+    if (!found) return false;
+    const sol::table& preset = *found;
+
+    PresetValues defaults;
+    if (sol::optional<sol::table> spec = preset["params"])
+        if (sol::optional<sol::table> values = (*spec)["_values"]) defaults = readValues(*values);
+
+    sol::table built = preset;   // nœuds donnés tels quels
+    if (const sol::object build = preset["build"]; build.get_type() == sol::type::function) {
+        const auto br = build.as<sol::protected_function>()(toLua(lua, defaults));
+        if (!br.valid()) {
+            error = br.get<sol::error>().what();
+            return false;
+        }
+        if (br.get_type() != sol::type::table) {
+            error = "build() does not return a table";
+            return false;
+        }
+        built = br;
+    } else if (sol::object(preset["nodes"]).get_type() != sol::type::table) {
+        error = "no build() function and no nodes list";
+        return false;
+    }
+
+    // Preset enregistré depuis le Studio : le nœud entier, tel qu'il était.
+    if (sol::object state = built["state"]; state.get_type() == sol::type::table) {
+        PresetNode node;
+        node.state = luaToJson(state);
+        node.type = node.state.is_object() ? node.state.value("type", std::string()) : std::string();
+        if (node.type.empty()) {
+            error = "node without a type";
+            return false;
+        }
+        graph.nodes.push_back(std::move(node));
+        return true;
+    }
+
+    sol::optional<sol::table> nodes = built["nodes"];
+    if (!nodes) {
+        // Preset à un seul nœud : il porte le nom du preset.
+        PresetNode node;
+        node.type = built.get_or("type", std::string("LuaAnimationNode"));
+        node.values = defaults;
+        if (sol::optional<sol::table> params = built["params"]) {
+            for (auto& v : readValues(*params)) node.values.push_back(std::move(v));
+        }
+        addTo(node.creation, node.values);
+        graph.nodes.push_back(std::move(node));
+        return true;
+    }
+
+    for (std::size_t i = 1; i <= nodes->size(); ++i) {
+        sol::optional<sol::table> spec = (*nodes)[i];
+        if (!spec) continue;
+        sol::optional<std::string> localName = (*spec)["name"];
+        sol::optional<std::string> type = (*spec)["type"];
+        if (!localName || !type) continue;
+        PresetNode node;
+        node.type = *type;
+        node.localName = *localName;
+        if (sol::optional<sol::table> params = (*spec)["params"]) node.values = readValues(*params);
+        addTo(node.creation, node.values);
+        if (node.type == "ShaderFxNode") {
+            // Les programmes choisis dans les réglages généraux du preset l'emportent sur
+            // ceux du nœud.
+            for (const char* key : {"vert_shader", "frag_shader"})
+                if (const std::string* text = textOf(defaults, key)) node.creation[key] = *text;
+        }
+        graph.nodes.push_back(std::move(node));
+    }
+    if (sol::optional<sol::table> links = built["links"]) {
+        for (std::size_t i = 1; i <= links->size(); ++i) {
+            sol::optional<sol::table> lk = (*links)[i];
+            if (!lk) continue;
+            const auto text = [&](const char* key, const char* other) { return lk->get_or(key, lk->get_or(other, std::string())); };
+            PresetLink link{text("from", "src"), text("fromPort", "srcPort"), text("to", "dst"), text("toPort", "dstPort")};
+            if (link.from.empty() || link.fromPort.empty() || link.to.empty() || link.toPort.empty()) continue;
+            graph.links.push_back(std::move(link));
+        }
+    }
+    graph.primary = built.get_or("primary", std::string());
+    // Les réglages généraux du preset vont au nœud principal, sauf ceux qu'il fixe lui-même.
+    if (sol::optional<sol::table> params = built["params"]) {
+        const auto primary = std::find_if(graph.nodes.begin(), graph.nodes.end(),
+                                          [&](const PresetNode& n) { return n.localName == graph.primary; });
+        if (primary != graph.nodes.end())
+            for (auto& v : readValues(*params)) {
+                const bool fixed = std::any_of(primary->values.begin(), primary->values.end(),
+                                               [&](const PresetValue& own) { return own.name == v.name; });
+                if (!fixed && !primary->creation.contains(v.name)) primary->values.push_back(std::move(v));
+            }
+    }
+    if (graph.nodes.empty()) {
+        error = "no nodes";
+        return false;
+    }
+    return true;
+}
+
+std::string fullName(const std::string& prefix, const std::string& localName) {
+    return localName.empty() ? prefix : prefix + "_" + localName;
+}
+
+/// Premier préfixe dont aucun nom de nœud n'est déjà pris : `nom`, `nom_2`, `nom_3`…
+std::string freePrefix(const Animator& animator, const std::string& name, const PresetGraph& graph) {
+    std::string prefix = name;
+    for (int i = 2;; ++i) {
+        const bool taken = std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const PresetNode& n) {
+            return animator.getRegisteredNode(fullName(prefix, n.localName)) != nullptr;
+        });
+        if (!taken) return prefix;
+        prefix = name + "_" + std::to_string(i);
+    }
+}
+
+void setOwners(int id, const std::vector<std::string>& nodes, bool owned) {
+    for (const auto& n : nodes) {
+        if (owned) sOwners[n] = id;
+        else {
+            auto it = sOwners.find(n);
+            if (it != sOwners.end() && it->second == id) sOwners.erase(it);
+        }
+    }
+}
+
+} // namespace
+
+int PresetLoader::reserve(const std::string& presetName, const std::string& object) {
+    const int id = sNextId++;
+    Instance inst;
+    inst.id = id;
+    inst.presetName = presetName;
+    inst.object = object;
+    sInstances[id] = std::move(inst);
+    // Oublie les plus anciennes copies qui n'ont plus de nœud.
+    for (auto it = sInstances.begin(); sInstances.size() > kMaxRemembered && it != sInstances.end();) {
+        const bool used = it->second.state == State::Pending
+            || std::any_of(sOwners.begin(), sOwners.end(), [&](const auto& o) { return o.second == it->first; });
+        it = used ? std::next(it) : sInstances.erase(it);
+    }
+    return id;
+}
+
+bool PresetLoader::load(int id, sol::state& lua) {
+    auto found = sInstances.find(id);
+    auto* animator = Animator::instance();
+    if (found == sInstances.end() || !animator) return false;
+    Instance& inst = found->second;
+    if (inst.state != State::Pending) return false;
+
+    PresetGraph graph;
+    std::string error;
+    if (!readPreset(lua, inst.presetName, graph, error)) {
+        inst.state = State::Failed;
+        std::cerr << "[Preset] '" << inst.presetName << "' not loaded: " << error << std::endl;
+        return false;
+    }
+
+    // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul.
+    inst.prefix = freePrefix(*animator, inst.presetName.substr(inst.presetName.rfind('.') + 1), graph);
+    auto compound = std::make_unique<CompoundCommand>("Preset '" + inst.prefix + "'");
+    for (const auto& n : graph.nodes) {
+        const std::string name = fullName(inst.prefix, n.localName);
+        inst.nodes.push_back(name);
+        compound->add(std::make_unique<CreateNodeCommand>(n.type, name, lua,
+            n.state.is_object() ? n.state : nlohmann::json{{"params", n.creation}}));
+    }
+    for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
+        if (graph.nodes[i].values.empty()) continue;
+        const std::string name = inst.nodes[i];
+        const PresetValues values = graph.nodes[i].values;
+        compound->add(std::make_unique<LambdaCommand>("Preset settings",
+            [id, name, values]() {
+                auto* a = Animator::instance();
+                auto* node = a ? a->getRegisteredNode(name) : nullptr;
+                if (!node) return;
+                const auto unknown = applyValues(*node, values);
+                const auto inst = sInstances.find(id);
+                if (inst == sInstances.end() || inst->second.state != State::Pending) return;
+                for (const auto& setting : unknown)
+                    inst->second.problems.push_back("node '" + name + "' has no setting '" + setting + "'");
+            }, nullptr));
+    }
+    // Un lien peut partir de l'horloge de BBFx, qui n'appartient à aucun preset.
+    const auto realName = [&](const std::string& localName) {
+        const bool own = std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const PresetNode& n) { return n.localName == localName; });
+        const auto* clock = RootTimeNode::instance();
+        return !own && clock && localName == clock->getName() ? localName : fullName(inst.prefix, localName);
+    };
+    for (const auto& lk : graph.links)
+        compound->add(std::make_unique<CreateLinkCommand>(realName(lk.from), lk.fromPort, realName(lk.to), lk.toPort));
+    // Sans objet 3D à lui, un preset habille celui qu'on a choisi ou visé.
+    bool waiting = false;
+    if (std::none_of(graph.nodes.begin(), graph.nodes.end(), [](const PresetNode& n) { return n.type == "SceneObjectNode"; })) {
+        const auto* object = animator->getRegisteredNode(inst.object);
+        const bool worn = object && object->getTypeName() == "SceneObjectNode";
+        static const std::set<std::string> garments = {"ColorShiftNode", "TextureNode", "MaterialNode", "ShaderFxNode", "PerlinFxNode",
+                                                       "WaveVertexShader", "MaterialBridgeNode"};
+        for (const auto& n : graph.nodes) {
+            const bool linked = std::any_of(graph.links.begin(), graph.links.end(),
+                                            [&](const PresetLink& l) { return l.to == n.localName && l.toPort == "entity"; });
+            if (!garments.count(n.type) || linked) continue;
+            if (worn) compound->add(std::make_unique<CreateLinkCommand>(inst.object, "entity", fullName(inst.prefix, n.localName), "entity"));
+            else waiting = true;
+        }
+    }
+    const std::vector<std::string> nodes = inst.nodes;
+    compound->add(std::make_unique<LambdaCommand>("Preset copy",
+        [id, nodes]() { setOwners(id, nodes, true); },
+        [id, nodes]() { setOwners(id, nodes, false); }));
+
+    CommandManager::instance().execute(std::move(compound));
+
+    inst.primary = fullName(inst.prefix, graph.primary);
+    if (!animator->getRegisteredNode(inst.primary)) inst.primary = inst.nodes.front();
+    // Liens demandés que le graphe n'a pas.
+    const auto links = animator->getLinks();
+    for (const auto& lk : graph.links) {
+        const std::string from = realName(lk.from), to = realName(lk.to);
+        if (std::none_of(links.begin(), links.end(), [&](const auto& l) {
+                return l.fromNode == from && l.fromPort == lk.fromPort && l.toNode == to && l.toPort == lk.toPort; }))
+            inst.problems.push_back("link " + from + "." + lk.fromPort + " -> " + to + "." + lk.toPort + " not created");
+    }
+    std::vector<std::string> missing;
+    for (const auto& n : inst.nodes)
+        if (!animator->getRegisteredNode(n)) missing.push_back(n);
+    inst.state = missing.size() == inst.nodes.size() ? State::Failed : State::Loaded;
+    for (const auto& n : missing) inst.problems.push_back("node '" + n + "' not created");
+    for (const auto& problem : inst.problems)
+        std::cerr << "[Preset] '" << inst.prefix << "': " << problem << std::endl;
+    if (!inst.problems.empty())
+        ToastSystem::instance().toast("Preset " + inst.presetName + ": " + inst.problems.front(), ToastSeverity::Warning, 6.0f);
+    if (waiting && inst.problems.empty())
+        ToastSystem::instance().toast("Preset " + inst.presetName + " needs an object: link one to its 'entity' input", ToastSeverity::Info, 6.0f);
+    if (inst.state == State::Loaded)
+        std::cout << "[Preset] '" << inst.presetName << "' loaded as '" << inst.prefix << "' ("
+                  << inst.nodes.size() << " nodes, main one " << inst.primary << ")" << std::endl;
+    return inst.state == State::Loaded;
+}
+
+const PresetLoader::Instance* PresetLoader::find(int id) {
+    auto it = sInstances.find(id);
+    return it != sInstances.end() ? &it->second : nullptr;
+}
+
+const PresetLoader::Instance* PresetLoader::ownerOf(const std::string& nodeName) {
+    auto it = sOwners.find(nodeName);
+    return it != sOwners.end() ? find(it->second) : nullptr;
+}
+
+namespace {
+
+/// Nœuds d'une copie encore présents dans le graphe.
+std::vector<std::string> presentNodes(int id) {
+    std::vector<std::string> present;
+    const auto* inst = PresetLoader::find(id);
+    auto* animator = Animator::instance();
+    if (!inst || !animator) return present;
+    for (const auto& n : inst->nodes) {
+        const auto owner = sOwners.find(n);
+        if (owner != sOwners.end() && owner->second == id && animator->getRegisteredNode(n)) present.push_back(n);
+    }
+
+    // Les effets partent avant les objets qu'ils déforment : ils rendent leurs copies
+    // de maillage tant que l'objet existe encore.
+    std::stable_partition(present.begin(), present.end(), [&](const std::string& n) {
+        return animator->getRegisteredNode(n)->getTypeName() != "SceneObjectNode";
+    });
+    return present;
+}
+
+} // namespace
+
+std::unique_ptr<Command> PresetLoader::unloadCommand(int id, sol::state& lua) {
+    const auto present = presentNodes(id);
+    if (present.empty()) return nullptr;
+    auto compound = std::make_unique<CompoundCommand>("Remove preset '" + find(id)->prefix + "'");
+    compound->add(std::make_unique<LambdaCommand>("Preset copy",
+        [id, present]() { setOwners(id, present, false); },
+        [id, present]() { setOwners(id, present, true); }));
+    for (const auto& n : present) compound->add(std::make_unique<DeleteNodeCommand>(n, lua));
+    return compound;
+}
+
+int PresetLoader::unload(int id, sol::state& lua) {
+    const auto count = static_cast<int>(presentNodes(id).size());
+    if (auto command = unloadCommand(id, lua)) CommandManager::instance().execute(std::move(command));
+    return count;
+}
+
+void PresetLoader::cancel(int id) {
+    auto it = sInstances.find(id);
+    if (it != sInstances.end() && it->second.state == State::Pending) it->second.state = State::Failed;
+}
+
+void PresetLoader::renameNode(const std::string& from, const std::string& to) {
+    const auto owner = sOwners.find(from);
+    if (owner == sOwners.end()) return;
+    auto& copy = sInstances[owner->second];
+    std::replace(copy.nodes.begin(), copy.nodes.end(), from, to);
+    if (copy.primary == from) copy.primary = to;
+    sOwners[to] = owner->second;
+    sOwners.erase(from);
+}
+
+void PresetLoader::clear() {
+    sOwners.clear();
+}
+
+} // namespace bbfx

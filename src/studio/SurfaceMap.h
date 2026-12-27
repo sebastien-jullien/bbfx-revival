@@ -31,6 +31,12 @@ struct Zone {
     bool         warpEnabled  = false;
     bool         blendEnabled = false;
 
+    /// Réglages propres de la sortie, gardés tant que ceux de la zone les remplacent.
+    WarpProfile  outputWarp;
+    BlendProfile outputBlend;
+    bool         outputWarpEnabled  = false;
+    bool         outputBlendEnabled = false;
+
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);
 };

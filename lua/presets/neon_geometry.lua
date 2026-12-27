@@ -10,8 +10,8 @@ return {
             nodes = {
                 {name="mesh1", type="SceneObjectNode", params={mesh_file="torus.mesh"}},
                 {name="mesh2", type="SceneObjectNode", params={mesh_file="torusknot.mesh"}},
-                {name="perlin", type="PerlinFxNode", params={amplitude=0.15, speed=0.5}},
-                {name="color", type="ColorShiftNode", params={hue_shift=0.8, speed=0.2}},
+                {name="perlin", type="PerlinFxNode", params={displacement=0.15, timeDensity=3.33}},
+                {name="color", type="ColorShiftNode", params={hue_shift=288}},
                 {name="cam", type="CameraNode"},
                 {name="light", type="LightNode"},
             },

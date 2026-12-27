@@ -9,8 +9,39 @@
     },
     "triggerEvents": []
   },
-  "chords": [],
-  "created": "2026-05-12T11:41:05Z",
+  "chords": [
+    {
+      "endBeat": 4.0,
+      "hue": 0.5,
+      "name": "Intro",
+      "startBeat": 0.0
+    },
+    {
+      "endBeat": 12.0,
+      "hue": 0.6000000238418579,
+      "name": "Verse",
+      "startBeat": 4.0
+    },
+    {
+      "endBeat": 20.0,
+      "hue": 0.0,
+      "name": "Chorus",
+      "startBeat": 12.0
+    },
+    {
+      "endBeat": 24.0,
+      "hue": 0.800000011920929,
+      "name": "Bridge",
+      "startBeat": 20.0
+    },
+    {
+      "endBeat": 32.0,
+      "hue": 0.30000001192092896,
+      "name": "Drop",
+      "startBeat": 24.0
+    }
+  ],
+  "created": "2026-12-24T06:03:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -24,10 +55,18 @@
       "gamepadBindings": {},
       "keyBindings": {}
     },
-    "midiBindings": [],
+    "learnBindings": {
+      "bindings": [],
+      "version": 2
+    },
     "network": {
       "knownPeers": [],
       "role": "standalone"
+    },
+    "nodeEditor": {
+      "collapsed": [],
+      "comments": {},
+      "groups": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -49,6 +88,24 @@
         "from_port": "dt",
         "to_node": "beat",
         "to_port": "dt"
+      },
+      {
+        "from_node": "mic",
+        "from_port": "audio",
+        "to_node": "beat_analyzer",
+        "to_port": "audio"
+      },
+      {
+        "from_node": "beat_analyzer",
+        "from_port": "audio",
+        "to_node": "beat",
+        "to_port": "audio"
+      },
+      {
+        "from_node": "mic",
+        "from_port": "samples_ready",
+        "to_node": "spectro",
+        "to_port": "audio"
       },
       {
         "from_node": "spectro",
@@ -91,6 +148,7 @@
       {
         "id": "beat",
         "inputNames": [
+          "audio",
           "dt",
           "enabled",
           "sensitivity"
@@ -100,15 +158,45 @@
           "bpm"
         ],
         "ports": {
-          "dt": 0.0,
+          "audio": 0.0,
+          "dt": 0.01657620072364807,
           "enabled": 1.0,
           "sensitivity": 0.5
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 272.0
         },
         "type": "BeatDetectorNode"
+      },
+      {
+        "id": "beat_analyzer",
+        "inputNames": [
+          "audio",
+          "enabled"
+        ],
+        "outputNames": [
+          "audio",
+          "band_0",
+          "band_1",
+          "band_2",
+          "band_3",
+          "band_4",
+          "band_5",
+          "band_6",
+          "band_7",
+          "peak",
+          "rms"
+        ],
+        "ports": {
+          "audio": 0.0,
+          "enabled": 1.0
+        },
+        "position": {
+          "x": 680.0,
+          "y": 0.0
+        },
+        "type": "AudioAnalyzerNode"
       },
       {
         "id": "bridge",
@@ -126,11 +214,11 @@
         "ports": {
           "enabled": 1.0,
           "entity": 0.0,
-          "material_source": 0.0
+          "material_source": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 610.0
         },
         "type": "MaterialBridgeNode"
       },
@@ -138,6 +226,7 @@
         "id": "geosphere",
         "inputNames": [
           "enabled",
+          "mesh_source",
           "position.x",
           "position.y",
           "position.z",
@@ -153,13 +242,14 @@
           "entity"
         ],
         "params": {
-          "material": "BaseWhiteNoLighting",
+          "material": "",
           "mesh_file": "geosphere4500.mesh",
           "parent_node": "",
           "visible": true
         },
         "ports": {
           "enabled": 1.0,
+          "mesh_source": 0.0,
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
@@ -172,8 +262,8 @@
           "visible": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 456.0
         },
         "type": "SceneObjectNode"
       },
@@ -195,8 +285,8 @@
           "saturation": 1.2000000476837158
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 404.0
         },
         "type": "ColorShiftNode"
       },
@@ -215,8 +305,8 @@
         "outputNames": [],
         "params": {
           "diffuse": [
-            1.0,
-            1.0,
+            0.699999988079071,
+            0.800000011920929,
             1.0,
             1.0
           ],
@@ -234,10 +324,28 @@
           "power": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1020.0,
+          "y": 0.0
         },
         "type": "LightNode"
+      },
+      {
+        "id": "mic",
+        "inputNames": [
+          "enabled"
+        ],
+        "outputNames": [
+          "audio",
+          "samples_ready"
+        ],
+        "ports": {
+          "enabled": 1.0
+        },
+        "position": {
+          "x": 340.0,
+          "y": 0.0
+        },
+        "type": "AudioCaptureNode"
       },
       {
         "id": "perlin",
@@ -258,14 +366,14 @@
         "ports": {
           "density": 5.0,
           "displacement": 0.25,
-          "dt": 0.01600000075995922,
+          "dt": 0.01657620072364807,
           "enabled": 1.0,
           "entity": 0.0,
-          "timeDensity": 3.0
+          "timeDensity": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 772.0
         },
         "type": "PerlinFxNode"
       },
@@ -284,6 +392,7 @@
           "position.x",
           "position.y",
           "position.z",
+          "speed",
           "velocity"
         ],
         "outputNames": [],
@@ -297,7 +406,7 @@
           "color.b": -1.0,
           "color.g": -1.0,
           "color.r": -1.0,
-          "emission_rate": -1.0,
+          "emission_rate": 0.0,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -305,11 +414,12 @@
           "position.x": 0.0,
           "position.y": 0.0,
           "position.z": 0.0,
+          "speed": 3.5,
           "velocity": -1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 1360.0,
+          "y": 0.0
         },
         "type": "ParticleNode"
       },
@@ -337,8 +447,8 @@
           "time_offset": 0.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 680.0,
+          "y": 338.0
         },
         "type": "SpectrogramTextureNode"
       },
@@ -359,8 +469,8 @@
           "enabled": 1.0
         },
         "position": {
-          "x": 0,
-          "y": 0
+          "x": 0.0,
+          "y": 0.0
         },
         "type": "RootTimeNode"
       }
@@ -373,6 +483,8 @@
   "midi_mappings": [],
   "outputs": [],
   "performance": {
+    "chordSnapshots": {},
+    "compositorStack": [],
     "faders": [
       {
         "maxVal": 1.0,
@@ -421,40 +533,6 @@
         "minVal": 0.0,
         "nodeName": "",
         "portName": ""
-      }
-    ],
-    "quickAccess": [
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
-      },
-      {
-        "label": "",
-        "target": ""
       }
     ],
     "triggerPages": [
@@ -556,29 +634,11 @@
           "momentary": false
         }
       ]
-    ],
-    "triggers": [
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "",
-      ""
     ]
   },
   "timeline": {
-    "bpm": 120.0,
+    "bpm": 90.0,
     "time_signature": "4/4"
   },
-  "version": "3.5.2"
+  "version": "3.5.3"
 }

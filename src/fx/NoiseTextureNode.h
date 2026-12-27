@@ -2,6 +2,7 @@
 
 #include "../core/AnimationNode.h"
 #include "../core/ParamSpec.h"
+#include "OwnedTexture.h"
 #include <OgreTexture.h>
 #include <string>
 #include <vector>
@@ -22,7 +23,7 @@ public:
     void cleanup() override;
     std::string getTypeName() const override { return "NoiseTextureNode"; }
 
-    Ogre::TexturePtr getTexture() const { return mTex; }
+    Ogre::TexturePtr getTexture() const { return mTex.get(); }
     const std::string& getTextureName() const { return mTexName; }
     NoiseType getNoiseType() const { return mNoiseType; }
 
@@ -31,7 +32,7 @@ public:
 
 private:
     ParamSpec mSpec;
-    Ogre::TexturePtr mTex;
+    OwnedTexture mTex;
     std::string mTexName;
 
     NoiseType mNoiseType = NoiseType::Perlin;
@@ -50,7 +51,6 @@ private:
     float     mPrevLacunarity = -1, mPrevPersistence = -1; // N8 — dirty-tracking
     static int sCounter;
 
-    void ensureTexture();
     void renderToTexture(float timeOffset, float dispX, float dispY);
     static float perlinNoise2D(float x, float y, int seed);
     static float worleyNoise2D(float x, float y, int seed);

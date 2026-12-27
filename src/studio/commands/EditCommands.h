@@ -2,6 +2,7 @@
 
 #include "CommandManager.h"
 #include "../../core/ParamSpec.h"
+#include <functional>
 #include <string>
 
 namespace bbfx {
@@ -59,10 +60,13 @@ private:
 class RenameNodeCommand : public Command {
 public:
     RenameNodeCommand(const std::string& oldName, const std::string& newName);
-    void execute() override;
-    void undo() override;
+    void execute() override { rename(mOldName, mNewName); }
+    void undo() override { rename(mNewName, mOldName); }
     std::string description() const override;
+    /// Prévenu après chaque changement de nom : tout ce qui désigne le nœud le suit.
+    static std::function<void(const std::string& from, const std::string& to)> sFollow;
 private:
+    static void rename(const std::string& from, const std::string& to);
     std::string mOldName, mNewName;
 };
 

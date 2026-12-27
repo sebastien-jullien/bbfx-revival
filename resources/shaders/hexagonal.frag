@@ -20,7 +20,7 @@ void main() {
     vec2 p = oUv0 * scale;
     vec2 h = hexCoord(p);
     float edge = smoothstep(0.5 - gap, 0.5, h.y);
-    float hue = fract(h.x / 3.0 + color_shift / 360.0 + time * 0.1);
+    float hue = fract(h.x / 3.0 + color_shift / 360.0 + time * 0.3);
     // HSV to RGB
     vec3 col = 0.5 + 0.5 * cos(6.28318 * (hue + vec3(0.0, 0.33, 0.67)));
     col *= (1.0 - edge);

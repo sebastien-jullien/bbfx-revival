@@ -9,6 +9,18 @@ void ViewportToolbar::render()
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {4.0f, 2.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {4.0f, 2.0f});
 
+    // Un groupe qui ne tient plus dans la largeur du panneau passe à la ligne, avec son trait.
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const auto width = [](const char* label) { return ImGui::CalcTextSize(label).x + 2.0f * ImGui::GetStyle().FramePadding.x; };
+    const auto group = [right](float needed) {
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float line = ImGui::CalcTextSize("|").x;
+        if (ImGui::GetItemRectMax().x + gap + line + gap + needed > right) return;
+        ImGui::SameLine();
+        ImGui::TextDisabled("|");
+        ImGui::SameLine();
+    };
+
     // Tool selection (radio buttons style)
     auto toolBtn = [&](const char* label, Tool t) {
         bool selected = (mTool == t);
@@ -24,28 +36,22 @@ void ViewportToolbar::render()
     };
 
     toolBtn("A:Move", Tool::Translate);
-    RichTooltip("Translate tool — move objects", "W");
+    RichTooltip("Translate tool - move objects", "A");
     ImGui::SameLine();
     toolBtn("E:Rot",  Tool::Rotate);
-    RichTooltip("Rotate tool — spin objects", "E");
+    RichTooltip("Rotate tool - spin objects", "E");
     ImGui::SameLine();
-    toolBtn("R:Scl",  Tool::Scale);
-    RichTooltip("Scale tool — resize objects", "R");
+    toolBtn("T:Scl",  Tool::Scale);
+    RichTooltip("Scale tool - resize objects", "T");
 
-    ImGui::SameLine();
-    ImGui::TextDisabled("|");
-    ImGui::SameLine();
-
+    group(width("World"));
     // Space toggle
     if (ImGui::SmallButton(mSpace == Space::World ? "World" : "Local")) {
         mSpace = (mSpace == Space::World) ? Space::Local : Space::World;
     }
     RichTooltip("Toggle World/Local transform space");
 
-    ImGui::SameLine();
-    ImGui::TextDisabled("|");
-    ImGui::SameLine();
-
+    group(width("Snap") + ImGui::GetStyle().ItemSpacing.x + 50.0f);
     // Snap toggle
     {
         bool wasOn = mSnapOn;
@@ -58,10 +64,7 @@ void ViewportToolbar::render()
     ImGui::SetNextItemWidth(50.0f);
     ImGui::DragFloat("##snapSize", &mSnapSize, 0.1f, 0.1f, 10.0f, "%.1f");
 
-    ImGui::SameLine();
-    ImGui::TextDisabled("|");
-    ImGui::SameLine();
-
+    group(width("Grid") + ImGui::GetStyle().ItemSpacing.x + width("Overlays"));
     // Grid toggle
     {
         bool wasOn = mGridOn;

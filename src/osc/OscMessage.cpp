@@ -48,11 +48,30 @@ static void writeString(std::vector<uint8_t>& buf, const std::string& s) {
     while (buf.size() % 4 != 0) buf.push_back(0); // pad
 }
 
+std::vector<OscMessage> OscMessage::parseAll(const uint8_t* data, size_t len, int depth) {
+    static constexpr char kGroup[] = "#bundle";         // suivi de sa date, 8 octets
+    static constexpr size_t kHeader = sizeof(kGroup) + 8;
+    std::vector<OscMessage> out;
+    if (len < sizeof(kGroup) || std::memcmp(data, kGroup, sizeof(kGroup)) != 0) {
+        if (OscMessage message; parse(data, len, message)) out.push_back(std::move(message));
+        return out;
+    }
+    if (depth >= 4) return out;
+    for (size_t at = kHeader; at + 4 <= len;) {
+        const auto size = static_cast<size_t>(static_cast<uint32_t>(readInt32BE(data + at)));
+        at += 4;
+        if (size == 0 || size > len - at) break;
+        for (auto& message : parseAll(data + at, size, depth + 1)) out.push_back(std::move(message));
+        at += size;
+    }
+    return out;
+}
+
 bool OscMessage::parse(const uint8_t* data, size_t len, OscMessage& out) {
     if (len < 4) return false;
 
     // Check for bundle (starts with "#bundle\0")
-    if (data[0] == '#') return false; // bundles not supported in simple parse
+    if (data[0] == '#') return false; // un groupe se lit par parseAll
 
     size_t offset = 0;
 

@@ -27,11 +27,8 @@ public:
     /// Get preview ImTextureID for an OGRE material (sphere mesh).
     ImTextureID getMaterialPreview(const std::string& materialName);
 
-    /// Update all visible previews (call each frame; internally rate-limited to 15fps).
+    /// Redessine les aperçus montrés à l'écran, quinze fois par seconde.
     void update(float deltaTime);
-
-    /// Mark a preview as visible/invisible (for culling).
-    void setVisible(const std::string& name, bool visible);
 
     /// Clear all cached previews.
     void invalidate();
@@ -42,11 +39,13 @@ private:
     struct PreviewEntry {
         Ogre::RenderTexture* renderTarget = nullptr;
         ImTextureID imguiId = 0;
-        bool visible = true;
+        Ogre::Entity* entity = nullptr;
+        int asked = 0;             // dernière image d'interface qui a montré cet aperçu
         std::string materialName;  // material applied to the preview mesh
     };
 
     void createPreviewRTT(const std::string& name, const std::string& materialName, bool isSphere);
+    ImTextureID show(const std::string& name);
 
     /// Build (or fetch from cache) an Ogre material wrapping the given GLSL shader pair.
     /// Returns the material name, or "" if compilation/loading failed.

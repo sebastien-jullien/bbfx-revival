@@ -1,19 +1,15 @@
--- ============================================================================
--- BBFx v3.5 plugin template — FX Node (transforms an input to an output)
--- ============================================================================
+-- Plugin template: a node that turns an input into an output.
 
 return {
     onEnable = function(ctx)
-        local plugin = ctx and ctx.plugin or bbfx.plugin
-        plugin.registerNodeType("my-fx", {
+        ctx.plugin.registerNodeType("my-fx", {
             category = "Fx",
             color    = { 1.0, 0.6, 0.3, 1.0 },
             inputs   = { "in", "gain" },
             outputs  = { "out" },
+            params   = { gain = { default = 1.0, min = 0.0, max = 4.0 } },
             process  = function(self, ports)
-                local x = ports["in"] or 0.0
-                local g = ports.gain or 1.0
-                ports.out = x * g
+                ports.out = ports["in"] * ports.gain
             end,
         })
     end,

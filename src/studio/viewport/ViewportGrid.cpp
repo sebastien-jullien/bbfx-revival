@@ -1,4 +1,5 @@
 #include "ViewportGrid.h"
+#include "../StudioEngine.h"
 #include <OgreMaterialManager.h>
 #include <OgreHighLevelGpuProgramManager.h>
 #include <OgreTechnique.h>
@@ -81,6 +82,7 @@ void ViewportGrid::buildGrid()
     mGrid = mScene->createManualObject("bbfx_viewport_grid");
     mGrid->setDynamic(false);
     mGrid->setQueryFlags(0); // not pickable
+    mGrid->setVisibilityFlags(StudioEngine::kEditorAids);
     mGrid->setRenderQueueGroup(Ogre::RENDER_QUEUE_BACKGROUND);
 
     mGrid->begin("bbfx/grid", Ogre::RenderOperation::OT_LINE_LIST);

@@ -3,8 +3,8 @@
 #include "../commands/CommandManager.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
-#include "../nodes/SceneObjectNode.h"
 #include "ViewportPicker.h"
+#include "../StudioEngine.h"
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -31,7 +31,16 @@ static void ensureGizmoMaterial(const char* name, float r, float g, float b)
     pass->setDiffuse(r, g, b, 1.0f);
     pass->setAmbient(r, g, b);
     pass->setSelfIllumination(r, g, b);
+    pass->setVertexColourTracking(Ogre::TVC_DIFFUSE);   // sans éclairage, seule la couleur des points se voit
+    pass->setFog(true, Ogre::FOG_NONE);
     pass->setCullingMode(Ogre::CULL_NONE);
+}
+
+/// Commence un morceau dont chaque point porte la couleur de sa matière.
+static void beginPart(Ogre::ManualObject* mo, const char* name, Ogre::RenderOperation::OperationType kind)
+{
+    mo->begin(name, kind);
+    mo->colour(Ogre::MaterialManager::getSingleton().getByName(name, Ogre::RGN_DEFAULT)->getTechnique(0)->getPass(0)->getDiffuse());
 }
 
 ViewportGizmo::ViewportGizmo(Ogre::SceneManager* sm, Ogre::Camera* cam)
@@ -46,6 +55,7 @@ ViewportGizmo::ViewportGizmo(Ogre::SceneManager* sm, Ogre::Camera* cam)
     mGizmoObj = mScene->createManualObject("bbfx_viewport_gizmo");
     mGizmoObj->setDynamic(true);
     mGizmoObj->setQueryFlags(ViewportPicker::GIZMO_QUERY_MASK);
+    mGizmoObj->setVisibilityFlags(StudioEngine::kEditorAids);
     mGizmoObj->setRenderQueueGroup(Ogre::RENDER_QUEUE_OVERLAY);
 
     mGizmoNode = mScene->getRootSceneNode()->createChildSceneNode("bbfx_gizmo_node");
@@ -90,10 +100,15 @@ void ViewportGizmo::setTool(Tool t)
     if (mTarget) buildGizmo();
 }
 
+ViewportGizmo::Tool ViewportGizmo::usableTool() const
+{
+    return canTurnAndScale(mDAGNode) ? mTool : Tool::Translate;
+}
+
 void ViewportGizmo::buildGizmo()
 {
     mGizmoObj->clear();
-    switch (mTool) {
+    switch (usableTool()) {
     case Tool::Translate: buildTranslateGizmo(); break;
     case Tool::Rotate:    buildRotateGizmo();    break;
     case Tool::Scale:     buildScaleGizmo();     break;
@@ -132,26 +147,26 @@ void ViewportGizmo::buildTranslateGizmo()
     float coneStart = len * 0.85f;
 
     // X axis (red)
-    mGizmoObj->begin("bbfx/gizmo_red", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_red", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {len,0,0});
     mGizmoObj->end();
-    mGizmoObj->begin("bbfx/gizmo_red", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_red", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     addCone(mGizmoObj, {coneStart,0,0}, {len,0,0});
     mGizmoObj->end();
 
     // Y axis (green)
-    mGizmoObj->begin("bbfx/gizmo_green", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_green", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {0,len,0});
     mGizmoObj->end();
-    mGizmoObj->begin("bbfx/gizmo_green", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_green", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     addCone(mGizmoObj, {0,coneStart,0}, {0,len,0});
     mGizmoObj->end();
 
     // Z axis (blue)
-    mGizmoObj->begin("bbfx/gizmo_blue", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_blue", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {0,0,len});
     mGizmoObj->end();
-    mGizmoObj->begin("bbfx/gizmo_blue", Ogre::RenderOperation::OT_TRIANGLE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_blue", Ogre::RenderOperation::OT_TRIANGLE_LIST);
     addCone(mGizmoObj, {0,0,coneStart}, {0,0,len});
     mGizmoObj->end();
 }
@@ -161,7 +176,7 @@ void ViewportGizmo::buildRotateGizmo()
     int segments = 48;
     float radius = kGizmoLength;
     auto circle = [&](const char* mat, int plane) {
-        mGizmoObj->begin(mat, Ogre::RenderOperation::OT_LINE_STRIP);
+        beginPart(mGizmoObj, mat, Ogre::RenderOperation::OT_LINE_STRIP);
         for (int i = 0; i <= segments; ++i) {
             float a = Ogre::Math::TWO_PI * i / segments;
             float c = std::cos(a) * radius, s = std::sin(a) * radius;
@@ -188,20 +203,20 @@ void ViewportGizmo::buildScaleGizmo()
             corners[i] = center + Ogre::Vector3(
                 (i & 1) ? s : -s, (i & 2) ? s : -s, (i & 4) ? s : -s);
         }
-        mGizmoObj->begin(mat, Ogre::RenderOperation::OT_LINE_LIST);
+        beginPart(mGizmoObj, mat, Ogre::RenderOperation::OT_LINE_LIST);
         int edges[][2] = {{0,1},{2,3},{4,5},{6,7},{0,2},{1,3},{4,6},{5,7},{0,4},{1,5},{2,6},{3,7}};
         for (auto& e : edges) addLine(mGizmoObj, corners[e[0]], corners[e[1]]);
         mGizmoObj->end();
     };
 
     // Lines
-    mGizmoObj->begin("bbfx/gizmo_red", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_red", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {len,0,0});
     mGizmoObj->end();
-    mGizmoObj->begin("bbfx/gizmo_green", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_green", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {0,len,0});
     mGizmoObj->end();
-    mGizmoObj->begin("bbfx/gizmo_blue", Ogre::RenderOperation::OT_LINE_LIST);
+    beginPart(mGizmoObj, "bbfx/gizmo_blue", Ogre::RenderOperation::OT_LINE_LIST);
     addLine(mGizmoObj, {0,0,0}, {0,0,len});
     mGizmoObj->end();
 
@@ -322,20 +337,14 @@ float ViewportGizmo::projectMouseOnAxis(float dx, float dy, int axis)
 
 bool ViewportGizmo::handleMouseDown(float vpX, float vpY, int button)
 {
-    if (!mTarget || button != 0) return false;
+    if (!mTarget || !mDAGNode || button != 0) return false;
 
     int axis = hitTestAxis(vpX, vpY);
     if (axis < 0) return false;
 
     mDragging = true;
     mDragAxis = axis;
-    mStartState = captureState();
-    // Snapshot current offsets for undo
-    if (auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode)) {
-        mStartOffsets.pos   = soNode->getOffsetPos();
-        mStartOffsets.rot   = soNode->getOffsetRot();
-        mStartOffsets.scale = soNode->getOffsetScale();
-    }
+    beginGesture();
     return true;
 }
 
@@ -344,27 +353,7 @@ bool ViewportGizmo::handleMouseMove(float vpX, float vpY, float dx, float dy, bo
     if (!mTarget) return false;
 
     if (mDragging || mKeyboardMode) {
-        bool snap = ctrlDown || mSnap;
-        int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
-
-        if (axis < 0 && mKeyboardMode) {
-            // Free mode — use screen-space heuristic: horizontal=X, vertical=Y
-            // Apply to all axes based on mouse direction
-            switch (mTool) {
-            case Tool::Translate: applyTranslate(dx, dy, snap); break;
-            case Tool::Rotate:   applyRotate(dx, dy, snap);     break;
-            case Tool::Scale:    applyScale(dx, dy, snap);      break;
-            default: break;
-            }
-        } else if (axis >= 0) {
-            switch (mTool) {
-            case Tool::Translate: applyTranslate(dx, dy, snap); break;
-            case Tool::Rotate:   applyRotate(dx, dy, snap);     break;
-            case Tool::Scale:    applyScale(dx, dy, snap);      break;
-            default: break;
-            }
-        }
-        syncToDAGPorts();
+        drag(dx, dy, ctrlDown || mSnap);
         return true;
     }
 
@@ -406,152 +395,80 @@ void ViewportGizmo::update()
 
 // ── Transform application ──────────────────────────────────────────────────────
 
-// ── NEW PARADIGM: gizmo NEVER touches mTarget (OGRE SceneNode) directly.
-// It modifies SceneObjectNode offsets. SceneObjectNode::update() combines DAG + offsets → OGRE.
-// This ensures DAG animations are never disrupted by gizmo manipulation.
+// Les poignées ne touchent jamais le SceneNode : elles règlent la place du nœud, que son
+// update() compose avec ce que le graphe anime.
+
+void ViewportGizmo::drag(float dx, float dy, bool snap)
+{
+    if (!mTarget || !mDAGNode) return;
+    switch (usableTool()) {
+        case Tool::Translate: applyTranslate(dx, dy, snap); break;
+        case Tool::Rotate:    applyRotate(dx, dy, snap);    break;
+        case Tool::Scale:     applyScale(dx, dy, snap);     break;
+        default: break;
+    }
+}
+
+/// Valeur au pas le plus proche.
+static float stepped(float value, float step) { return std::round(value / step) * step; }
 
 void ViewportGizmo::applyTranslate(float dx, float dy, bool snap)
 {
-    if (!mTarget || !mDAGNode) return;
-    auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode);
-    if (!soNode) return;
-
-    int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
-    Ogre::Vector3 off = soNode->getOffsetPos();
-
+    const int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
+    const float dist = (mCamera->getDerivedPosition() - mTarget->_getDerivedPosition()).length();
+    Ogre::Vector3 move;
     if (axis >= 0) {
-        float amount = projectMouseOnAxis(dx, dy, axis);
-        float dist = (mCamera->getDerivedPosition() - mTarget->_getDerivedPosition()).length();
-        amount *= dist;
-        if (snap) amount = std::round(amount / mSnapSize) * mSnapSize;
-
-        Ogre::Vector3 axisVec = getAxisVector(axis);
-        off += axisVec * amount;
+        const Ogre::Vector3 along = getAxisVector(axis);
+        mTravel += along * projectMouseOnAxis(dx, dy, axis) * dist;
+        move = snap ? along * stepped(mTravel.dotProduct(along), mSnapSize) : mTravel;
     } else {
-        float dist = (mCamera->getDerivedPosition() - mTarget->_getDerivedPosition()).length();
-        float scale = dist * kMoveSensitivity * 0.01f;
-        Ogre::Vector3 right = mCamera->getDerivedOrientation() * Ogre::Vector3::UNIT_X;
-        Ogre::Vector3 up    = mCamera->getDerivedOrientation() * Ogre::Vector3::UNIT_Y;
-        Ogre::Vector3 delta = right * dx * scale + up * (-dy * scale);
-        off += delta;
+        const float scale = dist * kMoveSensitivity * 0.01f;
+        mTravel += mCamera->getDerivedOrientation() * Ogre::Vector3(dx * scale, -dy * scale, 0.0f);
+        move = mTravel;
+        if (snap) for (int i = 0; i < 3; ++i) move[i] = stepped(move[i], mSnapSize);
     }
-    soNode->setOffsetPos(off);
+    // Un nœud attaché à un objet se place dans le repère de cet objet.
+    if (auto* parent = mTarget->getParentSceneNode()) move = parent->convertWorldToLocalDirection(move, true);
+    auto placement = mStart;
+    placement.pos += move;
+    place(*mDAGNode, placement);
 }
 
-void ViewportGizmo::applyRotate(float dx, float dy, bool snap)
+void ViewportGizmo::applyRotate(float dx, float /*dy*/, bool snap)
 {
-    if (!mTarget || !mDAGNode) return;
-    auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode);
-    if (!soNode) return;
-
-    int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
-    float angle = dx * kRotateSensitivity;
-    if (snap) angle = std::round(angle / 5.0f) * 5.0f;
-
-    Ogre::Vector3 off = soNode->getOffsetRot();
-    if (axis == 0)      off.x += angle;
-    else if (axis == 1) off.y += angle;
-    else if (axis == 2) off.z += angle;
-    else                off.y += angle; // free → Y
-    soNode->setOffsetRot(off);
+    const int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
+    mTravel.x += dx * kRotateSensitivity;
+    auto placement = mStart;
+    placement.rot[axis >= 0 ? axis : 1] += snap ? stepped(mTravel.x, 5.0f) : mTravel.x;   // sans axe : autour de la verticale
+    place(*mDAGNode, placement);
 }
 
-void ViewportGizmo::applyScale(float dx, float dy, bool snap)
+void ViewportGizmo::applyScale(float dx, float /*dy*/, bool snap)
 {
-    if (!mTarget || !mDAGNode) return;
-    auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode);
-    if (!soNode) return;
-
-    int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
-    float amount = dx * kScaleSensitivity;
-    if (snap) amount = std::round(amount / 0.1f) * 0.1f;
-    float s = 1.0f + amount;
-
-    Ogre::Vector3 off = soNode->getOffsetScale();
-    if (axis == 0)      off.x *= s;
-    else if (axis == 1) off.y *= s;
-    else if (axis == 2) off.z *= s;
-    else { off.x *= s; off.y *= s; off.z *= s; }
-
-    off.x = std::max(off.x, 0.01f);
-    off.y = std::max(off.y, 0.01f);
-    off.z = std::max(off.z, 0.01f);
-    soNode->setOffsetScale(off);
-}
-
-void ViewportGizmo::syncToDAGPorts()
-{
-    // No-op: offsets are now written directly by applyTranslate/Rotate/Scale.
-    // SceneObjectNode::update() reads offsets and applies DAG + offset → OGRE.
+    const int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
+    mTravel.x += dx * kScaleSensitivity;
+    const float factor = 1.0f + (snap ? stepped(mTravel.x, 0.1f) : mTravel.x);
+    auto placement = mStart;
+    for (int i = 0; i < 3; ++i)
+        if (axis < 0 || axis == i) placement.scale[i] = std::max(placement.scale[i] * factor, 0.01f);
+    place(*mDAGNode, placement);
 }
 
 void ViewportGizmo::commitTransform()
 {
     if (!mDAGNode || !mTarget) return;
-
-    auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode);
-    if (!soNode) return;
-
-    auto curPos = soNode->getOffsetPos();
-    auto curRot = soNode->getOffsetRot();
-    auto curScl = soNode->getOffsetScale();
-
-    // For undo: use mStartOffsets as old, current as new
-    Ogre::Vector3 oldPos = mStartOffsets.pos, newPos = curPos;
-    Ogre::Vector3 oldRot = mStartOffsets.rot, newRot = curRot;
-    Ogre::Vector3 oldScl = mStartOffsets.scale, newScl = curScl;
-
-    auto cmd = std::make_unique<TransformNodeCommand>(
-        mDAGNode->getName(), "Transform " + mDAGNode->getName(),
-        oldPos.x, oldPos.y, oldPos.z,
-        oldScl.x, oldScl.y, oldScl.z,
-        oldRot.x, oldRot.y, oldRot.z,
-        newPos.x, newPos.y, newPos.z,
-        newScl.x, newScl.y, newScl.z,
-        newRot.x, newRot.y, newRot.z
-    );
-
-    CommandManager::instance().execute(std::move(cmd));
-}
-
-ViewportGizmo::TransformState ViewportGizmo::captureState() const
-{
-    TransformState s;
-    if (mTarget) {
-        s.position    = mTarget->getPosition();
-        s.scale       = mTarget->getScale();
-        s.orientation = mTarget->getOrientation();
-    }
-    return s;
-}
-
-void ViewportGizmo::restoreState(const TransformState& s)
-{
-    // Restore offsets to their start values (cancel keyboard transform)
-    if (mDAGNode) {
-        auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode);
-        if (soNode) {
-            soNode->setOffsetPos(mStartOffsets.pos);
-            soNode->setOffsetRot(mStartOffsets.rot);
-            soNode->setOffsetScale(mStartOffsets.scale);
-        }
-    }
+    CommandManager::instance().execute(std::make_unique<TransformNodeCommand>(mDAGNode->getName(), mStart, placementOf(*mDAGNode)));
 }
 
 // ── Keyboard mode (G/R/S) ─────────────────────────────────────────────────────
 
 void ViewportGizmo::startKeyboardTransform(Tool tool)
 {
-    if (!mTarget) return;
+    if (!mTarget || !mDAGNode || (tool != Tool::Translate && !canTurnAndScale(mDAGNode))) return;
     mTool = tool;
     mKeyboardMode = true;
     mConstrainedAxis = -1; // free mode initially
-    mStartState = captureState();
-    if (auto* soNode = dynamic_cast<SceneObjectNode*>(mDAGNode)) {
-        mStartOffsets.pos   = soNode->getOffsetPos();
-        mStartOffsets.rot   = soNode->getOffsetRot();
-        mStartOffsets.scale = soNode->getOffsetScale();
-    }
+    beginGesture();
     buildGizmo();
 }
 
@@ -566,12 +483,15 @@ void ViewportGizmo::cancelKeyboardTransform()
 {
     if (!mKeyboardMode) return;
     mKeyboardMode = false;
-    restoreState(mStartState);
+    if (mDAGNode) place(*mDAGNode, mStart);
 }
 
 void ViewportGizmo::constrainAxis(int axis)
 {
     mConstrainedAxis = axis;
+    // Le geste reprend du début le long de cet axe.
+    mTravel = Ogre::Vector3::ZERO;
+    if (mKeyboardMode && mDAGNode) place(*mDAGNode, mStart);
 }
 
 } // namespace bbfx

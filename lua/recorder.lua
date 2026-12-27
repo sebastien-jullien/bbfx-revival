@@ -6,13 +6,15 @@ require 'logger'
 
 local _recorder = nil
 
+--- Enregistre une prise et rend son fichier. Sans nom : Documents/BBFx/recordings/<date>.
 function record(filename)
     if _recorder and _recorder:isRecording() then
         Logger.warn("[recorder] Already recording. Use stoprecord() first.")
         return
     end
+    filename = filename or bbfx.userFile("recordings", ".bbfx-session")
     _recorder = bbfx.InputRecorder()
-    _recorder:start(filename or "session.bbfx-session")
+    _recorder:start(filename)
 
     -- Create update node to advance time
     local node = bbfx.LuaAnimationNode(UID("recorder/"), function(self)
@@ -27,7 +29,8 @@ function record(filename)
     animator:addNode(node)
     animator:addPort(tn, "dt", node, "dt")
 
-    Logger.info("[recorder] Recording started: " .. (filename or "session.bbfx-session"))
+    Logger.info("[recorder] Recording started: " .. filename)
+    return filename
 end
 
 function stoprecord()

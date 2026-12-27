@@ -106,6 +106,7 @@ SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name)
     mSpec.addParam(outDef);
 
     setParamSpec(&mSpec);
+    mTex.ensure(mTexName, mWidth, mHeight);   // le nom annoncé existe tout de suite
 
     addInput(new AnimationPort("audio",       0.0f, true)); // N9 — entity-link (marqueur) vers AudioCaptureNode
     addInput(new AnimationPort("time_offset", 0.0f));
@@ -123,21 +124,6 @@ SpectrogramTextureNode::~SpectrogramTextureNode() {
     cleanup();
 }
 
-void SpectrogramTextureNode::ensureTexture() {
-    if (!mTex.isNull() && (int)mTex->getWidth() == mWidth && (int)mTex->getHeight() == mHeight) return;
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
-    mTex = Ogre::TextureManager::getSingleton().createManual(
-        mTexName,
-        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-        Ogre::TEX_TYPE_2D,
-        mWidth, mHeight, 0,
-        Ogre::PF_BYTE_RGBA,
-        Ogre::TU_DYNAMIC_WRITE_ONLY_DISCARDABLE);
-    mScrollOffset = 0;
-}
 
 void SpectrogramTextureNode::applyColormap(float intensity, Colormap cm,
                                             uint8_t& r, uint8_t& g, uint8_t& b) {
@@ -196,7 +182,7 @@ void SpectrogramTextureNode::buildSyntheticBins(int height, std::vector<float>& 
 }
 
 void SpectrogramTextureNode::writeColumn(int /*colX*/, const std::vector<float>& bins) {
-    if (mTex.isNull()) return;
+    if (!mTex) return;
 
     // v3.5.2 final: ring-buffer pointer + per-instance shadow.
     // Each frame we shift the write pointer (mScrollOffset) and rasterize
@@ -218,7 +204,7 @@ void SpectrogramTextureNode::writeColumn(int /*colX*/, const std::vector<float>&
         mShadow[y][writeCol] = bins[y];
     }
 
-    auto buf = mTex->getBuffer();
+    auto buf = mTex.get()->getBuffer();
     buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
     const auto& pb = buf->getCurrentLock();
     auto* dst = static_cast<uint8_t*>(pb.data);
@@ -291,7 +277,7 @@ void SpectrogramTextureNode::update() {
         else                                      mColormap = Colormap::Grayscale;
     }
 
-    ensureTexture();
+    if (mTex.ensure(mTexName, mWidth, mHeight)) mScrollOffset = 0;
 
     // Build the new bin column: from audio source if present, else synthetic.
     std::vector<float> bins;
@@ -335,15 +321,10 @@ void SpectrogramTextureNode::update() {
     if (auto it = outs.find("texture_ready"); it != outs.end()) {
         it->second->setValue(1.0f);
     }
-
-    fireUpdate();
 }
 
 void SpectrogramTextureNode::cleanup() {
-    if (!mTex.isNull()) {
-        Ogre::TextureManager::getSingleton().remove(mTexName);
-        mTex.setNull();
-    }
+    mTex.release();
 }
 
 } // namespace bbfx

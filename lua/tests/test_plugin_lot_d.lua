@@ -5,7 +5,7 @@
 --   - bbfx.plugin.install / uninstall
 --   - Persist enabled list in settings.json and auto-enable on next scan
 --   - PluginCommands undo/redo (via bbfx.plugin.enable/disable state)
--- Runs standalone: `bbfx.exe lua/tests/test_plugin_lot_d.lua`
+-- Lancé par v353_plugins.lua, avec un dossier utilisateur à part.
 -- ============================================================================
 
 print("\n================================================================")
@@ -72,14 +72,12 @@ check("D-002", "installed plugin appears in list()",
 check("D-003", "enable(bbfx-lotd.demo)",
       bbfx.plugin.enable("bbfx-lotd.demo") == true)
 
--- Scan + autoEnableFromSettings emulates what main/main_studio do at
--- startup. The plugin was enabled above, which wrote the id into
--- settings.enabledPlugins; after a rescan (which resets all plugins to
--- VALIDATED), autoEnableFromSettings must walk that list and re-enable it.
+-- A rescan keeps an active plugin active (v3.5.3); autoEnableFromSettings then has nothing to
+-- change. The real restart is checked by lua/tests/v353_startup.lua.
 bbfx.plugin.scan()
 local afterScan = bbfx.plugin.info("bbfx-lotd.demo")
-check("D-003b", "after scan, state returns to VALIDATED",
-      afterScan ~= nil and afterScan.state == "VALIDATED")
+check("D-003b", "after scan, an active plugin is still ENABLED",
+      afterScan ~= nil and afterScan.state == "ENABLED")
 
 bbfx.plugin.autoEnableFromSettings()
 local afterAuto = bbfx.plugin.info("bbfx-lotd.demo")
@@ -121,10 +119,4 @@ print("\n--------------------------------------------------------------")
 print(string.format("  Lot D Tests: %d PASS, %d FAIL", P, F))
 print("--------------------------------------------------------------\n")
 
-if F > 0 then
-    print("Failures:")
-    for _, n in ipairs(fails) do print("  - " .. n) end
-    error("Lot D tests FAILED")
-end
-
-os.exit(0)
+return P, fails   -- lu par v353_plugins.lua

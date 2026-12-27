@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cassert>
+#include <utility>
 
 namespace bbfx {
 
@@ -111,32 +112,47 @@ int AutomationData::insertKeyframe(AutomationLane& lane, const Keyframe& kf) {
         [](const Keyframe& k, float b) { return k.beat < b; });
     int idx = static_cast<int>(it - lane.keyframes.begin());
     lane.keyframes.insert(it, kf);
+    lane.include(kf.value);
     assert(std::is_sorted(lane.keyframes.begin(), lane.keyframes.end(),
         [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; }));
     return idx;
 }
 
-// ── thinRedundantKeyframes ───────────────────────────────────────────────────
-
-int AutomationData::thinRedundantKeyframes(AutomationLane& lane, float threshold) {
-    if (lane.keyframes.size() < 3) return 0;
-
-    int removed = 0;
-    auto& kfs = lane.keyframes;
-    for (int i = static_cast<int>(kfs.size()) - 2; i >= 1; --i) {
-        const auto& prev = kfs[i - 1];
-        const auto& curr = kfs[i];
-        const auto& next = kfs[i + 1];
-        float dt = next.beat - prev.beat;
-        if (dt <= 0.0f) continue;
-        float t = (curr.beat - prev.beat) / dt;
-        float interpolated = prev.value + (next.value - prev.value) * t;
-        if (std::abs(curr.value - interpolated) < threshold) {
-            kfs.erase(kfs.begin() + i);
-            ++removed;
+void AutomationData::thinTake(AutomationLane& lane, const std::vector<Keyframe>& before, float part) {
+    const auto& points = lane.keyframes;
+    if (points.size() < 3) return;
+    const float tolerance = part * (lane.maxVal - lane.minVal);
+    std::vector<bool> kept(points.size(), false);
+    kept.front() = kept.back() = true;
+    for (size_t i = 0; i < points.size(); ++i)
+        for (const auto& old : before)
+            if (old.beat == points[i].beat && old.value == points[i].value) kept[i] = true;
+    // Entre deux points gardés, celui qui s'écarte le plus de la droite est gardé aussi, tant qu'il s'en écarte trop.
+    std::vector<std::pair<size_t, size_t>> spans;
+    for (size_t from = 0, to = 1; to < points.size(); ++to)
+        if (kept[to]) { spans.emplace_back(from, to); from = to; }
+    while (!spans.empty()) {
+        const auto [from, to] = spans.back();
+        spans.pop_back();
+        const auto& first = points[from];
+        const auto& last = points[to];
+        const float length = last.beat - first.beat;
+        size_t farthest = 0;
+        float most = tolerance;
+        for (size_t i = from + 1; i < to; ++i) {
+            const float line = length > 0.0f ? first.value + (last.value - first.value) * (points[i].beat - first.beat) / length : first.value;
+            const float apart = first.mode == InterpolationMode::Linear ? std::abs(points[i].value - line) : 2.0f * tolerance;
+            if (apart > most) { most = apart; farthest = i; }
         }
+        if (!farthest) continue;
+        kept[farthest] = true;
+        spans.emplace_back(from, farthest);
+        spans.emplace_back(farthest, to);
     }
-    return removed;
+    std::vector<Keyframe> out;
+    for (size_t i = 0; i < points.size(); ++i)
+        if (kept[i]) out.push_back(points[i]);
+    lane.keyframes = std::move(out);
 }
 
 // ── Serialization ───────────────────────────────────────────────────────────

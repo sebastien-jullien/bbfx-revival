@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../core/PortRef.h"
 #include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
@@ -24,15 +25,19 @@ public:
     };
 
     struct Binding {
-        std::string portPath;     // e.g. "fullscreen.alpha"
+        PortRef     target;
         SourceType  sourceType = SourceType::MidiCC;
         int         sourceId   = 0;
         float       scale      = 1.0f;
         float       offset     = 0.0f;
         bool        invert     = false;
+        float       lastValue  = 0.0f;      ///< dernière position connue de la commande (non enregistrée)
     };
 
     static LearnBindingManager& instance();
+
+    /// Nom de nœud qui désigne le mode Performance : ses entrées sont « fader1 » à « fader8 » et « pad1 » à « pad16 ».
+    static constexpr const char* kPerformance = "performance";
 
     // CRUD
     void addBinding(const Binding& b);
@@ -51,7 +56,7 @@ public:
     // if not found.
     int findBindingIndex(SourceType type, int sourceId) const;
 
-    // Persistence (extraJson["learn_bindings"])
+    // Enregistré dans le projet, sous extra.learnBindings.
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);
 

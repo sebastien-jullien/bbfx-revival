@@ -12,13 +12,27 @@ using namespace Ogre;
 
 static int sMeshGenCounter = 0;
 
+/// Remet à l'endroit les triangles dont le sens contredit les normales : sans cela OGRE cache
+/// la face extérieure et montre l'intérieur du volume.
+static std::vector<uint32_t> facingOutward(const std::vector<float>& positions, const std::vector<float>& normals,
+                                           std::vector<uint32_t> indices) {
+    const auto at = [](const std::vector<float>& values, uint32_t i) { return Vector3f(&values[i * 3]); };
+    for (size_t i = 0; i + 2 < indices.size(); i += 3) {
+        const uint32_t a = indices[i], b = indices[i + 1], c = indices[i + 2];
+        const auto face = (at(positions, b) - at(positions, a)).crossProduct(at(positions, c) - at(positions, a));
+        if (face.dotProduct(at(normals, a) + at(normals, b) + at(normals, c)) < 0.0f) std::swap(indices[i + 1], indices[i + 2]);
+    }
+    return indices;
+}
+
 // Helper to create a mesh from vertex/index data
 static MeshPtr createMeshFromData(const std::string& name,
     const std::vector<float>& positions,
     const std::vector<float>& normals,
     const std::vector<float>& uvs,
-    const std::vector<uint32_t>& indices)
+    const std::vector<uint32_t>& triangles)
 {
+    const auto indices = facingOutward(positions, normals, triangles);
     auto mesh = MeshManager::getSingleton().createManual(name,
         ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
 
@@ -76,7 +90,7 @@ static MeshPtr createMeshFromData(const std::string& name,
     return mesh;
 }
 
-MeshPtr MeshGenerator::generateSphere(int rings, int segments) {
+MeshPtr MeshGenerator::generateSphere(int rings, int segments, float radius) {
     std::string name = "proc_sphere_" + std::to_string(++sMeshGenCounter);
     std::vector<float> pos, norm, uv;
     std::vector<uint32_t> idx;
@@ -90,7 +104,7 @@ MeshPtr MeshGenerator::generateSphere(int rings, int segments) {
             float px = std::sin(phi) * std::cos(theta);
             float py = std::cos(phi);
             float pz = std::sin(phi) * std::sin(theta);
-            pos.push_back(px); pos.push_back(py); pos.push_back(pz);
+            pos.push_back(px * radius); pos.push_back(py * radius); pos.push_back(pz * radius);
             norm.push_back(px); norm.push_back(py); norm.push_back(pz);
             uv.push_back(u); uv.push_back(v);
         }
@@ -199,8 +213,8 @@ MeshPtr MeshGenerator::generateCone(float radius, float height, int segments) {
     return createMeshFromData(name, pos, norm, uv, idx);
 }
 
-MeshPtr MeshGenerator::generatePlane(float width, float height, int segX, int segY) {
-    std::string name = "proc_plane_" + std::to_string(++sMeshGenCounter);
+MeshPtr MeshGenerator::generatePlane(float width, float height, int segX, int segY, std::string name) {
+    if (name.empty()) name = "proc_plane_" + std::to_string(++sMeshGenCounter);
     std::vector<float> pos, norm, uv;
     std::vector<uint32_t> idx;
 
@@ -543,6 +557,9 @@ void MeshGenerator::registerDefaults() {
         createMeshFromData("bbfx_plane.mesh", pos, norm, uv, idx);
     }
 
+    // ── terrain_1m.mesh : plan couché assez fin pour montrer un relief ──
+    if (!mgr.resourceExists("terrain_1m.mesh", grp)) generatePlane(1.0f, 1.0f, 128, 128, "terrain_1m.mesh");
+
     // ── mobius.mesh ─────────────────────────────────────────────────
     if (!mgr.resourceExists("mobius.mesh", grp)) {
         generateMobius(1.0f, 0.4f, 64, 16);
@@ -591,13 +608,14 @@ MeshPtr MeshGenerator::generateMobius(float radius, float width, int segments, i
             float py = (radius + s * std::cos(halfT)) * std::sin(theta);
             float pz = s * std::sin(halfT);
             pos.push_back(px); pos.push_back(py); pos.push_back(pz);
-            // Approximate normal via cross product of tangents
-            float nx = std::cos(halfT) * std::cos(theta);
-            float ny = std::cos(halfT) * std::sin(theta);
-            float nz = std::sin(halfT);
-            float len = std::sqrt(nx*nx + ny*ny + nz*nz);
-            if (len > 0.001f) { nx /= len; ny /= len; nz /= len; }
-            norm.push_back(nx); norm.push_back(ny); norm.push_back(nz);
+            // Normale : produit des deux tangentes, le long du ruban et dans sa largeur.
+            const float ring = radius + s * std::cos(halfT);
+            const Vector3 along(-0.5f * s * std::sin(halfT) * std::cos(theta) - ring * std::sin(theta),
+                                -0.5f * s * std::sin(halfT) * std::sin(theta) + ring * std::cos(theta),
+                                0.5f * s * std::cos(halfT));
+            const Vector3 across(std::cos(halfT) * std::cos(theta), std::cos(halfT) * std::sin(theta), std::sin(halfT));
+            const Vector3 normal = along.crossProduct(across).normalisedCopy();
+            norm.push_back(normal.x); norm.push_back(normal.y); norm.push_back(normal.z);
             uv.push_back(u); uv.push_back(v);
         }
     }
@@ -609,6 +627,13 @@ MeshPtr MeshGenerator::generateMobius(float radius, float width, int segments, i
             idx.push_back(b); idx.push_back(b + 1); idx.push_back(a + 1);
         }
     }
+    // Un ruban se voit des deux côtés : la seconde face reprend les mêmes points, normales opposées.
+    const auto count = static_cast<uint32_t>(pos.size() / 3);
+    const size_t front = idx.size();
+    pos.insert(pos.end(), pos.begin(), pos.begin() + count * 3);
+    uv.insert(uv.end(), uv.begin(), uv.begin() + count * 2);
+    for (size_t k = 0; k < count * 3; ++k) norm.push_back(-norm[k]);
+    for (size_t k = 0; k < front; ++k) idx.push_back(idx[k] + count);
     return createMeshFromData(name, pos, norm, uv, idx);
 }
 

@@ -19,6 +19,26 @@ BlendNode::BlendNode(const std::string& name) : AnimationNode(name) {
     addInput(new AnimationPort("gamma",  2.2f));
 }
 
+static OutputManager* outputs() {
+    auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
+    return engine ? engine->getOutputManager() : nullptr;
+}
+
+void BlendNode::giveBack() {
+    auto* manager = outputs();
+    auto* slot = manager && mFound ? manager->getSlot(mOutput) : nullptr;
+    if (slot) {
+        slot->blendProfile = *mFound;
+        manager->updateBlendParams(mOutput);
+    }
+    mFound.reset();
+}
+
+void BlendNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (!en) giveBack();
+}
+
 void BlendNode::update() {
     auto& in = getInputs();
     auto safeGet = [&](const char* name, float def) -> float {
@@ -27,12 +47,13 @@ void BlendNode::update() {
     };
     int outputId = static_cast<int>(safeGet("output_id", 0.0f));
 
-    auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
-    if (!engine) return;
-    auto* mgr = engine->getOutputManager();
+    auto* mgr = outputs();
     if (!mgr) return;
+    if (outputId != mOutput) giveBack();
     auto* slot = mgr->getSlot(outputId);
     if (!slot) return;
+    mOutput = outputId;
+    if (!mFound) mFound = slot->blendProfile;
 
     slot->blendProfile.left   = std::clamp(safeGet("left",   0.0f), 0.0f, 0.5f);
     slot->blendProfile.right  = std::clamp(safeGet("right",  0.0f), 0.0f, 0.5f);
@@ -43,8 +64,6 @@ void BlendNode::update() {
     if (slot->blendEnabled) {
         mgr->updateBlendParams(outputId);
     }
-
-    fireUpdate();
 }
 
 } // namespace bbfx

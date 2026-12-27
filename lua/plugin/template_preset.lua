@@ -1,19 +1,17 @@
--- ============================================================================
--- BBFx v3.5 plugin template — Preset (installable project snippet)
--- ============================================================================
+-- Plugin template: a preset, listed in the Presets panel while the plugin is enabled.
 
 return {
     onEnable = function(ctx)
-        local plugin = ctx and ctx.plugin or bbfx.plugin
-        plugin.registerPreset("my-preset", {
-            name        = "My Preset",
-            description = "A fresh preset ready to use.",
+        ctx.plugin.registerPreset("my-preset", {
+            category = "Geometry",
             nodes = {
-                { type = "PerlinFxNode", name = "my_perlin" },
+                { name = "sphere", type = "SceneObjectNode", params = { mesh_file = "geosphere4500.mesh" } },
+                { name = "waves",  type = "PerlinFxNode" },
             },
             links = {
-                -- { src = "..", srcPort = "out", dst = "..", dstPort = "in" }
+                { from = "sphere", fromPort = "entity", to = "waves", toPort = "entity" },
             },
+            primary = "waves",   -- the node the Studio selects
         })
     end,
 }

@@ -1,36 +1,34 @@
 # SDF Raymarch
 
-Signed-distance-field raymarcher showcased as a v3.5 example plugin.
+Two blended spheres, a box or a torus, described by signed distance fields
+(`bbfx.sdf`). The plugin shows two ways to draw them:
 
-![SDF Raymarch preview](thumbnail.png)
-
-## Features
-
-- 3 primitives : sphere / box / torus, selectable per frame.
-- Inigo-Quilez smooth-union blend with tunable softness.
-- Generates a polygonal proxy mesh via `bbfx.sdf.toMesh` (Marching Cubes)
-  so the result can be lit, shadow-mapped and composited like any
-  OGRE mesh.
-- Fragment shader `shaders/sdf_raymarch.frag` for the GPU path.
-- No permissions required.
-
-## Ports
-
-| Port       | Type  | Range       | Description                              |
-|------------|-------|-------------|------------------------------------------|
-| `shape`    | int   | 0..2        | 0 = dual sphere smoothUnion, 1 = box, 2 = torus |
-| `distance` | float | 1..10       | Camera distance (GPU path only)          |
-| `softness` | float | 0.01..1.0   | smoothUnion blend factor                 |
-| `meshName` | str   | —           | Output OGRE mesh name (Marching Cubes)   |
+- **as a mesh**: the `SDFRaymarch` node computes it, and it is lit and deformed like any object;
+- **with a shader**: `shaders/sdf_raymarch.frag` follows one ray per pixel, without any mesh.
 
 ## Usage
 
-1. Install from Community Browser.
-2. Enable in Plugin Manager.
-3. NodeEditor → right-click → PostProcess → SDFRaymarch.
-4. Feed `meshName` into a `SceneObjectNode.mesh_file` port.
+1. Enable the plugin in the Plugin Manager (Ctrl+Shift+X).
+2. In the Presets panel, pick **sdf_mesh** (mesh) or **raymarch** (shader).
 
-## Changelog
+By hand: link the `meshName` output of an `SDFRaymarch` node (Geometry category) to the
+`mesh_source` input of a `SceneObjectNode`; or give `sdf_raymarch.frag` to a `ShaderFxNode`.
 
-### 1.0.0 — 2026-04-18
-Initial release for BBFx v3.5.
+## Ports of `SDFRaymarch`
+
+| Port       | Kind   | Range    | Description                                   |
+|------------|--------|----------|-----------------------------------------------|
+| `shape`    | input  | 0..2     | 0 = two spheres, 1 = box, 2 = torus           |
+| `softness` | input  | 0.01..1  | How much the two spheres melt into each other |
+| `meshName` | output | text     | Name of the computed mesh                     |
+
+## Settings of the shader
+
+| Setting    | Default | Description                             |
+|------------|---------|-----------------------------------------|
+| `shape`    | 0       | Same values as above                    |
+| `softness` | 0.3     | Same as above                           |
+| `eye`      | 2.5     | Distance of the camera                  |
+| `spin`     | 0.5     | Rotation, in turns per ten seconds      |
+
+No permission is requested.

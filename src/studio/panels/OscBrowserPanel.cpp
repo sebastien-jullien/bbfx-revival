@@ -1,4 +1,5 @@
 #include "OscBrowserPanel.h"
+#include "../../osc/OscReceiver.h"
 #include <imgui.h>
 #include <algorithm>
 #include <functional>
@@ -7,21 +8,17 @@
 
 namespace bbfx {
 
-void OscBrowserPanel::addAddress(const std::string& address) {
-    if (std::find(mAddresses.begin(), mAddresses.end(), address) == mAddresses.end())
-        mAddresses.push_back(address);
-}
-
 void OscBrowserPanel::render() {
     ImGui::Begin("OSC Browser");
 
-    ImGui::Text("Discovered addresses: %d", static_cast<int>(mAddresses.size()));
-    if (ImGui::SmallButton("Clear")) mAddresses.clear();
+    const auto addresses = OscReceiver::allAddresses();
+    ImGui::Text("Discovered addresses: %d", static_cast<int>(addresses.size()));
 
     ImGui::Separator();
 
-    if (mAddresses.empty()) {
+    if (addresses.empty()) {
         ImGui::TextDisabled("No OSC messages received yet");
+        ImGui::TextDisabled("Ports are opened by OscInputNode and bbfx.osc.listen().");
         ImGui::End();
         return;
     }
@@ -33,7 +30,7 @@ void OscBrowserPanel::render() {
         std::string fullPath;
     };
     TreeNode root;
-    for (auto& addr : mAddresses) {
+    for (const auto& addr : addresses) {
         std::istringstream ss(addr);
         std::string segment;
         TreeNode* current = &root;

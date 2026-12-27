@@ -39,61 +39,17 @@ TempoManager::Source TempoManager::getSource() const {
 }
 
 void TempoManager::setManualBPM(float bpm) {
-    if (bpm <= 0.0f) return;
-    std::lock_guard<std::mutex> lock(mMutex);
-    mManualBPM = bpm;
-    // If we are on manual source, also propagate to RootTimeNode so that
-    // the DAG-facing beat/beatfrac ports stay consistent with what Lua
-    // sees.
-    if (mSource == Source::MANUAL) {
-        if (auto* rt = RootTimeNode::instance()) rt->setBPM(bpm);
-    }
-}
-
-float TempoManager::getManualBPM() const {
-    std::lock_guard<std::mutex> lock(mMutex);
-    return mManualBPM;
+    if (auto* time = RootTimeNode::instance()) time->setBPM(bpm);
 }
 
 float TempoManager::getBPM() const {
-    std::lock_guard<std::mutex> lock(mMutex);
-    switch (mSource) {
-        case Source::MANUAL:
-            return mManualBPM;
-        case Source::MIDI_CLOCK: {
-            // MidiClockGenerator is an outgoing clock (BBFx sends tick
-            // messages to external gear). Incoming MIDI-clock sync is a
-            // Lot Q feature: BBFx will average successive 0xF8 messages
-            // from MidiDeviceManager::poll(). For now, a graph that
-            // selects MIDI_CLOCK without that pipe falls back to the
-            // DAG-level RootTimeNode BPM so existing clocks still work.
-            if (auto* rt = RootTimeNode::instance()) {
-                float v = rt->getBPM();
-                if (v > 0.0f) return v;
-            }
-            return mManualBPM;
-        }
-        case Source::AUDIO: {
-            // BeatDetector currently feeds RootTimeNode.setBPM from the
-            // graph pipeline; reuse that as the source of truth so the
-            // value stays coherent with the DAG-level beat port.
-            if (auto* rt = RootTimeNode::instance()) {
-                float v = rt->getBPM();
-                if (v > 0.0f) return v;
-            }
-            return mManualBPM;
-        }
-    }
-    return mManualBPM;
+    const auto* time = RootTimeNode::instance();
+    return time ? time->getBPM() : 120.0f;
 }
 
 float TempoManager::getBeat() const {
-    auto* rt = RootTimeNode::instance();
-    if (!rt) return 0.0f;
-    float bpm = getBPM();
-    if (bpm <= 0.0f) return 0.0f;
-    float total = static_cast<float>(rt->getTotalTime());
-    return total * bpm / 60.0f;
+    const auto* time = RootTimeNode::instance();
+    return time ? time->getBeat() : 0.0f;
 }
 
 float TempoManager::getBeatPhase() const {

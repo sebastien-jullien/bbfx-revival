@@ -103,13 +103,13 @@ void PluginHotReloader::scan() {
             std::string id = std::move(mPendingPlugin);
             mPendingPlugin.clear();
             std::cout << "[HotReloader] reloading plugin " << id << std::endl;
-            pm.disable(id);
-            pm.unload(id);
-            if (pm.load(id) && pm.enable(id)) {
+            if (pm.reload(id, mBroken.count(id) > 0)) {
+                mBroken.erase(id);
                 ++mReloads;
             } else {
+                mBroken.insert(id);
                 std::cerr << "[HotReloader] reload failed for " << id
-                           << " — check Plugin Errors panel" << std::endl;
+                           << " - check Plugin Errors panel" << std::endl;
             }
         }
     }

@@ -46,7 +46,7 @@ return {
         end
 
         dbg.set_param("cam", "mode", "fly_through")
-        dbg.set("cam", "fly_speed", 12.0)
+        dbg.set("cam", "fly_speed", 24.0)
 
         dbg.set("light", "position.x", 0.0); dbg.set("light","position.y",200.0); dbg.set("light","position.z",0.0)
         dbg.set("light", "diffuse.r", 1.0); dbg.set("light","diffuse.g",0.9); dbg.set("light","diffuse.b",0.75)
@@ -54,6 +54,12 @@ return {
         -- Links
         dbg.link("time", "dt", "cam",  "dt")
         dbg.link("time", "dt", "beat", "dt")
+        -- Allure des particules et du sursaut au temps.
+        for name, speed in pairs({ fire = 5.5, galaxy = 4.5, magicdust = 3.0, neontrail = 3.0, snowfall = 3.0 }) do
+            dbg.set(name, "speed", speed)
+        end
+        dbg.set_param("burst", "attack", "0.005"); dbg.set_param("burst", "decay", "0.0375")
+
         dbg.link("time", "dt", "burst","dt")
         dbg.link("time", "beat",     "burst", "beat")
         dbg.link("time", "beatFrac", "burst", "beatFrac")

@@ -1,10 +1,14 @@
 #pragma once
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include <array>
+#include <chrono>
+#include <string>
 
 namespace bbfx {
 
-/// DAG node that sends OSC messages when input values change.
+/// Envoie ses valeurs par OSC : une fois au départ, puis à chaque changement de valeur ou de
+/// destination, et à la demande sur l'entrée `send`.
 class OscOutputNode : public AnimationNode {
 public:
     explicit OscOutputNode(const std::string& name);
@@ -13,8 +17,10 @@ public:
 
 private:
     ParamSpec mSpec;
-    float mLastValues[8] = {};
-    int mSendCounter = 0;
+    std::array<float, 8> mSent{};
+    std::string mSentTo;                // destination du dernier envoi ; vide : rien d'envoyé
+    bool mSendDown = false;
+    std::chrono::steady_clock::time_point mNextSend;
 };
 
 } // namespace bbfx

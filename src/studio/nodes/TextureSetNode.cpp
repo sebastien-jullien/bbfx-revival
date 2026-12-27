@@ -14,15 +14,15 @@ TextureSetNode::TextureSetNode(const std::string& name)
     presetsDef.name = "presets"; presetsDef.label = "Presets (CSV)";
     presetsDef.type = ParamType::STRING;
     presetsDef.stringVal = "";
-    presetsDef.tooltip = "Couples 'gray|color|factor' séparés par ';'. "
-                         "factor = multiplicateur de vitesse pour layer B (négatif = sens opposé).";
+    presetsDef.tooltip = "Sets of 'gray|color|factor' separated by ';'. "
+                         "factor multiplies the speed of layer B (negative: the opposite direction).";
     mSpec.addParam(presetsDef);
 
     ParamDef tDef;
     tDef.name = "transition_time"; tDef.label = "Transition Time (s)";
     tDef.type = ParamType::FLOAT;
     tDef.floatVal = 1.0f; tDef.minVal = 0.0f; tDef.maxVal = 10.0f;
-    tDef.tooltip = "Durée du fondu entre deux couples du set.";
+    tDef.tooltip = "Length of the fade between two sets.";
     mSpec.addParam(tDef);
 
     ParamDef curIdxDef;
@@ -30,21 +30,21 @@ TextureSetNode::TextureSetNode(const std::string& name)
     curIdxDef.type = ParamType::INT;
     curIdxDef.intVal = 0; curIdxDef.minVal = 0; curIdxDef.maxVal = 999;
     curIdxDef.readOnly = true;
-    curIdxDef.tooltip = "Read-only: index du couple courant.";
+    curIdxDef.tooltip = "Number of the current set.";
     mSpec.addParam(curIdxDef);
 
     ParamDef curADef;
     curADef.name = "current_texture_a"; curADef.label = "Current A (gray)";
     curADef.type = ParamType::STRING; curADef.stringVal = "";
     curADef.readOnly = true;
-    curADef.tooltip = "Read-only: nom de la texture courante côté layer A (gray du couple).";
+    curADef.tooltip = "Current texture of layer A (gray).";
     mSpec.addParam(curADef);
 
     ParamDef curBDef;
     curBDef.name = "current_texture_b"; curBDef.label = "Current B (color)";
     curBDef.type = ParamType::STRING; curBDef.stringVal = "";
     curBDef.readOnly = true;
-    curBDef.tooltip = "Read-only: nom de la texture courante côté layer B (color du couple).";
+    curBDef.tooltip = "Current texture of layer B (color).";
     mSpec.addParam(curBDef);
 
     ParamDef curFDef;
@@ -52,7 +52,7 @@ TextureSetNode::TextureSetNode(const std::string& name)
     curFDef.type = ParamType::FLOAT;
     curFDef.floatVal = 1.0f;
     curFDef.readOnly = true;
-    curFDef.tooltip = "Read-only: facteur courant (multiplicateur scroll layer B).";
+    curFDef.tooltip = "Current speed factor of layer B.";
     mSpec.addParam(curFDef);
 
     setParamSpec(&mSpec);
@@ -71,15 +71,15 @@ TextureSetNode::TextureSetNode(const std::string& name)
     addOutput(new AnimationPort("transition_progress", 0.0f));
 
     // Port tooltips
-    setPortTooltip("next",        "Trigger (front montant) : passe au couple suivant {gray, color, factor}.");
-    setPortTooltip("prev",        "Trigger (front montant) : couple précédent.");
-    setPortTooltip("goto_index",  "Index direct du couple cible. -1 = no-op.");
-    setPortTooltip("dt",          "Frame delta (s). Linké depuis time.dt.");
-    setPortTooltip("texture_a_ready",   "Pulse 1.0 pendant transition active. À linker sur TextureBlendNode.tex_a_source (Pattern 3, lit current_texture_a).");
-    setPortTooltip("texture_b_ready",   "Pulse 1.0 pendant transition active. À linker sur TextureBlendNode.tex_b_source.");
-    setPortTooltip("factor",      "Multiplicateur courant de vitesse pour layer B. À linker sur TextureBlendNode.factor.");
-    setPortTooltip("current_index",     "Index entier courant (output).");
-    setPortTooltip("transition_progress", "Fade progress 0..1 (1 = couple suivant atteint).");
+    setPortTooltip("next",        "Trigger: goes to the next set.");
+    setPortTooltip("prev",        "Trigger: goes to the previous set.");
+    setPortTooltip("goto_index",  "Number of the set to show. -1: no request.");
+    setPortTooltip("dt",          "Frame time in seconds. Linked from time.dt.");
+    setPortTooltip("texture_a_ready",   "1 during a transition. Link it to TextureBlendNode.tex_a_source.");
+    setPortTooltip("texture_b_ready",   "1 during a transition. Link it to TextureBlendNode.tex_b_source.");
+    setPortTooltip("factor",      "Current speed factor of layer B. Link it to TextureBlendNode.factor.");
+    setPortTooltip("current_index",     "Number of the current set.");
+    setPortTooltip("transition_progress", "Progress of the fade, 0 to 1 (1: the next set is reached).");
 }
 
 void TextureSetNode::setPresets(const std::vector<Preset>& list) {
@@ -243,8 +243,6 @@ void TextureSetNode::update() {
         float dt = 0.0f;
         auto itDt = in.find("dt");
         if (itDt != in.end()) dt = itDt->second->getValue();
-        if (dt <= 0.0f) dt = (mPrevDt > 0.0f) ? mPrevDt : (1.0f / 60.0f);
-        else mPrevDt = dt;
         mTransitionProgress += dt / mTransitionTime;
         if (mTransitionProgress >= 1.0f) {
             mCurrentIndex = mNextIndex;
@@ -271,8 +269,6 @@ void TextureSetNode::update() {
     if (auto* p = mSpec.getParam("current_texture_b")) p->stringVal = getCurrentTextureB();
     if (auto* p = mSpec.getParam("current_factor"))    p->floatVal  = getCurrentFactor();
     if (auto* p = mSpec.getParam("current_index_param")) p->intVal  = mCurrentIndex;
-
-    fireUpdate();
 }
 
 } // namespace bbfx

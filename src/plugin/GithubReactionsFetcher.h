@@ -35,8 +35,6 @@ public:
     // Configure the repo (default: bonneballefx/bbfx-community-plugins).
     void setRepo(const std::string& ownerSlashRepo);
 
-    // TTL in seconds; calls inside the TTL return the cached result.
-    void setCacheTtlSeconds(int seconds) { mCacheTtlSec = seconds; }
 
     // Start an async fetch for a given issue number. `onComplete` runs on
     // the main thread (HttpClient pump). If a fresh cached result exists
@@ -60,7 +58,6 @@ private:
     mutable std::mutex mMtx;
     std::map<int, CacheEntry> mCache;
     std::string mOwnerSlashRepo = "bonneballefx/bbfx-community-plugins";
-    int mCacheTtlSec = 3600;
 };
 
 } // namespace bbfx

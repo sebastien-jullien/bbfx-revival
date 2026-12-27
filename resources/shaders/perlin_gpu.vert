@@ -5,9 +5,9 @@ in vec2 uv0;
 uniform mat4 worldViewProj;
 uniform mat4 world;
 uniform float time;
-uniform float displacement;
-uniform float density;
-uniform float speed;
+uniform float displacement; // def 5.0
+uniform float density; // def 30.0
+uniform float speed; // def 3.0
 out vec2 oUv0;
 out vec3 oNormal;
 // Simplified Perlin-like noise

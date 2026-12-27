@@ -30,6 +30,15 @@ public:
     /// short-lived test/scripted contexts that re-register repeatedly).
     static int  registerPresetLoadCallback(PresetLoadCallback cb);
     static void unregisterPresetLoadCallback(int id);
+
+    /// Demande le chargement d'un preset au début de la prochaine image : seul chemin
+    /// de chargement (navigateur, glisser-déposer, déclencheur, timeline, OSC, console).
+    /// Rend l'identifiant de la copie, à suivre avec PresetLoader::find(). Un preset sans objet 3D habille `object`.
+    static int queuePreset(const std::string& presetName, const std::string& object = "");
+    /// Le même chargement, demandé par un clic : il vise l'objet choisi dans le graphe.
+    static int queuePresetForSelection(const std::string& presetName);
+    /// Demande le retrait de cette copie, y compris si elle n'est pas encore chargée.
+    static void queuePresetUnload(int instanceId);
 };
 
 } // namespace bbfx

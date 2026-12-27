@@ -10,9 +10,9 @@ out vec4 fragColor;
 
 void main() {
     vec2 uv = oUv0;
-    float y = 0.5 + amplitude * sin(uv.x * frequency * 6.28318 + time * 3.0);
-    y += amplitude * 0.3 * sin(uv.x * frequency * 2.0 * 6.28318 + time * 5.0);
-    y += amplitude * 0.1 * sin(uv.x * frequency * 4.0 * 6.28318 + time * 7.0);
+    float y = 0.5 + amplitude * sin(uv.x * frequency * 6.28318 + time * 9.0);
+    y += amplitude * 0.3 * sin(uv.x * frequency * 2.0 * 6.28318 + time * 15.0);
+    y += amplitude * 0.1 * sin(uv.x * frequency * 4.0 * 6.28318 + time * 21.0);
     float dist = abs(uv.y - y);
     float line = smoothstep(thickness, 0.0, dist);
     // Glow

@@ -3,6 +3,7 @@
 #include "../core/PrimitiveNodes.h"
 #include "../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
 
+#include <algorithm>
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreCamera.h>
@@ -71,6 +72,7 @@ StudioEngine::StudioEngine(sol::state& lua)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
     SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+    if (std::getenv("BBFX_GL_DEBUG")) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
 
     // Create the OpenGL context via SDL3.
     mGLContext = SDL_GL_CreateContext(mWindow);
@@ -97,7 +99,7 @@ StudioEngine::StudioEngine(sol::state& lua)
 
     // Create OutputManager (v3.4 — multi-output).
     mOutputManager = std::make_unique<OutputManager>(mGLContext, mWindow);
-    mOutputManager->setSourceTexture(mRenderTex);
+    mOutputManager->setSourceTexture(mRenderTex.get());
 
     // Create PostProcessStack (v3.5.1 — replaces OGRE CompositorManager in Studio).
     if (mSceneManager) {
@@ -113,7 +115,7 @@ StudioEngine::StudioEngine(sol::state& lua)
     SDL_SetWindowPosition(mWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
 
     std::cout << "[StudioEngine] Ready (GL context shared, RenderTexture "
-              << mRTWidth << "×" << mRTHeight << ")" << std::endl;
+              << mRTWidth << "x" << mRTHeight << ")" << std::endl;
 }
 
 StudioEngine::~StudioEngine() {
@@ -123,9 +125,8 @@ StudioEngine::~StudioEngine() {
     // Destroy output windows before GL context is destroyed.
     mOutputManager.reset();
 
-    // RenderTexture and Texture are managed by OGRE's TextureManager — let OGRE destroy them.
     mRenderTarget = nullptr;
-    mRenderTex.reset();
+    mRenderTex.release();   // tant que son contexte graphique existe
 
     if (mGLContext) {
         SDL_GL_DestroyContext(mGLContext);
@@ -139,31 +140,14 @@ void StudioEngine::initRenderTexture(uint32_t width, uint32_t height) {
     // Ensure main GL context is current before any OGRE texture operations.
     SDL_GL_MakeCurrent(mWindow, mGLContext);
 
-    // Destroy previous textures if they exist.
-    // Drop ALL references before remove() so the old GL FBO is fully freed
-    // before createManual() — avoids crash from two RenderTextures coexisting.
-    if (mRenderTex) {
-        if (mOutputManager)
-            mOutputManager->setSourceTexture(nullptr);
-        mRenderTarget = nullptr;
-        mRenderTex.reset();
-        Ogre::TextureManager::getSingleton().remove("StudioRenderTexture",
-            Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-    }
+    mRenderTarget = nullptr;
+    if (mOutputManager) mOutputManager->setSourceTexture(nullptr);
     mRTWidth  = width;
     mRTHeight = height;
 
     // ── RT1: Scene RenderTexture (no compositors) ─────────────────────────
-    mRenderTex = Ogre::TextureManager::getSingleton().createManual(
-        "StudioRenderTexture",
-        Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-        Ogre::TEX_TYPE_2D,
-        width, height, 0,
-        Ogre::PF_R8G8B8A8,
-        Ogre::TU_RENDERTARGET
-    );
-
-    mRenderTarget = mRenderTex->getBuffer()->getRenderTarget();
+    mRenderTex.rebuild("StudioRenderTexture", width, height, Ogre::PF_R8G8B8A8, Ogre::TU_RENDERTARGET);
+    mRenderTarget = mRenderTex.target();
     if (!mRenderTarget) {
         throw std::runtime_error("[StudioEngine] Failed to get RenderTarget from RenderTexture");
     }
@@ -182,7 +166,7 @@ void StudioEngine::initRenderTexture(uint32_t width, uint32_t height) {
 
     // Update OutputManager's source texture reference (it blits this to output windows).
     if (mOutputManager)
-        mOutputManager->setSourceTexture(mRenderTex);
+        mOutputManager->setSourceTexture(mRenderTex.get());
 
     // Resize PostProcessStack RTTs.
     if (mPostProcessStack)
@@ -192,7 +176,27 @@ void StudioEngine::initRenderTexture(uint32_t width, uint32_t height) {
               << std::endl;
 }
 
+void StudioEngine::lockRenderSize(uint32_t width, uint32_t height) {
+    mLockedWidth = width;
+    mLockedHeight = height;
+}
+
+Ogre::TexturePtr StudioEngine::getShownImage() const {
+    const auto treated = mPostProcessStack ? mPostProcessStack->getOutput() : Ogre::TexturePtr{};
+    return treated ? treated : mRenderTex.get();
+}
+
+void StudioEngine::saveFrame(const std::string& path) {
+    const auto image = getShownImage();
+    if (!image) throw std::runtime_error("nothing to capture");
+    image->getBuffer()->getRenderTarget()->writeContentsToFile(path);
+}
+
 void StudioEngine::resizeRenderTexture(uint32_t width, uint32_t height) {
+    if (mLockedWidth && mLockedHeight) {
+        width = mLockedWidth;
+        height = mLockedHeight;
+    }
     // Clamp to minimum 64×64 — smaller textures cause GL driver crashes
     // (e.g. ImGui panels can report 16×1 during layout).
     if (width  < 64) width  = 64;
@@ -203,7 +207,7 @@ void StudioEngine::resizeRenderTexture(uint32_t width, uint32_t height) {
     mCachedFBO = -1;       // new FBO — must re-discover ID
 }
 
-void StudioEngine::updateRenderTarget() {
+void StudioEngine::updateRenderTarget(bool keep) {
     if (!mRenderTarget || mRenderTarget->getNumViewports() == 0) return;
 
     // Ensure we're on the main window GL context before OGRE rendering.
@@ -249,19 +253,32 @@ void StudioEngine::updateRenderTarget() {
             sBindFBO2(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mCachedFBO));
     }
 #endif
+    if (mPostProcessStack) mPostProcessStack->apply(mRenderTex.get(), keep);
 }
 
 bool StudioEngine::captureFrame(const std::string& path) {
     if (!mRenderTarget) return false;
-    mRenderTarget->update();
-    mRenderTarget->writeContentsToFile(path);
+    updateRenderTarget(false);
+    saveFrame(path);
     return true;
 }
 
+std::vector<unsigned char> StudioEngine::readFrame(int& width, int& height) {
+    if (!mRenderTarget) return {};
+    updateRenderTarget(false);
+    auto* shown = getShownImage()->getBuffer()->getRenderTarget();
+    width = static_cast<int>(shown->getWidth());
+    height = static_cast<int>(shown->getHeight());
+    std::vector<unsigned char> pixels(static_cast<size_t>(width) * height * 3);
+    shown->copyContentsToMemory(Ogre::PixelBox(width, height, 1, Ogre::PF_BYTE_RGB, pixels.data()));
+    return pixels;
+}
+
 ImTextureID StudioEngine::getRenderTextureID() const {
-    if (!mRenderTex) return 0;
+    const auto image = getShownImage();
+    if (!image) return 0;
     unsigned int glId = 0;
-    mRenderTex->getCustomAttribute("GLID", &glId);
+    image->getCustomAttribute("GLID", &glId);
     return static_cast<ImTextureID>(glId);
 }
 
@@ -349,7 +366,7 @@ void StudioEngine::toggleOutputFullscreen() {
 
 void StudioEngine::setOutputResolution(int w, int h) {
     if (!mOutputManager || mOutputManager->count() == 0) return;
-    mOutputManager->setResolution(mOutputManager->getAllSlots().front().id, w, h, mSceneManager);
+    mOutputManager->setResolution(mOutputManager->getAllSlots().front().id, w, h);
 }
 
 void StudioEngine::setOutputMonitor(int idx) {
@@ -357,8 +374,19 @@ void StudioEngine::setOutputMonitor(int idx) {
     mOutputManager->setMonitor(mOutputManager->getAllSlots().front().id, idx);
 }
 
+void StudioEngine::showEditorAids(bool show) {
+    if (mSceneManager) mSceneManager->setVisibilityMask(show ? ~0u : ~kEditorAids);
+}
+
+bool StudioEngine::hasAudience() const {
+    if (!mOutputManager) return false;
+    const auto& slots = mOutputManager->getAllSlots();
+    return std::any_of(slots.begin(), slots.end(), [](const OutputSlot& slot) { return slot.visible; });
+}
+
 void StudioEngine::updateOutputTarget() {
     if (!mOutputManager) return;
+    mOutputManager->setSourceTexture(getShownImage());
     mOutputManager->updateAll();
 }
 

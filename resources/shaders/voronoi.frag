@@ -1,8 +1,8 @@
 #version 330 core
 uniform float time;
-uniform float scale;
-uniform float speed;
-uniform float edge_width;
+uniform float scale; // def 3.0
+uniform float speed; // def 1.5
+uniform float edge_width; // def 0.05
 in vec2 oUv0;
 out vec4 fragColor;
 vec2 hash2(vec2 p) {

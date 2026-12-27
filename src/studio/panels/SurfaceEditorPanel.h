@@ -1,7 +1,9 @@
 #pragma once
 
 #include <imgui.h>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace bbfx {
 
@@ -25,20 +27,20 @@ public:
     void setSurfaceMap(SurfaceMap* sm)          { mSurfaceMap = sm; }
     void setOutputManager(OutputManager* mgr)   { mOutputManager = mgr; }
     void setPerformanceModePanel(PerformanceModePanel* p) { mPerfPanel = p; }
+    /// Donne les accords de la timeline, pour « Capture Scene ».
+    std::function<std::vector<std::string>()> chordNames;
 
     /// Render the panel.  Call every frame when the panel is visible.
     void render(StudioEngine* engine);
-
-    /// D21 — pousse les overrides warp/blend d'une zone vers le slot de sortie.
-    /// Extrait pour testabilité : le rendu lit `slot.warpProfile`/`slot.blendProfile`,
-    /// donc l'override par-zone doit être recopié dans le slot assigné.
-    static void applyZoneOverridesToSlot(const Zone& zone, OutputSlot& slot);
 
 private:
     // ── Canvas helpers ───────────────────────────────────────────────────────
     void renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize);
     void renderToolbar(StudioEngine* engine);
     void renderProperties(StudioEngine* engine);
+    /// Déformation et fondu propres à la zone.
+    void renderZoneProjection(Zone& zone);
+    void removeSelectedZone();
 
     // ── Zone interaction ─────────────────────────────────────────────────────
     /// Returns zone id at canvas-local position, -1 if none.

@@ -5,9 +5,11 @@
 #include <string>
 #include <functional>
 #include <map>
+#include <optional>
 #include <vector>
 #include <set>
 
+#include <nlohmann/json.hpp>
 #include <sol/forward.hpp>
 
 namespace ax::NodeEditor { struct EditorContext; }
@@ -27,7 +29,11 @@ public:
 
     /// M10 — sérialise un node en preset Lua (params réels). Extrait du modal
     /// « Save as Preset » pour être testable. Retourne true si le fichier a été écrit.
+    /// Enregistre l'état complet d'un nœud comme preset. Rend false si le nom est refusé,
+    /// déjà pris par un preset livré, ou si le fichier ne peut pas s'écrire.
     bool savePreset(const std::string& presetName, const std::string& nodeName);
+    /// Vrai si ce nom est celui d'un preset livré. Un preset enregistré peut être remplacé.
+    static bool presetNameTaken(const std::string& presetName);
 
     /// Callback invoked when the user selects a node. Parameter: node name.
     void setSelectionCallback(std::function<void(const std::string&)> cb) {
@@ -46,25 +52,53 @@ public:
     using CreateNodeFn = std::function<void(const std::string& nodeType, const std::string& paramValue,
                                              const std::string& targetNode)>;
     void setCreateNodeCallback(CreateNodeFn fn) { mCreateNodeFn = std::move(fn); }
+    /// Ouverture d'un modèle de projet lâché sur l'éditeur.
+    void setOpenTemplateCallback(std::function<void(const std::string&)> fn) { mOpenTemplateFn = std::move(fn); }
 
-    /// Programmatically select a node (triggers selection callback for Inspector)
-    void selectNode(const std::string& name) {
-        mSelectedNode = name;
-        if (mSelectionCallback) mSelectionCallback(name);
-    }
+    /// Nouvelle scène : plus de sélection, de groupes, de commentaires ni de vues mémorisées.
+    void reset();
+    /// Groupes, commentaires et nœuds repliés, enregistrés avec le projet.
+    nlohmann::json annotationsToJson() const;
+    void annotationsFromJson(const nlohmann::json& j);
 
-    /// Select a node from external source (viewport picking) WITHOUT firing the callback.
-    /// This avoids infinite selection loops.
+    /// Désélectionne tout, dans l'éditeur aussi.
+    void clearSelection();
+    /// Sélectionne ces nœuds, dans l'éditeur aussi, dès qu'il les a dessinés.
+    void setSelection(std::set<std::string> names) { mWantedSelection = std::move(names); mWantedFor = 0; }
+
+    // Gestes sur la sélection, communs au menu, aux raccourcis et aux essais.
+    enum class Edge { Top, Bottom, Left, Right };
+    void alignSelection(Edge edge);
+    /// Range la sélection en ligne ou en colonne.
+    void distributeSelection(bool column);
+    void groupSelection(std::string name = {});
+    void deleteSelection();
+    void duplicateSelection() { duplicate({mSelectedNodes.begin(), mSelectedNodes.end()}); }
+    void duplicate(const std::vector<std::string>& names);
+    /// Copie la sélection et ses liens internes, pour paste.
+    void copySelection();
+    void paste();
+    /// Relie les deux nœuds choisis par leurs premières prises compatibles.
+    void wireSelection();
+    /// Ouvre l'ajout rapide, sous la souris si elle est sur l'éditeur, au centre sinon.
+    void openQuickAdd();
+    /// Vues mémorisées, numérotées de 0 à 8.
+    void saveBookmark(int index);
+    void restoreBookmark(int index);
+    bool hasBookmark(int index) const { return mBookmarkSet[index]; }
+
+    /// Sélection faite dans un autre panneau : l'éditeur la reprend, sans rappeler personne.
     void selectNodeFromExternal(const std::string& name) {
         mSelectedNode = name;
+        mSelectedNodes = name.empty() ? std::set<std::string>{} : std::set<std::string>{name};
+        setSelection(mSelectedNodes);
     }
 
     // ── Clipboard for copy-paste ────────────────────────────────────────────
     struct NodeSnapshot {
         std::string name, typeName;
         float relX = 0, relY = 0;        // position relative to selection centroid
-        std::map<std::string, float> portValues;
-        std::string paramSpecJsonStr;  // JSON string of ParamSpec
+        nlohmann::json state;            // voir captureNode
     };
     struct LinkSnapshot {
         std::string fromNode, fromPort, toNode, toPort;
@@ -74,7 +108,7 @@ public:
         std::vector<LinkSnapshot> links;
     };
 
-    struct NodePosition { std::string name; float x, y; int attempts = 0; };
+    struct NodePosition { std::string name; float x, y; int attempts = 0; int waited = 0; };
     std::vector<NodePosition> getNodePositions() const;
     void setNodePositions(const std::vector<NodePosition>& positions);
 
@@ -126,7 +160,15 @@ public:
     /// `assumeFresh` = the nodes were just created (no position yet) → skip the
     /// ned::GetNodePosition() probe (which crashes on a not-yet-rendered node id).
     /// Used by syncFromDAG() when new nodes appear from a builder/console.
+    /// Utilisable hors du dessin : l'éditeur est activé le temps de la lecture.
     void autoLayoutNodes(const std::vector<std::string>& newNames, bool assumeFresh = false);
+    /// Le nœud va être détruit : son entrée est refaite s'il réapparaît sous le même nom.
+    void forgetNode(const std::string& name);
+    /// Un nœud change de nom : place, sélection, groupe, commentaire et repli le suivent.
+    void renameNode(const std::string& from, const std::string& to);
+    /// Position voulue d'un nœud : celle en attente si elle existe, sinon celle de l'éditeur.
+    /// Rend false si le nœud est inconnu.
+    bool wantedPosition(const std::string& name, float& x, float& y) const;
 private:
 
     ax::NodeEditor::EditorContext* mEditorContext = nullptr;
@@ -159,8 +201,12 @@ private:
 
     std::string mSelectedNode;                   // primary selection (first of multi-select)
     std::set<std::string> mSelectedNodes;          // all currently selected nodes
+    std::optional<std::set<std::string>> mWantedSelection;   // à appliquer dès que ces nœuds sont dessinés
+    int mWantedFor = 0;            // images passées à les attendre
+    bool mHovered = false;
     std::function<void(const std::string&)> mSelectionCallback;
     CreateNodeFn mCreateNodeFn;
+    std::function<void(const std::string&)> mOpenTemplateFn;
 
     // Cached node rects + mouse canvas pos for hit-test during drag-drop
     struct NodeRect { float x, y, w, h; };
@@ -173,7 +219,7 @@ private:
         return {mCanvasRef0.x + sp.x * sx, mCanvasRef0.y + sp.y * sx};
     }
 
-    // Deferred drop positioning for texture/material nodes (same pattern as mDropPresetName)
+    // Deferred drop positioning for texture/material nodes (same pattern as mDropNodes)
     std::string mDropAssetNodeName;  // name of the TextureNode/MaterialNode to position
     std::string mDropAssetTarget;    // SceneObjectNode target (for positioning next to it)
     ImVec2 mDropAssetScreenPos = {0, 0};
@@ -183,6 +229,10 @@ private:
     ImVec2 mQuickAddPos;           // canvas position for node creation
     char mQuickAddBuf[128] = {};
     int mQuickAddSelection = 0;
+    /// Crée un nœud à la place de la recherche rapide, relié au fil lâché s'il y en a un. Annulable.
+    void quickAdd(const std::string& type);
+    /// Écrit ou retire (texte vide) le commentaire d'un nœud. Annulable.
+    void setNodeComment(const std::string& node, const std::string& text);
 
     // Drag-link auto-create state
     struct PendingDragLink {
@@ -194,6 +244,7 @@ private:
     ax::NodeEditor::LinkId mContextLinkId;  // for right-click link context menu
 
     bool mShowSavePresetDialog = false;
+    bool mPresetSaveFailed = false;
     char mPresetNameBuf[128] = {};
 
     ImVec2 mCreateMenuPos;  // screen position where context menu was opened
@@ -202,7 +253,11 @@ private:
 
     // Deferred drop position (screen coords, converted to canvas in next ned::Begin scope)
     ImVec2 mDropScreenPos = {0, 0};
-    std::string mDropPresetName;
+    std::vector<std::string> mDropNodes;   // nœuds déposés, à placer sous la souris
+    int mDropPresetId = 0;                 // preset déposé, dont les nœuds arrivent plus tard
+    int mDropWait = 0;                     // images passées à attendre ces nœuds
+    void expectDrop(const std::string& nodeName);
+    void placeDroppedNodes();
 
     // Stale IDs from deferred-deleted nodes — cleaned up in ned after Begin()
     std::vector<ax::NodeEditor::NodeId> mStaleNodeIds;
@@ -226,6 +281,10 @@ private:
     };
     private:
     std::vector<NodeGroup> mNodeGroups;
+
+    /// Place des nœuds au moment où le bouton de la souris a été enfoncé.
+    std::map<std::string, ImVec2> mPressedPositions;
+    int mFitViewIn = 3;   // images avant de cadrer le graphe
 
     // Collapsed nodes (v3.2.5 — I-689)
     std::set<std::string> mCollapsedNodes;

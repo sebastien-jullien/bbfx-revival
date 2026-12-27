@@ -1,3 +1,4 @@
+#include "../ToastSystem.h"
 #include "InspectorPanel.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
@@ -15,6 +16,7 @@
 #include "../../plugin/InspectorWidgetRegistry.h"
 
 #include <imgui.h>
+#include <utility>
 #include <sol/sol.hpp>
 #include <algorithm>
 #include <cctype>
@@ -22,6 +24,41 @@
 #include <iostream>
 
 namespace bbfx {
+
+namespace {
+
+constexpr const char* kHandHint = "Double-click: type a value\nRight-click: Timeline, MIDI Learn";
+
+/// Dessine un curseur ; un double-clic ouvre la saisie, sur la valeur d'avant le premier clic.
+template<class T, class Draw>
+bool typedOnDoubleClick(T& value, Draw draw) {
+    static T before{};
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const bool over = ImGui::IsWindowHovered()
+        && ImGui::IsMouseHoveringRect(at, {at.x + ImGui::CalcItemWidth(), at.y + ImGui::GetFrameHeight()});
+    const bool twice = over && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    if (over && !twice && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) before = value;
+    if (!twice) return draw();
+    value = before;
+    // La saisie d'ImGui s'ouvre par Ctrl + clic.
+    auto& io = ImGui::GetIO();
+    const bool ctrl = std::exchange(io.KeyCtrl, true);
+    draw();
+    io.KeyCtrl = ctrl;
+    return true;
+}
+
+void rangeTip(const ParamDef& param) {
+    if (!ImGui::IsItemHovered()) return;
+    const char* number = param.type == ParamType::INT ? "%.0f" : "%.2f";
+    char lowest[32], highest[32];
+    std::snprintf(lowest, sizeof(lowest), number, param.minVal);
+    std::snprintf(highest, sizeof(highest), number, param.maxVal);
+    ImGui::SetTooltip("%s%s%s [%s - %s]\n%s", param.tooltip.c_str(), param.tooltip.empty() ? "" : "\n\n",
+                      param.name.c_str(), lowest, highest, kHandHint);
+}
+
+} // namespace
 
 InspectorPanel::InspectorPanel(sol::state& lua) : mLua(lua) {}
 
@@ -64,11 +101,12 @@ void InspectorPanel::render() {
                 auto* primaryNode = animator->getRegisteredNode(mSelectedNode);
                 if (primaryNode) {
                     for (auto& [pname, port] : primaryNode->getInputs()) {
-                        if (pname == "entity" || pname == "dt" || pname == "beat" || pname == "beatFrac")
+                        if (port->isLinkOnly() || pname == "dt" || pname == "beat" || pname == "beatFrac")
                             continue;
                         float val = port->getValue();
                         std::string label = pname + "##batch";
-                        if (ImGui::SliderFloat(label.c_str(), &val, 0.0f, 1.0f)) {
+                        const auto [low, high] = primaryNode->inputRange(pname);
+                        if (ImGui::SliderFloat(label.c_str(), &val, low, high)) {
                             // Apply to ALL selected nodes
                             auto compound = std::make_unique<CompoundCommand>("Batch set " + pname);
                             for (auto& sn : mSelectedNodes) {
@@ -109,11 +147,17 @@ void InspectorPanel::render() {
     ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "%s", node->getTypeName().c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("  %s", mSelectedNode.c_str());
+    if (!node->getErrorText().empty()) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
+        ImGui::TextWrapped("%s", node->getErrorText().c_str());
+        ImGui::PopStyleColor();
+    }
     ImGui::Separator();
 
     // If the node has a ParamSpec, render typed widgets instead of generic float sliders
     if (node->getParamSpec() && !node->getParamSpec()->empty()) {
         renderParamSpec();
+        renderFloatPorts();
         ImGui::Separator();
     } else {
         renderFloatPorts();
@@ -122,28 +166,16 @@ void InspectorPanel::render() {
         ImGui::Separator();
     }
     renderLuaEditor();
-    renderShaderUniforms();
 
     // ── FX Stack: Applied Effects (for SceneObjectNode) ─────────────────────
     if (node->getTypeName() == "SceneObjectNode") {
         ImGui::Separator();
         ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, "Applied Effects");
 
-        // Find all FX nodes linked to this SceneObjectNode's entity port
-        auto& outputs = node->getOutputs();
-        auto entityIt = outputs.find("entity");
+        // Tout nœud relié à la sortie `entity` de l'objet agit sur lui.
         std::vector<std::string> fxNodes;
-        if (entityIt != outputs.end() && animator) {
-            for (auto& n2Name : animator->getRegisteredNodeNames()) {
-                auto* other = animator->getRegisteredNode(n2Name);
-                if (!other || other == node) continue;
-                if (other->getParamSpec()) {
-                    auto* te = other->getParamSpec()->getParam("target_entity");
-                    if (te && te->stringVal == mSelectedNode)
-                        fxNodes.push_back(n2Name);
-                }
-            }
-        }
+        for (const auto& link : animator->getLinks())
+            if (link.fromNode == mSelectedNode && link.fromPort == "entity" && link.toPort == "entity") fxNodes.push_back(link.toNode);
         // Sync with persisted order (adds new FX at end, removes dead ones)
         syncFxOrder(mSelectedNode, fxNodes);
 
@@ -156,7 +188,8 @@ void InspectorPanel::render() {
         if (ImGui::BeginPopup("QuickApplyFX")) {
             static int qfxCounter = 0;
             auto quickApply = [&](const std::string& typeName) {
-                std::string fxName = typeName + "_" + std::to_string(++qfxCounter);
+                std::string fxName = Animator::instance()->uniqueNodeName(
+                    typeName + "_" + std::to_string(++qfxCounter));
                 auto compound = std::make_unique<CompoundCommand>("Quick apply " + typeName);
                 compound->add(std::make_unique<CreateNodeCommand>(typeName, fxName, mLua));
                 compound->add(std::make_unique<CreateLinkCommand>(mSelectedNode, "entity", fxName, "entity"));
@@ -212,13 +245,8 @@ void InspectorPanel::render() {
                 // Unlink button
                 ImGui::SameLine();
                 if (ImGui::SmallButton("X")) {
-                    auto& fxInputs = fxNode->getInputs();
-                    auto fxEntityIt = fxInputs.find("entity");
-                    if (fxEntityIt != fxInputs.end() && entityIt != outputs.end()) {
-                        CommandManager::instance().execute(
-                            std::make_unique<DeleteLinkCommand>(
-                                mSelectedNode, "entity", fxName, "entity"));
-                    }
+                    CommandManager::instance().execute(
+                        std::make_unique<DeleteLinkCommand>(mSelectedNode, "entity", fxName, "entity"));
                 }
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("Unlink FX");
 
@@ -293,6 +321,11 @@ void InspectorPanel::renderParamSpec() {
     ImGui::TextDisabled("Parameters");
 
     const std::string nodeType = node->getTypeName();
+    // Début des valeurs : après le plus long nom, sans dépasser le milieu du panneau.
+    float column = 120.0f;
+    for (const auto& param : spec->getParams())
+        column = std::max(column, ImGui::CalcTextSize(param.displayLabel().c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
+    column = std::min(column, std::max(120.0f, 0.55f * ImGui::GetWindowWidth()));
 
     for (auto& param : spec->getParams()) {
         const std::string& label = param.displayLabel();
@@ -313,7 +346,7 @@ void InspectorPanel::renderParamSpec() {
         // for output mirrors (target_entity, material_out, texture_out, etc.).
         if (param.readOnly) {
             ImGui::Text("%s", label.c_str());
-            ImGui::SameLine(120.0f);
+            ImGui::SameLine(column);
             std::string display;
             switch (param.type) {
                 case ParamType::FLOAT: display = std::to_string(param.floatVal); break;
@@ -342,9 +375,10 @@ void InspectorPanel::renderParamSpec() {
         switch (param.type) {
             case ParamType::FLOAT: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 ImGui::SetNextItemWidth(-1.0f);
-                if (ImGui::SliderFloat(id.c_str(), &param.floatVal, param.minVal, param.maxVal)) {
+                if (typedOnDoubleClick(param.floatVal, [&] {
+                        return ImGui::SliderFloat(id.c_str(), &param.floatVal, param.minVal, param.maxVal); })) {
                     // Sync to DAG port if exists (tooltip shown below)
                     auto& inputs = node->getInputs();
                     auto it = inputs.find(param.name);
@@ -356,67 +390,16 @@ void InspectorPanel::renderParamSpec() {
                         }
                     }
                 }
-                // Right-click context menu: Add to Timeline
-                if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-                    ImGui::OpenPopup(("##paramCtx_" + param.name).c_str());
-                }
-                if (ImGui::BeginPopup(("##paramCtx_" + param.name).c_str())) {
-                    if (ImGui::MenuItem("Add to Timeline") && mAddToTimelineCb) {
-                        mAddToTimelineCb(mSelectedNode, param.name, param.minVal, param.maxVal);
-                    }
-                    ImGui::Separator();
-                    {
-                        auto& mlm = MidiLearnManager::instance();
-                        bool isLearning = mlm.isLearning() &&
-                            mlm.getLearnTarget().type == "port" &&
-                            mlm.getLearnTarget().nodeName == mSelectedNode &&
-                            mlm.getLearnTarget().portName == param.name;
-                        if (isLearning) {
-                            if (ImGui::MenuItem("Cancel MIDI Learn")) {
-                                mlm.cancelLearn();
-                            }
-                        } else {
-                            if (ImGui::MenuItem("MIDI Learn")) {
-                                MidiLearnTarget target;
-                                target.type = "port";
-                                target.nodeName = mSelectedNode;
-                                target.portName = param.name;
-                                mlm.startLearn(target);
-                            }
-                        }
-                        // Show current MIDI binding if any
-                        for (size_t bi = 0; bi < mlm.getBindings().size(); ++bi) {
-                            auto& b = mlm.getBindings()[bi];
-                            if (b.target.type == "port" && b.target.nodeName == mSelectedNode &&
-                                b.target.portName == param.name) {
-                                ImGui::TextDisabled("MIDI: %s#%d ch%d",
-                                    b.midiType.c_str(), b.number, b.channel);
-                                if (ImGui::MenuItem("Clear MIDI Binding")) {
-                                    mlm.removeBinding(static_cast<int>(bi));
-                                }
-                                break;
-                            }
-                        }
-                    }
-                    ImGui::EndPopup();
-                }
-                if (ImGui::IsItemHovered()) {
-                    if (!param.tooltip.empty()) {
-                        ImGui::SetTooltip("%s\n\n%s [%.2f - %.2f] (right-click: Add to Timeline)",
-                            param.tooltip.c_str(), param.name.c_str(), param.minVal, param.maxVal);
-                    } else {
-                        ImGui::SetTooltip("%s [%.2f - %.2f] (right-click: Add to Timeline)",
-                            param.name.c_str(), param.minVal, param.maxVal);
-                    }
-                }
+                rangeTip(param);
+                portMenu(*node, param.name, param.minVal, param.maxVal);
                 break;
             }
             case ParamType::INT: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 ImGui::SetNextItemWidth(-1.0f);
-                if (ImGui::SliderInt(id.c_str(), &param.intVal,
-                    static_cast<int>(param.minVal), static_cast<int>(param.maxVal))) {
+                if (typedOnDoubleClick(param.intVal, [&] {
+                        return ImGui::SliderInt(id.c_str(), &param.intVal, static_cast<int>(param.minVal), static_cast<int>(param.maxVal)); })) {
                     // M11 — sync INT param → port DAG du même nom (parité avec FLOAT
                     // ligne 343 et ENUM). Avant, seuls FLOAT/ENUM synchronisaient ;
                     // les nodes lisant un port INT (WarpNode/BlendNode `output_id`)
@@ -425,11 +408,12 @@ void InspectorPanel::renderParamSpec() {
                     auto it = inputs.find(param.name);
                     if (it != inputs.end()) {
                         it->second->setValue(static_cast<float>(param.intVal));
+                        if (mIsRecording && mRecordValueCb)
+                            mRecordValueCb(mSelectedNode, param.name, it->second->getValue(), mCurrentBeat);
                     }
                 }
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
-                }
+                rangeTip(param);
+                portMenu(*node, param.name, param.minVal, param.maxVal);
                 break;
             }
             case ParamType::BOOL: {
@@ -437,13 +421,18 @@ void InspectorPanel::renderParamSpec() {
                 if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
                     ImGui::SetTooltip("%s", param.tooltip.c_str());
                 }
+                portMenu(*node, param.name, 0.0f, 1.0f);
                 break;
             }
             case ParamType::STRING:
             case ParamType::MESH:
             case ParamType::SHADER: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
+                if (param.fileFilter) {
+                    fileField(id, param);
+                    break;
+                }
                 ImGui::SetNextItemWidth(-1.0f);
                 // v3.5.2 Sprint S6 Lot W: readOnly = true → render as disabled text
                 // (used for mirrors target_entity / material_out / texture_out / current_texture).
@@ -465,7 +454,7 @@ void InspectorPanel::renderParamSpec() {
             }
             case ParamType::TEXTURE: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 std::string btnLbl = param.stringVal.empty() ? "(none)" : param.stringVal;
                 if (btnLbl.size() > 20) btnLbl = btnLbl.substr(0, 19) + "~";
                 std::string popupId = "TexPicker##" + param.name;
@@ -564,8 +553,11 @@ void InspectorPanel::renderParamSpec() {
             case ParamType::PARTICLE:
             case ParamType::COMPOSITOR: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
-                std::string btnLbl2 = param.stringVal.empty() ? "(none)" : param.stringVal;
+                ImGui::SameLine(column);
+                // Sans matière choisie, un objet garde celles de son maillage.
+                const char* nothing = param.type != ParamType::MATERIAL ? "(none)"
+                                    : nodeType == "SceneObjectNode" ? "(from the mesh)" : "(no material)";
+                std::string btnLbl2 = param.stringVal.empty() ? nothing : param.stringVal;
                 if (btnLbl2.size() > 24) btnLbl2 = btnLbl2.substr(0, 23) + "~";
                 std::string popId = "Picker##" + param.name;
                 if (ImGui::Button((btnLbl2 + "##btn" + param.name).c_str())) {
@@ -580,6 +572,7 @@ void InspectorPanel::renderParamSpec() {
                     else items = ResourceEnumerator::listCompositors();
                     std::string q = mPickerSearch;
                     std::transform(q.begin(), q.end(), q.begin(), ::tolower);
+                    if (param.type == ParamType::MATERIAL) items.insert(items.begin(), std::string());
                     ImGui::BeginChild("##pickList", {250, 200});
                     for (auto& item : items) {
                         if (!q.empty()) {
@@ -588,7 +581,7 @@ void InspectorPanel::renderParamSpec() {
                             if (lower.find(q) == std::string::npos) continue;
                         }
                         bool sel = (item == param.stringVal);
-                        if (ImGui::Selectable(item.c_str(), sel)) {
+                        if (ImGui::Selectable(item.empty() ? nothing : item.c_str(), sel)) {
                             // Commit via EditParamCommand (undoable). Le picker material/
                             // particle/compositor ne fait pas de preview live → param.stringVal
                             // vaut encore l'original au moment du clic.
@@ -606,7 +599,7 @@ void InspectorPanel::renderParamSpec() {
             }
             case ParamType::ENUM: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 ImGui::SetNextItemWidth(-1.0f);
                 if (!param.choices.empty()) {
                     int current = 0;
@@ -618,10 +611,10 @@ void InspectorPanel::renderParamSpec() {
                         for (int i = 0; i < static_cast<int>(param.choices.size()); i++) {
                             bool selected = (i == current);
                             if (ImGui::Selectable(param.choices[i].c_str(), selected)) {
-                                param.stringVal = param.choices[i];
-                                auto& inputs = node->getInputs();
-                                auto it = inputs.find(param.name);
-                                if (it != inputs.end()) it->second->setValue(static_cast<float>(i));
+                                ParamValueSnapshot from = preEdit, to = preEdit;
+                                to.s = param.choices[i];
+                                CommandManager::instance().execute(std::make_unique<EditParamCommand>(
+                                    mSelectedNode, param.name, from, to));
                             }
                         }
                         ImGui::EndCombo();
@@ -634,7 +627,7 @@ void InspectorPanel::renderParamSpec() {
             }
             case ParamType::COLOR: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::ColorEdit3(id.c_str(), param.colorVal,
                     ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_DisplayRGB);
@@ -643,6 +636,12 @@ void InspectorPanel::renderParamSpec() {
                 }
                 // Color harmonies display
                 {
+                    const auto pickColor = [&](float r, float g, float b) {
+                        ParamValueSnapshot to = preEdit;
+                        to.col[0] = r; to.col[1] = g; to.col[2] = b;
+                        CommandManager::instance().execute(std::make_unique<EditParamCommand>(
+                            mSelectedNode, param.name, preEdit, to));
+                    };
                     float h, s, v;
                     ImGui::ColorConvertRGBtoHSV(param.colorVal[0], param.colorVal[1], param.colorVal[2], h, s, v);
                     // Complementary
@@ -662,21 +661,21 @@ void InspectorPanel::renderParamSpec() {
                     ImGui::Text("  ");
                     ImGui::SameLine();
                     ImGui::ColorButton("Comp##h", comp, 0, {16,16});
-                    if (ImGui::IsItemClicked()) { param.colorVal[0]=cr; param.colorVal[1]=cg; param.colorVal[2]=cb; }
+                    if (ImGui::IsItemClicked()) pickColor(cr, cg, cb);
                     ImGui::SameLine(); ImGui::TextDisabled("Comp");
                     ImGui::SameLine();
                     ImGui::ColorButton("Tri1##h", tri1, 0, {16,16});
-                    if (ImGui::IsItemClicked()) { param.colorVal[0]=t1r; param.colorVal[1]=t1g; param.colorVal[2]=t1b; }
+                    if (ImGui::IsItemClicked()) pickColor(t1r, t1g, t1b);
                     ImGui::SameLine();
                     ImGui::ColorButton("Tri2##h", tri2, 0, {16,16});
-                    if (ImGui::IsItemClicked()) { param.colorVal[0]=t2r; param.colorVal[1]=t2g; param.colorVal[2]=t2b; }
+                    if (ImGui::IsItemClicked()) pickColor(t2r, t2g, t2b);
                     ImGui::SameLine(); ImGui::TextDisabled("Triadic");
                 }
                 break;
             }
             case ParamType::VEC3: {
                 ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(120.0f);
+                ImGui::SameLine(column);
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::DragFloat3(id.c_str(), param.vec3Val, 0.1f);
                 if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
@@ -714,47 +713,130 @@ void InspectorPanel::renderFloatPorts() {
     auto* node = animator->getRegisteredNode(mSelectedNode);
     if (!node) return;
 
+    // Une entrée déjà réglée plus haut, par elle-même ou par sa couleur, n'est pas répétée.
+    const auto* spec = node->getParamSpec();
+    const auto covered = [&](const std::string& name) {
+        if (!spec) return false;
+        if (spec->getParam(name)) return true;
+        const auto dot = name.rfind('.');
+        const auto* color = dot == std::string::npos ? nullptr : spec->getParam(name.substr(0, dot));
+        return color && color->type == ParamType::COLOR;
+    };
+    std::vector<std::pair<std::string, AnimationPort*>> shown;
+    float labels = 80.0f;
+    for (const auto& [name, port] : node->getInputs()) {
+        // Les entrées d'horloge et celles qui désignent un nœud ne se règlent pas.
+        if (port->isLinkOnly() || name == "dt" || name == "beat" || name == "beatFrac" || covered(name)) continue;
+        shown.emplace_back(name, port);
+        labels = std::max(labels, ImGui::CalcTextSize(name.c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
+    }
+    if (shown.empty()) return;
     ImGui::TextDisabled("Input Ports");
-    for (auto& [portName, port] : node->getInputs()) {
-        // Skip link-only ports — not user-editable values
-        if (portName == "entity" || portName == "dt" || portName == "beat" || portName == "beatFrac")
-            continue;
-        float val = port->getValue();
-        std::string label = "##in_" + portName;
+    for (const auto& [name, port] : shown) {
+        const std::string& portName = name;
+        const auto sources = animator->getSourceNodes(port);
         ImGui::Text("%s", portName.c_str());
-        // v3.5.2 Sprint S6 Lot W: per-port tooltip on hover.
         if (ImGui::IsItemHovered()) {
-            const std::string& tip = node->getPortTooltip(portName);
+            std::string tip = node->getPortTooltip(portName);
+            if (!sources.empty()) tip += (tip.empty() ? "" : "\n") + ("Driven by " + sources.front()->getName());
             if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
         }
-        ImGui::SameLine(80.0f);
-        ImGui::SetNextItemWidth(150.0f);
-        if (ImGui::SliderFloat(label.c_str(), &val, -10.0f, 10.0f)) {
-            port->setValue(val);
+        ImGui::SameLine(labels);
+        // Une entrée reliée montre la valeur reçue.
+        ImGui::BeginDisabled(!sources.empty());
+        if (portName == "enabled") {
+            bool on = node->isEnabled();
+            if (ImGui::Checkbox("##in_enabled", &on))
+                CommandManager::instance().execute(std::make_unique<SetEnabledCommand>(mSelectedNode, !on, on));
+            portMenu(*node, portName, 0.0f, 1.0f);
+            ImGui::EndDisabled();
+            continue;
         }
-        // Coalescing: save old value when drag starts
-        if (ImGui::IsItemActivated()) {
-            mCoalescing.active = true;
-            mCoalescing.nodeName = mSelectedNode;
-            mCoalescing.portName = portName;
-            mCoalescing.oldValue = port->getValue();
-        }
-        // Commit undo command when drag ends
-        if (ImGui::IsItemDeactivatedAfterEdit() && mCoalescing.active
-            && mCoalescing.nodeName == mSelectedNode && mCoalescing.portName == portName) {
-            CommandManager::instance().execute(
-                std::make_unique<EditPortValueCommand>(
-                    mCoalescing.nodeName, mCoalescing.portName,
-                    mCoalescing.oldValue, val));
-            mCoalescing.active = false;
-        }
+        const auto [lowest, highest] = node->inputRange(portName);
+        // La case du nombre garde sa place, le curseur prend le reste.
+        const float number = ImGui::CalcTextSize("-000.0000").x + 2.0f * ImGui::GetStyle().FramePadding.x;
+        ImGui::SetNextItemWidth(std::max(30.0f, ImGui::GetContentRegionAvail().x - number - ImGui::GetStyle().ItemSpacing.x));
+        portField(portName, *port, [&](float& v) {
+            const std::string id = "##in_" + portName;
+            if (const auto range = node->knownRange(portName))
+                return typedOnDoubleClick(v, [&] { return ImGui::SliderFloat(id.c_str(), &v, range->first, range->second); });
+            return ImGui::DragFloat(id.c_str(), &v, std::max(0.01f, std::abs(v) * 0.01f));
+        });
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kHandHint);
+        portMenu(*node, portName, lowest, highest);
         ImGui::SameLine();
-        ImGui::SetNextItemWidth(70.0f);
-        std::string numLabel = "##n_" + portName;
-        if (ImGui::InputFloat(numLabel.c_str(), &val, 0.0f, 0.0f, "%.4f")) {
-            port->setValue(val);
-        }
+        ImGui::SetNextItemWidth(number);
+        portField(portName, *port, [&](float& v) {
+            return ImGui::InputFloat(("##n_" + portName).c_str(), &v, 0.0f, 0.0f, "%.4f");
+        });
+        ImGui::EndDisabled();
     }
+}
+
+void InspectorPanel::fileField(const std::string& id, const ParamDef& param) {
+    const auto choose = [&](const std::string& path) {
+        if (path == param.stringVal) return;
+        ParamValueSnapshot before, after;
+        before.type = after.type = param.type;
+        before.s = param.stringVal;
+        after.s = path;
+        CommandManager::instance().execute(std::make_unique<EditParamCommand>(mSelectedNode, param.name, before, after));
+    };
+    char buffer[1024];
+    std::snprintf(buffer, sizeof(buffer), "%s", mTypedFileId == id ? mTypedFile.c_str() : param.stringVal.c_str());
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 34.0f);
+    if (ImGui::InputText(id.c_str(), buffer, sizeof(buffer))) {
+        mTypedFile = buffer;
+        mTypedFileId = id;
+    }
+    // Le fichier n'est ouvert qu'une fois son chemin entier.
+    if (ImGui::IsItemDeactivatedAfterEdit() && mTypedFileId == id) {
+        mTypedFileId.clear();
+        choose(mTypedFile);
+    }
+    if (!param.tooltip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", param.tooltip.c_str());
+    ImGui::SameLine();
+    if (ImGui::Button(("..." + id).c_str()) && mChooseFileFn)
+        if (const auto path = mChooseFileFn(param.fileFilter); !path.empty()) choose(path);
+}
+
+void InspectorPanel::portMenu(const AnimationNode& node, const std::string& port, float lowest, float highest) {
+    if (!node.getInputs().count(port) || !ImGui::BeginPopupContextItem(("##portMenu_" + port).c_str())) return;
+    if (ImGui::MenuItem("Add to Timeline") && mAddToTimelineCb) mAddToTimelineCb(mSelectedNode, port, lowest, highest);
+    ImGui::Separator();
+    auto& midi = MidiLearnManager::instance();
+    const auto aims = [&](const MidiLearnTarget& t) { return t.type == "port" && t.nodeName == mSelectedNode && t.portName == port; };
+    if (midi.isLearning() && aims(midi.getLearnTarget())) {
+        if (ImGui::MenuItem("Cancel MIDI Learn")) midi.cancelLearn();
+    } else if (ImGui::MenuItem("MIDI Learn")) {
+        MidiLearnTarget target;
+        target.type = "port";
+        target.nodeName = mSelectedNode;
+        target.portName = port;
+        midi.startLearn(target);
+    }
+    const auto& bindings = midi.getBindings();
+    const auto own = std::find_if(bindings.begin(), bindings.end(), [&](const MidiBinding& b) { return aims(b.target); });
+    if (own != bindings.end()) {
+        ImGui::TextDisabled("MIDI: %s#%d ch%d", own->midiType.c_str(), own->number, own->channel);
+        if (ImGui::MenuItem("Clear MIDI Binding")) midi.removeBinding(static_cast<int>(own - bindings.begin()));
+    }
+    ImGui::EndPopup();
+}
+
+void InspectorPanel::portField(const std::string& portName, AnimationPort& port,
+                               const std::function<bool(float&)>& field) {
+    const float before = port.getValue();
+    float value = before;
+    const bool changed = field(value);
+    if (ImGui::IsItemActivated()) mCoalescing = {true, mSelectedNode, portName, before};
+    if (changed) port.setValue(value);
+    if (changed && mIsRecording && mRecordValueCb) mRecordValueCb(mSelectedNode, portName, value, mCurrentBeat);
+    if (!ImGui::IsItemDeactivatedAfterEdit() || !mCoalescing.active) return;
+    mCoalescing.active = false;
+    if (mCoalescing.nodeName == mSelectedNode && mCoalescing.portName == portName && value != mCoalescing.oldValue)
+        CommandManager::instance().execute(std::make_unique<EditPortValueCommand>(
+            mSelectedNode, portName, mCoalescing.oldValue, value));
 }
 
 void InspectorPanel::renderEnumPorts() {
@@ -802,10 +884,11 @@ void InspectorPanel::renderEnumPorts() {
 
         std::string label = "##enum_" + portName;
         ImGui::Text("%s", portName.c_str());
-        ImGui::SameLine(80.0f);
-        ImGui::SetNextItemWidth(150.0f);
+        ImGui::SameLine(std::max(80.0f, ImGui::CalcTextSize(portName.c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x));
+        ImGui::SetNextItemWidth(std::min(150.0f, ImGui::GetContentRegionAvail().x));
         if (ImGui::Combo(label.c_str(), &current, items, itemCount)) {
-            port->setValue(static_cast<float>(current));
+            CommandManager::instance().execute(std::make_unique<EditPortValueCommand>(
+                mSelectedNode, portName, port->getValue(), static_cast<float>(current)));
         }
     }
 }
@@ -815,18 +898,16 @@ void InspectorPanel::renderLuaEditor() {
     auto* node = animator->getRegisteredNode(mSelectedNode);
     if (!node) return;
 
-    if (node->getTypeName() != "LuaAnimationNode") return;
+    // Seulement les nœuds programmés par l'utilisateur, pas ceux du catalogue écrits en Lua.
     auto* luaNode = dynamic_cast<LuaAnimationNode*>(node);
+    if (!luaNode || luaNode->getTypeName() != "LuaAnimationNode") return;
 
-    // Load source from node into buffer when selecting a different node
-    static std::string lastLoadedNode;
-    if (luaNode && mSelectedNode != lastLoadedNode) {
-        const auto& src = luaNode->getSource();
-        std::strncpy(mLuaSourceBuf, src.c_str(), sizeof(mLuaSourceBuf) - 1);
-        mLuaSourceBuf[sizeof(mLuaSourceBuf) - 1] = '\0';
+    // Le texte suit le nœud choisi, et son code tant qu'on ne l'édite pas.
+    if (mSelectedNode != mLuaSourceNode || (!mLuaModified && mLuaSource != luaNode->getSource())) {
+        if (mSelectedNode != mLuaSourceNode) mLuaError.clear();
+        mLuaSource = luaNode->getSource();
         mLuaModified = false;
-        mLuaError.clear();
-        lastLoadedNode = mSelectedNode;
+        mLuaSourceNode = mSelectedNode;
     }
 
     ImGui::TextDisabled("Lua Source");
@@ -835,55 +916,35 @@ void InspectorPanel::renderLuaEditor() {
         ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "(modified)");
     }
 
-    ImGui::InputTextMultiline("##luasrc", mLuaSourceBuf, sizeof(mLuaSourceBuf),
-        {-1.0f, 120.0f});
+    // Le texte grandit avec la saisie.
+    const auto grow = [](ImGuiInputTextCallbackData* data) {
+        auto& text = *static_cast<std::string*>(data->UserData);
+        text.resize(data->BufTextLen);
+        data->Buf = text.data();
+        return 0;
+    };
+    ImGui::InputTextMultiline("##luasrc", mLuaSource.data(), mLuaSource.capacity() + 1, {-1.0f, 120.0f},
+                              ImGuiInputTextFlags_CallbackResize, grow, &mLuaSource);
 
     if (ImGui::IsItemEdited()) mLuaModified = true;
 
     if (ImGui::Button("Apply") && mLuaModified) {
-        std::string src(mLuaSourceBuf);
-        auto loadResult = mLua.load("return function(node) " + src + " end");
-        if (loadResult.valid()) {
-            sol::protected_function factory = loadResult;
-            auto callResult = factory();
-            if (callResult.valid()) {
-                sol::function updateFn = callResult;
-                auto* luaNode = dynamic_cast<LuaAnimationNode*>(node);
-                if (luaNode) {
-                    luaNode->setUpdateFunction(updateFn);
-                    luaNode->setSource(src);
-                    mLuaError.clear();
-                }
-            }
-        } else {
-            sol::error err = loadResult;
-            mLuaError = err.what();
-        }
-        mLuaModified = false;
+        const auto apply = [this, name = mSelectedNode](const std::string& source) {
+            auto* target = dynamic_cast<LuaAnimationNode*>(Animator::instance()->getRegisteredNode(name));
+            if (target) mLuaError = target->setSource(mLua, source) ? std::string() : target->getErrorText();
+        };
+        const std::string before = luaNode->getSource();
+        apply(mLuaSource);
+        if (mLuaError.empty())
+            CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit code of '" + mSelectedNode + "'",
+                [apply, source = mLuaSource] { apply(source); }, [apply, before] { apply(before); }));
+        mLuaModified = !mLuaError.empty();   // un code refusé reste à l'écran
     }
     if (!mLuaError.empty()) {
         ImGui::TextColored({1, 0, 0, 1}, "%s", mLuaError.c_str());
     }
 }
 
-void InspectorPanel::renderShaderUniforms() {
-    auto* animator = Animator::instance();
-    auto* node = animator->getRegisteredNode(mSelectedNode);
-    if (!node) return;
-    if (node->getTypeName() != "ShaderFxNode") return;
-
-    ImGui::TextDisabled("Shader Uniforms");
-    for (auto& [portName, port] : node->getInputs()) {
-        float val = port->getValue();
-        std::string label = "##uni_" + portName;
-        ImGui::Text("%s", portName.c_str());
-        ImGui::SameLine(80.0f);
-        ImGui::SetNextItemWidth(-1.0f);
-        if (ImGui::SliderFloat(label.c_str(), &val, -10.0f, 10.0f)) {
-            port->setValue(val);
-        }
-    }
-}
 
 void InspectorPanel::renderRenameDelete() {
     static char nameBuf[128] = {};
@@ -891,14 +952,19 @@ void InspectorPanel::renderRenameDelete() {
         std::strncpy(nameBuf, mSelectedNode.c_str(), sizeof(nameBuf) - 1);
     }
 
-    ImGui::SetNextItemWidth(180.0f);
+    const auto& style = ImGui::GetStyle();
+    const float after = ImGui::CalcTextSize("Name").x + ImGui::CalcTextSize("Delete").x + 2.0f * style.FramePadding.x
+                      + style.ItemInnerSpacing.x + style.ItemSpacing.x;
+    ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x - after, 60.0f, 180.0f));
     if (ImGui::InputText("Name##rename", nameBuf, sizeof(nameBuf),
             ImGuiInputTextFlags_EnterReturnsTrue)) {
         std::string newName(nameBuf);
-        if (!newName.empty() && newName != mSelectedNode) {
+        if (Animator::instance()->getRegisteredNode(newName)) {
+            if (newName != mSelectedNode)
+                ToastSystem::instance().toast("'" + newName + "' already exists", ToastSeverity::Warning);
+        } else if (!newName.empty()) {
             CommandManager::instance().execute(
                 std::make_unique<RenameNodeCommand>(mSelectedNode, newName));
-            mSelectedNode = newName;
         }
     }
 
@@ -913,10 +979,7 @@ void InspectorPanel::renderRenameDelete() {
         ImGui::Text("Delete node '%s'?", mSelectedNode.c_str());
         ImGui::Separator();
         if (ImGui::Button("Yes", {80, 0})) {
-            // Defer deletion to start of next frame — calling CommandManager::execute()
-            // during ImGui render causes segfault (heap operations during GL render context)
-            bbfx::gPendingDeletes.push_back(mSelectedNode);
-            mSelectedNode.clear();
+            mDeleteFn(std::exchange(mSelectedNode, {}));
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();

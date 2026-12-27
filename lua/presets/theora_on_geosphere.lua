@@ -33,7 +33,7 @@ return {
                 {name="cam",   type="CameraNode"},
                 {name="light", type="LightNode"},
                 {name="geo",   type="SceneObjectNode",
-                  params={mesh="Geosphere8000.mesh"}},
+                  params={mesh_file="geosphere8000.mesh"}},
                 {name="clip",  type="TheoraClipNode"},
                 {name="mb",    type="MaterialBridgeNode",
                   params={lighting_mode=lighting}},
@@ -45,7 +45,6 @@ return {
                 -- Any output port works here; getSourceNodes follows the link to find the upstream node.
                 {from="clip", fromPort="material_ready", to="mb", toPort="material_source"},
             },
-            params = params,
         }
     end
 }

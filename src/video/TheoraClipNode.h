@@ -18,10 +18,11 @@ public:
     void update() override;
     std::string getTypeName() const override { return "TheoraClipNode"; }
 
-    void play() { mClip->play(); }
-    void pause() { mClip->pause(); }
-    void stop() { mClip->stop(); }
+    void play() { if (mClip) mClip->play(); }
+    void pause() { if (mClip) mClip->pause(); }
+    void stop() { if (mClip) mClip->stop(); }
 
+    /// Nul quand la vidéo n'a pas pu être ouverte : getErrorText() dit pourquoi.
     TheoraClip* getClip() { return mClip.get(); }
 
     /// Read-only ParamSpec mirror name: `material_out` — exposes
@@ -29,17 +30,19 @@ public:
     /// Lot T routing video → mesh, VideoCrossfade chaining, etc.). Empty
     /// string when the clip is dormant (file missing / not yet initialized).
     /// Pattern aligned with VideoCrossfadeNode/VideoSlicerNode/VideoLibraryNode.
-    /// Output port `material_ready` (FLOAT 0/1) pulses 1.0 each frame the
-    /// material name is non-empty AND the clip is currently playing.
+    /// Output port `material_ready` (FLOAT 0/1) is 1.0 while the clip is playing.
 
 private:
+    /// Ouvre la vidéo ; illisible, le nœud reste et dit pourquoi.
+    void open(const std::string& filename);
+
+    std::string                 mLoadedFile;
     ParamSpec                   mSpec;
     std::unique_ptr<TheoraClip> mClip;
-    float                       mLastPlayVal = 0.0f;  // v3.5.2 Lot AU.7 — edge-detect the `play` port
-    bool                        mLastReverseVal = false;   // Lot AV.4 round 4 — edge-detect reverse port
-    std::string                 mLoadedReverseFile;        // Lot AV.4 round 4 — track loaded reverse path to avoid re-load
-    float                       mLastTimeControl = -1.0f;  // Lot AV.5 round 16 — edge-detect time_control for test seeks
-    float                       mLastSpeed = 1.0f;         // Lot AW round 1 — per-instance speed-change tracking (was a shared function-static)
+    bool                        mLastPlay = false;
+    bool                        mLastReverse = false;
+    std::string                 mLoadedReverseFile;
+    float                       mLastTimeControl = -1.0f;
 };
 
 } // namespace bbfx

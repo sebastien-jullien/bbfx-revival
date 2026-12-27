@@ -1,6 +1,7 @@
 #include "AudioCapture.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_init.h>
+#include <SDL3/SDL_timer.h>
 #include <iostream>
 #include <cstring>
 #include <algorithm>
@@ -10,43 +11,49 @@ namespace bbfx {
 // ── AudioCapture ────────────────────────────────────────────────────────────
 
 AudioCapture::AudioCapture(int sampleRate, int bufferSize)
-    : mSampleRate(sampleRate), mBufferSize(bufferSize)
-{
-    mRingBuffer.resize(bufferSize, 0.0f);
-}
+    : mSampleRate(sampleRate), mBufferSize(bufferSize), mCapacity(bufferSize * kBlocksKept),
+      mRing(std::make_unique<std::atomic<float>[]>(mCapacity)) {}
 
 AudioCapture::~AudioCapture() {
     stop();
 }
 
-void SDLCALL AudioCapture::audioCallback(void* userdata, SDL_AudioStream* stream,
-                                          int additional_amount, int /*total_amount*/) {
-    // This is called by SDL when the recording device has data available.
-    // For recording streams, additional_amount tells us how much data is available to get.
-    if (additional_amount <= 0) return;
-
-    auto* self = static_cast<AudioCapture*>(userdata);
-
-    // C3 (mitigation) — thread audio temps réel : pas d'I/O ici. On positionne juste
-    // un flag atomique (lu/loggé ailleurs si besoin) au lieu d'un std::cout bloquant.
-    self->mCallbackFired.store(true, std::memory_order_relaxed);
-
-    // Read available data from the stream — buffer réutilisé (zéro alloc en régime
-    // permanent ; ne grandit que si le bloc SDL augmente).
-    size_t need = static_cast<size_t>(additional_amount) / sizeof(float);
-    if (self->mCbTemp.size() < need) self->mCbTemp.resize(need);
-    int got = SDL_GetAudioStreamData(stream, self->mCbTemp.data(), additional_amount);
-    if (got <= 0) return;
-
-    int samplesGot = got / static_cast<int>(sizeof(float));
-
-    // Write to ring buffer
-    std::lock_guard<std::mutex> lock(self->mMutex);
-    for (int i = 0; i < samplesGot; ++i) {
-        self->mRingBuffer[self->mWritePos] = self->mCbTemp[i];
-        self->mWritePos = (self->mWritePos + 1) % self->mBufferSize;
+std::shared_ptr<AudioCapture> AudioCapture::shared() {
+    static std::weak_ptr<AudioCapture> sShared;
+    static bool sWarned = false;
+    auto capture = sShared.lock();
+    if (!capture) {
+        capture = std::make_shared<AudioCapture>(44100, 2048);
+        sShared = capture;
     }
-    self->mNewData = true;
+    if (!capture->isRunning()) {
+        if (capture->start()) {
+            sWarned = false;
+        } else if (!sWarned) {
+            sWarned = true;
+            std::cerr << "[Audio] No usable audio input (" << capture->getError()
+                      << "): the audio nodes stay at zero." << std::endl;
+        }
+    }
+    return capture;
+}
+
+// Fil du micro : ni verrou, ni allocation, ni affichage.
+void SDLCALL AudioCapture::audioCallback(void* userdata, SDL_AudioStream* stream,
+                                         int /*additional_amount*/, int /*total_amount*/) {
+    auto* self = static_cast<AudioCapture*>(userdata);
+    float block[512];
+    int got = 0;
+    while ((got = SDL_GetAudioStreamData(stream, block, sizeof(block))) > 0)
+        self->write(block, got / static_cast<int>(sizeof(float)));
+}
+
+void AudioCapture::write(const float* samples, int count) {
+    if (count <= 0) return;
+    const std::uint64_t written = mWritten.load(std::memory_order_relaxed);
+    for (int i = 0; i < count; ++i)
+        mRing[(written + i) % mCapacity].store(samples[i], std::memory_order_relaxed);
+    mWritten.store(written + count, std::memory_order_release);
 }
 
 bool AudioCapture::start() {
@@ -55,7 +62,7 @@ bool AudioCapture::start() {
     // Check if SDL audio subsystem is initialized
     if (!(SDL_WasInit(0) & SDL_INIT_AUDIO)) {
         if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            std::cerr << "[AudioCapture] Failed to init SDL audio: " << SDL_GetError() << std::endl;
+            mError = SDL_GetError();
             return false;
         }
     }
@@ -64,8 +71,8 @@ bool AudioCapture::start() {
     int count = 0;
     SDL_AudioDeviceID* devices = SDL_GetAudioRecordingDevices(&count);
     if (!devices || count == 0) {
-        std::cerr << "[AudioCapture] No recording devices found" << std::endl;
         if (devices) SDL_free(devices);
+        mError = "no microphone connected";
         return false;
     }
     SDL_free(devices);
@@ -84,7 +91,7 @@ bool AudioCapture::start() {
     );
 
     if (!mStream) {
-        std::cerr << "[AudioCapture] Failed to open recording device: " << SDL_GetError() << std::endl;
+        mError = SDL_GetError();
         return false;
     }
 
@@ -112,38 +119,45 @@ void AudioCapture::stop() {
     std::cout << "[AudioCapture] Stopped" << std::endl;
 }
 
-bool AudioCapture::poll(std::vector<float>& out) {
-    std::lock_guard<std::mutex> lock(mMutex);
-    if (!mNewData) return false;
-
-    out.resize(mBufferSize);
-    // Copy ring buffer in order (from oldest to newest)
-    int readPos = mWritePos; // writePos points to the oldest sample
-    for (int i = 0; i < mBufferSize; ++i) {
-        out[i] = mRingBuffer[(readPos + i) % mBufferSize];
-    }
-    mNewData = false;
+bool AudioCapture::poll(std::vector<float>& out, std::uint64_t& seen) {
+    const std::uint64_t written = mWritten.load(std::memory_order_acquire);
+    if (written == seen) return false;
+    seen = written;
+    out.assign(mBufferSize, 0.0f);
+    const auto count = std::min<std::uint64_t>(mBufferSize, written);
+    for (std::uint64_t i = 0; i < count; ++i)      // les plus récents à la fin
+        out[mBufferSize - count + i] = mRing[(written - count + i) % mCapacity].load(std::memory_order_relaxed);
     return true;
 }
 
 // ── AudioCaptureNode ────────────────────────────────────────────────────────
 
-AudioCaptureNode::AudioCaptureNode(const string& name, AudioCapture* capture)
-    : AnimationNode(name), mCapture(capture)
+AudioCaptureNode::AudioCaptureNode(const string& name, std::shared_ptr<AudioCapture> capture)
+    : AnimationNode(name), mCapture(std::move(capture))
 {
-    mSamples.resize(capture->getBufferSize(), 0.0f);
+    mSamples.resize(mCapture ? mCapture->getBufferSize() : 2048, 0.0f);
+    addOutput(new AnimationPort("audio"));
     addOutput(new AnimationPort("samples_ready"));
+    setPortTooltip("audio", "Audio stream. Link it to an AudioAnalyzerNode or a SpectrogramTextureNode.");
+    setPortTooltip("samples_ready", "1.0 on the frames where new samples arrived.");
+}
+
+AudioCaptureNode::AudioCaptureNode(const string& name, AudioCapture* capture)
+    : AudioCaptureNode(name, std::shared_ptr<AudioCapture>(capture, [](AudioCapture*) {})) {}
+
+bool AudioCaptureNode::isReceiving() const {
+    // Le micro livre un bloc toutes les 10 à 50 ms : une demi-seconde de silence
+    // complet signifie qu'il n'y en a plus.
+    return mSerial > 0 && SDL_GetTicks() - mLastDataTick < 500;
 }
 
 void AudioCaptureNode::update() {
-    mFreshData = mCapture->poll(mSamples);
-    auto* port = mOutputs["samples_ready"];
-    if (port) {
-        port->setValue(mFreshData ? 1.0f : 0.0f);
-    }
+    mFreshData = mCapture && mCapture->poll(mSamples, mSeen);
     if (mFreshData) {
-        fireUpdate();
+        ++mSerial;
+        mLastDataTick = SDL_GetTicks();
     }
+    mOutputs["samples_ready"]->setValue(mFreshData ? 1.0f : 0.0f);
 }
 
 } // namespace bbfx

@@ -1,7 +1,7 @@
 #version 330 core
 uniform float time;
-uniform float scale;
-uniform float line_width;
+uniform float scale; // def 10.0
+uniform float line_width; // def 0.1
 in vec2 oUv0;
 out vec4 fragColor;
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -9,7 +9,7 @@ void main() {
     vec2 uv = oUv0 * scale;
     vec2 id = floor(uv);
     vec2 f = fract(uv);
-    float r = hash(id + floor(time * 0.5));
+    float r = hash(id + floor(time * 1.5));
     float d;
     if (r < 0.5)
         d = min(length(f - vec2(0.0, 0.0)), length(f - vec2(1.0, 1.0)));

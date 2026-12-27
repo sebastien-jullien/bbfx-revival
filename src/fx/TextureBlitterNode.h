@@ -2,6 +2,7 @@
 
 #include "../core/AnimationNode.h"
 #include "TextureBlitter.h"
+#include <array>
 #include <memory>
 
 namespace bbfx {
@@ -15,6 +16,7 @@ public:
 
 private:
     std::unique_ptr<TextureBlitter> mBlitter;
+    std::array<float, 5> mDrawn{-1.0f, -1.0f, -1.0f, -1.0f, -1.0f};     ///< réglages de l'image en place
 };
 
 } // namespace bbfx

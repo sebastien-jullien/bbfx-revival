@@ -7,19 +7,19 @@ return {
     bpm = 128,
     description = "Complete VJ set pre-configured",
     setup = function()
-        local tn = bbfx.RootTimeNode.instance()
-        if tn then tn:setBPM(128) end
         dbg.create("SceneObjectNode", "mesh")
         dbg.create("PerlinFxNode", "perlin")
         dbg.create("ColorShiftNode", "color")
         dbg.create("ParticleNode", "particles")
-        dbg.create("PostProcessNode", "bloom")
+        dbg.create_with_param("PostProcessNode", "bloom", "compositor", "Bloom")
         dbg.create("CameraNode", "cam")
         dbg.create("LightNode", "light1")
         dbg.create("LightNode", "light2")
-        dbg.set("perlin", "amplitude", 0.3)
-        dbg.set("perlin", "frequency", 2.0)
-        dbg.set("color", "hue_shift", 0.5)
+        dbg.set("light1", "position.x", -80); dbg.set("light1", "position.y", 60); dbg.set("light1", "position.z", 90)
+        dbg.set("light2", "position.x", 80);  dbg.set("light2", "position.y", 20); dbg.set("light2", "position.z", 90)
+        dbg.set("perlin", "displacement", 0.3)
+        dbg.set("perlin", "density", 4)
+        dbg.set("color", "hue_shift", 180)   -- degrés
         dbg.link("mesh", "entity", "perlin", "entity")
         dbg.link("mesh", "entity", "color", "entity")
     end

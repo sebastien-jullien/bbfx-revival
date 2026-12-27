@@ -1,299 +1,231 @@
 #include "MidiDeviceManager.h"
-#include <rtmidi/RtMidi.h>
+
+#include <algorithm>
+#include <cstdio>
 #include <iostream>
+#include <map>
 
 namespace bbfx {
 
 MidiDeviceManager* MidiDeviceManager::sInstance = nullptr;
 
-MidiDeviceManager* MidiDeviceManager::instance() {
-    return sInstance;
-}
+MidiDeviceManager* MidiDeviceManager::instance() { return sInstance; }
 
-MidiDeviceManager::MidiDeviceManager() {
+MidiDeviceManager::MidiDeviceManager(std::unique_ptr<MidiDriver> driver)
+    : mDriver(std::move(driver)), mControls(16 * 128, 0.0f), mNotes(16 * 128) {
     sInstance = this;
-
-    // v3.5 Lot M — pre-size caches: 16 channels × 128 CCs/notes = 2048 entries.
-    mCCCache.assign(16 * 128, 0.0f);
-    mNoteVelocity.assign(16 * 128, 0.0f);
-    mNoteDown.assign(16 * 128, 0);
-
-    // Enumerate input devices
-    try {
-        RtMidiIn probe;
-        int count = static_cast<int>(probe.getPortCount());
-        for (int i = 0; i < count; ++i) {
-            InputDevice dev;
-            dev.index = i;
-            dev.name = probe.getPortName(i);
-            mInputDevices.push_back(std::move(dev));
-        }
-        mLastInputCount = count;
-    } catch (RtMidiError& e) {
-        std::cerr << "[MIDI] Input enumeration error: " << e.what() << std::endl;
-    }
-
-    // Enumerate output devices
-    try {
-        RtMidiOut probe;
-        int count = static_cast<int>(probe.getPortCount());
-        for (int i = 0; i < count; ++i) {
-            OutputDevice dev;
-            dev.index = i;
-            dev.name = probe.getPortName(i);
-            mOutputDevices.push_back(std::move(dev));
-        }
-    } catch (RtMidiError& e) {
-        std::cerr << "[MIDI] Output enumeration error: " << e.what() << std::endl;
-    }
-
-    std::cout << "[MIDI] Found " << mInputDevices.size() << " input, "
-              << mOutputDevices.size() << " output devices" << std::endl;
-    for (auto& dev : mInputDevices) std::cout << "  IN  " << dev.index << ": " << dev.name << std::endl;
-    for (auto& dev : mOutputDevices) std::cout << "  OUT " << dev.index << ": " << dev.name << std::endl;
+    scan();
 }
 
 MidiDeviceManager::~MidiDeviceManager() {
-    closeAll();
+    mInputs.clear();        // plus aucun message ne peut arriver ensuite
     if (sInstance == this) sInstance = nullptr;
 }
 
-// ── Enumeration ─────────────────────────────────────────────────────────────
-
-int MidiDeviceManager::getInputDeviceCount() const { return static_cast<int>(mInputDevices.size()); }
-int MidiDeviceManager::getOutputDeviceCount() const { return static_cast<int>(mOutputDevices.size()); }
-
-std::string MidiDeviceManager::getInputDeviceName(int index) const {
-    return (index >= 0 && index < static_cast<int>(mInputDevices.size())) ? mInputDevices[index].name : "";
+void MidiDeviceManager::setDriver(std::unique_ptr<MidiDriver> driver) {
+    for (auto& input : mInputs) close(input);
+    mInputs.clear();
+    mOutputs.clear();
+    mDriver = std::move(driver);
+    scan();
 }
 
-std::string MidiDeviceManager::getOutputDeviceName(int index) const {
-    return (index >= 0 && index < static_cast<int>(mOutputDevices.size())) ? mOutputDevices[index].name : "";
+// ── Appareils ───────────────────────────────────────────────────────────────
+
+template <class D>
+bool MidiDeviceManager::match(std::vector<D>& devices, std::vector<std::string> ports) {
+    // Deux appareils de même nom se distinguent par leur rang. Quand l'un part, rien ne dit
+    // lequel : les deux sont à rouvrir.
+    std::map<std::string, int> count;
+    std::vector<std::string> plain = ports;
+    for (auto& name : ports)
+        if (const int rank = ++count[name]; rank > 1) name += " (" + std::to_string(rank) + ")";
+
+    bool changed = false;
+    for (auto& device : devices) {
+        const auto it = std::find(ports.begin(), ports.end(), device.name);
+        const int port = it == ports.end() ? -1 : static_cast<int>(it - ports.begin());
+        const int twins = port < 0 ? 0 : count[plain[port]];
+        changed |= (port < 0) != (device.port < 0);
+        device.lost = twins != device.twins;
+        device.port = port;
+        device.twins = twins;
+    }
+    for (size_t i = 0; i < ports.size(); ++i) {
+        if (std::any_of(devices.begin(), devices.end(), [&](const D& d) { return d.name == ports[i]; })) continue;
+        D device;
+        device.name = ports[i];
+        device.port = static_cast<int>(i);
+        device.twins = count[plain[i]];
+        devices.push_back(std::move(device));
+        changed = true;
+    }
+    return changed;
 }
 
-std::vector<std::string> MidiDeviceManager::getInputDeviceNames() const {
-    std::vector<std::string> names;
-    for (auto& dev : mInputDevices) names.push_back(dev.name);
-    return names;
-}
-
-std::vector<std::string> MidiDeviceManager::getOutputDeviceNames() const {
-    std::vector<std::string> names;
-    for (auto& dev : mOutputDevices) names.push_back(dev.name);
-    return names;
-}
-
-// ── Open / Close ────────────────────────────────────────────────────────────
-
-bool MidiDeviceManager::openInput(int index) {
-    if (index < 0 || index >= static_cast<int>(mInputDevices.size())) return false;
-    auto& dev = mInputDevices[index];
-    if (dev.open) return true;
-
-    try {
-        dev.rtIn = std::make_unique<RtMidiIn>();
-        dev.rtIn->openPort(index);
-        dev.cbData = std::make_unique<CallbackData>(CallbackData{this, index});
-        dev.rtIn->setCallback(&MidiDeviceManager::midiCallback, dev.cbData.get());
-        dev.rtIn->ignoreTypes(false, false, false); // receive sysex, timing, active sensing
-        dev.open = true;
-        std::cout << "[MIDI] Opened input " << index << ": " << dev.name << std::endl;
-        return true;
-    } catch (RtMidiError& e) {
-        std::cerr << "[MIDI] Failed to open input " << index << ": " << e.what() << std::endl;
-        return false;
+void MidiDeviceManager::scan() {
+    const size_t known = mInputs.size();
+    if (match(mInputs, mDriver->inputs())) {
+        std::cout << "[MIDI] Inputs:";
+        for (const auto& name : getInputDeviceNames()) std::cout << " \"" << name << "\"";
+        std::cout << (getInputDeviceCount() == 0 ? " none" : "") << std::endl;
+    }
+    for (size_t i = known; i < mInputs.size(); ++i) mInputs[i].wanted = mOpenNew;
+    if (match(mOutputs, mDriver->outputs())) {
+        std::cout << "[MIDI] Outputs:";
+        for (const auto& name : getOutputDeviceNames()) std::cout << " \"" << name << "\"";
+        std::cout << (getOutputDeviceCount() == 0 ? " none" : "") << std::endl;
+    }
+    for (auto& output : mOutputs) {
+        if (!output.lost) continue;
+        output.opened.reset();
+        output.refused = false;
+    }
+    for (size_t i = 0; i < mInputs.size(); ++i) {
+        auto& input = mInputs[i];
+        if (input.lost) close(input);
+        if (input.port >= 0 && input.wanted && !input.opened) open(static_cast<int>(i));
     }
 }
 
-void MidiDeviceManager::closeInput(int index) {
-    if (index < 0 || index >= static_cast<int>(mInputDevices.size())) return;
-    auto& dev = mInputDevices[index];
-    if (!dev.open) return;
-    dev.rtIn.reset();
-    dev.open = false;
-    std::cout << "[MIDI] Closed input " << index << ": " << dev.name << std::endl;
+std::string MidiDeviceManager::getInputDeviceName(int id) const {
+    return id >= 0 && id < static_cast<int>(mInputs.size()) ? mInputs[id].name : std::string();
 }
 
-bool MidiDeviceManager::openOutput(int index) {
-    if (index < 0 || index >= static_cast<int>(mOutputDevices.size())) return false;
-    auto& dev = mOutputDevices[index];
-    if (dev.open) return true;
+int MidiDeviceManager::getInputDeviceId(const std::string& name) {
+    const auto it = std::find_if(mInputs.begin(), mInputs.end(), [&](const Input& input) { return input.name == name; });
+    if (it != mInputs.end()) return static_cast<int>(it - mInputs.begin());
+    Input input;
+    input.name = name;
+    input.wanted = mOpenNew;
+    mInputs.push_back(std::move(input));
+    return static_cast<int>(mInputs.size()) - 1;
+}
 
-    try {
-        dev.rtOut = std::make_unique<RtMidiOut>();
-        dev.rtOut->openPort(index);
-        dev.open = true;
-        std::cout << "[MIDI] Opened output " << index << ": " << dev.name << std::endl;
-        return true;
-    } catch (RtMidiError& e) {
-        std::cerr << "[MIDI] Failed to open output " << index << ": " << e.what() << std::endl;
-        return false;
+void MidiDeviceManager::open(int id) {
+    auto& input = mInputs[id];
+    double clock = 0.0;     // le pilote ne donne que l'écart avec le message précédent
+    input.opened = mDriver->openInput(input.port, [this, id, clock](double elapsed, const std::vector<uint8_t>& bytes) mutable {
+        clock += elapsed;
+        MidiMessage message;
+        message.deviceId = id;
+        message.timestamp = clock;
+        message.status = bytes[0];
+        message.data1 = bytes.size() > 1 ? bytes[1] : 0;
+        message.data2 = bytes.size() > 2 ? bytes[2] : 0;
+        receive(message);
+    });
+    if (input.opened) std::cout << "[MIDI] Opened input " << id << ": " << input.name << std::endl;
+    else input.wanted = false;      // refusé, souvent déjà pris par un autre programme
+}
+
+void MidiDeviceManager::close(Input& input) {
+    if (!input.opened) return;
+    input.opened.reset();
+    std::cout << "[MIDI] Closed input: " << input.name << std::endl;
+    // Les notes que tenait cet appareil ne seront jamais relâchées par lui.
+    const int id = static_cast<int>(&input - mInputs.data());
+    std::vector<MidiMessage> held;
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        for (size_t i = 0; i < mNotes.size(); ++i) {
+            if (mNotes[i].velocity <= 0.0f || mNotes[i].device != id) continue;
+            MidiMessage release;
+            release.deviceId = id;
+            release.status = static_cast<uint8_t>(MidiMessage::NoteOff | (i / 128));
+            release.data1 = static_cast<uint8_t>(i % 128);
+            held.push_back(release);
+        }
     }
+    for (const auto& release : held) receive(release);
 }
 
-void MidiDeviceManager::closeOutput(int index) {
-    if (index < 0 || index >= static_cast<int>(mOutputDevices.size())) return;
-    auto& dev = mOutputDevices[index];
-    if (!dev.open) return;
-    dev.rtOut.reset();
-    dev.open = false;
-    std::cout << "[MIDI] Closed output " << index << ": " << dev.name << std::endl;
+bool MidiDeviceManager::openInput(int id) {
+    if (id < 0 || id >= static_cast<int>(mInputs.size())) return false;
+    auto& input = mInputs[id];
+    input.wanted = true;
+    if (input.port >= 0 && !input.opened) open(id);
+    return input.opened != nullptr;
+}
+
+void MidiDeviceManager::closeInput(int id) {
+    if (id < 0 || id >= static_cast<int>(mInputs.size())) return;
+    mInputs[id].wanted = false;
+    close(mInputs[id]);
+}
+
+bool MidiDeviceManager::isInputOpen(int id) const {
+    return id >= 0 && id < static_cast<int>(mInputs.size()) && mInputs[id].opened;
 }
 
 void MidiDeviceManager::openAll() {
-    for (int i = 0; i < static_cast<int>(mInputDevices.size()); ++i) openInput(i);
+    mOpenNew = true;
+    for (size_t i = 0; i < mInputs.size(); ++i) openInput(static_cast<int>(i));
 }
 
-void MidiDeviceManager::closeAll() {
-    for (int i = 0; i < static_cast<int>(mInputDevices.size()); ++i) closeInput(i);
-    for (int i = 0; i < static_cast<int>(mOutputDevices.size()); ++i) closeOutput(i);
-}
+// ── Réception ───────────────────────────────────────────────────────────────
 
-bool MidiDeviceManager::isInputOpen(int index) const {
-    return (index >= 0 && index < static_cast<int>(mInputDevices.size())) && mInputDevices[index].open;
-}
-
-// ── Polling ─────────────────────────────────────────────────────────────────
-
-std::vector<MidiMessage> MidiDeviceManager::poll() {
-    std::lock_guard<std::mutex> lock(mQueueMutex);
-    std::vector<MidiMessage> result;
-    while (!mMessageQueue.empty()) {
-        result.push_back(mMessageQueue.front());
-        mMessageQueue.pop();
+void MidiDeviceManager::beginFrame() {
+    const auto now = std::chrono::steady_clock::now();
+    if (now >= mNextScan) {
+        mNextScan = now + std::chrono::milliseconds(500);
+        scan();
     }
-    return result;
-}
-
-void MidiDeviceManager::injectMessage(const MidiMessage& msg) {
-    std::lock_guard<std::mutex> lock(mQueueMutex);
-    mMessageQueue.push(msg);
-    // v3.5 Lot M — mirror into the state cache so getCC / isNoteOn are
-    // consistent even if no consumer ever calls poll().
-    uint8_t t = msg.type();
-    int ch = msg.channel;
-    if (ch >= 1 && ch <= 16) {
-        int base = (ch - 1) * 128;
-        if (t == MidiMessage::ControlChange && msg.data1 < 128) {
-            mCCCache[base + msg.data1] = msg.data2 / 127.0f;
-        } else if (t == MidiMessage::NoteOn && msg.data1 < 128) {
-            if (msg.data2 == 0) {
-                // Running-status note-off convention
-                mNoteDown[base + msg.data1] = 0;
-                mNoteVelocity[base + msg.data1] = 0.0f;
-            } else {
-                mNoteDown[base + msg.data1] = 1;
-                mNoteVelocity[base + msg.data1] = msg.data2 / 127.0f;
-            }
-        } else if (t == MidiMessage::NoteOff && msg.data1 < 128) {
-            mNoteDown[base + msg.data1] = 0;
-            mNoteVelocity[base + msg.data1] = 0.0f;
-        }
+    mMessages.clear();
+    {
+        std::lock_guard<std::mutex> lock(mMutex);
+        mMessages.swap(mReceived);
+    }
+    if (!mMonitor) return;
+    for (const auto& m : mMessages) {
+        char line[64];
+        std::snprintf(line, sizeof(line), "[MIDI] dev %d ch %d  %02X %d %d", m.deviceId, m.channel(), m.status, m.data1, m.data2);
+        std::cout << line << std::endl;
     }
 }
 
-// ── v3.5 Lot M — state cache accessors ─────────────────────────────────────
+void MidiDeviceManager::injectMessage(const MidiMessage& message) { receive(message); }
+
+void MidiDeviceManager::receive(const MidiMessage& message) {
+    std::lock_guard<std::mutex> lock(mMutex);
+    mReceived.push_back(message);
+    if (message.channel() == 0 || message.data1 > 127) return;
+    const size_t index = (message.channel() - 1) * 128 + message.data1;
+    if (message.type() == MidiMessage::ControlChange) mControls[index] = message.data2 / 127.0f;
+    else if (message.isNoteOn()) mNotes[index] = {message.data2 / 127.0f, message.deviceId};
+    else if (message.isNoteOff()) mNotes[index] = {};
+}
 
 float MidiDeviceManager::getLastCCValue(int channel, int cc) const {
     if (channel < 1 || channel > 16 || cc < 0 || cc > 127) return 0.0f;
-    std::lock_guard<std::mutex> lock(mQueueMutex);
-    return mCCCache[(channel - 1) * 128 + cc];
-}
-
-bool MidiDeviceManager::isNoteDown(int channel, int note) const {
-    if (channel < 1 || channel > 16 || note < 0 || note > 127) return false;
-    std::lock_guard<std::mutex> lock(mQueueMutex);
-    return mNoteDown[(channel - 1) * 128 + note] != 0;
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mControls[(channel - 1) * 128 + cc];
 }
 
 float MidiDeviceManager::getNoteVelocity(int channel, int note) const {
     if (channel < 1 || channel > 16 || note < 0 || note > 127) return 0.0f;
-    std::lock_guard<std::mutex> lock(mQueueMutex);
-    return mNoteVelocity[(channel - 1) * 128 + note];
+    std::lock_guard<std::mutex> lock(mMutex);
+    return mNotes[(channel - 1) * 128 + note].velocity;
 }
 
-// ── Send ────────────────────────────────────────────────────────────────────
+// ── Envoi ───────────────────────────────────────────────────────────────────
 
-void MidiDeviceManager::sendMessage(int outputDeviceId, uint8_t status, uint8_t data1, uint8_t data2) {
-    if (outputDeviceId < 0 || outputDeviceId >= static_cast<int>(mOutputDevices.size())) return;
-    auto& dev = mOutputDevices[outputDeviceId];
-    if (!dev.open || !dev.rtOut) return;
-
-    std::vector<unsigned char> bytes = {status, data1, data2};
-    try {
-        dev.rtOut->sendMessage(&bytes);
-    } catch (RtMidiError& e) {
-        std::cerr << "[MIDI] Send error on output " << outputDeviceId << ": " << e.what() << std::endl;
+void MidiDeviceManager::sendMessage(int outputId, uint8_t status, uint8_t data1, uint8_t data2) {
+    if (outputId < 0 || outputId >= static_cast<int>(mOutputs.size())) return;
+    auto& output = mOutputs[outputId];
+    if (output.port < 0) return;
+    if (!output.opened) {
+        if (output.refused) return;
+        output.opened = mDriver->openOutput(output.port);
+        output.refused = !output.opened;
+        if (output.refused) return;
+        std::cout << "[MIDI] Opened output " << outputId << ": " << output.name << std::endl;
     }
-}
-
-// ── Hot-plug ────────────────────────────────────────────────────────────────
-
-void MidiDeviceManager::checkHotPlug() {
-    if (++mHotPlugCounter < 60) return; // check every ~1 second at 60fps
-    mHotPlugCounter = 0;
-
-    try {
-        RtMidiIn probe;
-        int count = static_cast<int>(probe.getPortCount());
-        if (count != mLastInputCount) {
-            std::cout << "[MIDI] Device change detected: " << mLastInputCount << " → " << count << std::endl;
-            // C11 — fermer proprement chaque device ouvert AVANT de vider/réenumérer.
-            // closeInput() fait `rtIn.reset()` qui annule le callback rtmidi de façon
-            // SYNCHRONE (le thread interne rtmidi ne rappellera plus midiCallback après).
-            // Sans ça, mInputDevices.clear() détruit RtMidiIn+CallbackData alors qu'un
-            // message peut être en cours de callback sur le thread rtmidi → use-after-free.
-            for (int i = 0; i < static_cast<int>(mInputDevices.size()); ++i) closeInput(i);
-            // Re-enumerate
-            mInputDevices.clear();
-            for (int i = 0; i < count; ++i) {
-                InputDevice dev;
-                dev.index = i;
-                dev.name = probe.getPortName(i);
-                mInputDevices.push_back(std::move(dev));
-            }
-            mLastInputCount = count;
-        }
-    } catch (...) {}
-}
-
-// ── Callback (rtmidi thread) ────────────────────────────────────────────────
-
-void MidiDeviceManager::midiCallback(double timestamp, std::vector<unsigned char>* message, void* userData) {
-    auto* cbData = static_cast<CallbackData*>(userData);
-    if (!cbData || !cbData->manager || !message || message->size() < 1) return;
-
-    MidiMessage msg;
-    msg.timestamp = timestamp;
-    msg.status = (*message)[0];
-    msg.data1 = (message->size() > 1) ? (*message)[1] : 0;
-    msg.data2 = (message->size() > 2) ? (*message)[2] : 0;
-    msg.channel = (msg.status & 0x0F) + 1; // 1-16
-    msg.deviceId = cbData->deviceIndex;
-
-    std::lock_guard<std::mutex> lock(cbData->manager->mQueueMutex);
-    cbData->manager->mMessageQueue.push(msg);
-    // v3.5 Lot M — mirror into state cache (same lock as queue).
-    uint8_t t = msg.type();
-    int ch = msg.channel;
-    if (ch >= 1 && ch <= 16) {
-        int base = (ch - 1) * 128;
-        auto& mgr = *cbData->manager;
-        if (t == MidiMessage::ControlChange && msg.data1 < 128) {
-            mgr.mCCCache[base + msg.data1] = msg.data2 / 127.0f;
-        } else if (t == MidiMessage::NoteOn && msg.data1 < 128) {
-            if (msg.data2 == 0) {
-                mgr.mNoteDown[base + msg.data1] = 0;
-                mgr.mNoteVelocity[base + msg.data1] = 0.0f;
-            } else {
-                mgr.mNoteDown[base + msg.data1] = 1;
-                mgr.mNoteVelocity[base + msg.data1] = msg.data2 / 127.0f;
-            }
-        } else if (t == MidiMessage::NoteOff && msg.data1 < 128) {
-            mgr.mNoteDown[base + msg.data1] = 0;
-            mgr.mNoteVelocity[base + msg.data1] = 0.0f;
-        }
-    }
+    MidiMessage message;
+    message.status = status;
+    std::vector<uint8_t> bytes{status, data1, data2};
+    bytes.resize(message.size());
+    output.opened->send(bytes);
 }
 
 } // namespace bbfx

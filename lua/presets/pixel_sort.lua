@@ -7,7 +7,7 @@ return {
         ParamSpec.shader("vert_shader", "passthrough.vert"),
         ParamSpec.shader("frag_shader", "pixel_sort.frag"),
         ParamSpec.float("threshold", 0.5, {min=0, max=1, label="Threshold"}),
-        ParamSpec.float("direction", 0.0, {min=0, max=1, label="Direction"}),
+        ParamSpec.float("intensity", 1.0, {min=0, max=10, label="Intensity"}),
     }),
     build = function(params)
         return {

@@ -1,21 +1,29 @@
 #pragma once
+#include <cstddef>
 #include <cstdint>
 
 namespace bbfx {
 
-/// A single MIDI message received from a device.
+/// Un message MIDI reçu d'un appareil.
 struct MidiMessage {
-    int deviceId = -1;          // which device sent this (-1 = virtual)
-    uint8_t status = 0;         // raw status byte (includes channel in lower nibble)
-    uint8_t data1 = 0;          // note number or CC number
-    uint8_t data2 = 0;          // velocity or CC value
-    int channel = 0;            // 1-16 (parsed from status), 0 = unknown
-    double timestamp = 0.0;     // rtmidi timestamp (seconds)
+    int deviceId = -1;          // appareil d'origine ; -1 = injecté
+    uint8_t status = 0;         // genre et canal
+    uint8_t data1 = 0;          // numéro de note ou de contrôle
+    uint8_t data2 = 0;          // force ou valeur
+    double timestamp = 0.0;     // secondes, sur l'horloge de l'appareil
 
-    // Convenience: extract message type from status byte (upper nibble)
-    uint8_t type() const { return status & 0xF0; }
+    /// Genre du message, sans son canal.
+    uint8_t type() const { return status < System ? status & 0xF0 : status; }
+    /// Canal de 1 à 16 ; 0 pour les messages du système (horloge, départ, arrêt), qui n'en ont pas.
+    int channel() const { return status < System ? (status & 0x0F) + 1 : 0; }
+    bool isNoteOn() const { return type() == NoteOn && data2 > 0; }
+    bool isNoteOff() const { return type() == NoteOff || (type() == NoteOn && data2 == 0); }
+    /// Longueur en octets, une fois envoyé.
+    size_t size() const {
+        if (status >= System) return 1;
+        return type() == ProgramChange || type() == ChannelAftertouch ? 2 : 3;
+    }
 
-    // Common MIDI status types
     static constexpr uint8_t NoteOff       = 0x80;
     static constexpr uint8_t NoteOn        = 0x90;
     static constexpr uint8_t PolyAftertouch = 0xA0;
@@ -25,7 +33,7 @@ struct MidiMessage {
     static constexpr uint8_t PitchBend     = 0xE0;
     static constexpr uint8_t System        = 0xF0;
 
-    // MIDI clock
+    // Horloge et transport
     static constexpr uint8_t Clock    = 0xF8;
     static constexpr uint8_t Start    = 0xFA;
     static constexpr uint8_t Continue = 0xFB;

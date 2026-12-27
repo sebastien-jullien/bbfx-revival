@@ -1,4 +1,5 @@
 #include "BillboardLayerNode.h"
+#include "MaterialOpacity.h"
 #include "../../core/Animator.h"
 #include <OgreBillboard.h>
 #include <OgreMaterialManager.h>
@@ -59,7 +60,7 @@ BillboardLayerNode::BillboardLayerNode(const std::string& name, Ogre::SceneManag
     setPortTooltip("position.x", "Billboard center X (world units). Animatable.");
     setPortTooltip("position.y", "Billboard center Y (world units). Animatable.");
     setPortTooltip("position.z", "Billboard center Z (world units). Animatable.");
-    setPortTooltip("rotation.x", "Local X rotation (radians) — applied before face_camera.");
+    setPortTooltip("rotation.x", "Local X rotation (radians) - applied before face_camera.");
     setPortTooltip("rotation.y", "Local Y rotation (radians).");
     setPortTooltip("rotation.z", "Roll (radians) around the camera-facing axis.");
     setPortTooltip("scale.x",    "Width scale factor (1 = ParamSpec.width).");
@@ -68,7 +69,7 @@ BillboardLayerNode::BillboardLayerNode(const std::string& name, Ogre::SceneManag
     setPortTooltip("alpha",      "Per-billboard alpha override 0..1 (multiplies material alpha).");
     setPortTooltip("visible",    "Boolean gate (>=0.5 visible). Cheap blink without rebuilding.");
     setPortTooltip("material_source",
-                   "Entity-link consumer (Pattern 3) — pulls a `material_out`/`texture_out` mirror from any upstream "
+                   "Entity-link consumer (Pattern 3) - pulls a `material_out`/`texture_out` mirror from any upstream "
                    "producer. When linked, supersedes the static `material` ParamSpec. Auto-wraps texture names.");
 }
 
@@ -206,7 +207,7 @@ void BillboardLayerNode::applyMaterial(const std::string& name, bool live) {
     } else {
         mClonedMaterialName = "BillboardLayer/" + std::to_string(sCounter) + "/"
                             + getName() + "_mat";
-        mClonedMaterial = base->clone(mClonedMaterialName);
+        mClonedMaterial = copyMaterial(base, mClonedMaterialName);
         mOwnsClone = true;
     }
     mCurrentMaterialName = name;
@@ -264,26 +265,12 @@ void BillboardLayerNode::update() {
     float alpha = in.at("alpha")->getValue();
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
     if (!mClonedMaterial.isNull() && alpha != mPrevAlpha) {
-        for (unsigned t = 0; t < mClonedMaterial->getNumTechniques(); ++t) {
-            auto* tech = mClonedMaterial->getTechnique(t);
-            for (unsigned p = 0; p < tech->getNumPasses(); ++p) {
-                auto* pass = tech->getPass(p);
-                pass->setSelfIllumination(alpha, alpha, alpha);
-                auto diff = pass->getDiffuse();
-                pass->setDiffuse(diff.r, diff.g, diff.b, alpha);
-                if (alpha < 0.999f) {
-                    pass->setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
-                    pass->setDepthWriteEnabled(false);
-                }
-            }
-        }
+        setUnlitOpacity(*mClonedMaterial, alpha);
         mPrevAlpha = alpha;
     }
 
     bool visiblePort = (in.at("visible")->getValue() > 0.5f);
     if (mBillboardSet) mBillboardSet->setVisible(mEnabled && mUserVisible && visiblePort);
-
-    fireUpdate();
 }
 
 void BillboardLayerNode::cleanup() {

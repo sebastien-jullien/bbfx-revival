@@ -1,6 +1,7 @@
 #include "OutputManager.h"
 #include "SurfaceMap.h"
 #include "TextureShareSender.h"
+#include <iterator>
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreSceneManager.h>
@@ -13,6 +14,7 @@
 #include <OgreCompositorChain.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
+#include <algorithm>
 #include <iostream>
 
 #ifdef _WIN32
@@ -217,6 +219,8 @@ using PFN_glDeleteShader        = void (BBFX_GLCALL*)(unsigned int);
 using PFN_glDeleteProgram       = void (BBFX_GLCALL*)(unsigned int);
 using PFN_glDeleteVertexArrays  = void (BBFX_GLCALL*)(int, const unsigned int*);
 using PFN_glDeleteBuffers       = void (BBFX_GLCALL*)(int, const unsigned int*);
+using PFN_glActiveTexture       = void (BBFX_GLCALL*)(unsigned int);
+using PFN_glBindSampler         = void (BBFX_GLCALL*)(unsigned int, unsigned int);
 
 static PFN_glBindFramebuffer        sBindFBO           = nullptr;
 static PFN_glCreateShader           sCreateShader      = nullptr;
@@ -248,6 +252,8 @@ static PFN_glDeleteShader           sDeleteShader      = nullptr;
 static PFN_glDeleteProgram          sDeleteProgram     = nullptr;
 static PFN_glDeleteVertexArrays     sDeleteVertexArrays = nullptr;
 static PFN_glDeleteBuffers          sDeleteBuffers     = nullptr;
+static PFN_glActiveTexture          sActiveTexture     = nullptr;
+static PFN_glBindSampler            sBindSampler       = nullptr;
 
 static void ensureBindFBO() {
     if (!sBindFBO)
@@ -286,8 +292,65 @@ static void ensureGL3Funcs() {
         sDeleteProgram    = reinterpret_cast<PFN_glDeleteProgram>(get("glDeleteProgram"));
         sDeleteVertexArrays = reinterpret_cast<PFN_glDeleteVertexArrays>(get("glDeleteVertexArrays"));
         sDeleteBuffers    = reinterpret_cast<PFN_glDeleteBuffers>(get("glDeleteBuffers"));
+        sActiveTexture    = reinterpret_cast<PFN_glActiveTexture>(get("glActiveTexture"));
+        sBindSampler      = reinterpret_cast<PFN_glBindSampler>(get("glBindSampler"));
     }
 }
+
+/// Peindre une sortie change l'état de la carte graphique. OGRE garde le sien en mémoire et ne le
+/// réécrit pas : sans cette remise en place, une scène à un seul matériau disparaît.
+class KeptGlState {
+public:
+    KeptGlState() {
+        ensureGL3Funcs();
+        glGetIntegerv(0x8CA6 /*GL_DRAW_FRAMEBUFFER_BINDING*/, &mFramebuffer);
+        glGetIntegerv(0x8B8D /*GL_CURRENT_PROGRAM*/, &mProgram);
+        glGetIntegerv(0x85B5 /*GL_VERTEX_ARRAY_BINDING*/, &mVertexArray);
+        glGetIntegerv(0x8894 /*GL_ARRAY_BUFFER_BINDING*/, &mArrayBuffer);
+        glGetIntegerv(0x84E0 /*GL_ACTIVE_TEXTURE*/, &mActiveUnit);
+        sActiveTexture(0x84C0 /*GL_TEXTURE0*/);
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &mTexture);
+        glGetIntegerv(0x8919 /*GL_SAMPLER_BINDING*/, &mSampler);
+        glGetIntegerv(GL_VIEWPORT, mViewport);
+        glGetIntegerv(GL_POLYGON_MODE, mPolygonMode);
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &mDepthMask);
+        glGetBooleanv(GL_COLOR_WRITEMASK, mColorMask);
+        glGetFloatv(GL_COLOR_CLEAR_VALUE, mClearColor);
+        for (std::size_t i = 0; i < std::size(kSwitches); ++i) {
+            mSwitches[i] = glIsEnabled(kSwitches[i]);
+            glDisable(kSwitches[i]);
+        }
+        sBindSampler(0, 0);
+        glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+        glDepthMask(GL_FALSE);
+    }
+    ~KeptGlState() {
+        for (std::size_t i = 0; i < std::size(kSwitches); ++i)
+            if (mSwitches[i]) glEnable(kSwitches[i]);
+        glClearColor(mClearColor[0], mClearColor[1], mClearColor[2], mClearColor[3]);
+        glColorMask(mColorMask[0], mColorMask[1], mColorMask[2], mColorMask[3]);
+        glDepthMask(mDepthMask);
+        glPolygonMode(GL_FRONT_AND_BACK, static_cast<GLenum>(mPolygonMode[0]));
+        glViewport(mViewport[0], mViewport[1], mViewport[2], mViewport[3]);
+        sBindSampler(0, static_cast<unsigned int>(mSampler));
+        glBindTexture(GL_TEXTURE_2D, static_cast<unsigned int>(mTexture));
+        sActiveTexture(static_cast<unsigned int>(mActiveUnit));
+        sBindBuffer(0x8892 /*GL_ARRAY_BUFFER*/, static_cast<unsigned int>(mArrayBuffer));
+        sBindVertexArray(static_cast<unsigned int>(mVertexArray));
+        sUseProgram(static_cast<unsigned int>(mProgram));
+        sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, static_cast<unsigned int>(mFramebuffer));
+    }
+    KeptGlState(const KeptGlState&) = delete;
+    KeptGlState& operator=(const KeptGlState&) = delete;
+
+private:
+    static constexpr GLenum kSwitches[] = {GL_DEPTH_TEST, GL_STENCIL_TEST, GL_BLEND, GL_CULL_FACE, GL_SCISSOR_TEST};
+    int mFramebuffer = 0, mProgram = 0, mVertexArray = 0, mArrayBuffer = 0, mActiveUnit = 0, mTexture = 0, mSampler = 0;
+    int mViewport[4] = {}, mPolygonMode[2] = {};
+    float mClearColor[4] = {};
+    GLboolean mDepthMask = GL_TRUE, mColorMask[4] = {}, mSwitches[5] = {};
+};
 
 /// Check shader compilation status and log errors.
 static bool checkShaderCompile(unsigned int shader, const char* label) {
@@ -381,6 +444,7 @@ OutputManager::OutputManager(SDL_GLContext sharedContext, SDL_Window* mainWindow
 }
 
 OutputManager::~OutputManager() {
+    mSurfaceMap = nullptr;                  // les zones ont pu disparaître avant les sorties
     // Close all output windows.
     while (!mSlots.empty()) {
         removeOutput(mSlots.back().id);
@@ -424,6 +488,7 @@ int OutputManager::addOutput(int width, int height, Ogre::SceneManager* sceneMgr
 }
 
 void OutputManager::removeOutput(int id) {
+    if (const auto* slot = getSlot(id)) assignZone(slot->zoneId, -1);
     for (auto it = mSlots.begin(); it != mSlots.end(); ++it) {
         if (it->id == id) {
             // Release texture share sender if active.
@@ -487,6 +552,8 @@ void OutputManager::updateAll() {
     }
 
     // Blit the main scene texture to each output window.
+    {
+    const KeptGlState kept;
     for (auto& slot : mSlots) {
 #ifdef _WIN32
         // Lazy native window creation (AMD driver workaround).
@@ -496,25 +563,11 @@ void OutputManager::updateAll() {
             // If slot was marked hidden before window creation, hide immediately.
             if (!slot.visible)
                 ShowWindow(static_cast<HWND>(slot.nativeHWND), SW_HIDE);
-            // Apply deferred monitor/fullscreen settings.
-            if (slot.monitorIndex >= 0)
-                setMonitor(slot.id, slot.monitorIndex);
-            if (slot.fullscreen) {
-                // Fullscreen via Win32: remove borders and cover the monitor.
-                int displayCount = 0;
-                auto* displays = SDL_GetDisplays(&displayCount);
-                int monIdx = slot.monitorIndex >= 0 ? slot.monitorIndex : 0;
-                if (displays && monIdx < displayCount) {
-                    SDL_Rect bounds;
-                    SDL_GetDisplayBounds(displays[monIdx], &bounds);
-                    SetWindowPos(static_cast<HWND>(slot.nativeHWND), HWND_TOP,
-                        bounds.x, bounds.y, bounds.w, bounds.h,
-                        slot.visible ? SWP_SHOWWINDOW : SWP_NOACTIVATE);
-                }
-                if (displays) SDL_free(displays);
-            }
+            placeWindow(slot);
         }
 
+        // Fermée par Alt+F4 : la sortie est masquée, l'interface doit le savoir.
+        if (!IsWindowVisible(static_cast<HWND>(slot.nativeHWND))) slot.visible = false;
         // Skip rendering for hidden outputs (no GL context switch, no blit, no swap).
         if (!slot.visible) continue;
 
@@ -537,8 +590,7 @@ void OutputManager::updateAll() {
                 SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
             if (!slot.window) continue;
             SDL_GL_MakeCurrent(mMainWindow, mSharedGLContext);
-            if (slot.monitorIndex >= 0) setMonitor(slot.id, slot.monitorIndex);
-            if (slot.fullscreen) SDL_SetWindowFullscreen(slot.window, true);
+            placeWindow(slot);
             // If slot was marked hidden before window creation, hide immediately.
             if (!slot.visible) SDL_HideWindow(slot.window);
         }
@@ -552,6 +604,7 @@ void OutputManager::updateAll() {
         }
         SDL_GL_SwapWindow(slot.window);
 #endif
+    }
     }
 
     // Restore main window context for ImGui / OGRE main rendering.
@@ -611,84 +664,78 @@ bool OutputManager::isTextureShareEnabled(int id) const {
     return slot && slot->textureShareEnabled;
 }
 
-void OutputManager::setMonitor(int id, int monitorIndex) {
-    auto* slot = getSlot(id);
-    if (!slot) return;
-
+namespace {
+/// Rectangle de l'écran `index` (l'écran principal si -1), ou rien s'il n'est pas branché.
+bool monitorBounds(int index, SDL_Rect& bounds) {
     int count = 0;
     auto* displays = SDL_GetDisplays(&count);
-    if (monitorIndex >= 0 && monitorIndex < count && displays) {
-        SDL_Rect bounds;
-        SDL_GetDisplayBounds(displays[monitorIndex], &bounds);
+    const int chosen = std::max(index, 0);
+    const bool found = displays && chosen < count && SDL_GetDisplayBounds(displays[chosen], &bounds);
+    SDL_free(displays);
+    return found;
+}
+} // namespace
+
+SDL_Rect OutputManager::windowRect(const OutputSlot& slot) {
+    SDL_Rect rect{0, 0, 0, 0};
 #ifdef _WIN32
-        if (slot->nativeHWND) {
-            SetWindowPos(static_cast<HWND>(slot->nativeHWND), nullptr,
-                bounds.x, bounds.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
-        }
+    RECT r;
+    if (slot.nativeHWND && GetWindowRect(static_cast<HWND>(slot.nativeHWND), &r))
+        rect = {static_cast<int>(r.left), static_cast<int>(r.top),
+                static_cast<int>(r.right - r.left), static_cast<int>(r.bottom - r.top)};
 #else
-        if (slot->window) {
-            SDL_SetWindowPosition(slot->window, bounds.x, bounds.y);
-        }
-#endif
-        slot->monitorIndex = monitorIndex;
+    if (slot.window) {
+        SDL_GetWindowPosition(slot.window, &rect.x, &rect.y);
+        SDL_GetWindowSizeInPixels(slot.window, &rect.w, &rect.h);
     }
-    if (displays) SDL_free(displays);
+#endif
+    return rect;
 }
 
-void OutputManager::setResolution(int id, int w, int h, Ogre::SceneManager* sceneMgr) {
-    auto* slot = getSlot(id);
-    if (!slot) return;
-
-    // Close and re-open with new resolution.
-    int monIdx = slot->monitorIndex;
-    bool fs = slot->fullscreen;
-    removeOutput(id);
-
-    // Re-create — note: id will be different after re-creation.
-    int newId = addOutput(w, h, sceneMgr);
-    if (newId >= 0) {
-        auto* newSlot = getSlot(newId);
-        if (newSlot) {
-            newSlot->monitorIndex = monIdx;
-            newSlot->fullscreen = fs;
-            if (monIdx >= 0) setMonitor(newId, monIdx);
-            if (fs) toggleFullscreen(newId);
-        }
+void OutputManager::placeWindow(const OutputSlot& slot) {
+    SDL_Rect screen{0, 0, 0, 0};
+    const bool plugged = monitorBounds(slot.monitorIndex, screen);
+    // Un écran débranché ne fait pas recouvrir l'écran de travail : la sortie reste en fenêtre.
+    const bool cover = slot.fullscreen && plugged;
+    const int w = cover ? screen.w : static_cast<int>(slot.width);
+    const int h = cover ? screen.h : static_cast<int>(slot.height);
+#ifdef _WIN32
+    if (slot.nativeHWND)
+        SetWindowPos(static_cast<HWND>(slot.nativeHWND), HWND_TOP, screen.x, screen.y, w, h, SWP_NOACTIVATE);
+#else
+    if (slot.window) {
+        SDL_SetWindowFullscreen(slot.window, false);
+        SDL_SetWindowPosition(slot.window, screen.x, screen.y);
+        SDL_SetWindowSize(slot.window, w, h);
+        if (cover) SDL_SetWindowFullscreen(slot.window, true);
     }
+#endif
+}
+
+void OutputManager::setMonitor(int id, int monitorIndex) {
+    auto* slot = getSlot(id);
+    SDL_Rect bounds;
+    if (!slot || monitorIndex < 0 || !monitorBounds(monitorIndex, bounds)) return;
+    slot->monitorIndex = monitorIndex;
+    placeWindow(*slot);
+}
+
+void OutputManager::setResolution(int id, int w, int h) {
+    auto* slot = getSlot(id);
+    if (!slot || w <= 0 || h <= 0) return;
+    slot->width  = static_cast<uint32_t>(w);
+    slot->height = static_cast<uint32_t>(h);
+    placeWindow(*slot);
+    // Le partage reprend à la nouvelle taille à la prochaine image.
+    if (slot->textureSender) slot->textureSender->release();
+    std::cout << "[OutputManager] Output " << id << " resized (" << w << "x" << h << ")" << std::endl;
 }
 
 void OutputManager::toggleFullscreen(int id) {
     auto* slot = getSlot(id);
     if (!slot) return;
     slot->fullscreen = !slot->fullscreen;
-#ifdef _WIN32
-    if (slot->nativeHWND) {
-        HWND hwnd = static_cast<HWND>(slot->nativeHWND);
-        if (slot->fullscreen) {
-            // Cover the target monitor.
-            int displayCount = 0;
-            auto* displays = SDL_GetDisplays(&displayCount);
-            int monIdx = slot->monitorIndex >= 0 ? slot->monitorIndex : 0;
-            if (displays && monIdx < displayCount) {
-                SDL_Rect bounds;
-                SDL_GetDisplayBounds(displays[monIdx], &bounds);
-                // Only show the window if the slot is visible.
-                UINT flags = slot->visible ? SWP_SHOWWINDOW : SWP_NOACTIVATE;
-                SetWindowPos(hwnd, HWND_TOP,
-                    bounds.x, bounds.y, bounds.w, bounds.h, flags);
-            }
-            if (displays) SDL_free(displays);
-        } else {
-            // Windowed: restore to slot size.
-            SetWindowPos(hwnd, nullptr, CW_USEDEFAULT, CW_USEDEFAULT,
-                static_cast<int>(slot->width), static_cast<int>(slot->height),
-                SWP_NOZORDER);
-        }
-    }
-#else
-    if (slot->window)
-        SDL_SetWindowFullscreen(slot->window, slot->fullscreen);
-#endif
+    placeWindow(*slot);
 }
 
 void OutputManager::enableWarp(int id) {
@@ -758,40 +805,9 @@ void OutputManager::disableGridWarp(int id) {
     std::cout << "[OutputManager] GridWarp disabled on output " << id << std::endl;
 }
 
-void OutputManager::updateGridWarpParams(int id) {
-    auto* slot = getSlot(id);
-    if (!slot || !slot->gridWarpEnabled) return;
-
-    auto mat = Ogre::MaterialManager::getSingleton().getByName("BBFx/GridWarp");
-    if (!mat) return;
-    auto* pass   = mat->getTechnique(0)->getPass(0);
-    auto  params = pass->getFragmentProgramParameters();
-    if (!params) return;
-
-    // Pack 16 vec2 control points into 8 vec4 (xy=point_i*2, zw=point_i*2+1)
-    // Use raw float array: count=32, multiple=1 → writes 32 floats (8 vec4).
-    const auto& gw = slot->gridWarpProfile;
-    float flatGrid[32]; // 8 vec4 = 32 floats
-    for (int i = 0; i < 8; ++i) {
-        int a = i * 2, b = i * 2 + 1;
-        flatGrid[i * 4 + 0] = gw.pts[a * 2 + 0]; // xy of point a
-        flatGrid[i * 4 + 1] = gw.pts[a * 2 + 1];
-        flatGrid[i * 4 + 2] = gw.pts[b * 2 + 0]; // xy of point b
-        flatGrid[i * 4 + 3] = gw.pts[b * 2 + 1];
-    }
-    try {
-        params->setNamedConstant("grid", flatGrid, 32, 1);
-    } catch (const std::exception& e) {
-        std::cerr << "[OutputManager] updateGridWarpParams error: " << e.what() << std::endl;
-    }
-}
-
 void OutputManager::resetAllGridWarps() {
     for (auto& slot : mSlots) {
         slot.gridWarpProfile.reset();
-        if (slot.gridWarpEnabled) {
-            updateGridWarpParams(slot.id);
-        }
     }
     std::cout << "[OutputManager] All grid warps reset to identity" << std::endl;
 }
@@ -841,21 +857,54 @@ void OutputManager::resetAllBlends() {
     std::cout << "[OutputManager] All blends reset to default" << std::endl;
 }
 
-void OutputManager::applyZoneWarpBlend(int slotId, const WarpProfile& wp, bool warpEn,
-                                       const BlendProfile& bp, bool blendEn) {
+void OutputManager::assignZone(int zoneId, int slotId) {
+    auto* zone = mSurfaceMap ? mSurfaceMap->getZone(zoneId) : nullptr;
+    if (!zone || zone->outputSlotId == slotId) return;
+    const bool warp = zone->warpEnabled, blend = zone->blendEnabled;
+    setZoneWarp(*zone, false, zone->warpProfile);
+    setZoneBlend(*zone, false, zone->blendProfile);
+    if (auto* former = getSlot(zone->outputSlotId); former && former->zoneId == zoneId) former->zoneId = -1;
     auto* slot = getSlot(slotId);
-    if (!slot) {
-        std::cerr << "[OutputManager] applyZoneWarpBlend: slot " << slotId << " not found" << std::endl;
-        return;
+    if (slot && slot->zoneId != zoneId) assignZone(slot->zoneId, -1);
+    mSurfaceMap->assignZoneToSlot(zoneId, slotId);
+    if (slot) slot->zoneId = zoneId;
+    setZoneWarp(*zone, warp, zone->warpProfile);
+    setZoneBlend(*zone, blend, zone->blendProfile);
+}
+
+void OutputManager::removeZone(int zoneId) {
+    assignZone(zoneId, -1);
+    if (mSurfaceMap) mSurfaceMap->removeZone(zoneId);
+}
+
+void OutputManager::setZoneWarp(Zone& zone, bool on, const WarpProfile& profile) {
+    auto* slot = getSlot(zone.outputSlotId);
+    if (slot && on && !zone.warpEnabled) {
+        zone.outputWarp = slot->warpProfile;
+        zone.outputWarpEnabled = slot->warpEnabled;
     }
-    slot->warpProfile  = wp;
-    slot->warpEnabled  = warpEn;
-    slot->blendProfile = bp;
-    slot->blendEnabled = blendEn;
-    if (warpEn)  { enableWarp(slotId);  updateWarpParams(slotId); }
-    else         { disableWarp(slotId); }
-    if (blendEn) { enableBlend(slotId); updateBlendParams(slotId); }
-    else         { disableBlend(slotId); }
+    const bool concerned = on || zone.warpEnabled;
+    zone.warpEnabled = on;
+    zone.warpProfile = profile;
+    if (!slot || !concerned) return;
+    slot->warpProfile = on ? profile : zone.outputWarp;
+    slot->warpEnabled = on || zone.outputWarpEnabled;
+    updateWarpParams(slot->id);
+}
+
+void OutputManager::setZoneBlend(Zone& zone, bool on, const BlendProfile& profile) {
+    auto* slot = getSlot(zone.outputSlotId);
+    if (slot && on && !zone.blendEnabled) {
+        zone.outputBlend = slot->blendProfile;
+        zone.outputBlendEnabled = slot->blendEnabled;
+    }
+    const bool concerned = on || zone.blendEnabled;
+    zone.blendEnabled = on;
+    zone.blendProfile = profile;
+    if (!slot || !concerned) return;
+    slot->blendProfile = on ? profile : zone.outputBlend;
+    slot->blendEnabled = on || zone.outputBlendEnabled;
+    updateBlendParams(slot->id);
 }
 
 std::vector<OutputManager::BlendSuggestion> OutputManager::detectAdjacentOutputs() const {
@@ -918,29 +967,15 @@ void OutputManager::fromJson(const nlohmann::json& j, Ogre::SceneManager* sceneM
     if (!j.is_array()) return;
 
     for (const auto& slotJson : j) {
-        int w = slotJson.value("width", 1920);
-        int h = slotJson.value("height", 1080);
-        int newId = addOutput(w, h, sceneMgr);
-        if (newId >= 0) {
-            auto* slot = getSlot(newId);
-            if (slot) {
-                bool wasWarpEnabled     = slotJson.value("warpEnabled",     false);
-                bool wasBlendEnabled    = slotJson.value("blendEnabled",    false);
-                bool wasGridWarpEnabled = slotJson.value("gridWarpEnabled", false);
-                bool wasTexShareEnabled = slotJson.value("textureShareEnabled",
-                                           slotJson.value("spoutEnabled", false));
-                slot->fromJson(slotJson);
-                if (slot->monitorIndex >= 0) setMonitor(newId, slot->monitorIndex);
-                if (slot->fullscreen) toggleFullscreen(newId);
-                if (wasBlendEnabled)    enableBlend(newId);     // blend before warp
-                if (wasWarpEnabled)     enableWarp(newId);
-                if (wasGridWarpEnabled) enableGridWarp(newId);  // grid warp after quad warp
-                if (wasTexShareEnabled) enableTextureShare(newId, slot->textureShareSourceName);
-                // Visibility defaults to true; if saved as hidden, apply it.
-                // Window doesn't exist yet (lazy creation), so the flag is enough —
-                // updateAll() will hide the window immediately after creation.
-            }
-        }
+        // L'identifiant enregistré est gardé : les zones désignent leur sortie par lui.
+        auto* slot = getSlot(addOutput(slotJson.value("width", 1920), slotJson.value("height", 1080), sceneMgr));
+        const int fresh = slot->id;
+        slot->fromJson(slotJson);
+        const auto twins = std::count_if(mSlots.begin(), mSlots.end(), [&](const OutputSlot& s) { return s.id == slot->id; });
+        if (slot->id < 0 || twins > 1) slot->id = fresh;
+        mNextId = std::max(mNextId, slot->id + 1);
+        if (slot->textureShareEnabled) enableTextureShare(slot->id, slot->textureShareSourceName);
+        // La fenêtre naît à la première image, avec sa place, son plein écran et sa visibilité.
     }
 }
 
@@ -1169,16 +1204,10 @@ void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId) {
     if (!glTexId) return;
 
     // Draw to the output window's default framebuffer.
-    // Reset GL state that OGRE may have changed — any of these can cause invisible rendering.
     if (sBindFBO) sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, 0);
-    glViewport(0, 0, static_cast<int>(slot.width), static_cast<int>(slot.height));
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_STENCIL_TEST);
-    glDisable(GL_BLEND);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_SCISSOR_TEST);
-    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
-    glDepthMask(GL_FALSE);
+    // En plein écran, la fenêtre a la taille de l'écran, pas celle de la sortie.
+    const SDL_Rect window = windowRect(slot);
+    glViewport(0, 0, window.w, window.h);
 
     sUseProgram(mBlitProg);
     glBindTexture(GL_TEXTURE_2D, glTexId);
@@ -1251,19 +1280,6 @@ void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId) {
     // ── Draw ─────────────────────────────────────────────────────────────────
     sBindVertexArray(mBlitVAO);
     glDrawArrays(GL_TRIANGLES, 0, 3);  // gl_VertexID fullscreen triangle
-    sBindVertexArray(0);
-    sUseProgram(0);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
-    // ── Restore GL state ─────────────────────────────────────────────────────
-    // OGRE's GL3Plus renderer uses an internal state cache.  If we change GL state
-    // behind its back (via direct gl* calls), the cache becomes stale and OGRE will
-    // not re-issue the correct state on the next frame — causing invisible geometry,
-    // broken depth, missing particles, etc.  Restore to OGRE's expected defaults.
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glEnable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
 }
 
 // ── WarpWizard test pattern GL rendering (v3.4 Lot D) ────────────────────────
@@ -1364,7 +1380,8 @@ void OutputManager::renderTestPattern(const OutputSlot& slot) {
 
     // Bind default framebuffer of the current output window.
     if (sBindFBO) sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, 0);
-    glViewport(0, 0, static_cast<int>(slot.width), static_cast<int>(slot.height));
+    const SDL_Rect window = windowRect(slot);
+    glViewport(0, 0, window.w, window.h);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
 
@@ -1373,7 +1390,7 @@ void OutputManager::renderTestPattern(const OutputSlot& slot) {
     // Uniforms.
     int locRes = sGetUniformLoc(mTestPatternProg, "u_resolution");
     if (locRes >= 0 && sUniform2f)
-        sUniform2f(locRes, static_cast<float>(slot.width), static_cast<float>(slot.height));
+        sUniform2f(locRes, static_cast<float>(window.w), static_cast<float>(window.h));
 
     int locClicks = sGetUniformLoc(mTestPatternProg, "u_clicks");
     if (locClicks >= 0 && sUniform2fv) {
@@ -1387,9 +1404,6 @@ void OutputManager::renderTestPattern(const OutputSlot& slot) {
 
     sBindVertexArray(mTestPatternVAO);
     glDrawArrays(GL_TRIANGLES, 0, 6);
-    sBindVertexArray(0);
-
-    sUseProgram(0);
 }
 
 } // namespace bbfx

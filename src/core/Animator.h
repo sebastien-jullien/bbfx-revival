@@ -1,11 +1,10 @@
 #pragma once
 
-#include <boost/graph/adjacency_list.hpp>
-#include <boost/graph/graph_traits.hpp>
-#include <map>
-#include <set>
-#include <queue>
 #include <deque>
+#include <map>
+#include <queue>
+#include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "../bbfx.h"
@@ -14,25 +13,6 @@
 #include "Mutex.h"
 
 namespace bbfx {
-
-class AnimationGraph {
-public:
-    AnimationGraph();
-    virtual ~AnimationGraph();
-protected:
-    using Graph = boost::adjacency_list<boost::vecS, boost::vecS, boost::directedS>;
-    using Vertex = boost::graph_traits<Graph>::vertex_descriptor;
-    using IndexMap = boost::property_map<Graph, boost::vertex_index_t>::type;
-    using VertexIterator = boost::graph_traits<Graph>::vertex_iterator;
-    using AdjacencyIterator = boost::graph_traits<Graph>::adjacency_iterator;
-
-    using VertexMap = std::map<AnimationPort*, Vertex>;
-    using PortMap = std::map<Vertex, AnimationPort*>;
-
-    Graph mGraph;
-    VertexMap mVertexMap;
-    PortMap mPortMap;
-};
 
 struct Operation {
     bool link;
@@ -49,12 +29,19 @@ struct Event {
     Event(Action a, TimeStamp t) : action(std::move(a)), time(t) {}
 };
 
-class Animator : public AnimationGraph, public AnimationNodeListener {
+/// Le graphe d'animation : nœuds, ports et liens, calculés une fois par image.
+///
+/// À chaque image, chaque nœud reçoit la valeur de ses liens puis se calcule, dans l'ordre
+/// des liens. Dans une boucle, un des liens transmet la valeur de l'image précédente.
+/// L'ordre dépend seulement des noms et des liens : il est le même d'une exécution à
+/// l'autre, et n'est refait que si l'un d'eux change.
+class Animator : public AnimationNodeListener {
 public:
     Animator();
     virtual ~Animator();
     static Animator* instance();
-    void notifyUpdate(AnimationNode* node) override;
+    void notifyPortAdded(AnimationPort* port) override { add(port); }
+    void notifyPortRemoved(AnimationPort* port) override { remove(port); }
 
     void add(AnimationPort* port);
     void remove(AnimationPort* port);
@@ -67,44 +54,73 @@ public:
     void schedule(const Operation& op, TimeStamp time);
 
     void removeNode(AnimationNode* node);
+    /// Inscrit un nœud. Un nom déjà pris par un autre nœud n'est jamais écrasé : le
+    /// nouveau venu reçoit un nom libre, et le changement est signalé (OBJ-353-113).
     void registerNode(AnimationNode* node);
+    /// Rend `wanted` s'il est libre, sinon le premier `wanted_2`, `wanted_3`… libre.
+    /// Un nom qui finit déjà par un numéro (`Cam_1`) prend le numéro suivant.
+    std::string uniqueNodeName(const std::string& wanted) const;
     void unregisterNode(const std::string& name); // remove from name map only, don't touch graph
     bool renameNode(const std::string& oldName, const std::string& newName);
     std::vector<std::string> getRegisteredNodeNames() const;
+    /// Nœud interne au programme (console à distance) : ni montré, ni enregistré.
+    static bool isInternal(const std::string& name) { return name.rfind("shell/", 0) == 0; }
+    /// Les nœuds à montrer à l'utilisateur.
+    std::vector<std::string> getVisibleNodeNames() const;
     AnimationNode* getRegisteredNode(const std::string& name) const;
     void exportDOT(const string& filename) const;
+    /// Écarts entre les nœuds inscrits et le graphe : port sans nœud inscrit, port
+    /// inscrit absent du graphe. Vide quand tout concorde. Pour les tests.
+    std::vector<std::string> findInconsistencies() const;
 
     struct LinkInfo {
         std::string fromNode, fromPort, toNode, toPort;
     };
+    /// Tous les liens, dans l'ordre de leur création.
     std::vector<LinkInfo> getLinks() const;
 
     /// Returns all source AnimationNodes whose output ports are connected to the given input port.
     std::vector<AnimationNode*> getSourceNodes(AnimationPort* targetPort) const;
 
+    /// Calcule le graphe pour une image. RootTimeNode doit déjà avoir avancé.
+    /// Une entrée `dt` sans lien reçoit la durée réelle de l'image.
     void renderOneFrame();
+    /// Numéro de l'image calculée en dernier.
+    unsigned long getFrame() const { return mFrame; }
+
+    /// Pour les tests et les mesures : ordre de calcul en cours, nombre de fois où il a été
+    /// refait, durée du dernier calcul en millisecondes.
+    std::vector<std::string> getOrder();
+    unsigned long getOrderBuilds() const { return mOrderBuilds; }
+    double getLastPassMs() const { return mLastPassMs; }
 
 protected:
+    struct Source { AnimationPort* port; unsigned long serial; };
+    struct PortLinks {
+        std::vector<Source> sources;            // dans l'ordre de création
+        std::vector<AnimationPort*> targets;
+    };
+
     unsigned long mFrame = 0;
     TimeStamp mTime = 0.0f;
     mutable Mutex mMutex; // C1 — mutable pour verrouiller aussi les accesseurs const (recursive_mutex)
 
     using OperationEvent = Event<Operation, TimeStamp>;
-    using PreOpQueue = std::priority_queue<OperationEvent>;
-    using PostOpQueue = std::deque<Operation>;
-    using PortQueue = std::deque<AnimationPort*>;
+    std::priority_queue<OperationEvent> mPendingOps;
+    void executePendingOps();
 
-    PreOpQueue mPreOpQueue;
-    void executePendingPreOps();
-    void executePreOp(const Operation& op, TimeStamp delay);
+    std::unordered_map<AnimationPort*, PortLinks> mPorts;
+    unsigned long mNextLink = 0;
 
-    PortQueue mPortQueue;
-    void enqueueOutputs(AnimationNode* node, PortQueue& queue);
-    void propagateFreshValues();
+    std::vector<AnimationNode*> mOrder;         // nul : nœud retiré depuis le dernier calcul d'ordre
+    bool mOrderStale = true;
+    unsigned long mOrderBuilds = 0;
+    double mLastPassMs = 0.0;
+    void rebuildOrder();
+    void pullInputs(AnimationNode& node, float dt);
 
-    PostOpQueue mPostOpQueue;
-    void executePendingPostOps();
-    void executePostOp(const Operation& op);
+    void erasePort(AnimationPort* port); // verrou déjà pris
+    static void setNodeName(AnimationNode* node, const std::string& name);
 
     std::map<std::string, AnimationNode*> mRegisteredNodes;
 

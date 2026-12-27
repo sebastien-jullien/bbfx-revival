@@ -72,7 +72,7 @@ VideoLibraryNode::VideoLibraryNode(const std::string& name)
     setPortTooltip("pause",          "Trigger pause on the active clip.");
     setPortTooltip("stop",           "Trigger stop + rewind on the active clip.");
     setPortTooltip("seek",           "Seek time in seconds. -1 = no request.");
-    setPortTooltip("material_ready", "Niveau 1.0 tant que le matériau du clip actif est lié.");
+    setPortTooltip("material_ready", "1 while the material of the active clip is ready.");
     setPortTooltip("time",           "Active clip playhead position in seconds.");
     setPortTooltip("progress",       "Active clip progress 0..1 (time / duration).");
     setPortTooltip("current_index",  "Active clip index (output).");
@@ -117,7 +117,7 @@ void VideoLibraryNode::parseClipsIfChanged() {
             e.loaded = true;
         } catch (...) {
             std::cerr << "[VideoLibraryNode] Failed to load clip: " << token
-                      << " — entry kept as placeholder" << std::endl;
+                      << " - entry kept as placeholder" << std::endl;
             e.loaded = false;
         }
         mClips.push_back(std::move(e));
@@ -189,8 +189,6 @@ void VideoLibraryNode::update() {
 
     // dt for BPM accumulator and frame update
     float dt = getf("dt", 0.0f);
-    if (dt <= 0.0f) dt = mPrevDt;
-    else mPrevDt = dt;
 
     // External index port (delta-detected to avoid stuck-at-0 reset)
     int requestedIdx = static_cast<int>(getf("index", 0.0f) + 0.5f);
@@ -237,17 +235,13 @@ void VideoLibraryNode::update() {
         mPrevSeek = seek;
     }
 
-    // BPM-synced auto next: trigger next every half-bar (period = 60 * 2 / BPM).
+    // Vidéo suivante au tempo : une toutes les deux temps.
     if (mBpmSync && !mClips.empty()) {
-        auto* root = RootTimeNode::instance();
-        float bpm = root ? root->getBPM() : 120.0f;
-        if (bpm <= 0.0f) bpm = 120.0f;
-        float period = 60.0f * 2.0f / bpm;
-        mBpmAccumulator += dt;
-        while (mBpmAccumulator >= period) {
-            switchTo((mCurrentIndex + 1) % (int)mClips.size());
-            mBpmAccumulator -= period;
-        }
+        const auto* time = RootTimeNode::instance();
+        const int steps = mBeatGrid.steps(time ? time->getBeat() : 0.0f, 0.5f);
+        if (steps > 0) switchTo((mCurrentIndex + steps) % static_cast<int>(mClips.size()));
+    } else {
+        mBeatGrid.restart();
     }
 
     // Frame-update the active clip (lets video play forward).
@@ -279,8 +273,6 @@ void VideoLibraryNode::update() {
     if (nameMir) nameMir->stringVal = getCurrentName();
     auto* matMir = mSpec.getParam("material_out");
     if (matMir) matMir->stringVal = getCurrentMaterialName();
-
-    fireUpdate();
 }
 
 void VideoLibraryNode::cleanup() {

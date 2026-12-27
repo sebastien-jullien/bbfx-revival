@@ -1,48 +1,21 @@
 #include "LearnPanel.h"
-#include "GamepadPanel.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/ParamSpec.h"
 #include "../../midi/MidiMessage.h"
 #include "../../midi/MidiDeviceManager.h"
 #include "../../input/InputManager.h"
 #include "../../input/GamepadManager.h"
 #include <SDL3/SDL.h>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
+#include <set>
+#include <utility>
 #include <nlohmann/json.hpp>
 
 namespace bbfx {
-
-// ── Source-token translation helpers ─────────────────────────────────────
-namespace {
-    int gamepadButtonFromToken(const std::string& token) {
-        if (token == "buttonA") return 0;
-        if (token == "buttonB") return 1;
-        if (token == "buttonX") return 2;
-        if (token == "buttonY") return 3;
-        if (token == "leftBumper") return 4;
-        if (token == "rightBumper") return 5;
-        if (token == "back") return 6;
-        if (token == "start") return 7;
-        if (token == "leftStickBtn") return 8;
-        if (token == "rightStickBtn") return 9;
-        if (token == "dpadUp") return 10;
-        if (token == "dpadDown") return 11;
-        if (token == "dpadLeft") return 12;
-        if (token == "dpadRight") return 13;
-        return -1;
-    }
-    int gamepadAxisFromToken(const std::string& token) {
-        if (token == "leftStickX") return 0;
-        if (token == "leftStickY") return 1;
-        if (token == "rightStickX") return 2;
-        if (token == "rightStickY") return 3;
-        if (token == "leftTrigger") return 4;
-        if (token == "rightTrigger") return 5;
-        return -1;
-    }
-}
 
 const char* LearnPanel::sourceTypeLabel(LearnBindingManager::SourceType t) {
     switch (t) {
@@ -57,83 +30,109 @@ const char* LearnPanel::sourceTypeLabel(LearnBindingManager::SourceType t) {
 
 std::string LearnPanel::bindingLabel(const LearnBindingManager::Binding& b) {
     char buf[64];
+    const bool button = b.sourceType == LearnBindingManager::SourceType::GamepadButton;
+    if (button || b.sourceType == LearnBindingManager::SourceType::GamepadAxis)
+        for (const auto& control : gamepadControls())
+            if (control.button == button && control.id == b.sourceId) return control.name;
+    if (b.sourceType == LearnBindingManager::SourceType::KeyboardKey) return SDL_GetKeyName(static_cast<SDL_Keycode>(b.sourceId));
     std::snprintf(buf, sizeof(buf), "%s #%d", sourceTypeLabel(b.sourceType), b.sourceId);
     return std::string(buf);
 }
 
 // ── Port collection ──────────────────────────────────────────────────────
-std::vector<LearnPanel::PortRef> LearnPanel::collectPorts() const {
+std::vector<PortRef> LearnPanel::collectPorts() const {
     std::vector<PortRef> out;
     auto* animator = Animator::instance();
     if (!animator) return out;
-    for (const auto& nodeName : animator->getRegisteredNodeNames()) {
+    for (const auto& nodeName : animator->getVisibleNodeNames()) {
         auto* n = animator->getRegisteredNode(nodeName);
         if (!n) continue;
         for (auto& [portName, port] : n->getInputs()) {
-            PortRef ref;
-            ref.nodeName = nodeName;
-            ref.portName = portName;
-            ref.nodePath = nodeName + "." + portName;
-            ref.portType = "Float";  // ports are float-typed in BBFx DAG
-            out.push_back(ref);
+            if (!port->isLinkOnly()) out.push_back({nodeName, portName});
         }
     }
+    for (int i = 1; i <= 8; ++i) out.push_back({LearnBindingManager::kPerformance, "fader" + std::to_string(i)});
+    for (int i = 1; i <= 16; ++i) out.push_back({LearnBindingManager::kPerformance, "pad" + std::to_string(i)});
     return out;
 }
 
+namespace {
+
+enum class PortKind { Number, Whole, Switch, Trigger };
+
+/// Ce qu'une entrée attend, d'après le réglage du même nom ou son propre nom.
+PortKind kindOf(const PortRef& p) {
+    static const std::set<std::string> triggers = {"trigger", "reset", "tap", "play", "stop", "next", "prev", "send", "record", "capture", "hit"};
+    if (p.node == LearnBindingManager::kPerformance && p.port.starts_with("pad")) return PortKind::Trigger;
+    if (p.port == "enabled") return PortKind::Switch;
+    const auto* node = Animator::instance()->getRegisteredNode(p.node);
+    const auto* spec = node ? node->getParamSpec() : nullptr;
+    if (const auto* param = spec ? spec->getParam(p.port) : nullptr) {
+        if (param->type == ParamType::BOOL) return PortKind::Switch;
+        if (param->type == ParamType::INT || param->type == ParamType::ENUM) return PortKind::Whole;
+    }
+    const auto dot = p.port.rfind('_');
+    return triggers.count(p.port) || (dot != std::string::npos && triggers.count(p.port.substr(dot + 1))) ? PortKind::Trigger : PortKind::Number;
+}
+
+} // namespace
+
 bool LearnPanel::passesFilters(const PortRef& p) const {
-    if (!mFilterNodeName.empty() && p.nodeName != mFilterNodeName) return false;
+    if (!mFilterNodeName.empty() && p.node != mFilterNodeName) return false;
     if (mSearch[0]) {
         std::string s = mSearch;
-        std::string path = p.nodePath;
+        std::string path = p.label();
         std::transform(s.begin(), s.end(), s.begin(), ::tolower);
         std::transform(path.begin(), path.end(), path.begin(), ::tolower);
         if (path.find(s) == std::string::npos) return false;
     }
-    // Single port type in BBFx (Float). Filters reserved for future extension.
-    return mFilterFloat;
-}
-
-// ── Capture flow ─────────────────────────────────────────────────────────
-void LearnPanel::startLearn(const std::string& portPath) {
-    mLearningPortPath = portPath;
-    if (mGamepadPanel) {
-        mGamepadPanel->setLearnCallback([this](const std::string& token) {
-            if (mLearningPortPath.empty()) return;
-            int btnIdx = gamepadButtonFromToken(token);
-            if (btnIdx >= 0) {
-                completeLearn(LearnBindingManager::SourceType::GamepadButton, btnIdx);
-                return;
-            }
-            int axIdx = gamepadAxisFromToken(token);
-            if (axIdx >= 0) {
-                completeLearn(LearnBindingManager::SourceType::GamepadAxis, axIdx);
-            }
-        });
+    switch (kindOf(p)) {
+    case PortKind::Switch:  return mFilterBool;
+    case PortKind::Whole:   return mFilterInt;
+    case PortKind::Trigger: return mFilterTrigger;
+    default:                return mFilterFloat;
     }
 }
 
+void LearnPanel::playPerformance(const std::string& command, float value, float before) const {
+    if (command.starts_with("fader")) {
+        if (onFader) onFader(std::atoi(command.c_str() + 5) - 1, std::clamp(value, 0.0f, 1.0f));
+    } else if (command.starts_with("pad") && (value >= 0.5f) != (before >= 0.5f)) {
+        if (onPad) onPad(std::atoi(command.c_str() + 3) - 1, value >= 0.5f);
+    }
+}
+
+// ── Capture flow ─────────────────────────────────────────────────────────
+void LearnPanel::startLearn(const PortRef& target) {
+    mLearning = target;
+    if (auto* input = InputManager::instance()) mGamepad.start(input->getJoystick());
+}
+
 void LearnPanel::cancelLearn() {
-    mLearningPortPath.clear();
+    mLearning = {};
     mAutoMapAll = false;
     mAutoMapList.clear();
     mAutoMapIndex = 0;
-    if (mGamepadPanel) mGamepadPanel->setLearnCallback(nullptr);
 }
 
 void LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceId) {
-    if (mLearningPortPath.empty()) return;
+    if (mLearning.empty()) return;
     auto& mgr = LearnBindingManager::instance();
     LearnBindingManager::Binding b;
-    b.portPath   = mLearningPortPath;
+    b.target     = mLearning;
     b.sourceType = type;
     b.sourceId   = sourceId;
     b.scale      = 1.0f;
     b.offset     = 0.0f;
     b.invert     = false;
+    // Un stick va de -1 à 1, un fader de 0 à 1 ; vers le haut, un stick donne -1.
+    if (b.target.node == LearnBindingManager::kPerformance && type == LearnBindingManager::SourceType::GamepadAxis
+        && sourceId != SDL_GAMEPAD_AXIS_LEFT_TRIGGER && sourceId != SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) {
+        b.scale = b.offset = 0.5f;
+        b.invert = sourceId == SDL_GAMEPAD_AXIS_LEFTY || sourceId == SDL_GAMEPAD_AXIS_RIGHTY;
+    }
     mgr.addBinding(b);
-    mLearningPortPath.clear();
-    if (mGamepadPanel) mGamepadPanel->setLearnCallback(nullptr);
+    mLearning = {};
     if (mAutoMapAll) advanceAutoMap();
 }
 
@@ -150,96 +149,73 @@ void LearnPanel::advanceAutoMap() {
 
 // ── Event integration ────────────────────────────────────────────────────
 bool LearnPanel::handleKeyEvent(const SDL_Event& evt) {
-    if (mLearningPortPath.empty()) return false;
+    if (mLearning.empty()) return false;
     if (evt.type != SDL_EVENT_KEY_DOWN) return false;
     completeLearn(LearnBindingManager::SourceType::KeyboardKey,
                   static_cast<int>(evt.key.key));
     return true;
 }
 
-void LearnPanel::processMidiMessages(const std::vector<MidiMessage>& messages) {
-    if (mLearningPortPath.empty()) return;
+void LearnPanel::capture(const std::vector<MidiMessage>& messages) {
+    if (mLearning.empty()) return;
     for (const auto& msg : messages) {
-        const uint8_t st = msg.type();
-        if (st == MidiMessage::ControlChange) {
-            completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1);
-            return;
-        }
-        if (st == MidiMessage::NoteOn && msg.data2 > 0) {
-            completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1);
-            return;
-        }
+        if (msg.type() == MidiMessage::ControlChange)
+            return completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1);
+        if (msg.isNoteOn())
+            return completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1);
     }
 }
 
-// ── Per-frame apply (drives DAG ports from bindings) ─────────────────────
-void LearnPanel::update() {
-    // D16 — polling live des bindings unifiés : pour chaque binding, on lit la
-    // valeur courante de la source (MIDI CC/note via le cache MidiDeviceManager,
-    // gamepad via GamepadManager, clavier via l'état SDL), on applique
-    // scale/offset/invert, et on pousse sur le port DAG cible. Avant, cet update()
-    // était un no-op documenté → les bindings MIDI/clavier créés dans LearnPanel
-    // ne pilotaient jamais leur port (seul le gamepad marchait via callback).
-    auto& mgr = LearnBindingManager::instance();
-    auto* animator = Animator::instance();
-    if (!animator || mgr.bindingCount() == 0) return;
-
-    auto* midi = MidiDeviceManager::instance();
+void LearnPanel::update(const std::vector<MidiMessage>& messages) {
     auto* im = InputManager::instance();
-    GamepadManager* gp = im ? &im->getJoystick() : nullptr;
-    const bool* keyState = SDL_GetKeyboardState(nullptr);
+    GamepadManager* gamepad = im ? &im->getJoystick() : nullptr;
+    capture(messages);
+    if (gamepad && isLearning())
+        if (const auto* control = mGamepad.moved(*gamepad))
+            completeLearn(control->button ? LearnBindingManager::SourceType::GamepadButton : LearnBindingManager::SourceType::GamepadAxis,
+                          control->id);
+
+    auto& mgr = LearnBindingManager::instance();
+    const bool* keys = SDL_GetKeyboardState(nullptr);
 
     for (size_t i = 0; i < mgr.bindingCount(); ++i) {
-        const auto& b = mgr.getBinding(i);
-        if (b.portPath.empty()) continue;
-
-        float raw = 0.0f;
+        auto& b = mgr.getBindingMut(i);
+        // Seul un mouvement écrit sur l'entrée : au repos, elle reste réglable ailleurs.
+        float value = b.lastValue;
         switch (b.sourceType) {
-            case LearnBindingManager::SourceType::MidiCC:
-                if (midi) for (int ch = 1; ch <= 16; ++ch) {
-                    float v = midi->getLastCCValue(ch, b.sourceId);
-                    if (v != 0.0f) { raw = v; break; }
-                }
-                break;
-            case LearnBindingManager::SourceType::MidiNote:
-                if (midi) for (int ch = 1; ch <= 16; ++ch) {
-                    float v = midi->getNoteVelocity(ch, b.sourceId);
-                    if (v != 0.0f) { raw = v; break; }
-                }
-                break;
-            case LearnBindingManager::SourceType::GamepadButton:
-                if (gp) raw = gp->isButtonDown(0, b.sourceId) ? 1.0f : 0.0f;
-                break;
-            case LearnBindingManager::SourceType::GamepadAxis:
-                if (gp) raw = gp->getAxisValue(0, b.sourceId);
-                break;
-            case LearnBindingManager::SourceType::KeyboardKey:
-                if (keyState) {
-                    SDL_Scancode sc = SDL_GetScancodeFromKey(
-                        static_cast<SDL_Keycode>(b.sourceId), nullptr);
-                    if (sc != SDL_SCANCODE_UNKNOWN) raw = keyState[sc] ? 1.0f : 0.0f;
-                }
-                break;
+        case LearnBindingManager::SourceType::MidiCC:
+            for (const auto& m : messages)
+                if (m.type() == MidiMessage::ControlChange && m.data1 == b.sourceId) value = m.data2 / 127.0f;
+            break;
+        case LearnBindingManager::SourceType::MidiNote:
+            for (const auto& m : messages)
+                if ((m.isNoteOn() || m.isNoteOff()) && m.data1 == b.sourceId) value = m.isNoteOn() ? m.data2 / 127.0f : 0.0f;
+            break;
+        case LearnBindingManager::SourceType::GamepadButton:
+            if (gamepad) value = gamepad->isButtonDown(0, b.sourceId) ? 1.0f : 0.0f;
+            break;
+        case LearnBindingManager::SourceType::GamepadAxis:
+            if (gamepad) value = gamepad->getAxisValue(0, b.sourceId);
+            break;
+        case LearnBindingManager::SourceType::KeyboardKey: {
+            const SDL_Scancode code = SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(b.sourceId), nullptr);
+            if (keys && code != SDL_SCANCODE_UNKNOWN) value = keys[code] ? 1.0f : 0.0f;
+            break;
         }
-
-        float val = LearnBindingManager::applyTransform(b, raw);
-
-        // Push sur le port "nodeName.portName".
-        auto dot = b.portPath.find('.');
-        if (dot == std::string::npos) continue;
-        std::string nodeName = b.portPath.substr(0, dot);
-        std::string portName = b.portPath.substr(dot + 1);
-        auto* node = animator->getRegisteredNode(nodeName);
-        if (!node) continue;
-        auto& inputs = node->getInputs();
-        auto it = inputs.find(portName);
-        if (it != inputs.end()) it->second->setValue(val);
+        }
+        if (value == b.lastValue) continue;
+        const float before = std::exchange(b.lastValue, value);
+        const float wanted = LearnBindingManager::applyTransform(b, value);
+        if (auto* target = findInput(b.target)) target->setValue(wanted);
+        else if (b.target.node == LearnBindingManager::kPerformance)
+            playPerformance(b.target.port, wanted, LearnBindingManager::applyTransform(b, before));
     }
 }
 
 // ── ImGui render ─────────────────────────────────────────────────────────
 void LearnPanel::render() {
     if (!mVisible) return;
+    ImGui::SetNextWindowSize({900.0f, 520.0f}, ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Learn Bindings", &mVisible,
                       ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
@@ -251,7 +227,7 @@ void LearnPanel::render() {
         // Snapshot the visible port list and start sequentially.
         mAutoMapList.clear();
         for (auto& p : collectPorts()) {
-            if (passesFilters(p)) mAutoMapList.push_back(p.nodePath);
+            if (passesFilters(p)) mAutoMapList.push_back(p);
         }
         if (!mAutoMapList.empty()) {
             mAutoMapAll = true;
@@ -262,12 +238,12 @@ void LearnPanel::render() {
     ImGui::SameLine();
     if (ImGui::Button("Clear All")) mPendingClearAll = true;
     ImGui::SameLine();
-    if (!mLearningPortPath.empty()) {
+    if (!mLearning.empty()) {
         if (ImGui::Button("Cancel learn")) cancelLearn();
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
-                           "Learning '%s' — press a control or key...",
-                           mLearningPortPath.c_str());
+                           "Learning '%s' - press a control or key...",
+                           mLearning.label().c_str());
     } else if (mAutoMapAll) {
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
                            "Auto-map %zu / %zu", mAutoMapIndex + 1, mAutoMapList.size());
@@ -309,9 +285,9 @@ void LearnPanel::render() {
     if (ImGui::BeginTable("##LearnTable", 7,
             ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg
           | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable)) {
-        ImGui::TableSetupColumn("Node",       ImGuiTableColumnFlags_WidthStretch, 0.20f);
-        ImGui::TableSetupColumn("Port",       ImGuiTableColumnFlags_WidthStretch, 0.18f);
-        ImGui::TableSetupColumn("Mapped to",  ImGuiTableColumnFlags_WidthStretch, 0.18f);
+        ImGui::TableSetupColumn("Node",       ImGuiTableColumnFlags_WidthStretch, 0.34f);
+        ImGui::TableSetupColumn("Port",       ImGuiTableColumnFlags_WidthStretch, 0.34f);
+        ImGui::TableSetupColumn("Mapped to",  ImGuiTableColumnFlags_WidthStretch, 0.32f);
         ImGui::TableSetupColumn("Scale",      ImGuiTableColumnFlags_WidthFixed,   80);
         ImGui::TableSetupColumn("Offset",     ImGuiTableColumnFlags_WidthFixed,   80);
         ImGui::TableSetupColumn("Invert",     ImGuiTableColumnFlags_WidthFixed,   60);
@@ -325,20 +301,20 @@ void LearnPanel::render() {
             ImGui::TableNextRow();
 
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(p.nodeName.c_str());
+            ImGui::TextUnformatted(p.node.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(p.portName.c_str());
+            ImGui::TextUnformatted(p.port.c_str());
 
-            // Find the binding (first match on portPath)
+            // Première association de cette entrée
             int bindingIdx = -1;
             for (size_t i = 0; i < mgr.bindingCount(); ++i) {
-                if (mgr.getBinding(i).portPath == p.nodePath) {
+                if (mgr.getBinding(i).target == p) {
                     bindingIdx = static_cast<int>(i); break;
                 }
             }
 
             ImGui::TableNextColumn();
-            if (mLearningPortPath == p.nodePath) {
+            if (mLearning == p) {
                 // Pulse the row to show capture is active.
                 float t = ImGui::GetTime();
                 float pulse = 0.5f + 0.5f * std::sin(t * 6.0f);
@@ -347,7 +323,7 @@ void LearnPanel::render() {
             } else if (bindingIdx >= 0) {
                 ImGui::TextUnformatted(bindingLabel(mgr.getBinding(bindingIdx)).c_str());
             } else {
-                ImGui::TextDisabled("—");
+                ImGui::TextDisabled("-");
             }
 
             // Scale / Offset / Invert (only if a binding exists)
@@ -382,9 +358,9 @@ void LearnPanel::render() {
                 ImGui::PushID(bindingIdx);
                 if (ImGui::SmallButton("Clear")) mgr.removeBindingAt(bindingIdx);
                 ImGui::PopID();
-            } else if (mLearningPortPath != p.nodePath) {
-                ImGui::PushID((int)std::hash<std::string>{}(p.nodePath));
-                if (ImGui::SmallButton("Learn")) startLearn(p.nodePath);
+            } else if (mLearning != p) {
+                ImGui::PushID(p.label().c_str());
+                if (ImGui::SmallButton("Learn")) startLearn(p);
                 ImGui::PopID();
             }
         }

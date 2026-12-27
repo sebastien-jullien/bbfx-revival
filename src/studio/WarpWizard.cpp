@@ -14,7 +14,7 @@ void WarpWizard::start(int outputSlotId, OutputManager* mgr) {
     // Only one wizard at a time.
     if (mState != WarpWizardState::IDLE) {
         std::cerr << "[WarpWizard] Already active on slot " << mOutputSlotId
-                  << " — ignoring start request for slot " << outputSlotId << std::endl;
+                  << " - ignoring start request for slot " << outputSlotId << std::endl;
         return;
     }
 
@@ -65,7 +65,7 @@ void WarpWizard::cancel() {
     mNumClicked   = 0;
     mState        = WarpWizardState::IDLE;
 
-    std::cout << "[WarpWizard] Cancelled — previous warp restored." << std::endl;
+    std::cout << "[WarpWizard] Cancelled - previous warp restored." << std::endl;
 }
 
 // ── Event routing ─────────────────────────────────────────────────────────────
@@ -161,7 +161,7 @@ void WarpWizard::computeAndApply() {
 
     mState = WarpWizardState::DONE;
 
-    std::cout << "[WarpWizard] Calibration complete — warp applied to slot "
+    std::cout << "[WarpWizard] Calibration complete - warp applied to slot "
               << mOutputSlotId << std::endl;
 }
 

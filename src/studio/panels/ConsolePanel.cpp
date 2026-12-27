@@ -1,24 +1,29 @@
 #include "ConsolePanel.h"
+#include "../NodeTypeRegistry.h"
+#include "../ResourceEnumerator.h"
 #include "../../core/Animator.h"
 #include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <imgui.h>
 #include <regex>
 #include <sstream>
+#include "../../core/UserPaths.h"
+#include "../../core/Version.h"
+
 #ifdef _WIN32
 #  ifndef NOMINMAX
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
-#  include <shlobj.h>
 #endif
 
 namespace bbfx {
 
 ConsolePanel::ConsolePanel(sol::state& lua) : mLua(lua) {
-    addLog("BBFx Studio Console v3.5.2 — Lua REPL");
+    addLog(std::string("BBFx Studio Console v") + kVersionString + " - Lua REPL");
     addLog("Type Lua expressions. Tab=complete, Up/Down=history, [M]=multi-line block.");
     loadPersistentHistory();
 
@@ -90,13 +95,7 @@ ConsolePanel::ConsolePanel(sol::state& lua) : mLua(lua) {
 }
 
 void ConsolePanel::render() {
-    // Set a reasonable default size on first appearance
     ImGui::SetNextWindowSizeConstraints({300, 200}, {2000, 1000});
-    static bool firstOpen = true;
-    if (firstOpen) {
-        ImGui::SetNextWindowSize({600, 300}, ImGuiCond_FirstUseEver);
-        firstOpen = false;
-    }
     if (!ImGui::Begin("Console")) {
         ImGui::End();
         return;
@@ -130,7 +129,10 @@ void ConsolePanel::render() {
     ImGui::Separator();
 
     // Output area
-    float footerHeight = ImGui::GetStyle().ItemSpacing.y + ImGui::GetFrameHeightWithSpacing();
+    constexpr float kBlockHeight = 100.0f;  // saisie de plusieurs lignes
+    const float spacing = ImGui::GetStyle().ItemSpacing.y;
+    float footerHeight = ImGui::GetStyle().SeparatorSize + 2.0f * spacing + ImGui::GetFrameHeight();
+    if (mMultiMode) footerHeight += kBlockHeight + spacing;
     ImGui::BeginChild("##console_output", ImVec2(0, -footerHeight), true);
     for (auto& line : mOutput) {
         bool isError = line.find("error") != std::string::npos ||
@@ -152,7 +154,7 @@ void ConsolePanel::render() {
     if (mMultiMode) {
         // Multi-line REPL (do...end blocks etc.)
         ImGui::InputTextMultiline("##console_input_multi", mMultiBuf, sizeof(mMultiBuf),
-                                  ImVec2(-1, 100));
+                                  ImVec2(-1, kBlockHeight));
         if (ImGui::Button("Execute") || (ImGui::IsKeyDown(ImGuiMod_Shift)
                                         && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
             std::string cmd(mMultiBuf);
@@ -178,10 +180,23 @@ void ConsolePanel::render() {
 
     ImGuiInputTextFlags flags = ImGuiInputTextFlags_EnterReturnsTrue |
                                 ImGuiInputTextFlags_EscapeClearsAll |
-                                ImGuiInputTextFlags_CallbackHistory;
+                                ImGuiInputTextFlags_CallbackHistory |
+                                ImGuiInputTextFlags_CallbackCompletion;
 
     auto historyCallback = [](ImGuiInputTextCallbackData* data) -> int {
         auto* panel = static_cast<ConsolePanel*>(data->UserData);
+        if (data->EventFlag == ImGuiInputTextFlags_CallbackCompletion) {
+            const auto found = panel->complete(std::string(data->Buf, data->CursorPos));
+            if (found.choices.empty()) return 0;
+            data->DeleteChars(static_cast<int>(found.start), data->CursorPos - static_cast<int>(found.start));
+            data->InsertChars(data->CursorPos, found.text.c_str());
+            if (found.choices.size() > 1) {
+                std::string list;
+                for (const auto& choice : found.choices) list += choice + "  ";
+                panel->addLog(list);
+            }
+            return 0;
+        }
         if (panel->mInputHistory.empty()) return 0;
 
         if (data->EventKey == ImGuiKey_UpArrow) {
@@ -205,6 +220,7 @@ void ConsolePanel::render() {
         return 0;
     };
 
+    ImGui::SetNextItemWidth(-1.0f);
     if (ImGui::InputText("##console_input", mInputBuf, sizeof(mInputBuf), flags,
                          historyCallback, this)) {
         std::string cmd(mInputBuf);
@@ -218,19 +234,6 @@ void ConsolePanel::render() {
         }
         mInputBuf[0] = '\0';
         reclaim = true;
-    }
-
-    // Tab autocompletion
-    if (ImGui::IsItemFocused() && ImGui::IsKeyPressed(ImGuiKey_Tab)) {
-        std::string prefix(mInputBuf);
-        auto completions = getCompletions(prefix);
-        if (completions.size() == 1) {
-            strncpy(mInputBuf, completions[0].c_str(), sizeof(mInputBuf) - 1);
-        } else if (!completions.empty()) {
-            std::string list;
-            for (auto& c : completions) list += c + "  ";
-            addLog(list);
-        }
     }
 
     // Keep focus on input
@@ -271,38 +274,56 @@ void ConsolePanel::executeCommand(const std::string& cmd) {
     }
 }
 
-std::vector<std::string> ConsolePanel::getCompletions(const std::string& prefix) const {
-    std::vector<std::string> matches;
-    if (prefix.empty()) return matches;
-    auto* animator = Animator::instance();
-    if (animator) {
-        for (auto& name : animator->getRegisteredNodeNames()) {
-            if (name.compare(0, prefix.size(), prefix) == 0) {
-                matches.push_back(name);
-            }
+ConsolePanel::Completion ConsolePanel::complete(const std::string& line) const {
+    Completion out;
+    out.start = line.size();
+    std::vector<std::string> known;
+    // Un guillemet encore ouvert : on écrit un nom.
+    char quote = 0;
+    size_t opened = 0;
+    for (size_t i = 0; i < line.size(); ++i) {
+        if (quote ? line[i] == quote : line[i] == '"' || line[i] == '\'') {
+            quote = quote ? 0 : line[i];
+            opened = i;
         }
     }
-    return matches;
+    const auto* animator = Animator::instance();
+    if (quote) {
+        out.start = opened + 1;
+        const std::string call = line.substr(0, opened);
+        if (call.ends_with("create(")) known = NodeTypeRegistry::instance().getTypeNames();
+        else if (call.ends_with("preset(")) known = ResourceEnumerator::listPresets();
+        else if (animator) known = animator->getVisibleNodeNames();
+    } else {
+        const auto partOfPath = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '.' || c == ':'; };
+        size_t path = line.size();
+        while (path > 0 && partOfPath(line[path - 1])) --path;
+        sol::table table = mLua.globals();
+        out.start = path;
+        for (size_t dot; (dot = line.find_first_of(".:", out.start)) != std::string::npos; out.start = dot + 1) {
+            const sol::object next = table[line.substr(out.start, dot - out.start)];
+            if (next.get_type() != sol::type::table) return out;
+            table = next.as<sol::table>();
+        }
+        if (out.start == line.size() && path == line.size()) return out;   // rien n'est commencé
+        for (const auto& [key, value] : table)
+            if (key.get_type() == sol::type::string) known.push_back(key.as<std::string>());
+    }
+    const std::string word = line.substr(out.start);
+    for (const auto& name : known)
+        if (name.starts_with(word) && !(word.empty() && name.starts_with("_"))) out.choices.push_back(name);
+    std::sort(out.choices.begin(), out.choices.end());
+    if (out.choices.empty()) return out;
+    // Deux noms triés qui encadrent les autres donnent le début commun à tous.
+    const auto& first = out.choices.front();
+    const auto& last = out.choices.back();
+    out.text = first.substr(0, std::mismatch(first.begin(), first.end(), last.begin(), last.end()).first - first.begin());
+    return out;
 }
 
 // ── v3.5.2: persistent REPL history (~/.bbfx/repl_history.lua) ──────────
 std::string ConsolePanel::getHistoryPath() {
-    std::string home;
-#ifdef _WIN32
-    char path[MAX_PATH];
-    if (SHGetFolderPathA(nullptr, CSIDL_PROFILE, nullptr, 0, path) == S_OK) {
-        home = path;
-    } else if (const char* up = std::getenv("USERPROFILE")) {
-        home = up;
-    }
-#else
-    if (const char* h = std::getenv("HOME")) home = h;
-#endif
-    if (home.empty()) home = ".";
-    std::string dir = home + "/.bbfx";
-    std::error_code ec;
-    std::filesystem::create_directories(dir, ec);
-    return dir + "/repl_history.lua";
+    return (UserPaths::cacheDir() / "repl_history.lua").string();
 }
 
 bool ConsolePanel::containsSecret(const std::string& cmd) {

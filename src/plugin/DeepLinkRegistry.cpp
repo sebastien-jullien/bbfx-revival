@@ -1,9 +1,11 @@
 #include "plugin/DeepLinkRegistry.h"
 
+#include <filesystem>
 #include <iostream>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <shlobj.h>
 #endif
 
 namespace bbfx {
@@ -38,43 +40,37 @@ std::wstring toWide(const std::string& s) {
 } // anonymous
 #endif
 
-bool DeepLinkRegistry::registerScheme(const std::string& exePath) {
+bool DeepLinkRegistry::associate(const std::string& program) {
 #ifdef _WIN32
-    std::wstring we = toWide(exePath);
-    if (we.empty()) return false;
-
-    const std::wstring base = L"Software\\Classes\\bbfx";
-    bool ok = true;
-    ok &= writeReg(HKEY_CURRENT_USER, base, L"",
-                   L"URL:BBFx Protocol");
-    ok &= writeReg(HKEY_CURRENT_USER, base, L"URL Protocol", L"");
-    ok &= writeReg(HKEY_CURRENT_USER, base + L"\\DefaultIcon", L"",
-                   L"\"" + we + L"\",1");
-    // %1 is substituted with the URL by the OS.
-    ok &= writeReg(HKEY_CURRENT_USER, base + L"\\shell\\open\\command", L"",
-                   L"\"" + we + L"\" --deep-link \"%1\"");
-    if (!ok) {
-        std::cerr << "[DeepLinkRegistry] failed to write HKCU\\Software\\Classes\\bbfx"
-                  << std::endl;
-    }
+    const std::wstring exe = L"\"" + toWide(program) + L"\"";
+    const std::wstring classes = L"Software\\Classes\\", project = classes + L"BBFxStudio.Project", link = classes + L"bbfx";
+    const bool ok = writeReg(HKEY_CURRENT_USER, link, L"", L"URL:BBFx Protocol")
+        && writeReg(HKEY_CURRENT_USER, link, L"URL Protocol", L"")
+        && writeReg(HKEY_CURRENT_USER, link + L"\\DefaultIcon", L"", exe + L",0")
+        && writeReg(HKEY_CURRENT_USER, link + L"\\shell\\open\\command", L"", exe + L" --deep-link \"%1\"")
+        && writeReg(HKEY_CURRENT_USER, classes + L".bbfx-project", L"", L"BBFxStudio.Project")
+        && writeReg(HKEY_CURRENT_USER, project, L"", L"BBFx Studio Project")
+        && writeReg(HKEY_CURRENT_USER, project + L"\\DefaultIcon", L"", exe + L",0")
+        && writeReg(HKEY_CURRENT_USER, project + L"\\shell\\open\\command", L"", exe + L" \"%1\"");
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
+    if (!ok) std::cerr << "[Links] Cannot write HKCU\\Software\\Classes" << std::endl;
     return ok;
 #else
-    (void)exePath;
+    (void)program;
     return false;
 #endif
 }
 
-bool DeepLinkRegistry::isSchemeRegistered() {
+std::string DeepLinkRegistry::associatedProgram() {
 #ifdef _WIN32
-    HKEY h = nullptr;
-    LONG r = RegOpenKeyExW(HKEY_CURRENT_USER,
-                            L"Software\\Classes\\bbfx\\shell\\open\\command",
-                            0, KEY_READ, &h);
-    if (r != ERROR_SUCCESS) return false;
-    RegCloseKey(h);
-    return true;
+    wchar_t command[2048] = {};
+    DWORD bytes = sizeof(command);
+    if (RegGetValueW(HKEY_CLASSES_ROOT, L"bbfx\\shell\\open\\command", nullptr, RRF_RT_REG_SZ, nullptr, command, &bytes) != ERROR_SUCCESS) return {};
+    const std::wstring text = command;
+    const auto end = text.find(L'"', 1);
+    return text.empty() || text[0] != L'"' || end == std::wstring::npos ? "" : std::filesystem::path(text.substr(1, end - 1)).string();
 #else
-    return false;
+    return {};
 #endif
 }
 

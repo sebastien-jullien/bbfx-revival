@@ -25,7 +25,7 @@ namespace bbfx {
 ///
 /// ParamSpec parameters:
 ///   dest_ip       (string)  — destination IP (e.g. "2.0.0.1" or "255.255.255.255" for broadcast)
-///   universe      (int 0-15)— Art-Net universe number
+///   universe      (int 0-32767) — Art-Net universe number
 ///   channel_count (int 1-512) — number of DMX channels to send
 ///
 /// Input ports "ch1", "ch2", ... "chN" (float 0-1 per channel).
@@ -35,6 +35,7 @@ public:
     explicit ArtnetOutputNode(const std::string& name = "");
     ~ArtnetOutputNode() override;
     void update() override;
+    void rebuildFromParams() override { rebuildPorts(channelCount()); }
     std::string getTypeName() const override { return "ArtnetOutputNode"; }
 
     /// Quick Assign: auto-link audio analyzer bands to ch1/ch2/ch3.
@@ -49,6 +50,7 @@ public:
                                              uint8_t sequence);
 
 private:
+    int channelCount() const;
     void rebuildPorts(int count);
     void sendPacket(const std::string& ip, int universe, const std::vector<uint8_t>& data);
 

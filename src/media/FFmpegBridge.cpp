@@ -67,13 +67,12 @@ std::string FFmpegBridge::findFFmpegBinary() {
 }
 
 bool FFmpegBridge::open(const std::string& source, int width, int height, double fps) {
-    if (mRunning) close();
+    close();
     mSource = source;
     mWidth  = (width  > 0) ? width  : 1280;
     mHeight = (height > 0) ? height : 720;
     mFps    = (fps    > 0.0) ? fps  : 30.0;
     mPosition = 0.0;
-    mFrameAccum = 0.0;
 
     // Create the OGRE texture up-front (empty). Even if ffmpeg is
     // missing the caller can still query getTextureName() without
@@ -104,22 +103,29 @@ bool FFmpegBridge::open(const std::string& source, int width, int height, double
         return false;
     }
 
-    if (!startSubprocess(source, 0.0)) {
+    // Une adresse réseau est laissée à ffmpeg ; un fichier doit exister.
+    if (source.find('"') != std::string::npos || (source.find("://") == std::string::npos && !fileExists(source))) {
+        std::cerr << "[FFmpegBridge] video not found: " << source << std::endl;
         return false;
     }
-    mRunning = true;
+    mOpen = startAt(0.0);
+    return mOpen;
+}
+
+bool FFmpegBridge::startAt(double seconds) {
+    stopSubprocess();
+    mPosition = seconds;
+    mDue = 0.0;
+    mFirstFrame = true;
+    if (!startSubprocess(mSource, seconds)) return false;
     mReaderThread = std::thread([this]() { readerLoop(); });
     return true;
 }
 
 void FFmpegBridge::close() {
     mPlaying = false;
-    mRunning = false;
-    killSubprocess();
-    if (mReaderThread.joinable()) mReaderThread.join();
-    std::lock_guard<std::mutex> lock(mFrameMutex);
-    mPendingFrame.clear();
-    mFramePending = false;
+    mOpen = false;
+    stopSubprocess();
 }
 
 bool FFmpegBridge::startSubprocess(const std::string& source, double startSeconds) {
@@ -201,103 +207,106 @@ bool FFmpegBridge::startSubprocess(const std::string& source, double startSecond
 #endif
 }
 
-void FFmpegBridge::killSubprocess() {
+void FFmpegBridge::stopSubprocess() {
+    {
+        std::lock_guard<std::mutex> lock(mFrameMutex);
+        mStopping = true;
+    }
+    mFrameTaken.notify_all();
 #ifdef _WIN32
+    // La fin d'ffmpeg ferme son bout du tuyau : la lecture en cours s'arrête d'elle-même.
+    if (mProcessHandle) TerminateProcess(reinterpret_cast<HANDLE>(mProcessHandle), 0);
+    if (mReaderThread.joinable()) mReaderThread.join();
     if (mProcessHandle) {
-        TerminateProcess(reinterpret_cast<HANDLE>(mProcessHandle), 0);
         WaitForSingleObject(reinterpret_cast<HANDLE>(mProcessHandle), 1000);
         CloseHandle(reinterpret_cast<HANDLE>(mProcessHandle));
-        mProcessHandle = 0;
     }
-    if (mStdoutRead) {
-        CloseHandle(reinterpret_cast<HANDLE>(mStdoutRead));
-        mStdoutRead = 0;
-    }
+    if (mStdoutRead) CloseHandle(reinterpret_cast<HANDLE>(mStdoutRead));
 #else
+    if (mProcessHandle) kill(static_cast<pid_t>(mProcessHandle), SIGKILL);
+    if (mReaderThread.joinable()) mReaderThread.join();
     if (mProcessHandle) {
-        kill(static_cast<pid_t>(mProcessHandle), SIGKILL);
         int status = 0;
         waitpid(static_cast<pid_t>(mProcessHandle), &status, 0);
-        mProcessHandle = 0;
     }
-    if (mStdoutRead) {
-        ::close(static_cast<int>(mStdoutRead));
-        mStdoutRead = 0;
-    }
+    if (mStdoutRead) ::close(static_cast<int>(mStdoutRead));
 #endif
+    mProcessHandle = 0;
+    mStdoutRead = 0;
+    mPendingFrame.clear();
+    mFramePending = mStopping = mEnded = false;
 }
 
 void FFmpegBridge::readerLoop() {
-    const size_t frameBytes = static_cast<size_t>(mWidth) * mHeight * 4;
-    std::vector<uint8_t> buf(frameBytes);
-    while (mRunning) {
+    std::vector<uint8_t> frame(static_cast<size_t>(mWidth) * mHeight * 4);
+    for (;;) {
         size_t got = 0;
-        while (got < frameBytes && mRunning) {
+        while (got < frame.size()) {
 #ifdef _WIN32
             DWORD n = 0;
-            BOOL ok = ReadFile(reinterpret_cast<HANDLE>(mStdoutRead),
-                                buf.data() + got,
-                                static_cast<DWORD>(frameBytes - got),
-                                &n, nullptr);
-            if (!ok || n == 0) { mRunning = false; break; }
-            got += n;
+            if (!ReadFile(reinterpret_cast<HANDLE>(mStdoutRead), frame.data() + got,
+                          static_cast<DWORD>(frame.size() - got), &n, nullptr) || n == 0) break;
 #else
-            ssize_t n = ::read(static_cast<int>(mStdoutRead),
-                                buf.data() + got, frameBytes - got);
-            if (n <= 0) { mRunning = false; break; }
-            got += static_cast<size_t>(n);
+            const ssize_t n = ::read(static_cast<int>(mStdoutRead), frame.data() + got, frame.size() - got);
+            if (n <= 0) break;
 #endif
+            got += static_cast<size_t>(n);
         }
-        if (got < frameBytes) {
-            // EOF — loop if configured.
-            if (mLoop && !mSource.empty()) {
-                killSubprocess();
-                if (startSubprocess(mSource, 0.0)) {
-                    mRunning = true;
-                    mPosition = 0.0;
-                    continue;
-                }
-            }
-            mRunning = false;
-            break;
+        std::unique_lock<std::mutex> lock(mFrameMutex);
+        mFrameTaken.wait(lock, [this] { return mStopping || !mFramePending; });
+        if (mStopping) return;
+        if (got < frame.size()) {
+            mEnded = true;
+            return;
         }
-        std::lock_guard<std::mutex> lock(mFrameMutex);
-        mPendingFrame = buf;
+        mPendingFrame = frame;
         mFramePending = true;
     }
 }
 
-void FFmpegBridge::update(float /*dt*/) {
-    if (!mFramePending) return;
+void FFmpegBridge::update(float dt) {
+    if (!mOpen) return;
+    const double step = 1.0 / std::max(1.0, mFps);
+    if (mPlaying) mDue += std::max(0.0f, dt) * mSpeed;
+    // Une image du PC peut couvrir plusieurs images de la vidéo : seule la dernière est montrée.
     std::vector<uint8_t> frame;
-    {
-        std::lock_guard<std::mutex> lock(mFrameMutex);
-        if (!mFramePending) return;
-        frame.swap(mPendingFrame);
-        mFramePending = false;
-    }
-    auto& tm = Ogre::TextureManager::getSingleton();
-    auto tex = tm.getByName(mTextureName);
-    if (!tex) return;
-    auto pb = tex->getBuffer();
-    try {
-        pb->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-        auto box = pb->getCurrentLock();
-        // Source RGBA, dst is PF_A8R8G8B8 (BGRA in memory on LE).
-        const uint8_t* src = frame.data();
-        uint8_t* dst = reinterpret_cast<uint8_t*>(box.data);
-        size_t px = static_cast<size_t>(mWidth) * mHeight;
-        for (size_t i = 0; i < px; ++i) {
-            dst[i*4 + 0] = src[i*4 + 2];
-            dst[i*4 + 1] = src[i*4 + 1];
-            dst[i*4 + 2] = src[i*4 + 0];
-            dst[i*4 + 3] = src[i*4 + 3];
+    bool ended = false;
+    while (mFirstFrame || (mPlaying && mDue >= step)) {
+        {
+            std::lock_guard<std::mutex> lock(mFrameMutex);
+            if (!mFramePending) {
+                ended = mEnded;
+                break;
+            }
+            frame.swap(mPendingFrame);
+            mFramePending = false;
         }
-        pb->unlock();
+        mFrameTaken.notify_all();
+        if (mFirstFrame) mFirstFrame = false;
+        else { mDue -= step; mPosition += step; }
+    }
+    // Décodage en retard : on montre la suite sans vouloir rattraper.
+    mDue = std::min(mDue, 2.0 * step);
+    if (!frame.empty()) upload(frame);
+    if (!ended) return;
+    if (mFirstFrame) {                       // ffmpeg n'a rien pu lire
+        std::cerr << "[FFmpegBridge] cannot decode " << mSource << std::endl;
+        close();
+    } else if (mLoop) startAt(0.0);
+    else mPlaying = false;
+}
+
+void FFmpegBridge::upload(const std::vector<uint8_t>& frame) {
+    auto tex = Ogre::TextureManager::getSingleton().getByName(mTextureName);
+    if (!tex) return;
+    try {
+        // Octets R, V, B, A tels que ffmpeg les envoie ; OGRE les range dans l'ordre de la texture.
+        const Ogre::PixelBox box(static_cast<uint32_t>(mWidth), static_cast<uint32_t>(mHeight), 1, Ogre::PF_BYTE_RGBA,
+                                 const_cast<uint8_t*>(frame.data()));
+        tex->getBuffer()->blitFromMemory(box);
     } catch (const std::exception& e) {
         std::cerr << "[FFmpegBridge] frame upload failed: " << e.what() << std::endl;
     }
-    mPosition += 1.0 / std::max(1.0, mFps);
 }
 
 void FFmpegBridge::play()  { mPlaying = true;  }
@@ -305,15 +314,7 @@ void FFmpegBridge::pause() { mPlaying = false; }
 void FFmpegBridge::stop()  { mPlaying = false; seek(0.0); }
 
 void FFmpegBridge::seek(double seconds) {
-    if (!mRunning) return;
-    killSubprocess();
-    mRunning = false;
-    if (mReaderThread.joinable()) mReaderThread.join();
-    if (startSubprocess(mSource, std::max(0.0, seconds))) {
-        mRunning = true;
-        mPosition = seconds;
-        mReaderThread = std::thread([this]() { readerLoop(); });
-    }
+    if (mOpen) mOpen = startAt(std::max(0.0, seconds));
 }
 
 void FFmpegBridge::setSpeed(double mult) { if (mult > 0.0) mSpeed = mult; }

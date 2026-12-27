@@ -41,6 +41,9 @@ public:
         mSelectionCallback = std::move(cb);
     }
 
+    /// Name of the DAG node that owns this OGRE object, empty if none does.
+    std::string findDAGNodeForEntity(Ogre::MovableObject* obj) const;
+
 private:
     Ogre::SceneManager* mScene;
     Ogre::Camera* mCamera;
@@ -48,9 +51,6 @@ private:
     Ogre::MovableObject* mSelected = nullptr;
     std::string mSelectedDAGNode;
     std::function<void(const std::string&)> mSelectionCallback;
-
-    /// Find which DAG node owns the given OGRE MovableObject.
-    std::string findDAGNodeForEntity(Ogre::MovableObject* obj) const;
 
     /// Apply/remove selection highlight on the selected entity.
     void applyHighlight();

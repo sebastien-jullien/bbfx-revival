@@ -2,6 +2,94 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.5.3] - 2026-12-23 — Stabilization
+
+Corrections only. What was announced and did not work now works; what cannot work yet is no longer offered.
+
+### Engine
+- Each node is computed exactly once per frame, in dependency order (up to 5 times before). A loop advances by one step per frame.
+- The `enabled` port is the only source of a node's state; a disabled node withdraws its effect.
+- A node in error is reported and isolated instead of stopping the graph.
+- Node names with spaces or accents, file names with accents, and big graphs are supported. Boost is no longer needed.
+
+### Projects
+- Everything is saved and restored: node state, outputs, warps, blends, zones, pads, faders, wheel, bindings, groups, comments, view, automation, chords and their snapshots.
+- Safe save (the file is replaced only once complete), backup of projects from an earlier version, report of what is missing at opening, nodes of a missing plugin kept.
+- Save / Don't save / Cancel before leaving a modified project. Autosave beside the project, recovery after a crash.
+- Undo covers deletion with links and settings, transforms, parameters, groups, automation, PANIC.
+- Renaming a node keeps its faders, pads, automation lanes, chords, bindings, group and comment.
+
+### Presets, templates and demos
+- The 100 presets, 17 templates and 10 Studio demos have been corrected and looked at one by one. The 22 script demos all run.
+- Shaders, textures, particles and compositors named by a preset exist; missing media created.
+
+### Audio, tempo, video
+- Capture without gaps, spectrum, beat detection and level meters; BBFx works without any audio input.
+- One tempo everywhere. Below 10 frames per second the tempo stays exact and animations slow down.
+- Video follows the show time: exact speed, loop, reverse, pause, first frame shown. Several videos at once. The file of a video node can be chosen in the Inspector.
+
+### Performance mode and control
+- Pads, pages, momentary mode, macros, faders, crossfader and wheel do what they show. PANIC returns to the rest state and can be undone. PANIC ALL also resets warps and blends.
+- MIDI: hot-plug, device remembered by name, output opened on first message, clock, learn for pads, faders and ports. OSC input shared by several nodes.
+- Shortcuts follow the keyboard layout and never act while typing. **Escape no longer closes the Studio.**
+- The grid, handles and selection outline of the editor never appear on outputs, in Performance Mode or in an export. A scene with a single material no longer disappears when an output opens.
+- **Image effects work again and show everywhere**: 3D view, Performance Mode, outputs, screenshots, export. Every setting of an effect is an input of its node (graph, timeline, faders, MIDI). The Compositor Stack orders, solos, adds and removes them.
+- **Set Editor**: a segment opens a project, plays its transition (cut, crossfade, from or to black) and sets the tempo; sets are saved as `.bbfx-set` files.
+- Automation lanes, faders and learned MIDI knobs take the range of the input they drive: a full turn for a rotation, not 0 to 1.
+- Resizing the window or entering Performance Mode while an image effect is active no longer crashes the program.
+- Outputs: reopened as saved, correct image and corrections, screen unplugged during a show.
+
+- The three shipped gamepad profiles drive the faders and pads of the Performance Mode, in any project.
+- Recording: RPL replaces only what you play, OVR adds to it, a slow move keeps its shape, and a take is undone in one step. [] stops at the start.
+- A "Set Param" pad gives the former value back on its second press.
+- OSC bundles are read. Art-Net sends keep the other channels of the universe.
+- Surface zones carry their warp and blend to the output they are assigned to. Removing an output frees its zone.
+- Gamepads: a control is learned from the Learn Panel or from the Effect Rack, for any input. A gamepad already plugged in is no longer counted twice.
+
+### Working in the Studio
+- **3D view**: a short right click opens a menu for the object under the pointer, holding the button looks around. F frames what is selected, big or small. Lights and particles have handles too; snapping no longer blocks small moves.
+- **Inspector**: shows every input of every node, and the effects linked to an object.
+- The `visible` input of an object decides whether it is drawn: a lane, a link and the Inspector box write the same value.
+- **Timeline** rewritten: names, bars, lanes and spectrum line up at every zoom; loop, markers, chords and keyframes are edited with the mouse and can be undone. Moving the playhead while paused shows the picture of that moment.
+- A template dropped on the node editor opens, like everywhere else.
+- **Gallery, drops, console**: a shader, texture, material or preset dropped on an object or double-clicked goes to that object; a message says so when there is none.
+- **Material Editor**: opens the materials of BBFx, shows the change live, keeps it in the project and undoes it. Leaving the project puts the originals back.
+- **Console**: Tab completes commands, node names, node types and presets.
+- A color or shader preset dropped on an object, or loaded with an object chosen, dresses that object. Presets that announce the tempo or the sound follow them.
+- A missing material or mesh is named on its node; the material is applied as soon as it exists.
+- Handles have their colors again: red, green and blue. A double click on a slider opens the keyboard entry.
+- **Command palette**: finds every action, panel, preset, demo, template and node.
+
+### Image
+- A pixel shader chosen alone no longer makes the object disappear.
+- Settings of materials, layers and shaders follow live, without rebuilding the shader at each frame; this rebuilding ended up stopping the program after about twenty minutes.
+- Sky: plain color and gradient are visible. Fog, sky, camera, warp and blend nodes withdraw their effect when switched off.
+- Opacity of overlays and color of particles work whatever material they use. An object without a material shows its own.
+- NDI and texture sharing outputs, not included in this build, say so.
+- The eight bands of the analyzer follow the ear, and the sensitivity of the beat detector goes the right way.
+
+### Plugins
+- Nodes, presets and scenes of a plugin are really created. The three shipped plugins work. Subgraph, scene and output template export produce a plugin that reloads.
+- Reinforced sandbox: no file, network or account access without permission.
+
+### Delivery
+- The program starts from any folder and never writes in its own folder: documents in `Documents\BBFx`, settings and log in `%APPDATA%\BBFx`.
+- Image export with an exact time step, at any size, from the play position. An existing export is never overwritten.
+- One take = one dated file. Every setting of the Settings window has an effect.
+- The local command port (33195) is limited to this PC and can be turned off. The GitHub token is encrypted.
+- `bbfx://` links and project files are associated only on request, or by the installer.
+- Self-contained ZIP package, program icon and version.
+
+### Behaviour changes
+- Settings that depended on the number of computations per frame were converted: shipped contents keep their look; personal projects that used a node several times per frame can look slower.
+- Network sync between two BBFx is hidden until 3.6, where it comes with a password.
+- Replaying a take in the Studio, video export with sound: 3.6.
+- Plugin sandbox: classes giving access to files, network or the online account are no longer available; `string.dump` is removed.
+- The scale tool moved from **R** to **T**; duplicates are named `_copy`.
+
+### Quality
+- `bbfx-tests.ps1`: the whole campaign in one command, Debug and Release, about 2,400 checks, plus real clicks and keys through the ImGui Test Engine. Memory checked with AddressSanitizer.
+
 ## [3.5.2] - 2026-05-11 — VJ Reference Edition
 
 ### Added

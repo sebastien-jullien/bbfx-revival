@@ -66,7 +66,7 @@ void RenameChordCommand::undo() {
 }
 
 std::string RenameChordCommand::description() const {
-    return "Rename chord '" + mOldName + "' → '" + mNewName + "'";
+    return "Rename chord '" + mOldName + "' -> '" + mNewName + "'";
 }
 
 // ── ResizeChordCommand ───────────────────────────────────────────────────────

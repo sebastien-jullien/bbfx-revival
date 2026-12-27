@@ -106,18 +106,15 @@ RenameNodeCommand::RenameNodeCommand(const std::string& oldName,
                                      const std::string& newName)
     : mOldName(oldName), mNewName(newName) {}
 
-void RenameNodeCommand::execute() {
-    auto* animator = Animator::instance();
-    if (animator) animator->renameNode(mOldName, mNewName);
-}
+std::function<void(const std::string&, const std::string&)> RenameNodeCommand::sFollow;
 
-void RenameNodeCommand::undo() {
+void RenameNodeCommand::rename(const std::string& from, const std::string& to) {
     auto* animator = Animator::instance();
-    if (animator) animator->renameNode(mNewName, mOldName);
+    if (animator && animator->renameNode(from, to) && sFollow) sFollow(from, to);
 }
 
 std::string RenameNodeCommand::description() const {
-    return "Rename '" + mOldName + "' → '" + mNewName + "'";
+    return "Rename '" + mOldName + "' -> '" + mNewName + "'";
 }
 
 } // namespace bbfx

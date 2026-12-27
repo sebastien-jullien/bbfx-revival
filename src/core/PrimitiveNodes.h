@@ -1,7 +1,9 @@
 #pragma once
+#include <cmath>
 
 #include "../bbfx.h"
 #include "AnimationNode.h"
+#include "../studio/nodes/EntityRef.h"
 
 #include <sol/sol.hpp>
 
@@ -27,9 +29,18 @@ public:
     void update() override;
     void onLinkChanged() override;
     void setUpdateFunction(sol::function fn) { mUpdateHook = std::move(fn); }
-    void setSource(const std::string& src) { mSource = src; }
+    /// Donne au nœud le corps de sa fonction de calcul. En cas de faute, le nœud garde la
+    /// fonction qu'il avait, affiche l'erreur, et rend false. Son tout premier code est
+    /// conservé même fautif : il reste dans le projet.
+    bool setSource(sol::state_view lua, const std::string& body);
     const std::string& getSource() const { return mSource; }
-    std::string getTypeName() const override { return "LuaAnimationNode"; }
+    std::string getTypeName() const override { return mTypeName; }
+    /// Un nœud du catalogue écrit en Lua (LFONode, type de plugin…) porte son propre type.
+    void setTypeName(const std::string& type) { mTypeName = type; }
+    /// Vrai pour un nœud créé par un script avec sa fonction : son code n'est connu que de ce
+    /// script, un projet ne peut pas le garder.
+    bool isScripted() const { return mScripted; }
+    void setScripted(bool scripted) { mScripted = scripted; }
     /// Returns the name of the first linked target SceneObjectNode (empty if none).
     const std::string& getTargetNodeName() const { return mTargetNodeName; }
     /// Returns all linked target node names.
@@ -39,8 +50,12 @@ public:
     /// Resolves all target entities → SceneNodes.
     std::vector<Ogre::SceneNode*> getTargetSceneNodes() const;
 protected:
+    /// Un appel de la fonction de calcul, pour la cible courante. Rend l'erreur, vide si tout va bien.
+    virtual std::string runHook();
     sol::function mUpdateHook;
     std::string mSource; // Lua source code (for serialization)
+    std::string mTypeName = "LuaAnimationNode";
+    bool mScripted = false;
     ParamSpec mSpec;
     std::string mTargetNodeName;                // first target (compat)
     std::vector<std::string> mTargetNodeNames;  // all targets
@@ -84,7 +99,7 @@ protected:
     AnimationPort* mPlayPort  = nullptr;
     std::string mActiveAnim;     // currently-enabled clip (to disable on switch/cleanup)
     float mAccumTime = 0.0f;     // auto-advance accumulator (seconds)
-    Ogre::Entity* mPreparedEntity = nullptr; // entité préparée pour le hardware-skinning RTSS
+    EntityRef mPreparedEntity; // entité préparée pour le hardware-skinning RTSS
 
     /// Resolves the upstream SceneObjectNode entity via the `entity` link.
     Ogre::Entity* resolveEntity(std::string& outNodeName);
@@ -99,9 +114,24 @@ public:
     static RootTimeNode* instance();
     void update() override;
     void reset();
-    void resume();                    // Reset mLastTime without resetting mTotalTime (for unpause)
+    /// Image en pause : `total` et les battements ne bougent pas, `dt` reste réel et les
+    /// animations continuent.
+    void idle();
     void seekTo(float totalTime);     // Seek to a specific time position
+    /// Place la lecture sur un battement. Un évènement posé exactement là est joué.
+    void seekToBeat(float beat);
+    /// Fait avancer l'horloge. `total` et les battements suivent la durée réelle ; `dt`,
+    /// donné aux animations, reste sous 0,1 s.
+    void advance(float seconds);
+    /// Durée imposée à chaque image (export), 0 pour suivre le temps réel.
+    void setFixedStep(float seconds);
+    float getFixedStep() const { return mFixedStep; }
     Ogre::Real getTotalTime() const;
+    /// Battement courant. Cumulé : changer de tempo ne le déplace pas.
+    float getBeat() const { return static_cast<float>(mBeat); }
+    /// Battement avant la dernière avance : l'image joue ce qui se trouve entre les deux.
+    float getPreviousBeat() const { return static_cast<float>(mPreviousBeat); }
+    /// Seul endroit où le tempo se change. Valeur nulle ou négative ignorée.
     void setBPM(float bpm);
     float getBPM() const;
     std::string getTypeName() const override { return "RootTimeNode"; }
@@ -109,16 +139,41 @@ protected:
     static RootTimeNode* sInstance;
     AnimationPort* mFrameTimePort;
     AnimationPort* mTotalTimePort;
-    AnimationPort* mBeatPort;      // current beat number (total * bpm / 60)
-    AnimationPort* mBPMPort;       // BPM value (input — set from Timeline)
+    AnimationPort* mBeatPort;      // battement courant, cumulé
+    AnimationPort* mBPMPort;       // tempo : la seule valeur du logiciel
+    float mLastBPM = 120.0f;       // la remplace tant que l'entrée est nulle : horloge MIDI pas encore reçue
     AnimationPort* mBeatFracPort;  // fractional beat (0..1 sawtooth synced to beat)
-    Ogre::Real mTotalTime = 0.0f;
+    double mTotalTime = 0.0;
+    double mBeat = 0.0;
+    double mPreviousBeat = 0.0;
+    bool mSought = true;              // la prochaine avance joue aussi le point d'arrivée
     std::chrono::steady_clock::time_point mLastTime;
+    float mFixedStep = 0.0f;
+    void publishBeat();
+    float frameTime(float seconds) const;   // `dt` donné aux animations
+    float elapsed();                  // secondes depuis l'image précédente
+};
+
+/// Compte les pas d'une grille posée sur les battements, pour les nœuds qui avancent au tempo.
+class BeatGrid {
+public:
+    /// Nombre de pas franchis depuis l'appel précédent. Un retour en arrière n'en compte aucun.
+    int steps(float beat, float stepsPerBeat) {
+        const double index = std::floor(static_cast<double>(beat) * stepsPerBeat);
+        const int crossed = mReady && index > mLast ? static_cast<int>(index - mLast) : 0;
+        mLast = index;
+        mReady = true;
+        return crossed;
+    }
+    void restart() { mReady = false; }
+private:
+    double mLast = 0.0;
+    bool mReady = false;
 };
 
 class AccumulatorNode : public AnimationNode {
 public:
-    AccumulatorNode();
+    explicit AccumulatorNode(const std::string& name = "accumulator");
     void update() override;
     std::string getTypeName() const override { return "AccumulatorNode"; }
 protected:

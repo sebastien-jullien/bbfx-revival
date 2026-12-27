@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <string>
 #include <vector>
 #include <map>
@@ -29,6 +30,9 @@ struct AutomationLane {
     float minVal = 0.0f;
     float maxVal = 1.0f;
     std::vector<Keyframe> keyframes;  // Always sorted by beat
+
+    /// Élargit la plage pour qu'une valeur y tienne.
+    void include(float value) { minVal = std::min(minVal, value); maxVal = std::max(maxVal, value); }
 };
 
 struct CueMarker {
@@ -64,9 +68,9 @@ public:
     /// Insert a keyframe maintaining sorted order. Returns the insertion index.
     static int insertKeyframe(AutomationLane& lane, const Keyframe& kf);
 
-    /// Remove redundant intermediate keyframes that can be linearly interpolated.
-    /// Returns the number of keyframes removed.
-    static int thinRedundantKeyframes(AutomationLane& lane, float threshold = 0.02f);
+    /// Retire d'une prise les points qu'une droite remplace à `part` de la plage près.
+    /// Ceux de `before`, d'avant la prise, restent tous.
+    static void thinTake(AutomationLane& lane, const std::vector<Keyframe>& before, float part = 0.01f);
 };
 
 // String conversion for InterpolationMode

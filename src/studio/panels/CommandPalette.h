@@ -6,19 +6,8 @@
 
 namespace bbfx {
 
-/// v3.5 Lot H — Ctrl+Shift+P command palette (VS Code style).
-///
-/// The palette shows a centred modal overlay with a search field and a
-/// scrollable list of actions. Currently exposed commands:
-///   - Install <plugin>    — fuzzy-matches community index entries
-///   - Enable  <plugin>    — cycles through installed + disabled plugins
-///   - Disable <plugin>    — cycles through enabled plugins
-///   - Uninstall <plugin>  — non-builtin installed plugins
-///   - Open Community      — raise the community browser
-///   - Open Plugin Manager — raise the plugin manager
-///   - Refresh Community   — force an index re-fetch
-///
-/// New commands can be registered from any place via `registerCommand`.
+/// Ctrl+Maj+P : toute action du Studio en tapant quelques lettres. Les commandes viennent des
+/// actions enregistrées, du Studio (menus, panneaux, presets, démos, nœuds) et des plugins.
 class CommandPalette {
 public:
     struct Command {
@@ -34,6 +23,10 @@ public:
     bool isOpen() const { return mOpen; }
 
     void registerCommand(Command cmd);
+    /// Commandes du Studio, demandées à chaque ouverture.
+    void setProvider(std::function<void(std::vector<Command>&)> provider) { mProvider = std::move(provider); }
+    /// Commandes trouvées pour ce texte : chacun de ses mots doit être présent.
+    std::vector<const Command*> find(const std::string& text) const;
 
     void draw();
 
@@ -48,6 +41,7 @@ private:
     bool mOpen = false;
     char mSearch[128] = {};
     int  mSelected = 0;
+    std::function<void(std::vector<Command>&)> mProvider;
     std::vector<Command> mStaticCommands;
     std::vector<Command> mDynamicCommands;   // rebuilt each open
 };

@@ -21,7 +21,7 @@ WaveVertexShader::WaveVertexShader(const String& meshName, const String& cloneNa
     AnimationNode::addInput(new AnimationPort("dt", 0.016f));
     AnimationNode::addInput(new AnimationPort("amplitude", 5.0f));
     AnimationNode::addInput(new AnimationPort("frequency", 2.0f));
-    AnimationNode::addInput(new AnimationPort("speed", 1.0f));
+    AnimationNode::addInput(new AnimationPort("speed", 3.0f));
     AnimationNode::addInput(new AnimationPort("axis", 1.0f));
     AnimationNode::addInput(new AnimationPort("entity", 0.0f, true));
     AnimationNode::addOutput(new AnimationPort("mesh_dirty", 0.0f));
@@ -30,7 +30,7 @@ WaveVertexShader::WaveVertexShader(const String& meshName, const String& cloneNa
     targetDef.name = "target_entity";
     targetDef.type = ParamType::STRING;
     targetDef.readOnly = true; // N1 — mirror read-only (cible via le port entity-link)
-    targetDef.tooltip = "Cible résolue via le port entity-link (read-only).";
+    targetDef.tooltip = "Object linked to the entity input.";
     mSpec.addParam(targetDef);
     AnimationNode::setParamSpec(&mSpec);
 }
@@ -181,8 +181,7 @@ void WaveVertexShader::update() {
     if (!mCloneReady) return;
 
     auto& inputs = AnimationNode::getInputs();
-    float dt = inputs.at("dt")->getValue();
-    if (dt <= 0.0f) dt = 0.016f;
+    const float dt = inputs.at("dt")->getValue();
     amplitude = inputs.at("amplitude")->getValue();
     frequency = inputs.at("frequency")->getValue();
     speed = inputs.at("speed")->getValue();
@@ -192,7 +191,6 @@ void WaveVertexShader::update() {
 
     renderOneFrame(dt);
     AnimationNode::getOutputs().at("mesh_dirty")->setValue(1.0f);
-    AnimationNode::fireUpdate();
 }
 
 void WaveVertexShader::_applyWave(VertexData* data, const CpuMeshData& cpuData) {
