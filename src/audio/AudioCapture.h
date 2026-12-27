@@ -9,6 +9,7 @@
 #include <atomic>
 
 struct SDL_AudioStream;
+union SDL_Event;
 
 // Forward declare SDLCALL for the callback signature
 #ifndef SDLCALL
@@ -34,6 +35,9 @@ public:
     static std::shared_ptr<AudioCapture> shared();
     /// La capture commune si quelqu'un la tient ; nulle sinon, sans ouvrir le micro.
     static std::shared_ptr<AudioCapture> open();
+    /// À donner à chaque évènement du PC : un micro branché après coup se met à servir. (Un micro débranché puis
+    /// rebranché reprend tout seul.)
+    static void noteEvent(const SDL_Event& event);
 
     /// Rend faux si aucun micro n'est utilisable ; `getError()` dit pourquoi.
     bool start();

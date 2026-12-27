@@ -1,4 +1,5 @@
 #include "BillboardLayerNode.h"
+#include "../../fx/Picture.h"
 #include "../../core/Meter.h"
 #include "MaterialOpacity.h"
 #include "../../core/Animator.h"
@@ -78,6 +79,11 @@ BillboardLayerNode::~BillboardLayerNode() {
     cleanup();
 }
 
+std::optional<std::pair<float, float>> BillboardLayerNode::knownRange(const std::string& port) const {
+    if (port.starts_with("rotation.")) return std::pair{-6.2832f, 6.2832f};     // des radians, ici : un tour
+    return AnimationNode::knownRange(port);
+}
+
 void BillboardLayerNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
     if (mBillboardSet) mBillboardSet->setVisible(en && mUserVisible);
@@ -150,22 +156,14 @@ std::string BillboardLayerNode::resolveMaterialFromSource(bool& outLive) {
     auto it = inputs.find("material_source");
     if (it == inputs.end()) return std::string();
 
-    auto sources = animator->getSourceNodes(it->second);
-    for (auto* src : sources) {
-        if (!src) continue;
-        auto* spec = src->getParamSpec();
-        if (!spec) continue;
-        static const char* kMirrors[] = {
-            "material_out", "texture_out", "texture", "current_texture",
-        };
-        for (const char* mname : kMirrors) {
-            auto* p = spec->getParam(mname);
-            if (!p || p->stringVal.empty()) continue;
-            const std::string& v = p->stringVal;
+    for (const auto* output : animator->getSourcePorts(it->second)) {
+        const auto* spec = output->getNode()->getParamSpec();
+        const auto* made = spec ? spec->getParam("material_out") : nullptr;
+        if (const std::string v = offeredBy(*output, {"material_out", "texture_out", "texture", "current_texture"}); !v.empty()) {
             auto& mm = Ogre::MaterialManager::getSingleton();
             if (mm.getByName(v).get()) {
                 // Un `material_out` existant = matériau produit/muté en live.
-                outLive = (std::string(mname) == "material_out");
+                outLive = made && made->stringVal == v;
                 return v;
             }
             std::string matName = "BillboardLayer/wrap/" + getName() + "/" + v;

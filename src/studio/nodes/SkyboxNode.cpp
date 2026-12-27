@@ -7,6 +7,7 @@
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreColourValue.h>
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -63,6 +64,20 @@ void SkyboxNode::setEnabled(bool en) {
     if (!en) removeSky();
 }
 
+/// Cube blanc d'un point : OGRE attend un cube à la première couche de tout ciel, et le signale à chaque changement sinon.
+/// Blanc, il laisse la couleur telle qu'elle est.
+static Ogre::TexturePtr whiteCube() {
+    auto& textures = Ogre::TextureManager::getSingleton();
+    const Ogre::String& group = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
+    auto cube = textures.getByName("BBFx/WhiteCube", group);
+    if (cube) return cube;
+    cube = textures.createManual("BBFx/WhiteCube", group, Ogre::TEX_TYPE_CUBE_MAP, 1, 1, 0, Ogre::PF_BYTE_RGBA, Ogre::TU_STATIC_WRITE_ONLY);
+    const std::array<uint8_t, 4> white{255, 255, 255, 255};
+    for (size_t side = 0; side < 6; ++side)
+        cube->getBuffer(side)->blitFromMemory(Ogre::PixelBox(1, 1, 1, Ogre::PF_BYTE_RGBA, const_cast<uint8_t*>(white.data())));
+    return cube;
+}
+
 void SkyboxNode::ensureColorMaterial(float r, float g, float b) {
     auto& mm = Ogre::MaterialManager::getSingleton();
     Ogre::MaterialPtr mat = mm.getByName(mColorMatName, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
@@ -71,6 +86,9 @@ void SkyboxNode::ensureColorMaterial(float r, float g, float b) {
         auto* pass = mat->getTechnique(0)->getPass(0);
         pass->setDepthWriteEnabled(false);
         pass->setCullingMode(Ogre::CULL_NONE);
+        auto* layer = pass->createTextureUnitState();
+        layer->setTexture(whiteCube());
+        layer->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
     }
     onEveryPass(*mat, [&](Ogre::Pass& pass) { setUnlitColor(pass, Ogre::ColourValue(r, g, b)); });
 }

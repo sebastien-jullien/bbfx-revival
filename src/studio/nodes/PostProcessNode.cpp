@@ -87,7 +87,9 @@ std::optional<std::pair<float, float>> PostProcessNode::knownRange(const std::st
 void PostProcessNode::update() {
     if (!mStack) return;
     chooseEffect();
-    mStack->setEnabled(mEffectName, isEnabled() && mSpec.getParam("enabled")->boolVal);
+    // La case décochée sans toucher à l'entrée (un projet d'avant) : le nœud s'éteint, et tout peut le rallumer.
+    if (!mSpec.getParam("enabled")->boolVal) { setEnabled(false); return; }
+    mStack->setEnabled(mEffectName, true);
     mStack->reorder(mEffectName, mSpec.getParam("order")->intVal);
     for (const auto& [setting, value] : mSettings)
         mStack->setParam(mEffectName, setting, getInputs().at(setting)->getValue());
@@ -100,7 +102,7 @@ void PostProcessNode::cleanup() {
 
 void PostProcessNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (mStack) mStack->setEnabled(mEffectName, en && mSpec.getParam("enabled")->boolVal);
+    if (mStack) mStack->setEnabled(mEffectName, en);
 }
 
 } // namespace bbfx

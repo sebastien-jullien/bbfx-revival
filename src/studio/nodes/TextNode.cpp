@@ -190,7 +190,7 @@ void TextNode::update() {
     const auto* entrance = mSpec.getParam("entrance");
     const auto kind = std::find(entrance->choices.begin(), entrance->choices.end(), entrance->stringVal) - entrance->choices.begin();
     mMatter->shape("coming", Ogre::Vector4(v("appeared"), static_cast<float>(kind), v("burst"), mWide));
-    mMatter->shape("moving", Ogre::Vector4(v("wave"), static_cast<float>(std::fmod(beat * v("wave_speed"), 1.0)), Ogre::Math::DegreesToRadians(v("sway")), v("sound")));
+    mMatter->shape("moving", Ogre::Vector4(v("wave"), static_cast<float>(std::fmod(mPace.at(beat, v("wave_speed"), true), 1.0)), Ogre::Math::DegreesToRadians(v("sway")), v("sound")));
     mMatter->wear(mSpec.getParam("material")->stringVal, linkedPicture(*this, "material_source"), std::max(v("screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
     mMatter->shape("glowing", std::max(v("glow"), 0.0f));
     show(isUserVisible() && isEnabled());

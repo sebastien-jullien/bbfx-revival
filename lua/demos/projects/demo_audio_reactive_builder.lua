@@ -28,6 +28,7 @@ return {
         dbg.create("ColorShiftNode",    "hue")
         dbg.create("BeatDetectorNode",  "beat")
         dbg.create("ParticleNode",      "sparks")
+        dbg.create("MapperNode",        "strike")
         dbg.create("LightNode",         "light")
         _dbg_process_pending()
 
@@ -64,7 +65,9 @@ return {
         dbg.link("geosphere", "entity",        "hue",    "entity")
 
         -- Beat → spark emission boost + hue shift.
-        dbg.link("beat", "beat", "sparks", "emission_rate")
+        dbg.set("strike", "out_min", 150.0); dbg.set("strike", "out_max", 1500.0)   -- étincelles par seconde
+        dbg.link("beat", "beat", "strike", "in")
+        dbg.link("strike", "out", "sparks", "emission_rate")
         dbg.link("beat", "bpm",  "hue",    "hue_shift")
     end
 }

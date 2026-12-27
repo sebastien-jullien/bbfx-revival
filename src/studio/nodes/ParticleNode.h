@@ -11,6 +11,7 @@ public:
     ParticleNode(const std::string& name, Ogre::SceneManager* scene);
     ~ParticleNode() override;
     void update() override;
+    void restartAt(double seconds) override;
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -24,6 +25,8 @@ public:
     static void setBounded(bool on);
 private:
     void resolveTarget();
+    /// Retient ce que dit le modèle, à rendre quand une entrée revient à -1.
+    void rememberTemplate();
     /// Montre les couleurs voulues par le modèle de particules.
     static void showColours(Ogre::ParticleSystem& system);
     static void boundLight(Ogre::Material& material);
@@ -43,5 +46,6 @@ private:
     // Original template values for multiplier mode
     float mOrigWidth = 1.0f, mOrigHeight = 1.0f;
     float mOrigVelMin = 50.0f, mOrigVelMax = 150.0f;
+    float mOrigRate = 10.0f, mOrigLifeMin = 5.0f, mOrigLifeMax = 5.0f;
 };
 } // namespace bbfx

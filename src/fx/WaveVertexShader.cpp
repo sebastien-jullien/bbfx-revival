@@ -1,199 +1,61 @@
 #include "WaveVertexShader.h"
-#include "../core/Animator.h"
-#include "../studio/nodes/SceneObjectNode.h"
-#include "../core/Engine.h"
-#include "../core/Meter.h"
-#include <OgreMeshManager.h>
-#include <OgreEntity.h>
-#include <OgreSceneManager.h>
+#include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <iostream>
 
 namespace bbfx {
 
 using namespace Ogre;
 
-WaveVertexShader::WaveVertexShader(const String& meshName, const String& cloneName, const std::string& nodeName)
-    : SoftwareVertexShader(meshName, cloneName)
-    , AnimationNode(nodeName)
-    , mCloneMeshName(cloneName)
+WaveVertexShader::WaveVertexShader(const std::string& defaultMesh, const std::string& clonePrefix, const std::string& nodeName)
+    : MeshFxNode(nodeName, defaultMesh, clonePrefix)
 {
-    AnimationNode::addInput(new AnimationPort("dt", 0.016f));
-    AnimationNode::addInput(new AnimationPort("amplitude", 5.0f));
-    AnimationNode::addInput(new AnimationPort("frequency", 2.0f));
-    AnimationNode::addInput(new AnimationPort("speed", 3.0f));
-    AnimationNode::addInput(new AnimationPort("axis", 1.0f));
-    AnimationNode::addInput(new AnimationPort("entity", 0.0f, true));
-    AnimationNode::addOutput(new AnimationPort("mesh_dirty", 0.0f));
-
-    ParamDef targetDef;
-    targetDef.name = "target_entity";
-    targetDef.type = ParamType::STRING;
-    targetDef.readOnly = true; // N1 — mirror read-only (cible via le port entity-link)
-    targetDef.tooltip = "Object linked to the entity input.";
-    mSpec.addParam(targetDef);
-    AnimationNode::setParamSpec(&mSpec);
+    addInput(new AnimationPort("dt", 0.016f));
+    addInput(new AnimationPort("amplitude", 5.0f));
+    addInput(new AnimationPort("frequency", 0.1f));     // des radians par unité : une onde fait 60 unités
+    addInput(new AnimationPort("speed", 3.0f));
+    addInput(new AnimationPort("axis", 1.0f));
+    setPortTooltip("amplitude", "Height of the wave, in units of the model.");
+    setPortTooltip("frequency", "How tight the waves are along X: 0.1 makes one wave every 60 units. Too tight for the triangles of the model, it only crumples it.");
+    setPortTooltip("speed", "How fast the wave travels.");
+    setPortTooltip("axis", "Direction of the movement: 0 = X, 1 = Y, 2 = Z.");
+    addOutput(new AnimationPort("mesh_dirty", 0.0f));
+    declareTarget();
+    ParamDef model; model.name = "model"; model.label = "Model"; model.type = ParamType::ENUM;
+    model.stringVal = "linked"; model.choices = {"linked", "ogre_head"};
+    model.tooltip = "What the wave moves. linked: the linked object.\nogre_head: an ogre head in its place, as in the projects made before BBFx 3.6.1.";
+    mSpec.addParam(model);
 }
 
-WaveVertexShader::~WaveVertexShader() = default;
-
-void WaveVertexShader::createDeferredEntity() {
-    if (mEntityCreated || mStudioEntityName.empty()) return;
-    auto cloneMesh = Ogre::MeshManager::getSingleton().getByName(mCloneMeshName);
-    if (!cloneMesh) return;
-    auto* sceneMgr = getScene();
-    if (!sceneMgr) return;
-    try {
-        auto* entity = sceneMgr->createEntity(mStudioEntityName, mCloneMeshName);
-        auto* sceneNode = sceneMgr->getRootSceneNode()->createChildSceneNode(mStudioSceneNodeName);
-        sceneNode->attachObject(entity);
-        Meter::own(*sceneNode, *this);
-        mEntityCreated = true;
-    } catch (...) {}
+bool WaveVertexShader::wearsTarget() const {
+    return mSpec.getParam("model")->stringVal != "ogre_head";
 }
 
-SceneObjectNode* WaveVertexShader::findTargetSceneObj() {
-    if (mTargetNodeName.empty()) return nullptr;
-    // N14 — Animator::instance() (parité avec tous les autres nodes), au lieu de
-    // dynamic_cast<Animator*>(getListener()) qui échouait si le listener n'était
-    // pas l'Animator.
-    auto* animator = Animator::instance();
-    if (!animator) return nullptr;
-    auto* targetNode = animator->getRegisteredNode(mTargetNodeName);
-    return targetNode ? dynamic_cast<SceneObjectNode*>(targetNode) : nullptr;
+std::unique_ptr<SoftwareVertexShader> WaveVertexShader::makeShader(const std::string& mesh, const std::string& clone) {
+    return std::make_unique<WaveDeformer>(mesh, clone);
 }
 
-void WaveVertexShader::cleanup() {
-    SoftwareVertexShader::disable();
-    auto* sceneObj = findTargetSceneObj();
-    if (sceneObj && sceneObj->isEnabled() && sceneObj->getSceneNode())
-        sceneObj->getSceneNode()->setVisible(true);
-    // Destroy FX clone OGRE objects (not just hide)
-    auto* sceneMgr = getScene();
-    if (sceneMgr && !mStudioSceneNodeName.empty()) {
-        try {
-            if (sceneMgr->hasSceneNode(mStudioSceneNodeName)) {
-                auto* sn = sceneMgr->getSceneNode(mStudioSceneNodeName);
-                sn->detachAllObjects();
-                sceneMgr->destroySceneNode(sn);
-            }
-            if (!mStudioEntityName.empty() && sceneMgr->hasEntity(mStudioEntityName)) {
-                sceneMgr->destroyEntity(mStudioEntityName);
-            }
-        } catch (...) {}
-        mStudioSceneNodeName.clear();
-        mStudioEntityName.clear();
+void WaveVertexShader::renderOneFrame(float dt) {
+    const auto& inputs = getInputs();
+    for (auto& [name, clone] : mClones) {
+        auto& wave = static_cast<WaveDeformer&>(*clone.shader);
+        wave.amplitude = inputs.at("amplitude")->getValue();
+        wave.frequency = inputs.at("frequency")->getValue();
+        wave.speed = inputs.at("speed")->getValue();
+        wave.axis = std::clamp(static_cast<int>(inputs.at("axis")->getValue()), 0, 2);
+        wave.renderOneFrame(dt);
     }
-}
-
-void WaveVertexShader::setFxVisible(bool vis) {
-    if (mStudioSceneNodeName.empty()) return;
-    auto* sceneMgr = getScene();
-    if (!sceneMgr) return;
-    try {
-        if (sceneMgr->hasSceneNode(mStudioSceneNodeName))
-            sceneMgr->getSceneNode(mStudioSceneNodeName)->setVisible(vis);
-    } catch (...) {}
-}
-
-void WaveVertexShader::setEnabled(bool en) {
-    AnimationNode::setEnabled(en);
-    if (en) {
-        if (!mTargetNodeName.empty()) SoftwareVertexShader::enable();
-    } else {
-        SoftwareVertexShader::disable();
-    }
-}
-
-void WaveVertexShader::resolveTarget() {
-    // Read first target from the DAG graph (source of truth)
-    std::string targetName;
-    auto* animator = Animator::instance();
-    if (animator) {
-        auto& inputs = getInputs();
-        auto it = inputs.find("entity");
-        if (it != inputs.end()) {
-            auto sources = animator->getSourceNodes(it->second);
-            if (!sources.empty() && sources[0])
-                targetName = sources[0]->getName();
-        }
-    }
-
-    showTargets({targetName});
-
-    // Target removed (link deleted) → hide FX clone, restore original mesh
-    if (targetName.empty()) {
-        if (!mTargetNodeName.empty()) {
-            auto* sceneObj = findTargetSceneObj();
-            if (sceneObj && sceneObj->isEnabled() && sceneObj->getSceneNode())
-                sceneObj->getSceneNode()->setVisible(true);
-            mTargetNodeName.clear();
-            SoftwareVertexShader::disable();
-            setFxVisible(false);
-        }
-        return;
-    }
-
-    // Target changed
-    if (targetName != mTargetNodeName) {
-        if (!mTargetNodeName.empty()) {
-            auto* oldObj = findTargetSceneObj();
-            if (oldObj && oldObj->isEnabled() && oldObj->getSceneNode())
-                oldObj->getSceneNode()->setVisible(true);
-        }
-        mTargetNodeName = targetName;
-        if (AnimationNode::isEnabled()) {
-            SoftwareVertexShader::enable();
-            setFxVisible(true);
-        }
-    }
-
-    auto* sceneObj = findTargetSceneObj();
-    if (!sceneObj || !sceneObj->getSceneNode()) return;
-
-    if (!sceneObj->isEnabled()) {
-        setFxVisible(false);
-        return;
-    }
-
-    // Respect the SceneObjectNode's intended visibility (ParamSpec BOOL / DAG port).
-    // The clone replaces the original, so the original SceneNode is always hidden.
-    setFxVisible(sceneObj->isNodeVisible());
-    sceneObj->getSceneNode()->setVisible(false);
-
-    // Sync transform
-    auto* sceneMgr = getScene();
-    if (!sceneMgr || mStudioSceneNodeName.empty()) return;
-    try {
-        if (sceneMgr->hasSceneNode(mStudioSceneNodeName)) {
-            auto* fxSn = sceneMgr->getSceneNode(mStudioSceneNodeName);
-            fxSn->setPosition(sceneObj->getSceneNode()->_getDerivedPosition());
-            fxSn->setScale(sceneObj->getSceneNode()->_getDerivedScale());
-            fxSn->setOrientation(sceneObj->getSceneNode()->_getDerivedOrientation());
-        }
-    } catch (...) {}
 }
 
 void WaveVertexShader::update() {
-    createDeferredEntity();
-    resolveTarget();
-    if (!mCloneReady) return;
-
-    auto& inputs = AnimationNode::getInputs();
-    const float dt = inputs.at("dt")->getValue();
-    amplitude = inputs.at("amplitude")->getValue();
-    frequency = inputs.at("frequency")->getValue();
-    speed = inputs.at("speed")->getValue();
-    axis = static_cast<int>(inputs.at("axis")->getValue());
-    if (axis < 0) axis = 0;
-    if (axis > 2) axis = 2;
-
-    renderOneFrame(dt);
-    AnimationNode::getOutputs().at("mesh_dirty")->setValue(1.0f);
+    follow();
+    for (auto& [name, clone] : mClones) clone.shader->setDagDrivenTime(true);
+    // Jusqu'à la 3.6.0, l'onde avançait deux fois par image : la vitesse enregistrée garde ainsi son allure.
+    renderOneFrame(2.0f * getInputs().at("dt")->getValue());
+    getOutputs().at("mesh_dirty")->setValue(1.0f);
 }
 
-void WaveVertexShader::_applyWave(VertexData* data, const CpuMeshData& cpuData) {
+void WaveDeformer::applyWave(VertexData* data, const CpuMeshData& cpuData) {
     const float* srcPos = cpuData.positions.data();
     size_t nVerts = cpuData.vertexCount;
     if (nVerts == 0) return;
@@ -209,7 +71,7 @@ void WaveVertexShader::_applyWave(VertexData* data, const CpuMeshData& cpuData) 
         dstPos[i]   = srcPos[i];
         dstPos[i+1] = srcPos[i+1];
         dstPos[i+2] = srcPos[i+2];
-        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + speed * time);
+        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + speed * mTime);
     }
 
     float* norms = mNormals.data();
@@ -271,20 +133,17 @@ void WaveVertexShader::_applyWave(VertexData* data, const CpuMeshData& cpuData) 
     }
 }
 
-void WaveVertexShader::renderOneFrame(Real dt) {
+void WaveDeformer::renderOneFrame(Real dt) {
+    if (!clonedMesh) return;
     for (unsigned m = 0; m < clonedMesh->getNumSubMeshes(); m++) {
         auto* subMesh = clonedMesh->getSubMesh(m);
         VertexData* vdata = subMesh->useSharedVertices
             ? clonedMesh->sharedVertexData : subMesh->vertexData;
         if (vdata) {
-            _applyWave(vdata, mSubMeshCpuData[m]);
+            applyWave(vdata, mSubMeshCpuData[m]);
         }
     }
-    time += dt;
-}
-
-void WaveVertexShader::onLinkChanged() {
-    resolveTarget();
+    mTime += dt;
 }
 
 } // namespace bbfx

@@ -8,7 +8,7 @@ Les images animées viennent de resources/pack/thumbs (tools\previews\previews.p
 param([Parameter(Mandatory)][string]$Studio, [string]$Out = '', [string]$Work = (Join-Path $env:TEMP 'bbfx_catalogue'),
       [string]$Resources = '')
 $ErrorActionPreference = 'Stop'
-if (-not $Out) { $Out = Join-Path $PSScriptRoot '..\..\..\docs\catalogue' }
+if (-not $Out) { $Out = Join-Path $PSScriptRoot '..\..\docs\catalogue' }
 if (-not $Resources) { $Resources = Join-Path $PSScriptRoot '..\..\resources' }
 $pictures = Join-Path $Out 'images'
 New-Item -ItemType Directory -Force $pictures, $Work | Out-Null

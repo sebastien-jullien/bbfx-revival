@@ -33,10 +33,14 @@ Song::PlayChord arpeggio(Song& song, Song::Play play, double step, double gate, 
 }
 
 // ── 1. Ignition — techno, fa mineur ──────────────────────────────────────────
-Song ignition() {
-    Song s("ignition", "Ignition", 128, "F minor");
-    const int brume = s.section("Brume", "intro", 8), eveil = s.section("Éveil", "build", 8), forge = s.section("Forge", "drop", 16);
-    const int survol = s.section("Survol", "break", 8), braise = s.section("Braise", "build", 8), final = s.section("Ignition", "drop", 16);
+/// `drop` : mesures de chaque drop, par huit ; `calm` : celles de la descente. Au-delà de seize mesures, un drop reprend
+/// son souffle au milieu et gagne une voix.
+static Song ignition(const char* id, const char* title, int drop, int calm) {
+    Song s(id, title, 128, "F minor");
+    const int brume = s.section("Brume", "intro", 8), eveil = s.section("Éveil", "build", 8), forge = s.section("Forge", "drop", drop);
+    const int survol = s.section("Survol", "break", calm), braise = s.section("Braise", "build", 8), final = s.section("Ignition", "drop", drop);
+    const bool isLong = drop > 16;
+    const auto breath = [&](int bar) { return isLong && (bar == forge + 15 || bar == final + 15); };      // une mesure presque sans batterie
     const int end = s.bars();
     s.room("drums", 0.9, 0.6, 6500, 0.004);
     s.room("melody", 2.6, 1.1, 5600, 0.02);
@@ -53,12 +57,12 @@ Song ignition() {
         s.rhythm(forge - 1, forge, "x...............", "kick", hit(full));
         for (int b = forge; b < survol; b += 8) {
             s.rhythm(b, b + 7, "x...x...x...x...", "kick", hit(full));
-            s.rhythm(b + 7, b + 8, "x...x...x..x..x.", "kick", hit(full));
+            s.rhythm(b + 7, b + 8, breath(b + 7) ? "x..............." : "x...x...x..x..x.", "kick", hit(full));
         }
         s.rhythm(braise + 4, final - 1, "x...x...x...x...", "kick", hit(full));
         for (int b = final; b < end; b += 8) {
             s.rhythm(b, b + 7, "x...x...x...x...", "kick", hit(full));
-            s.rhythm(b + 7, b + 8, "x...x...x...x.x.", "kick", hit(full));
+            s.rhythm(b + 7, b + 8, breath(b + 7) ? "x..............." : "x...x...x...x.x.", "kick", hit(full));
         }
         t.mix(-16.5);
     }
@@ -91,6 +95,7 @@ Song ignition() {
         const Snare tight{225, 0.07, 0.09, 2600, 0.5, 0.9};
         roll(s, t, forge - 2, forge, "roll", tight);
         roll(s, t, final - 4, final, "roll", tight);
+        if (isLong) for (int b : {forge, final}) roll(s, t, b + 15, b + 16, "roll", tight);
         sweepFilter(t.audio, Kind::High, points({{(forge - 2) * 4, 200}, {forge * 4 - 0.1, 900}, {(final - 4) * 4, 200}, {final * 4 - 0.1, 1100}}, true), constant(0.1), 2, s.beatsPerSecond());
         t.mix(-24.0, 0.3);
     }
@@ -113,7 +118,9 @@ Song ignition() {
         const Metal ride{0.34, 5200, 0.2, 1.7}, crash{1.3, 4200, 0.55, 0.9};
         s.rhythm(forge + 8, survol, "x...x...x...x...", "", [&](double at, double v) { ride.hit(t.audio, at, v * 0.55, 0.35); });
         s.rhythm(final + 8, end, "x.o.x.o.x.o.x.o.", "", [&](double at, double v) { ride.hit(t.audio, at, v * 0.6, 0.35); });
-        for (int b : {eveil, forge, forge + 8, final, final + 8}) { crash.hit(t.audio, s.seconds(b * 4), 1.0, -0.2); s.note("crash", b * 4, 1.0); }
+        const auto open = [&](int b) { crash.hit(t.audio, s.seconds(b * 4), 1.0, -0.2); s.note("crash", b * 4, 1.0); };
+        open(eveil);
+        for (int start : {forge, final}) for (int b = start; b < start + drop; b += 8) open(b);
         t.mix(-29.5, 0.2);
     }
     {
@@ -204,10 +211,13 @@ Song ignition() {
     }
     {
         auto t = s.track("melody");
-        Fm drop;
-        drop.ratio = 2.0; drop.index = 1.6; drop.indexDecay = 0.16; drop.amp = {0.002, 0.5, 0.0, 0.5}; drop.spread = 0.05;
-        s.melody(survol, braise + 4, theme, 0.5, 0.5, solo(t, drop), "lead");
-        s.chords(braise, final - 1, "F4 Ab4 C5 G5 | Db4 F4 Ab4 Eb5 | Ab4 C5 Eb5 Bb5 | Eb4 G4 Bb4 F5", 2, arpeggio(s, solo(t, drop), 0.25, 0.6, 1));
+        Fm bell;
+        bell.ratio = 2.0; bell.index = 1.6; bell.indexDecay = 0.16; bell.amp = {0.002, 0.5, 0.0, 0.5}; bell.spread = 0.05;
+        const std::string rising = "F4 Ab4 C5 G5 | Db4 F4 Ab4 Eb5 | Ab4 C5 Eb5 Bb5 | Eb4 G4 Bb4 F5";
+        if (isLong) s.melody(forge + 16, survol, theme, 0.5, 0.5, solo(t, bell), "lead");
+        s.melody(survol, braise + 4, theme, 0.5, 0.5, solo(t, bell), "lead");
+        s.chords(braise, final - 1, rising, 2, arpeggio(s, solo(t, bell), 0.25, 0.6, 1));
+        if (isLong) s.chords(final + 16, end, rising, 2, arpeggio(s, solo(t, bell), 0.25, 0.6, 1));
         echo(t.audio, s.seconds(0.75), 0.5, 0.4, 5000, true);
         t.mix(-23.0, 0.5);
     }
@@ -263,6 +273,8 @@ Song ignition() {
     }
     return s;
 }
+Song ignition() { return ignition("ignition", "Ignition", 16, 8); }
+Song revival() { return ignition("revival", "Ignition, version longue", 32, 4); }      // la bande-annonce
 
 // ── 2. Cathédrale — lent, ré mineur ──────────────────────────────────────────
 Song cathedrale() {

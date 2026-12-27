@@ -1,0 +1,109 @@
+name: Validate plugin manifests
+
+on:
+  pull_request:
+    paths:
+      - 'plugins/**'
+      - 'schema/**'
+      - '.github/workflows/**'
+  push:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ajv-cli
+        run: npm install -g ajv-cli@5 ajv-formats
+
+      - name: Validate every plugin manifest
+        run: |
+          set -e
+          fail=0
+          for manifest in plugins/*/manifest.json; do
+            echo "• ${manifest}"
+            if ! ajv validate \
+                --spec=draft7 -c ajv-formats \
+                -s schema/manifest.schema.json \
+                -d "${manifest}"; then
+              fail=1
+            fi
+            # Cross-check that declared entry file exists.
+            entry=$(jq -r '.entry // "init.lua"' "${manifest}")
+            dir=$(dirname "${manifest}")
+            if [ ! -f "${dir}/${entry}" ]; then
+              echo "::error file=${manifest}::entry '${entry}' not found in plugin dir"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Check every plugin has a README
+        run: |
+          for d in plugins/*/; do
+            if [ ! -f "${d}/README.md" ]; then
+              echo "::warning file=${d}/README.md::missing README"
+            fi
+          done
+
+  regen-index:
+    # Writes the archives and index.json on merge to main. Skipped in PR builds.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    needs: validate
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write the archives and index.json
+        run: |
+          python3 - <<'PY'
+          import datetime, hashlib, json, os, pathlib, zipfile
+
+          root = f"https://raw.githubusercontent.com/{os.environ['GITHUB_REPOSITORY']}/main"
+          packages = pathlib.Path('packages')
+          packages.mkdir(exist_ok=True)
+          entries = []
+          for d in sorted(pathlib.Path('plugins').glob('*/')):
+              if not (d / 'manifest.json').exists():
+                  continue
+              m = json.loads((d / 'manifest.json').read_text(encoding='utf-8'))
+              name = f"{m['id']}-{m['version']}.zip"
+              # Same files, same archive: the dates are fixed, so the SHA-256 only changes with the plugin.
+              with zipfile.ZipFile(packages / name, 'w', zipfile.ZIP_DEFLATED) as z:
+                  for f in sorted(x for x in d.rglob('*') if x.is_file()):
+                      info = zipfile.ZipInfo(f"{m['id']}/{f.relative_to(d).as_posix()}", (2020, 1, 1, 0, 0, 0))
+                      info.compress_type = zipfile.ZIP_DEFLATED
+                      z.writestr(info, f.read_bytes())
+              e = {
+                  'id': m['id'], 'name': m['name'], 'version': m['version'],
+                  'author': m['author']['name'], 'category': m['category'],
+                  'description': m['description'], 'license': m['license'],
+                  'bbfx_version': m['bbfx_version'],
+                  'permissions': m.get('permissions', []), 'tags': m.get('tags', []),
+                  'downloadUrl': f'{root}/packages/{name}',
+                  'sha256': hashlib.sha256((packages / name).read_bytes()).hexdigest(),
+              }
+              if (d / 'README.md').exists():
+                  e['readmeUrl'] = f"{root}/plugins/{m['id']}/README.md"
+              entries.append(e)
+          out = {
+              'version': 1,
+              'updatedAt': datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+              'plugins': entries,
+          }
+          pathlib.Path('index.json').write_text(json.dumps(out, indent=2) + '\n', encoding='utf-8')
+          PY
+
+      - name: Commit the archives and index.json
+        run: |
+          git config user.name  "bbfx-bot"
+          git config user.email "bbfx-bot@users.noreply.github.com"
+          git add packages index.json
+          if ! git diff --cached --quiet; then
+            git commit -m "ci: write archives and index.json"
+            git push
+          fi

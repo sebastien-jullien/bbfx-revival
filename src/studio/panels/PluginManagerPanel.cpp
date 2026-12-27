@@ -16,6 +16,7 @@
 #include "../ToastSystem.h"
 #include "../commands/CommandManager.h"
 #include "../commands/PluginCommands.h"
+#include "../dialogs/PluginInstall.h"
 
 namespace bbfx {
 
@@ -116,8 +117,6 @@ void PluginManagerPanel::render(bool* open) {
         }
         ImGui::EndTabBar();
     }
-
-    renderUninstallConfirm();
 
     ImGui::End();
 }
@@ -253,10 +252,17 @@ void PluginManagerPanel::renderInstalledTab() {
             if (ImGui::MenuItem("Reload")) PluginManager::instance().reload(p->id);
             ImGui::Separator();
             if (ImGui::MenuItem("Uninstall...", nullptr, false, !p->isBuiltin)) {
-                mPendingUninstall = p->id;
-                mOpenUninstallPopup = true;
+                PluginInstall::askRemoval(p->id);
             }
             ImGui::EndPopup();
+        }
+
+        if (!p->manifest.dependencies.empty()) {
+            std::string needs;
+            for (const auto& id : p->manifest.dependencies) needs += (needs.empty() ? "Needs: " : ", ") + id;
+            ImGui::Indent(28.0f);
+            ImGui::TextDisabled("%s", needs.c_str());
+            ImGui::Unindent(28.0f);
         }
 
         // Description row
@@ -289,38 +295,6 @@ void PluginManagerPanel::renderCommunityTab() {
     ImGui::TextDisabled("You can also install plugins by:");
     ImGui::Bullet(); ImGui::Text("Dropping a .zip onto the Studio window");
     ImGui::Bullet(); ImGui::Text("Calling bbfx.plugin.install(path) from the Console");
-}
-
-void PluginManagerPanel::renderUninstallConfirm() {
-    if (mOpenUninstallPopup) {
-        ImGui::OpenPopup("Confirm uninstall##pmgr_uninstall");
-        mOpenUninstallPopup = false;
-    }
-    if (ImGui::BeginPopupModal("Confirm uninstall##pmgr_uninstall", nullptr,
-                                ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Remove \"%s\" ?", mPendingUninstall.c_str());
-        ImGui::TextDisabled("This deletes the plugin directory on disk.");
-        ImGui::TextDisabled("Plugin data cannot be recovered unless you keep a backup.");
-        ImGui::Separator();
-        if (ImGui::Button("Cancel", {120, 0})) {
-            mPendingUninstall.clear();
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Remove", {120, 0})) {
-            std::string id = mPendingUninstall;
-            mPendingUninstall.clear();
-            ImGui::CloseCurrentPopup();
-            if (PluginManager::instance().uninstall(id)) {
-                ToastSystem::instance().toast("Uninstalled '" + id + "'",
-                                                ToastSeverity::Info, 3.0f);
-            } else {
-                ToastSystem::instance().toast("Uninstall failed for '" + id + "'",
-                                                ToastSeverity::Error, 4.0f);
-            }
-        }
-        ImGui::EndPopup();
-    }
 }
 
 } // namespace bbfx

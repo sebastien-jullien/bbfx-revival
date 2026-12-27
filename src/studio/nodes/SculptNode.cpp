@@ -8,9 +8,31 @@
 #include <OgreSceneNode.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace bbfx {
+
+namespace {
+using Drops = std::array<Ogre::Vector4, 12>;
+
+/// Où sont les gouttes dans une boîte de côté 1, et leur grosseur. Rend leur nombre.
+int placeDrops(Drops& drops, float form, float detail, float beats, float swell) {
+    const auto& bands = Sound::instance().getBands();
+    const float t = beats * 0.35f;
+    const int count = 5 + static_cast<int>(detail * 7.0f);
+    for (int i = 0; i < count; ++i) {
+        const auto f = static_cast<float>(i);
+        const float x = f / 12.0f * static_cast<float>(Sound::kBands - 1), low = std::floor(x), luck = f * 0.618f;
+        const auto band = static_cast<std::size_t>(low);
+        const float level = bands[band] + (bands[band + 1] - bands[band]) * (x - low);
+        const Ogre::Vector3 at = 0.27f * (1.0f - 0.75f * form) * Ogre::Vector3(std::sin(t * (0.7f + 0.13f * f) + f * 2.4f),
+            std::sin(t * (0.9f + 0.07f * f) + f * 1.7f), std::cos(t * (0.6f + 0.11f * f) + f * 3.1f));
+        drops[static_cast<std::size_t>(i)] = Ogre::Vector4(at.x, at.y, at.z, 0.075f + 0.05f * (luck - std::floor(luck)) + 0.05f * level * swell);
+    }
+    return count;
+}
+} // namespace
 
 SculptNode::SculptNode(const std::string& name, Ogre::SceneManager* scene) : AnimationNode(name), mScene(scene) {
     NodeSettings(*this, mSpec)
@@ -61,12 +83,16 @@ void SculptNode::update() {
     const auto* shape = mSpec.getParam("shape");
     const auto which = std::find(shape->choices.begin(), shape->choices.end(), shape->stringVal) - shape->choices.begin();
     const auto* time = RootTimeNode::instance();
-    const auto beats = static_cast<float>(std::fmod((time ? time->getExactBeat() : 0.0) * v("speed"), 8192.0));
+    const auto beats = static_cast<float>(std::fmod(mPace.at(time ? time->getExactBeat() : 0.0, v("speed")), 8192.0));
     const float quality = std::clamp(v("quality"), 0.1f, 1.0f);
     const Ogre::Vector4 first(static_cast<float>(which), std::clamp(v("form"), 0.0f, 1.0f), std::clamp(v("detail"), 0.0f, 1.0f), beats);
     const Ogre::Vector4 more(30.0f + 130.0f * quality, std::max(v("sound"), 0.0f), v("hits") * hit, std::clamp(v("melting"), 0.0f, 1.0f));
+    Drops drops{};
+    const int dropCount = placeDrops(drops, first.y, first.z, beats, more.y);
     for (int t = 0; t < 2; ++t) {
         const auto params = mMatter->pass(t)->getFragmentProgramParameters();
+        params->setNamedConstant("dropAt", drops[0].ptr(), drops.size());
+        params->setNamedConstant("dropCount", dropCount);
         params->setNamedConstant("sculpt", first);
         params->setNamedConstant("sculptMore", more);
     }

@@ -69,7 +69,11 @@ void MeterPanel::render() {
             if (key(a) != key(b)) return down ? key(a) > key(b) : key(a) < key(b);
             return a->name < b->name;
         });
-        for (const auto* line : lines) {
+        // Seules les lignes visibles se dessinent : le panneau pesait autant que ce qu'il mesure.
+        ImGuiListClipper visible;
+        visible.Begin(static_cast<int>(lines.size()));
+        while (visible.Step()) for (int row = visible.DisplayStart; row < visible.DisplayEnd; ++row) {
+            const auto* line = lines[static_cast<std::size_t>(row)];
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::TextDisabled("%s", kinds[line->track]);

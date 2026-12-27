@@ -1,5 +1,6 @@
 #include "MaterialAnimNode.h"
 #include "MaterialOpacity.h"
+#include <utility>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -141,7 +142,7 @@ void MaterialAnimNode::update() {
         return (it != in.end()) ? it->second->getValue() : def;
     };
 
-    float dt = getf("dt", 0.0f);
+    const float dt = getf("dt", 0.0f) + std::exchange(mCarry, 0.0f);
 
     // Accumulators
     float sus = getf("scroll_u_speed", 0.0f);

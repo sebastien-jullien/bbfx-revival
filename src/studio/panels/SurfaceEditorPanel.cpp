@@ -95,10 +95,11 @@ static ImTextureID loadBgTexture(const std::string& path) {
 // ── Gestes annulables ─────────────────────────────────────────────────────────
 
 void SurfaceEditorPanel::endGesture(const Zone& zone) {
-    const auto place = [](const Zone& z) { return std::tie(z.name, z.x, z.y, z.width, z.height); };
+    const auto place = [](const Zone& z) { return std::tie(z.name, z.x, z.y, z.width, z.height, z.customCamera, z.camera); };
     if (zone.id != mBefore.id || place(zone) == place(mBefore)) return;
     const auto put = [map = mSurfaceMap](const Zone& wanted) {
-        if (auto* z = map->getZone(wanted.id)) std::tie(z->name, z->x, z->y, z->width, z->height) = std::tie(wanted.name, wanted.x, wanted.y, wanted.width, wanted.height);
+        if (auto* z = map->getZone(wanted.id)) std::tie(z->name, z->x, z->y, z->width, z->height, z->customCamera, z->camera)
+            = std::tie(wanted.name, wanted.x, wanted.y, wanted.width, wanted.height, wanted.customCamera, wanted.camera);
     };
     CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit zone '" + zone.name + "'",
         [put, after = zone] { put(after); }, [put, before = mBefore] { put(before); }));
@@ -132,6 +133,7 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
         mLoadedBgPath = mSurfaceMap->backgroundImagePath;
     }
 
+    if (mOutputManager) mGesture.begin(*mOutputManager);
     renderToolbar(engine);
     ImGui::Separator();
 
@@ -157,6 +159,7 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
     ImGui::TextDisabled("Canvas: %.1fm x %.1fm | Zones: %d",
                         mSurfaceMap->canvasWidth, mSurfaceMap->canvasHeight,
                         mSurfaceMap->size());
+    if (mOutputManager) mGesture.end(*mOutputManager);
 
     ImGui::End();
 }
@@ -597,36 +600,30 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
 
     // Camera section.
     ImGui::TextDisabled("Camera:");
-    bool customCam = zone->customCamera;
-    if (ImGui::Checkbox("Custom Camera", &customCam)) {
-        zone->customCamera = customCam;
-        if (customCam && zone->cameraName.empty() && engine && engine->getSceneManager()) {
-            mSurfaceMap->createCameraForZone(zone->id, engine->getSceneManager());
-        } else if (!customCam && !zone->cameraName.empty() && engine && engine->getSceneManager()) {
-            mSurfaceMap->destroyCameraForZone(zone->id, engine->getSceneManager());
-        }
-    }
-
-    if (zone->customCamera && !zone->cameraName.empty() && engine) {
-        auto* sm = engine->getSceneManager();
-        if (sm && sm->hasCamera(zone->cameraName)) {
-            auto* cam = sm->getCamera(zone->cameraName);
-            auto* node = cam->getParentSceneNode();
-            // Position via parent scene node.
-            if (node) {
-                auto pos = node->getPosition();
-                float posArr[3] = {pos.x, pos.y, pos.z};
-                ImGui::SetNextItemWidth(200.f);
-                if (ImGui::DragFloat3("Pos##campos", posArr, 0.05f)) {
-                    node->setPosition(posArr[0], posArr[1], posArr[2]);
-                }
-            }
-            // FOV via camera.
-            float fovDeg = cam->getFOVy().valueDegrees();
-            ImGui::SetNextItemWidth(100.f);
-            if (ImGui::DragFloat("FOV##camfov", &fovDeg, 0.5f, 5.f, 170.f, "%.1f°")) {
-                cam->setFOVy(Ogre::Degree(fovDeg));
-            }
+    const auto* sceneView = engine ? engine->getShownCamera() : nullptr;
+    if (ImGui::Checkbox("Custom Camera", &zone->customCamera) && zone->customCamera && !zone->camera)
+        zone->camera = sceneView ? ZoneCamera::of(*sceneView) : ZoneCamera{};
+    fieldGesture(before, *zone);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The output of this zone shows the scene from its own point of view,\ninstead of its part of the common image");
+    if (zone->customCamera && zone->camera) {
+        auto& camera = *zone->camera;
+        ImGui::SetNextItemWidth(200.f);
+        ImGui::DragFloat3("Position##zcam", camera.position, 0.5f);
+        fieldGesture(before, *zone);
+        ImGui::SetNextItemWidth(96.f);
+        ImGui::DragFloat("Turn##zcam", &camera.yaw, 0.5f, -180.f, 180.f, "%.1f deg");
+        fieldGesture(before, *zone);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(96.f);
+        ImGui::DragFloat("Tilt##zcam", &camera.pitch, 0.5f, -89.f, 89.f, "%.1f deg");
+        fieldGesture(before, *zone);
+        ImGui::SetNextItemWidth(96.f);
+        ImGui::DragFloat("Lens##zcam", &camera.fov, 0.5f, 5.f, 170.f, "%.1f deg");
+        fieldGesture(before, *zone);
+        if (sceneView && ImGui::Button("Take the view of the scene")) {
+            beginGesture(before);
+            camera = ZoneCamera::of(*sceneView);
+            endGesture(*zone);
         }
     }
 

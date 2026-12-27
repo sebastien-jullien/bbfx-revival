@@ -9,6 +9,10 @@ namespace bbfx {
 BlendNode::BlendNode(const std::string& name) : AnimationNode(name) {
     { ParamDef d; d.name = "output_id"; d.label = "Output ID"; d.type = ParamType::INT;
       d.intVal = 0; d.minVal = 0.f; d.maxVal = 7.f; mSpec.addParam(d); }
+    { ParamDef d; d.name = "counted_from"; d.label = "Counted from"; d.type = ParamType::ENUM;
+      d.stringVal = "top"; d.choices = {"top", "bottom"};
+      d.tooltip = "Top: the edges are named as you see them on the wall. Bottom: upside down, as in projects made before 3.6.1.";
+      mSpec.addParam(d); }
     setParamSpec(&mSpec);
 
     addInput(new AnimationPort("output_id", 0.0f));
@@ -29,7 +33,6 @@ void BlendNode::giveBack() {
     auto* slot = manager && mFound ? manager->getSlot(mOutput) : nullptr;
     if (slot) {
         slot->blendProfile = *mFound;
-        manager->updateBlendParams(mOutput);
     }
     mFound.reset();
 }
@@ -55,15 +58,14 @@ void BlendNode::update() {
     mOutput = outputId;
     if (!mFound) mFound = slot->blendProfile;
 
-    slot->blendProfile.left   = std::clamp(safeGet("left",   0.0f), 0.0f, 0.5f);
-    slot->blendProfile.right  = std::clamp(safeGet("right",  0.0f), 0.0f, 0.5f);
-    slot->blendProfile.top    = std::clamp(safeGet("top",    0.0f), 0.0f, 0.5f);
-    slot->blendProfile.bottom = std::clamp(safeGet("bottom", 0.0f), 0.0f, 0.5f);
-    slot->blendProfile.gamma  = std::clamp(safeGet("gamma",  2.2f), 1.0f, 3.0f);
+    BlendProfile wanted;
+    wanted.left   = std::clamp(safeGet("left",   0.0f), 0.0f, 0.5f);
+    wanted.right  = std::clamp(safeGet("right",  0.0f), 0.0f, 0.5f);
+    wanted.top    = std::clamp(safeGet("top",    0.0f), 0.0f, 0.5f);
+    wanted.bottom = std::clamp(safeGet("bottom", 0.0f), 0.0f, 0.5f);
+    wanted.gamma  = std::clamp(safeGet("gamma",  2.2f), 1.0f, 3.0f);
 
-    if (slot->blendEnabled) {
-        mgr->updateBlendParams(outputId);
-    }
+    slot->blendProfile = mSpec.getParam("counted_from")->stringVal == "bottom" ? wanted.flipped() : wanted;
 }
 
 } // namespace bbfx

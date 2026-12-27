@@ -97,6 +97,17 @@ function Show:hit(signal, knob, place, gain, base)
     self:drive(id .. ".out", place, gain, base)
 end
 
+--- Une commande que la musique pousse : `knob` × `gain` + `base`, plus le coup `signal` × `strength` × `push`.
+function Show:swell(knob, place, gain, base, signal, strength, push)
+    local node, port = split(place, 2)
+    check(self, node, 2)
+    local id = "sum " .. node .. " " .. port:gsub("%.", " ")
+    add(self, self.known[node] ~= "" and self.known[node] or nil, "MixerNode", id, { mode = 3 })
+    self:drive(knob, id .. ".in_1", gain, base)
+    self:hit(signal, strength, id .. ".in_2", push)
+    self:link(id .. ".out", place)
+end
+
 --- Les commandes de l'effet ou de la scène, dans l'ordre : { "Energy", 0.5 }. Elles s'appellent ensuite `controls.energy`.
 function Show:knobs(list, scene)
     local text = {}

@@ -1,11 +1,9 @@
 #pragma once
 
-#include "WarpProfile.h"
+#include "OutputManager.h"
 #include <string>
 
 namespace bbfx {
-
-class OutputManager;
 
 /// State machine for the 4-click projector calibration wizard.
 enum class WarpWizardState {
@@ -59,15 +57,14 @@ public:
     /// Access to the 4 clicked points (normalised 0-1, pairs of x,y).
     const float* getClickedPoints() const { return mClickedPoints; }
 
-    /// The warp profile before calibration started (used by undo).
-    const WarpProfile& getPreviousWarp()  const { return mPreviousWarp; }
+    /// La projection d'avant, que rend l'annulation.
+    const OutputManager::Projection& getBefore() const { return mBefore; }
     /// The warp computed from the 4 clicks (valid after DONE).
     const WarpProfile& getComputedWarp()  const { return mComputedWarp; }
 
     // ── Event routing ────────────────────────────────────────────────────────
 
-    /// Called from StudioApp::handleEvent when a left click occurs on the
-    /// wizard's output window.  Coordinates are normalised 0-1.
+    /// Un clic dans la fenêtre de la sortie, de 0 à 1 depuis le haut à gauche (voir StudioApp::calibrate).
     void handleMouseClick(float nx, float ny);
 
     /// Called when Escape is pressed while the wizard is active.
@@ -81,7 +78,7 @@ private:
     int             mOutputSlotId = -1;
     OutputManager*  mManager      = nullptr;
 
-    WarpProfile mPreviousWarp;  ///< Backup of warp before wizard started.
+    OutputManager::Projection mBefore;
     WarpProfile mComputedWarp;  ///< Result after COMPUTING.
 
     /// Up to 4 clicked points (x0,y0, x1,y1, x2,y2, x3,y3), normalised 0-1.

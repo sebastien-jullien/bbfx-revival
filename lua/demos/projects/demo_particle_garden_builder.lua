@@ -24,6 +24,8 @@ return {
         dbg.create("CameraNode",       "cam")
         dbg.create("BeatDetectorNode", "beat")
         dbg.create("BeatTriggerNode",  "burst")
+        dbg.create("MapperNode",       "flames")
+        dbg.create("MapperNode",       "gusts")
         _dbg_process_pending()
 
         dbg.set_param("fire",      "template", "BBFx/Fire")
@@ -65,13 +67,18 @@ return {
         dbg.link("time", "beat",     "burst", "beat")
         dbg.link("time", "beatFrac", "burst", "beatFrac")
 
-        -- Micro beat → emission boost on Fire & Galaxy.
-        dbg.link("beat", "beat", "fire",   "emission_rate")
-        dbg.link("beat", "beat", "galaxy", "emission_rate")
-        -- Time-based ambient emission on the others.
-        dbg.link("time", "beatFrac", "snowfall",  "emission_rate")
-        dbg.link("time", "beatFrac", "magicdust", "emission_rate")
-        dbg.link("time", "beatFrac", "neontrail", "emission_rate")
+        -- `emission_rate` compte des particules par seconde : un MapperNode y mène un signal de 0 à 1.
+        -- Fire et Galaxy : leur débit d'origine, quatre fois plus à chaque coup entendu au micro.
+        dbg.set("flames", "out_min", 120.0); dbg.set("flames", "out_max", 480.0)
+        dbg.link("beat", "beat", "flames", "in")
+        dbg.link("flames", "out", "fire",   "emission_rate")
+        dbg.link("flames", "out", "galaxy", "emission_rate")
+        -- Les autres : une bouffée sur le battement de l'horloge, qui retombe jusqu'au suivant.
+        dbg.set("gusts", "out_min", 240.0); dbg.set("gusts", "out_max", 40.0)
+        dbg.link("time", "beatFrac", "gusts", "in")
+        dbg.link("gusts", "out", "snowfall",  "emission_rate")
+        dbg.link("gusts", "out", "magicdust", "emission_rate")
+        dbg.link("gusts", "out", "neontrail", "emission_rate")
 
         -- BeatTrigger pulses Confetti on/off at each beat (Lot AT).
         dbg.link("burst", "trigger", "confetti", "enabled")

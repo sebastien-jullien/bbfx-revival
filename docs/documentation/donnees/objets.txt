@@ -1,0 +1,65 @@
+# Nom du fichier .mesh | ce que c'est
+athene | Statue d'Athéna.
+Barrel | Tonneau rouillé.
+bbfx_plane | Grande feuille finement découpée : idéale pour les vagues et les shaders.
+bead | Petite boule à facettes, légère : faite pour les essaims.
+boombox | Gros poste à cassettes.
+brick | Cube aux bords arrondis : fait pour les essaims.
+brilliant | Pierre taillée.
+bull_head | Tête de taureau en bronze.
+cat_statue | Chat assis, en pierre.
+column | Colonne.
+cone | Cône.
+crt_tv | Téléviseur rouge des années cinquante.
+crystal | Bouquet de cristaux.
+cube | Cube de 100 unités : il remplit la vue, réduis-le.
+cube_1m | Cube, à la bonne taille.
+curved_screen | Écran courbe : fait pour une vidéo.
+cylinder | Tube ouvert.
+diamond | Diamant.
+dna_helix | Double hélice.
+facade | Façade de trois étages, avec ses fenêtres.
+facade_frames | Les encadrements de la façade, seuls.
+facade_walls | Le mur de la façade, seul.
+facade_windows | Les fenêtres de la façade, seules.
+facial | Tête de personnage.
+fish | Poisson à squelette : il nage avec un AnimationStateNode.
+gas_mask | Masque à gaz.
+gear | Roue dentée.
+geosphere4500 | Boule finement découpée : la forme de départ, idéale pour les déformations.
+geosphere8000 | Boule encore plus fine.
+gothic_arch | Arche gothique.
+gothic_pillar | Pilier gothique.
+gothic_statue | Reine gothique debout, un livre à la main.
+helix | Ressort.
+horse_head | Tête de cheval.
+horse_statue | Cheval cabré, blanc.
+knot | Nœud de corde, très grand : réduis-le.
+lion_head | Tête de lion en pierre.
+lissajous | Fil en courbe de Lissajous.
+marble_bust | Buste d'homme en marbre.
+mobius | Ruban de Möbius.
+mobius_band | Ruban de Möbius lisse.
+moon_rock | Rocher lunaire.
+ninja | Ninja à squelette, très grand : il marche, saute, combat.
+ogrehead | Tête d'ogre, la mascotte d'OGRE.
+old_tv | Téléviseur en bois des années soixante-dix.
+pennant | Fanion : fait pour les essaims.
+plane_1m | Feuille simple.
+razor | Vaisseau.
+robot | Robot à squelette.
+rose_window | Rosace gothique et ses vitraux.
+RZR-002 | Vaisseau peint.
+small_tv | Petit téléviseur.
+soft_box | Cube aux bords très arrondis.
+sphere | Boule.
+spiral_shell | Coquille en spirale.
+star3d | Étoile en relief.
+terrain_1m | Sol finement découpé, à agrandir : fait pour `landscape.vert` et les reliefs.
+torus | Anneau.
+torus_knot | Nœud épais et lisse.
+torusknot | Nœud fin.
+tower_a | Tour moderne, toute en fenêtres.
+tower_b | Tour à étages en retrait, façon années trente.
+tower_c | Deux tours accolées.
+WoodPallet | Palette de bois.

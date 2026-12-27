@@ -5,6 +5,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,11 @@ public:
     /// `activate` : l'active même s'il ne l'était plus (dernier essai en erreur).
     bool reload(const std::string& id, bool activate = false);
 
+    /// Les plugins actifs qui ont besoin de celui-ci (`dependencies` de leur manifeste) : ils s'arrêtent avec lui.
+    std::vector<std::string> runningUsersOf(const std::string& id) const;
+    /// Tous les plugins actifs.
+    std::vector<std::string> enabledPlugins() const;
+
     /// Contenu d'un preset fourni par un plugin actif, vide si ce nom n'en est pas un.
     std::optional<sol::table> preset(const std::string& fullId) const;
 
@@ -156,12 +162,15 @@ private:
     static std::optional<PluginInfo> readPlugin(const std::filesystem::path& dir, bool isBuiltin);
     /// Relit manifeste et contenu d'un plugin arrêté. Rend false s'ils ne sont pas valides.
     bool refresh(PluginInfo& info);
+    /// Démarre d'abord les plugins dont celui-ci a besoin.
+    bool startNeeded(PluginInfo& info);
     /// Appelle onUnload, puis oublie le bac à sable et tout ce que le plugin avait inscrit.
     void dropSandbox(PluginInfo& info);
     void tearDownRegistrations(PluginInfo& info, const std::string& reason = "its plugin is disabled");
     bool fail(PluginInfo& info, const std::string& error, const char* where);
 
     std::map<std::string, PluginInfo> mPlugins;
+    std::set<std::string> mStarting, mStopping;      ///< en cours : deux plugins peuvent avoir besoin l'un de l'autre
     std::vector<std::string> mPendingTearDown;
     std::function<void(const std::string&)> mOnEnabled, mReleasePanels;
     sol::state* mLua = nullptr;

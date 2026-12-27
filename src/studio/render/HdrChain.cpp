@@ -21,7 +21,6 @@
 
 namespace bbfx {
 
-static constexpr int kGlowLevels = 7;
 
 // ── Table de couleurs ───────────────────────────────────────────────────────
 
@@ -88,7 +87,8 @@ void HdrChain::release() {
     dropTarget();
     mColor.release();
     mDepth.release();
-    for (auto* texture : {&mLinear[0], &mLinear[1], &mShade[0], &mShade[1], &mBloom, &mGraded, &mReady, &mBlurred}) texture->release();
+    for (auto* texture : {&mLinear[0], &mLinear[1], &mShade[0], &mShade[1], &mGraded, &mReady, &mBlurred}) texture->release();
+    for (auto& texture : mGlow) texture.release();
     for (auto* program : {&mShadeProgram, &mSoftenProgram, &mResolve, &mBack, &mStreak, &mFocusReady, &mFocus, &mFocusMix, &mDown, &mUp, &mMeter, &mGrade, &mFinish}) program->release();
     if (mTable) glDeleteTextures(1, &mTable);
     mTable = 0;
@@ -182,7 +182,7 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
         const GLuint mist = haze ? haze(view, {color, depth, w, h, viewProj.inverse()}) : 0;
         gl::drawInto(linear(0));
         if (mResolve.use()) {
-            mResolve.read("sceneTex", color).read("shadeTex", mShade[1].id()).read("hazeTex", mist).set("shade", shade).set("hazy", mist ? 1.0f : 0.0f);
+            mResolve.read("sceneTex", color).read("shadeTex", mShade[1].id()).read("hazeTex", mist).read("depthTex", depth).set("shade", shade).set("hazy", mist ? 1.0f : 0.0f);
             gl::drawScreen();
         }
     };
@@ -244,27 +244,21 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     const float exposure = look.get("exposure");
     int levels = 1;
     while (levels < kGlowLevels && std::min(halfW, halfH) >> levels >= 4) ++levels;
-    mBloom.ensure(halfW, halfH, GL_RGBA16F, levels);
-    const auto only = [&](int level) {      // lire et écrire deux niveaux d'une même texture : un seul est visible
-        glBindTexture(GL_TEXTURE_2D, mBloom.id());
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, level);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level);
-    };
+    // Une texture par taille. Une seule texture dont on lisait un niveau en écrivant le voisin était parfois relue de travers
+    // par le pilote AMD quand d'autres programmes 3D occupaient la carte : l'image se couvrait de petits carrés.
+    for (int level = 0; level < levels; ++level) mGlow[level].ensure(std::max(1, halfW >> level), std::max(1, halfH >> level), GL_RGBA16F);
     for (int level = 0; level < levels && mDown.use(); ++level) {
-        if (level > 0) { gl::ActiveTexture(GL_TEXTURE0); only(level - 1); }
-        gl::drawInto(mBloom, level);
-        mDown.read("colorTex", level == 0 ? mLinear[turn].id() : mBloom.id()).read("exposureTex", history.exposure[history.turn].id())
+        gl::drawInto(mGlow[level]);
+        mDown.read("colorTex", level == 0 ? mLinear[turn].id() : mGlow[level - 1].id()).read("exposureTex", history.exposure[history.turn].id())
             .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", look.get("bloom_threshold"));
         gl::drawScreen();
     }
     const float automatic = look.get("auto_exposure");
     if (view.keep || history.fresh) {
-        gl::ActiveTexture(GL_TEXTURE0);
-        only(levels - 1);
         const int next = 1 - history.turn;
         gl::drawInto(history.exposure[next]);
         if (mMeter.use()) {
-            mMeter.read("measureTex", mBloom.id()).read("beforeTex", history.exposure[history.turn].id()).set("automatic", automatic)
+            mMeter.read("measureTex", mGlow[levels - 1].id()).read("beforeTex", history.exposure[history.turn].id()).set("automatic", automatic)
                 .set("speed", history.fresh ? 1.0f : 1.0f - std::exp(-view.dt * 2.5f));
             gl::drawScreen();
             history.turn = next;
@@ -273,15 +267,11 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     for (int level = levels - 1; level > 0 && mUp.use(); --level) {
-        gl::ActiveTexture(GL_TEXTURE0);
-        only(level);
-        gl::drawInto(mBloom, level - 1);
-        mUp.read("colorTex", mBloom.id()).set("part", 0.35f + 0.6f * look.get("bloom_radius"));
+        gl::drawInto(mGlow[level - 1]);
+        mUp.read("colorTex", mGlow[level].id()).set("part", 0.35f + 0.6f * look.get("bloom_radius"));
         gl::drawScreen();
     }
     glDisable(GL_BLEND);
-    gl::ActiveTexture(GL_TEXTURE0);
-    only(0);
 
     meter.mark(Meter::Steps, "Film and colors");
     // Courbe de film et couleurs, puis lissage des contours.
@@ -292,7 +282,7 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     mGraded.ensure(w, h, GL_RGB10_A2);
     gl::drawInto(mGraded);
     if (mGrade.use()) {
-        mGrade.read("colorTex", mLinear[turn].id()).read("bloomTex", mBloom.id()).read("exposureTex", history.exposure[history.turn].id()).read("tableTex", table, GL_TEXTURE_3D)
+        mGrade.read("colorTex", mLinear[turn].id()).read("bloomTex", mGlow[0].id()).read("exposureTex", history.exposure[history.turn].id()).read("tableTex", table, GL_TEXTURE_3D)
             .set("exposure", exposure).set("bloom", look.get("bloom")).set("aberration", look.get("aberration")).set("vignette", look.get("vignette"))
             .set("aspect", static_cast<float>(w) / h).set("temperature", look.get("temperature")).set("tint", look.get("tint"))
             .set("contrast", look.get("contrast")).set("saturation", look.get("saturation"))

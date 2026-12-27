@@ -1,7 +1,7 @@
 # Licenses of the BBFx resources
 
 Every file of this folder is covered by one line of a table below. The names between back quotes are patterns, relative to
-`resources/`: `*` stands for any part of a name. The test run checks that no file is left out (`bbfx-tests.ps1`, step `licenses`).
+`resources/`: `*` stands for any part of a name. The test run checks that no file is left out (`bbfx-tests.ps1`, stage `pack`).
 
 BBFx itself, its shaders, materials, music and computed contents are under the MIT License (see `LICENSE`):
 Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
@@ -26,7 +26,7 @@ Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
 
 ## Poly Haven — CC0 1.0 (public domain)
 
-Source: https://polyhaven.com. Converted to the OGRE format by `tools/models` ; names in brackets are those of Poly Haven.
+Source: https://polyhaven.com. Converted to the OGRE format by BBFx (`dbg.mesh_save`); names in brackets are those of Poly Haven.
 
 | Files | What it is |
 |---|---|

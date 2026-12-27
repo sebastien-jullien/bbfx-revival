@@ -27,10 +27,13 @@ public:
     ~TextureBlendNode() override = default;
 
     void update() override;
+    void restartAt(double seconds) override;
     void cleanup() override;
     std::string getTypeName() const override { return "TextureBlendNode"; }
 
     const std::string& getGeneratedMaterialName() const { return mGeneratedMaterialName; }
+    /// Couche de la matière où se trouve A (elle change avec le mode).
+    unsigned short getLayerA() const { return mLayerA; }
     BlendMode getBlendMode() const { return mBlendMode; }
 
 private:
@@ -44,7 +47,9 @@ private:
     std::string mMissing[3];   // image introuvable, par couche
     BlendMode mBlendMode = BlendMode::Alpha;
     BlendMode mPrevBlendMode = static_cast<BlendMode>(-1);
-    bool mPrevMaskInvert = false;
+    bool mMaskInvert = false, mPrevMaskInvert = false;
+    /// Couches de la matière où vont A et B : le masque, entre les deux, règle ce qui est en dessous.
+    unsigned short mLayerA = 0, mLayerB = 2;
     float mPrevScrollUA = 999, mPrevScrollVA = 999, mPrevRotateA = 999;
     float mPrevScaleUA  = -1,  mPrevScaleVA  = -1;
     float mPrevScrollUB = 999, mPrevScrollVB = 999, mPrevRotateB = 999;
@@ -60,6 +65,7 @@ private:
     float mScrollAccumUB = 0.0f, mScrollAccumVB = 0.0f;
     float mRotateAccumA  = 0.0f, mRotateAccumB  = 0.0f;
     float mMaskAccumU    = 0.0f, mMaskAccumV    = 0.0f;
+    float mCarry = 0.0f;        // temps à rattraper après restartAt
 
     static int sCounter;
 

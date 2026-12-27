@@ -230,15 +230,41 @@ compositor MotionTrail
     technique
     {
         texture rt0 target_width target_height PF_A8R8G8B8
+        texture trail target_width target_height PF_A8R8G8B8
+        texture own target_width target_height PF_A8R8G8B8
         target rt0 { input previous }
-        target_output
+        // La première image commence la traînée.
+        target own
         {
-            // Simple pass-through with slight blur effect as motion trail approximation
+            only_initial on
+            input previous
+        }
+        target trail
+        {
             input none
             pass render_quad
             {
                 material BBFx/MotionTrail
                 input 0 rt0
+                input 1 own
+            }
+        }
+        target own
+        {
+            input none
+            pass render_quad
+            {
+                material BBFx/Veil
+                input 0 trail
+            }
+        }
+        target_output
+        {
+            input none
+            pass render_quad
+            {
+                material BBFx/Veil
+                input 0 trail
             }
         }
     }

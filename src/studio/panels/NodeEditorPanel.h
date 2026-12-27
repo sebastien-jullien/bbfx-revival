@@ -80,6 +80,8 @@ public:
     void distributeSelection(bool column);
     void groupSelection(std::string name = {});
     void deleteSelection();
+    /// Allume ou éteint tous les nœuds choisis, d'un seul geste annulable.
+    void enableNodes(bool on);
     void duplicateSelection() { duplicate({mSelectedNodes.begin(), mSelectedNodes.end()}); }
     void duplicate(const std::vector<std::string>& names);
     /// Copie la sélection et ses liens internes, pour paste.
@@ -134,6 +136,11 @@ public:
 
     /// Re-sync node/link data from the Animator DAG. Call after deferred deletes.
     void syncFromDAG();
+    /// Les entrées montrées pour un nœud (essais).
+    std::vector<std::string> shownInputs(const std::string& name) const {
+        const auto found = mNodes.find(name);
+        return found == mNodes.end() ? std::vector<std::string>{} : found->second.inputNames;
+    }
 
 private:
     void syncLinksFromDAG();
@@ -193,6 +200,7 @@ private:
         std::vector<std::string> inputNames;
         std::vector<std::string> outputNames;
     };
+    void syncPins(const AnimationNode& node, NodeData& shown);
 
     struct LinkData {
         ax::NodeEditor::LinkId id;

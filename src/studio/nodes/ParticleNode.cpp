@@ -22,10 +22,15 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
     mSpec.addParam(tmpl);
     ParamDef enDef; enDef.name = "enabled"; enDef.label = "Enabled"; enDef.type = ParamType::BOOL; enDef.boolVal = true;
     mSpec.addParam(enDef);
+    ParamDef zero; zero.name = "rate_zero"; zero.label = "Rate 0"; zero.type = ParamType::ENUM;
+    zero.stringVal = "stops"; zero.choices = {"stops", "ignored"};
+    zero.tooltip = "What an emission rate of 0 does. stops: no new particle.\nignored: the last rate goes on, as in the projects made before BBFx 3.6.1.";
+    mSpec.addParam(zero);
     setParamSpec(&mSpec);
 
     // Default -1.0f = "use template value". Positive = explicit override.
     addInput(new AnimationPort("emission_rate", -1.0f));
+    setPortTooltip("emission_rate", "Particles per second. -1: the rate of the template. 0: no new particle.");
     addInput(new AnimationPort("position.x", 0.0f));
     addInput(new AnimationPort("position.y", 0.0f));
     addInput(new AnimationPort("position.z", 0.0f));
@@ -60,20 +65,25 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
             Meter::own(*mSceneNode, *this);
             mSceneNode->attachObject(mPsys);
             showColours(*mPsys);
-            // Store original template values for multiplier mode
-            mOrigWidth = mPsys->getDefaultWidth();
-            mOrigHeight = mPsys->getDefaultHeight();
-            if (mPsys->getNumEmitters() > 0) {
-                auto* em = mPsys->getEmitter(0);
-                mOrigVelMin = em->getMinParticleVelocity();
-                mOrigVelMax = em->getMaxParticleVelocity();
-            }
+            rememberTemplate();
         } catch (...) {
             mPsys = nullptr;
         }
     }
 }
 ParticleNode::~ParticleNode() { cleanup(); }
+
+void ParticleNode::rememberTemplate() {
+    mOrigWidth = mPsys->getDefaultWidth();
+    mOrigHeight = mPsys->getDefaultHeight();
+    if (!mPsys->getNumEmitters()) return;
+    const auto* emitter = mPsys->getEmitter(0);
+    mOrigVelMin = emitter->getMinParticleVelocity();
+    mOrigVelMax = emitter->getMaxParticleVelocity();
+    mOrigRate = emitter->getEmissionRate();
+    mOrigLifeMin = emitter->getMinTimeToLive();
+    mOrigLifeMax = emitter->getMaxTimeToLive();
+}
 
 void ParticleNode::showColours(Ogre::ParticleSystem& system) {
     // La couleur d'une particule est celle de ses sommets, que le shader généré ne lit que si la matière
@@ -106,6 +116,12 @@ void ParticleNode::setBounded(bool on) {
         if (resource->getName().starts_with(kCopies)) boundLight(static_cast<Ogre::Material&>(*resource));
 }
 
+void ParticleNode::restartAt(double) {
+    if (!mPsys) return;
+    mPsys->clear();
+    mTemplateName.clear();      // refait à l'image suivante : ses émetteurs gardent une fraction de grain, une attente, une durée
+}
+
 void ParticleNode::update() {
     // Check if template changed via ParamSpec
     auto* tp = mSpec.getParam("template");
@@ -122,14 +138,7 @@ void ParticleNode::update() {
             mPsys = mScene->createParticleSystem("psys_" + id, mTemplateName);
             if (mSceneNode) mSceneNode->attachObject(mPsys);
             showColours(*mPsys);
-            // Store original template values for multiplier mode
-            mOrigWidth = mPsys->getDefaultWidth();
-            mOrigHeight = mPsys->getDefaultHeight();
-            if (mPsys->getNumEmitters() > 0) {
-                auto* em = mPsys->getEmitter(0);
-                mOrigVelMin = em->getMinParticleVelocity();
-                mOrigVelMax = em->getMaxParticleVelocity();
-            }
+            rememberTemplate();
         } catch (...) { mPsys = nullptr; }
         // Reset cached values to force re-apply on new system
         mColorOverride = false;
@@ -145,16 +154,13 @@ void ParticleNode::update() {
     mSceneNode->setPosition(in.at("position.x")->getValue(),
                             in.at("position.y")->getValue(),
                             in.at("position.z")->getValue());
-    bool en = in.at("enabled")->getValue() >= 0.5f;
-    mPsys->setEmitting(en);
+    const float rate = in.at("emission_rate")->getValue();
+    const bool zeroStops = mSpec.getParam("rate_zero")->stringVal != "ignored";
+    mPsys->setEmitting(in.at("enabled")->getValue() >= 0.5f && (rate != 0.0f || !zeroStops));
     if (mPsys->getNumEmitters() > 0) {
         auto* emitter = mPsys->getEmitter(0);
 
-        // Emission rate: default -1 = use template value
-        float rate = in.at("emission_rate")->getValue();
-        if (rate > 0.0f) {
-            emitter->setEmissionRate(rate);
-        }
+        if (rate > 0.0f || zeroStops) emitter->setEmissionRate(rate < 0.0f ? mOrigRate : rate);
 
         // Color control (I-1580/I-1690)
         float cr = in.at("color.r")->getValue();
@@ -188,28 +194,31 @@ void ParticleNode::update() {
 
             // Set emitter colour for new particles
             emitter->setColour(mOverrideColour);
+        } else if (mAffectorsRemoved) {
+            // La couleur du modèle revient avec ses transformateurs : le système est refait à l'image suivante.
+            mTemplateName.clear();
         }
 
         // Velocity control (I-1581) — multiplier on template velocity range
         // Default -1.0f = use template value unchanged
-        float vel = in.at("velocity")->getValue();
-        if (vel > 0.0f && vel != mPrevVelocity) {
+        const float asked = in.at("velocity")->getValue();
+        if (const float vel = asked > 0.0f ? asked : 1.0f; vel != mPrevVelocity) {
             emitter->setParticleVelocity(mOrigVelMin * vel, mOrigVelMax * vel);
             mPrevVelocity = vel;
         }
 
         // Lifetime control (I-1581)
-        float lt = in.at("lifetime")->getValue();
-        if (lt != mPrevLifetime && lt > 0.0f) {
-            emitter->setTimeToLive(lt);
+        if (const float lt = std::max(0.0f, in.at("lifetime")->getValue()); lt != mPrevLifetime) {
+            if (lt > 0.0f) emitter->setTimeToLive(lt);
+            else emitter->setTimeToLive(mOrigLifeMin, mOrigLifeMax);
             mPrevLifetime = lt;
         }
     }
 
     // Particle size control (I-1581) — multiplier on template dimensions
     // Default -1.0f = use template value unchanged
-    float sz = in.at("particle_size")->getValue();
-    if (sz > 0.0f && sz != mPrevSize) {
+    const float size = in.at("particle_size")->getValue();
+    if (const float sz = size > 0.0f ? size : 1.0f; sz != mPrevSize) {
         mPsys->setDefaultDimensions(mOrigWidth * sz, mOrigHeight * sz);
         mPrevSize = sz;
     }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/Lamp.h"
 
 #include <OgreLight.h>
@@ -20,6 +21,7 @@ public:
     LightRigNode(const std::string& name, Ogre::SceneManager* scene);
     ~LightRigNode() override;
     void update() override;
+    void restartAt(double) override { mPace.restart(); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -38,6 +40,7 @@ private:
     Ogre::BillboardSet* mGlows = nullptr;           // la source, visible
     Ogre::MaterialPtr mGlowMaterial;
     ParamSpec mSpec;
+    Pace mPace;
     std::unique_ptr<ColorSetting> mColor, mSecond;
 };
 

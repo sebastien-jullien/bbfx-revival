@@ -38,21 +38,45 @@ static void settle(ShapePoints& points) {
     }
 }
 
-/// Image de couleur d'une matière : la première texture de sa première passe.
-static std::unique_ptr<Ogre::Image> pictureOf(const Ogre::SubMesh& part) {
-    const auto& material = part.getMaterial();
-    if (!material || !material->getNumTechniques() || !material->getTechnique(0)->getNumPasses()) return nullptr;
-    const auto& units = material->getTechnique(0)->getPass(0)->getTextureUnitStates();
-    if (units.empty()) return nullptr;
-    const auto& name = units[0]->getTextureName();
+/// Une image ouverte, pas encore lue.
+struct Picture {
+    Ogre::DataStreamPtr stream;
+    std::string kind;
+
+    explicit operator bool() const { return static_cast<bool>(stream); }
+    std::unique_ptr<Ogre::Image> read() const {
+        auto image = std::make_unique<Ogre::Image>();
+        image->load(stream, kind);
+        return image;
+    }
+};
+
+static Picture openPicture(const std::string& name) {
     auto& groups = Ogre::ResourceGroupManager::getSingleton();
-    if (name.empty() || !groups.resourceExistsInAnyGroup(name)) return nullptr;
-    auto image = std::make_unique<Ogre::Image>();
-    try { image->load(name, groups.findGroupContainingResource(name)); } catch (const std::exception&) { return nullptr; }
-    return image;
+    if (name.empty() || !groups.resourceExistsInAnyGroup(name)) return {};
+    const auto dot = name.rfind('.');
+    return {groups.openResource(name, groups.findGroupContainingResource(name)), dot == std::string::npos ? std::string{} : name.substr(dot + 1)};
 }
 
-ShapePoints pointsOfMesh(const std::string& name, int count) {
+/// Image de couleur d'une matière : la première texture de sa première passe.
+static Picture pictureOf(const Ogre::SubMesh& part) {
+    const auto& material = part.getMaterial();
+    if (!material || !material->getNumTechniques() || !material->getTechnique(0)->getNumPasses()) return {};
+    const auto& units = material->getTechnique(0)->getPass(0)->getTextureUnitStates();
+    return units.empty() ? Picture{} : openPicture(units[0]->getTextureName());
+}
+
+/// Une partie d'un maillage, sortie des tampons de la carte.
+struct Surface {
+    std::vector<float> places, normals, coords;
+    std::vector<std::uint32_t> indexes;
+    std::size_t count = 0;
+    Picture picture;
+};
+
+static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surface>& surfaces, int count);
+
+ShapeRecipe shapeOfMesh(const std::string& name, int count) {
     Ogre::MeshPtr mesh;
     try {
         mesh = Ogre::MeshManager::getSingleton().load(name, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
@@ -60,14 +84,9 @@ ShapePoints pointsOfMesh(const std::string& name, int count) {
         throw std::runtime_error("cannot open the model \"" + name + "\"");
     }
     ensureTexCoords(*mesh);
-    struct Face { Ogre::Vector3 at[3], normal[3]; Ogre::Vector2 uv[3]; int part; };
-    std::vector<Face> faces;
-    std::vector<double> upTo;                   // aire cumulée
-    std::vector<std::unique_ptr<Ogre::Image>> pictures;
-    double area = 0.0;
+    std::vector<Surface> surfaces;
     for (std::size_t s = 0; s < mesh->getNumSubMeshes(); ++s) {
         const auto* part = mesh->getSubMesh(s);
-        pictures.push_back(pictureOf(*part));
         const auto* vertices = part->useSharedVertices ? mesh->sharedVertexData : part->vertexData;
         if (part->operationType != Ogre::RenderOperation::OT_TRIANGLE_LIST || !vertices) continue;
         const auto read = [&](Ogre::VertexElementSemantic what, int parts) {
@@ -81,9 +100,9 @@ ShapePoints pointsOfMesh(const std::string& name, int count) {
                 std::memcpy(&out[v * parts], raw.data() + (v + vertices->vertexStart) * buffer->getVertexSize() + element->getOffset(), sizeof(float) * parts);
             return out;
         };
-        const auto places = read(Ogre::VES_POSITION, 3), normals = read(Ogre::VES_NORMAL, 3), coords = read(Ogre::VES_TEXTURE_COORDINATES, 2);
-        if (places.empty()) continue;
-        std::vector<std::uint32_t> indexes;
+        Surface surface{read(Ogre::VES_POSITION, 3), read(Ogre::VES_NORMAL, 3), read(Ogre::VES_TEXTURE_COORDINATES, 2), {}, vertices->vertexCount, {}};
+        if (surface.places.empty()) continue;
+        auto& indexes = surface.indexes;
         if (const auto* list = part->indexData; list && list->indexCount) {
             const auto raw = readBuffer(list->indexBuffer);
             const bool wide = list->indexBuffer->getType() == Ogre::HardwareIndexBuffer::IT_32BIT;
@@ -95,12 +114,28 @@ ShapePoints pointsOfMesh(const std::string& name, int count) {
         } else {
             for (std::uint32_t i = 0; i < vertices->vertexCount; ++i) indexes.push_back(i);
         }
+        surface.picture = pictureOf(*part);
+        surfaces.push_back(std::move(surface));
+    }
+    return [name, surfaces = std::move(surfaces), count] { return pointsOfMesh(name, surfaces, count); };
+}
+
+static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surface>& surfaces, int count) {
+    struct Face { Ogre::Vector3 at[3], normal[3]; Ogre::Vector2 uv[3]; int part; };
+    std::vector<Face> faces;
+    std::vector<double> upTo;                   // aire cumulée
+    std::vector<std::unique_ptr<Ogre::Image>> pictures;
+    double area = 0.0;
+    for (std::size_t s = 0; s < surfaces.size(); ++s) {
+        const auto& [places, normals, coords, indexes, vertexCount, picture] = surfaces[s];
+        pictures.emplace_back();
+        try { if (picture) pictures.back() = picture.read(); } catch (const std::exception&) {}      // illisible : la forme reste blanche
         for (std::size_t i = 0; i + 2 < indexes.size(); i += 3) {
             Face face;
             face.part = static_cast<int>(s);
             for (int k = 0; k < 3; ++k) {
                 const auto v = indexes[i + k];
-                if (v >= vertices->vertexCount) throw std::runtime_error("the model \"" + name + "\" is damaged");
+                if (v >= vertexCount) throw std::runtime_error("the model \"" + name + "\" is damaged");
                 face.at[k] = Ogre::Vector3(&places[v * 3]);
                 face.uv[k] = coords.empty() ? Ogre::Vector2::ZERO : Ogre::Vector2(&coords[v * 2]);
             }
@@ -135,8 +170,15 @@ ShapePoints pointsOfMesh(const std::string& name, int count) {
     return points;
 }
 
-ShapePoints pointsOfText(const std::string& font, const std::string& text, int count) {
-    const auto letters = Font::get(font)->place(text, 0.08f);
+static ShapePoints pointsOfText(const std::vector<Font::Letter>& letters, int count);
+
+ShapeRecipe shapeOfText(const std::string& font, const std::string& text, int count) {
+    auto file = Font::get(font);
+    auto letters = file->place(text, 0.08f);
+    return [file = std::move(file), letters = std::move(letters), count] { return pointsOfText(letters, count); };     // la police garde ses lettres
+}
+
+static ShapePoints pointsOfText(const std::vector<Font::Letter>& letters, int count) {
     // Les lettres pleines, peintes dans un masque : une suite régulière sur tout le mot remplit chaque lettre sans trou.
     struct Face { Ogre::Vector2 at[3]; };
     std::vector<Face> faces;
@@ -188,11 +230,15 @@ ShapePoints pointsOfText(const std::string& font, const std::string& text, int c
     return points;
 }
 
-ShapePoints pointsOfPicture(const std::string& name, int count) {
-    auto& groups = Ogre::ResourceGroupManager::getSingleton();
-    if (name.empty() || !groups.resourceExistsInAnyGroup(name)) throw std::runtime_error("no picture is called \"" + name + "\"");
-    Ogre::Image image;
-    image.load(name, groups.findGroupContainingResource(name));
+static ShapePoints pointsOfPicture(const std::string& name, const Ogre::Image& image, int count);
+
+ShapeRecipe shapeOfPicture(const std::string& name, int count) {
+    auto picture = openPicture(name);
+    if (!picture) throw std::runtime_error("no picture is called \"" + name + "\"");
+    return [name, picture = std::move(picture), count] { return pointsOfPicture(name, *picture.read(), count); };
+}
+
+static ShapePoints pointsOfPicture(const std::string& name, const Ogre::Image& image, int count) {
     const auto width = image.getWidth(), height = image.getHeight();
     const std::uint32_t step = std::max(1u, std::max(width, height) / 512u);
     // Un point tombe d'autant plus souvent sur un endroit qu'il est clair et opaque.

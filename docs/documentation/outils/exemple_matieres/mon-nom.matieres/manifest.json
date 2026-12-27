@@ -1,0 +1,13 @@
+{
+  "id": "mon-nom.matieres",
+  "name": "Mes matières",
+  "version": "1.0.0",
+  "bbfx_version": ">=3.5",
+  "author": { "name": "Mon nom" },
+  "description": "Mes matières",
+  "category": "Color",
+  "license": "MIT",
+  "entry": "init.lua",
+  "permissions": [],
+  "resources": { "materials": ["materials/or.material"] }
+}

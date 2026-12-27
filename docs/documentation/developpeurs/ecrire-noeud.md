@@ -1,0 +1,130 @@
+# Écrire un nœud
+
+Trois façons, de la plus simple à la plus puissante :
+
+| Façon | Quand |
+|---|---|
+| **LuaAnimationNode** | Un petit calcul, dans un seul projet. |
+| **[Un plugin](ecrire-plugin.md)** | Un nœud à réutiliser et à partager. |
+| **C++** | Un nœud livré avec BBFx, ou qui demande de la vitesse. |
+
+## Dans le Studio, en Lua
+
+Crée un `LuaAnimationNode`. Il reçoit une valeur dans `in` et rend la sienne dans `out`. L'Inspector montre son script. Pour plusieurs valeurs en entrée, écris plutôt un [plugin](ecrire-plugin.md).
+
+![Un LuaAnimationNode. Le script s'écrit dans Lua Source.](../images/inspector_script.webp)
+*Un LuaAnimationNode. Le script s'écrit dans Lua Source.*
+
+```lua
+local x = node:getInput("in"):getValue()
+node:getOutput("out"):setValue(math.sin(x) * 10)
+```
+
+`node` est le nœud lui-même. **Apply** met le script en marche. Le script est gardé dans le projet.
+
+## En C++
+
+L'exemple est un nœud du programme, `TriggerNode`, qui donne un signal quand une valeur passe un seuil.
+
+**1. Déclare la classe** dans `src/studio/nodes/TriggerNode.h` :
+
+```cpp
+class TriggerNode : public AnimationNode {
+public:
+    explicit TriggerNode(const std::string& name);
+    void update() override;
+    std::string getTypeName() const override { return "TriggerNode"; }
+private:
+    ParamSpec mSpec;
+    float mPrevValue = 0.0f;
+    float mHoldTimer = 0.0f;
+};
+```
+
+**2. Décris ses réglages et ses ports** dans le constructeur :
+
+```cpp
+TriggerNode::TriggerNode(const std::string& name) : AnimationNode(name) {
+    ParamDef holdDef; holdDef.name = "hold_time"; holdDef.label = "Hold"; holdDef.type = ParamType::FLOAT;
+    holdDef.floatVal = 0.1f; holdDef.minVal = 0; holdDef.maxVal = 5;
+    mSpec.addParam(holdDef);
+    setParamSpec(&mSpec);
+
+    addInput(new AnimationPort("in", 0.0f));
+    addInput(new AnimationPort("threshold", 0.5f));
+    addInput(new AnimationPort("dt", 0.016f));
+    addOutput(new AnimationPort("trigger", 0.0f));
+}
+```
+
+**3. Calcule** dans `update()`, appelée une fois par image :
+
+```cpp
+void TriggerNode::update() {
+    float val = getInputs().at("in")->getValue();
+    float thresh = getInputs().at("threshold")->getValue();
+    float dt = getInputs().at("dt")->getValue();
+    bool above = val >= thresh, prevAbove = mPrevValue >= thresh;
+
+    if (above && !prevAbove) mHoldTimer = mSpec.getParam("hold_time")->floatVal;
+    else if (mHoldTimer > 0) mHoldTimer -= dt;
+
+    getOutputs().at("trigger")->setValue(mHoldTimer > 0 ? 1.0f : 0.0f);
+    mPrevValue = val;
+}
+```
+
+**4. Inscris le type** dans `StudioApp::initNodeTypeRegistry` :
+
+```cpp
+reg.registerType({"TriggerNode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
+    [registerInAnimator](const std::string& name, sol::state&) -> AnimationNode* {
+        auto* node = new TriggerNode(name);
+        registerInAnimator(node);
+        auto* rootTime = RootTimeNode::instance();
+        auto* animator = Animator::instance();
+        if (rootTime && animator && node->getInputs().count("dt"))
+            animator->link(rootTime->getOutputs().at("dt"), node->getInputs().at("dt"));
+        return node;
+    }});
+```
+
+Ajoute `#include "nodes/TriggerNode.h"` en haut de `StudioApp.cpp` et le fichier `.cpp` à `CMakeLists.txt`, puis compile. Le nœud apparaît dans le menu **Create Node**, catégorie **Signal**.
+
+> Cet extrait est raccourci : le vrai fichier a aussi le réglage `mode` et la sortie `gate`.
+
+## Les genres de réglages
+
+`FLOAT`, `INT`, `BOOL`, `STRING`, `ENUM`, `COLOR`, `VEC3`, `MESH`, `TEXTURE`, `MATERIAL`, `SHADER`, `PARTICLE`, `COMPOSITOR`.
+
+| Champ | Effet |
+|---|---|
+| `label` | Nom affiché. |
+| `tooltip` | Aide au survol. |
+| `floatVal`, `intVal`, `boolVal`, `colorVal`, `vec3Val`, `stringVal` | Valeur d'office, selon le genre. `stringVal` sert à tous les autres : `STRING`, `ENUM`, `MESH`, `TEXTURE`… |
+| `minVal`, `maxVal` | Bornes du curseur : 0 et 1 si tu ne dis rien. |
+| `choices` | Choix d'un `ENUM`. |
+| `readOnly` | Affiché, mais pas modifiable. |
+| `creationOnly` | Choisi à la création du nœud. Ajoute `readOnly`, sinon l'Inspector le laisse modifier. |
+| `fileFilter` | Sorte de fichiers proposée. |
+
+Un réglage ne se relie pas. Pour piloter un `FLOAT` ou un `INT` depuis le graphe, la timeline ou le MIDI, ajoute une entrée du même nom et lis-la dans `update()` : le curseur de l'Inspector l'écrit aussi.
+
+## Agir sur un objet
+
+Ajoute une entrée marquée comme lien d'objet, puis retrouve l'objet :
+
+```cpp
+addInput(new AnimationPort("entity", 0.0f, true));
+// …
+auto sources = Animator::instance()->getSourceNodes(getInputs().at("entity"));
+```
+
+Regarde `TextureNode` pour un exemple complet, avec la remise en place quand le lien est retiré.
+
+## Avant de finir
+
+- Une vitesse se multiplie par `dt`.
+- Le nœud se remet en ordre quand on l'éteint (redéfinis `setEnabled`, en appelant d'abord celle d'`AnimationNode`) et quand on le supprime (redéfinis `cleanup`).
+- Un essai le couvre dans `lua/tests`.
+- Ses textes sont ajoutés à [cette documentation](documentation.md).

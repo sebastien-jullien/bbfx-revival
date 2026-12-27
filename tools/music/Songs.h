@@ -4,6 +4,7 @@
 namespace music {
 
 Song ignition();
+Song revival();       // « Ignition » en version longue, pour la bande-annonce ; pas dans le pack
 Song cathedrale();
 Song nuee();
 Song neon();

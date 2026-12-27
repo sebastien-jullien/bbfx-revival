@@ -1,45 +1,48 @@
 #!/usr/bin/env bash
+# Lanceur Git Bash de BBFx Studio : même usage que bbfx-studio.ps1.
+#
+#   ./bbfx-studio mon.bbfx-project
+#   ./bbfx-studio --show ignition
+#   ./bbfx-studio -r --build            # version Release, compilée avant
+#
+# --build / -b compile, --release / -r prend la version rapide ; tout le reste passe au programme, dans l'ordre.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$SCRIPT_DIR"
-EXE="$REPO_ROOT/build/windows-debug/Debug/bbfx-studio.exe"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CMAKE_EXE="$PROJECT_ROOT/extern/cmake/bin/cmake.exe"          # absent d'un clone : celui du PC
+[[ -f "$CMAKE_EXE" ]] || CMAKE_EXE=cmake
+
+BUILD=0
+PRESET=windows-debug
+CONFIG=Debug
+CMD_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --build|-b) BUILD=1; continue ;;
+    --release|-Release|-r) PRESET=windows-release; CONFIG=Release; continue ;;
+    *.lua|*.bbfx-project)
+      if [[ ! -e "$arg" ]]; then
+        if [[ -e "$PROJECT_ROOT/$arg" ]]; then arg="$PROJECT_ROOT/$arg"
+        else echo "Fichier introuvable : $arg" >&2; exit 1; fi
+      fi ;;
+  esac
+  CMD_ARGS+=("$arg")
+done
+BUILD_DIR="$PROJECT_ROOT/build/$PRESET"
+EXE="$BUILD_DIR/$CONFIG/bbfx-studio.exe"
+
+if [[ $BUILD -eq 1 ]]; then
+  if [[ ! -f "$BUILD_DIR/bbfx-studio.vcxproj" ]]; then
+    (cd "$PROJECT_ROOT" && VCPKG_ROOT="${VCPKG_ROOT:-C:/vcpkg}" "$CMAKE_EXE" --preset "$PRESET")
+  fi
+  "$CMAKE_EXE" --build "$BUILD_DIR" --target bbfx-studio --config "$CONFIG"
+fi
 
 if [[ ! -f "$EXE" ]]; then
-  echo "Executable not found: $EXE" >&2
-  echo "Hint: ./bbfx-studio --build (from repo root)" >&2
+  echo "Programme introuvable : $EXE" >&2
+  echo "Astuce : ./bbfx-studio --build" >&2
   exit 1
 fi
 
-# Parse args: pass flags directly, resolve script paths.
-# Flags avec valeur (--demo X, --deep-link URL, etc.) : la valeur N'EST PAS un
-# script, donc ne pas tenter de la résoudre comme un chemin.
-CMD_ARGS=()
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    --demo|--deep-link|--install|--uninstall|--validate-plugin|--export-plugin)
-      CMD_ARGS+=("$1")
-      shift
-      if [[ $# -gt 0 ]]; then
-        CMD_ARGS+=("$1")
-        shift
-      fi
-      ;;
-    -*)
-      CMD_ARGS+=("$1")
-      shift
-      ;;
-    *)
-      # Resolve script path relative to repo root
-      if [[ -f "$REPO_ROOT/$1" ]]; then
-        CMD_ARGS+=("$REPO_ROOT/$1")
-      else
-        CMD_ARGS+=("$1")
-      fi
-      shift
-      ;;
-  esac
-done
-
-cd "$REPO_ROOT"
-exec "$EXE" "${CMD_ARGS[@]}"
+# Le programme se place lui-même dans son dossier.
+exec "$EXE" ${CMD_ARGS[@]+"${CMD_ARGS[@]}"}

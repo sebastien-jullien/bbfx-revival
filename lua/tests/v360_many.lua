@@ -56,7 +56,7 @@ local function cost()
     dbg.perf_clear()
     T.wait(150)
     local r = dbg.perf_report()
-    return math.max(r.cpu.median, r.gpu.median), string.format("calcul %.2f ms, carte %.2f ms", r.cpu.median, r.gpu.median), r.gpu.median
+    return math.max(r.cpu.median, r.gpu.median), string.format("calcul %.2f ms, carte %.2f ms", r.cpu.median, r.gpu.median)
 end
 
 --- Chaque état doit se distinguer des autres, et de l'image vide.
@@ -291,11 +291,15 @@ return T.parts({
             local ms, text = cost()
             T.check("MAN-052 " .. shape[1] .. " tient 60 images par seconde", ms < 16.6, text)
         end
-        set("forme", { shape = "maze" }, { quality = 0.4 })
-        local _, _, coarse = cost()   -- la qualité se paie sur la carte graphique, pas au calcul
+        -- La qualité se voit : sur une forme immobile, les rayons rasants s'arrêtent avant de toucher.
+        set("forme", { shape = "tunnel" }, { speed = 0, quality = 1 })
+        local fine = see(25)
+        dbg.set("forme", "quality", 0.1)
+        local coarse = gap(fine, see(25))
         dbg.set("forme", "quality", 1)
-        local _, _, fine = cost()
-        T.check("MAN-053 la qualité se règle", fine > coarse, coarse .. " puis " .. fine)
+        local back_to = gap(fine, see(25))
+        T.check("MAN-053 la qualité se règle", coarse > 0.02 and back_to < coarse / 3, string.format("%.4f, puis %.4f une fois revenue", coarse, back_to))
+        dbg.set("forme", "speed", 1)
         -- Devant puis derrière un modèle.
         set("forme", { shape = "drops" }, { size = 25, quality = 0.7, ["position.z"] = 45 })
         add("SceneObjectNode", "modele", { mesh_file = "cube_1m.mesh", material = "Matter/Neon Magenta" }, { ["scale.x"] = 60, ["scale.y"] = 60, ["scale.z"] = 10 })

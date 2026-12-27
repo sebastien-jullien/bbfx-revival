@@ -1,0 +1,18 @@
+# Modèles : fichier | description
+ambient | Boule Perlin aux petites pointes lentes, dont la couleur tourne en vingt secondes. Pour une musique d'ambiance.
+audio_reactive | Le son du micro règle la taille des pointes d'une boule rouge, devant une fumée. Demande une entrée son.
+beat_machine | Boule Perlin verte et fumée, à 128 battements par minute. Rien n'est encore relié au tempo : pose tes accords dans la Timeline.
+bonneballe_basic | La BonneBalle toute simple : une boule turquoise, un bruit de Perlin, une caméra en orbite.
+dnb | Boule bleue aux pointes nerveuses et fumée, avec un léger décalage des couleurs (ChromaticAberration), à 172 battements par minute.
+dubstep | Boule bleue aux grandes pointes, vue comme sur une cassette usée (VHS), à 140 battements par minute.
+empty | Un projet vide : rien que l'horloge `time`.
+full_performance | Boule turquoise, fumée, deux lampes et l'effet Bloom : une base à compléter.
+hiphop | Anneau vert déformé doucement, à 90 battements par minute.
+house | Boule Perlin orangée, avec l'effet Bloom, à 124 battements par minute.
+particle_show | Quatre systèmes de particules : un feu à gauche, des étincelles à droite, de la neige et des étoiles.
+shader_lab | Un écran dressé, peint par un shader, pour essayer les shaders livrés.
+techno | Un cube déformé au centre, un anneau à gauche et une boule à droite, à 135 battements par minute.
+video_mix | Deux vidéos qui se fondent l'une dans l'autre. Remplace-les par les tiennes.
+vj_dual_video_crossfade | Deux vidéos en fondu : tiens le bouton A et penche le stick gauche. Au départ, les deux sont la même : remplace l'une d'elles.
+vj_hybrid_3d_overlay | Boule 3D déformée avec une vidéo par-dessus.
+vj_texture_set_classic | Deux suites de textures mêlées par un masque, comme les Fanions de 2006. À la manette, A passe aux images suivantes ; B tenu, le stick gauche les fait défiler.

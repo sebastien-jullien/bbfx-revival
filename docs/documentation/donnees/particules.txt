@@ -1,0 +1,25 @@
+# Nom du modèle | ce qu'on voit
+BBFx/Bubbles | Halos bleu clair qui montent doucement en grossissant.
+BBFx/Confetti | Points rouges, violets et bleus, lancés en tous sens, qui retombent.
+BBFx/ElectricArc | Traits bleu pâle, très rapides, en éventail serré vers le haut.
+BBFx/Fire | Boule de feu : blanche et jaune au cœur, rouge autour.
+BBFx/Galaxy | Nuée dense d'étoiles orange, roses et bleues qui s'étale lentement.
+BBFx/LaserBeam | Rayon vert très fin qui file vers le fond.
+BBFx/MagicDust | Poussière claire, presque blanche, qui flotte autour d'un point.
+BBFx/MatrixRain | Pluie de points verts.
+BBFx/NeonTrail | Traînée vert vif qui file vers le fond.
+BBFx/ParticleTunnel | Jet de lumière blanc bordé de violet, qui file vers le fond.
+BBFx/Snowfall | Gros flocons brillants qui tombent d'un carré de 100 de côté.
+BBFx/SparkBurst | Gerbe d'étincelles jaunes et rouges, lancées en tous sens.
+BBFx/StarField | Nuage d'étoiles claires qui dérivent. Il remplit la vue en quelques secondes.
+Examples/Aureola | Anneaux de brume pastel qui montent en tournant.
+Examples/Aureola_tweak | Le même, plus dense et plus durable : il couvre toute la vue.
+Examples/GreenyNimbus | Lucioles vertes et jaunes qui montent de plus en plus vite.
+Examples/JetEngine1 | Jet de feu jaune et orange, vers le bas.
+Examples/JetEngine2 | Jet bleu, plus fin, vers le bas.
+Examples/PurpleFountain | Fontaine d'étincelles de toutes les couleurs.
+Examples/Rain | Grosses gouttes vertes, sur une surface de 1000 de côté.
+Examples/Smoke | Colonne de feu qui devient fumée : jaune, rouge, puis grise.
+Examples/Snow | Neige fine qui tombe et se pose à la hauteur 0.
+Examples/Swarm | Essaim de traits bleu-vert qui rebondissent dans une boîte invisible.
+Examples/Water/Rain | Gouttes géantes et très espacées, sur une surface de 3000 de côté : elle convient aux très grands décors.

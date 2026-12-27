@@ -47,8 +47,10 @@ nlohmann::json toJson(const PortValues& values) {
 PortValues portValuesFromJson(const nlohmann::json& j, const PortRef::Exists& exists) {
     PortValues values;
     if (j.is_array()) {
+        // Avant la 3.6.0, un nombre impossible s'enregistrait « null » : cette entrée garde alors sa valeur.
         for (const auto& item : j)
-            values[{item.at("node").get<std::string>(), item.at("port").get<std::string>()}] = item.at("value").get<float>();
+            if (const auto& value = item.at("value"); value.is_number())
+                values[{item.at("node").get<std::string>(), item.at("port").get<std::string>()}] = value.get<float>();
     } else if (j.is_object()) {
         for (const auto& [joined, value] : j.items())
             if (value.is_number()) values[PortRef::split(joined, exists)] = value.get<float>();

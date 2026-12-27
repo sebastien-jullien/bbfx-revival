@@ -1,14 +1,20 @@
 #include "StudioEngine.h"
+#include "../core/Gl.h"
+#include "../core/KeptGlState.h"
 #include "../core/MeshNormals.h"
 #include "../core/Meter.h"
 #include "ShowCamera.h"
+#include "SurfaceMap.h"
 #include "nodes/ParticleNode.h"
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/Score.h"
+#include "../audio/Sound.h"
 #include "../core/Version.h"   // v3.5.2 Sprint S8 Lot AU — BBFX_VERSION_STRING
 
 #include <algorithm>
+#include <cstdlib>
+#include <OgreControllerManager.h>
 #include <OgreMaterialManager.h>
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
@@ -16,8 +22,10 @@
 #include <OgreViewport.h>
 #include <OgreColourValue.h>
 #include <OgreRoot.h>
+#include <OgreSceneNode.h>
 
 #include <iostream>
+#include <set>
 
 namespace bbfx {
 
@@ -76,22 +84,24 @@ StudioEngine::~StudioEngine() {
     mPostProcessStack.reset();
     // Les textures partent tant que leur contexte graphique existe.
     mShownImage.reset();
-    mMixed.release();
-    mMasterBuffers.release();
-    mChain.release();
+    mZoneSights.clear();
+    mSight.release();
     mWarmingChain.release();
     mStageLight.release();
-    for (auto* image : {&mImages[0], &mImages[1], &mWarmingImage}) {
-        image->scene.release();
-        image->buffers.release();
-        image->history.release();
-    }
+    mWarmingImage.release();
     gl::releaseShared();
 
     if (mGLContext) {
         SDL_GL_DestroyContext(mGLContext);
         mGLContext = nullptr;
     }
+}
+
+void StudioEngine::Sight::release() {
+    mixed.release();
+    master.release();
+    chain.release();
+    for (auto& image : images) image.release();
 }
 
 void StudioEngine::initRenderTexture(uint32_t width, uint32_t height) {
@@ -135,7 +145,7 @@ Ogre::RenderTarget* StudioEngine::getPictureTarget() const {
 bool StudioEngine::setImageEffect(const std::string& name, bool on) {
     const std::string material = effectMaterial(name), key = "script/" + name;
     if (!Ogre::MaterialManager::getSingleton().resourceExists(material, Ogre::RGN_AUTODETECT))
-        return setCompositor(mImages[0].scene ? mImages[0].scene.target() : nullptr, name, on);     // un effet ajouté par un script
+        return setCompositor(mSight.images[0].scene ? mSight.images[0].scene.target() : nullptr, name, on);     // un effet ajouté par un script
     if (!on) return mPostProcessStack->removeEffect(key), true;
     return mPostProcessStack->findEffect(key) || mPostProcessStack->addEffect(key, material);
 }
@@ -168,11 +178,11 @@ Ogre::Camera* StudioEngine::getShownCamera() const {
     return shown ? shown->getCamera() : mSceneManager->getCamera("MainCamera");
 }
 
-StudioEngine::StageImage& StudioEngine::imageOf(const std::shared_ptr<Stage>& stage, const StageImage* other) {
+StudioEngine::StageImage& StudioEngine::imageOf(Sight& sight, const std::shared_ptr<Stage>& stage, const StageImage* other) {
     const auto shows = [&](const StageImage& image) { return stage ? !image.common && image.stage.lock() == stage : image.common; };
-    for (auto& image : mImages)
+    for (auto& image : sight.images)
         if (&image != other && shows(image)) return image;
-    auto& image = &mImages[0] == other ? mImages[1] : mImages[0];
+    auto& image = &sight.images[0] == other ? sight.images[1] : sight.images[0];
     image.stage = stage;
     image.common = !stage;
     image.buffers.remember({});         // les traînées d'un autre décor ne le suivent pas
@@ -180,7 +190,27 @@ StudioEngine::StageImage& StudioEngine::imageOf(const std::shared_ptr<Stage>& st
     return image;
 }
 
-Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, StageImage& image,
+void StudioEngine::measure(StageImage& image, const HdrChain& chain, const Ogre::Camera& camera) {
+    // Une caméra sans limite au loin s'écrit 0 chez OGRE.
+    const float limit = camera.getFarClipDistance();
+    image.measured = {chain.getDepth(), camera.getNearClipDistance(), limit > 0.0f ? limit : 1.0e7f};
+    if (mHdr) return;
+    // Le rendu classique garde sa profondeur pour lui : elle est copiée.
+    const auto width = image.scene->getWidth(), height = image.scene->getHeight();
+    if (!image.depth || image.depth->getWidth() != width || image.depth->getHeight() != height)
+        image.depth.rebuild(image.name + "_Depth", width, height, Ogre::PF_DEPTH32F, Ogre::TU_RENDERTARGET);
+    GLint from = 0;
+    image.scene.target()->getCustomAttribute("GL_FBOID", &from);
+    const KeptGlState kept;
+    gl::load();
+    gl::BindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(from));
+    gl::ActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, gl::idOf(image.depth.get()));
+    glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+    image.measured.texture = image.depth.get();
+}
+
+Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, StageImage& image, HdrChain& chain,
                                          uint32_t width, uint32_t height, bool keep) {
     auto* scene = stage ? stage->getScene() : mSceneManager;
     auto* camera = stage ? stage->getCamera() : mSceneManager->getCamera("MainCamera");
@@ -199,7 +229,6 @@ Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, St
     const auto look = effects.lookOver(mLook);
     const HdrChain::View view{*scene, *camera, viewport->getBackgroundColour(), look, setting.air, setting.lens, mTime, mDt, keep};
     if (mHdr) {
-        auto& chain = &image == &mWarmingImage ? mWarmingChain : mChain;
         if (!chain.beforeScene) {
             chain.beforeScene = [this](const HdrChain::View& v, uint32_t w, uint32_t h) { mStageLight.prepare(v, w, h); };
             chain.haze = [this](const HdrChain::View& v, const HdrChain::Buffers& b) { return mStageLight.haze(v, b); };
@@ -215,10 +244,13 @@ Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, St
         meter.stop(Meter::Objects);
         meter.stop(Meter::Steps);
     }
-    return stage ? stage->getEffects().apply(image.scene.get(), image.buffers, keep) : image.scene.get();
+    image.measured = {};
+    if (effects.needsDepth() || mPostProcessStack->needsDepth()) measure(image, chain, *camera);
+    return stage ? stage->getEffects().apply(image.scene.get(), image.buffers, keep, image.measured) : image.scene.get();
 }
 
-Ogre::TexturePtr StudioEngine::mixStages(const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming) {
+Ogre::TexturePtr StudioEngine::mixStages(OwnedTexture& mixed, const std::string& name, const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming) {
+    const auto width = coming->getWidth(), height = coming->getHeight();
     const auto& kinds = transitionNames();
     const auto kind = std::find(kinds.begin(), kinds.end(), mix.how.kind) - kinds.begin();
     auto& textures = Ogre::TextureManager::getSingleton();
@@ -226,13 +258,15 @@ Ogre::TexturePtr StudioEngine::mixStages(const Stages::Mix& mix, const Ogre::Tex
     const auto& group = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
     const auto shape = textures.resourceExists(mask, group) ? textures.getByName(mask, group) : textures.load(mask, group);
     Meter::instance().mark(Meter::Steps, "Transition");
-    makeDrawable(mMixed, "StudioMixedTexture", mRTWidth, mRTHeight);
-    drawFullscreen(mMixed, "BBFx/StageTransition", {leaving, coming, shape},
+    makeDrawable(mixed, name, width, height);
+    drawFullscreen(mixed, "BBFx/StageTransition", {leaving, coming, shape},
                    {{"part", mix.part()}, {"kind", static_cast<float>(kind)}, {"beats", static_cast<float>(mix.elapsed)},
-                    {"aspect", static_cast<float>(mRTWidth) / static_cast<float>(mRTHeight)}});
+                    {"aspect", static_cast<float>(width) / static_cast<float>(height)}});
     Meter::instance().stop(Meter::Steps);
-    return mMixed.get();
+    return mixed.get();
 }
+
+void StudioEngine::drawHidden(const std::shared_ptr<Stage>& stage) { drawStage(stage, mWarmingImage, mWarmingChain, 320, 180, false); }
 
 void StudioEngine::updateRenderTarget(bool keep) {
     if (!mPostProcessStack) return;
@@ -240,24 +274,90 @@ void StudioEngine::updateRenderTarget(bool keep) {
     // OutputManager::updateAll() may have switched to an output window context.
     SDL_GL_MakeCurrent(mWindow, mGLContext);
 
-    auto& stages = Stages::instance();
     if (keep)
-        if (const auto& warming = stages.getWarming()) drawStage(warming, mWarmingImage, 320, 180, false);
-    const auto& mix = stages.getMix();
+        if (const auto& warming = Stages::instance().getWarming()) drawHidden(warming);
+    mShownImage = compose(mSight, mRTWidth, mRTHeight, keep);
+}
+
+Ogre::TexturePtr StudioEngine::compose(Sight& sight, uint32_t width, uint32_t height, bool keep) {
+    Ogre::TexturePtr shown;
+    const auto& mix = Stages::instance().getMix();
+    const StageImage* last = nullptr;       // le dernier décor dessiné : les effets communs prennent ses distances
     if (mix.part() >= 1.0f) {
-        mShownImage = drawStage(mix.to, imageOf(mix.to, nullptr), mRTWidth, mRTHeight, keep);
+        auto& image = imageOf(sight, mix.to, nullptr);
+        shown = drawStage(mix.to, image, sight.chain, width, height, keep);
+        last = &image;
     } else {
         // Certains passages ne montrent qu'une des deux scènes à la fois : l'autre n'est pas dessinée (voir stage_transition.frag).
         const auto& kind = mix.how.kind;
         const float part = mix.part();
         const bool leaves = kind != "flash" && !(kind == "fade_black" && part >= 0.5f) && !(kind == "zoom" && part >= 0.75f);
         const bool comes = !(kind == "fade_black" && part < 0.5f) && !(kind == "zoom" && part <= 0.35f);
-        auto& coming = imageOf(mix.to, nullptr);
-        const auto before = leaves ? drawStage(mix.from, imageOf(mix.from, &coming), mRTWidth, mRTHeight, keep) : nullptr;
-        const auto after = comes ? drawStage(mix.to, coming, mRTWidth, mRTHeight, keep) : before;
-        mShownImage = mixStages(mix, before ? before : after, after);
+        auto& coming = imageOf(sight, mix.to, nullptr);
+        auto* leaving = leaves ? &imageOf(sight, mix.from, &coming) : nullptr;
+        const auto before = leaving ? drawStage(mix.from, *leaving, sight.chain, width, height, keep) : nullptr;
+        last = comes ? &coming : leaving;
+        const auto after = comes ? drawStage(mix.to, coming, sight.chain, width, height, keep) : before;
+        shown = mixStages(sight.mixed, sight.name + "MixedTexture", mix, before ? before : after, after);
     }
-    mShownImage = mPostProcessStack->apply(mShownImage, mMasterBuffers, keep);
+    return mPostProcessStack->apply(shown, sight.master, keep, last->measured);
+}
+
+namespace {
+
+/// Met la caméra d'un décor à la place d'une zone, le temps d'une image. Ce qui la suit vient avec elle.
+class LentCamera {
+public:
+    LentCamera(Ogre::Camera* camera, const ZoneCamera& place) : mCamera(camera), mHolder(camera ? camera->getParentSceneNode() : nullptr) {
+        if (!mHolder) return;
+        mPosition = mHolder->getPosition();
+        mTurn = mHolder->getOrientation();
+        mLens = mCamera->getFOVy();
+        mHolder->_setDerivedPosition(Ogre::Vector3(place.position[0], place.position[1], place.position[2]));
+        mHolder->_setDerivedOrientation(place.orientation());
+        mCamera->setFOVy(Ogre::Degree(place.fov));
+    }
+    ~LentCamera() {
+        if (!mHolder) return;
+        mHolder->setPosition(mPosition);
+        mHolder->setOrientation(mTurn);
+        mCamera->setFOVy(mLens);
+    }
+    LentCamera(const LentCamera&) = delete;
+
+private:
+    Ogre::Camera* mCamera;
+    Ogre::SceneNode* mHolder;
+    Ogre::Vector3 mPosition;
+    Ogre::Quaternion mTurn;
+    Ogre::Radian mLens;
+};
+
+} // namespace
+
+void StudioEngine::drawZones() {
+    const bool aids = std::exchange(mAidsShown, false);
+    const auto& mix = Stages::instance().getMix();
+    const auto cameraOf = [this](const std::shared_ptr<Stage>& stage) { return stage ? stage->getCamera() : mSceneManager->getCamera("MainCamera"); };
+    std::set<int> drawn;
+    std::vector<int> outputs;
+    for (const auto& slot : mOutputManager->getAllSlots()) outputs.push_back(slot.id);
+    for (const int id : outputs) {
+        auto& slot = *mOutputManager->getSlot(id);
+        const auto* zone = mOutputManager->zoneOf(slot);
+        slot.texture.reset();
+        if (!slot.visible || !zone || !zone->customCamera || !zone->camera) continue;
+        auto& sight = mZoneSights[id];
+        if (!sight) sight = std::make_unique<Sight>("StudioOutput" + std::to_string(id));
+        const auto window = OutputManager::windowRect(slot);        // vide avant sa première image
+        const LentCamera coming(cameraOf(mix.to), *zone->camera);
+        const LentCamera leaving(mix.part() < 1.0f && mix.from != mix.to ? cameraOf(mix.from) : nullptr, *zone->camera);
+        slot.texture = compose(*sight, std::max(64u, window.w > 0 ? static_cast<uint32_t>(window.w) : slot.width),
+                               std::max(64u, window.h > 0 ? static_cast<uint32_t>(window.h) : slot.height), true);
+        drawn.insert(id);
+    }
+    std::erase_if(mZoneSights, [&](const auto& one) { return !drawn.contains(one.first); });
+    mAidsShown = aids;
 }
 
 void StudioEngine::advanceEffects(float dt) {
@@ -271,13 +371,22 @@ void StudioEngine::advanceEffects(float dt) {
 
 void StudioEngine::startEffects(float seconds) {
     mTime = seconds;
+    Ogre::ControllerManager::getSingleton().setElapsedTime(seconds);
+    std::srand(1);      // les particules d'OGRE y tirent leur place
+    for (auto* node : Animator::instance()->nodesOf<AnimationNode>()) node->restartAt(seconds);
+    Sound::instance().restart();
+    ShowCamera::instance().restartAt(RootTimeNode::instance()->getExactBeat());
     mPostProcessStack->startAt(seconds);
     for (const auto& stage : Stages::instance().all()) stage->getEffects().startAt(seconds);
-    for (auto& image : mImages) {
-        image.buffers.remember({});
-        image.history.fresh = true;
-    }
-    mMasterBuffers.remember({});
+    const auto forget = [](Sight& sight) {
+        for (auto& image : sight.images) {
+            image.buffers.remember({});
+            image.history.fresh = true;
+        }
+        sight.master.remember({});
+    };
+    forget(mSight);
+    for (auto& [id, sight] : mZoneSights) forget(*sight);
 }
 
 bool StudioEngine::captureFrame(const std::string& path) {
@@ -341,6 +450,7 @@ bool StudioEngine::hasAudience() const {
 void StudioEngine::updateOutputTarget() {
     if (!mOutputManager) return;
     mOutputManager->setSourceTexture(getShownImage());
+    drawZones();
     mOutputManager->updateAll();
 }
 

@@ -17,6 +17,8 @@ public:
     static constexpr int kBands = 64;           ///< du grave (40 Hz) à l'aigu (14 kHz), par pas égaux à l'oreille
 
     void update(float dt);
+    /// Oublie ce qui a été entendu : une partie rejouée s'écoute comme la première fois.
+    void restart();
 
     const std::array<float, kBands>& getBands() const { return mBands; }
     float low() const { return mLow; }

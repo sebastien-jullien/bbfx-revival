@@ -265,6 +265,8 @@ add_library(bbfx-core
     src/core/AssetManifest.cpp
     src/core/Sha256.cpp
     src/core/UserPaths.cpp
+    src/core/KnownCode.cpp
+    src/core/CrashDump.cpp
     src/core/AutomationData.cpp
     src/core/AutomationEngine.cpp
     src/input/KeyboardManager.cpp
@@ -384,6 +386,7 @@ add_library(bbfx-core
     # in core even though the file sits under src/studio/nodes/ for
     # historical reasons.
     src/studio/nodes/SceneObjectNode.cpp
+    src/studio/nodes/Covering.cpp
     src/studio/render/Matter.cpp
     src/studio/nodes/EntityRef.cpp
     # NodeTypeRegistry is needed in core because the plugin sandbox API
@@ -451,7 +454,7 @@ target_link_libraries(bbfx PRIVATE bbfx-core)
 
 # ── Windows-specific link libraries ──────────────────────────────────────────
 if(WIN32)
-    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32 dxgi)
+    target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32 dxgi dbghelp)
 endif()
 
 # ── BBFx Studio (ImGui GUI application) ───────────────────────────────────────
@@ -470,6 +473,7 @@ add_executable(bbfx-studio
     src/studio/DagSnapshot.cpp
     src/studio/ToastSystem.cpp
     src/studio/dialogs/PermissionPromptDialog.cpp
+    src/studio/dialogs/PluginInstall.cpp
     src/studio/panels/PluginManagerPanel.cpp
     src/studio/panels/PluginErrorsPanel.cpp
     src/studio/panels/CommunityBrowserPanel.cpp
@@ -493,6 +497,7 @@ add_executable(bbfx-studio
     # MeshGenerator.cpp moved to bbfx-core (v3.5 Lot R).
     # SceneObjectNode.cpp moved to bbfx-core above
     src/studio/nodes/LightNode.cpp
+    src/studio/render/FirstStart.cpp
     src/studio/render/HdrChain.cpp
     src/studio/render/ShadowMaterials.cpp
     src/studio/render/StageLight.cpp
@@ -721,10 +726,12 @@ add_test(
 #   cmake --build <dossier> --config Release --target package
 if(WIN32)
     set(BBFX_INSTALL_DIR ".")
+    set(BBFX_LICENSES_DIR "licenses")
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
     include(InstallRequiredSystemLibraries)   # le PC peut ne pas avoir les bibliothèques de Visual C++
 else()
     set(BBFX_INSTALL_DIR "bin")
+    set(BBFX_LICENSES_DIR "bin/licenses")
 endif()
 install(TARGETS bbfx-studio bbfx RUNTIME DESTINATION "${BBFX_INSTALL_DIR}")
 foreach(_folder lua resources data)
@@ -734,6 +741,19 @@ foreach(_folder lua resources data)
         REGEX "/video/(bombe_(clean|intermediate|original|test|with|reverse_).*|.*\\.dll)$" EXCLUDE)
 endforeach()
 install(FILES resources.cfg LICENSE README.md CHANGELOG.md DESTINATION "${BBFX_INSTALL_DIR}")
+# Les licences des bibliothèques livrées avec le programme : la plupart demandent à l'accompagner.
+file(GLOB _licences "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
+foreach(_licence ${_licences})
+    get_filename_component(_library "${_licence}" DIRECTORY)
+    get_filename_component(_library "${_library}" NAME)
+    if(NOT _library MATCHES "^vcpkg-")
+        install(FILES "${_licence}" DESTINATION "${BBFX_LICENSES_DIR}" RENAME "${_library}.txt")
+    endif()
+endforeach()
+install(FILES "${ogre-lua_SOURCE_DIR}/LICENSE" DESTINATION "${BBFX_LICENSES_DIR}" RENAME ogre-lua.txt)
+install(FILES "${imgui_SOURCE_DIR}/LICENSE.txt" DESTINATION "${BBFX_LICENSES_DIR}" RENAME imgui.txt)
+install(FILES "${imgui_test_engine_SOURCE_DIR}/imgui_test_engine/LICENSE.txt" DESTINATION "${BBFX_LICENSES_DIR}" RENAME imgui-test-engine.txt)
+install(FILES "${imgui_node_editor_SOURCE_DIR}/LICENSE" DESTINATION "${BBFX_LICENSES_DIR}" RENAME imgui-node-editor.txt)
 if(WIN32)
     # Les greffons d'OGRE sont chargés par leur nom : eux et les bibliothèques des deux programmes.
     install(CODE "
@@ -766,6 +786,7 @@ set(CPACK_PACKAGE_EXECUTABLES       "bbfx-studio;BBFx Studio")
 set(CPACK_CREATE_DESKTOP_LINKS      "bbfx-studio")
 set(CPACK_RESOURCE_FILE_LICENSE     "${CMAKE_CURRENT_SOURCE_DIR}/LICENSE")
 set(CPACK_THREADS 0)
+set(CPACK_VERBATIM_VARIABLES TRUE)      # les textes arrivent tels quels à l'installateur, barres obliques et guillemets compris
 
 if(WIN32)
     set(CPACK_GENERATOR "ZIP")
@@ -783,20 +804,20 @@ if(WIN32)
     set(CPACK_NSIS_ENABLE_UNINSTALL_BEFORE_INSTALL ON)
     # Double-clic sur un projet et liens bbfx://. La désinstallation ne retire que le programme et
     # ces associations : projets, réglages et plugins personnels sont dans les dossiers de l'utilisateur.
-    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS "
-        WriteRegStr HKLM 'Software\\Classes\\.bbfx-project' '' 'BBFxStudio.Project'
-        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project' '' 'BBFx Studio Project'
-        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project\\DefaultIcon' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\",0'
-        WriteRegStr HKLM 'Software\\Classes\\BBFxStudio.Project\\shell\\open\\command' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\" \\\"%1\\\"'
-        WriteRegStr HKLM 'Software\\Classes\\bbfx' '' 'URL:BBFx Protocol'
-        WriteRegStr HKLM 'Software\\Classes\\bbfx' 'URL Protocol' ''
-        WriteRegStr HKLM 'Software\\Classes\\bbfx\\shell\\open\\command' '' '\\\"$INSTDIR\\bbfx-studio.exe\\\" --deep-link \\\"%1\\\"'
-    ")
-    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS "
-        DeleteRegKey HKLM 'Software\\Classes\\.bbfx-project'
-        DeleteRegKey HKLM 'Software\\Classes\\BBFxStudio.Project'
-        DeleteRegKey HKLM 'Software\\Classes\\bbfx'
-    ")
+    set(CPACK_NSIS_EXTRA_INSTALL_COMMANDS [[
+        WriteRegStr HKLM 'Software\Classes\.bbfx-project' '' 'BBFxStudio.Project'
+        WriteRegStr HKLM 'Software\Classes\BBFxStudio.Project' '' 'BBFx Studio Project'
+        WriteRegStr HKLM 'Software\Classes\BBFxStudio.Project\DefaultIcon' '' '"$INSTDIR\bbfx-studio.exe",0'
+        WriteRegStr HKLM 'Software\Classes\BBFxStudio.Project\shell\open\command' '' '"$INSTDIR\bbfx-studio.exe" "%1"'
+        WriteRegStr HKLM 'Software\Classes\bbfx' '' 'URL:BBFx Protocol'
+        WriteRegStr HKLM 'Software\Classes\bbfx' 'URL Protocol' ''
+        WriteRegStr HKLM 'Software\Classes\bbfx\shell\open\command' '' '"$INSTDIR\bbfx-studio.exe" --deep-link "%1"'
+    ]])
+    set(CPACK_NSIS_EXTRA_UNINSTALL_COMMANDS [[
+        DeleteRegKey HKLM 'Software\Classes\.bbfx-project'
+        DeleteRegKey HKLM 'Software\Classes\BBFxStudio.Project'
+        DeleteRegKey HKLM 'Software\Classes\bbfx'
+    ]])
 else()
     set(CPACK_GENERATOR "TGZ")
 endif()

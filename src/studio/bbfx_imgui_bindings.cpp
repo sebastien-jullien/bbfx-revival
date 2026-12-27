@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <iostream>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -15,24 +16,32 @@
 #include "../plugin/PluginManager.h"
 #include "../core/Animator.h"
 #include "../core/ParamSpec.h"
+#include "../core/Preload.h"
 
 namespace bbfx {
 
 namespace {
 
-ImTextureID resolveOgreTextureID(const std::string& name) {
-    auto& tm = Ogre::TextureManager::getSingleton();
-    auto tex = tm.getByName(name);
-    if (!tex) {
-        // Try loading on-demand from the general group. Silently fall
-        // through to 0 if nothing matches.
-        try { tex = tm.load(name, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME); }
-        catch (...) { return static_cast<ImTextureID>(0); }
-    }
-    if (!tex) return static_cast<ImTextureID>(0);
-    unsigned int glId = 0;
-    tex->getCustomAttribute("GLID", &glId);
-    return static_cast<ImTextureID>(static_cast<uintptr_t>(glId));
+/// L'image à dessiner, nulle tant qu'elle n'est pas arrivée. `known` devient faux si ce nom n'est pas celui d'une image.
+ImTextureID pictureOf(const std::string& name, bool& known) {
+    static std::set<std::string> sBroken;      // illisibles : ne pas les relire à chaque image
+    known = !sBroken.contains(name);
+    if (!known || !Preload::instance().readyPicture(name)) return {};
+    try {
+        auto& textures = Ogre::TextureManager::getSingleton();
+        auto& groups = Ogre::ResourceGroupManager::getSingleton();
+        auto texture = textures.getByName(name, Ogre::RGN_AUTODETECT);
+        if (!texture && groups.resourceExistsInAnyGroup(name)) texture = textures.create(name, groups.findGroupContainingResource(name));
+        if (!texture) {      // elle peut encore arriver : un plugin qui démarre, un nœud qui se crée
+            known = false;
+            return {};
+        }
+        texture->load();
+        if (const auto id = gl::idOf(texture)) return static_cast<ImTextureID>(id);
+    } catch (const Ogre::Exception&) {}
+    sBroken.insert(name);
+    known = false;
+    return {};
 }
 
 std::vector<const char*> toCStrings(const sol::table& items,
@@ -207,13 +216,14 @@ void registerImguiBindings(sol::state& lua) {
     };
 
     // ── Image + plots ───────────────────────────────────────────────────
-    ui["image"] = [](const std::string& textureName, float w, float h) {
-        ImTextureID id = resolveOgreTextureID(textureName);
-        if (id == static_cast<ImTextureID>(0)) {
-            ImGui::TextDisabled("<texture '%s' not found>", textureName.c_str());
-            return;
-        }
-        ImGui::Image(id, ImVec2(w, h));
+    // Rend vrai quand l'image est dessinée ; sa place est gardée pendant qu'elle se lit.
+    ui["image"] = [](const std::string& name, float w, float h) {
+        bool known = true;
+        const auto id = pictureOf(name, known);
+        if (id) ImGui::Image(id, ImVec2(w, h));
+        else if (known) ImGui::Dummy(ImVec2(w, h));
+        else ImGui::TextDisabled("<texture '%s' not found>", name.c_str());
+        return id != ImTextureID{};
     };
     ui["plotLines"] = [](const std::string& label, sol::table values,
                           sol::optional<std::string> overlay,

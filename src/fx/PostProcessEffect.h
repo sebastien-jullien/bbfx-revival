@@ -14,7 +14,9 @@ struct PostProcessEffect {
     std::string fragShader;                 ///< Fragment shader filename (e.g. "vignette.frag")
     std::map<std::string, float> params;    ///< Uniform name → value overrides
     bool enabled = true;
-    bool needsPrevFrame = false;            ///< True if shader uses prevFrame feedback
+    /// Seconde image que lit son programme, d'après le nom qu'il lui donne.
+    enum class Second { None, PrevFrame, OwnFrame, Depth };
+    Second second = Second::None;           ///< image finie d'avant, sa propre image d'avant, ou distance des points
     int order = 0;                          ///< Sort key for chaining order
 
     /// Parse uniform float declarations from a fragment shader source string.

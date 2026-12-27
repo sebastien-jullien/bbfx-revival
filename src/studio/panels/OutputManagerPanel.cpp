@@ -39,6 +39,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         return;
     }
 
+    mGesture.begin(*mgr);
     const auto& slots = mgr->getAllSlots();
 
     // ── Header ──────────────────────────────────────────────────────────────
@@ -67,18 +68,14 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     sA->blendProfile.right = s.overlapFraction;
                     sB->blendProfile.left  = s.overlapFraction;
                     if (!sA->blendEnabled) mgr->enableBlend(s.slotA);
-                    else                   mgr->updateBlendParams(s.slotA);
                     if (!sB->blendEnabled) mgr->enableBlend(s.slotB);
-                    else                   mgr->updateBlendParams(s.slotB);
                 }
             } else {
                 if (sA && sB) {
                     sA->blendProfile.bottom = s.overlapFraction;
                     sB->blendProfile.top    = s.overlapFraction;
                     if (!sA->blendEnabled) mgr->enableBlend(s.slotA);
-                    else                   mgr->updateBlendParams(s.slotA);
                     if (!sB->blendEnabled) mgr->enableBlend(s.slotB);
-                    else                   mgr->updateBlendParams(s.slotB);
                 }
             }
         }
@@ -103,26 +100,16 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         ImGui::TextDisabled("Preview:");
         for (size_t i = 0; i < slots.size(); ++i) {
             const auto& slot = slots[i];
-            ImTextureID tex = mgr->getTextureID();
+            ImTextureID tex = mgr->getTextureID(slot);
             if (tex) {
                 float thumbW = 160.0f;
                 float thumbH = thumbW * 9.0f / 16.0f;
 
                 // Zone-crop UV: show what the output actually displays
-                float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
-                if (auto* sm = mgr->getSurfaceMap()) {
-                    if (slot.zoneId >= 0) {
-                        if (const auto* zone = sm->getZone(slot.zoneId)) {
-                            uMin = zone->x;
-                            uMax = zone->x + zone->width;
-                            vMin = 1.f - (zone->y + zone->height);
-                            vMax = 1.f - zone->y;
-                        }
-                    }
-                }
+                const auto part = mgr->shownPart(slot);
 
                 ImVec2 thumbPos = ImGui::GetCursorScreenPos();
-                ImGui::Image(tex, {thumbW, thumbH}, {uMin, vMin}, {uMax, vMax});
+                ImGui::Image(tex, {thumbW, thumbH}, part.from, part.to);
 
                 // Warp preview overlay on thumbnail
                 if (slot.warpEnabled && !slot.warpProfile.isIdentity()) {
@@ -267,7 +254,6 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reset Warp")) {
                     slot->warpProfile.reset();
-                    if (slot->warpEnabled) mgr->updateWarpParams(slotId);
                 }
 
                 if (!slot->warpEnabled) {
@@ -278,20 +264,10 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
 
                     // Background preview — zone-cropped
-                    ImTextureID tex = mgr->getTextureID();
+                    ImTextureID tex = mgr->getTextureID(*slot);
                     if (tex) {
-                        float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
-                        if (auto* sm = mgr->getSurfaceMap()) {
-                            if (slot->zoneId >= 0) {
-                                if (const auto* zone = sm->getZone(slot->zoneId)) {
-                                    uMin = zone->x;
-                                    uMax = zone->x + zone->width;
-                                    vMin = 1.f - (zone->y + zone->height);
-                                    vMax = 1.f - zone->y;
-                                }
-                            }
-                        }
-                        ImGui::Image(tex, canvasSize, {uMin, vMin}, {uMax, vMax});
+                        const auto part = mgr->shownPart(*slot);
+                        ImGui::Image(tex, canvasSize, part.from, part.to);
                     } else {
                         ImGui::Dummy(canvasSize);
                         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -349,14 +325,12 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             ImVec2 delta = ImGui::GetIO().MouseDelta;
                             *cx = std::clamp(*cx + delta.x / canvasSize.x, 0.0f, 1.0f);
                             *cy = std::clamp(*cy + delta.y / canvasSize.y, 0.0f, 1.0f);
-                            mgr->updateWarpParams(slotId);
                         }
                         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
                             // Double-click: reset this corner to identity
                             static const float kId[8] = {0.f,0.f, 1.f,0.f, 0.f,1.f, 1.f,1.f};
                             *cx = kId[k * 2];
                             *cy = kId[k * 2 + 1];
-                            mgr->updateWarpParams(slotId);
                         }
                     }
 
@@ -366,7 +340,6 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     // Numeric precision controls
                     if (ImGui::TreeNode("Advanced (numeric)")) {
                         const char* labels[4] = {"TL", "TR", "BL", "BR"};
-                        bool changed = false;
                         for (int k = 0; k < 4; ++k) {
                             ImGui::PushStyleColor(ImGuiCol_Text,
                                 ImGui::ColorConvertFloat4ToU32(kCornerColors[k]));
@@ -377,14 +350,11 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             snprintf(xid, sizeof(xid), "X##c%d%d", slotId, k);
                             snprintf(yid, sizeof(yid), "Y##c%d%d", slotId, k);
                             ImGui::SetNextItemWidth(80.0f);
-                            if (ImGui::DragFloat(xid, cornerPtrs[k][0], 0.001f, 0.0f, 1.0f, "%.3f"))
-                                changed = true;
+                            ImGui::DragFloat(xid, cornerPtrs[k][0], 0.001f, 0.0f, 1.0f, "%.3f");
                             ImGui::SameLine();
                             ImGui::SetNextItemWidth(80.0f);
-                            if (ImGui::DragFloat(yid, cornerPtrs[k][1], 0.001f, 0.0f, 1.0f, "%.3f"))
-                                changed = true;
+                            ImGui::DragFloat(yid, cornerPtrs[k][1], 0.001f, 0.0f, 1.0f, "%.3f");
                         }
-                        if (changed) mgr->updateWarpParams(slotId);
                         ImGui::TreePop();
                     }
                 }
@@ -400,22 +370,19 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 ImGui::SameLine();
                 if (ImGui::Button("Reset Blend")) {
                     slot->blendProfile.reset();
-                    if (slot->blendEnabled) mgr->updateBlendParams(slotId);
                 }
 
                 if (slot->blendEnabled || slot->blendProfile.isActive()) {
-                    bool changed = false;
                     ImGui::SetNextItemWidth(200.0f);
-                    if (ImGui::SliderFloat("Left##bl",   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f")) changed = true;
+                    ImGui::SliderFloat("Left##bl",   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    if (ImGui::SliderFloat("Right##br",  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f")) changed = true;
+                    ImGui::SliderFloat("Right##br",  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    if (ImGui::SliderFloat("Top##bt",    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f")) changed = true;
+                    ImGui::SliderFloat("Top##bt",    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    if (ImGui::SliderFloat("Bottom##bb", &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f")) changed = true;
+                    ImGui::SliderFloat("Bottom##bb", &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    if (ImGui::SliderFloat("Gamma##bg",  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f")) changed = true;
-                    if (changed && slot->blendEnabled) mgr->updateBlendParams(slotId);
+                    ImGui::SliderFloat("Gamma##bg",  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f");
                 } else {
                     ImGui::TextDisabled("(Enable blend to configure edges)");
                 }
@@ -436,25 +403,16 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 if (!slot->gridWarpEnabled) {
                     ImGui::TextDisabled("(Enable grid warp to edit control points)");
                 } else {
+                    if (slot->warpEnabled) ImGui::TextDisabled("(The four corners are used instead: switch off Warp above)");
                     // Canvas: show 4x4 grid of draggable handles on top of the preview
                     ImVec2 canvasSize(320.0f, 180.0f);
                     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
 
                     // Background preview — zone-cropped
-                    ImTextureID tex = mgr->getTextureID();
+                    ImTextureID tex = mgr->getTextureID(*slot);
                     if (tex) {
-                        float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
-                        if (auto* sm = mgr->getSurfaceMap()) {
-                            if (slot->zoneId >= 0) {
-                                if (const auto* zone = sm->getZone(slot->zoneId)) {
-                                    uMin = zone->x;
-                                    uMax = zone->x + zone->width;
-                                    vMin = 1.f - (zone->y + zone->height);
-                                    vMax = 1.f - zone->y;
-                                }
-                            }
-                        }
-                        ImGui::Image(tex, canvasSize, {uMin, vMin}, {uMax, vMax});
+                        const auto part = mgr->shownPart(*slot);
+                        ImGui::Image(tex, canvasSize, part.from, part.to);
                     } else {
                         ImGui::Dummy(canvasSize);
                         ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -575,6 +533,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         }
     }
 
+    mGesture.end(*mgr);
     ImGui::End();
 }
 

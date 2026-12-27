@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/Drawable.h"
 #include "../render/OwnMatter.h"
 
@@ -18,6 +19,7 @@ public:
     SculptNode(const std::string& name, Ogre::SceneManager* scene);
     ~SculptNode() override;
     void update() override;
+    void restartAt(double) override { mPace.restart(); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -32,6 +34,7 @@ private:
     std::unique_ptr<OwnMatter> mMatter;
     float mHitSize = 0.0f;
     ParamSpec mSpec;
+    Pace mPace;
     std::unique_ptr<ColorSetting> mSecond;
 };
 

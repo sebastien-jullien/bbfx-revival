@@ -7,6 +7,7 @@
 #include "panels/PerformanceModePanel.h"
 #include "panels/TimelinePanel.h"
 #include "gallery/ShowRoom.h"
+#include "render/FirstStart.h"
 #include "ResourceEnumerator.h"
 #include "../audio/Music.h"
 #include "../audio/Sound.h"
@@ -16,6 +17,7 @@
 #include "../core/Animator.h"
 #include "../core/GraphicsMemory.h"
 #include "../core/Meter.h"
+#include "../core/ShaderCache.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/Stage.h"
 #include "../core/Transport.h"
@@ -274,6 +276,16 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
         const auto memory = graphicsMemory();
         return memory ? memory->used : 0.0f;
     };
+    /// Refait la préparation du premier démarrage, entre deux images ; rend dans `first_start` ce qu'elle a donné.
+    dbg["prepare_graphics"] = [&app, &lua] {
+        app.later([&app, &lua] {
+            int steps = 0;
+            const int failed = FirstStart::prepare(*app.getEngine(), lua, [&steps](int, int all) { steps = all; return true; });
+            lua["dbg"]["first_start"] = lua.create_table_with("steps", steps, "failed", failed, "done", FirstStart::isDone());
+        });
+    };
+    /// Programmes graphiques gardés du lancement d'avant, et repris par celui-ci.
+    dbg["programs_recalled"] = [] { return ShaderCache::recalled(); };
     dbg["perf_clear"] = [] { Meter::instance().clear(); };
     dbg["perf_report"] = [&lua] {
         const auto& meter = Meter::instance();

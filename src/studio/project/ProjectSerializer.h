@@ -49,6 +49,8 @@ public:
         FaderData faders[8];
         AutomationData automation;
         std::vector<std::string> compositorStack;
+        std::vector<std::string> wheelPresets;
+        nlohmann::json crossfadeJson;                               // nul tant que les deux côtés sont vides
         std::vector<std::vector<TriggerSlotData>> triggerPages;
         std::map<std::string, PortValues> chordSnapshots;
         nlohmann::json chordZoneSnapshotsJson;                      // nul s'il n'y en a pas

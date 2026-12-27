@@ -495,14 +495,15 @@ return T.parts({
         T.wait(120)
         T.check("LIG-074 le coup de zoom serre, puis relâche", math.abs(hit - rest) > 0.5 and math.abs(dbg.view_now().lens - rest) < 0.1, rest .. ", " .. hit .. ", " .. dbg.view_now().lens)
         local still = dbg.view_now()
+        local function off(a, b) return math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.dx - b.dx) * 100 + math.abs(a.dy - b.dy) * 100 end
         dbg.set("plan_fixed", "shake", 1)
-        T.wait(6)
-        local shaken = dbg.view_now()
+        -- La secousse va et vient : à une image donnée, elle peut passer juste par le repos. On garde son plus grand écart.
+        local shaken = 0
+        for _ = 1, 20 do T.wait(1) shaken = math.max(shaken, off(still, dbg.view_now())) end
         dbg.set("plan_fixed", "shake", 0)
         T.wait(180)
-        local calm = dbg.view_now()
-        local function off(a, b) return math.abs(a.x - b.x) + math.abs(a.y - b.y) + math.abs(a.dx - b.dx) * 100 + math.abs(a.dy - b.dy) * 100 end
-        T.check("LIG-075 la secousse secoue, puis se calme", off(still, shaken) > 0.1 and off(still, calm) < 0.05, off(still, shaken) .. " puis " .. off(still, calm))
+        local calm = off(still, dbg.view_now())
+        T.check("LIG-075 la secousse secoue, puis se calme", shaken > 0.1 and calm < 0.05, shaken .. " puis " .. calm)
 
         -- Coupes toutes les quatre mesures, à l'image près.
         bbfx.score.write({ { name = "Suite", bars = 12, shots = { { "plan_fixed", bar = 1 }, { "plan_orbit", bar = 5 }, { "plan_top", bar = 9 } } } })

@@ -1,5 +1,5 @@
 #include "WarpWizard.h"
-#include "OutputManager.h"
+#include "SurfaceMap.h"
 #include <iostream>
 #include <cstring>
 #include <cmath>
@@ -29,8 +29,7 @@ void WarpWizard::start(int outputSlotId, OutputManager* mgr) {
         return;
     }
 
-    // Backup current warp.
-    mPreviousWarp = slot->warpProfile;
+    mBefore = mgr->getProjection();
 
     // Auto-detect phase: immediately transition to PATTERN (single-machine).
     mState = WarpWizardState::DETECTING;
@@ -52,10 +51,8 @@ void WarpWizard::cancel() {
     if (mManager) {
         auto* slot = mManager->getSlot(mOutputSlotId);
         if (slot) {
-            slot->warpProfile  = mPreviousWarp;
             slot->testPattern.active    = false;
             slot->testPattern.numClicked = 0;
-            if (slot->warpEnabled) mManager->updateWarpParams(mOutputSlotId);
         }
     }
 
@@ -151,11 +148,12 @@ void WarpWizard::computeAndApply() {
     if (mManager) {
         auto* slot = mManager->getSlot(mOutputSlotId);
         if (slot) {
-            slot->warpProfile = mComputedWarp;
+            // Une zone qui a sa propre déformation la montre à la place de celle de la sortie.
+            if (auto* zone = mManager->zoneOf(*slot); zone && zone->warpEnabled) mManager->setZoneWarp(*zone, true, mComputedWarp);
+            else slot->warpProfile = mComputedWarp;
             slot->testPattern.active    = false;
             slot->testPattern.numClicked = 0;
             if (!slot->warpEnabled) mManager->enableWarp(mOutputSlotId);
-            else                    mManager->updateWarpParams(mOutputSlotId);
         }
     }
 

@@ -77,8 +77,8 @@ TextureSetNode::TextureSetNode(const std::string& name)
     setPortTooltip("prev",        "Trigger: goes to the previous set.");
     setPortTooltip("goto_index",  "Number of the set to show. -1: no request.");
     setPortTooltip("dt",          "Frame time in seconds. Linked from time.dt.");
-    setPortTooltip("texture_a_ready",   "1 during a transition. Link it to TextureBlendNode.tex_a_source.");
-    setPortTooltip("texture_b_ready",   "1 during a transition. Link it to TextureBlendNode.tex_b_source.");
+    setPortTooltip("texture_a_ready",   "1 while the picture of layer A is loaded and shown. Link it to TextureBlendNode.tex_a_source.");
+    setPortTooltip("texture_b_ready",   "1 while the picture of layer B is loaded and shown. Link it to TextureBlendNode.tex_b_source.");
     setPortTooltip("factor",      "Current speed factor of layer B. Link it to TextureBlendNode.factor.");
     setPortTooltip("current_index",     "Number of the current set.");
     setPortTooltip("transition_progress", "Progress of the fade, 0 to 1 (1: the next set is reached).");
@@ -254,11 +254,6 @@ void TextureSetNode::update() {
 
     // Outputs
     auto& out = getOutputs();
-    bool active = (mTransitionProgress > 0.001f && mTransitionProgress < 0.999f);
-    if (auto it = out.find("texture_a_ready"); it != out.end())
-        it->second->setValue(active ? 1.0f : 0.0f);
-    if (auto it = out.find("texture_b_ready"); it != out.end())
-        it->second->setValue(active ? 1.0f : 0.0f);
     if (auto it = out.find("factor"); it != out.end())
         it->second->setValue(getCurrentFactor());
     if (auto it = out.find("current_index"); it != out.end())
@@ -267,8 +262,13 @@ void TextureSetNode::update() {
         it->second->setValue(mTransitionProgress);
 
     // ParamSpec mirrors
-    if (auto* p = mSpec.getParam("current_texture_a")) Preload::instance().follow(p->stringVal, getCurrentTextureA());
-    if (auto* p = mSpec.getParam("current_texture_b")) Preload::instance().follow(p->stringVal, getCurrentTextureB());
+    const auto show = [&](const char* setting, const char* ready, const std::string& wanted) {
+        auto& shown = mSpec.getParam(setting)->stringVal;
+        Preload::instance().follow(shown, wanted);
+        out.at(ready)->setValue(!shown.empty() && shown == wanted ? 1.0f : 0.0f);
+    };
+    show("current_texture_a", "texture_a_ready", getCurrentTextureA());
+    show("current_texture_b", "texture_b_ready", getCurrentTextureB());
     if (auto* p = mSpec.getParam("current_factor"))    p->floatVal  = getCurrentFactor();
     if (auto* p = mSpec.getParam("current_index_param")) p->intVal  = mCurrentIndex;
 }

@@ -74,21 +74,10 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
         }
 
         // Thumbnail — zone-cropped to show what the output actually displays
-        ImTextureID texId = mgr->getTextureID();
+        ImTextureID texId = mgr->getTextureID(slot);
         if (texId && !hidden) {
-            float uMin = 0.f, vMin = 0.f, uMax = 1.f, vMax = 1.f;
-            if (auto* sm = mgr->getSurfaceMap()) {
-                if (slot.zoneId >= 0) {
-                    if (const auto* zone = sm->getZone(slot.zoneId)) {
-                        uMin = zone->x;
-                        uMax = zone->x + zone->width;
-                        // Flip Y: OGRE top-left origin → GL bottom-left origin
-                        vMin = 1.f - (zone->y + zone->height);
-                        vMax = 1.f - zone->y;
-                    }
-                }
-            }
-            ImGui::Image(texId, ImVec2(tileW, tileH), {uMin, vMin}, {uMax, vMax});
+            const auto part = mgr->shownPart(slot);
+            ImGui::Image(texId, ImVec2(tileW, tileH), part.from, part.to);
         } else {
             // Hidden or no texture: dark placeholder
             ImVec2 cursor = ImGui::GetCursorScreenPos();

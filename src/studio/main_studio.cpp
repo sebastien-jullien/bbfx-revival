@@ -3,6 +3,7 @@
 #include "SettingsManager.h"
 #include "../platform.h"
 #include "../core/Animator.h"
+#include "../core/CrashDump.h"
 #include "../core/PrimitiveNodes.h"
 #include "../bindings/bbfx_bindings.h"
 #include "bbfx_imgui_bindings.h"
@@ -19,28 +20,12 @@
 #include <filesystem>
 #include <cstdlib>
 
-namespace {
-std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
-    auto current = std::filesystem::absolute(start);
-    while (!current.empty()) {
-        if (std::filesystem::exists(current / "resources.cfg") &&
-            std::filesystem::exists(current / "lua") &&
-            std::filesystem::exists(current / "src")) {
-            return current;
-        }
-        auto parent = current.parent_path();
-        if (parent == current) break;
-        current = parent;
-    }
-    return {};
-}
-} // namespace
-
 int main(int argc, char* argv[]) {
     try {
         bbfx::UserPaths::keepErrorsInLog();
+        bbfx::keepCrashDumps();
         bbfx::UserPaths::enterProgramDir();
-        auto projectRoot = findProjectRoot(std::filesystem::current_path());
+        auto projectRoot = bbfx::UserPaths::sourceDir();
 
         sol::state lua;
         lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string,
@@ -206,8 +191,9 @@ int main(int argc, char* argv[]) {
                         std::cerr << "install failed: " << err << std::endl;
                         rc = 1;
                     } else {
-                        bbfx::PluginManager::instance().enable(id, /*restored=*/true);
-                        std::cout << "installed " << id << std::endl;
+                        // Ni vue 3D ni son ici : le plugin démarre avec le prochain Studio.
+                        bbfx::PluginManager::instance().persistEnabled(id, true);
+                        std::cout << "installed " << id << ": it starts with the Studio" << std::endl;
                     }
                 } else if (op == "--uninstall") {
                     if (!bbfx::PluginManager::instance().uninstall(target)) {

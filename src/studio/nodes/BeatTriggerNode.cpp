@@ -25,6 +25,7 @@ BeatTriggerNode::BeatTriggerNode(const std::string& name) : AnimationNode(name) 
     addOutput(new AnimationPort("trigger", 0.0f));
     addOutput(new AnimationPort("envelope", 0.0f));
     addOutput(new AnimationPort("phase", 0.0f));
+    setPortTooltip("phase", "Place in the chosen subdivision, 0 to 1: in the bar for bar, in the quarter for quarter.");
 }
 
 void BeatTriggerNode::update() {
@@ -76,7 +77,9 @@ void BeatTriggerNode::update() {
 
     out.at("trigger")->setValue(triggered ? 1.0f : 0.0f);
     out.at("envelope")->setValue(mEnvelope);
-    out.at("phase")->setValue(beatFrac);
+    // Au battement, la place donnée par l'horloge telle quelle ; sinon, la place dans la subdivision.
+    const float place = (std::floor(beat) + (beatFrac > 0.0f ? beatFrac : beat - std::floor(beat))) * mult;
+    out.at("phase")->setValue(mult == 1.0f ? beatFrac : place - std::floor(place));
 }
 
 } // namespace bbfx

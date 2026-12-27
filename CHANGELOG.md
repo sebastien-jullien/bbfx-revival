@@ -2,6 +2,102 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.6.1] - 2026-12-26 — Corrective
+
+Corrections only.
+
+### Safety
+- **The Lua code of a project no longer runs without an agreement.** A project whose nodes hold code never allowed on this PC opens with this code stopped, and asks. Code delivered with BBFx, written here or already allowed runs as before.
+- **Plugins** reach only a written list of functions: calculations, pictures and their own node without any permission, the rest with the permission that names it. Before, a plugin without any permission could reach the engine, replace the code of a node or write a file.
+- The files a plugin reads stay in its folder, in the contents of BBFx and in `Documents\BBFx`. A preset is opened by its name, never by a path.
+- **Every installation shows the permissions first**, from the Community Browser and the command palette too, over a secure address and after comparing the SHA-256.
+- Internet addresses are limited to `http` and `https`; a redirection cannot leave `https`.
+
+### Projection
+- An output shows the same part of the picture as the 3D view, without distortion, on every screen shape. The small views of the Output Manager and of the Master View show exactly what is projected.
+- A zone placed at the top of the plan projected the bottom of the picture. It now projects the top. Zones placed with an earlier version keep the picture they projected.
+- **An open output no longer slows BBFx down.** Every output used to wait for its own screen, after the main window had waited for its own: 42 frames per second with two outputs, 60 now.
+
+### Files
+- Projects and settings are written to the disk before they replace the previous file: a power cut leaves one or the other, never a half-written file.
+- Two BBFx open at the same time no longer share the same automatic backup.
+- After an abrupt stop, the state of the program is kept in `%APPDATA%\BBFx\crashes` (the five latest ones).
+- An error while a panel is drawn no longer stops the program.
+- A plugin or a script that gives a text where a number is expected no longer stops the graph.
+
+### Smoothness
+- **Adding a model, surroundings, particles or an effect during a show no longer stops the picture.** Large pictures go to the graphics card in slices, and shapes are computed beside. Before, some of them froze it for up to three tenths of a second.
+- **The first launch prepares the graphics card once**, with a bar, in a few seconds. The next ones find everything ready: until now, the programs that were kept were never read again.
+- The interface takes a third less time with two hundred nodes.
+- **Swarms**: only the copies in sight are lit. A dense field is up to eight times faster.
+- **Melting drops** (sculpted shapes): twice as fast. Ignition and Organique, the two heaviest shows, now hold 60 frames per second from start to end.
+- A deformed copy waits for the pictures of its model instead of appearing white.
+
+### Work that was lost
+- The **parent** of an object, the preset **wheel** and the **crossfader** of the Performance Mode come back when a project is opened.
+- **Several effects on one object** (deformation, shader, texture, material) stay together: turning one off, or removing it, gives back what was under it.
+- A plugin is never removed without a question, from the command palette either. **Play Set** asks whether to save the project in place.
+- A project keeps the date it was created, and lists the videos and shaders it shows.
+- **BBFx could freeze at random while drawing**: the graphics driver compiled programs beside the picture and waited for itself. It no longer does.
+
+### Outputs and 3D view
+- The **Custom Camera** of a zone shows its own picture. **PANIC Warp**, **Reset Warp** and **Reset Grid** can be undone.
+- A warp turned on with four corners in place no longer moves the picture.
+- In a narrow 3D view, a click falls on what is under the mouse, and an object dropped above the horizon lands in front of the camera.
+- The **G**, **R** and **S** keys do what they say whatever the tool of the bar, and a rotation circle is taken by its circle.
+
+### Performance Mode and set
+- A **Momentary** pad holds with the keyboard. **PANIC** also removes a preset launched by the wheel. The menu of a pad can give it a **Chord**. A preset launched by a pad goes to the selected object.
+
+### Graph and nodes
+- Two value links to one input no longer stay drawn. **Enable** and **Disable** apply to every selected node. The `enabled` box and the `enabled` input always say the same thing.
+- A node linked to several objects no longer runs several times faster.
+- **WaveVertexShader** bends the object linked to it, whatever it is. It showed an ogre head in its place: a project made before 3.6.1 keeps it, and **Model** gives the choice.
+- **TextureBlendNode**: `mask_invert` inverts the mask, and the mask counts in every mode.
+- **SpectrogramTextureNode** draws the sound of an AudioAnalyzerNode too. **MultiTextureBankNode** has one output per slot.
+- **LFONode** on the beat no longer jumps. **TriggerNode** and **BeatTriggerNode**: `gate` and `phase` follow the settings.
+- **ParticleNode**: 0 stops the particles, -1 gives back the rate of the model. In a project made before 3.6.1, 0 still changes nothing: **Rate 0** gives the choice. **TheoraClipNode**: `time_control` accepts 0.
+- **ShaderFxNode** stays over its object. Changing the material, linking a picture or changing the model used to remove it without a word. It reads the picture of the object as it is now, and a plain white when there is none, instead of a yellow and black checkerboard. `time` drives the shader.
+- **Art-Net**: a node turned off sets its channels to zero, and an RGBW LED is never cut between two universes.
+- Colors and vectors of an older preset reach the node. A personal preset named like a delivered one shows beside it.
+- A microphone plugged in after the node is heard at once.
+
+### Image effects and materials
+- **MotionTrail** leaves a trail, **ASCII** writes characters, **DOF** blurs by distance. Before, they did none of it.
+- `BBFx/Chrome` and `BBFx/Reflective` reflect a picture instead of showing yellow and black. The material lists no longer show the internal materials of the program.
+
+### Plugins, command line and texts
+- `--install` no longer stops BBFx abruptly with a plugin that loads a material. The `bbfx-studio` launcher passes every option on, and accepts a full path.
+- `dependencies` of a manifest is followed: the plugins it names start first.
+- `bbfx://run/<plugin>/<node>` adds the node. `bbfx.ui.image` shows a picture that nothing had loaded yet.
+- **Undo History** goes where you click. **Auto-map all** gives one control to each port. **Mapping preset** shows with any controller.
+- The manual, the guided tour and the first show guide name the buttons and the settings as they are.
+
+### Shows, effects and exports
+- **Changing a speed while it plays no longer makes the picture jump**: light rigs, ribbons, sculpted shapes, swarms, text, orbiting cameras and LFONode go on from where they are. A movement counted in beats falls back on the beat by itself.
+- **Exporting the same part twice gives exactly the same files.** 3.6.0 announced it, but cameras, particles, ribbons, videos and the Glitch effect kept something from before the export. In a picture narrower than 1024 points, some of the particles computed by the graphics card could also fall a little behind. A node that counts (AccumulatorNode, TriggerNode) keeps its count.
+- A picture captured from the console is never covered with small squares any more: with other 3D programs on the graphics card, it happened once in tens of thousands.
+- A preview or a capture taken while an export starts no longer shifts the film by one picture.
+- **Every effect listens to the music.** Nine did not: Endless Echo has a new `Bass` control; Comic Print, Rose Light, Halo Ring, Laser Fan, Searchlights, Hologram, Projected Statue and Video Word have a new `Kick` control. At 0, they are as before.
+- Every control of every scene shows. `Speed` did nothing in Crystal Cave and Glass Knot; `Density` and `Deform` were too weak in Video Temple, `Density` in Fractal Garden.
+- Light beams no longer show a woven pattern in the new rendering.
+
+### Contents
+- The sculpted tunnel of Organique no longer ends in the middle of a fold: at moments, its edge was ragged.
+- `retro_arcade`, `wave_morph`, `multibank_chamber` and `vj_complete_show` show what their description says. `datamosh`, `glitch_fx`, `motion_trail` and `pixel_sort` work on a picture instead of a checkerboard.
+- **Technical examples**: the waves of Mesh and Deformers, Shader Lab and Full VJ Graph bend their knot and their sphere, and the particles of four examples follow the beat.
+
+### Delivery
+- The licenses of all the libraries come with the program, in `licenses`.
+- The README announces what is delivered: Windows, OpenGL.
+- **The launchers and the acceptance suite are in the repository**: `bbfx-studio.ps1`, `bbfx-studio`, `bbfx` and `bbfx-tests.ps1` start from its root. They find the CMake of the PC (3.25 or later) when `extern/cmake` is not there.
+- **All the guides are in `docs/`**: first show, why BBFx, plugins, gamepads, security, community catalogue, illustrated catalogue, and the complete documentation in French with its pictures (`docs/documentation`).
+- The README, the manual, `USAGE.md`, `architecture.md`, `dependencies.md` and the guides were compared with the program line by line, and corrected. The history of the versions has its own page, `docs/history.md`.
+- The Lua demos of `lua/demos` start again: several called functions that no longer existed.
+- Community catalogue: each entry gives an `https` address and its SHA-256, written by the continuous integration when a plugin is merged.
+- `gem.obj`, the model of an import example, was missing from the repository.
+- Windows installer (NSIS): the file associations are written with their exact registry keys.
+
 ## [3.6.0] - 2026-12-25 — Showtime
 
 BBFx plays the music, follows a score, and comes with shows worth watching.

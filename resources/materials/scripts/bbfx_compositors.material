@@ -166,15 +166,16 @@ fragment_program BBFx/QuadWarp_fp glsl
     }
 }
 
-// MotionTrail uses filmgrain shader as approximation (blur effect)
+// MotionTrail — traînée de ce qui bouge, d'après l'image d'avant (3.6.1)
 fragment_program BBFx/MotionTrail_fp glsl
 {
-    source filmgrain.frag
+    source pp_afterimage.frag
     default_params
     {
         param_named tex0 int 0
-        param_named time float 0
-        param_named intensity float 0.05
+        param_named ownFrame int 1
+        param_named frames float 1.0
+        param_named intensity float 0.85
     }
 }
 
@@ -191,13 +192,16 @@ fragment_program BBFx/Bloom_fp glsl
     }
 }
 
-// DOF — single-pass variable-radius blur based on focus distance (v3.5.1)
+// DOF — flou selon la distance de chaque point (3.6.1)
 fragment_program BBFx/DOF_fp glsl
 {
     source dof.frag
     default_params
     {
         param_named tex0 int 0
+        param_named depthTex int 1
+        param_named near_plane float 0
+        param_named far_plane float 0
         param_named focus float 0.5
         param_named range float 0.3
         param_named blur_amount float 5.0
@@ -553,6 +557,11 @@ material BBFx/MotionTrail
                 tex_address_mode clamp
                 filtering linear linear none
             }
+            texture_unit Own
+            {
+                tex_address_mode clamp
+                filtering none
+            }
         }
     }
 }
@@ -587,7 +596,12 @@ material BBFx/DOF
             texture_unit RT
             {
                 tex_address_mode clamp
-                filtering linear linear linear
+                filtering linear linear none
+            }
+            texture_unit Depth
+            {
+                tex_address_mode clamp
+                filtering none
             }
         }
     }
@@ -1059,7 +1073,7 @@ fragment_program BBFx/Glitch_fp glsl
     default_params
     {
         param_named tex0 int 0
-        param_named_auto time time
+        param_named time float 0.0
         param_named intensity float 0.5
         param_named block_size float 48.0
         param_named color_shift float 0.5

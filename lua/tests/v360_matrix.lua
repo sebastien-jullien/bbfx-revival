@@ -24,6 +24,17 @@ local function keep(name)
     T.wait(2)
 end
 
+--- Les coups de musique mal montés : un coup multiplie sa commande, une somme additionne. Sans quoi une commande à 0 n'éteint rien.
+local function wrong_hits()
+    local bad = {}
+    for _, name in ipairs(T.nodes()) do
+        local wanted = name:find("hit [^ ]+ ") and { "operation", "multiply" } or name:find("sum [^ ]+ ") and { "mode", "sum" }
+        local feeder = name:find("^x ") or name:find("_x ")         -- un nœud d'échelle porte le nom de ce qu'il alimente
+        if wanted and not feeder and dbg.get_param(name, wanted[1]) ~= wanted[2] then table.insert(bad, name) end
+    end
+    return table.concat(bad, ", ")
+end
+
 --- Les commandes d'un contenu posé : { nom, valeur }, dans l'ordre.
 local function commands(node)
     local list = {}
@@ -49,14 +60,35 @@ local function open_stage(track)
     dbg.hdr(true)
     dbg.performance_mode(true)
     dbg.music_load(track)
+    T.wait(2)           -- le morceau s'ouvre entre deux images
     dbg.music_wait()
-    T.wait(4)
+    T.wait(2)
 end
 
---- La différence la plus forte entre deux images réduites.
+--- La même partie, rejouée à l'identique depuis le battement 94 : `times` images réduites, une toutes les `every` images.
+local function replay(name, every, times)
+    times = times or 4
+    dbg.replay(94)
+    local shots = {}
+    for i = 1, times do
+        T.wait(every or 10)
+        shots[i] = dbg.image_stats()
+        if i == times and name then keep(name) end
+    end
+    dbg.replay()
+    return shots
+end
+
+--- La différence la plus forte entre deux images réduites : des clartés de 0 à 255. Deux passages identiques en donnent 0 ou 1.
 local function gap(a, b)
     local most = 0
     for i = 1, #a do most = math.max(most, math.abs(a[i] - b[i])) end
+    return most
+end
+
+local function widest(a, b)
+    local most = 0
+    for i = 1, #a do most = math.max(most, gap(a[i].thumb, b[i].thumb)) end
     return most
 end
 
@@ -91,19 +123,19 @@ return T.parts({
             end
             dbg.preset(key)
             T.wait(12)
+            T.ready()
             local knobs = commands(key .. "_controls")
             T.check("MTX-010 " .. key .. " : trois à six réglages", #knobs >= 3 and #knobs <= 6, #knobs)
-            dbg.seek(96)
-            dbg.music_play()
-            T.wait(30)
-            local before = dbg.image_stats()
-            T.wait(40)
-            local after = dbg.image_stats()
-            keep("effet_" .. key)
-            dbg.music_pause()
+            local heard, again = replay("effet_" .. key, 4, 12), replay(nil, 4, 12)     -- assez serré pour ne manquer aucun coup
+            local after = heard[12]
             T.equal("MTX-011 " .. key .. " : sans erreur", node_errors(), "")
+            T.equal("MTX-017 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
             T.check("MTX-012 " .. key .. " : se voit", after.busy > 0.005, string.format("%.3f", after.busy))
-            T.check("MTX-013 " .. key .. " : bouge avec la musique", gap(before.thumb, after.thumb) > 0.008, string.format("%.3f", gap(before.thumb, after.thumb)))
+            T.check("MTX-016 " .. key .. " : la même partie rend la même image", widest(heard, again) <= 1, widest(heard, again))
+            bbfx.music.unload()         -- le même passage, au même tempo, sans le son
+            T.wait(2)
+            local silent = replay(nil, 4, 12)
+            T.check("MTX-013 " .. key .. " : réagit à la musique", widest(heard, silent) >= 6, widest(heard, silent))
         end
         local count = 0
         for family, effects in pairs(families) do
@@ -117,44 +149,40 @@ return T.parts({
             open_stage(TRACKS[i % #TRACKS + 1])
             dbg.preset(key)
             T.wait(14)
+            T.ready()
             local controls = key .. "_controls"
             T.equal("MTX-020 " .. key .. " : les huit mêmes commandes", table.concat(commands(controls), " "), table.concat(COMMANDS, " "))
             dbg.seek(96)
             dbg.music_play()
             T.wait(40)
             T.equal("MTX-021 " .. key .. " : sans erreur", node_errors(), "")
+            T.equal("MTX-026 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
             local first = dbg.image_stats()
             T.check("MTX-022 " .. key .. " : se voit", first.busy > 0.02, string.format("%.3f", first.busy))
             dbg.music_pause()
+            local once, twice = replay(), replay()
+            T.check("MTX-025 " .. key .. " : la même partie rend la même image", widest(once, twice) <= 1, widest(once, twice))
             -- Quatre jeux de couleurs, bien différents deux à deux.
             local looks = {}
             for set = 0, 3 do
                 dbg.set(controls, "color", set / 3)
                 T.wait(8)
-                looks[set + 1] = dbg.image_stats().thumb
-                keep(string.format("scene_%s_%d", key, set + 1))
+                looks[set + 1] = replay(string.format("scene_%s_%d", key, set + 1), 20)
             end
-            local nearest = 1
-            for a = 1, 3 do for b = a + 1, 4 do nearest = math.min(nearest, gap(looks[a], looks[b])) end end
-            T.check("MTX-023 " .. key .. " : quatre variantes de couleur", nearest > 0.02, string.format("%.3f", nearest))
+            local nearest = 255
+            for a = 1, 3 do for b = a + 1, 4 do nearest = math.min(nearest, widest(looks[a], looks[b])) end end
+            T.check("MTX-023 " .. key .. " : quatre variantes de couleur", nearest >= 10, nearest)
             -- Chaque commande change l'image.
             for _, command in ipairs(COMMANDS) do
                 local port = command:lower()
                 if port ~= "color" then
+                    local every = (port == "speed" or port == "deform") and 24 or 10      -- un mouvement se juge sur la durée
                     dbg.set(controls, port, 0)
-                    dbg.seek(96)
-                    dbg.music_play()
-                    T.wait(16)
-                    local low = dbg.image_stats().thumb
-                    dbg.music_pause()
+                    local low = replay(nil, every)
                     dbg.set(controls, port, 1)
-                    dbg.seek(96)
-                    dbg.music_play()
-                    T.wait(16)
-                    local high = dbg.image_stats().thumb
-                    dbg.music_pause()
+                    local high = replay(nil, every)
                     dbg.set(controls, port, port == "surprise" and 0 or 0.5)
-                    T.check("MTX-024 " .. key .. " : « " .. command .. " » se voit", gap(low, high) > 0.01, string.format("%.3f", gap(low, high)))
+                    T.check("MTX-024 " .. key .. " : « " .. command .. " » se voit", widest(low, high) >= 12, widest(low, high))
                 end
             end
         end
@@ -166,6 +194,7 @@ return T.parts({
             T.wait_until(function() return dbg.music_info().ready end, 900)
             dbg.performance_mode(true)
             T.equal("MTX-030 " .. key .. " : sans erreur à l'ouverture", node_errors(), "")
+            T.equal("MTX-034 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
             local sections = dbg.score_json().sections or {}
             T.check("MTX-031 " .. key .. " : sa partition", #sections >= 4 or key == "regie", #sections)
             for _, section in ipairs(sections) do

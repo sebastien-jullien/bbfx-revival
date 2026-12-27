@@ -232,7 +232,7 @@ void ViewportGizmo::buildScaleGizmo()
 Ogre::Vector3 ViewportGizmo::getAxisVector(int axis) const
 {
     if (mSpace == Space::Local && mTarget) {
-        auto ori = mTarget->getOrientation();
+        const auto ori = mTarget->_getDerivedOrientation();     // comme le dessin des poignées
         switch (axis) {
         case 0: return ori * Ogre::Vector3::UNIT_X;
         case 1: return ori * Ogre::Vector3::UNIT_Y;
@@ -247,6 +247,28 @@ Ogre::Vector3 ViewportGizmo::getAxisVector(int axis) const
     return Ogre::Vector3::ZERO;
 }
 
+int ViewportGizmo::hitTestCircle(const Ogre::Ray& ray, const Ogre::Vector3& center, float radius)
+{
+    float best = radius * kHitTolerance;
+    int found = -1;
+    for (int axis = 0; axis < 3; ++axis) {
+        const Ogre::Vector3 u = getAxisVector((axis + 1) % 3), v = getAxisVector((axis + 2) % 3);
+        for (int i = 0; i < 96; ++i) {
+            const float angle = Ogre::Math::TWO_PI * static_cast<float>(i) / 96.0f;
+            const Ogre::Vector3 arm = (u * std::cos(angle) + v * std::sin(angle)) * radius;
+            const Ogre::Vector3 seen = center + arm - ray.getOrigin();
+            const float along = seen.dotProduct(ray.getDirection());
+            if (along < 0.0f) continue;
+            const float gap = (seen - ray.getDirection() * along).length();
+            if (gap >= best) continue;
+            best = gap;
+            found = axis;
+            mGrabbed = arm;
+        }
+    }
+    return found;
+}
+
 int ViewportGizmo::hitTestAxis(float vpX, float vpY)
 {
     if (!mTarget || !mCamera) return -1;
@@ -257,6 +279,13 @@ int ViewportGizmo::hitTestAxis(float vpX, float vpY)
     // Scale gizmo size based on distance to camera
     float dist = (mCamera->getDerivedPosition() - gizmoPos).length();
     float scaledLen = kGizmoLength * dist * 0.02f;
+
+    if (usableTool() == Tool::Rotate) return hitTestCircle(ray, gizmoPos, scaledLen);
+    // Le petit cube du centre règle les trois tailles ensemble.
+    if (usableTool() == Tool::Scale) {
+        const Ogre::Vector3 seen = gizmoPos - ray.getOrigin();
+        if ((seen - ray.getDirection() * seen.dotProduct(ray.getDirection())).length() < scaledLen * 0.1f) return kAllAxes;
+    }
 
     float bestDist = scaledLen * kHitTolerance * 5.0f; // max acceptable distance
     int bestAxis = -1;
@@ -299,9 +328,13 @@ float ViewportGizmo::projectMouseOnAxis(float dx, float dy, int axis)
 {
     if (!mTarget || !mCamera) return 0;
 
-    // Project the axis direction onto screen space and dot with mouse delta
-    Ogre::Vector3 gizmoPos = mTarget->_getDerivedPosition();
-    Ogre::Vector3 axisDir = getAxisVector(axis);
+    const auto along = onScreen(mTarget->_getDerivedPosition(), getAxisVector(axis));
+    return dx * 0.002f * along.x + dy * 0.002f * along.y;
+}
+
+Ogre::Vector2 ViewportGizmo::onScreen(const Ogre::Vector3& gizmoPos, const Ogre::Vector3& axisDir) const
+{
+    const Ogre::Vector2 none(0.0f, 0.0f);
 
     auto viewMat = mCamera->getViewMatrix();
     auto projMat = mCamera->getProjectionMatrix();
@@ -312,25 +345,15 @@ float ViewportGizmo::projectMouseOnAxis(float dx, float dy, int axis)
     Ogre::Vector4 p1 = vp * Ogre::Vector4(gizmoPos.x + axisDir.x,
                                             gizmoPos.y + axisDir.y,
                                             gizmoPos.z + axisDir.z, 1);
-    if (std::fabs(p0.w) < 1e-6f || std::fabs(p1.w) < 1e-6f) return 0;
+    if (std::fabs(p0.w) < 1e-6f || std::fabs(p1.w) < 1e-6f) return none;
 
     // NDC coordinates (-1..1)
     float sx0 = p0.x / p0.w, sy0 = p0.y / p0.w;
     float sx1 = p1.x / p1.w, sy1 = p1.y / p1.w;
 
-    float screenDx = sx1 - sx0;
-    float screenDy = sy1 - sy0;
-    float screenLen = std::sqrt(screenDx * screenDx + screenDy * screenDy);
-    if (screenLen < 1e-6f) return 0;
-
-    // Normalize screen axis direction
-    screenDx /= screenLen;
-    screenDy /= screenLen;
-
-    // Project mouse delta onto screen axis (note: dy inverted for screen coords)
-    float ndx = dx * 0.002f; // normalize pixel delta
-    float ndy = -dy * 0.002f;
-    return ndx * screenDx + ndy * screenDy;
+    // Vers le bas de l'écran, comme la souris.
+    Ogre::Vector2 way(sx1 - sx0, sy0 - sy1);
+    return way.length() < 1e-6f ? none : way.normalisedCopy();
 }
 
 // ── Mouse handlers ─────────────────────────────────────────────────────────────
@@ -434,10 +457,16 @@ void ViewportGizmo::applyTranslate(float dx, float dy, bool snap)
     place(*mDAGNode, placement);
 }
 
-void ViewportGizmo::applyRotate(float dx, float /*dy*/, bool snap)
+void ViewportGizmo::applyRotate(float dx, float dy, bool snap)
 {
     const int axis = mKeyboardMode ? mConstrainedAxis : mDragAxis;
-    mTravel.x += dx * kRotateSensitivity;
+    // À la souris, le point saisi suit le geste le long de son cercle ; aux touches, la souris va de gauche à droite.
+    float turn = dx;
+    if (mDragging && axis >= 0) {
+        const auto way = onScreen(mTarget->_getDerivedPosition() + mGrabbed, getAxisVector(axis).crossProduct(mGrabbed));
+        turn = dx * way.x + dy * way.y;
+    }
+    mTravel.x += turn * kRotateSensitivity;
     auto placement = mStart;
     placement.rot[axis >= 0 ? axis : 1] += snap ? stepped(mTravel.x, 5.0f) : mTravel.x;   // sans axe : autour de la verticale
     place(*mDAGNode, placement);
@@ -450,7 +479,7 @@ void ViewportGizmo::applyScale(float dx, float /*dy*/, bool snap)
     const float factor = 1.0f + (snap ? stepped(mTravel.x, 0.1f) : mTravel.x);
     auto placement = mStart;
     for (int i = 0; i < 3; ++i)
-        if (axis < 0 || axis == i) placement.scale[i] = std::max(placement.scale[i] * factor, 0.01f);
+        if (axis < 0 || axis == kAllAxes || axis == i) placement.scale[i] = std::max(placement.scale[i] * factor, 0.01f);
     place(*mDAGNode, placement);
 }
 

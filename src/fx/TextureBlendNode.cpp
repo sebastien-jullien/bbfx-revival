@@ -1,6 +1,7 @@
 #include "TextureBlendNode.h"
 #include "../core/Animator.h"
 #include "../core/DebugLog.h"
+#include <utility>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
@@ -45,6 +46,7 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     ParamDef miDef;
     miDef.name = "mask_invert"; miDef.label = "Mask Invert";
     miDef.type = ParamType::BOOL; miDef.boolVal = false;
+    miDef.tooltip = "Layer B shows where the mask is transparent, instead of where it is opaque.";
     mSpec.addParam(miDef);
 
     // Read-only mirror for the generated material name.
@@ -172,7 +174,7 @@ void TextureBlendNode::buildMaterialIfNeeded() {
     // A texture compositor — display the textures directly, not lit-shaded.
     pass->setLightingEnabled(false);
 
-    // TUS layout: 0 = layer A (base), 1 = mask (its alpha = blend factor), 2 = layer B (blended over A).
+    // La couche 1 est toujours le masque ; voir applyBlendMode pour A et B.
 
     auto* matOutMir = mSpec.getParam("material_out");
     if (matOutMir) matOutMir->stringVal = mGeneratedMaterialName;
@@ -184,33 +186,38 @@ void TextureBlendNode::applyBlendMode() {
     if (pass->getNumTextureUnitStates() < 3) return;
     using namespace Ogre;
 
-    // TUS 0 = layer A (color = its texture, alpha = 1). TUS 1 = mask: keep the running color
-    // (= layer A), but let its alpha modulate through → after TUS 1 the running alpha = mask alpha.
-    auto* tusMask = pass->getTextureUnitState(1);
-    tusMask->setColourOperationEx(LBX_SOURCE1, LBS_CURRENT, LBS_CURRENT);   // color unchanged
-    tusMask->setAlphaOperation(LBX_SOURCE1, LBS_TEXTURE, LBS_CURRENT);      // running alpha := mask texture alpha
-
-    // TUS 2 = layer B, combined with layer A according to the blend mode (alpha = the mask).
-    auto* tusB = pass->getTextureUnitState(2);
-    switch (mBlendMode) {
-    case BlendMode::Alpha:
-        // lerp(A, B, mask) — the historic "fader" / sweep transition.
-        tusB->setColourOperationEx(LBX_BLEND_CURRENT_ALPHA, LBS_TEXTURE, LBS_CURRENT);
-        break;
-    case BlendMode::Add:
-        tusB->setColourOperationEx(LBX_ADD, LBS_TEXTURE, LBS_CURRENT);
-        break;
-    case BlendMode::Multiply:
-        tusB->setColourOperationEx(LBX_MODULATE, LBS_TEXTURE, LBS_CURRENT);
-        break;
-    case BlendMode::Screen:
-        tusB->setColourOperationEx(LBX_MODULATE_X2, LBS_TEXTURE, LBS_CURRENT);
-        break;
+    // Le résultat est « A, sauf où le masque est opaque : là, A mêlé à B ». Les trois couches se suivent, et le
+    // masque ne peut régler que ce qui est posé avant lui :
+    //   alpha                  : A, masque, B       B prend la place de A selon l'opacité du masque ;
+    //   add, multiply, screen  : B, masque, A       le masque efface B (vers le noir, ou le blanc qui ne change
+    //                                               rien à un produit), puis A s'y mêle.
+    const bool fader = mBlendMode == BlendMode::Alpha;
+    mLayerA = fader ? 0 : 2;
+    mLayerB = fader ? 2 : 0;
+    pass->getTextureUnitState(0)->setColourOperationEx(LBX_MODULATE, LBS_TEXTURE, LBS_CURRENT);
+    auto* mask = pass->getTextureUnitState(1);
+    auto* top = pass->getTextureUnitState(2);
+    if (fader) {
+        mask->setColourOperationEx(LBX_SOURCE1, LBS_CURRENT, LBS_CURRENT);
+        if (mMaskInvert) mask->setAlphaOperation(LBX_SUBTRACT, LBS_MANUAL, LBS_TEXTURE, 1.0f);
+        else mask->setAlphaOperation(LBX_SOURCE1, LBS_TEXTURE, LBS_CURRENT);
+        top->setColourOperationEx(LBX_BLEND_CURRENT_ALPHA, LBS_TEXTURE, LBS_CURRENT);
+        top->setAlphaOperation(LBX_SOURCE1, LBS_TEXTURE, LBS_CURRENT);
+    } else {
+        const auto none = mBlendMode == BlendMode::Multiply ? ColourValue::White : ColourValue::Black;
+        if (mMaskInvert) mask->setColourOperationEx(LBX_BLEND_TEXTURE_ALPHA, LBS_MANUAL, LBS_CURRENT, none);
+        else mask->setColourOperationEx(LBX_BLEND_TEXTURE_ALPHA, LBS_CURRENT, LBS_MANUAL, ColourValue::White, none);
+        mask->setAlphaOperation(LBX_SOURCE1, LBS_CURRENT, LBS_CURRENT);
+        const auto mix = mBlendMode == BlendMode::Add ? LBX_ADD : mBlendMode == BlendMode::Multiply ? LBX_MODULATE : LBX_ADD_SMOOTH;
+        top->setColourOperationEx(mix, LBS_TEXTURE, LBS_CURRENT);
+        top->setAlphaOperation(LBX_SOURCE1, LBS_CURRENT, LBS_CURRENT);
     }
-    // The material's OUTPUT alpha is uniform (= layer B's texture alpha, normally 1.0) — the mask
-    // only drives the COLOUR blend (lerp A↔B). The overall opacity is controlled by the consumer
-    // (e.g. FullscreenOverlayNode's `alpha` port), not by the mask shape — like the 2006 TextureSet.
-    tusB->setAlphaOperation(LBX_SOURCE1, LBS_TEXTURE, LBS_CURRENT);
+    // L'opacité de l'ensemble reste celle de B, 1 d'ordinaire : le masque règle le mélange, pas la transparence.
+
+    // A et B ont pu changer de couche : tout s'y repose.
+    mPrevTexA.clear();
+    mPrevTexB.clear();
+    mPrevScrollUA = mPrevScrollUB = 999.0f;
 }
 
 void TextureBlendNode::applyTUSTransforms(int tusIndex,
@@ -231,11 +238,26 @@ void TextureBlendNode::applyTUSTransforms(int tusIndex,
     prevSU = scaleU; prevSV = scaleV;
 }
 
+void TextureBlendNode::restartAt(double seconds) {
+    mScrollAccumUA = mScrollAccumVA = mScrollAccumUB = mScrollAccumVB = mRotateAccumA = mRotateAccumB = mMaskAccumU = mMaskAccumV = 0.0f;
+    mCarry = static_cast<float>(seconds);
+}
+
 void TextureBlendNode::update() {
     if (!mEnabled) return;
 
     buildMaterialIfNeeded();
     if (!mGeneratedMaterial) return;
+
+    const auto& mode = mSpec.getParam("blend_mode")->stringVal;
+    mBlendMode = mode == "add" ? BlendMode::Add : mode == "multiply" ? BlendMode::Multiply : mode == "screen" ? BlendMode::Screen : BlendMode::Alpha;
+    mMaskInvert = mSpec.getParam("mask_invert")->boolVal;
+    if (mBlendMode != mPrevBlendMode || mMaskInvert != mPrevMaskInvert) {
+        applyBlendMode();
+        rebuildShader(*mGeneratedMaterial);   // la formule du mélange est écrite dans le shader
+        mPrevBlendMode = mBlendMode;
+        mPrevMaskInvert = mMaskInvert;
+    }
 
     const auto setLayer = [this](unsigned short layer, const std::string& texture) {
         const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
@@ -269,18 +291,14 @@ void TextureBlendNode::update() {
         const char* layerSpecific = nullptr;
         if      (std::string(portName) == "tex_a_source") layerSpecific = "current_texture_a";
         else if (std::string(portName) == "tex_b_source") layerSpecific = "current_texture_b";
-        for (auto* src : animator->getSourceNodes(it->second)) {
-            if (!src) continue;
-            auto* sp = src->getParamSpec();
+        for (const auto* output : animator->getSourcePorts(it->second)) {
+            const auto* sp = output->getNode()->getParamSpec();
             if (!sp) continue;
             if (layerSpecific) {
                 auto* p = sp->getParam(layerSpecific);
                 if (p && !p->stringVal.empty()) return p->stringVal;
             }
-            for (const char* m : {"current_texture", "texture_out", "texture", "material_out"}) {
-                auto* p = sp->getParam(m);
-                if (p && !p->stringVal.empty()) return p->stringVal;
-            }
+            if (auto made = offeredBy(*output, {"current_texture", "texture_out", "texture", "material_out"}); !made.empty()) return made;
         }
         return std::string();
     };
@@ -290,32 +308,16 @@ void TextureBlendNode::update() {
     if (texBName.empty() && texBParam) texBName = texBParam->stringVal;
 
     if (!texAName.empty() && texAName != mPrevTexA) {
-        setLayer(0, texAName);
+        setLayer(mLayerA, texAName);
         mPrevTexA = texAName;
     }
     if (!texBName.empty() && texBName != mPrevTexB) {
-        setLayer(2, texBName);   // layer B = TUS 2
+        setLayer(mLayerB, texBName);
         mPrevTexB = texBName;
     }
     if (maskParam && maskParam->stringVal != mPrevMask && !maskParam->stringVal.empty()) {
         setLayer(1, maskParam->stringVal);   // mask = TUS 1
         mPrevMask = maskParam->stringVal;
-    }
-
-    // Sync blend_mode from ParamSpec
-    auto* bmParam = mSpec.getParam("blend_mode");
-    if (bmParam) {
-        BlendMode requested = BlendMode::Alpha;
-        if      (bmParam->stringVal == "add")      requested = BlendMode::Add;
-        else if (bmParam->stringVal == "multiply") requested = BlendMode::Multiply;
-        else if (bmParam->stringVal == "screen")   requested = BlendMode::Screen;
-        else                                        requested = BlendMode::Alpha;
-        mBlendMode = requested;
-    }
-    if (mBlendMode != mPrevBlendMode) {
-        applyBlendMode();
-        rebuildShader(*mGeneratedMaterial);   // la formule du mélange est écrite dans le shader
-        mPrevBlendMode = mBlendMode;
     }
 
     // Apply per-layer animation transforms (delta-detected internally).
@@ -331,6 +333,7 @@ void TextureBlendNode::update() {
     {
         const float dt = getf("dt", 1.0f / 60.0f);
 
+        const float past = dt + std::exchange(mCarry, 0.0f);
         // Lot AV — factor (multiplicateur layer B) + amps (clamp ±) à appliquer
         // AVANT intégration. Reproduction des `setSpeedBounds(-2u, 2u, -2v, 2v)`
         // + `setSpeed(u[i], v[i]) où u[2] = u[1] * factor` du 2006.
@@ -347,14 +350,14 @@ void TextureBlendNode::update() {
         const float spd_ub = clamp_speed(getf("scroll_u_b_speed", 0.0f) * factor, u_amp);
         const float spd_vb = clamp_speed(getf("scroll_v_b_speed", 0.0f) * factor, v_amp);
 
-        mScrollAccumUA += dt * spd_ua;
-        mScrollAccumVA += dt * spd_va;
-        mScrollAccumUB += dt * spd_ub;
-        mScrollAccumVB += dt * spd_vb;
-        mRotateAccumA  += dt * getf("rotate_a_speed",   0.0f);
-        mRotateAccumB  += dt * getf("rotate_b_speed",   0.0f);
-        mMaskAccumU    += dt * getf("mask_offset_u_speed", 0.0f);
-        mMaskAccumV    += dt * getf("mask_offset_v_speed", 0.0f);
+        mScrollAccumUA += past * spd_ua;
+        mScrollAccumVA += past * spd_va;
+        mScrollAccumUB += past * spd_ub;
+        mScrollAccumVB += past * spd_vb;
+        mRotateAccumA  += past * getf("rotate_a_speed",   0.0f);
+        mRotateAccumB  += past * getf("rotate_b_speed",   0.0f);
+        mMaskAccumU    += past * getf("mask_offset_u_speed", 0.0f);
+        mMaskAccumV    += past * getf("mask_offset_v_speed", 0.0f);
         static int s_dbg_n = 0;
         if (s_dbg_n++ % 60 == 0) {
             BBFX_DLOG("[BLD " << getName() << "] dt=" << dt
@@ -369,13 +372,13 @@ void TextureBlendNode::update() {
         }
     }
 
-    applyTUSTransforms(0,
+    applyTUSTransforms(mLayerA,
         mScrollAccumUA + getf("scroll_u_a", 0), mScrollAccumVA + getf("scroll_v_a", 0),
         mRotateAccumA  + getf("rotate_a",   0),
         getf("tex_scale_u_a", 1), getf("tex_scale_v_a", 1),
         mPrevScrollUA, mPrevScrollVA, mPrevRotateA, mPrevScaleUA, mPrevScaleVA);
 
-    applyTUSTransforms(2,                               // layer B = TUS 2
+    applyTUSTransforms(mLayerB,
         mScrollAccumUB + getf("scroll_u_b", 0), mScrollAccumVB + getf("scroll_v_b", 0),
         mRotateAccumB  + getf("rotate_b",   0),
         getf("tex_scale_u_b", 1), getf("tex_scale_v_b", 1),
@@ -388,18 +391,6 @@ void TextureBlendNode::update() {
         moveLayer(*mGeneratedMaterial, 1, [&](Ogre::TextureUnitState& layer) { layer.setTextureScroll(maskOffU, maskOffV); });
         mPrevMaskOffsetU = maskOffU;
         mPrevMaskOffsetV = maskOffV;
-    }
-
-    // Mask invert via address mode toggle (mirror vs wrap on the mask layer = TUS 1).
-    auto* miParam = mSpec.getParam("mask_invert");
-    bool invert = (miParam ? miParam->boolVal : false);
-    if (invert != mPrevMaskInvert) {
-        Ogre::Sampler::UVWAddressingMode am{};
-        am.u = invert ? Ogre::TextureUnitState::TAM_MIRROR : Ogre::TextureUnitState::TAM_WRAP;
-        am.v = am.u;
-        am.w = am.u;
-        onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(1)->setTextureAddressingMode(am); });
-        mPrevMaskInvert = invert;
     }
 
     // Le mélange à plat, à la taille de sa plus grande couche.

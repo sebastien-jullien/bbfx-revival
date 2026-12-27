@@ -1,4 +1,5 @@
 #include "FullscreenOverlayNode.h"
+#include "../../fx/Picture.h"
 #include "../../core/Meter.h"
 #include "MaterialOpacity.h"
 #include "../../core/NodeSettings.h"
@@ -215,10 +216,8 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
     auto it = inputs.find("material_source");
     if (it == inputs.end()) return std::string();
 
-    auto sources = animator->getSourceNodes(it->second);
-    for (auto* src : sources) {
-        if (!src) continue;
-        auto* spec = src->getParamSpec();
+    for (const auto* output : animator->getSourcePorts(it->second)) {
+        auto* spec = output->getNode()->getParamSpec();
         if (!spec) continue;
         // Live producers expose `material_out` (Pattern 2). Their material
         // mutates each frame and MUST be bound directly, not cloned.
@@ -231,15 +230,7 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
             // material_out points to a not-yet-created material → fall through to
             // the auto-wrap path below as a static fallback.
         }
-        static const char* kMirrors[] = {
-            "texture_out",      // Grayscale, NoiseTexture, Spectrogram
-            "texture",          // legacy mirror
-            "current_texture",  // TextureCycleNode
-        };
-        for (const char* mname : kMirrors) {
-            auto* p = spec->getParam(mname);
-            if (!p || p->stringVal.empty()) continue;
-            const std::string& v = p->stringVal;
+        if (const std::string v = offeredBy(*output, {"texture_out", "texture", "current_texture"}); !v.empty()) {
             // Material existant ? direct (clone-able — not a live mutator).
             auto& mm = Ogre::MaterialManager::getSingleton();
             if (mm.getByName(v).get()) return v;

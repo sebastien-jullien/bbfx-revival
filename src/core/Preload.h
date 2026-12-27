@@ -1,11 +1,14 @@
 #pragma once
 
+#include "Gl.h"
+
 #include <OgreMaterial.h>
 #include <OgreMesh.h>
 
 #include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 
@@ -50,7 +53,9 @@ public:
 private:
     struct Reading {
         Ogre::TexturePtr texture;
-        std::future<std::unique_ptr<Ogre::Image>> image;
+        std::future<std::unique_ptr<Ogre::Image>> coming;
+        std::unique_ptr<Ogre::Image> image;         // lue
+        std::optional<gl::Sending> sending;         // en route vers la carte
     };
     std::map<std::string, Reading> mReading;    // par nom de texture
     std::set<std::string> mRefused;             // illisibles : laissées à OGRE, qui les signale

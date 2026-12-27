@@ -31,8 +31,15 @@ public:
     /// Nom de fichier daté qui n'existe pas encore dans `folder` : rien n'est jamais écrasé.
     static std::filesystem::path datedFile(const std::filesystem::path& folder, const std::string& extension);
 
+    /// Met en place un fichier écrit à côté : il est d'abord posé sur le disque, puis il prend la place de
+    /// l'autre. Une coupure de courant laisse l'ancien ou le nouveau, jamais un fichier vide.
+    static void putInPlace(const std::filesystem::path& draft, const std::filesystem::path& file);
+
     /// Dossier du programme, où se trouvent `lua`, `resources` et `data`. On n'y écrit jamais.
     static std::filesystem::path programDir();
+
+    /// Dossier des sources quand le programme y a été compilé, sinon vide : les contenus se lisent alors là.
+    static std::filesystem::path sourceDir();
 
     /// Le programme lui-même.
     static std::filesystem::path programFile();

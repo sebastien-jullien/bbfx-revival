@@ -15,6 +15,7 @@
 #include "../MarkdownRenderer.h"
 #include "../ToastSystem.h"
 #include "../dialogs/PermissionPromptDialog.h"
+#include "../dialogs/PluginInstall.h"
 
 namespace bbfx {
 
@@ -468,32 +469,6 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     }
 }
 
-void CommunityBrowserPanel::startInstall(const CommunityIndexEntry& e) {
-    if (e.downloadUrl.empty()) {
-        ToastSystem::instance().toast("No downloadUrl for " + e.id,
-                                        ToastSeverity::Error, 5.0f);
-        return;
-    }
-
-    // We don't know the plugin's permissions for sure until after the ZIP
-    // is extracted (the index may lag the manifest). The install pipeline
-    // (StudioApp::promptInstallZip) re-parses and prompts. Here we just
-    // download + chain into that flow through PluginManager::installFromUrl.
-    std::string id = e.id;
-    ToastSystem::instance().toast("Downloading " + e.name + "...",
-                                   ToastSeverity::Info, 2.5f);
-    PluginManager::instance().installFromUrl(e.downloadUrl, e.sha256,
-        [id](bool ok, const std::string& installedId, const std::string& error) {
-            if (!ok) {
-                ToastSystem::instance().toast(
-                    "Install failed (" + id + "): " + error,
-                    ToastSeverity::Error, 7.0f);
-                return;
-            }
-            ToastSystem::instance().toast(
-                "Installed '" + installedId + "'",
-                ToastSeverity::Info, 4.0f);
-        });
-}
+void CommunityBrowserPanel::startInstall(const CommunityIndexEntry& e) { PluginInstall::fromCatalog(e); }
 
 } // namespace bbfx

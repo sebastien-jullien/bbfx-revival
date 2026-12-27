@@ -36,9 +36,14 @@ MultiTextureBankNode::MultiTextureBankNode(const std::string& name)
         sDef.type = ParamType::STRING; sDef.stringVal = "";
         sDef.readOnly = true;
         sDef.tooltip = "Read-only: live texture name in slot " + std::to_string(i)
-                     + ". Routable to MaterialBridgeNode auto-wrap.";
+                     + ". Link the output of the same slot to show it.";
         mSpec.addParam(sDef);
     }
+
+    ParamDef first;
+    first.name = "texture_out"; first.label = "Texture (out)"; first.type = ParamType::STRING; first.readOnly = true;
+    first.tooltip = "The picture of slot 0, for a link that names no slot.";
+    mSpec.addParam(first);
 
     setParamSpec(&mSpec);
 
@@ -49,6 +54,11 @@ MultiTextureBankNode::MultiTextureBankNode(const std::string& name)
     addInput(new AnimationPort("goto_index",   -1.0f));
 
     addOutput(new AnimationPort("current_preset_index", 0.0f));
+    for (int i = 0; i < 4; ++i) {
+        const auto slot = "slot_" + std::to_string(i);
+        addOutput(new AnimationPort(slot, 0.0f));
+        setPortTooltip(slot, "The picture of this slot. Link it to an input that takes a picture: tex_a_source, material_source... 1 while there is one.");
+    }
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
     setPortTooltip("preset_index",         "Direct integer index of the active preset (overrides next/prev triggers).");
@@ -122,7 +132,9 @@ void MultiTextureBankNode::writeMirrors() {
         } else {
             mir->stringVal = "";
         }
+        getOutputs().at("slot_" + std::to_string(i))->setValue(mir->stringVal.empty() ? 0.0f : 1.0f);
     }
+    mSpec.getParam("texture_out")->stringVal = mSpec.getParam("slot_0_texture")->stringVal;
 }
 
 void MultiTextureBankNode::update() {

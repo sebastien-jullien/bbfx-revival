@@ -27,6 +27,7 @@ return {
         dbg.create("ColorShiftNode",        "hue")
         dbg.create("MathNode",              "hue_anim")
         dbg.create("ParticleNode",          "galaxy")
+        dbg.create("MapperNode",            "galaxy_rate")
         dbg.create("ParticleNode",          "confetti")
         dbg.create("BeatTriggerNode",       "beat_trig")
         dbg.create("TheoraClipNode",        "clip_bg")
@@ -46,10 +47,10 @@ return {
         dbg.set("geosphere","position.y",20.0)
         dbg.set("geosphere","scale.x",0.05); dbg.set("geosphere","scale.y",0.05); dbg.set("geosphere","scale.z",0.05)
         dbg.set_param("knot", "mesh_file", "knot.mesh"); dbg.set_param("knot","material","BaseWhite")
-        dbg.set("knot","position.x",90.0); dbg.set("knot","position.z",-40.0)
+        dbg.set("knot","position.x",78.0); dbg.set("knot","position.z",-40.0); dbg.set("knot","scale.x",0.32); dbg.set("knot","scale.y",0.32); dbg.set("knot","scale.z",0.32)
 
         dbg.set("perlin","density",5.0); dbg.set("perlin","displacement",0.3); dbg.set("perlin","timeDensity",1.33)
-        dbg.set("wave","amplitude",8.0); dbg.set("wave","frequency",3.0); dbg.set("wave","speed",4.5)
+        dbg.set("wave","amplitude",8.0); dbg.set("wave","frequency",0.12); dbg.set("wave","speed",4.5)
         dbg.set("hue","brightness",1.3); dbg.set("hue","saturation",1.1)
         dbg.set("hue_anim","operation",2.0); dbg.set("hue_anim","b",180.0)
 
@@ -97,7 +98,8 @@ return {
         dbg.set("galaxy","speed",3.0)
         dbg.set_param("beat_trig","attack","0.005"); dbg.set_param("beat_trig","decay","0.0375")
         dbg.link("time","beatFrac","galaxy","color.b")
-        dbg.link("time","beat","galaxy","emission_rate")
+        dbg.set("galaxy_rate","out_min",240.0); dbg.set("galaxy_rate","out_max",60.0)   -- particules par seconde
+        dbg.link("time","beatFrac","galaxy_rate","in"); dbg.link("galaxy_rate","out","galaxy","emission_rate")
         dbg.link("beat_trig","trigger","confetti","enabled")
 
         -- Background video → fullscreen overlay (camera-locked).

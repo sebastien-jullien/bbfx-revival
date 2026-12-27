@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-25T03:29:33Z",
+  "created": "2026-12-26T09:01:34Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -72,6 +72,7 @@
       "backgroundImage": "",
       "canvasHeight": 3.0,
       "canvasWidth": 10.0,
+      "origin": "top",
       "zones": []
     }
   },
@@ -122,30 +123,42 @@
       {
         "from_node": "beat",
         "from_port": "beat",
+        "to_node": "flames",
+        "to_port": "in"
+      },
+      {
+        "from_node": "flames",
+        "from_port": "out",
         "to_node": "fire",
         "to_port": "emission_rate"
       },
       {
-        "from_node": "beat",
-        "from_port": "beat",
+        "from_node": "flames",
+        "from_port": "out",
         "to_node": "galaxy",
         "to_port": "emission_rate"
       },
       {
         "from_node": "time",
         "from_port": "beatFrac",
+        "to_node": "gusts",
+        "to_port": "in"
+      },
+      {
+        "from_node": "gusts",
+        "from_port": "out",
         "to_node": "snowfall",
         "to_port": "emission_rate"
       },
       {
-        "from_node": "time",
-        "from_port": "beatFrac",
+        "from_node": "gusts",
+        "from_port": "out",
         "to_node": "magicdust",
         "to_port": "emission_rate"
       },
       {
-        "from_node": "time",
-        "from_port": "beatFrac",
+        "from_node": "gusts",
+        "from_port": "out",
         "to_node": "neontrail",
         "to_port": "emission_rate"
       },
@@ -207,13 +220,13 @@
         ],
         "ports": {
           "audio": 0.0,
-          "dt": 0.020220300182700157,
+          "dt": 0.016356099396944046,
           "enabled": 1.0,
           "sensitivity": 0.5
         },
         "position": {
           "x": 1020.0,
-          "y": 404.0
+          "y": 0.0
         },
         "type": "BeatDetectorNode"
       },
@@ -287,9 +300,9 @@
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.2865879535675049,
-          "beatFrac": 0.2865879535675049,
-          "dt": 0.020220300182700157,
+          "beat": 0.13927380740642548,
+          "beatFrac": 0.13927380740642548,
+          "dt": 0.016356099396944046,
           "enabled": 1.0
         },
         "position": {
@@ -342,7 +355,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.020220300182700157,
+          "dt": 0.016356099396944046,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -354,7 +367,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 0.0
+          "y": 184.0
         },
         "type": "CameraNode"
       },
@@ -378,7 +391,8 @@
         ],
         "outputNames": [],
         "params": {
-          "enabled": true,
+          "enabled": false,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/Confetti"
         },
@@ -425,15 +439,16 @@
         "outputNames": [],
         "params": {
           "enabled": true,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/Fire"
         },
         "ports": {
           "color.a": -1.0,
           "color.b": -1.0,
-          "color.g": 0.2865879535675049,
-          "color.r": 0.2865879535675049,
-          "emission_rate": 0.0,
+          "color.g": 0.13927380740642548,
+          "color.r": 0.13927380740642548,
+          "emission_rate": 120.0,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -445,10 +460,43 @@
           "velocity": -1.0
         },
         "position": {
-          "x": 1360.0,
+          "x": 1700.0,
           "y": 0.0
         },
         "type": "ParticleNode"
+      },
+      {
+        "id": "flames",
+        "inputNames": [
+          "curve",
+          "enabled",
+          "in",
+          "in_max",
+          "in_min",
+          "out_max",
+          "out_min"
+        ],
+        "outputNames": [
+          "out"
+        ],
+        "params": {
+          "clamp": true,
+          "curve": "linear"
+        },
+        "ports": {
+          "curve": 0.0,
+          "enabled": 1.0,
+          "in": 0.0,
+          "in_max": 1.0,
+          "in_min": 0.0,
+          "out_max": 480.0,
+          "out_min": 120.0
+        },
+        "position": {
+          "x": 1360.0,
+          "y": 0.0
+        },
+        "type": "MapperNode"
       },
       {
         "id": "galaxy",
@@ -471,15 +519,16 @@
         "outputNames": [],
         "params": {
           "enabled": true,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/Galaxy"
         },
         "ports": {
           "color.a": -1.0,
-          "color.b": 0.2865879535675049,
+          "color.b": 0.13927380740642548,
           "color.g": -1.0,
           "color.r": -1.0,
-          "emission_rate": 0.0,
+          "emission_rate": 120.0,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -491,10 +540,43 @@
           "velocity": -1.0
         },
         "position": {
-          "x": 1360.0,
+          "x": 1700.0,
           "y": 404.0
         },
         "type": "ParticleNode"
+      },
+      {
+        "id": "gusts",
+        "inputNames": [
+          "curve",
+          "enabled",
+          "in",
+          "in_max",
+          "in_min",
+          "out_max",
+          "out_min"
+        ],
+        "outputNames": [
+          "out"
+        ],
+        "params": {
+          "clamp": true,
+          "curve": "linear"
+        },
+        "ports": {
+          "curve": 0.0,
+          "enabled": 1.0,
+          "in": 0.13927380740642548,
+          "in_max": 1.0,
+          "in_min": 0.0,
+          "out_max": 40.0,
+          "out_min": 240.0
+        },
+        "position": {
+          "x": 680.0,
+          "y": 522.0
+        },
+        "type": "MapperNode"
       },
       {
         "id": "light",
@@ -555,7 +637,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 992.0
+          "y": 2204.0
         },
         "type": "LightNode"
       },
@@ -580,6 +662,7 @@
         "outputNames": [],
         "params": {
           "enabled": true,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/MagicDust"
         },
@@ -587,8 +670,8 @@
           "color.a": -1.0,
           "color.b": -1.0,
           "color.g": -1.0,
-          "color.r": 0.2865879535675049,
-          "emission_rate": 0.2865879535675049,
+          "color.r": 0.13927380740642548,
+          "emission_rate": 212.14523315429688,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -601,7 +684,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 1440.0
+          "y": 992.0
         },
         "type": "ParticleNode"
       },
@@ -626,15 +709,16 @@
         "outputNames": [],
         "params": {
           "enabled": true,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/NeonTrail"
         },
         "ports": {
           "color.a": -1.0,
           "color.b": -1.0,
-          "color.g": 0.2865879535675049,
+          "color.g": 0.13927380740642548,
           "color.r": -1.0,
-          "emission_rate": 0.2865879535675049,
+          "emission_rate": 212.14523315429688,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -647,7 +731,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 1844.0
+          "y": 1396.0
         },
         "type": "ParticleNode"
       },
@@ -672,15 +756,16 @@
         "outputNames": [],
         "params": {
           "enabled": true,
+          "rate_zero": "stops",
           "target_entity": "",
           "template": "BBFx/Snowfall"
         },
         "ports": {
           "color.a": -1.0,
-          "color.b": 0.2865879535675049,
+          "color.b": 0.13927380740642548,
           "color.g": -1.0,
           "color.r": -1.0,
-          "emission_rate": 0.2865879535675049,
+          "emission_rate": 212.14523315429688,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -693,7 +778,7 @@
         },
         "position": {
           "x": 1020.0,
-          "y": 2248.0
+          "y": 1800.0
         },
         "type": "ParticleNode"
       },
@@ -726,6 +811,7 @@
     "videos": []
   },
   "midi_mappings": [],
+  "modified": "2026-12-26T09:01:34Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -885,5 +971,5 @@
     "bpm": 128.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.0"
+  "version": "3.6.1"
 }

@@ -37,6 +37,8 @@ public:
     void forget(const ShotNode& shot);
     /// Le plan en cours est à sa place dans le morceau : il attend avec lui pendant la pause.
     void hold();
+    /// Une partie rejouée part de ce battement. Un plan que la partition lance reprend sa place juste après.
+    void restartAt(double beat);
     /// Comme avant le premier lancement : aucun plan n'est lancé.
     void rest();
     void forgetScene(Ogre::SceneManager* scene) { mRigs.erase(scene); if (mLastScene == scene) mLastScene = nullptr; }

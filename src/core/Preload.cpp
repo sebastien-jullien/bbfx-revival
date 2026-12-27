@@ -1,4 +1,5 @@
 #include "Preload.h"
+#include "KeptGlState.h"
 
 #include <OgreCodec.h>
 #include <OgreMaterialManager.h>
@@ -9,6 +10,7 @@
 #include <OgreTextureManager.h>
 #include <OgreTextureUnitState.h>
 
+#include <algorithm>
 #include <chrono>
 
 namespace bbfx {
@@ -40,14 +42,14 @@ static bool isPicture(const std::string& name) {
 }
 
 bool Preload::ready(const Ogre::TexturePtr& texture) {
-    if (mAtOnce || !texture || texture->isLoaded() || texture->isManuallyLoaded()) return true;
-    if ((texture->getUsage() & Ogre::TU_RENDERTARGET) || texture->getTextureType() != Ogre::TEX_TYPE_2D) return true;
+    if (mAtOnce || !texture) return true;
     const auto& name = texture->getName();
-    if (mRefused.contains(name)) return true;
-    if (mReading.contains(name)) {
+    if (mReading.contains(name)) {      // d'abord : en route vers la carte, OGRE la croit déjà chargée
         noteWaiting();
         return false;
     }
+    if (texture->isLoaded() || texture->isManuallyLoaded() || mRefused.contains(name)) return true;
+    if ((texture->getUsage() & Ogre::TU_RENDERTARGET) || texture->getTextureType() != Ogre::TEX_TYPE_2D) return true;
     // Le fichier s'ouvre ici ; seuls sa lecture et son décodage se font à côté.
     const auto stream = Ogre::ResourceGroupManager::getSingleton().openResource(name, texture->getGroup(), nullptr, false);
     if (!stream || !isPicture(name)) return true;
@@ -55,7 +57,7 @@ bool Preload::ready(const Ogre::TexturePtr& texture) {
         auto image = std::make_unique<Ogre::Image>();
         image->load(stream, kind);
         return fourBytes(std::move(image));
-    })});
+    }), nullptr, std::nullopt});
     noteWaiting();
     return false;
 }
@@ -91,20 +93,45 @@ bool Preload::ready(const Ogre::Mesh& mesh) {
     return all;
 }
 
+/// Quatre octets par point, sans réduction fournie ni conversion demandée : la carte les prend tels quels.
+static bool isPlain(const Ogre::Texture& texture, const Ogre::Image& image) {
+    return (image.getFormat() == Ogre::PF_X8B8G8R8 || image.getFormat() == Ogre::PF_A8B8G8R8) && image.getNumMipmaps() == 0 && image.getDepth() == 1
+        && image.getNumFaces() == 1 && texture.getDesiredFormat() == Ogre::PF_UNKNOWN && texture.getDesiredIntegerBitDepth() == 0 && texture.getGamma() == 1.0f;
+}
+
 void Preload::update() {
     ++mFrame;
-    for (auto it = mReading.begin(); it != mReading.end(); ++it) {
-        if (it->second.image.wait_for(std::chrono::seconds(0)) != std::future_status::ready) continue;
-        auto [texture, reading] = std::move(it->second);
-        mReading.erase(it);
-        try {
-            const auto image = reading.get();
-            if (!texture->isLoaded()) texture->loadImage(*image);
-        } catch (const std::exception&) {
-            mRefused.insert(texture->getName());
+    // Une seule à la fois est en route vers la carte.
+    auto next = std::find_if(mReading.begin(), mReading.end(), [](const auto& one) { return one.second.sending.has_value(); });
+    if (next == mReading.end())
+        next = std::find_if(mReading.begin(), mReading.end(), [](const auto& one) { return one.second.coming.wait_for(std::chrono::seconds(0)) == std::future_status::ready; });
+    if (next == mReading.end()) return;
+    auto& [texture, coming, image, sending] = next->second;
+    try {
+        if (!sending) {
+            image = coming.get();
+            if (!texture->isLoaded() && !isPlain(*texture, *image)) texture->loadImage(*image);
+            if (!texture->isLoaded()) {
+                texture->setWidth(image->getWidth());
+                texture->setHeight(image->getHeight());
+                texture->setDepth(1);
+                texture->setFormat(image->getFormat());
+                texture->createInternalResources();     // sa place est faite : pour OGRE, elle est chargée
+                sending.emplace(image->getData(), static_cast<int>(image->getWidth()), static_cast<int>(image->getHeight()), GL_RGBA, GL_UNSIGNED_BYTE, 4);
+            }
         }
-        return;
+        if (sending) {
+            const KeptGlState kept;
+            gl::load();
+            glBindTexture(GL_TEXTURE_2D, gl::idOf(texture));
+            while (!sending->step())
+                if (!mAtOnce) return;
+            if (texture->getNumMipmaps() > 0) gl::GenerateMipmap(GL_TEXTURE_2D);
+        }
+    } catch (const std::exception&) {
+        mRefused.insert(texture->getName());
     }
+    mReading.erase(next);
 }
 
 void Preload::release() {

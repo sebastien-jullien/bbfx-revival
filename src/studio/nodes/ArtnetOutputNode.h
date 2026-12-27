@@ -35,6 +35,8 @@ public:
     explicit ArtnetOutputNode(const std::string& name = "");
     ~ArtnetOutputNode() override;
     void update() override;
+    /// Éteint, le nœud met ses canaux à zéro : une lampe garde sans fin la dernière valeur reçue.
+    void setEnabled(bool en) override;
     void rebuildFromParams() override { rebuildPorts(channelCount()); }
     std::string getTypeName() const override { return "ArtnetOutputNode"; }
 
@@ -52,6 +54,7 @@ public:
 private:
     int channelCount() const;
     void rebuildPorts(int count);
+    void goDark();
     void sendPacket(const std::string& ip, int universe, const std::vector<uint8_t>& data);
 
     ParamSpec mSpec;
@@ -62,6 +65,8 @@ private:
 
     std::chrono::steady_clock::time_point mLastSend;
     bool mFirstSend = true;
+    std::string mLitAddress;        ///< où sont allées les dernières valeurs
+    int mLitUniverse = 0;
 
 #ifdef _WIN32
     SOCKET mSocket = INVALID_SOCKET;

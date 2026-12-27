@@ -236,12 +236,18 @@ std::vector<Animator::LinkInfo> Animator::getLinks() const {
     return result;
 }
 
-std::vector<AnimationNode*> Animator::getSourceNodes(AnimationPort* targetPort) const {
+std::vector<AnimationPort*> Animator::getSourcePorts(AnimationPort* targetPort) const {
     Lock guard(mMutex);
-    std::vector<AnimationNode*> result;
+    std::vector<AnimationPort*> result;
     if (auto it = mPorts.find(targetPort); it != mPorts.end())
         for (const auto& source : it->second.sources)
-            if (source.port->getNode()) result.push_back(source.port->getNode());
+            if (source.port->getNode()) result.push_back(source.port);
+    return result;
+}
+
+std::vector<AnimationNode*> Animator::getSourceNodes(AnimationPort* targetPort) const {
+    std::vector<AnimationNode*> result;
+    for (auto* port : getSourcePorts(targetPort)) result.push_back(port->getNode());
     return result;
 }
 

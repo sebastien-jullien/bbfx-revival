@@ -40,6 +40,8 @@ public:
 
     void update() override;
     void cleanup() override;
+    /// Éteint, le nœud met ses LED à zéro : elles gardent sans fin la dernière valeur reçue.
+    void setEnabled(bool en) override;
     std::string getTypeName() const override { return "ArtnetVideoMapperNode"; }
 
     int  getLastPacketCount() const { return mLastPacketCount; }
@@ -73,6 +75,14 @@ private:
     std::chrono::steady_clock::time_point mLastSendTime{};
     std::chrono::steady_clock::time_point mLastReadbackTime{}; // C2 — rate-limit du readback RTT
     uint8_t mSequence = 0;
+    /// Où sont allées les dernières valeurs, et combien d'octets par univers.
+    struct Lit {
+        std::string address;
+        int first = 0;
+        std::vector<std::size_t> sizes;
+        bool operator==(const Lit&) const = default;
+    } mLit;
+    void goDark();
 
     // C2 — readback de la texture upstream (port `source_texture`) vers mSource,
     // downsamplé à mPixelCountX × mPixelCountY. Remplace l'alimentation test-only.

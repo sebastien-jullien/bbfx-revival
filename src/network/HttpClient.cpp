@@ -274,9 +274,19 @@ bool HttpClient::waitIdle(int timeoutSeconds) {
 
 // ── Transports ─────────────────────────────────────────────────────────────
 
+/// Un transport vers le Web, et rien d'autre : curl sait aussi lire les fichiers du disque (`file://`).
+/// Une adresse sûre ne renvoie jamais vers une adresse qui ne l'est pas.
+static CURL* openWeb() {
+    CURL* c = curl_easy_init();
+    if (!c) return nullptr;
+    curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
+    curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    return c;
+}
+
 static HttpResponse doGetSync(const std::string& url, int timeoutSeconds) {
     HttpResponse r;
-    CURL* c = curl_easy_init();
+    CURL* c = openWeb();
     if (!c) { r.error = "curl_easy_init failed"; return r; }
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
@@ -307,7 +317,7 @@ static HttpResponse doMethodBodySync(const std::string& method,
                                           const std::map<std::string, std::string>& headers,
                                           int timeoutSeconds) {
     HttpResponse r;
-    CURL* c = curl_easy_init();
+    CURL* c = openWeb();
     if (!c) { r.error = "curl_easy_init failed"; return r; }
     curl_slist* hdrs = nullptr;
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
@@ -382,7 +392,7 @@ void HttpClient::post(const std::string& url,
     WorkItem item;
     item.run = [this, url, body, headers, cb, timeoutSeconds]() {
         HttpResponse r;
-        CURL* c = curl_easy_init();
+        CURL* c = openWeb();
         if (!c) { r.error = "curl_easy_init failed"; }
         curl_slist* hdrs = nullptr;
         if (c) {
@@ -440,7 +450,7 @@ void HttpClient::download(HttpDownloadRequest req) {
                 link.mainMtx = &self->mMainMtx;
                 link.mainQueue = &self->mMainQueue;
 
-                CURL* c = curl_easy_init();
+                CURL* c = openWeb();
                 if (!c) {
                     error = "curl_easy_init failed";
                 } else {

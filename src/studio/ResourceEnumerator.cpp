@@ -4,6 +4,8 @@
 #include "../core/UserPaths.h"
 #include <OgreMeshManager.h>
 #include <OgreMaterialManager.h>
+#include <OgrePass.h>
+#include <OgreTechnique.h>
 #include <OgreTextureManager.h>
 #include <OgreTexture.h>
 #include <OgreResourceGroupManager.h>
@@ -82,13 +84,29 @@ const std::vector<std::string>& ResourceEnumerator::listTextures() {
     return listing.get([] { return scanAll({"*.png", "*.jpg", "*.tga", "*.dds", "*.bmp"}); });
 }
 
+/// Vrai si une matière s'applique à un objet. Les autres sont au programme : effets d'image, ombres, textes, essaims,
+/// rubans, outils d'OGRE. Elles ne donnent rien sur un objet, et se demandent toujours par leur nom.
+static bool suitsObjects(const Ogre::Material& material) {
+    static const char* tools[] = {"Ogre/Compositor/", "Ogre/Debug/", "Ogre/Stencil", "Ogre/TextureShadow",
+                                  "Core/", "Cursor/", "Debug_", "bbfx/", "BBFx/SkyAround"};
+    const auto& name = material.getName();
+    if (std::any_of(std::begin(tools), std::end(tools), [&](const char* tool) { return name.starts_with(tool); })) return false;
+    if (!material.getNumTechniques() || !material.getTechnique(0)->getNumPasses()) return true;
+    const auto* pass = material.getTechnique(0)->getPass(0);
+    if (!pass->hasVertexProgram()) return true;
+    // Nos programmes de points dessinent chacun une forme à eux, sauf celui des matières physiques.
+    const auto& program = pass->getVertexProgramName();
+    return !program.starts_with("StdQuad") && (!program.starts_with("BBFx/") || program == "BBFx/MatterVertex");
+}
+
 const std::vector<std::string>& ResourceEnumerator::listMaterials() {
     static Listing listing;
     return listing.get([] {
         std::vector<std::string> names;
         // Sans fichier d'origine, c'est une copie qu'un nœud a faite pour lui, sauf ce que l'utilisateur a créé.
         for (const auto& [handle, material] : Ogre::MaterialManager::getSingleton().getResourceIterator())
-            if (const auto& name = material->getName(); !material->getOrigin().empty() || name == "BaseWhite" || MaterialEdits::instance().isCreated(name)) names.push_back(name);
+            if (const auto& name = material->getName(); (!material->getOrigin().empty() && suitsObjects(static_cast<const Ogre::Material&>(*material)))
+                                                        || name == "BaseWhite" || MaterialEdits::instance().isCreated(name)) names.push_back(name);
         return names;
     });
 }
@@ -155,6 +173,8 @@ static std::vector<std::string> scanLuaDir(const std::string& dir) {
 namespace {
 const std::string kDeliveredPresets = "lua/presets", kDeliveredScenes = "lua/scenes";      // effets et scènes jouables
 std::string savedPresets() { return UserPaths::documentsDir("presets").string(); }
+/// Un preset personnel qui porte le nom d'un livré se demande par ce nom-là : ni l'un ni l'autre n'est caché.
+const std::string kMine = " (mine)";
 } // namespace
 
 const std::vector<std::string>& ResourceEnumerator::listPresets() {
@@ -168,7 +188,10 @@ const std::vector<std::string>& ResourceEnumerator::listPresets() {
         scanned = changed;
         sPresets = scanLuaDir(kDeliveredPresets);
         for (auto& name : scanLuaDir(kDeliveredScenes)) sPresets.push_back(std::move(name));
-        for (auto& name : scanLuaDir(savedPresets())) sPresets.push_back(std::move(name));
+        std::sort(sPresets.begin(), sPresets.end());
+        const auto delivered = sPresets;
+        for (const auto& name : scanLuaDir(savedPresets()))
+            sPresets.push_back(std::binary_search(delivered.begin(), delivered.end(), name) ? name + kMine : name);
         std::sort(sPresets.begin(), sPresets.end());
         sPresets.erase(std::unique(sPresets.begin(), sPresets.end()), sPresets.end());
     }
@@ -176,10 +199,14 @@ const std::vector<std::string>& ResourceEnumerator::listPresets() {
 }
 
 std::string ResourceEnumerator::presetFile(const std::string& name) {
+    // Un nom, jamais un chemin : il arrive aussi du réseau (OSC) et des projets.
+    if (name.empty() || name.find_first_of("/\\:") != std::string::npos) return {};
     std::error_code ec;
     for (const auto& folder : {kDeliveredPresets, kDeliveredScenes})
         if (const std::string file = folder + "/" + name + ".lua"; std::filesystem::exists(file, ec)) return file;
-    return savedPresetFile(name);
+    const std::string mine = savedPresetFile(name);
+    if (name.ends_with(kMine) && !std::filesystem::exists(mine, ec)) return savedPresetFile(name.substr(0, name.size() - kMine.size()));
+    return mine;
 }
 
 std::string ResourceEnumerator::savedPresetFile(const std::string& name) {

@@ -25,7 +25,7 @@ void MathNode::update() {
     float a = in.at("a")->getValue();
     float b = in.at("b")->getValue();
     float t = in.at("t")->getValue();
-    int op = static_cast<int>(in.at("operation")->getValue());
+    const int op = choiceFromInput("operation");
 
     float result = 0.0f;
     switch (op) {

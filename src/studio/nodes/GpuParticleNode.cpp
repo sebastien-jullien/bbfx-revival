@@ -1,9 +1,10 @@
 #include "GpuParticleNode.h"
+#include "../../core/LeftRunning.h"
 #include "../../core/Meter.h"
 #include "Placed.h"
 #include "../../core/KeptGlState.h"
+#include "../../core/Preload.h"
 #include "../ToastSystem.h"
-#include "../render/Shapes.h"
 #include "../../core/PrimitiveNodes.h"
 
 #include <OgreMaterialManager.h>
@@ -14,6 +15,7 @@
 #include <OgreTextureUnitState.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -96,7 +98,10 @@ GpuParticleNode::GpuParticleNode(const std::string& name, Ogre::SceneManager* sc
     mNode->attachObject(mBody.get());
 }
 
-GpuParticleNode::~GpuParticleNode() { cleanup(); }
+GpuParticleNode::~GpuParticleNode() {
+    for (auto& shape : mShapes) leaveRunning(shape.coming);
+    cleanup();
+}
 
 void GpuParticleNode::resize(int count) {
     if (count == mCount) return;
@@ -105,7 +110,6 @@ void GpuParticleNode::resize(int count) {
     for (int i = 0; i < 2; ++i) {
         mPlaces[i].rebuild("ParticlePlaces_" + mId + "_" + std::to_string(i), kWide, mHigh, Ogre::PF_FLOAT32_RGBA, Ogre::TU_RENDERTARGET);
         mSpeeds[i].rebuild("ParticleSpeeds_" + mId + "_" + std::to_string(i), kWide, mHigh, Ogre::PF_FLOAT32_RGBA, Ogre::TU_RENDERTARGET);
-        mShapes[i].wanted.clear();
     }
     mFresh = true;
     mReading = false;
@@ -116,54 +120,106 @@ void GpuParticleNode::resize(int count) {
     mSpec.getParam("drawn")->intVal = count;
 }
 
-/// Range la forme dans deux textures. Vrai si elle existe.
-bool GpuParticleNode::takeShape(Shape& shape, const std::string& kind, const char* model, int count) {
+/// Calcule les points et les range en lignes de `kWide`. `flat` : une forme sans épaisseur en reçoit un peu.
+std::shared_ptr<const GpuParticleNode::Laid> GpuParticleNode::layOut(const ShapeRecipe& recipe, int count, bool flat) {
+    auto laid = std::make_shared<Laid>();
+    try {
+        const auto points = recipe();
+        laid->high = (count + kWide - 1) / kWide;
+        laid->places.assign(static_cast<std::size_t>(kWide) * laid->high * 4, 0.0f);
+        laid->colors.assign(laid->places.size(), 255);
+        for (std::size_t i = 0; i < points.size(); ++i) {
+            const auto& p = points[i];
+            // Un peu d'épaisseur : une surface parfaite scintille.
+            const float inside = static_cast<float>(i % 97) / 97.0f * 0.006f;
+            laid->places[i * 4] = p.at.x - p.up.x * inside;
+            laid->places[i * 4 + 1] = p.at.y - p.up.y * inside;
+            laid->places[i * 4 + 2] = p.at.z - p.up.z * inside + (flat ? (static_cast<float>(i * 7919 % 1009) / 1009.0f - 0.5f) * 0.03f : 0.0f);
+            for (int k = 0; k < 3; ++k) laid->colors[i * 4 + k] = static_cast<std::uint8_t>(std::lround(std::clamp(p.color[k], 0.0f, 1.0f) * 255.0f));
+        }
+    } catch (const std::exception& e) {
+        laid->error = e.what();
+    }
+    return laid;
+}
+
+/// Fait calculer cette forme dans un autre fil, puis la remet à la carte. Vrai quand elle est montrée, ou qu'il ne reste qu'à la montrer (`settle`).
+bool GpuParticleNode::prepare(Shape& shape, const std::string& kind, const char* model, int count) {
     const auto text = [this](const char* name) { return mSpec.getParam(name)->stringVal; };
-    std::string wanted = kind + '|';
+    std::string wanted = std::to_string(count) + (mOnCard ? '|' : '!') + kind + '|';
     if (kind == "model") wanted += text(model);
     if (kind == "text") wanted += text("words") + '|' + text("font");
     if (kind == "picture") wanted += text("shape_picture");
-    if (wanted == shape.wanted) return static_cast<bool>(shape.places);
-    shape.wanted = wanted;
-    shape.places.release();
-    shape.colors.release();
-    auto& cpu = mCpuShapes[&shape - mShapes];
-    cpu.clear();
-    if (kind == "none") return false;
-    ShapePoints points;
-    try {
-        points = kind == "model" ? pointsOfMesh(text(model), count) : kind == "text" ? pointsOfText(text("font"), text("words"), count)
-                                                                                    : pointsOfPicture(text("shape_picture"), count);
-        setErrorText("");
-    } catch (const std::exception& e) {
-        setErrorText(e.what());
-        return false;
+    auto& preload = Preload::instance();
+    const bool atOnce = preload.isAtOnce();
+    for (;;) {
+        if (shape.making.empty()) {
+            if (wanted == shape.shown) return true;
+            shape.making = wanted;
+            shape.laid.reset();
+            if (kind == "none") {
+                shape.laid = std::make_shared<Laid>();
+            } else {
+                try {
+                    const auto recipe = kind == "model" ? shapeOfMesh(text(model), count) : kind == "text" ? shapeOfText(text("font"), text("words"), count)
+                                                                                                           : shapeOfPicture(text("shape_picture"), count);
+                    shape.coming = std::async(atOnce ? std::launch::deferred : std::launch::async, layOut, recipe, count, kind != "model");
+                } catch (const std::exception& e) {
+                    shape.laid = std::make_shared<Laid>(Laid{0, {}, {}, e.what()});
+                }
+            }
+        }
+        if (!shape.laid) {
+            if (!atOnce && shape.coming.wait_for(std::chrono::seconds(0)) == std::future_status::timeout) {
+                preload.noteWaiting();
+                return false;
+            }
+            shape.laid = shape.coming.get();
+        }
+        if (shape.making == wanted) {
+            const bool sent = send(shape, atOnce);
+            if (!sent) preload.noteWaiting();
+            return sent;
+        }
+        shape.forget();         // demandée autrement entre-temps
     }
-    const auto name = "ParticleShape_" + mId + "_" + std::to_string(&shape - mShapes);
-    shape.places.rebuild(name, kWide, mHigh, Ogre::PF_FLOAT32_RGBA, Ogre::TU_STATIC);
-    shape.colors.rebuild(name + "c", kWide, mHigh, Ogre::PF_BYTE_RGBA, Ogre::TU_STATIC);
-    std::vector<float> places(static_cast<std::size_t>(kWide) * mHigh * 4, 0.0f);
-    std::vector<std::uint8_t> colors(places.size(), 255);
-    for (std::size_t i = 0; i < points.size(); ++i) {
-        const auto& p = points[i];
-        // Un peu d'épaisseur : une surface parfaite scintille.
-        const float inside = static_cast<float>(i % 97) / 97.0f * 0.006f;
-        places[i * 4] = p.at.x - p.up.x * inside;
-        places[i * 4 + 1] = p.at.y - p.up.y * inside;
-        places[i * 4 + 2] = p.at.z - p.up.z * inside + (kind != "model" ? (static_cast<float>(i * 7919 % 1009) / 1009.0f - 0.5f) * 0.03f : 0.0f);
-        for (int k = 0; k < 3; ++k) colors[i * 4 + k] = static_cast<std::uint8_t>(std::lround(std::clamp(p.color[k], 0.0f, 1.0f) * 255.0f));
+}
+
+/// Remet la forme calculée à la carte, une bande par image. Vrai quand tout y est.
+bool GpuParticleNode::send(Shape& shape, bool atOnce) {
+    const auto& laid = *shape.laid;
+    if (laid.places.empty()) return true;
+    if (!shape.sendingPlaces) {
+        const auto name = "ParticleShape_" + mId + "_" + std::to_string(&shape - mShapes) + "_" + std::to_string(shape.turn ^= 1);
+        shape.nextPlaces.rebuild(name, kWide, laid.high, Ogre::PF_FLOAT32_RGBA, Ogre::TU_STATIC);
+        shape.nextColors.rebuild(name + "c", kWide, laid.high, Ogre::PF_BYTE_RGBA, Ogre::TU_STATIC);
+        shape.sendingPlaces.emplace(laid.places.data(), kWide, laid.high, GL_RGBA, GL_FLOAT, 4 * sizeof(float));
+        shape.sendingColors.emplace(laid.colors.data(), kWide, laid.high, GL_RGBA, GL_UNSIGNED_BYTE, 4);
     }
     const KeptGlState kept;
-    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-    glBindTexture(GL_TEXTURE_2D, gl::idOf(shape.places.get()));
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWide, mHigh, GL_RGBA, GL_FLOAT, places.data());
-    glBindTexture(GL_TEXTURE_2D, gl::idOf(shape.colors.get()));
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWide, mHigh, GL_RGBA, GL_UNSIGNED_BYTE, colors.data());
-    if (!mOnCard) {
-        cpu.resize(places.size() / 4);
-        for (std::size_t i = 0; i < cpu.size(); ++i) cpu[i] = Ogre::Vector4(&places[i * 4]);
+    for (auto [texture, sending] : {std::pair{&shape.nextPlaces, &shape.sendingPlaces}, std::pair{&shape.nextColors, &shape.sendingColors}}) {
+        glBindTexture(GL_TEXTURE_2D, gl::idOf(texture->get()));
+        while (!(*sending)->isDone()) {
+            (*sending)->step();
+            if (!atOnce) return shape.sendingColors->isDone();
+        }
     }
     return true;
+}
+
+/// Montre la forme préparée à la place de celle d'avant.
+void GpuParticleNode::settle(Shape& shape) {
+    if (shape.making.empty()) return;
+    shape.shown = std::exchange(shape.making, {});
+    shape.error = shape.laid->error;
+    shape.places.swap(shape.nextPlaces);
+    shape.colors.swap(shape.nextColors);
+    auto& cpu = mCpuShapes[&shape - mShapes];
+    cpu.clear();
+    if (!mOnCard)
+        for (std::size_t i = 0; i < shape.laid->places.size(); i += 4) cpu.emplace_back(&shape.laid->places[i]);
+    shape.forget();
+    setErrorText(mShapes[0].error.empty() ? mShapes[1].error : mShapes[0].error);
 }
 
 // ── Un pas de calcul ──
@@ -199,6 +255,11 @@ void GpuParticleNode::stepOnCard(const Step& step) {
         .set("forces", Ogre::Vector4(step.pull, step.gravity, step.blow, step.drag))
         .set("shaped", Ogre::Vector4(step.hold, step.passage, 0.0f, 0.0f)).set("shapeFrom", step.shapeFrom);
     gl::drawScreen();
+    // À l'export, le pas est remis à la carte avant qu'OGRE ne lise ces textures. Sans cela, avec le pilote AMD, une
+    // image plus étroite qu'elles n'y trouve parfois à jour que sa propre largeur : les autres grains gardent deux pas
+    // de retard, et deux exports de la même partie diffèrent (REL-215). En direct, cette remise couperait chaque
+    // image en deux et occuperait la carte bien plus longtemps (CAD-021) : elle n'y est pas faite.
+    if (RootTimeNode::instance()->getFixedStep() > 0.0f) glFlush();
     mNow = next;
     mFresh = false;
 }
@@ -313,7 +374,7 @@ void GpuParticleNode::update() {
     if (!mScene) return;
     const int asked = std::clamp(mSpec.getParam("count")->intVal, 100, kMost);
     const bool fewer = !mOnCard && asked > kMostWithoutGpu;
-    resize(fewer ? kMostWithoutGpu : asked);
+    const int count = fewer ? kMostWithoutGpu : asked;
     if (fewer) {
         static bool sTold = false;
         if (!std::exchange(sTold, true)) {
@@ -322,8 +383,13 @@ void GpuParticleNode::update() {
             ToastSystem::instance().toast(message, ToastSeverity::Warning, 8.0f);
         }
     }
-    takeShape(mShapes[0], mSpec.getParam("shape")->stringVal, "model", mCount);
-    takeShape(mShapes[1], mSpec.getParam("second_shape")->stringVal, "second_model", mCount);
+    const bool firstReady = prepare(mShapes[0], mSpec.getParam("shape")->stringVal, "model", count);
+    const bool secondReady = prepare(mShapes[1], mSpec.getParam("second_shape")->stringVal, "second_model", count);
+    if (firstReady && secondReady) {        // d'ici là, les grains gardent leurs formes et leur nombre
+        resize(count);
+        for (auto& shape : mShapes) settle(shape);
+    }
+    if (!mCount) return;
 
     const auto v = [this](const char* name) { return valueOf(*this, name); };
     const auto pick = [this](const char* name) {
@@ -398,7 +464,7 @@ void GpuParticleNode::cleanup() {
     if (mMaterial) Ogre::MaterialManager::getSingleton().remove(mMaterial);
     mMaterial.reset();
     for (auto* set : {mPlaces, mSpeeds}) for (int i = 0; i < 2; ++i) set[i].release();
-    for (auto& shape : mShapes) { shape.places.release(); shape.colors.release(); }
+    for (auto& shape : mShapes) { shape.forget(); shape.places.release(); shape.colors.release(); }
     if (mFramebuffer && gl::DeleteFramebuffers) gl::DeleteFramebuffers(1, &mFramebuffer);
     if (mReader && gl::DeleteBuffers) gl::DeleteBuffers(1, &mReader);
     mFramebuffer = mReader = 0;

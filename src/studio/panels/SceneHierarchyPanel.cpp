@@ -7,6 +7,8 @@
 #include "../commands/SceneCommands.h"
 #include <imgui.h>
 #include <algorithm>
+#include <functional>
+#include <map>
 #include <vector>
 
 namespace bbfx {
@@ -91,17 +93,8 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
     if (type == "SceneObjectNode" && ImGui::BeginDragDropTarget()) {
         if (auto* payload = ImGui::AcceptDragDropPayload("HIERARCHY_NODE")) {
             std::string childName(static_cast<const char*>(payload->Data));
-            if (childName != name) {
-                // Get old parent
-                std::string oldParent;
-                auto* childNode = mAnimator->getRegisteredNode(childName);
-                if (childNode && childNode->getParamSpec()) {
-                    auto* p = childNode->getParamSpec()->getParam("parent_node");
-                    if (p) oldParent = p->stringVal;
-                }
-                CommandManager::instance().execute(
-                    std::make_unique<ReparentNodeCommand>(childName, name, oldParent));
-            }
+            if (ReparentNodeCommand::isPossible(childName, name))
+                CommandManager::instance().execute(std::make_unique<ReparentNodeCommand>(childName, name));
         }
         ImGui::EndDragDropTarget();
     }
@@ -141,64 +134,40 @@ void SceneHierarchyPanel::render() {
     auto names = mAnimator->getRegisteredNodeNames();
     std::sort(names.begin(), names.end());
 
-    // Drop target on empty area — unparent
-    // First render root-level nodes (no parent or empty parent)
-    bool hasAny = false;
-    for (auto& name : names) {
+    // Chaque objet sous celui qui le porte, à toute profondeur.
+    std::map<std::string, std::vector<std::string>> carried;        // sous le nom vide : ceux que rien ne porte
+    for (const auto& name : names) {
         auto* node = mAnimator->getRegisteredNode(name);
         if (!node || !isSceneNode(node)) continue;
-
-        // Check if this is a root node (no parent)
-        std::string parentName;
-        if (node->getParamSpec()) {
-            auto* p = node->getParamSpec()->getParam("parent_node");
-            if (p) parentName = p->stringVal;
-        }
-
-        if (!parentName.empty()) {
-            // Check if parent still exists
-            if (mAnimator->getRegisteredNode(parentName)) continue; // will be rendered under parent
-            // Parent doesn't exist, treat as root
-        }
-
-        hasAny = true;
-        renderItem(node, name);
-
-        // Render children indented
-        for (auto& childName : names) {
-            auto* childNode = mAnimator->getRegisteredNode(childName);
-            if (!childNode || !isSceneNode(childNode)) continue;
-            std::string childParent;
-            if (childNode->getParamSpec()) {
-                auto* p = childNode->getParamSpec()->getParam("parent_node");
-                if (p) childParent = p->stringVal;
-            }
-            if (childParent == name) {
-                ImGui::Indent(20.0f);
-                renderItem(childNode, childName);
-                ImGui::Unindent(20.0f);
-            }
-        }
+        const auto* object = dynamic_cast<const SceneObjectNode*>(node);
+        const auto* carrier = object ? object->getCarrier() : nullptr;
+        carried[carrier ? carrier->getName() : std::string()].push_back(name);
     }
+    const bool hasAny = !carried.empty();
+    const std::function<void(const std::string&)> branch = [&](const std::string& carrier) {
+        const auto found = carried.find(carrier);
+        if (found == carried.end()) return;
+        for (const auto& name : found->second) {
+            renderItem(mAnimator->getRegisteredNode(name), name);
+            ImGui::Indent(20.0f);
+            branch(name);
+            ImGui::Unindent(20.0f);
+        }
+    };
+    branch({});
 
     if (!hasAny) {
         ImGui::TextDisabled("No scene objects");
     }
 
-    // Drop target on empty area — unparent to root
+    // Le vide sous la liste : y lâcher un objet le détache.
+    ImGui::Dummy({std::max(ImGui::GetContentRegionAvail().x, 1.0f), std::max(ImGui::GetContentRegionAvail().y, 24.0f)});
     if (ImGui::BeginDragDropTarget()) {
         if (auto* payload = ImGui::AcceptDragDropPayload("HIERARCHY_NODE")) {
-            std::string childName(static_cast<const char*>(payload->Data));
-            auto* childNode = mAnimator->getRegisteredNode(childName);
-            std::string oldParent;
-            if (childNode && childNode->getParamSpec()) {
-                auto* p = childNode->getParamSpec()->getParam("parent_node");
-                if (p) oldParent = p->stringVal;
-            }
-            if (!oldParent.empty()) {
-                CommandManager::instance().execute(
-                    std::make_unique<ReparentNodeCommand>(childName, "", oldParent));
-            }
+            const std::string name(static_cast<const char*>(payload->Data));
+            const auto* object = dynamic_cast<const SceneObjectNode*>(mAnimator->getRegisteredNode(name));
+            if (object && !object->getHold().carrier.empty())
+                CommandManager::instance().execute(std::make_unique<ReparentNodeCommand>(name, ""));
         }
         ImGui::EndDragDropTarget();
     }

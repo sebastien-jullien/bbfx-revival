@@ -3,6 +3,7 @@
 #include <OgreColourValue.h>
 #include <OgreVector.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,10 +19,12 @@ struct ShapePoint {
 };
 using ShapePoints = std::vector<ShapePoint>;
 
-/// Points répartis également. Le même appel rend toujours les mêmes points.
-/// Chacun lève std::runtime_error si la forme est introuvable ou vide.
-ShapePoints pointsOfMesh(const std::string& mesh, int count);
-ShapePoints pointsOfText(const std::string& font, const std::string& text, int count);
-ShapePoints pointsOfPicture(const std::string& picture, int count);
+/// De quoi répartir des points également sur une forme. Ce que seul OGRE peut lire est lu en faisant la recette ;
+/// la suivre prend jusqu'à un tiers de seconde et peut se faire dans un autre fil. La même recette rend toujours
+/// les mêmes points. L'une comme l'autre lèvent std::runtime_error si la forme est introuvable ou vide.
+using ShapeRecipe = std::function<ShapePoints()>;
+ShapeRecipe shapeOfMesh(const std::string& mesh, int count);
+ShapeRecipe shapeOfText(const std::string& font, const std::string& text, int count);
+ShapeRecipe shapeOfPicture(const std::string& picture, int count);
 
 } // namespace bbfx

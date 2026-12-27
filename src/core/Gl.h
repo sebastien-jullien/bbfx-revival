@@ -5,6 +5,7 @@
 #include <OgreVector.h>
 #include <SDL3/SDL_opengl.h>
 
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -43,6 +44,13 @@ extern PFNGLPROGRAMPARAMETERIPROC ProgramParameteri;
 
 /// Relève les fonctions du pilote ; sans effet si c'est déjà fait. Un contexte doit être actif.
 void load();
+
+/// Le pilote compile les programmes quand on les lui donne, et non dans des fils à lui. Avec le pilote AMD, l'échange
+/// d'images qui suivait un programme neuf attendait parfois ces fils sans fin : l'image se figeait. À appeler avant le
+/// premier programme ; sans effet si le pilote n'a pas ce réglage.
+void compileInPlace();
+/// Nombre de fils que le pilote se donne pour compiler ; -1 s'il ne le dit pas.
+int compilerThreads();
 
 /// Un programme fait d'un fragment et, d'office, du triangle qui couvre l'image. Les fichiers
 /// viennent des ressources ; `#include <nom>` y est compris. Compilé à son premier usage.
@@ -95,6 +103,25 @@ private:
     GLuint mId = 0;
     int mWidth = 0, mHeight = 0, mLevels = 1;
     GLint mFormat = 0;
+};
+
+/// Une grande image remise à la carte par bandes de deux mégaoctets, une par image affichée. D'un bloc, seize mégaoctets
+/// arrêtent l'affichage soixante millisecondes dès que rien n'a été envoyé depuis quelques secondes : le pilote refait
+/// alors sa zone d'envoi à cette taille. Mesuré : un tampon rempli par un autre fil et un second contexte bloquent autant.
+class Sending {
+public:
+    /// Les points restent en place jusqu'à la dernière bande.
+    Sending(const void* points, int width, int height, GLenum format, GLenum type, std::size_t pointSize)
+        : mPoints(static_cast<const std::uint8_t*>(points)), mWidth(width), mHeight(height), mFormat(format), mType(type), mRow(width * pointSize) {}
+    /// Remet la bande suivante à la texture 2D liée, dont la place est faite. Vrai quand tout y est.
+    bool step();
+    bool isDone() const { return mSent >= mHeight; }
+
+private:
+    const std::uint8_t* mPoints;
+    int mWidth, mHeight, mSent = 0;
+    GLenum mFormat, mType;
+    std::size_t mRow;
 };
 
 /// Les passes suivantes s'écrivent dans cette texture.

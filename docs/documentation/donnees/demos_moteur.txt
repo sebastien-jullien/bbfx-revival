@@ -1,0 +1,23 @@
+# Scripts de lua/demos lancés en ligne de commande : fichier | programme | description
+demo_audio | bbfx | Visuels qui réagissent au micro.
+demo_compositor_test | bbfx | Une tête d'ogre avec puis sans l'effet Bloom ; garde trois images.
+demo_declarative | bbfx | Un graphe écrit dans le style déclaratif : LFO, Ramp, Perlin.
+demo_dual_output | bbfx-studio | Ouvre une deuxième fenêtre de sortie pour un projecteur.
+demo_gamepad | bbfx-studio | Une manette tourne, déforme et éclaire une tête.
+demo_geosphere | bbfx | Une tête d'ogre déformée par un bruit de Perlin, l'effet signature.
+demo_gpu | bbfx | Perlin sur la carte graphique, son et mesures à l'écran.
+demo_live_protocols | bbfx-studio | MIDI, OSC, Art-Net et partage de texture ensemble.
+demo_media | bbfx | Vidéo, image, suite d'images, GIF et objet 3D lus par un script.
+demo_midi_live | bbfx-studio | Un appareil MIDI pilote le graphe.
+demo_multi_output | bbfx-studio | Trois sorties avec trois déformations différentes.
+demo_network_sync | bbfx-studio | Montre seulement une scène. Pour relier deux PC, voir [un show sur plusieurs PC](../guide/plusieurs-pc.md).
+demo_osc_control | bbfx-studio | Reçoit des messages OSC sur le port 9000.
+demo_particles | bbfx | Quelques systèmes de particules.
+demo_procedural | bbfx | Bruits, formes, fractales et arbres calculés, sans fichier.
+demo_production | bbfx | Enregistre une séance, la rejoue et exporte des images.
+demo_projection_mapping | bbfx-studio | Deux zones, deux sorties, déformation et raccord.
+demo_rtt | bbfx | La scène filmée puis projetée sur un écran dans la scène.
+demo_shell | bbfx | Console dans le terminal et port de commande local.
+demo_studio | bbfx-studio | La mise en place minimale de la scène, utilisée par le Studio au démarrage.
+demo_v25 | bbfx | Animation, textures et preset écrits en Lua.
+demo_video | bbfx | Une vidéo sur un panneau.

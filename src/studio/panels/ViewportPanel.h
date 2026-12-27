@@ -77,6 +77,11 @@ public:
 
     /// Compute the 3D position from viewport coordinates by ray-plane intersection (XZ plane).
     Ogre::Vector3 viewportDropPosition(float normalizedX, float normalizedY) const;
+    /// Place d'un point de l'écran sur l'image entière, de 0 à 1 : la vue n'en montre qu'une part si elle est étroite.
+    ImVec2 pointOnImage(const ImVec2& at, const ImVec2& imageMin, const ImVec2& imageMax) const;
+    /// Coins de l'image à l'écran, à la dernière image.
+    const ImVec2& getImageMin() const { return mImageMin; }
+    const ImVec2& getImageMax() const { return mImageMax; }
 
 private:
     void syncSize();
@@ -95,6 +100,7 @@ private:
     float mSavedMouseX   = 0;     // cursor position saved on RMB press
     float mSavedMouseY   = 0;
     float mLookTravel = 0, mLookTime = 0;   // mouvement et durée depuis l'appui
+    ImVec2 mImageMin{0, 0}, mImageMax{0, 0};
     ImVec2 mMenuPos{0, 0}, mMenuAt{0.5f, 0.5f};   // menu du clic droit : à l'écran, puis dans l'image (0 à 1)
 
     /// Outils de travail dans un décor.

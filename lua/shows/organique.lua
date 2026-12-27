@@ -66,7 +66,7 @@ corridor:add("EnvironmentNode", "inside", { surroundings = "studio_neon", streng
 corridor:add("FogNode", "depth", { fog_type = "exp2", color = { 0.03, 0.01, 0.03 }, density = 0.004, dust = 1 })
 corridor:add("SculptNode", "gut", { shape = "tunnel", size = 240, form = 0.4, detail = 0.3, speed = 2.6, sound = 1, hits = 0.35, material = "Matter/Candy Blue", second = { 1, 0.2, 0.5 }, gradient = 0.8, glow = 1.5 })
 corridor:add("SculptNode", "heart", { shape = "spikes", size = 74, position = { 0, 0, -108 }, form = 0.4, detail = 0.5, speed = 1, sound = 1, material = "Matter/Pearl", second = { 1, 0.5, 0.3 }, gradient = 1, glow = 3 })
-show:curve("gut.speed", { { 33, 1.4 }, { 37, 2.4 }, { 41, 4 } })
+show:curve("gut.speed", { { 33, 1.4 }, { 37, 3.5 }, { 41, 6 } })
 show:curve("gut.form", { { 33, 0.3, "smooth" }, { 37, 0.8, "smooth" }, { 41, 0.4 } })
 corridor:add("LightNode", "torch", { light_type = "point", position = { 0, 0, -20 }, power = 5, diffuse = { 1, 0.6, 0.5 }, reach = 160 })
 corridor:add("LightNode", "ember glow", { light_type = "point", position = { 0, 0, -84 }, power = 7, diffuse = { 1, 0.45, 0.3 }, reach = 160 })

@@ -29,10 +29,16 @@ public:
     void update() override;
     void onLinkChanged() override;
     void setUpdateFunction(sol::function fn) { mUpdateHook = std::move(fn); }
+    /// Appelée au départ d'une partie rejouée, avec l'instant : une fonction qui compte le temps s'y recale.
+    void setRestartFunction(sol::function fn) { mRestartHook = std::move(fn); }
+    void restartAt(double seconds) override;
     /// Donne au nœud le corps de sa fonction de calcul. En cas de faute, le nœud garde la
     /// fonction qu'il avait, affiche l'erreur, et rend false. Son tout premier code est
     /// conservé même fautif : il reste dans le projet.
     bool setSource(sol::state_view lua, const std::string& body);
+    /// Garde un code jamais accepté sur ce PC sans l'exécuter, jusqu'à un accord (`KnownCode`).
+    void holdSource(const std::string& body);
+    bool isHeld() const { return mHeld; }
     const std::string& getSource() const { return mSource; }
     std::string getTypeName() const override { return mTypeName; }
     /// Un nœud du catalogue écrit en Lua (LFONode, type de plugin…) porte son propre type.
@@ -42,7 +48,7 @@ public:
     bool isScripted() const { return mScripted; }
     void setScripted(bool scripted) { mScripted = scripted; }
     /// Returns the name of the first linked target SceneObjectNode (empty if none).
-    const std::string& getTargetNodeName() const { return mTargetNodeName; }
+    const std::string& getTargetNodeName() const { mTargetAsked = true; return mTargetNodeName; }
     /// Returns all linked target node names.
     const std::vector<std::string>& getTargetNodeNames() const { return mTargetNodeNames; }
     /// Resolves first target_entity → SceneObjectNode → OGRE SceneNode (nullptr if unlinked).
@@ -52,12 +58,14 @@ public:
 protected:
     /// Un appel de la fonction de calcul, pour la cible courante. Rend l'erreur, vide si tout va bien.
     virtual std::string runHook();
-    sol::function mUpdateHook;
+    sol::function mUpdateHook, mRestartHook;
     std::string mSource; // Lua source code (for serialization)
     std::string mTypeName = "LuaAnimationNode";
     bool mScripted = false;
+    bool mHeld = false;
     ParamSpec mSpec;
     std::string mTargetNodeName;                // first target (compat)
+    mutable bool mTargetAsked = false;          // la fonction a demandé « son » objet pendant ce calcul
     std::vector<std::string> mTargetNodeNames;  // all targets
 };
 
@@ -88,6 +96,7 @@ public:
     AnimationStateNode(const std::string& name, Ogre::SceneManager* scene);
     ~AnimationStateNode() override;
     void update() override;
+    void restartAt(double seconds) override { mAccumTime = 0.0f; mCarry = static_cast<float>(seconds); }
     void cleanup() override;
     std::string getTypeName() const override { return "AnimationStateNode"; }
 protected:
@@ -99,6 +108,7 @@ protected:
     AnimationPort* mPlayPort  = nullptr;
     std::string mActiveAnim;     // currently-enabled clip (to disable on switch/cleanup)
     float mAccumTime = 0.0f;     // auto-advance accumulator (seconds)
+    float mCarry = 0.0f;         // temps à rattraper après restartAt
     EntityRef mPreparedEntity; // entité préparée pour le hardware-skinning RTSS
 
     /// Resolves the upstream SceneObjectNode entity via the `entity` link.

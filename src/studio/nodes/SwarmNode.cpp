@@ -1,5 +1,7 @@
 #include "SwarmNode.h"
+#include "../../core/LeftRunning.h"
 #include "../../core/Meter.h"
+#include "../../core/Preload.h"
 #include "../render/Fonts.h"
 #include "../../fx/Picture.h"
 #include "../../core/PrimitiveNodes.h"
@@ -12,6 +14,7 @@
 #include <OgreSubMesh.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <random>
 
@@ -89,9 +92,18 @@ SwarmNode::SwarmNode(const std::string& name, Ogre::SceneManager* scene) : Anima
     mBody = std::make_unique<Drawable>("Swarm_" + std::to_string(++sCount));
     mBody->setMaterial(mMatter->get());
     mNode->attachObject(mBody.get());
+    mDepth = std::make_unique<OwnMatter>("BBFx/SwarmDepth");
+    mFront = std::make_unique<Drawable>("SwarmFront_" + std::to_string(sCount));
+    mFront->setMaterial(mDepth->get());
+    mFront->setCastShadows(false);
+    mFront->setRenderQueueGroupAndPriority(mBody->getRenderQueueGroup(), OGRE_RENDERABLE_DEFAULT_PRIORITY - 1);
+    mNode->attachObject(mFront.get());
 }
 
-SwarmNode::~SwarmNode() { cleanup(); }
+SwarmNode::~SwarmNode() {
+    leaveRunning(mComing);
+    cleanup();
+}
 
 // ── Répartitions ──
 
@@ -106,14 +118,21 @@ std::string SwarmNode::wanted(const std::string& layout, int count) const {
     return key;
 }
 
+static ShapePoints arranged(const std::string& layout, int count, int columns, float length, float turns);
+
 /// Points d'une taille de 1. `up` : le haut de la copie.
-ShapePoints SwarmNode::arrange(const std::string& layout, int count, int columns) const {
-    if (layout == "model") return pointsOfMesh(mSpec.getParam("surface")->stringVal, count);
-    if (layout == "text") return pointsOfText(mSpec.getParam("font")->stringVal, mSpec.getParam("words")->stringVal, count);
-    if (layout == "picture") return pointsOfPicture(mSpec.getParam("shape_picture")->stringVal, count);
+ShapeRecipe SwarmNode::arrange(const std::string& layout, int count, int columns) const {
+    if (layout == "model") return shapeOfMesh(mSpec.getParam("surface")->stringVal, count);
+    if (layout == "text") return shapeOfText(mSpec.getParam("font")->stringVal, mSpec.getParam("words")->stringVal, count);
+    if (layout == "picture") return shapeOfPicture(mSpec.getParam("shape_picture")->stringVal, count);
+    return [layout, count, columns, length = valueOf(*this, "length") / std::max(valueOf(*this, "size"), 1e-3f), turns = valueOf(*this, "turns")] {
+        return arranged(layout, count, columns, length, turns);
+    };
+}
+
+static ShapePoints arranged(const std::string& layout, int count, int columns, float length, float turns) {
     ShapePoints points(static_cast<std::size_t>(count));
     const int rows = (count + columns - 1) / columns;
-    const float length = valueOf(*this, "length") / std::max(valueOf(*this, "size"), 1e-3f), turns = valueOf(*this, "turns");
     std::mt19937 chance(7);
     std::uniform_real_distribution<float> any(0.0f, 1.0f);
     const auto part = [](int i, int n) { return n > 1 ? static_cast<float>(i) / (n - 1) : 0.5f; };
@@ -155,40 +174,76 @@ ShapePoints SwarmNode::arrange(const std::string& layout, int count, int columns
     return points;
 }
 
+/// Une forme introuvable se dit au même endroit qu'une forme vide : en la calculant.
+static ShapeRecipe failing(const std::string& problem) {
+    return [problem]() -> ShapePoints { throw std::runtime_error(problem); };
+}
+
+/// Demande la répartition voulue à un autre fil et la montre quand elle est faite ; celle d'avant reste d'ici là.
 void SwarmNode::place(int count) {
     const auto &first = mSpec.getParam("layout")->stringVal, &second = mSpec.getParam("second_layout")->stringVal;
-    const std::string key = wanted(first, count) + '#' + wanted(second, count) + '#' + mMeshName;
-    if (key == mPlaced) return;
-    mPlaced = key;
-    const int asked = mSpec.getParam("columns")->intVal;
-    mColumns = asked > 0 ? std::min(asked, count) : std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count)))));
-    if (asked <= 0 && (first == "tunnel" || first == "ring")) mColumns = std::max(1, std::min(count, static_cast<int>(std::sqrt(count * 3.0f))));
-    mRows = (count + mColumns - 1) / mColumns;
+    const std::string key = wanted(first, count) + '#' + wanted(second, count);
+    auto& preload = Preload::instance();
+    const bool atOnce = preload.isAtOnce();
+    for (;;) {
+        if (mPlacing.empty()) {
+            if (key == mPlaced) break;
+            mPlacing = key;
+            const int asked = mSpec.getParam("columns")->intVal;
+            int columns = asked > 0 ? std::min(asked, count) : std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count)))));
+            if (asked <= 0 && (first == "tunnel" || first == "ring")) columns = std::max(1, std::min(count, static_cast<int>(std::sqrt(count * 3.0f))));
+            const auto recipe = [&](const std::string& layout) {
+                try { return arrange(layout, count, columns); } catch (const std::exception& e) { return failing(e.what()); }
+            };
+            const auto from = recipe(first), to = second == first ? ShapeRecipe{} : recipe(second), grid = arrange("grid", count, columns);
+            mComing = std::async(atOnce ? std::launch::deferred : std::launch::async, [from, to, grid, count, columns] { return placed(from, to, grid, count, columns); });
+        }
+        if (!atOnce && mComing.wait_for(std::chrono::seconds(0)) == std::future_status::timeout) {
+            preload.noteWaiting();
+            break;
+        }
+        const auto made = mComing.get();
+        mPlaced = std::exchange(mPlacing, {});
+        setErrorText(made.error);
+        mColumns = made.columns;
+        mRows = made.rows;
+        mPlacedCount = static_cast<int>(made.copies.size());
+        mCopies = Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(sizeof(Copy), made.copies.size(), Ogre::HBU_GPU_ONLY);
+        mCopies->writeData(0, mCopies->getSizeInBytes(), made.copies.data(), true);
+        mCopies->setIsInstanceData(true);
+        mCopies->setInstanceDataStepRate(1);
+        mDrawn = 0;
+    }
+    const int drawn = std::min(count, mPlacedCount);
+    if (drawn != mDrawn) dress(drawn);
+}
 
+SwarmNode::Placed SwarmNode::placed(const ShapeRecipe& first, const ShapeRecipe& second, const ShapeRecipe& grid, int count, int columns) {
+    Placed out;
+    out.columns = columns;
+    out.rows = (count + columns - 1) / columns;
     ShapePoints from, to;
     try {
-        from = arrange(first, count, mColumns);
-        to = second == first ? from : arrange(second, count, mColumns);
-        setErrorText("");
+        from = first();
+        to = second ? second() : from;
     } catch (const std::exception& e) {
         // Une forme introuvable : les copies restent en grille, et le nœud dit pourquoi.
-        setErrorText(e.what());
-        if (from.empty()) from = arrange("grid", count, mColumns);
+        out.error = e.what();
+        if (from.empty()) from = grid();
         to = from;
     }
-    struct Copy { float placeA[4], turnA[4], placeB[4], turnB[4], cell[4]; };
-    std::vector<Copy> copies(static_cast<std::size_t>(count));
+    out.copies.resize(static_cast<std::size_t>(count));
     std::mt19937 chance(11);
     std::uniform_real_distribution<float> any(0.0f, 1.0f);
     float farthest = 1e-6f;
     for (const auto& p : from) farthest = std::max(farthest, p.at.length());
-    const auto put = [](float (&out)[4], const Ogre::Vector3& at, float w) { out[0] = at.x; out[1] = at.y; out[2] = at.z; out[3] = w; };
-    const auto turn = [](float (&out)[4], const Ogre::Vector3& up) {
+    const auto put = [](float (&part)[4], const Ogre::Vector3& at, float w) { part[0] = at.x; part[1] = at.y; part[2] = at.z; part[3] = w; };
+    const auto turn = [](float (&part)[4], const Ogre::Vector3& up) {
         const auto q = Ogre::Vector3::UNIT_Y.getRotationTo(up, Ogre::Vector3::UNIT_X);
-        out[0] = q.x; out[1] = q.y; out[2] = q.z; out[3] = q.w;
+        part[0] = q.x; part[1] = q.y; part[2] = q.z; part[3] = q.w;
     };
     for (int i = 0; i < count; ++i) {
-        auto& copy = copies[i];
+        auto& copy = out.copies[i];
         const float rank = count > 1 ? static_cast<float>(i) / (count - 1) : 0.0f;
         put(copy.placeA, from[i].at, rank);
         turn(copy.turnA, from[i].up);
@@ -196,12 +251,14 @@ void SwarmNode::place(int count) {
         turn(copy.turnB, to[i].up);
         put(copy.cell, {from[i].cell.x, from[i].cell.y, from[i].at.length() / farthest}, any(chance));
     }
-    mCopies = Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(sizeof(Copy), count, Ogre::HBU_GPU_ONLY);
-    mCopies->writeData(0, mCopies->getSizeInBytes(), copies.data(), true);
-    mCopies->setIsInstanceData(true);
-    mCopies->setInstanceDataStepRate(1);
+    return out;
+}
 
+/// Donne au maillage sa répartition.
+void SwarmNode::dress(int count) {
+    mDrawn = count;
     mBody->clearParts();
+    mFront->clearParts();
     for (std::size_t s = 0; s < mMesh->getNumSubMeshes(); ++s) {
         const auto* source = mMesh->getSubMesh(s);
         const auto* vertices = source->useSharedVertices ? mMesh->sharedVertexData : source->vertexData;
@@ -218,6 +275,7 @@ void SwarmNode::place(int count) {
         part.operation.useIndexes = source->indexData && source->indexData->indexCount > 0;
         part.operation.indexData = part.operation.useIndexes ? source->indexData : nullptr;
         part.operation.numberOfInstances = static_cast<std::uint32_t>(count);
+        mFront->addPart().operation = part.operation;
     }
     mSpec.getParam("drawn")->intVal = count;
 }
@@ -225,6 +283,7 @@ void SwarmNode::place(int count) {
 void SwarmNode::takeMesh(const std::string& name) {
     if (name == mMeshName) return;
     mMeshName = name;
+    mDrawn = 0;         // les copies changent de corps
     auto& meshes = Ogre::MeshManager::getSingleton();
     try {
         mMesh = meshes.load(name, Ogre::RGN_AUTODETECT);
@@ -273,22 +332,24 @@ void SwarmNode::update() {
     const auto* time = RootTimeNode::instance();
     const double beat = time ? time->getExactBeat() : 0.0;
     const float seconds = time ? time->getTotalTime() : 0.0f;
+    // Tourner sur soi garde sa règle : ramené à 0, chaque copie est droite.
     const auto cycle = [&](float speed) { return static_cast<float>(std::fmod(beat * speed, 1.0)); };
     const auto q = turned(placeAt(*this, "copy_turn"));
     const float width = v("copy_size") / size;
     // La hauteur demandée est celle de la copie, pas celle de son plus grand côté.
     const float height = v("copy_height") > 0.0f ? v("copy_height") / size / std::max(mHalfHeight * 2.0f, 1e-3f) : width;
-    mMatter->shape("body", Ogre::Vector4(mCentre.x, mCentre.y, mCentre.z, mUnit));
-    mMatter->shape("copySize", Ogre::Vector4(width, height, mSpec.getParam("moves")->stringVal == "height" ? mHalfHeight : 0.0f, v("variety")));
-    mMatter->shape("copyTurn", Ogre::Vector4(q.x, q.y, q.z, q.w));
-    mMatter->shape("stage", Ogre::Vector4(std::clamp(v("passage"), 0.0f, 1.0f), v("appeared"), v("burst") / size, pick("order")));
-    mMatter->shape("sway", Ogre::Vector4(v("sound"), v("wave"), v("noise"), pick("moves")));
-    mMatter->shape("wave", Ogre::Vector4(v("wave_repeats"), cycle(v("wave_speed")), v("noise_size") / size, std::fmod(seconds * v("noise_speed"), 1000.0f)));
-    mMatter->shape("spinning", Ogre::Vector4(cycle(v("spin")), v("spin_offset"), v("spin_sound"), mSpec.getParam("spin_around")->stringVal == "front" ? 1.0f : 0.0f));
+    const auto shape = [this](const char* name, const Ogre::Vector4& value) { mMatter->shape(name, value); mDepth->shape(name, value); };
+    shape("body", Ogre::Vector4(mCentre.x, mCentre.y, mCentre.z, mUnit));
+    shape("copySize", Ogre::Vector4(width, height, mSpec.getParam("moves")->stringVal == "height" ? mHalfHeight : 0.0f, v("variety")));
+    shape("copyTurn", Ogre::Vector4(q.x, q.y, q.z, q.w));
+    shape("stage", Ogre::Vector4(std::clamp(v("passage"), 0.0f, 1.0f), v("appeared"), v("burst") / size, pick("order")));
+    shape("sway", Ogre::Vector4(v("sound"), v("wave"), v("noise"), pick("moves")));
+    shape("wave", Ogre::Vector4(v("wave_repeats"), static_cast<float>(std::fmod(mWaves.at(beat, v("wave_speed"), true), 1.0)), v("noise_size") / size, std::fmod(static_cast<float>(mNoise.at(seconds, v("noise_speed"))), 1000.0f)));
+    shape("spinning", Ogre::Vector4(cycle(v("spin")), v("spin_offset"), v("spin_sound"), mSpec.getParam("spin_around")->stringVal == "front" ? 1.0f : 0.0f));
     const auto first = mColor->read(), second = mSecond->read();
-    mMatter->shape("tintA", Ogre::Vector4(first.r, first.g, first.b, pick("gradient")));
-    mMatter->shape("tintB", Ogre::Vector4(second.r, second.g, second.b, v("glow_moves")));
-    mMatter->shape("extent", Ogre::Vector4(1.0f, std::max(v("glow"), 0.0f), pick("glow_place"), 0.0f));
+    shape("tintA", Ogre::Vector4(first.r, first.g, first.b, pick("gradient")));
+    shape("tintB", Ogre::Vector4(second.r, second.g, second.b, v("glow_moves")));
+    shape("extent", Ogre::Vector4(1.0f, std::max(v("glow"), 0.0f), pick("glow_place"), 0.0f));
 
     mMatter->wear(mSpec.getParam("material")->stringVal, linkedPicture(*this, "material_source"), std::max(v("screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
     matter::set(*mMatter->get(), "mosaic", Ogre::Vector4(static_cast<float>(mColumns), static_cast<float>(mRows), pick("picture_place"), 0.0f));
@@ -296,21 +357,28 @@ void SwarmNode::update() {
     // Ce que les copies peuvent atteindre, pour ne pas les croire hors du champ.
     const float reach = 0.87f + valueOf(*this, "length") / size + (v("burst") * 1.4f + (std::max(width, height) * (1.0f + v("sound") + v("wave") + v("noise"))) * size) / size
         + (v("sound") + v("wave") + v("noise")) * 0.1f;
-    mBody->setBounds(Ogre::AxisAlignedBox(-reach, -reach, -reach, reach, reach, reach));
+    for (auto* one : {mBody.get(), mFront.get()}) one->setBounds(Ogre::AxisAlignedBox(-reach, -reach, -reach, reach, reach, reach));
     mBody->setCastShadows(mSpec.getParam("shadow")->boolVal);
     if (mMatter->get()->getNumTechniques() > 1)
         mMatter->pass(1)->setDepthFunction(mSpec.getParam("shadow")->boolVal ? Ogre::CMPF_LESS_EQUAL : Ogre::CMPF_ALWAYS_FAIL);
+    mSolid = mMatter->pass()->getDepthWriteEnabled() && !mMatter->pass()->isTransparent() && matter::get(*mMatter->get(), "cutout").x <= 0.0f;
     show(isUserVisible() && isEnabled());
 }
 
-void SwarmNode::show(bool shown) { if (mBody) mBody->setVisible(shown); }
+void SwarmNode::show(bool shown) {
+    if (!mBody) return;
+    mBody->setVisible(shown);
+    mFront->setVisible(shown && mSolid);
+}
 void SwarmNode::setEnabled(bool en) { AnimationNode::setEnabled(en); show(en && mUserVisible); }
 void SwarmNode::setUserVisible(bool v) { AnimationNode::setUserVisible(v); show(v && mEnabled); }
 
 void SwarmNode::cleanup() {
     if (!mScene) return;
-    if (mBody) mBody->detachFromParent();
+    for (auto* one : {mBody.get(), mFront.get()}) if (one) one->detachFromParent();
+    mFront.reset();
     mBody.reset();
+    mDepth.reset();
     mMatter.reset();
     mCopies.reset();
     mMesh.reset();

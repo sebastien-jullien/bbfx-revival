@@ -46,13 +46,16 @@ void open() {
     std::error_code ignored;
     if (const auto size = fs::file_size(fileOf(), ignored); ignored || size > kLargest) return;
     std::ifstream file(fileOf(), std::ios::binary);
-    std::string key;
-    if (!std::getline(file, key) || key != sKey) return;
     std::string bytes((std::istreambuf_iterator<char>(file)), {});
+    // L'identité ferme le fichier : OGRE écrit toujours depuis le début.
+    const auto end = bytes.rfind('\n');
+    if (end == std::string::npos || bytes.substr(end + 1) != sKey) return;
     try {
-        programs.loadMicrocodeCache(std::make_shared<Ogre::MemoryDataStream>(bytes.data(), bytes.size()));
-        // Le nombre de programmes suit l'en-tête du bloc : numéro (4), version (2), longueur (4), contrôle (4).
-        if (bytes.size() > 18) std::memcpy(&sRecalled, bytes.data() + 14, 4);
+        programs.loadMicrocodeCache(std::make_shared<Ogre::MemoryDataStream>(bytes.data(), end));
+        // Le nombre de programmes suit deux en-têtes : celui du fichier (15 octets) et celui du bloc (14).
+        std::uint32_t count = 0;
+        if (end > 33) std::memcpy(&count, bytes.data() + 29, sizeof(count));
+        sRecalled = count;
     } catch (const std::exception& e) {
         std::cerr << "[Image] The kept shaders are ignored: " << e.what() << std::endl;
     }
@@ -62,22 +65,25 @@ void save() {
     if (sKey.empty()) return;
     const auto file = fileOf();
     const auto draft = fs::path(file).concat(".tmp");
-    bool isNew = false;
+    std::error_code ignored;
     try {
         {
             std::fstream out(draft, std::ios::binary | std::ios::out | std::ios::in | std::ios::trunc);
             if (!out) return;
-            out << sKey << '\n';
-            const auto start = out.tellp();
+            // OGRE écrit depuis le début du fichier, et seulement s'il a du nouveau, puis ferme le fichier.
             Ogre::GpuProgramManager::getSingleton().saveMicrocodeCache(std::make_shared<Ogre::FileStreamDataStream>("shaders", &out, false));
-            isNew = out.tellp() != start;       // OGRE n'écrit que s'il y a du nouveau
-            if (!out.flush()) throw std::runtime_error("cannot write " + draft.string());
         }
-        if (isNew) fs::rename(draft, file);
-        else fs::remove(draft);
+        if (fs::file_size(draft) == 0) {
+            fs::remove(draft);
+            return;
+        }
+        std::ofstream end(draft, std::ios::binary | std::ios::app);
+        end << '\n' << sKey;
+        end.close();
+        if (!end) throw std::runtime_error("cannot write " + draft.string());
+        fs::rename(draft, file);
     } catch (const std::exception& e) {
         std::cerr << "[Image] Shaders not kept: " << e.what() << std::endl;
-        std::error_code ignored;
         fs::remove(draft, ignored);
     }
 }
@@ -109,6 +115,19 @@ void keep(std::uint32_t id, unsigned program) {
     gl::GetProgramBinary(program, size, nullptr, &format, kept->getPtr() + sizeof(GLenum));
     std::memcpy(kept->getPtr(), &format, sizeof(format));
     programs.addMicrocodeToCache(id, kept);
+}
+
+static fs::path markOf() { return UserPaths::settingsDir() / "shaders.ready"; }
+
+bool isPrepared() {
+    if (sKey.empty()) return true;
+    std::ifstream mark(markOf());
+    std::string key;
+    return sRecalled > 0 && std::getline(mark, key) && key == sKey;
+}
+
+void setPrepared() {
+    if (!sKey.empty()) std::ofstream(markOf()) << sKey << '\n';
 }
 
 std::size_t recalled() { return sRecalled; }

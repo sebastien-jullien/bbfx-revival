@@ -34,12 +34,31 @@ std::string pictureOf(const AnimationNode& node) {
     return units.empty() ? std::string() : units[0]->getTextureName();
 }
 
+/// L'image propre à une sortie : « slot_1_texture » pour « slot_1 ». Nulle si le nœud n'en a pas.
+static const ParamDef* ownPicture(const AnimationPort& output) {
+    const auto* node = output.getNode();
+    const auto* spec = node ? node->getParamSpec() : nullptr;
+    return spec ? spec->getParam(output.getName() + "_texture") : nullptr;
+}
+
+std::string offeredBy(const AnimationPort& output, std::initializer_list<const char*> settings) {
+    if (const auto* own = ownPicture(output)) return own->stringVal;
+    const auto* node = output.getNode();
+    const auto* spec = node ? node->getParamSpec() : nullptr;
+    if (!spec) return {};
+    for (const char* setting : settings)
+        if (const auto* p = spec->getParam(setting); p && !p->stringVal.empty()) return p->stringVal;
+    return {};
+}
+
 std::string linkedPicture(const AnimationNode& node, const char* port) {
     auto* animator = Animator::instance();
     if (!animator) return {};
-    for (const auto* source : animator->getSourceNodes(node.getInputs().at(port)))
-        if (source)
-            if (auto name = pictureOf(*source); !name.empty()) return name;
+    for (const auto* output : animator->getSourcePorts(node.getInputs().at(port))) {
+        if (!output->getNode()->isEnabled()) continue;
+        const auto* own = ownPicture(*output);
+        if (auto name = own ? own->stringVal : pictureOf(*output->getNode()); !name.empty()) return name;
+    }
     return {};
 }
 

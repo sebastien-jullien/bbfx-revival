@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../core/AnimationNode.h"
-#include "../studio/nodes/EntityRef.h"
 #include "../core/ParamSpec.h"
 #include <OgreMaterial.h>
 #include <OgreGpuProgramParams.h>
@@ -19,7 +18,7 @@ namespace bbfx {
 /// Loads a GLSL vertex shader, creates an OGRE material,
 /// and exposes each float uniform as a DAG input port.
 /// Each frame, update() pushes port values to GPU uniforms.
-/// Target entity is resolved by name from a linked SceneObjectNode.
+/// The linked SceneObjectNode wears it over its own material.
 class ShaderFxNode : public AnimationNode {
 public:
     /// Uniformes décimaux d'un shader, avec leur valeur d'office (`uniform float scale; // def 10.0`).
@@ -36,6 +35,7 @@ public:
 
     ~ShaderFxNode() override = default;
     void update() override;
+    void restartAt(double seconds) override { mTime = static_cast<float>(seconds); }
     void setEnabled(bool en) override;
     void cleanup() override;
     void onLinkChanged() override;
@@ -43,17 +43,23 @@ public:
 
     Ogre::MaterialPtr getMaterial() const { return mMaterial; }
 
+    /// Le shader que porte cet objet : le dernier relié, s'il est allumé. Il passe par-dessus la matière et les images
+    /// de l'objet, qui le pose lui-même (`SceneObjectNode::dress`) : changer ce qu'il y a dessous ne le retire pas.
+    static ShaderFxNode* wornBy(const AnimationNode& object);
+    /// L'image qu'un shader peut lire sur cette matière : sa première, ou un point blanc.
+    static std::string pictureOf(const Ogre::MaterialPtr& material);
+    /// L'image de l'objet, lue par le shader sous le nom `tex0`.
+    void show(const std::string& picture);
+
 private:
     void loadShader(const std::string& vertPath, const std::string& fragPath);
     void parseUniforms(const std::string& shaderSource);
-    void resolveTarget();
-    void applyToEntity(Ogre::Entity* entity);
-    void detachFromEntity();
+    void followLink();
+    static void dressTarget(const std::string& name);
 
     Ogre::SceneManager* mScene;
-    EntityRef mEntity;            // objet qui porte ce shader
     std::string mTargetNodeName;
-    int mEntityVersion = -1;       // SceneObjectNode entity version when last attached
+    unsigned mRank = 0;             // rang de la liaison : le plus grand est le dernier relié
     Ogre::MaterialPtr mMaterial;
     std::string mMatName;   // noms runtime pour libération (cleanup) — sinon fuite GPU/material
     std::string mVpName;
@@ -70,7 +76,6 @@ private:
 
     float mTime = 0.0f;
     bool mNeedsTex0 = false; // true if frag shader uses sampler2D tex0
-    std::vector<std::string> mOriginalMaterials; // per sub-entity
 
     // BPM-based fallback for audio uniforms (bass, mid, high)
     // When these ports exist but have no incoming link, generate

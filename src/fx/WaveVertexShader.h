@@ -1,59 +1,39 @@
 #pragma once
 
-#include "SoftwareVertexShader.h"
-#include "../core/AnimationNode.h"
-#include "../core/ParamSpec.h"
+#include "MeshFxNode.h"
 #include <vector>
 
 namespace bbfx {
 
-using namespace Ogre;
-
-class WaveVertexShader : public SoftwareVertexShader, public AnimationNode {
+/// Une onde qui parcourt une copie de maillage.
+class WaveDeformer : public SoftwareVertexShader {
 public:
-    WaveVertexShader(const String& meshName, const String& cloneName, const std::string& nodeName = "WaveVertexShader");
-    ~WaveVertexShader() override;
+    using SoftwareVertexShader::SoftwareVertexShader;
     void renderOneFrame(Real dt) override;
+
+    float amplitude = 5.0f, frequency = 2.0f, speed = 1.0f;
+    int axis = 1;                       // 0=X, 1=Y, 2=Z
+
+private:
+    void applyWave(VertexData* data, const CpuMeshData& cpuData);
+
+    float mTime = 0.0f;
+    std::vector<float> mDstPos, mNormals;
+};
+
+/// Fait onduler les objets reliés à son entrée `entity`.
+class WaveVertexShader : public MeshFxNode {
+public:
+    WaveVertexShader(const std::string& defaultMesh, const std::string& clonePrefix, const std::string& nodeName = "WaveVertexShader");
     void update() override;
-    void setEnabled(bool en) override;
-    void cleanup() override;
-    void onLinkChanged() override;
     std::string getTypeName() const override { return "WaveVertexShader"; }
-
-    void setStudioNames(const std::string& entName, const std::string& snName) {
-        mStudioEntityName = entName;
-        mStudioSceneNodeName = snName;
-    }
-
-    float getSpeed() const { return speed; }
-    void setSpeed(float v) { speed = v; }
+    /// Avance l'onde, avec les valeurs présentes de ses entrées.
+    void renderOneFrame(float dt);
 
 protected:
-    float time = 0.0f;
-    float amplitude = 5.0f;
-    float frequency = 2.0f;
-    float speed = 1.0f;
-    int axis = 1; // 0=X, 1=Y, 2=Z
-
-    // Pre-allocated buffers
-    std::vector<float> mDstPos;
-    std::vector<float> mNormals;
-
-    // Deferred entity creation (same pattern as PerlinFxNode)
-    std::string mStudioEntityName;
-    std::string mStudioSceneNodeName;
-    std::string mCloneMeshName;
-    bool mEntityCreated = false;
-
-    void createDeferredEntity();
-    void resolveTarget();
-    void setFxVisible(bool vis);
-    class SceneObjectNode* findTargetSceneObj();
-
-    ParamSpec mSpec;
-    std::string mTargetNodeName;
-
-    void _applyWave(VertexData* data, const CpuMeshData& cpuData);
+    std::unique_ptr<SoftwareVertexShader> makeShader(const std::string& mesh, const std::string& clone) override;
+    std::string meshOf(const std::string& targetName) override { return wearsTarget() ? MeshFxNode::meshOf(targetName) : mFallbackMesh; }
+    bool wearsTarget() const override;
 };
 
 } // namespace bbfx

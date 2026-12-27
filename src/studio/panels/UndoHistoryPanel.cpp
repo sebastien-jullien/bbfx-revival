@@ -4,8 +4,9 @@
 
 namespace bbfx {
 
-void UndoHistoryPanel::render() {
+int UndoHistoryPanel::render() {
     ImGui::Begin("Undo History");
+    int moves = 0;
 
     auto& cm = CommandManager::instance();
     auto& undoStack = cm.getUndoStack();
@@ -17,21 +18,19 @@ void UndoHistoryPanel::render() {
     if (undoSize == 0 && redoSize == 0) {
         ImGui::TextDisabled("No history");
         ImGui::End();
-        return;
+        return 0;
     }
 
     ImGui::TextDisabled("Undo stack: %d | Redo stack: %d", undoSize, redoSize);
     ImGui::Separator();
 
-    // Show redo items (grayed out, above current position)
-    for (int i = redoSize - 1; i >= 0; --i) {
+    // Ce qui est annulé, en gris : la prochaine action à refaire, la dernière de la pile, touche la ligne du présent.
+    for (int i = 0; i < redoSize; ++i) {
+        ImGui::PushID(i);
         ImGui::PushStyleColor(ImGuiCol_Text, {0.5f, 0.5f, 0.5f, 0.6f});
-        ImGui::Selectable(redoStack[i]->description().c_str());
-        if (ImGui::IsItemClicked()) {
-            // Redo to this point
-            for (int j = 0; j <= i; ++j) cm.redo();
-        }
+        if (ImGui::Selectable(redoStack[i]->description().c_str())) moves = redoSize - i;
         ImGui::PopStyleColor();
+        ImGui::PopID();
     }
 
     // Current position marker
@@ -40,18 +39,15 @@ void UndoHistoryPanel::render() {
     // Show undo items (most recent first)
     for (int i = undoSize - 1; i >= 0; --i) {
         bool isMostRecent = (i == undoSize - 1);
-        if (isMostRecent) {
-            ImGui::PushStyleColor(ImGuiCol_Header, {0.2f, 0.4f, 0.6f, 0.6f});
-        }
-        if (ImGui::Selectable(undoStack[i]->description().c_str(), isMostRecent)) {
-            // Undo to this point: undo (undoSize - 1 - i) times
-            int count = undoSize - 1 - i;
-            for (int j = 0; j < count; ++j) cm.undo();
-        }
+        ImGui::PushID(redoSize + i);
+        if (isMostRecent) ImGui::PushStyleColor(ImGuiCol_Header, {0.2f, 0.4f, 0.6f, 0.6f});
+        if (ImGui::Selectable(undoStack[i]->description().c_str(), isMostRecent)) moves = i + 1 - undoSize;
         if (isMostRecent) ImGui::PopStyleColor();
+        ImGui::PopID();
     }
 
     ImGui::End();
+    return moves;
 }
 
 } // namespace bbfx

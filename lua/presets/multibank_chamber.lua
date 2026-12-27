@@ -39,9 +39,10 @@ return {
                 {from="gamepad", fromPort="buttonA", to="router",  toPort="button"},
                 {from="router",  fromPort="trigger", to="bank",    toPort="next_preset"},
                 -- v3.5.2 Sprint S8 Lot AE — DAG material flow chain :
-                --   bank.slot_*_texture (mirrors)  ⟶ blend.tex_a / tex_b (static via param,
-                --                                    refreshed each preset switch by user wiring)
+                --   bank.slot_0 / slot_1 ⟶ blend.tex_a_source / tex_b_source
                 --   blend.material_out ⟶ bridge.material_source ⟶ overlay.material
+                {from="bank",    fromPort="slot_0",         to="blend",   toPort="tex_a_source"},
+                {from="bank",    fromPort="slot_1",         to="blend",   toPort="tex_b_source"},
                 {from="blend",   fromPort="material_ready", to="bridge",  toPort="material_source"},
                 {from="overlay", fromPort="entity",         to="bridge",  toPort="entity"},
             },

@@ -3,10 +3,11 @@
 namespace bbfx {
 
 /// Panel showing the CommandManager undo/redo history.
-/// Click on an entry to undo/redo to that point.
 class UndoHistoryPanel {
 public:
-    void render();
+    /// Une ligne cliquée est la dernière action faite. Rend le nombre d'actions à refaire (positif) ou à annuler
+    /// (négatif) pour y arriver.
+    int render();
 };
 
 } // namespace bbfx

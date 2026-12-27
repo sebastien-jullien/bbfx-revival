@@ -163,7 +163,7 @@ void RibbonNode::update() {
 
     const auto& path = mSpec.getParam("path")->stringVal;
     const float speed = v("speed");
-    const double base = std::fmod(beat * speed, 4096.0);
+    const double base = std::fmod(mPace.at(beat, speed), 4096.0);
     Ogre::Vector3 low(1e9f), high(-1e9f);
     std::vector<Ogre::Vector3> line(kPoints);
     for (int r = 0; r < mRibbons; ++r) {

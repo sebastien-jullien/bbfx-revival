@@ -25,6 +25,7 @@ public:
     TheoraClipNode(const std::string& name, const std::string& filename);
     ~TheoraClipNode() override;
     void update() override;
+    void restartAt(double seconds) override;
     std::string getTypeName() const override { return "TheoraClipNode"; }
 
     void play() { if (mClip) mClip->play(); }

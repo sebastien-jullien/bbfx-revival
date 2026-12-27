@@ -96,9 +96,9 @@ local ok = pcall(function() bbfx.github.forkUpstream() end)
 check("V-034", "forkUpstream does not throw even without auth", ok)
 
 -- ── Community repo docs (I-1525..1527) ─────────────────────────────────
--- Resolved from cwd = build/windows-debug/Debug, so the docs are 4
--- levels up (build, windows-debug, Debug + project root).
-local repoRoot = (os.getenv("BBFX_REPO") or "../../../..") .. "/docs/community-plugins-repo"
+-- Resolved from cwd = build/windows-debug/Debug, so the docs are 3
+-- levels up (Debug, windows-debug, build).
+local repoRoot = (os.getenv("BBFX_REPO") or "../../..") .. "/docs/community-plugins-repo"
 check("V-040", "docs/community-plugins-repo/README.md exists",
       bbfx.fs.exists(repoRoot .. "/README.md"))
 check("V-041", "docs/community-plugins-repo/CONTRIBUTING.md exists",

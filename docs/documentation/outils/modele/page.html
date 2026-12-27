@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="{{auteur}}">
+<title>{{titre}} · BBFx {{version}}</title>
+<link rel="icon" href="{{racine}}icone.png">
+<link rel="stylesheet" href="{{racine}}style.css">
+<script>try { document.documentElement.dataset.theme = localStorage.getItem("bbfx-theme") || ""; } catch (e) {}</script>
+</head>
+<body data-racine="{{racine}}">
+<a class="passer" href="#contenu">Aller au contenu</a>
+<header class="barre">
+  <button class="menu" type="button" aria-expanded="false" aria-controls="navigation">Sommaire</button>
+  <a class="marque" href="{{racine}}index.html"><img src="{{racine}}icone.png" alt="" width="30" height="30"><b>BBFx</b> <span>{{version}}</span></a>
+  <div class="chercher" role="search">
+    <input id="recherche" type="search" placeholder="Rechercher" aria-label="Rechercher dans la documentation" autocomplete="off" spellcheck="false">
+    <kbd>/</kbd>
+    <div id="resultats" hidden></div>
+  </div>
+  <button class="theme" type="button">Clair / sombre</button>
+</header>
+<div class="cadre">
+  <nav id="navigation" aria-label="Sommaire">{{navigation}}</nav>
+  <main id="contenu" tabindex="-1">
+    {{corps}}
+    <footer>
+      <div class="voisins">{{voisins}}</div>
+      <p>BBFx {{version}}. Auteur : {{auteur}}.</p>
+    </footer>
+  </main>
+  <aside class="plan" aria-label="Dans cette page">{{plan}}</aside>
+</div>
+<dialog id="agrandir"><button type="button">Fermer</button><img alt=""><p></p></dialog>
+<script src="{{racine}}recherche.js" defer></script>
+<script src="{{racine}}page.js" defer></script>
+</body>
+</html>

@@ -19,6 +19,11 @@ bool take(std::uint32_t id, unsigned program);
 void prepare(unsigned program);
 void keep(std::uint32_t id, unsigned program);
 
+/// Tous les programmes de BBFx ont été assemblés une fois (FirstStart), avec cette version, cette carte et ce
+/// pilote. Vrai aussi quand le pilote ne sait pas les rendre : les assembler d'avance ne servirait à rien.
+bool isPrepared();
+void setPrepared();
+
 /// Programmes relus au lancement (tests).
 std::size_t recalled();
 

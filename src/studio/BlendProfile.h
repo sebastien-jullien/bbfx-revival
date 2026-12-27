@@ -5,7 +5,7 @@ namespace bbfx {
 
 /// Edge blend profile for multi-projector overlap blending.
 /// Each value is in [0, 0.5] and represents the fraction of the image width/height
-/// used for gamma-corrected edge fade.
+/// used for gamma-corrected edge fade. Haut et bas tels qu'on les voit : voir WarpProfile.
 struct BlendProfile {
     float left   = 0.0f;  // fraction of width for left edge fade
     float right  = 0.0f;  // fraction of width for right edge fade
@@ -21,6 +21,9 @@ struct BlendProfile {
     bool isActive() const {
         return left > 0.0f || right > 0.0f || top > 0.0f || bottom > 0.0f;
     }
+
+    BlendProfile flipped() const { return {left, right, bottom, top, gamma}; }
+    bool operator==(const BlendProfile&) const = default;
 
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);

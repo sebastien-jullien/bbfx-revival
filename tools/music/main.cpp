@@ -11,7 +11,7 @@
 int main(int argc, char** argv) {
     using music::Song;
     const std::pair<const char*, Song (*)()> all[] = {
-        {"ignition", music::ignition}, {"cathedrale", music::cathedrale}, {"nuee", music::nuee},
+        {"ignition", music::ignition}, {"cathedrale", music::cathedrale}, {"nuee", music::nuee}, {"revival", music::revival},
 #ifndef BBFX_MUSIC_LOT1
         {"neon", music::neon}, {"xray", music::xray}, {"organique", music::organique}, {"regie", music::regie}, {"facade", music::facade},
 #endif
@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     if (argc < 2) { std::fprintf(stderr, "Usage: bbfx-music <folder> [song...]\n"); return 2; }
     int done = 0;
     for (const auto& [name, compose] : all) {
-        bool wanted = argc == 2;
+        bool wanted = argc == 2 && std::string(name) != "revival";     // la version longue se demande par son nom
         for (int i = 2; i < argc; ++i) wanted |= std::string(argv[i]) == name;
         if (!wanted) continue;
         try {

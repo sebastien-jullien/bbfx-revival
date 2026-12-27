@@ -101,6 +101,13 @@ void Sound::hush(float dt) {
     mLow *= keep; mMid *= keep; mHigh *= keep; mEnergy *= keep;
 }
 
+void Sound::restart() {
+    mBands = mRaw = mLevels = {};
+    mSlow = mBefore = {};
+    mHits = {};
+    mLow = mMid = mHigh = mEnergy = mTop = 0.0f;
+}
+
 void Sound::update(float dt) {
     dt = std::clamp(dt, 0.0f, 0.1f);
     for (auto& hit : mHits) hit.age += dt;

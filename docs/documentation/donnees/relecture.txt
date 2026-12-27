@@ -1,0 +1,147 @@
+# Preuves ajoutées à la main au tableau de relecture : page | section (« * » = toute la page) | moyen | détail
+# Moyens : rejoué, pas à pas, gestes, essais livrés, exécuté, comparé, vu, lu, non vérifié. Le tableau est fait par outils/registre.py.
+
+index | * | comparé | chaque lien mène à une page qui existe
+
+demarrer/installer | Ce qu'il faut | lu | Windows seul a été essayé ; la configuration vient des fichiers du projet
+demarrer/installer | Avec l'archive ZIP | exécuté | archive livrée décompressée puis lancée : 78 sortes de nœuds, 48 effets, 20 scènes, 8 shows
+demarrer/installer | Avec l'archive ZIP | non vérifié | le bouton d'association des fichiers : il changerait les réglages de Windows
+demarrer/installer | Avec l'installateur | non vérifié | décrit d'après sa configuration, `CMakeLists.txt`
+demarrer/installer | Depuis le dépôt de développement | lu | `bbfx-studio.ps1` ; aucune compilation
+demarrer/installer | Le premier lancement | exécuté | dossier utilisateur neuf : préparation du dessin, puis galerie
+demarrer/installer | Et ensuite | comparé | des liens
+demarrer/galerie | * | essais livrés | `gallery`
+demarrer/premier-show | * | rejoué | la page entière, dans l'ordre, par `premier_show.lua`
+demarrer/premier-show | Et ensuite | comparé | des liens
+
+demarrer/premier-visuel | * | pas à pas | suivi à la souris et au clavier, images prises en chemin
+demarrer/premier-visuel | Et ensuite | comparé | des liens
+demarrer/tour-interface | * | vu | chaque panneau ouvert et photographié
+demarrer/tour-interface | La barre d'état | vu | texte par texte ; les témoins MIDI et CLK avec des appareils simulés
+
+guide/graphe | * | gestes | menus, liens, copie, cadre, recherche rapide
+guide/graphe | Lire un nœud | vu | bordure, [OFF] et [ERROR]
+guide/vue-3d | * | gestes | clic droit bref et maintenu, poignées, menus
+guide/vue-3d | Les aides à l'écran | vu | absentes du mode Performance, des sorties et des exports
+guide/objets-3d | Le décor | vu | les trois sortes de fond
+guide/matieres-textures | Quand plusieurs images visent le même objet | essais livrés | `repaired`
+guide/matieres-textures | Fabriquer une matière | gestes | Material Editor
+guide/matieres-textures | Une matière pour tous tes projets | pas à pas | le plugin de la page, installé, puis sa matière posée et photographiée
+guide/shaders | Piloter un shader avec un bouton MIDI | pas à pas | bouton simulé, plage de 0 à 6
+guide/shaders | Lesquels choisir | comparé | des liens
+guide/video | * | essais livrés | `video`, `clips`
+guide/video | À l'envers | exécuté | commande lancée, fichier inversé relu dans BBFx
+guide/video | Poser une vidéo sur un objet | pas à pas | jusqu'à l'image
+guide/particules | Les accrocher à un objet | pas à pas | jusqu'à l'image
+guide/effets-image | Animer un effet | pas à pas | LFONode et MapperNode
+guide/cameras | Les caméras | vu | la caméra de travail, un plan et un CameraNode, photographiés pour la page
+guide/cameras | Le CameraNode | pas à pas | les deux caméras, photographiées sur la même scène
+guide/musique | * | essais livrés | `music`
+guide/scenes-partition | * | essais livrés | `scene`, `score`
+guide/rendu | * | essais livrés | `light`
+guide/lumieres | * | essais livrés | `light`
+guide/lumieres | Quand c'est trop sombre | lu | conseils
+guide/essaims-formes | * | essais livrés | `many`
+guide/prises | * | essais livrés | `take`
+guide/vitesse | * | essais livrés | `speed`, `rate` et `arrivals`
+guide/vitesse | Alléger | lu | conseils, d'après les mesures de `speed`
+guide/plusieurs-pc | * | essais livrés | `link`, `remote` et `clock`
+guide/plusieurs-pc | * | non vérifié | un seul ordinateur : les deux BBFx tournaient côte à côte
+guide/son-tempo | Choisir la source | non vérifié | aucun micro réel : le son a été fabriqué par `dbg.audio_feed`
+guide/son-tempo | Un objet qui grossit avec la musique | pas à pas | avec un son grave fabriqué
+guide/timeline | * | gestes | menus, pistes, accords, repères
+guide/presets-modeles | Les presets et les modèles | vu | les groupes du panneau Presets et les sous-menus de File, sur les photos
+guide/presets-modeles | Enregistrer un nœud réglé | gestes | le fichier est écrit, le preset revient dans My presets
+guide/projets | Ce que le projet garde | essais livrés | `projects` et `repaired`
+guide/projets | La sauvegarde automatique | essais livrés | `startup` : deux arrêts brutaux, deux récupérations, fermeture normale, projet abîmé, projet disparu
+guide/projets | Un projet reçu de quelqu'un d'autre | essais livrés | `safety`
+guide/projets | Les anciens projets | essais livrés | `projects` : les dix exemples écrits par la 3.5.2
+guide/export | * | essais livrés | `export` et `repaired`
+guide/export | Avec des images PNG | exécuté | les deux commandes, sur un export de 25 images
+guide/performance | * | essais livrés | `performance`, `show` et `repaired`
+guide/performance | Les pads | gestes | menu, macro, clavier
+guide/performance | La roue et les témoins | vu | roue, cinq barres et **No Audio**
+guide/performance | Avant de monter sur scène | lu | conseils
+guide/set-editor | * | essais livrés | `show` : fondus mesurés sur l'image
+guide/sorties-mapping | * | essais livrés | `outputs`, `projection`, `rate` et `repaired`
+guide/sorties-mapping | * | non vérifié | aucun projecteur : sorties en fenêtre, sur un seul écran
+guide/sorties-mapping | Envoyer l'image à un autre logiciel | vu | case grisée, message, témoins éteints
+guide/midi | * | non vérifié | aucun contrôleur réel : appareils et messages simulés
+guide/midi | Aller plus loin avec le Learn Panel | vu | panneau et cases
+guide/osc | * | essais livrés | `controllers`, par le réseau local de l'ordinateur
+guide/manettes | * | non vérifié | aucune manette réelle : manette simulée ; ni vibration, ni lumière, ni gyroscope
+guide/manettes | Jouer tout de suite | comparé | tableau relu contre les fichiers de `resources/mappings`
+guide/dmx | * | non vérifié | aucun boîtier : canaux envoyés et reçus sur le même ordinateur
+guide/plugins | * | essais livrés | `plugins`
+guide/plugins | Installer | exécuté | un `.zip` installé, listé puis retiré par les options de lancement
+guide/plugins | Installer | non vérifié | le Community Browser en ligne : vu sans connexion
+guide/plugins | Est-ce sûr ? | essais livrés | `safety` et `plugins` : accès refusés hors des droits demandés
+guide/plugins | En cas de souci | vu | fenêtre ouverte
+guide/console | La console | vu | F2 l'ouvre
+guide/console | Fabriquer une scène | exécuté | les exemples de la page, par `exemples.lua`
+
+reference/noeuds | * | comparé | noms et familles sortis du programme
+reference/noeuds-scene | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-effets | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-image | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-couleurs | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-video | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-animation | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-environnement | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-audio | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-signal | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-calcul | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-logique | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-temps | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-entrees | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-envois | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-sorties | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-envois | * | lu | les envois Spout, NDI et de texture ne sont pas inclus : seul leur message a été vu
+reference/galerie | * | comparé | noms, familles, réglages et sections lus dans le code de chaque contenu
+reference/galerie | * | vu | chaque show, scène et effet, sur les images du catalogue
+reference/presets | * | comparé | noms, réglages et catégories sortis du programme
+reference/presets | * | vu | chaque preset lancé, image relue une par une
+reference/modeles | * | comparé | noms, descriptions et nœuds sortis du programme
+reference/modeles | * | vu | chaque modèle ouvert, image relue une par une
+reference/demos | * | vu | les dix exemples ouverts, images relues une par une
+reference/demos | Les scripts de démonstration | essais livrés | `engine` et `demos` : les 22 démos lancées une par une, dix secondes chacune, aucun échec
+reference/effets-image | * | vu | les 32 effets posés sur la même scène
+reference/shaders | * | vu | chaque shader posé sur la même boule en pierre
+reference/ressources | * | comparé | listes sorties du programme et du dossier `resources`
+reference/ressources | Les objets 3D | vu | chaque objet, un par un
+reference/ressources | Les matières | vu | toutes les matières posées une par une sur le même objet, les 11 ciels un par un ; mouvements et transparences comparés aux fichiers `.material`
+reference/ressources | Les modèles de particules | vu | les 24 modèles, un par un ; détails comparés aux fichiers `.particle`
+reference/menus | * | comparé | chaque ligne de menu du code est dans la page
+reference/menus | * | gestes | chaque menu ouvert et photographié
+reference/raccourcis | * | comparé | chaque touche du code est dans la page
+reference/raccourcis | * | essais livrés | `shortcuts`
+reference/reglages-fichiers | * | vu | fenêtre Settings
+reference/reglages-fichiers | Où sont mes fichiers | rejoué | dossiers de la page « Installer »
+reference/format-projet | * | exécuté | le projet écrit à la main s'ouvre, par `exemples.lua`
+reference/format-projet | Un projet d'une version plus ancienne | essais livrés | `projects`, et `repaired` pour les dix anciens exemples
+reference/osc | * | pas à pas | adresses reçues et envoyées sur le même ordinateur
+reference/ligne-de-commande | * | exécuté | chaque option lancée, sauf `--build` et `--export-plugin` ; `--render` avec `--size`, `--fps`, `--seconds`, `--bars`, `--section` et `--loop`, durées mesurées
+reference/ligne-de-commande | Le raccourci bbfx-studio | lu | `bbfx-studio.ps1` ; il ne lance pas la copie d'essai
+reference/ligne-de-commande | Le moteur seul | exécuté | `demo_geosphere`, avec le programme de l'archive
+reference/ligne-de-commande | Les adresses bbfx:// | exécuté | `enable` jusqu'à la demande d'accord ; `run` jusqu'au nœud ajouté, après un vrai clic sur **Run** ; les autres lues dans le code
+reference/dbg | * | comparé | les 515 noms sortis du programme, descriptions relues dans le code
+reference/api-lua | * | comparé | les 375 noms sortis du programme, paramètres relus dans le code
+reference/api-lua | * | lu | `websocket`, `github` et les appels en ligne : jamais lancés
+
+developpeurs/architecture | * | lu | sources de la version livrée
+developpeurs/compiler | * | lu | aucune compilation n'a été lancée
+developpeurs/essais | * | exécuté | l'essai donné en exemple et les suites livrées
+developpeurs/essais | Les étapes | comparé | liste de `bbfx-tests.ps1`
+developpeurs/ecrire-noeud | * | lu | sources de la version livrée
+developpeurs/ecrire-noeud | Dans le Studio, en Lua | exécuté | par `exemples.lua`
+developpeurs/ecrire-preset | * | exécuté | par `exemples.lua`
+developpeurs/ecrire-shader | * | exécuté | l'exemple posé sur un objet ; `tex0` par les essais REL-240 à 254
+developpeurs/ecrire-plugin | * | exécuté | l'exemple installé et allumé
+developpeurs/ecrire-plugin | Vérifier et partager | non vérifié | la publication sur GitHub
+developpeurs/securite | * | essais livrés | `safety`, `plugins` et `port`
+developpeurs/documentation | * | exécuté | chaque outil, pour fabriquer cette version
+
+annexes/depannage | Mon objet est jaune et noir | exécuté | la matière d'un plugin privée de son image : objet jaune et noir, puis réparé par `Examples/Rockwall`
+annexes/depannage | * | comparé | chaque message cité existe dans le programme ; les remèdes sont ceux du guide
+annexes/glossaire | * | lu |
+annexes/index | * | comparé | chaque lien mène à une page et à une partie qui existent

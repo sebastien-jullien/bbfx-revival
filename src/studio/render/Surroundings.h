@@ -8,6 +8,7 @@
 #include <future>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -41,6 +42,8 @@ private:
     struct Picture { int width = 0, height = 0; std::vector<std::uint16_t> pixels; };
     struct Making {
         std::future<Picture> reading;       ///< invalide : ambiance calculée par BBFx
+        Picture photo;                      ///< lue, en route vers la carte
+        std::optional<gl::Sending> sending;
         GLuint picture = 0, sharp = 0, reader = 0;
         int step = 0;
         unsigned long frame = 0;            ///< dernière image où elle a avancé

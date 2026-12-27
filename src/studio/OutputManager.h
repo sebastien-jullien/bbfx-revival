@@ -1,10 +1,10 @@
 #pragma once
 
+#include "CoveringPart.h"
 #include "WarpProfile.h"
 #include "BlendProfile.h"
 #include "GridWarpProfile.h"
 #include <OgreTexture.h>
-#include <OgreRenderTexture.h>
 #include <SDL3/SDL.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -12,6 +12,7 @@
 #include <string>
 #include <memory>
 #include <functional>
+#include <utility>
 
 namespace bbfx { class TextureShareSender; }
 
@@ -35,13 +36,11 @@ struct OutputSlot {
     void* nativeHWND = nullptr;         ///< HWND — native Win32 output window
     void* nativeDC   = nullptr;         ///< HDC  — device context for wglMakeCurrent
 #endif
-    Ogre::TexturePtr texture;
-    Ogre::RenderTexture* renderTarget = nullptr;
+    Ogre::TexturePtr texture;           ///< image à elle, vue par la caméra de sa zone ; vide : l'image commune
     uint32_t width = 1920;
     uint32_t height = 1080;
     int monitorIndex = -1;
     bool fullscreen = false;
-    int cachedFBO = -1;
 
     // ── Warp (v3.4) ──────────────────────────────────────────────────
     WarpProfile warpProfile;
@@ -107,8 +106,6 @@ public:
     void enableWarp(int id);
     /// Disable QuadWarp compositor on a slot.
     void disableWarp(int id);
-    /// Push current WarpProfile values to the QuadWarp material uniforms.
-    void updateWarpParams(int id);
     /// Reset all warps to identity (PANIC).
     void resetAllWarps();
 
@@ -116,10 +113,26 @@ public:
     void enableBlend(int id);
     /// Disable EdgeBlend compositor on a slot.
     void disableBlend(int id);
-    /// Push current BlendProfile values to the EdgeBlend material uniforms.
-    void updateBlendParams(int id);
     /// Reset all blend profiles to default (PANIC).
     void resetAllBlends();
+
+    /// Déformations, grilles et bords fondus des sorties et des zones : ce qu'un geste change, et qu'une annulation rend.
+    struct Projection {
+        struct Output { int id; WarpProfile warp; GridWarpProfile grid; BlendProfile blend; bool warpOn, gridOn, blendOn; bool operator==(const Output&) const = default; };
+        struct Area { int id; WarpProfile warp, outputWarp; BlendProfile blend, outputBlend; bool warpOn, outputWarpOn, blendOn, outputBlendOn; bool operator==(const Area&) const = default; };
+        std::vector<Output> outputs;
+        std::vector<Area> zones;
+        bool operator==(const Projection&) const = default;
+        /// Les mêmes sorties et les mêmes zones.
+        bool sameThings(const Projection& other) const;
+    };
+    Projection getProjection() const;
+    void setProjection(const Projection& wanted);
+
+    /// Clic ou Échap reçus par la fenêtre d'une sortie depuis la dernière fois ; place de 0 à 1 depuis le haut à gauche.
+    struct Input { int slot; bool escape; float x, y; };
+    std::vector<Input> takeInput() { return std::exchange(mInput, {}); }
+    void noteInput(void* window, bool escape, int x, int y);
 
     /// Auto-blend suggestion result.
     struct BlendSuggestion {
@@ -132,9 +145,17 @@ public:
 
     /// Rectangle occupé à l'écran par la fenêtre d'une sortie (vide tant qu'elle n'est pas créée).
     static SDL_Rect windowRect(const OutputSlot& slot);
+    /// Partie de l'image que cette sortie montre, origine en haut à gauche : sa zone, ou l'image entière
+    /// sans la déformer.
+    CoveringPart shownPart(const OutputSlot& slot) const;
+    /// L'image que cette sortie projette, en rouge, vert, bleu, du haut vers le bas.
+    std::vector<unsigned char> readOutput(int id, int& width, int& height);
 
-    /// Get the GL texture ID for ImGui preview of a slot.
-    ImTextureID getTextureID() const;
+    /// L'image d'où cette sortie tire la sienne, pour ImGui.
+    ImTextureID getTextureID(const OutputSlot& slot) const;
+    const Ogre::TexturePtr& pictureOf(const OutputSlot& slot) const { return slot.texture ? slot.texture : mSourceTexture; }
+    /// La zone de cette sortie, ou rien.
+    Zone* zoneOf(const OutputSlot& slot) const;
 
     /// Attach a SurfaceMap for zone camera lookup during rendering.
     void setSurfaceMap(SurfaceMap* sm) { mSurfaceMap = sm; }
@@ -178,6 +199,7 @@ private:
     SDL_Window* mMainWindow = nullptr;
     int mNextId = 0;
     std::vector<OutputSlot> mSlots;
+    std::vector<Input> mInput;
 
     // ── Blit shader: draws OGRE RenderTexture onto output windows ───
     unsigned int mBlitProg = 0;
@@ -187,7 +209,8 @@ private:
     void placeWindow(const OutputSlot& slot);
 
     void initBlitGL();
-    void blitToWindow(const OutputSlot& slot, unsigned int glTexId);
+    /// Dessine cette sortie dans sa fenêtre, ou dans une texture à soi.
+    void blitToWindow(const OutputSlot& slot, unsigned int glTexId, unsigned int framebuffer = 0);
 
 #ifdef _WIN32
     /// Create a native Win32 output window (bypasses SDL_CreateWindow which

@@ -1,4 +1,5 @@
 #include "SceneNode.h"
+#include "../../fx/Picture.h"
 #include "../../core/Animator.h"
 #include "../../core/Score.h"
 
@@ -48,10 +49,8 @@ bool SceneNode::isShown() const { return Stages::instance().getMix().to == mScen
 StageTransition SceneNode::getTransition() const {
     StageTransition t{mSpec.getParam("transition")->stringVal, mSpec.getParam("beats")->floatVal, mSpec.getParam("mask")->stringVal};
     if (t.kind == "cut") t.beats = 0.0;
-    for (auto* source : Animator::instance()->getSourceNodes(mInputs.at("mask_source")))
-        if (const auto* spec = source->getParamSpec())
-            for (const char* mirror : {"texture_out", "current_texture", "texture"})
-                if (const auto* made = spec->getParam(mirror); made && !made->stringVal.empty()) { t.mask = made->stringVal; return t; }
+    for (const auto* output : Animator::instance()->getSourcePorts(mInputs.at("mask_source")))
+        if (const auto made = offeredBy(*output, {"texture_out", "current_texture", "texture"}); !made.empty()) { t.mask = made; return t; }
     return t;
 }
 

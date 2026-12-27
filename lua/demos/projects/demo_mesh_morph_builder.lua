@@ -46,7 +46,7 @@ return {
         dbg.set("perlin", "timeDensity", 1.33)
 
         dbg.set("wave_knot", "amplitude", 8.0)
-        dbg.set("wave_knot", "frequency", 3.0)
+        dbg.set("wave_knot", "frequency", 0.12)
         dbg.set("wave_knot", "speed", 7.5)
         dbg.set("wave_knot", "axis", 1.0)
 

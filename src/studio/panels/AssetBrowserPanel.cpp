@@ -5,6 +5,7 @@
 #include "../../record/VideoImport.h"
 #include "../TextureThumbnailCache.h"
 #include "../../core/AssetManifest.h"
+#include <OgreResourceGroupManager.h>
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -358,22 +359,30 @@ void AssetBrowserPanel::renderHeritageSection() {
     auto& mf = AssetManifest::instance();
     size_t total = mf.entryCount();
 
-    // Header w/ counter
-    char hdr[128];
-    if (total == 0) {
-        std::snprintf(hdr, sizeof(hdr), "Heritage Pack (empty)");
-        mHeritageVisible = false;
-    } else {
-        std::snprintf(hdr, sizeof(hdr), "Heritage Pack (%zu)", total);
-        mHeritageVisible = true;
+    // Le catalogue nomme aussi des images à télécharger : seules celles qui sont là se posent.
+    if (total != mHeritageGrouped || mHeritageGroupedBy != mHeritageCategoryFilter) {
+        mHeritageGrouped = total;
+        mHeritageGroupedBy = mHeritageCategoryFilter;
+        mHeritageGroups.clear();
+        mHeritageHere = 0;
+        for (const auto& [name, entry] : mf.getEntries()) {
+            if (entry.filename.empty() || !Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(entry.filename)) continue;
+            ++mHeritageHere;
+            if (mHeritageGroupedBy == "all" || entry.category == mHeritageGroupedBy)
+                mHeritageGroups[entry.category.empty() ? "uncategorized" : entry.category].push_back(name);
+        }
     }
-
-    if (!ImGui::CollapsingHeader(hdr, ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!mHeritageHere) {       // rien de livré : pas de rubrique vide
+        mHeritageVisible = false;
+        mHeritageRenderedCount = 0;
         return;
     }
-    if (total == 0) {
-        ImGui::TextDisabled("Run tools/asset_pipeline.py to populate.");
-        mHeritageRenderedCount = 0;
+
+    char hdr[128];
+    std::snprintf(hdr, sizeof(hdr), "Heritage Pack (%zu)", mHeritageHere);
+    mHeritageVisible = true;
+
+    if (!ImGui::CollapsingHeader(hdr, ImGuiTreeNodeFlags_DefaultOpen)) {
         return;
     }
 
@@ -388,15 +397,6 @@ void AssetBrowserPanel::renderHeritageSection() {
             }
         }
         ImGui::EndCombo();
-    }
-
-    if (total != mHeritageGrouped || mHeritageGroupedBy != mHeritageCategoryFilter) {
-        mHeritageGrouped = total;
-        mHeritageGroupedBy = mHeritageCategoryFilter;
-        mHeritageGroups.clear();
-        for (const auto& [name, entry] : mf.getEntries())
-            if (mHeritageGroupedBy == "all" || entry.category == mHeritageGroupedBy)
-                mHeritageGroups[entry.category.empty() ? "uncategorized" : entry.category].push_back(name);
     }
 
     size_t rendered = 0;

@@ -1,14 +1,47 @@
 #!/usr/bin/env bash
+# Lanceur Git Bash du moteur seul, sans l'interface.
+#
+#   ./bbfx lua/demos/demo_geosphere.lua
+#   ./bbfx -r --build lua/demos/demo_geosphere.lua      # version Release, compilée avant
+#
+# --build / -b compile, --release / -r prend la version rapide ; tout le reste passe au programme, dans l'ordre.
 set -euo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$SCRIPT_DIR"
-EXE="$REPO_ROOT/build/windows-debug/Debug/bbfx.exe"
+PROJECT_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+CMAKE_EXE="$PROJECT_ROOT/extern/cmake/bin/cmake.exe"          # absent d'un clone : celui du PC
+[[ -f "$CMAKE_EXE" ]] || CMAKE_EXE=cmake
+
+BUILD=0
+PRESET=windows-debug
+CONFIG=Debug
+CMD_ARGS=()
+for arg in "$@"; do
+  case "$arg" in
+    --build|-b) BUILD=1; continue ;;
+    --release|-Release|-r) PRESET=windows-release; CONFIG=Release; continue ;;
+    *.lua|*.bbfx-project)
+      if [[ ! -e "$arg" ]]; then
+        if [[ -e "$PROJECT_ROOT/$arg" ]]; then arg="$PROJECT_ROOT/$arg"
+        else echo "Fichier introuvable : $arg" >&2; exit 1; fi
+      fi ;;
+  esac
+  CMD_ARGS+=("$arg")
+done
+BUILD_DIR="$PROJECT_ROOT/build/$PRESET"
+EXE="$BUILD_DIR/$CONFIG/bbfx.exe"
+
+if [[ $BUILD -eq 1 ]]; then
+  if [[ ! -f "$BUILD_DIR/bbfx.vcxproj" ]]; then
+    (cd "$PROJECT_ROOT" && VCPKG_ROOT="${VCPKG_ROOT:-C:/vcpkg}" "$CMAKE_EXE" --preset "$PRESET")
+  fi
+  "$CMAKE_EXE" --build "$BUILD_DIR" --target bbfx --config "$CONFIG"
+fi
 
 if [[ ! -f "$EXE" ]]; then
-  echo "Executable not found: $EXE" >&2
+  echo "Programme introuvable : $EXE" >&2
+  echo "Astuce : ./bbfx --build" >&2
   exit 1
 fi
 
-cd "$REPO_ROOT"
-exec "$EXE" "$@"
+# Le programme se place lui-même dans son dossier.
+exec "$EXE" ${CMD_ARGS[@]+"${CMD_ARGS[@]}"}

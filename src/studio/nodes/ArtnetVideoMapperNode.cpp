@@ -1,4 +1,5 @@
 #include "ArtnetVideoMapperNode.h"
+#include "../../fx/Picture.h"
 #include "ArtnetOutputNode.h"
 #include "../../core/Animator.h"
 #include <OgreTextureManager.h>
@@ -69,7 +70,21 @@ ArtnetVideoMapperNode::~ArtnetVideoMapperNode() {
     cleanup();
 }
 
+void ArtnetVideoMapperNode::setEnabled(bool en) {
+    if (!en) goDark();
+    AnimationNode::setEnabled(en);
+}
+
+void ArtnetVideoMapperNode::goDark() {
+    const auto lit = std::exchange(mLit, {});
+    const auto address = std::exchange(mTargetIp, lit.address);
+    for (int i = 0; i < 3; ++i)     // trois fois : rien ne suivra pour réparer un paquet perdu
+        for (std::size_t u = 0; u < lit.sizes.size(); ++u) sendDmxPacket(lit.first + static_cast<int>(u), std::vector<uint8_t>(lit.sizes[u], 0));
+    mTargetIp = address;
+}
+
 void ArtnetVideoMapperNode::cleanup() {
+    goDark();
 #ifdef _WIN32
     closeSocket();
 #endif
@@ -160,17 +175,12 @@ void ArtnetVideoMapperNode::pullSourceFromUpstream() {
     if (itSrc == in.end()) return;
 
     std::string texName;
-    for (auto* src : animator->getSourceNodes(itSrc->second)) {
-        if (!src) continue;
-        auto* spec = src->getParamSpec();
-        if (!spec) continue;
-        for (const char* mirror : {"texture_out", "current_texture", "texture"}) {
-            if (auto* p = spec->getParam(mirror); p && !p->stringVal.empty()) {
-                if (Ogre::TextureManager::getSingleton().getByName(p->stringVal)) {
-                    texName = p->stringVal; break;
-                }
+    for (const auto* output : animator->getSourcePorts(itSrc->second)) {
+        for (const char* mirror : {"texture_out", "current_texture", "texture"})
+            if (const auto made = offeredBy(*output, {mirror}); !made.empty() && Ogre::TextureManager::getSingleton().getByName(made)) {
+                texName = made;
+                break;
             }
-        }
         if (!texName.empty()) break;
     }
     if (texName.empty()) return;
@@ -284,9 +294,9 @@ std::vector<std::vector<uint8_t>> ArtnetVideoMapperNode::processToUniverses() {
     applyGamma(formatted);
     mLastReordered = formatted;
 
-    // Split into universes (max 510 bytes per Art-Net DMX universe — even-only;
-    // 170 RGB LEDs * 3 bytes = 510, or 127 RGBW * 4 bytes = 508).
-    constexpr int kMaxBytesPerUniverse = 510;
+    // Un univers tient 512 canaux et des LED entières : 170 LED RGB (510) ou 128 LED RGBW (512).
+    const int perPixel = mFormat == PixelFormat::RGBW ? 4 : 3;
+    const int kMaxBytesPerUniverse = 512 / perPixel * perPixel;
     std::vector<std::vector<uint8_t>> universes;
     int total = static_cast<int>(formatted.size());
     for (int off = 0; off < total; off += kMaxBytesPerUniverse) {
@@ -369,6 +379,11 @@ void ArtnetVideoMapperNode::update() {
         }
 
         if (gated && shouldSend) {
+            // Moins de LED, une autre adresse : celles qui ne recevront plus rien s'éteignent.
+            Lit lit{mTargetIp, mStartUniverse, {}};
+            for (const auto& data : universes) lit.sizes.push_back(data.size());
+            if (lit != mLit) goDark();
+            mLit = lit;
             for (size_t i = 0; i < universes.size(); ++i) {
                 int u = mStartUniverse + static_cast<int>(i);
                 sendDmxPacket(u, universes[i]);

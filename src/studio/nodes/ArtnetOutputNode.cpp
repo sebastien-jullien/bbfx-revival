@@ -44,6 +44,7 @@ ArtnetOutputNode::ArtnetOutputNode(const std::string& name)
 }
 
 ArtnetOutputNode::~ArtnetOutputNode() {
+    goDark();
     closeSocket(); // M14 — défini pour Windows ET POSIX
 }
 
@@ -67,6 +68,18 @@ void ArtnetOutputNode::rebuildPorts(int count) {
     mLastData.resize(static_cast<size_t>(mLastChannelCount), 0);
 }
 
+void ArtnetOutputNode::setEnabled(bool en) {
+    if (!en) goDark();
+    AnimationNode::setEnabled(en);
+}
+
+void ArtnetOutputNode::goDark() {
+    if (mFirstSend) return;     // rien n'a été envoyé
+    // Trois fois : rien ne dit qu'un paquet est arrivé, et plus rien ne suivra pour réparer sa perte.
+    for (int i = 0; i < 3; ++i) sendPacket(mLitAddress, mLitUniverse, std::vector<uint8_t>(mLastData.size(), 0));
+    mFirstSend = true;
+}
+
 // ── Update ────────────────────────────────────────────────────────────────────
 
 void ArtnetOutputNode::update() {
@@ -77,6 +90,9 @@ void ArtnetOutputNode::update() {
     std::string ip  = pIp  ? pIp->stringVal : "2.0.0.1";
     int universe    = pUni ? pUni->intVal : 0;
     const int count = channelCount();
+
+    // L'adresse ou l'univers change : les lampes laissées derrière s'éteignent.
+    if (!mFirstSend && (ip != mLitAddress || universe != mLitUniverse)) goDark();
 
     // Rebuild ports if count changed
     if (count != mLastChannelCount) rebuildPorts(count);
@@ -106,6 +122,8 @@ void ArtnetOutputNode::update() {
     if (timeFired && (changed || keepAlive)) {
         sendPacket(ip, universe, dmxData);
         mLastData   = dmxData;
+        mLitAddress = ip;
+        mLitUniverse = universe;
         mLastSend   = now;
         mFirstSend  = false;
     }

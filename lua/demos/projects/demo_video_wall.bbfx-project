@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-25T03:29:35Z",
+  "created": "2026-12-26T09:01:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -72,6 +72,7 @@
       "backgroundImage": "",
       "canvasHeight": 3.0,
       "canvasWidth": 10.0,
+      "origin": "top",
       "zones": []
     }
   },
@@ -225,7 +226,7 @@
         },
         "ports": {
           "beats": 0.0,
-          "dt": 0.013880100101232529,
+          "dt": 0.016775699332356453,
           "enabled": 1.0,
           "jump": 0.0,
           "jump_to": 0.0,
@@ -263,7 +264,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "lerp"
         },
         "ports": {
           "a": 1.0,
@@ -343,7 +344,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "subtract"
         },
         "ports": {
           "a": 1.0,
@@ -371,7 +372,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "subtract"
         },
         "ports": {
           "a": 1.0,
@@ -399,7 +400,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "multiply"
         },
         "ports": {
           "a": 1.0,
@@ -550,7 +551,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "lerp"
         },
         "ports": {
           "a": 1.0,
@@ -591,9 +592,13 @@
   },
   "media": {
     "shaders": [],
-    "videos": []
+    "videos": [
+      "resources/video/bombe.ogg",
+      "resources/video/bombe_reverse.ogg"
+    ]
   },
   "midi_mappings": [],
+  "modified": "2026-12-26T09:01:35Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -753,5 +758,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.0"
+  "version": "3.6.1"
 }

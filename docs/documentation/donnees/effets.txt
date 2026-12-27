@@ -1,0 +1,33 @@
+# Effets d'image : nom | description | réglage=texte ; réglage=texte
+ASCII | L'image écrite avec des caractères, comme sur un vieux terminal : du point à l'arobase, plus pleins dans les zones claires. | brightness=Clarté, donc caractères plus pleins ; char_size=Hauteur des caractères, en pixels
+Barrel | Déformation en tonneau, comme un vieil écran. | distortion=Force de la courbure
+BlackAndWhite | Noir et blanc. | 
+Bloom | Les zones claires débordent en halo. | threshold=Clarté à partir de laquelle le halo commence ; intensity=Force du halo ; blur_size=Largeur du halo
+ChromaticAberration | Les couleurs se décalent vers les bords. | intensity=Force du décalage ; falloff=Vitesse à laquelle il grandit vers les bords
+ColorLUT | Étalonnage des couleurs. | temperature=Froid ou chaud ; tint=Vert ou magenta ; saturation=Vivacité ajoutée ; contrast=Contraste ajouté ; lut_intensity=Dosage général
+Comic | Une page de bande dessinée : quelques couleurs franches, une trame de points et un trait noir autour des formes. | dot_size=Taille des points ; angle=Inclinaison de la trame, en degrés ; levels=Nombre de tons ; ink=Force du trait noir ; paper=Papier clair à la place des zones sombres
+CrossHatch | Hachures noires sur fond clair, comme à la plume. | line_density=Nombre de traits ; threshold=Clarté sous laquelle on hachure
+DOF | Net à une distance, flou devant et derrière, comme avec un appareil photo. | focus=Distance nette : 0 à l'objectif, 0,5 à 200 unités, 1 à l'horizon ; range=Écart à partir duquel le flou est complet, sur la même échelle ; blur_amount=Force du flou
+EdgeBlend | Bords fondus vers le noir, pour raccorder deux projecteurs. Préfère le réglage de l'Output Manager. Ne change rien tant que ses largeurs valent 0 ; ici, 0,25 à gauche et à droite. | blend_left=Largeur à gauche ; blend_right=Largeur à droite ; blend_top=Largeur en haut ; blend_bottom=Largeur en bas ; blend_gamma=Courbe du fondu
+EdgeDetect | Ne garde que les contours. | 
+Embossed | Relief gris, comme une gravure. | 
+FeedbackZoom | L'image précédente revient, zoomée et tournée. | decay=Vitesse à laquelle la traînée s'efface ; zoom=Zoom à chaque image ; rotation=Rotation à chaque image
+FilmGrain | Grain de pellicule. | intensity=Force du grain
+Glass | Verre déformant. | distortion=Force ; speed=Vitesse
+Glitch | Une image cassée : des bandes glissent sur le côté, des blocs montrent un autre endroit, les couleurs se séparent. À 0, l'image est intacte. | intensity=Force ; block_size=Taille des blocs ; color_shift=Écart entre les couleurs ; speed=Nombre de cassures par seconde
+GridWarp | Image posée sur une grille souple, qui gonfle, tourne et ondule. | bulge=Gonfle le centre, ou le creuse en négatif ; twist=Tord l'image autour du centre ; ripple=Fait onduler la grille
+Halftone | Trame de points d'imprimerie. | dot_size=Taille des points ; angle=Inclinaison de la trame, en degrés
+HeatDistort | Air chaud : l'image ondule à partir du centre. | amplitude=Force ; frequency=Nombre de vagues ; speed=Vitesse
+Invert | Couleurs inversées. | 
+Kaleidoscope | Symétries autour du centre, qui tournent lentement. | segments=Nombre de parts ; rotation=Décalage de l'angle, en degrés ; zoom=Cadrage : plus haut montre une plus grande partie de l'image
+Look | Les réglages du [panneau Look](../guide/rendu.md#donner-un-ton-à-limage), en entrées qui se relient et s'animent. Une scène qui a cet effet ne suit plus le panneau. Ne change l'image qu'avec le rendu à grande dynamique. | exposure=Clarté ; auto_exposure=Suivi de la luminosité de la scène ; bloom=Force du halo ; bloom_threshold=Clarté à partir de laquelle le halo commence ; bloom_radius=Largeur du halo ; mood=Numéro de l'ambiance, dans l'ordre de la liste (entre deux numéros, un mélange) ; mood_amount=Force de l'ambiance ; table_amount=Force de la table de couleurs ; temperature=Froid ou chaud ; tint=Vert ou magenta ; contrast=Contraste ; saturation=Vivacité, 0 donne du noir et blanc ; antialias=Contours adoucis ; grain=Grain de pellicule ; vignette=Coins sombres ; aberration=Franges de couleur sur les bords ; occlusion=Ombre dans les creux ; occlusion_size=Portée de cette ombre
+MotionTrail | Ce qui bouge laisse une traînée, qui s'efface. Courte d'office ; ici, `intensity` est à 0,97 et la tête file vers la droite. | intensity=Longueur de la traînée : 0,85 est courte, 0,97 est longue
+MotionTrailFB | Traînées faites avec les images précédentes. | trail_decay=Vitesse à laquelle la traînée s'efface
+OilPaint | Peinture à l'huile. | radius=Taille des touches (plus grand, plus lent)
+OldTV | Vieille télévision. | interference=Parasites ; distortionFreq=Nombre de vagues, de haut en bas ; distortionScale=Tremblement des lignes ; distortionRoll=Vitesse des vagues ; frameLimit=Clarté du bord ; à 0, le bord est noir ; frameSharpness=Netteté du bord
+Pixelate | Gros pixels. | pixel_size=Taille des pixels
+Posterize | Peu de couleurs, comme une affiche. | levels=Nombre de niveaux par couleur
+QuadWarp | Déplace les quatre coins de l'image. Préfère le réglage de l'Output Manager. Ne change rien tant que les coins sont à leur place ; ici, deux coins sont déplacés. | tl_x=Coin haut gauche, horizontal ; tl_y=Coin haut gauche, vertical ; tr_x=Coin haut droit, horizontal ; tr_y=Coin haut droit, vertical ; bl_x=Coin bas gauche, horizontal ; bl_y=Coin bas gauche, vertical ; br_x=Coin bas droit, horizontal ; br_y=Coin bas droit, vertical
+RadialBlur | Flou qui part d'un point. | center_x=Point de départ, horizontal ; center_y=Point de départ, vertical ; intensity=Force ; samples=Qualité (plus haut, plus lent)
+VHS | Cassette vidéo usée. | tracking=Décalage des lignes ; noise_amount=Parasites ; color_bleed=Bavure des couleurs ; scanline=Lignes de balayage
+Vignette | Bords assombris. | strength=Force

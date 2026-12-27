@@ -9,6 +9,7 @@
 #include "commands/LinkCommands.h"
 #include "commands/NodeCommands.h"
 #include "../core/Animator.h"
+#include "../core/KnownCode.h"
 #include "../core/PrimitiveNodes.h"
 
 #include <algorithm>
@@ -25,12 +26,13 @@ namespace {
 // Valeur d'un paramètre de preset, détachée de Lua : une commande gardée dans
 // l'historique ne doit pas retenir d'objet Lua.
 struct PresetValue {
-    enum class Kind { Number, Text, Flag };
+    enum class Kind { Number, Text, Flag, Parts };
     std::string name;
     Kind kind = Kind::Number;
     float number = 0.0f;
     std::string text;
     bool flag = false;
+    std::vector<float> parts;       // une couleur ou un vecteur
 };
 using PresetValues = std::vector<PresetValue>;
 
@@ -66,6 +68,14 @@ PresetValues readValues(const sol::table& table) {
             case sol::type::number:  v.kind = PresetValue::Kind::Number; v.number = val.as<float>(); break;
             case sol::type::string:  v.kind = PresetValue::Kind::Text;   v.text = val.as<std::string>(); break;
             case sol::type::boolean: v.kind = PresetValue::Kind::Flag;   v.flag = val.as<bool>(); break;
+            case sol::type::table: {
+                v.kind = PresetValue::Kind::Parts;
+                const auto list = val.as<sol::table>();
+                for (std::size_t i = 1; i <= list.size() && i <= 4; ++i)
+                    if (const sol::object part = list[i]; part.get_type() == sol::type::number) v.parts.push_back(part.as<float>());
+                if (v.parts.size() < 3) continue;
+                break;
+            }
             default: continue;
         }
         out.push_back(std::move(v));
@@ -81,7 +91,8 @@ sol::table toLua(sol::state& lua, const PresetValues& values) {
     for (const auto& v : values) {
         if (v.kind == PresetValue::Kind::Number)    t[v.name] = v.number;
         else if (v.kind == PresetValue::Kind::Text) t[v.name] = v.text;
-        else                                        t[v.name] = v.flag;
+        else if (v.kind == PresetValue::Kind::Flag) t[v.name] = v.flag;
+        else                                        t[v.name] = sol::as_table(v.parts);
     }
     return t;
 }
@@ -90,7 +101,8 @@ void addTo(nlohmann::json& params, const PresetValues& values) {
     for (const auto& v : values) {
         if (v.kind == PresetValue::Kind::Number)    params[v.name] = v.number;
         else if (v.kind == PresetValue::Kind::Text) params[v.name] = v.text;
-        else                                        params[v.name] = v.flag;
+        else if (v.kind == PresetValue::Kind::Flag) params[v.name] = v.flag;
+        else                                        params[v.name] = v.parts;
     }
 }
 
@@ -106,6 +118,21 @@ std::vector<std::string> applyValues(AnimationNode& node, const PresetValues& va
     auto* spec = node.getParamSpec();
     auto& inputs = node.getInputs();
     for (const auto& v : values) {
+        if (v.kind == PresetValue::Kind::Parts) {
+            // Une couleur ou un vecteur : son réglage, et ses entrées `.r .g .b` ou `.x .y .z`.
+            auto* param = spec ? spec->getParam(v.name) : nullptr;
+            const bool color = param && param->type == ParamType::COLOR, vector = param && param->type == ParamType::VEC3;
+            for (std::size_t i = 0; i < 3 && (color || vector); ++i) (color ? param->colorVal[i] : param->vec3Val[i]) = v.parts[i];
+            bool known = color || vector;
+            for (const std::string names : {"rgba", "xyz"})
+                for (std::size_t i = 0; i < std::min(v.parts.size(), names.size()); ++i)
+                    if (const auto part = inputs.find(v.name + "." + names[i]); part != inputs.end()) {
+                        part->second->setValue(v.parts[i]);
+                        known = true;
+                    }
+            if (!known) unknown.push_back(v.name);
+            continue;
+        }
         const float asNumber = v.kind == PresetValue::Kind::Flag ? (v.flag ? 1.0f : 0.0f) : v.number;
         const auto input = inputs.find(v.name);
         if (input != inputs.end() && v.kind != PresetValue::Kind::Text) input->second->setValue(asNumber);
@@ -116,6 +143,7 @@ std::vector<std::string> applyValues(AnimationNode& node, const PresetValues& va
         }
         if (v.kind == PresetValue::Kind::Text) {
             param->stringVal = v.text;
+            if (param->type == ParamType::ENUM) node.portsFollow(*param);
         } else if (v.kind == PresetValue::Kind::Flag) {
             if (param->type == ParamType::BOOL) param->boolVal = v.flag;
         } else if (param->type == ParamType::INT) {
@@ -133,6 +161,10 @@ std::vector<std::string> applyValues(AnimationNode& node, const PresetValues& va
 std::optional<sol::table> findPreset(sol::state& lua, const std::string& name, std::string& error) {
     if (auto provided = PluginManager::instance().preset(name)) return provided;
     const std::string path = ResourceEnumerator::presetFile(name);
+    if (path.empty()) {
+        error = "a preset is asked by its name, not by a path";
+        return std::nullopt;
+    }
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
         error = "file not found: " + path;
@@ -288,6 +320,18 @@ void setOwners(int id, const std::vector<std::string>& nodes, bool owned) {
 
 } // namespace
 
+int PresetLoader::adopt(const std::string& presetName, const std::vector<std::string>& nodes) {
+    const int id = reserve(presetName);
+    auto& copy = sInstances[id];
+    copy.state = State::Loaded;
+    for (const auto& name : nodes)
+        if (Animator::instance()->getRegisteredNode(name)) {
+            copy.nodes.push_back(name);
+            sOwners[name] = id;
+        }
+    return id;
+}
+
 int PresetLoader::reserve(const std::string& presetName, const std::string& object) {
     const int id = sNextId++;
     Instance inst;
@@ -318,6 +362,13 @@ bool PresetLoader::load(int id, sol::state& lua) {
         std::cerr << "[Preset] '" << inst.presetName << "' not loaded: " << error << std::endl;
         return false;
     }
+
+    // Un preset livré ou enregistré ici est déjà un programme de confiance. Celui d'un plugin ne l'est pas : son code attend un accord.
+    if (!PluginManager::instance().preset(inst.presetName))
+        for (const auto& node : graph.nodes)
+            for (const auto* from : {&node.state, &node.creation})
+                if (from->is_object() && from->contains("source") && (*from)["source"].is_string())
+                    KnownCode::instance().learn((*from)["source"].get<std::string>());
 
     // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul.
     inst.prefix = freePrefix(*animator, inst.presetName.substr(inst.presetName.rfind('.') + 1), graph);

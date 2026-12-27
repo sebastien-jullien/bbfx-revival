@@ -1,0 +1,166 @@
+1. Déclare la classe
+2. Décris ses réglages et ses ports
+3. Calcule
+4. Inscris le type
+ASAN_WIN_CONTINUE_ON_INTERCEPTION_FAILURE
+Adresses bbfx://
+Aller plus loin
+Annuler, rétablir
+Arrêt brutal
+Astuce
+Avec `>` à droite
+Avec `>` à gauche
+BBFX_DOC_OUT
+BBFX_DOC_PART
+Bande
+Bandes de fréquences
+Bar 1
+Bar 2
+Barre d'état
+Barre de menus
+Bordure verte qui bat
+Brouillard
+Brume, brouillard
+BuildDir
+C'est ici qu'on les modifie
+Caméras
+Capture du son
+Clic droit dans le vide
+Clic droit maintenu
+Code Lua d'un projet reçu
+Commandes à distance
+Compléter les textes
+Confidentialité
+Construire l'image
+Contrôler
+Copier, coller
+Ctrl + molette
+Ctrl+←
+Ctrl+→
+DBBFX_WARNINGS_AS_ERRORS
+Dans `resources/shaders
+Dans un plugin
+Dessin sculpté (SDF)
+Deux rendus
+Double-clic dans le vide
+Droits des plugins
+Du temps, pas des images
+Déformer un objet
+Dépannage
+Effets de la galerie
+En haut
+Enregistrer ses gestes
+Entité
+Entre deux images
+Essaims
+Essayer le site
+Exemples techniques
+Export d'images
+Exporter une vidéo, des images
+Fabriquer le site
+Fabriquer le site et le PDF
+Faire glisser
+Fichiers de l'utilisateur
+Fin de tâche
+Format des projets
+Gauche
+Groupes de nœuds
+Horloge MIDI
+Huit commandes d'une scène
+Image clé
+Images clés
+Instantané
+Interroger le programme
+Jamais d'attente
+Journal
+Kaléidoscope
+La faire bouger
+La garder
+La jouer
+La piloter
+Lampes
+Lampes, projecteurs
+Le bon décor
+Le dernier relié gagne
+Le lien d'objet
+Le partage d'image n'est pas inclus dans BBFx
+Les bons dossiers
+Les sorties en texte
+Lieu
+Lieu, ciel
+Ligne de commande
+Limit
+Maj+Entrée
+Menus
+MesMatieres
+Mesure
+Modèles
+MonEffet
+NDI n'est pas inclus dans BBFx
+Objets 3D
+Out 0
+Out 1
+OutDir
+Palette de couleurs
+Plans de caméra
+Plusieurs ordinateurs
+Premier show
+Premier visuel
+Ralenti vidéo
+Rejouer les pas à pas
+Relire le guide dans le programme
+Remove from "…"
+Rendu à grande dynamique (HDR)
+Reprendre les images
+Retenir une disposition
+Retenir une vue
+Roue de presets
+Réunir
+Sans viser les poignées
+SceneObjectNode (Scene)
+Scripts Lua
+Son, micro
+Spout et NDI ne sont pas inclus dans BBFx
+Squelettes et animations
+Séquenceur de pas
+Tirer un lien et le lâcher dans le vide
+Titres en relief
+Toujours annulable
+Vitesse de l'image
+Z Q S D
+Zones de projection
+[Un plugin](ecrire-plugin.md)
+_constats
+annexes
+caméra de travail
+caméra du graphe
+demarrer
+developpeurs
+donnees
+en gras
+exemple technique
+hors_programme
+ipconfig
+ma_boule
+ma_boule_bosses
+ma_boule_boule
+ma_scene
+mon_essaim
+même ordinateur
+plage proposée
+ref_commands
+ref_types
+reglages
+salon
+secondstart
+sommaire
+À regarder
+Étendre
+Ctrl+9
+feu
+Paramètres
+node_fx
+node_generator
+output_template
+Installer
+Macros

@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <iostream>
+#include <utility>
 
 #include "plugin/PluginErrorLog.h"
 
@@ -23,6 +24,36 @@ std::shared_ptr<PluginNodeType> PluginNode::type(const std::string& typeName) {
         entry->typeName = typeName;
     }
     return entry;
+}
+
+void PluginNode::bind(sol::state& lua) {
+    static lua_State* bound = nullptr;
+    if (std::exchange(bound, lua.lua_state()) == lua.lua_state()) return;
+    lua.new_usertype<PluginNode>("bbfx_PluginNode", sol::no_constructor,
+        "getName", [](PluginNode& self) { return self.getName(); },
+        "getErrorText", [](PluginNode& self) { return self.getErrorText(); },
+        "getInput", [](PluginNode& self, const std::string& name) -> AnimationPort* {
+            const auto it = self.getInputs().find(name);
+            return it == self.getInputs().end() ? nullptr : it->second;
+        },
+        "getOutput", [](PluginNode& self, const std::string& name) -> AnimationPort* {
+            const auto it = self.getOutputs().find(name);
+            return it == self.getOutputs().end() ? nullptr : it->second;
+        },
+        "getInputNames", [](PluginNode& self) {
+            std::vector<std::string> names;
+            for (const auto& [name, port] : self.getInputs()) names.push_back(name);
+            return names;
+        },
+        "getOutputNames", [](PluginNode& self) {
+            std::vector<std::string> names;
+            for (const auto& [name, port] : self.getOutputs()) names.push_back(name);
+            return names;
+        },
+        "getTargetNodeName", [](PluginNode& self) { return self.getTargetNodeName(); },
+        "getTargetNodeNames", [](PluginNode& self) { return self.getTargetNodeNames(); },
+        "getTargetSceneNode", [](PluginNode& self) { return self.getTargetSceneNode(); },
+        "getTargetSceneNodes", [](PluginNode& self) { return self.getTargetSceneNodes(); });
 }
 
 void PluginNode::start(PluginNodeType& type) {
@@ -119,7 +150,7 @@ std::string PluginNode::runHook() {
     if (!process.valid()) return {};
     for (const auto& [name, setting] : mType->settings) mPorts[name] = mSpec.getParam(name)->floatVal;
     for (const auto& [name, port] : getInputs()) mPorts[name] = port->getValue();
-    const auto result = process(static_cast<LuaAnimationNode*>(this), mPorts, mState);
+    const auto result = process(this, mPorts, mState);
     if (!result.valid()) {
         const sol::error error = result;
         return error.what();

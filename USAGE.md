@@ -1,188 +1,228 @@
-# BBFx Studio — Usage guide (v3.5.3)
+# BBFx — Usage (v3.6.1)
 
-## Build & run
+Options, variables, folders and everyday commands, on one page. To learn BBFx, start with the
+[user manual](docs/user_manual.md); in French, with [your first show](docs/premier_show.md) and the
+[complete documentation](docs/documentation/index.md).
 
-```sh
-cd bbfx-revival
-./extern/cmake/bin/cmake.exe -B build/windows-debug --preset windows-debug   # one-time
-./extern/cmake/bin/cmake.exe --build build/windows-debug --target bbfx-studio --config Debug
-
-./build/windows-debug/Debug/bbfx-studio.exe      # from any folder
-```
-
-The Lua source of truth is `bbfx-revival/lua/`. The build copies it to the
-output directory; rebuild after editing Lua files to sync.
-
----
-
-## VJ workflow (v3.5.2)
-
-### Sprint S1 — reproduire le set Fanions historique
-
-```lua
-dbg.preset("fanions_dans_la_plaine")
-```
-
-Crée 10 nodes : `cam`, `light`, `cycle1`, `cycle2`, `blend`, `fullscreen_overlay`,
-`gamepad`, `router_sweep`, `router_scroll_u`, `router_scroll_v`. Le bouton A
-du gamepad déclenche le sweep (next preset) ; le bouton B maintenu permet aux
-axes du stick gauche de piloter `scroll_u_a/b` et `scroll_v_a/b` du blend
-fidèlement à 2006.
-
-Note : 10 paires gray/color utilisent les textures Heritage v3.5.1 fallback
-(BumpyMetal, Water01 et al.) en attendant le sourcing complet du Heritage
-Pack CC0/CC-BY (~30-200 textures, tâche externe).
-
-### Sprint S2 — VJing avec banque vidéo
-
-```lua
--- Charger le template "vj_dual_video_crossfade"
-dofile("lua/templates/vj_dual_video_crossfade.lua")
-```
-
-2 TheoraClipNodes + VideoCrossfadeNode + FullscreenOverlayNode + GamepadNode
-+ JoystickRouterNode. Bouton 0 = next clip A, bouton 1 = next clip B,
-axe 0 = beta crossfade.
-
-### Sprint S3 — effets avancés (feedback, scrub, noise)
-
-```lua
-dbg.preset("feedback_organic")           -- texture feedback + noise procedural
-dbg.preset("video_scrub_loop")           -- scrub video via gamepad axis
-```
-
-### Sprint S4 — show complet
-
-```lua
-dbg.preset("vj_complete_show")           -- 14 nodes : 2 video + crossfade + texture set + feedback + spectrogram displaced + audio-react
-```
+- [Start](#start)
+- [Write a video without opening the interface](#write-a-video-without-opening-the-interface)
+- [Your files](#your-files)
+- [Environment variables](#environment-variables)
+- [Keyboard](#keyboard)
+- [The console](#the-console)
+- [Write a scene in Lua](#write-a-scene-in-lua)
+- [Link things together](#link-things-together)
+- [Drive BBFx from outside](#drive-bbfx-from-outside)
+- [Shared files](#shared-files)
+- [Plugins](#plugins)
+- [Tests](#tests)
 
 ---
 
-## Asset Manifest (v3.5.2)
+## Start
 
-BBFx v3.5.2 introduit un système de manifest d'assets indexé par **SHA-256**,
-permettant de partager un projet `.bbfx` < 1 KB sans embarquer les médias.
-Le cache local utilise une layout style git-objects :
-`~/.bbfx/cache/<hash[0..1]>/<hash>`.
+From the root of the repository, in PowerShell:
 
-### API `bbfx.assets` Lua (8 méthodes)
+| Command | Effect |
+|---|---|
+| `.\bbfx-studio` | Starts the working version (Debug) |
+| `.\bbfx-studio -Release` | Starts the fast version |
+| `.\bbfx-studio --build` | Configures if needed, compiles, then starts. With `-Release`, the fast version |
+| `.\bbfx-studio "D:\shows\my show.bbfx-project"` | Opens a project |
+| `.\bbfx-studio --show ignition` | Plays a delivered show |
+| `.\bbfx-studio lua\demos\demo_midi_live.lua` | Runs a script |
+| `.\run-demo.ps1 demo_geosphere.lua` | Runs a script with the engine alone (`-Release` for the fast version) |
 
-```lua
--- Calculer le hash SHA-256 d'un fichier
-local h = bbfx.assets.compute_sha256("resources/video/bombe.ogg")
-print(h)   -- 64 caractères hex
+In Git Bash: `./bbfx-studio` and `./bbfx`, with `--build` and `--release`. From the delivered folder, call
+`bbfx-studio.exe` and `bbfx.exe` directly.
 
--- Résoudre un asset par nom (manifest projet → cache → fallback filename)
-local path = bbfx.assets.resolve("alien_cells")
+Everything else is passed on to the program:
 
--- Cache : info + vérifications
-bbfx.assets.cache_root()                  -- "C:\Users\xxx\.bbfx\cache"
-bbfx.assets.cache_path("abc123def...")    -- "<root>/ab/abc123def..."
-bbfx.assets.is_cached("abc123def...")     -- true/false
+| Option | Effect |
+|---|---|
+| `--show <name>` | Opens a show and plays it: `ignition`, `cathedrale`, `neon`, `xray`, `nuee`, `organique`, `regie`, `facade` |
+| `--showcase` | Plays every show, one after the other, until **Esc** |
+| `--demo <name>` | Opens a technical example, for instance `demo_mesh_morph` |
+| `--render <project or show> <file.mp4>` | Writes a video, then quits: see [below](#write-a-video-without-opening-the-interface) |
+| `--fullscreen`, `-f` | Starts full screen |
+| `--silent` | No sound at all |
+| `--default`, `--reset` | Fresh start: no last project, panels back in place. Settings are kept |
+| `--clear` | Erases settings, panel layout, recent projects and the GitHub account, and turns the plugins off. Projects are kept |
+| `--install <zip or folder>` | Installs a plugin, **without showing its permissions**, then quits |
+| `--uninstall <id>`, `--list-plugins`, `--validate-plugin <folder>` | Removes a plugin, lists them, checks one, then quits. The code is 0 when all is well, 1 otherwise |
+| `--deep-link <address>` | Follows a `bbfx://` address |
 
--- Téléchargement HTTPS vérifié post-download (synchronous)
-local path, err = bbfx.assets.download(
-  "https://cdn.example.com/path/to/file.jpg",
-  "0123456789abcdef..." -- 64-char SHA-256 attendu
-)
-if path == "" then print("Download failed: " .. err) end
+`--d3d11` only changes the engine alone (`bbfx.exe`): the Studio always draws with OpenGL.
 
--- Charger un manifest .lua dans l'instance globale
-local n = bbfx.assets.load_pack("lua/assets/heritage_pack.lua")
-print(n .. " entries loaded — total: " .. bbfx.assets.entry_count())
+---
+
+## Write a video without opening the interface
+
+```powershell
+.\bbfx-studio -Release --render ignition D:\ignition.mp4 --section Drop
+.\bbfx-studio -Release --render "D:\shows\mine.bbfx-project" D:\mine.mp4 --size 3840x2160 --fps 60
 ```
 
-Sécurité :
-- HTTPS strict (HTTP plain refusé)
-- Limite 500 MB par asset
-- Hash SHA-256 vérifié post-download (mismatch = abandon)
+| Option, after `--render` | Effect |
+|---|---|
+| `--size 1920x1080` | Size of the picture |
+| `--fps 60` | Pictures per second |
+| `--section Drop` | One section of the score |
+| `--bars 9-16` | These bars |
+| `--seconds 10` | The first ten seconds |
+| `--loop` | A loop without a cut |
 
-### Pipeline de production des packs (Phase 1 post-release)
+[ffmpeg](https://ffmpeg.org) must be installed. The file ends in `.mp4` or `.mov`. In the Studio, the same
+thing is **File → Export...** (Ctrl+E).
 
-Pour produire les 30 textures Heritage Pack (Lot E), 10 vidéos VJ Loops Pack
-(Lot J) ou 200 textures Heritage Pack étendu (Lot N), un pipeline Python
-automatisé est livré dans [`tools/asset_pipeline.py`](tools/asset_pipeline.py).
-Voir le guide complet [`docs/asset_pipeline_guide.md`](../docs/asset_pipeline_guide.md).
+---
 
-```sh
-pip install -r tools/requirements.txt
-cp .env.example .env             # remplir R2_* + PIXABAY_API_KEY (Lot J)
+## Your files
 
-# Lot E (textures CC0 — ambientCG + Polyhaven, sans clé API)
-python tools/asset_pipeline.py run-all --lot E --skip upload,manifest
+| In `Documents\BBFx` | Content |
+|---|---|
+| `projects`, `presets`, `scenes`, `sets` | What you make |
+| `mappings` | MIDI mappings |
+| `exports`, `recordings`, `screenshots` | Videos and pictures, takes, captures |
+| `videos` | Your videos, once converted |
+| `plugins` | Installed plugins |
+| `autosave` | The safety copy of a project never saved. Those of the others are next to them, ending in `.autosave` |
 
-# Lot J (vidéos — PIXABAY_API_KEY dans .env + ffmpeg requis)
-python tools/asset_pipeline.py run-all --lot J --skip upload,manifest --sources pixabay
+| In `%APPDATA%\BBFx` | Content |
+|---|---|
+| `settings.json`, `imgui.ini`, `set.json` | Settings, panel layout, current set |
+| `session.json` | What is needed to resume after a crash |
+| `known_code.txt` | The Lua code of projects you have accepted |
+| `music` | Tempo and sections found in your tracks |
+| `bbfx.log`, `crashes` | To join to a problem report |
 
-# Upload vers CDN R2/B2/S3 + génération du manifest .lua final
-# (bucket / endpoint / public-base / credentials lus depuis .env)
-python tools/asset_pipeline.py upload   --lot E
-python tools/asset_pipeline.py manifest --lot E   # writes lua/assets/heritage_pack.lua
-```
+The `.bbfx` folder of your user folder keeps the history of the console and [shared files](#shared-files). Nothing
+is written in the folder of the program.
 
-Au démarrage, le Studio charge automatiquement `lua/assets/heritage_pack.lua` et
-`lua/assets/video_library.lua` dans `bbfx.assets` — vides tant que le pipeline
-n'a pas été exécuté, peuplés après.
+---
 
-CLI standalone (resolution batch) :
-```sh
-./bbfx.exe --resolve-assets project.bbfx
+## Environment variables
+
+| Variable | Effect |
+|---|---|
+| `BBFX_USER_DIR=D:\try` | Moves all the folders above elsewhere: yours stay untouched |
+| `SDL_AUDIO_DRIVER=dummy` | No sound, played or heard. A show still follows its track |
+| `BBFX_MIDI=off` | No MIDI |
+| `BBFX_COMMAND_PORT=33196` | Another command port, to run two BBFx at once |
+| `BBFX_NO_GPU_SIM=1` | Computes the particles of `GpuParticleNode` on the processor, to compare |
+| `BBFX_GL_DEBUG=1` | Writes in the log what the graphics driver refuses |
+| `BBFX_DEBUG_LOG=1` | More details in the terminal |
+| `BBFX_DEV=1` | Adds the window of the automatic interface tests to the View menu |
+
+```powershell
+$env:BBFX_USER_DIR = "D:\try"; .\bbfx-studio     # until this PowerShell window is closed
 ```
 
 ---
 
-## Learn Panel (v3.5.2)
+## Keyboard
 
-Ouvert via menu **View > Learn Panel** ou raccourci **Ctrl+Shift+L**.
+| Key | Effect |
+|---|---|
+| **Ctrl+Shift+H** | Gallery |
+| **Ctrl+N / O / S / E** | New, open, save, export |
+| **Ctrl+Z / Y** | Undo, redo |
+| **Ctrl+,** | Settings |
+| **F2** … **F9** | Console, Inspector, Timeline, Performance Mode, Presets, Node Editor, Scene Hierarchy, Effect Rack |
+| **F11** | Output full screen |
+| **Space** | Play or pause |
+| **Ctrl+Space** | Add a node |
+| **Ctrl+L** | Link the two selected nodes |
+| **Ctrl+C / V / D / G** | Copy, paste, duplicate, group |
+| **Ctrl+Shift+P** | Command palette |
+| **Ctrl+Shift+L** | Learn Panel: link a knob, a button or a key to any setting |
+| **Ctrl+Shift+O / S / M / N** | Output Manager, Surface Editor, Master View, Network |
+| **Ctrl+Shift+1** | PANIC ALL |
+| **Esc** | One thing at a time: closes the menu, cancels the gesture, leaves the mode, clears the selection. Never closes the Studio |
 
-Mappe chaque port DAG du graphe à une source d'input (MIDI CC, MIDI Note,
-Gamepad button, Gamepad axis, Keyboard key) en un clic :
-
-1. Cliquer sur **Learn** sur la ligne du port concerné
-2. Bouger un slider / appuyer sur un bouton / presser une touche
-3. Le binding est créé avec scale=1.0, offset=0.0, invert=false
-
-Édition inline : DragFloat **Scale**, DragFloat **Offset**, Checkbox **Invert**.
-Mode **Auto-map all** : capture séquentielle sur tous les ports filtrés —
-mappe un contrôleur entier en 30 secondes.
-
-Persistance : `state.extraJson["learn_bindings"]` (rétro-compatible MidiLearnManager).
+The full list is in **Help → Keyboard Shortcuts**.
 
 ---
 
-## REPL Lua (v3.5.2)
+## The console
 
-Le **ConsolePanel** (menu View > Console) est un REPL Lua complet :
+**F2**. Enter runs the line, **Tab** completes a command or the name of a node, the arrows bring back earlier
+lines, **Multi-line** writes a block that **Shift+Enter** runs. Start with `return` to see a value.
 
-- **Single-line** : tape une expression, Enter pour exécuter
-- **Multi-line** : checkbox `Multi-line`, écrire un bloc `do ... end`,
-  Shift+Enter ou bouton Execute
-- **Tab** : autocomplétion sur `dbg.<>`, `bbfx.<>`, noms de nodes
-- **Up/Down** : navigation historique (max 1000 entrées)
-- **Historique persistant** : `~/.bbfx/repl_history.lua`
-  - Filtre regex `password|secret|token|api_key` non persistées
-
-Exemples :
 ```lua
-dbg.list()                                -- lister les nodes
-dbg.set("blend", "scroll_u_a", 0.5)       -- piloter un port DAG
-do
-  for i = 1, 10 do
-    dbg.set("cycle1", "next", 1.0)
-    dbg.set("cycle1", "next", 0.0)        -- pulse
-  end
-end
+help()                            -- the basic commands
+graph()                           -- nodes and links
+ports("cube")                     -- inputs and outputs of the node "cube"
+set("cube", "position.y", 10)     -- gives a value
+return dbg.fps()
 ```
 
+The `dbg` commands do everything the interface does. They answer in the terminal, not in the panel;
+`dbg.help()` lists them there.
+
+| Command | Effect |
+|---|---|
+| `dbg.create("LFONode", "wave")` | Creates a node |
+| `dbg.link("wave", "out", "cube", "position.y")` | Links two nodes |
+| `dbg.set("wave", "frequency", 0.5)` | Sets an input, which a link can drive |
+| `dbg.set_param("cube", "mesh_file", "torus.mesh")` | Changes a setting, always given as text |
+| `dbg.get("wave", "out")` | Reads a value |
+| `dbg.list()`, `dbg.inspect("cube")` | All nodes, one node |
+| `dbg.preset("feedback_organic")` | Opens an effect or a preset |
+| `dbg.delete("cube")` | Deletes a node |
+| `dbg.save(path)`, `dbg.load(path)`, `dbg.new()` | Projects |
+| `dbg.screenshot("picture.png")` | Saves the picture |
+
+`dbg.create` acts between two frames. `dbg.link`, `dbg.set` and `dbg.set_param` wait for a node that was just
+created; `dbg.get` does not.
+
+All 516 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
+[bbfx reference](docs/documentation/reference/api-lua.md) (both in French).
+
 ---
 
-## Outputs (Spout, NDI, ArtNet, ArtNet Video Mapping)
+## Write a scene in Lua
 
-- **NDI / Spout / TextureShare** — déjà disponibles depuis v3.5
-- **ArtnetOutputNode** — déjà depuis v3.5 (DMX channel-based)
-- **ArtnetVideoMapperNode** (v3.5.2 nouveau) — pixel-mapping compatible
-  MadMapper / Resolume Wire :
+Save this file as `lua\demos\my_scene.lua`, then run `.\bbfx-studio --build lua\demos\my_scene.lua`: the
+build copies `lua/` next to the program. A `.lua` file can also be dropped on the window.
+
+```lua
+dbg.create("SceneObjectNode", "ball")
+dbg.set_param("ball", "mesh_file", "Geosphere8000.mesh")
+dbg.create("PerlinFxNode", "noise")
+dbg.link("ball", "entity", "noise", "entity")     -- the effect works on this object
+dbg.create("LFONode", "wave")
+dbg.set("wave", "frequency", 0.5)
+dbg.set("wave", "amplitude", 0.1)
+dbg.set("wave", "offset", 0.15)
+dbg.link("wave", "out", "noise", "displacement")
+```
+
+Effects, scenes and shows that follow the music have their own short way of writing, `lua/show.lua`. Start from
+`lua/presets/laser_fan.lua`, `lua/scenes/crystal_cave.lua` or `lua/shows/ignition.lua`, and read
+[writing a preset](docs/documentation/developpeurs/ecrire-preset.md) (in French).
+
+---
+
+## Link things together
+
+**An effect on an object.** The object gives `entity`, the effect receives it. Several effects can share an
+object: the last picture or material linked is the one on top, and turning it off shows the one below.
+
+**A picture on an object.** A node that makes a picture (`TheoraClipNode`, `TextureBlendNode`,
+`NoiseTextureNode`, `SpectrogramTextureNode`…) is linked to `material_source`, on the object itself or on a
+`MaterialBridgeNode`, which adds the choice of its lighting (`unlit`, `lit`, `emissive`):
+
+```lua
+dbg.create("TheoraClipNode", "clip")
+dbg.create("SceneObjectNode", "ball")
+dbg.link("clip", "material_ready", "ball", "material_source")
+```
+
+**A button that opens a gesture.** `JoystickRouterNode` lets an axis through only while a button is held
+(`hold_gate`), or gives a pulse (`press_trigger`), or a switch (`toggle`).
+
+**LEDs by Art-Net.** `ArtnetVideoMapperNode` turns a picture into pixels, on as many universes as needed:
 
 ```lua
 dbg.create("ArtnetVideoMapperNode", "leds")
@@ -193,268 +233,72 @@ dbg.set_param("leds", "pixel_layout", "serpentine_horizontal")
 dbg.set_param("leds", "pixel_format", "RGBW")
 ```
 
-Multi-universe automatique (max 510 octets / universe), gamma 2.2 par défaut.
+In the Node Editor, the color of a pin says what it carries: green for an object or a source, orange for a
+material, magenta for a picture, yellow for a pulse, white for a number.
+
+Sharing pictures with other programs (Spout, NDI) is not included in the delivered version: their nodes exist,
+and say so.
 
 ---
 
-## Killer features
+## Drive BBFx from outside
 
-### SpectrogramTextureNode
+| Way | How |
+|---|---|
+| **MIDI, gamepad, keyboard** | **View → Learn Panel**: **Learn**, then move the control |
+| **OSC** | `OscInputNode`, or **View → OSC Browser**. [Addresses](docs/documentation/reference/osc.md) (in French) |
+| **This PC** | Each line sent to TCP port 33195 is Lua. **File → Settings...** closes it |
+| **Another PC** | **Stage → Network**: a password opens the remote control, and lets up to four BBFx follow yours |
+| **A web page** | `bbfx://install/<id>`, `bbfx://enable/<id>`, `bbfx://disable/<id>`, `bbfx://run/<id>/<node>` |
 
-Texture 2D du spectre audio temps réel en waterfall scroll horizontal.
-Utilisable comme displacement map / mask / texture pour TextureBlend /
-MaterialAnim / FullscreenOverlay.
-
-```lua
-dbg.preset("spectrogram_displacement")    -- demo : Geosphere + ShaderFxNode + spectrogram en displacement_map
-```
-
-4 colormaps inline (grayscale, viridis, plasma, magma), 3 freq scales
-(linear, log, mel), 3 intensity scales (linear, log, dB).
-
-### TextureFeedbackNode
-
-Feedback non-linéaire (frame N-1 → frame N avec decay/displacement/zoom/rotate)
-via shader GPU `feedback_node.frag` + 3 blend modes (Additive/Screen/Max).
-
-```lua
-dbg.preset("feedback_organic")            -- demo : feedback + noise procedural
-```
-
-### Joystick Router
-
-Permet de mapper le pattern 2006 fidèle "bouton tenu = axes activent
-des paramètres" vs "bouton pressé = trigger one-shot" :
-
-```lua
-dbg.create("JoystickRouterNode", "scroll")
-dbg.set_param("scroll", "button_index", "1")     -- bouton B
-dbg.set_param("scroll", "axis_index", "0")       -- leftStickX
-dbg.set_param("scroll", "mode", "hold_gate")     -- gate par button
+```powershell
+python lua\shell\client.py                 # BBFx on this PC
+python lua\shell\client.py 192.168.1.20    # another PC: asks for the password
 ```
 
 ---
 
-## Material bridges & video-on-mesh (Sprint S5)
+## Shared files
 
-Sprint S5 ouvre le routage **DAG-pure** entre les nodes producteurs de
-material (`material_out` mirror) et la geometrie 3D (`SceneObjectNode`).
-
-### MaterialBridgeNode — universal mat → mesh router
-
-```lua
--- Cas 1 : routage statique d'un material existant
-dbg.create("SceneObjectNode", "geo")
-dbg.set_param("geo", "mesh", "Geosphere8000.mesh")
-dbg.material_bridge("mb", "BBFx/Chrome", "unlit")
-dbg.link("geo", "entity", "mb", "entity")
-
--- Cas 2 : auto-wrap d'un texture name
--- Si material_in pointe vers une texture (pas un material), le bridge cree
--- automatiquement `MatBridge_<node>_<tex>_<lighting>` avec single TUS.
-dbg.material_bridge("mb_tex", "BumpyMetal.jpg", "unlit")
-
--- Cas 3 : pull dynamique du mirror d'un upstream node
--- material_source port suit la connexion DAG et lit le mirror upstream
--- (material_out / texture_out / current_texture / texture).
-dbg.create("TextureBlendNode", "blend")
-dbg.material_bridge("mb_dyn")
-dbg.link("blend", "material_ready", "mb_dyn", "material_source")
-dbg.link("geo",   "entity",         "mb_dyn", "entity")
-```
-
-Lighting modes :
-- `unlit` (defaut) — texture pure, ideal video/RTT
-- `lit` — diffuse + ambient enabled, modulation par lights
-- `emissive` — selfIllumination = (1,1,1), brille en sombre
-
-**Cascade** : si plusieurs MaterialBridge/TextureNode ciblent la meme entity,
-le dernier connecte gagne (mApplySeq counter). Disable d'un node fait
-reapparaitre le node sous-jacent.
-
-### GrayscaleNode — runtime BT.709 desat
+`bbfx.assets` knows pictures and videos by their SHA-256, so a project can travel without them. BBFx reads two lists
+when it starts: `lua/assets/heritage_pack.lua` (712 free pictures) and `lua/assets/video_library.lua` (146 free videos),
+each with its author, its license, its address and its SHA-256. The files themselves are not delivered, and BBFx fetches
+nothing by itself. Those you download are kept in `.bbfx\cache`, in your user folder; at the next start, the Asset
+Browser (**Ctrl+Shift+A**) shows the pictures under **Heritage Pack**. [tools/README.md](tools/README.md) explains how
+these lists are made.
 
 ```lua
-dbg.grayscale("g1", "BumpyMetal.jpg")          -- input texture name
-dbg.set("g1", "mix", 1.0)                      -- 0=color, 1=gray (animable)
--- Output dispo via mirror texture_out (resolu auto par MaterialBridge)
-dbg.material_bridge("mb_g")
-dbg.link("g1",  "texture_ready", "mb_g", "material_source")
-dbg.link("geo", "entity",        "mb_g", "entity")
-
--- Animation color↔gray live : link le mix port a un beat detector
-dbg.link("beat", "trigger", "g1", "mix")
+-- in the console, with Multi-line: fetch one picture of the list
+local entry = dofile("lua/assets/heritage_pack.lua")["ambientcg_bark004"]
+return bbfx.assets.download(entry.source_url, entry.hash_sha256)     -- its place, or an empty text and the error
 ```
-
-### TheoraClipNode → mesh 3D (preset theora_on_geosphere)
 
 ```lua
-dbg.preset("theora_on_geosphere")
--- Cree : cam + light + geo (Geosphere8000) + clip (bombe.ogg) + mb (bridge)
--- La video s'applique sur la sphere via DAG pure.
+return bbfx.assets.entry_count()                                     -- number of files known
+return bbfx.assets.resolve("ambientcg_bark004")                      -- its file name
+return bbfx.assets.compute_sha256("resources/video/bombe.ogg")
 ```
 
-Pattern equivalent en code Lua direct :
-```lua
-dbg.create("TheoraClipNode", "clip")              -- bombe.ogg par defaut
-dbg.create("SceneObjectNode", "geo")
-dbg.set_param("geo", "mesh", "Geosphere8000.mesh")
-dbg.material_bridge("mb")
-dbg.link("geo",  "entity",         "mb", "entity")
-dbg.link("clip", "material_ready", "mb", "material_source")
-```
-
-`TheoraClipNode` expose desormais (Lot V) :
-- ParamSpec mirror `material_out` (STRING) — `mClip->getMaterialName()` actualise chaque frame
-- Port DAG output `material_ready` (FLOAT 0/1) — pulse 1.0 quand material valide ET clip playing
-
-Pattern aligne sur VideoCrossfadeNode/VideoSlicerNode/VideoLibraryNode qui
-exposent deja un `material_out`. Tous routables vers un mesh via MaterialBridgeNode.
+A download is accepted only in `https`, up to 500 MB, and if the SHA-256 is the one expected.
 
 ---
 
-## NodeEditor visual conventions (Sprint S6 Lot W)
+## Plugins
 
-Pour rendre le DAG plus lisible en cours d'edit, le NodeEditor + Inspector exposent
-des codes couleurs et des indicateurs d'activite. Conventions etablies en Sprint S6 :
-
-### Couleurs port (NodeEditor)
-
-| Pattern de nom | Couleur | Signification |
-|----------------|---------|----------------|
-| `entity` ou `*_source` | 🟢 vert | Entity-link port — pointe vers un autre node, pas une valeur |
-| `material_*` (`material_in`, `material_out`) | 🟠 orange | Material producteur ou consommateur |
-| `texture_*`, `current_texture`, `slot_N_texture` | 🟣 magenta | Texture/RTT producteur ou consommateur |
-| `*_ready`, `playing`, `trigger` | 🟡 jaune | Pulse/trigger (0..1, edge montant) |
-| autre | ⚪ blanc | Float générique (slider/animable) |
-
-### Bordure node "active"
-
-Les nodes dont un output `*_ready` ou `playing` est actif (> 0.5) reçoivent une
-**bordure verte légèrement pulsée** (sin(time*2) sur l'alpha 0.7..1.0). Cela rend
-visible en un coup d'œil quel TheoraClipNode est en lecture, quel GrayscaleNode
-est en train de re-render, quel TextureFeedbackNode boucle.
-
-### Tooltips Inspector (hover)
-
-Sur hover d'un port DAG ou d'un ParamSpec field dans l'Inspector, une bulle texte
-explique son rôle. Tooltips populés sur les 16 nouveaux nodes (3 Sprint S5 + 13
-release v3.5.2) au minimum sur les ports/params principaux.
-
-### Mirrors read-only
-
-Les ParamSpec sortantes (`material_out`, `texture_out`, `current_texture`,
-`target_entity`, `slot_*_texture`) sont rendues comme **texte gris désactivé**
-dans l'Inspector — pas un champ éditable. Elles refletent l'état runtime,
-modifiables seulement par le node lui-même.
-
-### Auto-layout & cascade visualization (Sprint S6 Lot X)
-
-Quand un preset multi-node est chargé (`dbg.preset(...)`), le NodeEditor
-**auto-layoute** les nodes nouvellement créés selon une heuristique :
-
-- **Colonnes par catégorie** :
-  - Col 0 (Input) : CameraNode, LightNode, GamepadNode, MidiInputNode, OscInputNode, AudioCaptureNode, BeatDetectorNode, JoystickRouterNode...
-  - Col 1 (FX) : TextureBlend, NoiseTexture, Spectrogram, Grayscale, Feedback, ColorShift, ShaderFx, MaterialAnim, MultiTextureBank, TextureCycle...
-  - Col 2 (Scene) : SceneObjectNode, BillboardLayer, FullscreenOverlay, MaterialBridge, Material, Texture, Theora, Video*...
-  - Col 3 (Output) : Spout, NDI, Artnet, TextureShare...
-- **Lignes par column** : empilement vertical séquentiel (160 px par row, 280 px par col)
-- **Topological sort** : un node est placé en colonne `max(category, max_upstream_col + 1)` — assure le flux gauche-droite
-- **Cycles DAG gérés** : TextureFeedbackNode auto-link ne provoque pas d'infinite loop
-- **Préservation layout user absolue** : si un node est déjà à une position non-zero (drag user, restauration projet), l'auto-layout **NE TOUCHE JAMAIS** sa position
-
-### Cascade visualization (multi-bridges sur même entity)
-
-Quand plusieurs nodes Texture/Material/MaterialBridge ciblent la même
-SceneObjectNode (ex. 2 MaterialBridges concurrents) :
-
-- Le **link winner** (mApplySeq le plus élevé) est dessiné en **vert saturé épais (thickness 4)**.
-- Les **links losers** (supplantés) sont dessinés en **gris transparent fin (thickness 2, alpha 0.4)**.
-- Un **badge `[N]`** s'affiche au midpoint du link, indiquant l'ordre `mApplySeq`. Texte vert pour le winner, gris pour les losers.
-- Effet : à coup d'œil tu vois quel bridge "gagne" et l'historique de connexion.
+**Plugins → Manage...** turns them on and off. Drop a `.zip` on the window to install one: BBFx shows the permissions
+it asks for, and waits. **File → Export Plugin** makes one from a scene, a selection of nodes or a set of outputs. To
+write one: [plugin guide](docs/plugin-authoring-guide.md), [API](docs/plugin-api.md),
+[security model](docs/sandbox-security.md).
 
 ---
 
 ## Tests
 
-```sh
-cd build/windows-debug/Debug
-./bbfx-studio.exe lua/dbg_autotest.lua
-# === Results: 318 PASS, 0 FAIL ===
+```powershell
+.\bbfx-tests -Build                # the first time
+.\bbfx-tests                       # everything, Debug and Release
+.\bbfx-tests -Only presets,ui      # some stages
+.\bbfx-tests -Config Release       # one version
 ```
 
-318 tests automatisés post-Sprint S6 (131 v3.5.2 + 187 baseline v3.5.1). Voir section finale pour le total post-Sprint S7.
-
-
----
-
-## Heritage Pack runtime (v3.5.2 Sprint S7 Lot Y)
-
-Le pipeline `tools/asset_pipeline.py` produit un manifest `lua/assets/heritage_pack.lua` listant les textures CC0/CC-BY (ambientCG, polyhaven, ...) téléchargées dans `~/.bbfx/cache/<hash[0..1]>/<hash>`. À partir de v3.5.2 RELEASED FINAL :
-
-- `Engine.cpp` enregistre `~/.bbfx/cache/` comme `Ogre::ResourceLocation` recursive nommé "AssetCache" au démarrage. Toutes les textures du cache sont indexées par OGRE.
-- `bbfx::AssetManifest::resolve(name)` retourne désormais le filename OGRE-friendly (ex. `ambientcg_bark004.jpg`) — pas le path absolu cache.
-- `bbfx::AssetManifest::resolveAndLoad(name)` resolve + force-load via `TextureManager::load(filename, "AssetCache")` si non encore en mémoire. Use-case : après avoir résolu le nom, appliquer immédiatement à un TUS sans attendre un material rebuild.
-
-Exemple Lua :
-```lua
--- Test runtime e2e
-local fn = bbfx.assets.resolve("ambientcg_bark004")  -- "ambientcg_bark004.jpg"
--- → directement consommable par MaterialBridgeNode auto-wrap
-dbg.material_bridge("mb1", fn)  -- crée material MatBridge_mb1_<fn>_*
-```
-
-## LearnPanel (v3.5.2 Sprint S7 Lot Y)
-
-Panel ImGui dédié au mapping MIDI/Joystick Learn — écrit en Sprint S6 Lot P, instancié dans StudioApp à partir de Sprint S7.
-
-- **Toggle visibility** : menu `View → Learn Panel` ou raccourci `Ctrl+Shift+L`.
-- **Update always-on** : `mLearnPanel->update()` est appelé chaque frame (sync MIDI Learn cumulatif), même panel masqué.
-- **Render conditionnel** : la fenêtre ne s'affiche que si `mShowLearnPanel == true`. Bidirectionnel : la croix de fermeture met aussi `mShowLearnPanel = false`.
-
-## AssetBrowser Heritage section (v3.5.2 Sprint S7 Lot Z)
-
-L'AssetBrowserPanel expose une nouvelle section "Heritage Pack" sous les tags :
-
-- Header `Heritage Pack (<total>)` avec compteur d'entries du manifest.
-- Combo filtre `Category: [all|organic|cosmic|geometric|mask|gray_pair|video]`.
-- Sous-sections TreeNode par category avec count.
-- Hover tooltip : license, author, taille (KB), thumbnail (si chargé).
-- Drag source `HERITAGE_TEXTURE` payload = nom logique.
-- Drop target NodeEditor canvas : auto-resolve via `AssetManifest::resolveAndLoad` + crée TextureNode + auto-link à la SceneObjectNode sous le curseur (réutilise le pipeline TEXTURE_NAME drop existant).
-
-## Auto-layout & cascade visualization (v3.5.2 Sprint S6 Lot X / Sprint S7 Lot Z)
-
-- **Cascade label `[N]`** : les links MaterialBridge/TextureNode → SceneObjectNode affichent un badge avec le compteur `applySeq` au midpoint.
-- **Winner highlight** : le bridge avec le plus haut `applySeq` est tracé en thick 4 (vs 2) avec alpha 0.4 sur les supplantes.
-- **Auto-layout au load preset** : BFS topological + categoryColumn heuristique. Préserve les positions user (skip nodes à position non-zero). Cycle-safe via in-progress visited set (Sprint S7 Lot Z ALY-005 mesure 0.02 ms sur cycle explicite cy_a ↔ cy_b).
-
-## Border pulse green (v3.5.2 Sprint S6 Lot W étendu Sprint S7 Lot AA)
-
-NodeEditorPanel itère les outputs `*_ready` ou `playing` : valeur > 0.5 → border pulse vert sur le node. Sprint S7 Lot AA ajoute le port `texture_ready` sur :
-- **NoiseTextureNode** : 1.0 si re-rendered, 0.0 sinon
-- **SpectrogramTextureNode** : 1.0 chaque update (column scrolle)
-- **TextureCycleNode** : 1.0 si transition active (0.001 < progress < 0.999)
-
-## NodeEditor port tooltips (v3.5.2 Sprint S6 Lot W étendu Sprint S7 Lot Z)
-
-Chaque port d'un node release v3.5.2 expose un tooltip dans l'Inspector au hover. Les 14 nodes release ont leurs ports user-facing populés (TLT-001 PASS 14/14).
-
-## v3.5.2 RELEASED FINAL — récap
-
-```bash
-cd build/windows-debug/Debug
-./bbfx-studio.exe lua/dbg_autotest.lua
-# === Results: 446 PASS, 0 FAIL ===
-```
-
-**446 PASS / 0 FAIL** — total final post-Lot AW. (Les compteurs intermédiaires cités plus haut dans ce document — « 318 PASS » post-Sprint S6, « 326 PASS » au moment de la release initiale v3.5.2 — sont des jalons historiques S6/S7 ; le total courant est 446.)
-
-**Lot AW (post-release, 2026-05-30)** : audit fonctionnel exhaustif du Studio — 59/59 contrôles morts/stubs câblés et +68 tests anti-régression, portant la suite de 378 à **446 PASS / 0 FAIL**. Retraits assumés : `FullscreenOverlayNode.camera_locked` (ne rendait pas) et `VideoLibraryNode` volume (pas d'audio).
-
-Sprint S7 a fermé les 12 trous identifiés par méta-audit : 3 critiques (Heritage runtime, LearnPanel instanciation, Fanions migration), 5 moyens (tooltips coverage, ALY cycle réel, AssetBrowser sidebar, ENUM sync, ReversableClip instanceTag), 4 mineurs/décisions (TheoraClipNode factory, texture_ready ports, callback unregister API, GrayscaleNode GPU shader retrait).
-
----
-
-*USAGE étendu Sprint S7 le 2026-05-09 — Sébastien JULLIEN.*
-*BBFx v3.5.2 "VJ Reference Edition" — RELEASED FINAL.*
+The report is written in `build/tests`. The stages are described in the [README](README.md#tests).

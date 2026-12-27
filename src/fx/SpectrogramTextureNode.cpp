@@ -1,4 +1,5 @@
 #include "SpectrogramTextureNode.h"
+#include "../audio/AudioAnalyzer.h"
 #include "../audio/AudioCapture.h"
 #include "../audio/kiss_fft.h"
 #include "../core/Animator.h"
@@ -30,7 +31,7 @@ SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name) : Animat
     setParamSpec(&mSpec);
     mTex.ensure(mTexName, 256, 128);    // le nom annoncé existe tout de suite
     NodeSettings(*this, mSpec)
-        .link("audio", "Link an AudioCaptureNode: its sound is shown.")
+        .link("audio", "Link an AudioCaptureNode, or an AudioAnalyzerNode: the sound it listens to is shown.")
         .input("time_offset", 0.0f, "Without sound, moves the test pattern along.");
     addOutput(new AnimationPort("texture_ready", 0.0f));
     setPortTooltip("texture_ready", "1 while the picture is drawn.");
@@ -39,8 +40,11 @@ SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name) : Animat
 SpectrogramTextureNode::~SpectrogramTextureNode() { cleanup(); }
 
 AudioCaptureNode* SpectrogramTextureNode::findAudio() {
-    for (auto* source : Animator::instance()->getSourceNodes(getInputs().at("audio")))
+    for (auto* source : Animator::instance()->getSourceNodes(getInputs().at("audio"))) {
         if (auto* audio = dynamic_cast<AudioCaptureNode*>(source)) return audio;
+        if (const auto* analyzer = dynamic_cast<AudioAnalyzerNode*>(source))
+            if (auto* audio = analyzer->findCapture()) return audio;
+    }
     return nullptr;
 }
 

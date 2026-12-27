@@ -32,6 +32,7 @@ return {
         dbg.create("TextureNode",     "tex_heat_noise")
         dbg.create("ParticleNode",    "snowfall")
         dbg.create("ParticleNode",    "swarm")
+        dbg.create("MapperNode",      "swarm_rate")
         dbg.create("MathNode",        "osc_sin")
         dbg.create("MathNode",        "osc_scale")
         dbg.create("BeatTriggerNode", "beat_enable")
@@ -87,7 +88,9 @@ return {
         dbg.link("time", "total",    "snowfall", "color.g")
         dbg.link("time", "dt",       "snowfall", "color.r")
         dbg.link("time", "beat",     "swarm",    "color.a")
-        dbg.link("time", "beatFrac", "swarm",    "emission_rate")
+        dbg.set("swarm_rate", "out_min", 50.0); dbg.set("swarm_rate", "out_max", 10.0)   -- particules par seconde
+        dbg.link("time", "beatFrac", "swarm_rate", "in")
+        dbg.link("swarm_rate", "out", "swarm",   "emission_rate")
         dbg.link("time", "total",    "swarm",    "color.g")
 
         dbg.link("time", "beat", "studio_head", "rotation.y")  -- replaces rotate_head LuaAnim

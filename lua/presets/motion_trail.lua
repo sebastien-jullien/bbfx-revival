@@ -14,7 +14,7 @@ return {
             type = "CompositionNode",
             primary = "fx",
             nodes = {
-                {name="mesh", type="SceneObjectNode"},
+                {name="mesh", type="SceneObjectNode", params={material="Examples/RustySteel"}},   -- une image à déformer
                 {name="fx",   type="ShaderFxNode"},
             },
             links = {

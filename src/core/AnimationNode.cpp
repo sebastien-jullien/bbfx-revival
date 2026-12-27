@@ -32,6 +32,8 @@ void AnimationNode::addEnabledPort() {
 
 void AnimationNode::setEnabled(bool en) {
     mEnabled = en;
+    // Un nœud qui montre aussi une case « Enabled » : elle dit la même chose que l'entrée.
+    if (auto* box = mParamSpec ? mParamSpec->getParam("enabled") : nullptr; box && box->type == ParamType::BOOL) box->boolVal = en;
     auto it = mInputs.find("enabled");
     if (it != mInputs.end() && (it->second->getValue() >= 0.5f) != en) it->second->setValue(en ? 1.0f : 0.0f);
 }
@@ -120,6 +122,14 @@ void AnimationNode::portsFollow(const ParamDef& param) {
         }
         default: break;
     }
+}
+
+int AnimationNode::choiceFromInput(const string& name) {
+    const int place = static_cast<int>(mInputs.at(name)->getValue());
+    auto* param = mParamSpec ? mParamSpec->getParam(name) : nullptr;
+    if (param && place >= 0 && place < static_cast<int>(param->choices.size()) && param->stringVal != param->choices[place])
+        param->intVal = place, param->stringVal = param->choices[place];
+    return place;
 }
 
 std::size_t AnimationNode::fingerprint() const {

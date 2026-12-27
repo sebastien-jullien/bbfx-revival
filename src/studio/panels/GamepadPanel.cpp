@@ -191,6 +191,7 @@ void GamepadPanel::render(bool* open) {
     renderLED(g, now);
     renderTestButtons(g, now);
     renderCalibration(g, now);
+    renderPresets();
     ImGui::Separator();
     renderNames(g);
 
@@ -441,13 +442,16 @@ void GamepadPanel::applyProfile(const std::string& path) {
     ToastSystem::instance().toast(said + ")", missing ? ToastSeverity::Warning : ToastSeverity::Info, missing ? 8.0f : 4.0f);
 }
 
-static void renderPresetDropdown(int* sel) {
+void GamepadPanel::renderPresets() {
+    static int sSelected = 0;
     std::vector<const char*> items;
     for (auto& p : kShippedPresets) items.push_back(p.label);
+    ImGui::Spacing();
+    ImGui::TextDisabled("Mapping preset");
     ImGui::SetNextItemWidth(260);
-    ImGui::Combo("##gp_preset", sel, items.data(), static_cast<int>(items.size()));
+    ImGui::Combo("##gp_preset", &sSelected, items.data(), static_cast<int>(items.size()));
     ImGui::SameLine();
-    if (ImGui::Button("Apply preset")) GamepadPanel::applyProfile(kShippedPresets[*sel].path);
+    if (ImGui::Button("Apply preset")) applyProfile(kShippedPresets[sSelected].path);
 }
 
 void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
@@ -476,12 +480,6 @@ void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
         ImGui::SameLine();
         ImGui::TextDisabled("Pose the controller flat -> press.");
     }
-
-    // Shipped mapping presets dropdown + Apply.
-    ImGui::Spacing();
-    ImGui::TextDisabled("Mapping preset");
-    static int sPresetSel = 0;
-    renderPresetDropdown(&sPresetSel);
 }
 
 void GamepadPanel::renderNames(GamepadManager& g) {

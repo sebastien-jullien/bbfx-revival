@@ -1,0 +1,32 @@
+/* Le PDF : A4, une page neuve par chapitre, numéros en bas. */
+@page { size: A4; margin: 18mm 16mm 20mm; @bottom-center { content: counter(page); font: 9pt "Segoe UI", sans-serif; color: #566273; } }
+@page :first { margin: 0; @bottom-center { content: none; } }
+.livre { background: #fff; font-size: 10pt; line-height: 1.5; }
+.livre main { padding: 0; border: 0; background: none; min-height: 0; }
+.livre section > *, .livre section > .tableau { max-width: none; }
+.livre section { break-before: page; }
+.couverture { height: 296mm; padding: 90mm 24mm 0; background: #11141c; color: #e8eef5; }
+.couverture img { width: 46mm; cursor: auto; }
+.livre .couverture h1 { margin: 10mm 0 2mm; font-size: 54pt; }
+.couverture p { margin: 0 0 2mm; font-size: 15pt; }
+.table { break-before: page; columns: 2; column-gap: 12mm; }
+.table h1 { column-span: all; }
+.livre .table h2 { margin: 0 0 2mm; padding: 0; border: 0; font-size: 13pt; break-after: avoid; }
+.table ul { list-style: none; margin: 0 0 6mm; padding: 0; }
+.table li { margin: 0 0 .4mm; line-height: 1.4; }
+.table a { color: inherit; text-decoration: none; }
+.table i { float: right; font-style: normal; color: #566273; }
+.livre h1 { font-size: 24pt; } .livre h2 { margin: 9mm 0 3mm; padding-top: 4mm; font-size: 16pt; } .livre h3 { font-size: 12.5pt; margin: 6mm 0 2mm; }
+.livre :is(h2, h3, h4) { break-after: avoid; }
+.livre :is(figure, tr, aside) { break-inside: avoid; }
+.livre section > figure:not(:has(figcaption)):has(+ p) { break-after: avoid; }      /* une image sans légende reste avec son texte */
+.livre figure img { max-height: 105mm; width: auto; }
+.livre figure { margin: 5mm 0 6mm; }
+.livre .paire { display: flex; gap: 6mm; align-items: flex-start; margin: 5mm 0 6mm; break-inside: avoid; }
+.livre .paire figure { flex: 0 1 auto; min-width: 0; margin: 0; }
+.livre table { font-size: 9pt; } .livre pre code { font-size: 8.5pt; } .livre pre { white-space: pre-wrap; orphans: 6; widows: 6; }
+.livre pre code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.livre .tableau { overflow: visible; } .livre td:first-child code { white-space: normal; }
+.livre td code { overflow-wrap: break-word; }
+.livre p:has(+ .tableau), .livre p:has(+ h3), .livre blockquote:has(+ h3) { break-after: avoid; }
+.livre .vignettes td:first-child { width: 40mm; } .livre .vignettes img { width: 36mm; }

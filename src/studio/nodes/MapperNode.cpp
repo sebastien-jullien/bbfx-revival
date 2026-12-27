@@ -27,7 +27,7 @@ void MapperNode::update() {
     float inMax = in.at("in_max")->getValue();
     float outMin = in.at("out_min")->getValue();
     float outMax = in.at("out_max")->getValue();
-    int curve = static_cast<int>(in.at("curve")->getValue());
+    const int curve = choiceFromInput("curve");
 
     float range = inMax - inMin;
     float t = (range != 0.0f) ? (val - inMin) / range : 0.0f;

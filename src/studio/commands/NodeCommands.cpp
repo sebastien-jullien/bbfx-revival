@@ -27,7 +27,7 @@ void setNodeDestroyHook(std::function<void(AnimationNode&)> hook) { sNodeDestroy
 bool destroyNodeNow(const std::string& name) {
     auto* animator = Animator::instance();
     auto* node = animator ? animator->getRegisteredNode(name) : nullptr;
-    if (!node) return false;
+    if (!node || node->getTypeName() == "RootTimeNode") return false;       // l'horloge appartient au programme
     if (sNodeDestroyHook) sNodeDestroyHook(*node);
     animator->removeNode(node);
     const auto stage = node->getStage();        // le nœud y nettoie ses objets
@@ -75,7 +75,8 @@ void CreateNodeCommand::execute() {
     } catch (...) {
         std::cerr << "[CreateNodeCommand] Unknown exception creating " << mTypeName << std::endl;
     }
-    mCreated = node != nullptr;
+    // La fabrique de l'horloge rend celle du programme : l'annulation n'a rien à retirer.
+    mCreated = node && node->getTypeName() != "RootTimeNode";
     if (!node) {
         std::cerr << "[CreateNodeCommand] Failed to create " << mTypeName
                   << " '" << mNodeName << "'" << std::endl;

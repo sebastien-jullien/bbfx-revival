@@ -25,13 +25,24 @@ public:
     const Ogre::TexturePtr& previous() const { return mPrevious.get(); }
     /// Garde l'image pour les traînées de la suivante ; vide, elles repartent de noir.
     void remember(const Ogre::TexturePtr& image);
+    /// Ce qu'un effet a donné à l'image d'avant. La première fois, l'image qu'il reçoit.
+    OwnedTexture& own(const std::string& effect, const Ogre::TexturePtr& received);
+    /// Oublie l'image propre à chaque effet.
+    void forgetOwn();
     void release();
 
 private:
     std::string mName;
     OwnedTexture mPing, mPong, mPrevious;
+    std::map<std::string, OwnedTexture> mOwn;       // par effet
     uint32_t mWidth = 0, mHeight = 0;
     bool mToPing = true;
+};
+
+/// Distance des points d'une image, telle que la carte la garde, et les bornes de la caméra qui l'a prise.
+struct ImageDepth {
+    Ogre::TexturePtr texture;
+    float nearPlane = 0.0f, farPlane = 0.0f;
 };
 
 /// Dessine un matériau sur toute une texture. `images` : textures lues par ses premières unités.
@@ -80,7 +91,9 @@ public:
     /// Passe l'image de la scène dans les effets actifs, puis dans le voile. `keep` : l'image
     /// compte pour les effets de traînée ; faux quand la même image est redessinée.
     /// Rend l'image traitée, ou `source` si rien n'est actif.
-    Ogre::TexturePtr apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep = true);
+    Ogre::TexturePtr apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep = true, const ImageDepth& depth = {});
+    /// Vrai si un effet actif demande la distance des points.
+    bool needsDepth() const;
 
     /// Rendu final du décor : celui de son effet « Look » s'il en a un, sinon celui du projet.
     Look lookOver(const Look& project) const;
@@ -101,7 +114,7 @@ public:
     static std::map<std::string, float> settings(const std::string& materialName);
 
     /// Fait avancer les effets animés (grain, vieille télévision…) de la durée d'une image.
-    void advance(float dt) { mTime += dt; }
+    void advance(float dt) { mTime += dt; mFrames = dt * 60.0f; }
     void startAt(float seconds) { mTime = seconds; }
 
 private:
@@ -112,6 +125,7 @@ private:
     std::vector<PostProcessEffect> mEffects;
 
     float mTime = 0.0f;
+    float mFrames = 1.0f;                   // durée de l'image, en soixantièmes de seconde
 };
 
 } // namespace bbfx

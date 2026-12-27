@@ -32,6 +32,16 @@ local function rest(seconds)
     while dbg.steady() - from < seconds do T.wait(1) end
 end
 
+--- Attend qu'un ordre soit suivi, cinq secondes au plus : un PC chargé allonge les images des deux côtés. Garde
+--- le plus long retard au-delà du délai que celui qui mène laisse à chaque ordre.
+local latest = 0
+local function followed(state)
+    local from = dbg.steady()
+    if state() then return end
+    while not state() and dbg.steady() - from < 5 do T.wait(1) end
+    latest = math.max(latest, dbg.steady() - from)
+end
+
 --- La même petite scène des deux côtés.
 local function show()
     dbg.new()
@@ -100,7 +110,9 @@ steps.leader = {
         dbg.link_lead()
         T.wait_until(function() return dbg.link_state().code ~= "" end, 300)
         local code = dbg.link_state().code
-        T.check("LNK-001 un code court s'affiche", code:match("^%u[%u%d]+%-[%u%d]+$") ~= nil and #code == 9, code)
+        -- Quatre signes, un tiret, quatre signes ; lettres et chiffres, sans ceux qui se confondent : I, O, 0 et 1.
+        T.check("LNK-001 un code court s'affiche", code:match("^[%u%d]+%-[%u%d]+$") ~= nil and code:find("-", 1, true) == 5
+            and #code == 9 and not code:find("[IO01]"), code)
         local settings = settings_text()
         T.check("LNK-002 le code n'est pas écrit dans les réglages", not settings:find(code, 1, true) and not settings:find(code:gsub("%-", ""), 1, true))
         put("code", code)
@@ -206,30 +218,42 @@ steps.follower = {
     end },
     { "Ordres", function()
         get("scene_red")
+        followed(function() return dbg.show_state().scene == "Rouge" end)
         T.equal("LNK-030 la scène suit", dbg.show_state().scene, "Rouge")
         put("scene_red_seen")
         get("scene_blue")
+        followed(function() return dbg.show_state().scene == "Bleu" end)
         T.equal("LNK-031 la suivante aussi", dbg.show_state().scene, "Bleu")
         put("scene_blue_seen")
         get("chord")
+        followed(function() return dbg.chord_active("Verse") end)
         T.check("LNK-032 un accord suit", dbg.chord_active("Verse"))
         put("chord_seen")
         get("fader")
+        followed(function() return math.abs(dbg.get("calcul", "a") - 0.8) < 0.01 end)
         T.near("LNK-033 un fader partagé suit", dbg.get("calcul", "a"), 0.8, 0.01)
         T.near("LNK-034 un fader non partagé reste ici", dbg.get("calcul", "b"), 0, 0.01)
         put("fader_seen")
         local beat, at = get("jump"):match("(%S+) (%S+)")
-        local here = dbg.show_state()
-        T.near("LNK-035 un saut suit", here.beat, tonumber(beat) + (here.at - tonumber(at)) * 128 / 60, 0.05)
+        local function away()
+            local here = dbg.show_state()
+            return here.beat - (tonumber(beat) + (here.at - tonumber(at)) * 128 / 60)
+        end
+        followed(function() return math.abs(away()) < 0.05 end)
+        T.near("LNK-035 un saut suit", away(), 0, 0.05)
         put("jump_seen")
         beat = tonumber(get("pause"))
+        followed(function() return dbg.show_state().paused end)
         T.check("LNK-036 la pause suit, à la même place", dbg.show_state().paused and math.abs(dbg.show_state().beat - beat) < 0.02, dbg.show_state().beat .. " pour " .. beat)
         put("pause_seen")
         get("tempo")
+        followed(function() return math.abs(dbg.show_state().bpm - 140) < 0.001 end)
         T.near("LNK-037 un nouveau tempo suit", dbg.show_state().bpm, 140, 0.001)
         put("tempo_seen")
         get("panic")
+        followed(function() return not dbg.chord_active("Verse") end)
         T.check("LNK-038 PANIC suit", not dbg.chord_active("Verse"))
+        T.timed("LNK-039 chaque ordre est suivi en moins d'une demi-seconde", latest == 0, string.format("jusqu'à %.0f ms de plus", latest * 1000))
         put("panic_seen")
     end },
     { "Coupure", function()

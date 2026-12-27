@@ -11,6 +11,7 @@
 #include "../../plugin/CommunityIndex.h"
 #include "../../plugin/PluginManager.h"
 #include "../ToastSystem.h"
+#include "../dialogs/PluginInstall.h"
 
 namespace bbfx {
 
@@ -87,14 +88,9 @@ void CommandPalette::rebuildDynamicCommands() {
 
         if (!p->isBuiltin) {
             mDynamicCommands.push_back({
-                "Uninstall " + name,
+                "Uninstall " + name + "...",
                 "Remove plugin from disk",
-                [id]() {
-                    if (PluginManager::instance().uninstall(id)) {
-                        ToastSystem::instance().toast("Uninstalled " + id,
-                                                       ToastSeverity::Info, 3.0f);
-                    }
-                }
+                [id] { PluginInstall::askRemoval(id); }
             });
         }
     }
@@ -104,28 +100,7 @@ void CommandPalette::rebuildDynamicCommands() {
         mDynamicCommands.push_back({
             "Install " + e.name + "  (" + e.id + ")",
             e.description,
-            [e]() {
-                if (e.downloadUrl.empty()) {
-                    ToastSystem::instance().toast(
-                        "No downloadUrl for " + e.id,
-                        ToastSeverity::Error, 5.0f);
-                    return;
-                }
-                ToastSystem::instance().toast("Downloading " + e.name + "...",
-                                               ToastSeverity::Info, 2.5f);
-                PluginManager::instance().installFromUrl(e.downloadUrl, e.sha256,
-                    [id = e.id](bool ok, const std::string& installedId, const std::string& err) {
-                        if (!ok) {
-                            ToastSystem::instance().toast(
-                                "Install failed (" + id + "): " + err,
-                                ToastSeverity::Error, 6.0f);
-                        } else {
-                            ToastSystem::instance().toast(
-                                "Installed '" + installedId + "'",
-                                ToastSeverity::Info, 4.0f);
-                        }
-                    });
-            }
+            [e] { PluginInstall::fromCatalog(e); }
         });
     }
 }

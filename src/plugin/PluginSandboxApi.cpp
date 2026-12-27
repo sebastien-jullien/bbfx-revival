@@ -3,7 +3,8 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <set>
+#include <map>
+#include <stdexcept>
 
 #include <sol/sol.hpp>
 
@@ -13,6 +14,7 @@
 #include <OgreTextureManager.h>
 
 #include "core/Animator.h"
+#include "core/UserPaths.h"
 #include "plugin/PluginManager.h"
 #include "plugin/PluginNode.h"
 #include "plugin/PluginRegistry.h"
@@ -172,6 +174,7 @@ void registerNodeTypeImpl(sol::state& lua, const PluginInfo& info,
 
 void installSandboxPluginApi(sol::state& lua, sol::environment& env,
                              const PluginInfo& info) {
+    PluginNode::bind(lua);
     // `bbfx` is itself a table inside the sandbox; start from the global one
     // (which already has the user-facing `bbfx.*` bindings) but shadow the
     // `plugin` sub-table with the authoring API so registerNodeType etc. live
@@ -263,36 +266,30 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         return resourceName(canon, info);
     };
 
-    // v3.5 Lot M — permission-gated namespaces. If the plugin's manifest
-    // didn't grant the corresponding permission, we skip copying that
-    // namespace into the sandbox env — the plugin's `bbfx.midi` etc. will
-    // be sol::nil. Namespaces not listed here are considered safe and are
-    // always copied (math, table, bbfx.noise, bbfx.plugin introspection...).
-    auto needsPermission = [](const std::string& key) -> PluginPermission {
-        if (key == "midi")           return PluginPermission::MIDI;
-        if (key == "osc")            return PluginPermission::OSC;
-        if (key == "artnet")         return PluginPermission::ARTNET;
-        if (key == "textureShare")   return PluginPermission::TEXTURE_SHARE;
-        if (key == "gamepad")        return PluginPermission::GAMEPAD;
-        if (key == "joystick")       return PluginPermission::GAMEPAD;
-        if (key == "gamepadMapping") return PluginPermission::GAMEPAD;
-        if (key == "http")           return PluginPermission::NETWORK;
-        if (key == "websocket")      return PluginPermission::NETWORK;
-        if (key == "audio")          return PluginPermission::AUDIO;
-        if (key == "fs")             return PluginPermission::FS;
-        if (key == "ui")             return PluginPermission::UI;
-        if (key == "scene")          return PluginPermission::SCENE;
-        if (key == "output")         return PluginPermission::SCENE;
-        if (key == "score")          return PluginPermission::SCENE;
-        if (key == "music")          return PluginPermission::AUDIO;
-        if (key == "assets")         return PluginPermission::NETWORK;
-        if (key == "models")         return PluginPermission::MODELS;
-        // v3.5 Lot Q — bbfx.media / bbfx.images / bbfx.sequences are
-        // explicitly "no permission required" per the iteration spec:
-        // they operate on paths already under the user's control (the
-        // plugin author passes them in), and the underlying OGRE
-        // TextureManager is already sandboxed by OGRE's resource group.
-        return PluginPermission::UNKNOWN;  // no gating needed
+    // Tout ce qu'un plugin peut recevoir de `bbfx`, et le droit demandé. Ce qui n'est pas écrit ici n'existe pas
+    // pour lui : une fonction ajoutée au moteur reste fermée jusqu'à ce qu'on la juge. Les classes du moteur
+    // (`Animator`, `Engine`, les nœuds…) n'y sont pas : leurs méthodes exécutent du texte et écrivent des fichiers.
+    static const std::map<std::string, PluginPermission> kGiven = {
+        // Sans droit : calculer, dessiner, suivre le tempo. `UNKNOWN` veut dire « rien à demander ».
+        {"compositor", PluginPermission::UNKNOWN},  {"easing", PluginPermission::UNKNOWN},
+        {"fractals", PluginPermission::UNKNOWN},    {"frameBuffer", PluginPermission::UNKNOWN},
+        {"geometry", PluginPermission::UNKNOWN},    {"images", PluginPermission::UNKNOWN},
+        {"json", PluginPermission::UNKNOWN},        {"lsystem", PluginPermission::UNKNOWN},
+        {"media", PluginPermission::UNKNOWN},       {"noise", PluginPermission::UNKNOWN},
+        {"renderTexture", PluginPermission::UNKNOWN}, {"sdf", PluginPermission::UNKNOWN},
+        {"sequences", PluginPermission::UNKNOWN},   {"tempo", PluginPermission::UNKNOWN},
+        {"texturedMaterial", PluginPermission::UNKNOWN}, {"timeline", PluginPermission::UNKNOWN},
+        {"version", PluginPermission::UNKNOWN},
+        // Avec un droit
+        {"midi", PluginPermission::MIDI},           {"osc", PluginPermission::OSC},
+        {"artnet", PluginPermission::ARTNET},       {"textureShare", PluginPermission::TEXTURE_SHARE},
+        {"gamepad", PluginPermission::GAMEPAD},     {"joystick", PluginPermission::GAMEPAD},
+        {"gamepadMapping", PluginPermission::GAMEPAD}, {"http", PluginPermission::NETWORK},
+        {"websocket", PluginPermission::NETWORK},   {"assets", PluginPermission::NETWORK},
+        {"audio", PluginPermission::AUDIO},         {"music", PluginPermission::AUDIO},
+        {"fs", PluginPermission::FS},               {"ui", PluginPermission::UI},
+        {"scene", PluginPermission::SCENE},         {"output", PluginPermission::SCENE},
+        {"score", PluginPermission::SCENE},         {"models", PluginPermission::MODELS},
     };
     auto hasPermission = [&info](PluginPermission p) -> bool {
         for (auto have : info.manifest.permissions) {
@@ -301,12 +298,6 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         return false;
     };
 
-    // Ce qui agit au nom de l'utilisateur ou sort de la machine sans passer par une permission :
-    // son compte en ligne, l'écriture de plugins, un serveur, des fichiers écrits n'importe où.
-    static const std::set<std::string> kReserved = {
-        "github", "authoring", "hotreload", "community", "deeplink", "ratings", "fileModTime",
-        "TcpServer", "StdinReader", "VideoExporter", "InputRecorder", "InputPlayer"};
-
     // Stash the sandbox-specific plugin table under `bbfx.plugin` in the env.
     // We deliberately do NOT mutate the global `bbfx.plugin` table — the
     // authoring API must only be visible inside the sandbox.
@@ -314,11 +305,10 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
     for (const auto& [k, v] : bbfxTbl) {
         if (k.get_type() != sol::type::string) continue;
         const std::string key = k.as<std::string>();
-        if (key == "plugin" || kReserved.count(key)) continue;
-        // Permission not granted — omit this namespace entirely from the plugin's view of
-        // bbfx. The plugin will see nil on access and can handle gracefully.
-        const auto needed = needsPermission(key);
-        if (needed != PluginPermission::UNKNOWN && !hasPermission(needed)) continue;
+        const auto given = kGiven.find(key);
+        if (given == kGiven.end()) continue;
+        // Sans le droit, le plugin lit nil et peut s'en passer.
+        if (given->second != PluginPermission::UNKNOWN && !hasPermission(given->second)) continue;
         allowed[key] = v;
     }
     // Des copies : un plugin ne remplace pas une fonction du moteur pour les autres.
@@ -365,6 +355,43 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
     };
     confineWriter("frameBuffer", "saveToFile");
     confineWriter("gamepadMapping", "saveFile");
+
+    // Lire une image, une vidéo ou un objet 3D : dans le dossier du plugin d'abord, sinon dans les contenus de
+    // BBFx ou dans `Documents\\BBFx`. Une adresse d'Internet demande le droit `network`.
+    const auto confineReader = [&](const char* space, const char* name) {
+        const sol::object holder = bbfxShadow[space];
+        if (holder.get_type() != sol::type::table) return;
+        sol::table table = holder;
+        const sol::object original = table[name];
+        if (original.get_type() != sol::type::function) return;
+        table[name] = [read = original.as<sol::protected_function>(), dir = info.directoryPath, online = hasPermission(PluginPermission::NETWORK),
+                       what = std::string(space) + "." + name](const std::string& path, sol::variadic_args rest) -> sol::object {
+            const fs::path given = path;
+            std::error_code ec;
+            std::string target = path;
+            if (path.find("://") != std::string::npos) {
+                if (!online) throw std::runtime_error(what + ": an Internet address needs the \"network\" permission");
+            } else if (given.is_relative() && fs::exists(dir / given, ec)) {
+                target = (dir / given).string();
+            } else if (given.has_parent_path() || given.has_root_name()) {   // un nom seul est celui d'un contenu déjà connu
+                const auto inside = [&](const fs::path& folder) { return PluginSandbox::canAccess(given, folder); };
+                if (!inside(dir) && !inside(UserPaths::programDir() / "resources") && !inside(UserPaths::documentsDir()))
+                    throw std::runtime_error(what + ": \"" + path + "\" is not in the plugin, in the contents of BBFx or in Documents\\BBFx");
+            }
+            const auto result = read(target, rest);
+            if (!result.valid()) throw result.get<sol::error>();
+            return result.return_count() > 0 ? result.get<sol::object>() : sol::object(sol::nil);
+        };
+    };
+    confineReader("images", "load");
+    confineReader("media", "openVideo");
+    confineReader("sequences", "loadGif");
+    confineReader("sequences", "loadSequence");
+    confineReader("models", "import");
+    confineReader("music", "load");
+    confineReader("gamepadMapping", "loadFile");
+    confineReader("assets", "load_pack");
+    confineReader("assets", "compute_sha256");
 
     // ── v3.5 Lot O — sandbox-scoped bbfx.fs + bbfx.http.download ─────────
     // When the plugin has the `fs` permission, replace bbfx.fs with a
@@ -455,7 +482,11 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
         httpWrap["get"]        = httpOrig["get"];
         httpWrap["getSync"]    = httpOrig["getSync"];
         httpWrap["post"]       = httpOrig["post"];
-        httpWrap["sha256File"] = httpOrig["sha256File"];
+        httpWrap["sha256File"] = [hash = httpOrig.get<sol::function>("sha256File"), pdir = info.directoryPath,
+                                  pid = info.id](const std::string& path) -> std::string {
+            const auto canon = resolveInsidePlugin(path, pdir, pid, "http.sha256File");
+            return canon.empty() ? std::string() : hash(canon.string()).get<std::string>();
+        };
         httpWrap["pump"]       = httpOrig["pump"];
         httpWrap["waitIdle"]   = httpOrig["waitIdle"];
         const std::string pid = info.id;

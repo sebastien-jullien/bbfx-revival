@@ -7,7 +7,7 @@ return {
         ParamSpec.mesh("mesh", "geosphere4500.mesh", {label="Mesh"}),
         ParamSpec.float("displacement", 0.5, {min=0, max=50, label="Displacement"}),
         ParamSpec.float("density", 1.0, {min=0.1, max=10, label="Noise Scale"}),
-        ParamSpec.float("timeDensity", 3.33, {min=0.1, max=20, label="Speed"}),
+        ParamSpec.float("timeDensity", 3.33, {min=0.1, max=20, label="Slowness"}),
     }),
     build = function(params)
         return {

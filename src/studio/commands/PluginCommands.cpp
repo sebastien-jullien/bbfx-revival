@@ -2,44 +2,45 @@
 
 #include "../../plugin/PluginManager.h"
 
+#include <algorithm>
+
 namespace bbfx {
 
-static bool isEnabled(const std::string& id) {
-    const auto* p = PluginManager::instance().getPlugin(id);
-    return p && p->state == PluginState::ENABLED;
+namespace {
+
+/// Ce qui est dans `now` sans être dans `before`.
+std::vector<std::string> added(const std::vector<std::string>& before, const std::vector<std::string>& now) {
+    std::vector<std::string> fresh;
+    for (const auto& id : now)
+        if (std::find(before.begin(), before.end(), id) == before.end()) fresh.push_back(id);
+    return fresh;
 }
 
-// ── PluginEnableCommand ─────────────────────────────────────────────────────
+} // namespace
+
+// Un plugin en entraîne d'autres (`dependencies`) : annuler les remet tous dans leur état d'avant.
 
 void PluginEnableCommand::execute() {
-    mWasEnabled = isEnabled(mId);
-    if (!mWasEnabled) {
-        PluginManager::instance().enable(mId);
-    }
+    auto& plugins = PluginManager::instance();
+    const auto before = plugins.enabledPlugins();
+    plugins.enable(mId);
+    mStarted = added(before, plugins.enabledPlugins());
 }
 
 void PluginEnableCommand::undo() {
-    // Only reverse the transition we actually performed; if the plugin was
-    // already enabled before execute(), undo is a no-op (idempotency).
-    if (!mWasEnabled) {
-        PluginManager::instance().disable(mId);
-    }
+    for (const auto& id : mStarted) PluginManager::instance().disable(id);
 }
 
-// ── PluginDisableCommand ────────────────────────────────────────────────────
-
 void PluginDisableCommand::execute() {
-    mWasEnabled = isEnabled(mId);
-    if (mWasEnabled) {
-        PluginManager::instance().disable(mId);
-    }
+    auto& plugins = PluginManager::instance();
+    const auto before = plugins.enabledPlugins();
+    if (std::find(before.begin(), before.end(), mId) != before.end()) plugins.disable(mId);
+    mStopped = added(plugins.enabledPlugins(), before);
 }
 
 void PluginDisableCommand::undo() {
-    if (mWasEnabled) {
-        // Rétabli, pas demandé : un plugin de scène ne remplace pas la scène ouverte.
-        PluginManager::instance().enable(mId, /*restored=*/true);
-    }
+    // Rétabli, pas demandé : un plugin de scène ne remplace pas la scène ouverte.
+    for (const auto& id : mStopped) PluginManager::instance().enable(id, /*restored=*/true);
 }
 
 } // namespace bbfx

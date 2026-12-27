@@ -462,6 +462,25 @@ material BBFx/SwarmMatter
 	}
 }
 
+// The depth of a swarm alone, before its matter: ten thousand columns hide one another, and only what is seen is worth lighting.
+material BBFx/SwarmDepth
+{
+	technique
+	{
+		pass
+		{
+			colour_write off
+			depth_bias -1 -1
+			vertex_program_ref BBFx/SwarmShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
 material BBFx/TextMatter
 {
 	technique

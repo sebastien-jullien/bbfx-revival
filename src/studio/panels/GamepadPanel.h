@@ -61,6 +61,7 @@ private:
     void renderLED(GamepadManager& gm, double now);
     void renderTestButtons(GamepadManager& gm, double now);
     void renderCalibration(GamepadManager& gm, double now);
+    void renderPresets();
     void renderNames(GamepadManager& gm);
 
 };

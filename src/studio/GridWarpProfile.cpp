@@ -8,6 +8,7 @@ nlohmann::json GridWarpProfile::toJson() const {
     for (int i = 0; i < CNT * 2; ++i)
         arr.push_back(pts[i]);
     j["pts"] = arr;
+    j["from"] = "top";
     return j;
 }
 
@@ -19,6 +20,7 @@ void GridWarpProfile::fromJson(const nlohmann::json& j) {
         for (int i = 0; i < cnt; ++i)
             pts[i] = arr[i].get<float>();
     }
+    if (!j.contains("from")) *this = flipped();
 }
 
 } // namespace bbfx

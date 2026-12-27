@@ -214,6 +214,15 @@ void TheoraClipNode::showPicture() {
     texture = mLook->getTextureName();
 }
 
+void TheoraClipNode::restartAt(double seconds) {
+    if (!mClip) return;
+    mWasLocked = mRepeating = mBackwards = false;       // calée sur le tempo, elle se recale d'elle-même
+    mJump = mRepeat = mTurn = {};
+    mClip->setReverse(false);
+    if (const double duration = mClip->getDuration(); duration > 0.0)
+        mClip->setTime(static_cast<float>(std::fmod(seconds * std::max(0.0f, getInputs().at("speed")->getValue()), duration)));
+}
+
 void TheoraClipNode::update() {
     if (const auto& wanted = mSpec.getParam("filename")->stringVal; wanted != mLoadedFile) open(wanted);
     receive();
@@ -237,8 +246,8 @@ void TheoraClipNode::update() {
         mClip->loadReverseStream(twin);
         mLoadedReverseFile = twin;
     }
-    const float position = in("time_control");
-    if (position > 0.0f && std::abs(position - mLastTimeControl) > 0.001f) {
+    const float position = std::max(0.0f, in("time_control"));
+    if (std::abs(position - mLastTimeControl) > 0.001f) {
         mClip->setTime(position);
         mLastTimeControl = position;
     }

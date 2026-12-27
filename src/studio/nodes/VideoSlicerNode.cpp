@@ -3,6 +3,7 @@
 #include "../../fx/Picture.h"
 #include "../../video/TheoraClipNode.h"
 #include "../../video/TheoraClip.h"
+#include <utility>
 #include <algorithm>
 #include <cmath>
 
@@ -123,7 +124,7 @@ void VideoSlicerNode::update() {
         mClip->setTime(t * dur);
     } else if (mAutoPlay) {
         // Auto-play within [in, out] segment, looping with playback_speed sign.
-        float dt = in.at("dt")->getValue();
+        const float dt = in.at("dt")->getValue() + std::exchange(mCarry, 0.0f);
         float segLen = std::max(0.0001f, mOutPoint - mInPoint);
         // Vitesse 1 : la vidéo passe à sa vitesse normale.
         float advance = mPlaybackSpeed * dt / (segLen * dur);

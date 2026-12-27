@@ -12,5 +12,9 @@ T.run({ { "un show s'ouvre", function()
     T.wait(12)
     for bar = 1, 32, 4 do dbg.seek((bar - 1) * 4) T.wait(3) end
     T.check("STA-001 le show est ouvert", #T.nodes() > 10, #T.nodes())
+    -- BBFX_TURN : « premier » démarrage avec ces réglages, ou un des suivants.
+    local turn = os.getenv("BBFX_TURN")
+    if turn == "premier" then T.check("STA-002 rien n'est gardé d'avant", dbg.programs_recalled() == 0, dbg.programs_recalled())
+    elseif turn then T.check("STA-002 les programmes gardés sont repris", dbg.programs_recalled() > 0, dbg.programs_recalled()) end
     print("[Start] programs " .. programs .. " -> " .. dbg.programs_created())
 end } })

@@ -168,18 +168,26 @@ static std::array<Ogre::Vector4, 9> softLight(GLuint reader) {
 bool Surroundings::advance(Making& making, const std::string& name) {
     gl::load();
     glEnable(0x884F /*GL_TEXTURE_CUBE_MAP_SEAMLESS*/);
-    const int step = making.step++;
-    if (step == 0 && making.reading.valid()) {
-        const auto image = making.reading.get();
+    if (making.reading.valid()) {
+        making.photo = making.reading.get();
         glGenTextures(1, &making.picture);
         glBindTexture(GL_TEXTURE_2D, making.picture);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, image.width, image.height, 0, GL_RGBA, GL_HALF_FLOAT, image.pixels.data());
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, making.photo.width, making.photo.height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+        making.sending.emplace(making.photo.pixels.data(), making.photo.width, making.photo.height, GL_RGBA, GL_HALF_FLOAT, 4 * sizeof(std::uint16_t));
+        return false;
+    }
+    if (making.sending) {       // une bande par image
+        glBindTexture(GL_TEXTURE_2D, making.picture);
+        if (!making.sending->step()) return false;
+        making.sending.reset();
+        making.photo = {};
         gl::GenerateMipmap(GL_TEXTURE_2D);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         return false;
     }
+    const int step = making.step++;
     if (!making.light) {
         const auto& known = made();
         const auto kind = std::find(known.begin(), known.end(), name);

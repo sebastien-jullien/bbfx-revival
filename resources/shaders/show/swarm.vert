@@ -3,6 +3,7 @@
 #include <scene.glsl>
 #include <swarm.glsl>
 uniform mat4 worldViewProj;
+invariant gl_Position;           // the depth pass and the matter pass meet on the same points
 uniform mat4 world;
 out vec3 vPlace;
 out vec3 vOwn;

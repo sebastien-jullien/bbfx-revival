@@ -12,22 +12,12 @@ float boxOf(vec3 p, vec3 b) { vec3 q = abs(p) - b; return length(max(q, 0.0)) + 
 float ringOf(vec3 p, float wide, float thick) { return length(vec2(length(p.xz) - wide, p.y)) - thick; }
 
 bool coloured = true;                   // the colour of a point is only worth finding once, on the surface
-// Drops that run into each other. Where they are does not change along the way: found once for the pixel.
-vec4 dropAt[12];
-int dropCount = 0;
-void placeDrops() {
-    float t = sculpt.w * 0.35;
-    dropCount = 5 + int(sculpt.z * 7.0);
-    for (int i = 0; i < dropCount; ++i) {
-        float f = float(i), level = soundBand(f / 12.0) * sculptMore.y;
-        vec3 c = 0.27 * vec3(sin(t * (0.7 + 0.13 * f) + f * 2.4), sin(t * (0.9 + 0.07 * f) + f * 1.7) , cos(t * (0.6 + 0.11 * f) + f * 3.1));
-        dropAt[i] = vec4(c * (1.0 - 0.75 * sculpt.y), 0.075 + 0.05 * fract(f * 0.618) + 0.05 * level);
-    }
-}
+// Drops that run into each other. The node says where they are: worked out here, for every pixel, they took most of the time.
+uniform vec4 dropAt[12];                // centre, size
+uniform int dropCount;
 float drops(vec3 p, out float trap) {
     float d = 1e3, k = 0.06 + 0.2 * sculptMore.w;
     trap = 0.0;
-    if (dropCount == 0) placeDrops();
     for (int i = 0; i < dropCount; ++i) {
         float one = length(p - dropAt[i].xyz) - dropAt[i].w;
         if (coloured) trap = mix(trap, fract(float(i) * 0.618), clamp(exp(-max(one, 0.0) * 30.0), 0.0, 1.0));
@@ -182,6 +172,7 @@ float tunnel(vec3 p, out float trap) {
     float sides = 5.0 + floor(sculpt.z * 4.0), petal = 0.5 + 0.5 * cos(a * sides + 0.9 * sin(along * 1.7));
     float fold = 0.5 + 0.5 * cos(2.0 * PI * along + 1.4 * petal), deep = 0.36 / many;
     fold = fold * fold * (3.0 - 2.0 * fold);
+    fold *= 1.0 - smoothstep(0.38, 0.49, abs(p.z));      // the last fold dies out before the end: cut in two, its edge would be ragged
     float level = min(soundBand(clamp(abs(p.z) * 1.6, 0.0, 1.0)) * sculptMore.y + 0.5 * sculptMore.z, 1.5);
     float inside = 0.40 - 0.045 * petal * (1.0 + 1.2 * level) - deep * fold * (0.7 + 0.5 * petal + 0.6 * level);
     inside += 0.006 * sin(a * sides * 4.0 + along * 5.0) * (1.0 - fold);            // fine veins in the hollows
@@ -237,12 +228,30 @@ bool pathInBox(vec4 clip, out vec3 from, out vec3 way, out float enter, out floa
 /// Ball around the shapes that leave the corners of the box empty.
 float ballOf(int which) {
     if (which == 1) return 0.28 + 0.12 * sculpt.y + 0.16 * sculptMore.y + 0.06 * sculptMore.z;
-    return which == 2 ? 0.465 : which == 8 ? 0.5 : 0.0;
+    // Outside this distance the power fractal always runs away, whatever the number of turns.
+    if (which == 8) return min(0.5, exp2(1.0 / (mix(3.0, 9.0, sculpt.y) + 0.6 * sculptMore.y * uSound.x - 1.0)) / 2.5 + 0.004);
+    return which == 2 ? 0.465 : 0.0;
+}
+/// Drops: from the first one the pixel comes near to, to the last. Twelve of them melting at one point reach 0.76 of the melting further.
+bool nearDrops(vec3 from, vec3 way, inout float enter, inout float leave) {
+    float more = 0.76 * (0.06 + 0.2 * sculptMore.w) + 0.0005, first = 1e3, last = -1e3;
+    for (int i = 0; i < dropCount; ++i) {
+        vec3 c = from - dropAt[i].xyz;
+        float wide = dropAt[i].w + more, b = dot(c, way), h = b * b - dot(c, c) + wide * wide;
+        if (h < 0.0) continue;
+        h = sqrt(h);
+        first = min(first, -b - h);
+        last = max(last, -b + h);
+    }
+    enter = max(enter, first);
+    leave = min(leave, last);
+    return leave > enter;
 }
 /// Walks to the surface. `t` is where it is; false if the pixel goes past the shape.
 bool walk(vec3 from, vec3 way, float enter, float leave, int steps, float pixel, inout float t, out float trap) {
-    t = enter;
     trap = 0.0;
+    if (int(sculpt.x + 0.5) == 0 && !nearDrops(from, way, enter, leave)) { t = enter; return false; }
+    t = enter;
     float ball = ballOf(int(sculpt.x + 0.5));
     if (ball > 0.0) {
         float b = dot(from, way), h = b * b - dot(from, from) + ball * ball;

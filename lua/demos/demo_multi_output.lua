@@ -1,6 +1,6 @@
 -- demo_multi_output.lua — BBFx v3.4 "Stage"
 -- Demonstrates: 3 simultaneous output windows, each with a different quad warp preset.
--- Scene: animated cube with Perlin + audio-reactive shaders.
+-- Scene: an ogre head, deformed by Perlin, that swings.
 --
 -- Usage:
 --   bbfx-studio.exe lua/demos/demo_multi_output.lua
@@ -14,18 +14,20 @@ local dbg = dbg  -- debug/command interface
 
 -- ── Create scene ────────────────────────────────────────────────────────────
 dbg.create("PerlinFxNode", "perlin")
-dbg.create("SceneObjectNode", "cube")
-dbg.create("ColorShiftNode", "color")
+dbg.create("SceneObjectNode", "head")
+dbg.create("LFONode", "swing")
+dbg.create("LightNode", "lamp")
+dbg.set("lamp", "position.x", 80)
+dbg.set("lamp", "position.y", 120)
+dbg.set("lamp", "position.z", 200)
 
-dbg.set_param("cube", "mesh_file", "ogrehead.mesh")
-dbg.set("cube", "scale.x", 2.0)
-dbg.set("cube", "scale.y", 2.0)
-dbg.set("cube", "scale.z", 2.0)
-dbg.set("perlin", "density", 0.8)
-dbg.set("perlin", "displacement", 0.4)
+dbg.set_param("head", "mesh_file", "ogrehead.mesh")
+dbg.set("perlin", "displacement", 0.1)
+dbg.set("swing", "frequency", 0.1)
+dbg.set("swing", "amplitude", 60)
 
-dbg.link("perlin", "mesh_dirty", "cube", "rotation.y")
-dbg.link("perlin", "mesh_dirty", "color", "hue_shift")
+dbg.link("head", "entity", "perlin", "entity")
+dbg.link("swing", "out", "head", "rotation.y")
 
 -- Optional: audio-reactive if analyzer is present
 if dbg.list and type(dbg.list) == "function" then
@@ -66,4 +68,4 @@ dbg.output_warp_reset(2)
 
 print("[demo_multi_output] Setup complete.")
 print("  Use 'Stage > Output Manager' to adjust each output's warp and blend.")
-print("  Press Ctrl+Shift+P for PANIC ALL (reset all warps).")
+print("  Press Ctrl+Shift+1 for PANIC ALL (picture straight again on every output).")

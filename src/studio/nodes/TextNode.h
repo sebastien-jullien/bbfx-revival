@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/OwnMatter.h"
 
 #include <OgreMesh.h>
@@ -18,6 +19,7 @@ public:
     TextNode(const std::string& name, Ogre::SceneManager* scene);
     ~TextNode() override;
     void update() override;
+    void restartAt(double) override { mPace.restart(); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -35,6 +37,7 @@ private:
     std::string mBuilt;
     float mWide = 1.0f, mHigh = 1.0f;
     ParamSpec mSpec;
+    Pace mPace;
 };
 
 } // namespace bbfx

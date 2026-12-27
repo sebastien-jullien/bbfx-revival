@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-25T03:29:35Z",
+  "created": "2026-12-26T09:01:35Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -72,6 +72,7 @@
       "backgroundImage": "",
       "canvasHeight": 3.0,
       "canvasWidth": 10.0,
+      "origin": "top",
       "zones": []
     }
   },
@@ -225,7 +226,7 @@
           "texture_out": "TextureBlend/1/blend/picture"
         },
         "ports": {
-          "dt": 0.015538199804723263,
+          "dt": 0.016113700345158577,
           "enabled": 1.0,
           "factor": -0.699999988079071,
           "mask_offset_u": 0.0,
@@ -244,8 +245,8 @@
           "scroll_v_a_speed": 0.0,
           "scroll_v_b": 0.0,
           "scroll_v_b_speed": 0.0,
-          "tex_a_source": 0.0,
-          "tex_b_source": 0.0,
+          "tex_a_source": 1.0,
+          "tex_b_source": 1.0,
           "tex_scale_u_a": 1.0,
           "tex_scale_u_b": 1.0,
           "tex_scale_v_a": 1.0,
@@ -324,7 +325,7 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "subtract"
         },
         "ports": {
           "a": 1.0,
@@ -539,7 +540,7 @@
           "transition_time": 0.20000000298023224
         },
         "ports": {
-          "dt": 0.015538199804723263,
+          "dt": 0.016113700345158577,
           "enabled": 1.0,
           "goto_index": -1.0,
           "next": 0.0,
@@ -558,6 +559,7 @@
     "videos": []
   },
   "midi_mappings": [],
+  "modified": "2026-12-26T09:01:35Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -717,5 +719,5 @@
     "bpm": 144.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.0"
+  "version": "3.6.1"
 }

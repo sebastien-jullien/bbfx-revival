@@ -2,13 +2,25 @@
 
 #include "WarpProfile.h"
 #include "BlendProfile.h"
+#include <OgreQuaternion.h>
 #include <nlohmann/json.hpp>
+#include <optional>
 #include <string>
 #include <vector>
 
-namespace Ogre { class SceneManager; class Camera; }
+namespace Ogre { class Camera; }
 
 namespace bbfx {
+
+/// Point de vue d'une zone : sa sortie montre la scène depuis là, quelle que soit la scène en cours.
+struct ZoneCamera {
+    float position[3] = {0.f, 0.f, 200.f};
+    float yaw = 0.f, pitch = 0.f, fov = 45.f;      ///< en degrés
+
+    static ZoneCamera of(const Ogre::Camera& camera);
+    Ogre::Quaternion orientation() const;
+    bool operator==(const ZoneCamera&) const = default;
+};
 
 /// A rectangular projection zone on the physical surface.
 /// All coordinates are normalised [0, 1] relative to the canvas.
@@ -22,8 +34,8 @@ struct Zone {
     int         outputSlotId = -1;   ///< Assigned output slot (-1 = unassigned)
 
     // ── Camera (v3.4) ──────────────────────────────────────────────────────
-    bool        customCamera = false;
-    std::string cameraName;   ///< OGRE camera name, e.g. "Zone_0_Camera"
+    bool        customCamera = false;       ///< la sortie montre `camera`, et non sa part de l'image commune
+    std::optional<ZoneCamera> camera;       ///< posée la première fois sur la vue de la scène
 
     // ── Warp/Blend override per-zone (v3.4) ────────────────────────────────
     WarpProfile  warpProfile;
@@ -70,13 +82,6 @@ public:
     float canvasHeight =  3.f; ///< Physical height in metres
     std::string backgroundImagePath; ///< Optional background image for the canvas
 
-    // ── Camera management ───────────────────────────────────────────────────
-
-    /// Create an OGRE camera for a zone and store its name in zone.cameraName.
-    void createCameraForZone(int zoneId, Ogre::SceneManager* sm);
-    /// Destroy the OGRE camera for a zone.
-    void destroyCameraForZone(int zoneId, Ogre::SceneManager* sm);
-
     // ── Zone/slot linkage ────────────────────────────────────────────────────
 
     /// Assign a zone to an output slot id.  Clears any previous assignment.
@@ -85,7 +90,7 @@ public:
     // ── JSON serialisation ───────────────────────────────────────────────────
 
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j, Ogre::SceneManager* sm);
+    void fromJson(const nlohmann::json& j);
 
 private:
     std::vector<Zone> mZones;

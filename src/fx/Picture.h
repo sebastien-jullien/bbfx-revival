@@ -4,12 +4,14 @@
 
 #include <OgreMaterial.h>
 
+#include <initializer_list>
 #include <memory>
 #include <string>
 
 namespace bbfx {
 
 class AnimationNode;
+class AnimationPort;
 
 /// Nom de la texture que montre le nœud relié à cette entrée : vidéo, bruit, spectre, mélange…
 /// Vide si rien n'est relié ou si le nœud n'a pas encore d'image.
@@ -18,6 +20,10 @@ std::string linkedPicture(const AnimationNode& node, const char* port);
 bool linkedSeeThrough(const AnimationNode& node, const char* port);
 /// La même question pour un nœud donné.
 std::string pictureOf(const AnimationNode& node);
+
+/// Ce que donne la sortie d'un nœud relié. Une sortie « slot_1 » donne le réglage « slot_1_texture » ; une
+/// autre, le premier de ces réglages qui n'est pas vide.
+std::string offeredBy(const AnimationPort& output, std::initializer_list<const char*> settings);
 
 /// La texture de ce nom, chargée si elle ne l'était pas : déjà connue d'OGRE, fichier des ressources
 /// ou chemin d'une image. Nulle si elle n'existe pas.

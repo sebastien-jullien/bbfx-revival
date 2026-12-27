@@ -1,11 +1,31 @@
+
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.6.0
+> **Manual version:** v3.6.1
 > **Product:** `bbfx-studio.exe`
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English
 
-This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the internal C++ API, implementation choices or architecture — those belong to the CDC, Roadmap and Epics.
+This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the code: see [architecture.md](architecture.md), and [plugin-authoring-guide.md](plugin-authoring-guide.md) to write plugins.
+
+---
+
+## What changed in v3.6.1
+
+v3.6.1 only corrects. What you may notice:
+
+- A project that holds **Lua code never allowed on this PC** opens with this code stopped, and asks (section 16.10).
+- A **plugin** reaches only what its permissions name, and every installation shows them first (chapter 18).
+- An **output** always shows the same part of the picture as the 3D view, without distortion; a **zone** at the top of the plan now shows the top of the picture. Zones placed with an earlier version keep the picture they projected.
+- After an abrupt stop, the state of the program is kept in `%APPDATA%\BBFx\crashes`.
+- Saving a project never leaves a half-written file, even when the power goes out. It keeps the parent of each object, the wheel and the crossfader of the Performance Mode, and the date the project was created.
+- **Several effects on one object** add up: a deformation, a texture and a material linked to the same object show together, and the last one linked wins where two of them do the same thing.
+- **WaveVertexShader** bends the object linked to it; in a project made before 3.6.1 it keeps showing an ogre head in its place, and **Model** gives the choice. In such a project, a **ParticleNode** whose rate falls to 0 keeps going too (**Rate 0**).
+- A **shader** stays over its object when the material, the picture or the model below it changes. **MotionTrail** leaves a real trail, **ASCII** writes characters, **DOF** blurs by distance: a project that uses them looks different.
+- **TextureBlendNode**: `add`, `multiply` and `screen` now go through the mask, and `mask_invert` inverts it.
+- **LFONode** on the beat, the `gate` of **TriggerNode**, the `phase` of **BeatTriggerNode** and the `time` of **ShaderFxNode** do what their settings say: an older project that uses them may move differently.
+- A plugin is never removed without a question, and starting a set asks whether to save the project in place.
+- The first launch shows a bar while the graphics card gets ready, a few seconds, once. Then adding anything during a show no longer stops the picture.
 
 ---
 
@@ -42,11 +62,11 @@ v3.5.3 only corrects. What you may notice:
 
 ## What's new in v3.5.1 "Asset Library & Polish"
 
-BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-rich. Headlines:
+BBFx Studio v3.5.1 filled the Studio with content. Counts and names below are those of that version; the current ones are in the chapters and the appendices.
 
-- **Asset Browser panel** (`Ctrl+Shift+A`, **chapter 9bis**) — 9 categories sidebar (Meshes, Textures, Materials, Shaders, Particles, Effects, Cameras, Presets, Templates) with instant search, AND multi-select tags, persisted favorites, info tooltip, and **8 typed drag&drop payloads** (Mesh/Texture/Material/Shader/Particle/Preset/Compositor/Template) + double-click actions. Ships with the new default layout (tabbed with Timeline).
-- **Effect Rack panel** (`F9`, **section 10.3**) — standalone panel (extracted from Preset Browser) with LED-style green/red feedback per node, undoable bypass via `SetEnabledCommand`, and **MIDI / Gamepad / Keyboard learn buttons per row** (M/G/K) with badges showing the binding. Bindings stay active even when the panel is closed.
-- **Camera with 6 modes** — `orbit` / `fly_through` / `shake` / `dolly_zoom` / `track` / `crane`, with smooth transitions (`transitionTo` smoothstep + Slerp + lerp FOV). Inputs `shake_intensity`, `fly_speed`, `damping`, `crane_amplitude`; settings `look_at` and `transition_time`. 5 ready-to-use camera presets.
+- **Asset Browser panel** (`Ctrl+Shift+A`, **chapter 9bis**) — 9 categories sidebar (Meshes, Textures, Materials, Shaders, Particles, Effects, Cameras, Presets, Templates) with instant search, AND multi-select tags, persisted favorites, info tooltip, drag and drop of every kind of item, and double-click actions. Ships with the new default layout (tabbed with Timeline).
+- **Effect Rack panel** (`F9`, **section 10.3**) — standalone panel (extracted from Preset Browser) with LED-style green/red feedback per node, undoable on/off, and **MIDI / Gamepad / Keyboard learn buttons per row** (M/G/K). Bindings stay active even when the panel is closed.
+- **Camera with 6 modes** — `orbit` / `fly_through` / `shake` / `dolly_zoom` / `track` / `crane`, with smooth transitions. Inputs `shake_intensity`, `fly_speed`, `damping`, `crane_amplitude`; settings `look_at` and `transition_time`. 5 ready-to-use camera presets.
 - **Colored particles** — ParticleNode now has 8 DAG ports (`color.r/g/b/a`, `particle_size`, `velocity`, `lifetime`, `emission_rate`). Defaults of `-1.0` preserve the template values; non-negative values override (multiplier mode for size/velocity).
 - **10 new BBFx particle templates** — Fire, ElectricArc, Confetti, MagicDust, NeonTrail, Bubbles, LaserBeam, Galaxy, MatrixRain, and the **signature 2006 ParticleTunnel** (Ring emitter, gamepad-controllable `ring_radius`/`ring_speed`/`ring_density`).
 - **PostProcess in Studio viewport** — 29 effects available via `PostProcessNode` (16 BBFx + 6 OGRE adapted single-pass + 7 new). Effects appear immediately in the Studio Viewport, not just in Performance Mode. Use the `compositor` parameter on a PostProcessNode to pick from: Vignette, FilmGrain, Invert, Posterize, EdgeDetect, Pixelate, Barrel, Kaleidoscope, ChromaticAberration, VHS, HeatDistort, ASCII, MotionTrail, EdgeBlend, QuadWarp, GridWarp, Bloom, DOF, BlackAndWhite, Embossed, OldTV, Glass, Halftone, CrossHatch, OilPaint, ColorLUT, RadialBlur, FeedbackZoom, MotionTrailFB.
@@ -60,8 +80,8 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 - **Audio "fallback" without a microphone** — ShaderFxNode shaders that use `bass`/`mid`/`high` uniforms (e.g. `audio_pulse.vert`) now produce a tempo-pulsed envelope automatically when no AudioCaptureNode is connected (quarters/eighths/sixteenths). Plug an AudioCaptureNode and the synthetic values are bypassed.
 - **Persistent docking layout** — your panel arrangement is saved on `Ctrl+S` and restored on next launch (no more reset to default).
 - **Persistent viewport camera** — orbit position (yaw, pitch, distance, center) is saved with the project.
-- **Master View output toggling** — show/hide each output window independently from `MasterViewPanel` (rendering and texture sharing are skipped for hidden outputs).
-- **27-panel UI audit** — double status bar removed, complete auto-save (zone snapshots, outputs, surface map, network, effect rack, MIDI bindings now persisted), `SetEditorPanel` playback (cut/crossfade/fade transitions), `SurfaceEditorPanel` 8 resize handles, full `Ctrl+N` / `Ctrl+D` parity with menu actions, Console history (`Up`/`Down`), `MidiActivity` device filter, `MidiMapping` Clear All confirmation, shortcuts dialog corrected.
+- **Master View output toggling** — show/hide each output window independently from the Master View (rendering and texture sharing are skipped for hidden outputs).
+- **27-panel UI audit** — double status bar removed, complete auto-save (zone snapshots, outputs, surface map, network, effect rack, MIDI bindings now persisted), playback in the Set Editor (cut/crossfade/fade transitions), 8 resize handles in the Surface Editor, full `Ctrl+N` / `Ctrl+D` parity with menu actions, Console history (`Up`/`Down`), a device filter in MIDI Activity, a confirmation for **Clear All Bindings** in MIDI Mapping, shortcuts dialog corrected.
 
 ---
 
@@ -110,7 +130,7 @@ BBFx Studio v3.5.1 transforms the Studio from infrastructure-perfect to content-
 
 ### 1.1 First launch
 
-Start `bbfx-studio.exe` from any folder: the **Gallery** opens (chapter 20). Click a show to watch it, drop a track to get a show of your own, or press **Escape** to reach the workspace, with your last panel layout. The first launch prepares the graphics programs and takes longer than the next ones.
+Start `bbfx-studio.exe` from any folder: the **Gallery** opens (chapter 20). Click a show to watch it, drop a track to get a show of your own, or press **Escape** to reach the workspace, with your last panel layout. The first launch prepares the graphics card and shows a bar for a few seconds. It happens once, and again only after a new version of BBFx or of the graphics driver.
 
 **Where BBFx keeps your files:**
 
@@ -124,11 +144,14 @@ Start `bbfx-studio.exe` from any folder: the **Gallery** opens (chapter 20). Cli
 | `Documents\BBFx\exports` | exported videos and images, dated |
 | `Documents\BBFx\recordings` | takes (**REC**), one dated file per take |
 | `Documents\BBFx\screenshots` | screenshots |
+| `Documents\BBFx\sets` | sets of the Set Editor |
 | `Documents\BBFx\plugins` | plugins you installed or made |
 | `Documents\BBFx\autosave` | autosave of a project never saved |
-| `%APPDATA%\BBFx` | settings, panel layout, favourites and log (`bbfx.log`) |
+| `%APPDATA%\BBFx` | settings, panel layout, favourites, log (`bbfx.log`), Lua code you allowed (`known_code.txt`) and `crashes` |
 
 ### 1.2 Crash recovery (Autosave)
+
+When the program stops abruptly, its state is kept in `%APPDATA%\BBFx\crashes` (the five latest ones, a few MB each): join this file to a report. It holds what the program was doing, not your projects.
 
 If the previous session ended abnormally with unsaved work, the **"Recover Autosave"** dialog appears on start-up with the project name:
 
@@ -170,9 +193,12 @@ bbfx-studio.exe lua/dbg_autotest.lua
 | `--render <project or show> film.mp4` | Writes a video and closes (chapter 24) |
 | `--fullscreen` | Starts full screen |
 | `--silent` | No sound at all, whatever the settings |
-| `--default` | Starts with the original panel layout |
-| `--clear` | Forgets every setting and the layout. Your projects are not touched |
-| `--install`, `--uninstall`, `--validate-plugin`, `--list-plugins` | Plugins, without opening the window |
+| `--demo demo_mesh_morph` | Opens a technical example |
+| `--default` | Starts with the original panel layout, without opening the last project |
+| `--clear` | Forgets every setting: panel layout, recent projects, GitHub account, plugins turned on. Your projects are not touched |
+| `--size 1920x1080`, `--fps 60`, `--section <name>`, `--bars 1-8`, `--seconds 10`, `--loop` | After `--render`: size, images per second and part to write |
+| `--install <folder or zip>`, `--uninstall <id>`, `--validate-plugin <folder>`, `--list-plugins` | Plugins, without opening the window. An installed plugin starts with the next Studio; no question is asked about what it needs |
+| `bbfx://...` or `--deep-link bbfx://...` | Address opened from a web page (section 18.6) |
 
 ---
 
@@ -182,9 +208,9 @@ bbfx-studio.exe lua/dbg_autotest.lua
 
 The Studio layout consists of three horizontal regions:
 
-1. **Menu bar** (top): File, Edit, View, Connect, Stage, Help.
+1. **Menu bar** (top): File, Edit, View, Connect, Stage, Plugins, Help.
 2. **Main workspace** (dockspace): holds every resizable panel (Viewport, Node Editor, Inspector, Timeline, etc.).
-3. **Status bar** (bottom): real-time indicators (FPS, node count, audio, MIDI, output, active scene).
+3. **Status bar** (bottom): real-time indicators (images per second, size of the graph, sound, outputs, network, plugins, MIDI).
 
 ### 2.2 Docking and panel layout
 
@@ -201,18 +227,22 @@ Layout is persisted across sessions (file `imgui.ini` in the settings folder).
 
 ### 2.3 Status bar (bottom of the window)
 
-Left to right, separated by vertical bars:
+Left to right:
 
-| Indicator | Description |
+| Text | Meaning |
 |---|---|
-| **FPS: N** | Interface frames per second |
-| **Nodes: N** | Number of nodes currently in the graph |
-| **Links: N** | Number of connections between nodes (refreshed every second) |
-| **Audio: On / Off** | Green when an `AudioAnalyzerNode` is active; grey otherwise |
-| **MIDI: N dev, N bind** | Green: detected MIDI device count + active binding count. Grey *Off* if no device. |
-| **Output: On / Off** | Blue when at least one output window (projector) is open. Hover tooltip: *"Active output windows: N — Ctrl+Shift+O → Output Manager"*. |
-| **[SCN]** | Blue: Performance Mode is replaying a scene (keyboard chord or trigger). Hover tooltip: *"Scene: chord 'X' (N zones)"*. Grey *"Scene: inactive"* otherwise. |
-| **`*`** (yellow) | Appears when the project contains unsaved changes. |
+| `60 FPS` | Images per second |
+| `12 nodes \| 11 links` | Size of the graph |
+| `Audio: ON` / `OFF` | The graph holds an `AudioCaptureNode`, or none. `ON` does not prove that sound comes in |
+| `Out: 2` | Number of open outputs. Click: **Output Manager** |
+| `Studio` | This PC works alone. `Leads 2 PC`, `Follows <name>` or `Joining...` when several PCs share the show (chapter 25). Click: **Network** |
+| `[SPT]` `[NDI]` | Picture sharing. They stay off: these outputs are not included in the delivered BBFx |
+| `[CLK]` | MIDI clock. Lights up with its tempo when a `MidiOutputNode` sends it |
+| `Plugins: 1/3` | Active plugins out of the installed ones; red, with `(1 failed)`, when one is in error. Click: **Plugin Manager** |
+| `MIDI: 1 dev, 4 bind` | Devices connected and bindings. `MIDI: Off`: no device |
+| `[SCN]` | Blue when a chord has recalled a scene of projection zones |
+| `*` (yellow) | The project has unsaved changes |
+| `v3.6.1` | Version of BBFx |
 
 ### 2.4 Tooltips and contextual help
 
@@ -226,25 +256,25 @@ The Studio uses the default Dear ImGui dark theme. There is no theme selector in
 
 ## 3. Main menu bar
 
-Six menus. All entries are listed below in their on-screen order. Shortcuts appear to the right of the entries that have one — the exhaustive list is in [Appendix B](#appendix-b--all-keyboard-shortcuts).
+Seven menus. All entries are listed below in their on-screen order. Shortcuts appear to the right of the entries that have one — the exhaustive list is in [Appendix B](#appendix-b--all-keyboard-shortcuts).
 
 ### 3.1 File
 
 | Entry | Shortcut | Action |
 |---|---|---|
-| **Gallery...** | Ctrl+Shift+H | Shows, scenes and effects with their previews (chapter 20). |
-| **New** | Ctrl+N | New empty project: clears non-singleton nodes and resets the project path. |
-| **Open...** | Ctrl+O | Opens a native file picker to load a `.bbfx-project` file. |
-| **Save** | Ctrl+S | Saves to the project path; a project never saved asks where. |
-| **Save As...** | — | Forces a *Save As...* with file picker. |
-| **New from Template ▶** | — | Starts from one of the 17 templates ([Appendix D](#appendix-d--template-catalog)). |
-| **Open Show ▶** | — | Opens the project of a delivered show. |
-| **Technical Examples ▶** | — | Small projects that each explain one part of BBFx (the demos of version 3.5). |
-| **Recent Projects ▶** | — | Submenu listing recently opened projects — click to reload directly. |
-| **Export...** | Ctrl+E | Writes the show as an MP4 video or as images (chapter 24). |
-| **Export Plugin ▶** | — | Makes a plugin from a subgraph, the scene or an output template. |
-| **Settings...** | Ctrl+, | Opens the settings dialog (see 3.7). |
-| **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes. |
+| **Gallery...** | Ctrl+Shift+H | Shows, scenes and effects with their previews (chapter 20) |
+| **New** | Ctrl+N | New empty project. The clock `time` stays |
+| **Open...** | Ctrl+O | Chooses a `.bbfx-project` file |
+| **New from Template ▶** | — | Starts from one of the 17 templates ([Appendix D](#appendix-d--template-catalog)) |
+| **Open Show ▶** | — | Opens the project of a delivered show |
+| **Technical Examples ▶** | — | Ten small projects that each explain one part of BBFx |
+| **Save** | Ctrl+S | Saves the project; one never saved asks where |
+| **Save As...** | — | Saves under another name |
+| **Recent Projects ▶** | — | The ten latest projects |
+| **Export...** | Ctrl+E | Writes the show as an MP4 video or as images (chapter 24) |
+| **Export Plugin ▶** | — | Makes a plugin: **Subgraph as Plugin...**, **Scene Preset Plugin...** or **Output Template Plugin...** (section 18.3) |
+| **Settings...** | Ctrl+, | Opens the settings (section 3.8) |
+| **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes |
 
 ### 3.2 Edit
 
@@ -253,34 +283,33 @@ Six menus. All entries are listed below in their on-screen order. Shortcuts appe
 | **Undo** | Ctrl+Z | Undoes the last command (greyed out when nothing to undo). |
 | **Redo** | Ctrl+Y | Redoes the last undone action (greyed out when nothing to redo). |
 
-Every modification routed through the **Command Manager** is undoable: create/delete node, create/delete link, parameter change via Inspector, duplicate, position change in the Node Editor, etc. Full history is visible in **View → Undo History**.
+Almost every change can be undone: create/delete node, create/delete link, parameter change via Inspector, duplicate, position change in the Node Editor, etc. The 100 latest actions are kept, and listed in **View → Undo History**.
 
 ### 3.3 View
 
-This menu controls visibility of the "general" panels. Each entry is a checkbox:
+Each entry is a checkbox that shows or hides a panel:
 
 | Entry | Shortcut | Opens |
 |---|---|---|
-| **Viewport** | — | The interactive 3D render (see chapter 4) |
-| **Node Editor** | F7 | The DAG graph editor (see chapter 5) |
-| **Inspector** | F3 | Properties panel for the selected node (see chapter 6) |
-| **Timeline** | F4 | Timeline / keyframes / BPM (see chapter 7) |
-| **Preset Browser** | F6 | Preset library (see chapter 9) |
-| **Asset Browser** | Ctrl+Shift+A | Library navigation: meshes, textures, materials, shaders, particles, effects, presets, templates (v3.5.1) |
-| **Learn Panel** | Ctrl+Shift+L | Every control bound by a *Learn*, in one list |
-| **Console** | F2 | Lua REPL and logs (see chapter 15) |
-| **Set Editor** | — | Set editor for live performance (see chapter 10) |
-| **Scene Hierarchy** | F8 | Scene tree (see chapter 8) |
-| **Compositor Stack** | — | Post-processing stack (see chapter 14) |
-| **Shader Gallery** | — | Shader catalog (see chapter 13) |
-| **Material Editor** | — | OGRE material editor (see chapter 13) |
-| **Undo History** | — | Clickable undo/redo history |
-| **Test Engine UI** | — | (Debug only) ImGui test engine automation UI |
+| **Viewport** | — | The 3D view (chapter 4) |
+| **Node Editor** | F7 | The graph (chapter 5) |
+| **Inspector** | F3 | Settings of the selected node (chapter 6) |
+| **Timeline** | F4 | Score, chords, lanes, tempo (chapter 7) |
+| **Preset Browser** | F6 | Effects, scenes and presets (chapter 9) |
+| **Console** | F2 | Lua commands (chapter 15) |
+| **Set Editor** | — | Several projects, one after the other (section 10.1) |
+| **Scene Hierarchy** | F8 | List of the objects (chapter 8) |
+| **Compositor Stack** | — | Image effects (chapter 14) |
+| **Shader Gallery** | — | Eight shaders to put on an object (section 13.1) |
+| **Material Editor** | — | Materials (section 13.2) |
+| **Undo History** | — | What was done, to go back to (section 15.4) |
+| **Asset Browser** | Ctrl+Shift+A | Models, pictures, materials, shaders, particles, effects, videos, presets, templates (chapter 9bis) |
+| **Learn Panel** | Ctrl+Shift+L | Links every input to a MIDI or gamepad control (section 11.7) |
 
 Below a separator:
 
-- **Use Editor Camera** — toggles between free editor camera (mouse) and DAG-driven camera (`CameraNode`).
-- **Performance Mode** (F5) — fullscreen toggle for the live VJ performance view (trigger grid, faders, VU meters — see chapter 10).
+- **Use Editor Camera** — ticked, the 3D view shows the working camera, moved with the mouse. Unticked, it shows the `CameraNode`. It is ticked at every launch.
+- **Performance Mode** (F5) — the interface for playing live (section 10.2).
 
 ### 3.4 Connect
 
@@ -291,13 +320,13 @@ What enters the show: the music, the picture settings and the devices.
 | **Music** | — | Track of the project, tempo, parts, microphone (chapter 20) |
 | **Look** | — | Light, colors and finish of the picture (chapter 22) |
 | **Performance Meter** | — | What each node, effect and panel costs (chapter 26) |
-| **MIDI Activity** | — | Incoming MIDI messages (chapter 11) |
-| **MIDI Mapping** | — | MIDI learn and bindings table |
-| **Effect Rack** | F9 | Effects with MIDI, gamepad and keyboard learn (section 10.3) |
-| **OSC Browser** | — | Incoming OSC addresses |
-| **Load Mapping Preset ▶** | — | Loads a delivered MIDI mapping |
-| **Save Mapping As...** | — | Keeps the current mapping |
-| **Clear All Bindings** | — | Clears every MIDI and OSC binding |
+| **MIDI Activity** | — | Incoming MIDI messages (section 11.2) |
+| **MIDI Mapping** | — | Table of the MIDI bindings (section 11.3) |
+| **Effect Rack** | F9 | Turns the nodes on and off by MIDI, gamepad or keyboard (section 10.3) |
+| **OSC Browser** | — | Incoming OSC addresses (section 11.4) |
+| **Load Mapping Preset ▶** | — | Loads a mapping. It replaces every MIDI binding; **Ctrl+Z** does not bring them back |
+| **Save Mapping As...** | — | Keeps the current bindings in a file |
+| **Clear All Bindings** | — | Removes every MIDI binding, without asking. Those of the Learn Panel stay |
 | **Gamepad...** | Ctrl+Shift+G | Gamepad panel (chapter 19) |
 
 ### 3.5 Stage (v3.4)
@@ -316,21 +345,21 @@ Dedicated to multi-output / live / projection mapping:
 
 ### 3.6 Plugins (v3.5)
 
-Plugin ecosystem management:
-
 | Entry | Shortcut | Action |
 |---|---|---|
-| **Manage...** | Ctrl+Shift+X | Opens the Plugin Manager panel (installed plugins, enable/disable, install) |
-| **Errors** | Ctrl+Shift+E | Opens the Plugin Errors panel (sandbox violations, load failures) |
-| **Community Browser...** | Ctrl+Shift+C | Opens the Community Browser (VS Code Marketplace-style, browse/install/rate plugins) |
-| **Command Palette...** | Ctrl+Shift+P | Quick command search (type to filter all available commands) |
+| **Manage...** | Ctrl+Shift+X | Installed plugins (section 18.1) |
+| **Community Browser...** | Ctrl+Shift+C | Online list of plugins (section 18.2) |
+| **Command Palette...** | Ctrl+Shift+P | Quick search (section 18.5) |
+| **Errors** | Ctrl+Shift+E | Errors of the plugins (section 18.7). The entry shows how many are new |
+
+The last line is a reminder: drop a `.zip` on the window to install a plugin.
 
 ### 3.7 Help
 
 | Entry | Shortcut | Action |
 |---|---|---|
 | **About BBFx Studio** | F1 | Shows the *About* dialog: version, subtitle, authors |
-| **Keyboard Shortcuts** | — | Opens the full shortcut table (mirror of [Appendix B](#appendix-b--all-keyboard-shortcuts)) |
+| **Keyboard Shortcuts** | — | Opens the table of shortcuts, detailed in [Appendix B](#appendix-b--all-keyboard-shortcuts) |
 | **Guided Tour** | — | Your first show in six steps, from the track to the video file |
 
 ### 3.8 Settings dialog
@@ -381,59 +410,58 @@ Left to right:
 | **World / Local** | Toggles transform space (global vs object-local) | — |
 | **Snap** | Enables grid snapping (hold Ctrl for temporary snap); numeric field = snap step | Ctrl (held) |
 | **Grid** | Shows/hides the ground grid | — |
-| **Overlays** | Shows/hides overlays (gizmos, outlines, labels, axis indicator) | — |
+| **Overlays** | Shows/hides the images per second, the size of the panel, the axes and the grid | — |
 
 Active buttons are coloured (green for Snap, blue for Grid, yellow for Overlays).
 
 ### 4.2 Rendering and overlays
 
-- The rendered image fills the panel. If panel aspect ratio differs from the render target, the image is centered and cropped on the overflowing sides (no black bars).
-- **Top-left overlay** (when *Overlays* is on): FPS, effective resolution (`WxH`), cyan **"Design Mode"** tag.
-- **Bottom-left axis indicator**: three short red/green/blue lines (X/Y/Z) projected through the current camera orientation — a compass.
+- The picture fills the panel. When the panel and the picture have different shapes, the edges that overflow are cut: no black bars, no distortion.
+- **Top left** (when **Overlays** is on): images per second, size of the panel and **Design Mode**.
+- **Bottom left**: three short red, green and blue lines show where X, Y and Z are.
+- When the scene holds camera shots, a button at the top says who holds the camera: **Shot:** and its name, or **Free camera** when it is you. Click it to change.
 
 ### 4.3 Mouse interactions
 
 | Action | Effect |
 |---|---|
-| **Left-click** on an object | Selects the object, activates the gizmo, sets the orbit lock target |
-| **Left-click** in empty space | Deselects |
-| **Drag a gizmo handle** | Transforms the object with the active tool; holding **Ctrl** forces snap |
-| **Alt + left-drag** | Orbits around the focal point |
-| **Middle-drag** | Pan (camera lateral move) |
-| **Mouse wheel** | Zoom |
-| **Right-click held** + move | FPS camera: mouse look + ZQSD (WASD-like) movement; cursor captured and hidden |
-| **Right-click held + Ctrl** | Lock-on: auto-targets the object at screen center, camera orbits around it (wheel = adjust distance) |
-| **Wheel in FPS mode** | Adjusts move speed |
-| **Right-click (no drag)** on object | Opens the **object context menu** |
-| **Right-click (no drag)** in empty space | Opens the **Add Object** menu |
-| **Double-click** | *(reserved for other panels — inactive in the viewport by default)* |
+| **Click** on an object | Selects it: it is covered with orange lines, and its handles appear |
+| **Click** in empty space | Selects nothing |
+| **Drag a handle** | Moves, turns or resizes with the active tool; holding **Ctrl** goes by regular steps |
+| **Mouse wheel** | Moves closer or away |
+| **Alt + drag** | Turns around the center |
+| **Alt + drag with the middle button** | Slides the view |
+| **Right button held** | Flies in the scene: the mouse looks around, the keys **W A S D** (by position: **Z Q S D** on a French keyboard) move, **E** goes up, **C** down. The wheel changes the speed |
+| **Right button held + Ctrl** | Turns around the object at the center of the picture |
+| **Short right-click** on an object | Menu of the object |
+| **Short right-click** in empty space | **Add Object** |
 
 ### 4.4 Object context menu
 
 | Entry | Shortcut | Action |
 |---|---|---|
-| **Apply FX ▶** | — | Applies an effect: *PerlinFxNode*, *ShaderFxNode*, *WaveVertexShader* |
+| **Apply FX ▶** | — | Puts an effect on it: *PerlinFxNode*, *ShaderFxNode*, *WaveVertexShader* |
 | **Duplicate** | Ctrl+D | Duplicates the object (creates a sibling node) |
 | **Delete** | Del | Deletes the object |
 | **Focus** | F | Centers the camera on the object |
 | **Hide / Show** | H | Toggles visibility |
-| **Lock / Unlock** | — | Locks/unlocks the object (prevents picker selection) |
+| **Lock / Unlock** | — | A locked object can no longer be selected in the 3D view: free it in the Scene Hierarchy |
 
 ### 4.5 Add Object menu (right-click on empty space)
 
-**Add Object ▶** submenu listing every mesh available (enumerated by `ResourceEnumerator`). Click a mesh to create a `SceneObjectNode` at the right-click location (ray cast against the Y=0 plane, or 10 units in front of the camera as fallback).
+**Add Object ▶** lists every model. The object is placed on the ground, where you clicked. Above the horizon there is no ground: it is placed in the air, in front of the camera.
 
 ### 4.6 Drag-and-drop into the Viewport
 
-From other panels you can drop:
+| Dropped | Result |
+|---|---|
+| **Model** | Creates the object at that place |
+| **Picture**, **material**, **shader**, **video** | Goes on the object under the mouse |
+| **Particles** | Creates a `ParticleNode` |
+| **Effect** | Creates a `PostProcessNode` with this effect |
+| **Preset** | Adds it to the scene |
 
-| Source | Payload | Result |
-|---|---|---|
-| **Shader Gallery → shader thumbnail** | `SHADER_NAME` | Applies the FX (same as *Apply FX* menu) to the hovered object |
-| **Material Editor → material** | `MATERIAL_NAME` | Creates a `MaterialNode` bound to the hovered object |
-| **Texture (anywhere)** | `TEXTURE_NAME` | Creates a `TextureNode` bound to the hovered object |
-| **Particle (anywhere)** | `PARTICLE_NAME` | Creates a `ParticleNode` |
-| **Asset Browser → Effects** | `COMPOSITOR_NAME` | Creates a `PostProcessNode` with this effect |
+They come from the **Asset Browser**, the **Preset Browser** or the **Shader Gallery**.
 
 ### 4.7 Keyboard transform (gizmo keyboard mode)
 
@@ -473,14 +501,15 @@ The Node Editor is the visual graph where the project's animation is built. Node
 
 | Action | Effect |
 |---|---|
-| **Mouse wheel** | Zoom in/out |
-| **Right-drag** (in empty space) | Pan the canvas |
-| **Double-click** on empty space | Opens **Quick Add** popup (see 5.4) |
-| **Initial frame** | Auto-fit: after 3 frames, the canvas fits all nodes |
+| **Mouse wheel** | Zooms |
+| **Middle button held** | Slides the graph |
+| **Double-click** in empty space | Opens **Quick Add** (section 5.4) |
+
+When a project opens, the view frames the whole graph.
 
 ### 5.2 Minimap
 
-Bottom-right of the Node Editor: a **minimap** shows the entire graph at reduced scale with a red frame indicating the current view. Click / drag on the minimap to center the main view on that area.
+When the graph is larger than the view, a small map shows all of it at the bottom right. The white frame is the visible part. Click or drag in the map to go there.
 
 ### 5.3 Selection and node movement
 
@@ -503,65 +532,65 @@ Triggered by **double-click on empty space** or **Ctrl+Space**. A floating popup
 
 ### 5.5 Context menus (right-click)
 
-**Right-click on empty space** → **Create Node** menu: submenus by category (Scene, FX, Math, Audio, Video, Primitive, etc.), each listing the available types. Click to create at the right-click position.
+**Right-click in empty space** → **Create Node**: one submenu per category (*Scene*, *Fx*, *Math*, *Audio*, *Video*…), and **Community** for the nodes of the active plugins. The node is created where you clicked.
 
 **Right-click on a link** → **Delete Link**.
 
-**Right-click on a node** → full menu:
+**Right-click on the title of a node**:
 
-| Entry | Enabled when | Action |
+| Entry | When | Action |
 |---|---|---|
-| **Enable / Disable** | always | Disables the node (runs no longer but stays in the graph) |
-| **MIDI Learn Port ▶** | always | Submenu of input ports — click starts MIDI listen; `[CC#N]` suffix when already bound |
-| **Detach Particle** | ParticleNode with entity link | Detaches the particle from its host object |
-| **Add / Edit / Remove Comment** | always | Free-form note attached to the node (visible in the graph) |
-| **Group (Ctrl+G)** | ≥ 2 selected | Groups them in a coloured named frame |
-| **Remove from "X"** | node is group member | Removes from the group |
-| **Collapse / Expand** | always | Shrinks / expands the node box |
-| **Align ▶** | ≥ 2 selected | Top / Bottom / Left / Right |
-| **Distribute ▶** | ≥ 2 selected | Horizontally (row) / Vertically (column) |
-| **Apply FX ▶** | ≥ 2 SceneObjectNodes | Applies the FX (PerlinFxNode / WaveVertexShader) to all at once |
-| **Save as Preset** | always | Opens a modal to save the selection as a reusable preset (name + description) |
+| **Enable / Disable** | always | Turns the node on or off. Off, it is no longer computed and its effect goes away. With several nodes selected, all of them change |
+| **MIDI Learn Port ▶** | always | Links an input to a MIDI control; `[CC#N]` marks one already linked |
+| **Detach Particle** | particles carried by an object | Detaches them |
+| **Add / Edit / Remove Comment** | always | A note above the node |
+| **Group (Ctrl+G)** | 2 nodes or more | Puts them in a colored frame |
+| **Remove from "…"** | node of a group | Takes it out of the group |
+| **Scene ▶** | always | **Make a scene of the selection**, **Move to ▶**, **Take out of the scene** (section 21.1) |
+| **Collapse / Expand** | always | Folds the node to its title |
+| **Align ▶**, **Distribute ▶** | 2 nodes or more | Lines them up, or spaces them |
+| **Apply FX... ▶** | 2 objects or more | Puts a `PerlinFxNode` or a `WaveVertexShader` on each of them |
+| **Save as Preset** | always | Keeps this node and its settings (section 5.11) |
 
-**Right-click on a group** (coloured frame):
+**Right-click in the empty part of a scene frame** → **Scene: …** ▶ : **Show now**, **Show on the next bar**, **Select the scene and its nodes**, **Save as a scene file...**, **Dissolve (keep its nodes)**.
+
+**Right-click in the empty part of a group**:
 
 | Entry | Action |
 |---|---|
-| Hue swatch `##hue` | Preview of group colour |
-| **Select all members** | Selects every node in the group |
-| **Add selection to group** | Adds the current selection to the group |
-| **Ungroup (keep nodes)** | Removes the group, keeps the nodes |
-| **Delete group + all nodes** | Removes the group AND all its members |
+| **Name**, **Color** | Name of the group (confirm with **Enter**) and its color |
+| **Select all members** | Selects its nodes |
+| **Add selection to group** | Adds the selected nodes to it |
+| **Ungroup (keep nodes)** | Removes the frame, keeps the nodes |
+| **Delete group + all nodes** | Removes the group and its nodes, except the clock `time` |
 
 ### 5.6 Creating links
 
-Click-drag from an **output pin** (right of a node) to an **input pin** (left of another node) to create a link. The link appears as a Bézier curve coloured by signal type. An input pin accepts only one connection — a new link replaces any existing one.
+Drag from an **output** (right side of a node) to an **input** (left side of another). An input accepts a single link: a new one replaces it. Dropped in empty space, the thread opens **Quick Add**: the node you choose is linked at once.
 
-**Smart wire (Ctrl+L)** — with exactly 2 nodes selected, tries to auto-link compatible ports (same name, `entity→entity`, `out→in`, etc.). If no match is found, a console message is printed.
+**Smart wire (Ctrl+L)** — with exactly two nodes selected, links the ports that go together. If none does, a message says so.
 
 ### 5.7 Copy / paste / duplicate
 
 | Shortcut | Action |
 |---|---|
-| **Ctrl+C** | Copies selected nodes to an internal clipboard |
-| **Ctrl+V** | Pastes at cursor position (links internal to the selection are preserved) |
-| **Ctrl+D** | Duplicates selected nodes (equivalent to Copy + Paste offset) |
+| **Ctrl+C** | Copies the selected nodes |
+| **Ctrl+V** | Pastes them, with the links between them |
+| **Ctrl+D** | Duplicates the selected nodes, without their links |
 
 ### 5.8 View bookmarks
 
-Lets you memorise up to 9 views (position + zoom) on the canvas:
-
 | Shortcut | Action |
 |---|---|
-| **Ctrl+1 … Ctrl+9** | Saves current view to slot 1..9 |
-| **1 … 9** | Restores the saved view (focus + zoom) |
+| **Ctrl+1 … Ctrl+9** | Keeps the place and the zoom |
+| **1 … 9** | Goes back there |
 
-Useful for quickly jumping between zones of a large graph.
+The project does not save these views.
 
 ### 5.9 Comments and groups
 
-- **Comment**: text note attached to a node, displayed above the box. Editable from the context menu.
-- **Group**: tinted frame enclosing several nodes with a customisable name. When you drag the group (its header), every member follows.
+- **Comment**: a note above a node, edited from its menu.
+- **Group**: a colored frame around several nodes, with a name. Dragging the frame moves every node of the group.
 
 ### 5.10 Collapse (node folding)
 
@@ -569,13 +598,9 @@ A *collapsed* node shows only its title (no ports, no contents) — useful to re
 
 ### 5.11 Save as Preset (from context menu)
 
-A **"Save as Preset"** modal opens:
+**Save as Preset** keeps **one node** with its settings, without its links. Give it a **name**, then **Save**: it appears at once in the Preset Browser, under **My Presets**, and its file is in `Documents\BBFx\presets`. One of your presets with the same name is replaced; the name of a delivered preset is refused.
 
-- **Name** field (required)
-- **Save** button — writes the preset to `Documents\BBFx\presets`; it appears at once in the Preset Browser, under *My presets*
-- **Cancel** button — aborts
-
-The preset saves the selected sub-topology (nodes + internal links + positions + parameter values).
+To keep several linked nodes, make a **scene** of them (section 21.1) and save it as a scene file.
 
 ---
 
@@ -585,74 +610,84 @@ The Inspector is the contextual properties panel: it shows the parameters of the
 
 ### 6.1 When nothing is selected
 
-Shows a bullet list of every registered node (BulletText) — a handy overview.
+The panel shows *"No node selected"*.
+
+With several nodes selected, it lists them. When they all have the same type, common sliders change all of them at once.
 
 ### 6.2 Header of the selected node
 
-At the top of the panel:
+The type of the node, then its name. A **red** message below says what is missing, for instance `Mesh not found or unreadable` or `Material not found`.
 
-- **Node name** — editable via the *"Name"* field (press **Enter** to confirm).
-- **Delete** button — opens a modal **"Delete node 'X'?"** (Yes / Cancel).
+### 6.3 Applied Effects (for scene objects)
 
-### 6.3 FX Stack (for scene objects)
+For a `SceneObjectNode`, **Applied Effects** lists the nodes linked to its `entity` output:
 
-When the selected node is a `SceneObjectNode`, an **FX Stack** section lists the effects applied to it:
+- **::** — drag it to change the order of the list;
+- the checkbox turns the effect on or off;
+- **X** unlinks it, without deleting its node;
+- **+** adds a `PerlinFxNode`, a `WaveVertexShader`, a `TextureNode` or a `MaterialNode`, already linked.
 
-- For each FX: **##en** checkbox (enable/disable), FX name, **X** button (remove)
-- **+** button at the end of the list → **Quick Apply FX** popup to add a PerlinFxNode / ShaderFxNode / WaveVertexShader
+To put a shader on the object, use the **Shader Gallery** or **Apply FX** in the 3D view.
 
 ### 6.4 Transform offsets (SceneObjectNode)
 
-A dedicated block shows position, rotation, and scale **offsets** (applied on top of the DAG-driven transform):
+What you do with the handles of the 3D view is an **offset** added to the inputs of the object:
 
-- **DAG Priority** checkbox — when checked, the DAG transform overrides user offsets
-- **Pos: x, y, z** + **X##resetPos** (reset position offset)
-- **Rot: x, y, z** + **X##resetRot** (reset rotation offset)
-- **Scale: x, y, z** + **X##resetScl** (reset scale offset)
-- **Reset All** — resets every offset in one click
+- **DAG Priority** — ticked, a link decides alone of the axis it drives. Unticked, both add up.
+- **Transform Offsets** — shown when there is one: **Pos**, **Rot** and **Scale**, each with an **X** that clears it; **Reset All** clears the three.
 
 ### 6.5 Parameter widgets
 
-For each parameter (defined via `ParamSpec` in the node), the Inspector auto-generates the right widget:
+Settings come first, under **Parameters**, then the inputs, under **Input Ports**.
 
-| Parameter type | Widget | Details |
-|---|---|---|
-| **float** | Horizontal slider | Bounds `minVal` / `maxVal` from `ParamSpec` |
-| **bool** | Checkbox | — |
-| **string** (free text) | Text input | — |
-| **texture** | *"Select texture..."* button → popup list | *Search...* field + thumbnail grid |
-| **item picker** (mesh, material, particle) | *"Select..."* button → popup list | Text search, Selectable items |
-| **enum / choices** | Combo box | `param.choices` defines the options |
-| **color** | ColorEdit3 with hue wheel | Also shows harmony pills (complementary, 2 triads) as preview |
-| **vec3** | DragFloat3 | Three drag-able numeric fields |
-| **port input (float)** | Slider -10 .. +10 | For values arriving on an input port rather than a parameter |
-| **port input (enum)** | Combo box | Same, port side |
+| Kind | How to change it |
+|---|---|
+| **Number** | Slider. **Ctrl + click** or a double-click types the exact value. An input also has a field on its right |
+| **Yes or no** | Checkbox |
+| **Text** | Text field |
+| **File** | Text field and **...** button |
+| **Picture** | Button that opens a list with a search and thumbnails: resting the mouse on one tries it on the object, a click keeps it |
+| **Model, material, particles, effect** | Button that opens a list with a search |
+| **Choice** | List |
+| **Color** | Three values and a color wheel. **Comp** and **Triadic** offer matching colors: a click takes one |
+| **Three axes** | Three fields to drag |
+| **Read only** | Grey text: what the node gives to others, such as `material_out` |
 
-**Right-click on a parameter** → **##paramCtx_\<name\>** popup with advanced options (reset, copy, MIDI Learn depending on type).
+A greyed input receives its value from a link: resting the mouse on its name says which node.
+
+**Right-click on a slider or a checkbox**:
+
+| Entry | Effect |
+|---|---|
+| **Add to Timeline** | Creates its lane (section 7.4) |
+| **MIDI Learn** / **Cancel MIDI Learn** | Links it to the next MIDI control that moves |
+| **Clear MIDI Binding** | Removes this link |
+
+When nothing opens, the setting cannot be animated, or a link already drives it. Every change is undone with **Ctrl+Z**.
 
 ### 6.6 Node-type specific parameters
 
-Some nodes add special widgets:
-
-- **LuaAnimationNode** — multi-line Lua editor (**##luasrc**); **Apply** stays grey until the text changes.
-- **ShaderFxNode** — one slider per uniform of the shader. The shaders themselves are chosen when the node is created (Shader Gallery, Asset Browser).
-- **PostProcessNode** — the effect (**compositor**), its rank (**order**) and one slider per setting of the effect (see chapter 14).
-- **ParticleNode** — the particle system (**template**); rate, lifetime, size, speed and colour are inputs.
-- **TextureNode** — the texture, previewed while you choose.
-- **LightNode** — type (**point** / **directional** / **spot**), colour and power.
-- **CameraNode** — movement mode, field of view (**fov**) and the settings of each mode (orbit, flight, dolly, crane, shake).
+- **LuaAnimationNode** — its code, under **Lua Source**. **Apply** runs what you wrote. Code that was never allowed on this PC does not run: **Allow this code** starts it (section 16.10).
+- **ShaderFxNode** — one slider per setting of the shader. The shader itself is chosen when the node is created; for another one, delete the node and drop another shader.
+- **PostProcessNode** — the effect, its rank and one slider per setting of the effect (chapter 14).
+- **ParticleNode** — the particles (**Template**); rate, lifetime, size, speed and color are inputs.
+- **TextureNode** — the picture, tried on the object while you choose, and its lighting.
+- **LightNode** — kind (`point`, `directional`, `spot`), color and power.
+- **CameraNode** — movement, field of view and the settings of each movement.
+- **ShotNode** — **Take this view**, **End here**, **Play**, and **Add this view** for a path (section 21.3).
+- **StepSequencerNode** — the steps to click (section 21.4).
 - **TheoraClipNode** — the video file: type its path or choose it with **...**.
 
-The full parameter list per node type is in [Appendix A](#appendix-a--complete-node-reference).
+Every node is described in [Appendix A](#appendix-a--complete-node-reference).
 
 ### 6.7 Port handling (advanced)
 
-Ports can show their current value below the widget (read-only) when the port is connected. A connected port displays the received value (not directly editable — change the source instead).
+A linked input shows the value it receives and cannot be moved by hand: change its source, or remove the link in the Node Editor. A setting under **Parameters** is never greyed; when its input is linked, the link decides all the same.
 
 ### 6.8 Actions at the bottom of the panel
 
-- **Name** (InputText with Enter → Return) — rename the node
-- **Delete** — confirms then deletes via the Command Manager (undoable)
+- **Name** — renames the node: type the name, then **Enter**.
+- **Delete** — asks *"Delete node 'X'?"*, then removes it. **Ctrl+Z** brings it back.
 
 ---
 
@@ -664,82 +699,99 @@ Time control panel for the project: playback, recording, BPM, automation lanes, 
 
 | Button | Role |
 |---|---|
-| **\>** / **\|\|** | Play / Pause (glyph toggles). Shortcut **Space**. |
-| **[ ]** | Stop — resets time to 0 and pauses |
-| **REC** | Record: captures port modifications on *armed* lanes. Red when active. |
-| **RPL / OVR** (visible while REC) | Toggles *Replace* (overwrite) / *Overdub* (superpose). Tooltip reminds the mode. |
-| **Take: Play / Video / Tracks** (**Takes** button) | Plays a take again, makes a video of it, or turns it into lanes (chapter 24) |
+| **>** / **\|\|** | Play or pause. Shortcut **Space** |
+| **[]** | Stop: back to the start |
+| **REC** | Records what you play (section 7.7). Red while it runs |
+| **OVR** / **RPL** (while recording) | What to do with the keyframes already there: add to them, or replace them |
+| **Takes** | Plays a take again, makes a video of it, or turns it into lanes (chapter 24) |
 | **Music** | Opens the Music panel: track, tempo, parts |
+| **LOOP** | Shown in green while the loop is on. **L** turns it on or off |
+| **"N lanes, N kf"** | Number of lanes and keyframes |
 | **Own tempo** / **MIDI clock** | Who gives the tempo: BBFx, or a device that sends a MIDI clock |
-| **LOOP** indicator | Green if automation loop region is active |
-| **"N lanes, N kf"** indicator | Total lane + keyframe count (grey) |
-| **BPM** (InputFloat) | Tempo between 20 and 1200 BPM — editable with mouse, with **+/-** keyboard (Ctrl+/- = ±5) |
+| **BPM** | Tempo, from 20 to 1200. **+** and **-** change it by 1, with Ctrl by 5 |
 
-After stopping a record, armed lanes are automatically *thinned* (redundant keyframes removed); a console message reports the removal count.
+The spectrum of the sound shows on the right when the graph holds an `AudioAnalyzerNode`.
 
 ### 7.2 Beat ruler and markers (upper area)
 
-A beat/bar ruler with numbered markers, the current position (vertical cursor), and the loop region (coloured rectangle when active). The **wheel** zooms around the mouse, out to the whole show. Above the ruler, the **score**: colored sections that call scenes, transitions and camera shots (chapter 21).
+The ruler counts the bars (four beats each) and shows the playhead.
+
+| Action | Effect |
+|---|---|
+| **Click** | Places the playhead |
+| **Wheel** on the ruler or the chords | Zooms around the mouse, out to the whole show |
+| **Middle button**, or **Ctrl + drag** | Slides the time |
+| **Shift + drag** | Draws the loop. Its edges can then be dragged |
+| **M** | Adds a cue at the playhead. A right-click on its triangle renames or deletes it |
+| **Ctrl+Left**, **Ctrl+Right** | Previous, next cue |
+
+Above the ruler, the **score**: colored sections that call scenes, transitions and camera shots (chapter 21).
 
 ### 7.3 Chord track (band above lanes)
 
-A horizontal track shows **chords** (musical blocks) with name and colour.
+A chord is a part of the track: Intro, Verse, Chorus…
 
 | Action | Effect |
 |---|---|
-| **+##addchord** | Adds a chord at the current position |
-| **Drag a chord** | Moves the chord |
-| **Drag an edge (InvisibleButton)** | Resizes the chord |
-| **Right-click on a chord** | Opens **Chord Context Menu**: rename (InputText + Enter), Store Snapshot, Recall Snapshot, Delete |
+| **+**, left of the tempo | Adds a chord of one bar after the last one |
+| **Drag** a chord or its edge | Moves it, or changes its length |
+| **Right-click** on a chord | Name (confirm with **Enter**), **Color**, **Store Snapshot**, **Recall Snapshot**, **Transition**, **Delete** |
 
-*Store Snapshot* captures the current port state inside the chord; *Recall Snapshot* restores that state when the chord is played.
+**Store Snapshot** keeps the current values of the inputs that have a lane, even an empty one. They come back when the playhead enters the chord, in **Transition** beats; **Recall Snapshot** brings them back at once. A lane that holds keyframes keeps control of its input.
+
+A chord that holds values bears an **S**. A **Z** marks a scene of projection zones: its pad recalls it, not the playback.
 
 ### 7.4 Automation lanes (central area)
 
-A scrollable region (`##AutoLanes`) contains all automation lanes.
+A lane gives a value to an input over time. To create one: right-click the input in the Inspector, **Add to Timeline**. Or **+Lane**, then right-click its name, **Assign Port ▶**.
 
-At the top:
-- **+Lane** button — adds a new empty automation lane
+On the left of each lane:
 
-For each lane, left to right:
-- **M##mute** — mutes the lane (curve no longer applied)
-- **A##arm** button (tooltip *Arm for recording*) — enables REC capture on this lane
-- **±##col** — collapse / expand
-- **Lane name** (Selectable) — click selects the lane (for grouped keyframe editing)
+- **M** — mutes it: the input no longer follows;
+- **R** — arms it for recording; red when armed;
+- **v** — folds it;
+- its **name** — a click selects the lane.
 
-**Right-click on a lane** → menu:
-- **Assign Port ▶** — tree submenu (per node → per port) to bind the lane to a DAG port
-- **Generate LFO...** — generates a sine / triangle / square curve
-- **Delete Lane** — removes the lane
+**Right-click on the name**:
+
+- **Assign Port ▶** — the node and the input it drives;
+- **Generate LFO...** — draws a regular wave from the playhead: shape, length in beats, number of cycles, middle value and size;
+- **Delete Lane** — removes it.
+
+The wheel scrolls the lanes; **Ctrl + wheel** changes their height.
 
 ### 7.5 Keyframes
 
-Keyframes are drawn as diamonds along the curve.
-
 | Action | Effect |
 |---|---|
-| **Left-click** on a keyframe | Selects this keyframe (clears previous selection) |
-| **Shift + click** | Adds/removes from multi-selection |
-| **Drag** on a selected keyframe | Moves it (time + value) |
-| **Drag in empty lane** | Selection rectangle (captures overlapped keyframes) |
-| **Double-click in empty lane** | Creates a keyframe at the click position |
-| **Right-click on keyframe** | Opens **##kfCtx**: Interpolation (Step / Linear / Smooth / EaseIn / EaseOut / Bezier), Delete Keyframe |
+| **Double-click** on the lane | Creates a keyframe |
+| **Drag** a keyframe | Changes its beat and its value |
+| **Double-click** a keyframe | Opens **Edit Keyframe**: exact **Beat**, **Value** and **Mode** |
+| **Click**, **Shift + click** | Selects one, adds another |
+| **Drag** in the empty part of the lane | Selects those inside the rectangle |
+| **Right-click** a keyframe | **Interpolation ▶** (Step, Linear, Smooth, EaseIn, EaseOut, Bezier) and **Delete Keyframe** |
+| **Ctrl+C**, **Ctrl+V** | Copies, pastes at the playhead on the selected lane |
+| **Delete** | Removes the selected ones |
+| **Ctrl+Q**, with the Timeline active | Aligns them on the beat: 1, 1/2, 1/4 beat or 1 bar |
 
-Tangent handles (Bezier mode) are dragged separately.
+In `Bezier`, click the keyframe to see its handles, then move them up or down.
 
-### 7.6 Audio spectrogram
+### 7.6 Audio spectrum
 
-At the bottom of the Timeline, after a separator: the **audio spectrum band**. It shows the live frequency-band response (when an audio source is active via `AudioAnalyzerNode`). Visual reference for placing keyframes in sync with the music.
+With an `AudioAnalyzerNode` in the graph, eight bars show the level of each frequency band, right of **BPM**: from the deep bass to the air. Resting the mouse on a bar gives its value.
 
 ### 7.7 Recording (REC)
 
-When **REC** is active:
-- Every value written on ports *with an armed lane* is captured live → keyframes.
-- Everything you play (keys, pads, faders, MIDI, gamepad) is kept in a dated file of `Documents\BBFx\recordings`: one take, one file. **Takes** plays it again (chapter 24).
-- **RPL** mode: replaces existing keyframes in the traversed range.
-- **OVR** mode: overlays, preserving previous keyframes elsewhere.
+Two kinds of moves become keyframes: a **fader** of the Performance Mode, by mouse or MIDI, and an **input** moved in the Inspector.
 
-After stopping, redundant keyframes are auto-simplified.
+1. Create the lane of the input and arm it (**R**).
+2. Press **REC** while playing.
+3. Move the fader or the input.
+4. Press **REC** again. **Ctrl+Z** removes the take in one go.
+
+With **OVR**, the take is added to what the lane holds. With **RPL**, it replaces it, from your first move to the stop.
+
+**REC** also keeps everything you play (keys, pads, faders, MIDI, gamepad) in a dated file of `Documents\BBFx\recordings`: one take, one file. **Takes** plays it again (chapter 24).
 
 ---
 
@@ -749,44 +801,39 @@ Shows the tree of scene objects (types `SceneObjectNode`, `LightNode`, `Particle
 
 ### 8.1 Display
 
-Each scene node is shown on a row with, left to right:
+Each object has a line with, from left to right:
 
-| Element | Meaning |
+| Sign | Meaning |
 |---|---|
-| **O** / **o** | Visible / hidden (click toggles; tooltip *Hide* / *Show*) |
-| **#** / **.** | Locked / unlocked (tooltip *Unlock* / *Lock*) |
-| **Icon + name** (Selectable) | Click selects the node (synced with Node Editor / Viewport / Inspector) |
+| **O** / **o** | Visible, hidden. A click changes it |
+| **#** / **.** | Locked, free. A locked object can no longer be selected in the 3D view |
+| **Letter and name** | A click selects the node everywhere |
 
-Icons: `[M]` Mesh, `[L]` Light, `[P]` Particle, `[C]` Camera, `[S]` Skybox, `[F]` Fog, `[X]` image effect, `[?]` unknown.
+`[M]` 3D object, `[T]` text, `[L]` lamp, `[E]` surroundings, `[P]` particles, `[C]` camera, `[S]` sky, `[F]` fog, `[X]` image effect.
 
 ### 8.2 Reparenting via drag-and-drop
 
-For `SceneObjectNode` only:
+- **Drop an object on another**: it follows it in its moves, its rotations and its size. It does not move on screen.
+- **Drop it in the empty part of the panel**: it is free again, and stays where it is.
 
-- **Drag** a node → payload `HIERARCHY_NODE` (tooltip *Move X*).
-- **Drop on another SceneObjectNode** → reparents (becomes child of the target).
-- **Drop on empty window area** → unparents (back to root level).
-
-Children are indented 20 px under their parent.
+Only 3D objects can be attached. An object that is carried can carry others: the list shows every level. The setting **Parent** of the Inspector does the same thing, and **Ctrl+Z** undoes it.
 
 ### 8.3 Context menu (right-click on item)
 
 | Entry | Action |
 |---|---|
-| **Focus** | Centers the camera on the object (same as **F** key) |
-| **Hide** / **Show** | Toggles visibility |
-| **Lock** / **Unlock** | Toggles lock |
-| **Delete** | Deletes the node (via deferred delete — one tick later) |
+| **Focus** | Frames the object in the 3D view (key **F**) |
+| **Hide** / **Show** | Hides or shows it |
+| **Lock** / **Unlock** | Locks or frees it |
+| **Delete** | Deletes the node |
 
-When no scene object exists, the panel shows *"No scene objects"* in grey.
+When the scene holds no object, the panel says *"No scene objects"*.
 
 ---
 
 ## 9. The Preset Browser
 
-Panel to browse scenes, effects and presets, with the effect rack. Title: **Presets**. Shortcut: **F6**.
-
-Four stacked sections, separated by horizontal lines.
+Panel to browse effects, scenes and presets. Title: **Presets**. Shortcut: **F6**.
 
 ### 9.1 The list
 
@@ -807,7 +854,7 @@ Four stacked sections, separated by horizontal lines.
 
 Each effect comes with a **ControlsNode** that holds its few big settings, already wired to the music. The full list is in [Appendix C](#appendix-c--preset-catalog).
 
-> **v3.5.1** — The previous *Assets* section and *Quick Access* bar have been **removed** from the Preset Browser. Asset navigation has moved to the dedicated **Asset Browser panel** (`Ctrl+Shift+A`, see chapter 9bis), and the effect rack has been **extracted** into its own panel with proper bypass and learn modes (`F9`, see section 10.3). The Preset Browser now focuses purely on preset listing.
+Models, pictures, materials and shaders are in the **Asset Browser** (chapter 9bis); turning nodes on and off, in the **Effect Rack** (section 10.3).
 
 ---
 
@@ -817,89 +864,64 @@ Dedicated panel for browsing, searching and dragging every kind of asset registe
 
 ### 9bis.1 Layout
 
-The panel is split into two regions:
-
-- **Sidebar** (left) — categories and tags
-- **Main area** (right) — toolbar (search bar + Grid/List toggle) and grid/list of assets
+- **Left** — the categories, the tags, then **Heritage Pack** when files of the 2006 pack are present in the program
+- **Right** — the search, **List** or **Grid**, **Refresh**, and the items
 
 ### 9bis.2 Categories
-
-The sidebar lists the categories, each with the number of items it holds:
 
 | Category | What it shows |
 |---|---|
 | **All** | Every category together |
 | **Meshes** | 3D models, including those built by a node |
-| **Textures** | Images |
-| **Materials** | Materials, including the `BBFx/*` ones |
-| **Shaders** | `.frag` and `.vert` files of `resources/shaders/` |
-| **Particles** | Particle templates (`BBFx/*`, `Examples/*`) |
-| **Effects** | Full-screen effects |
+| **Textures** | Pictures |
+| **Materials** | Materials: `Matter/...` are the physical ones |
+| **Shaders** | Shaders to put on an object |
+| **Particles** | Particle systems |
+| **Effects** | Image effects |
 | **Videos** | Your videos and those of the pack |
-| **Presets** | Shipped, yours, and from plugins |
-| **Templates** | `lua/templates/*.lua` |
-
-Click a category to filter. **All** shows everything by default.
+| **Presets** | Delivered, yours, and those of the plugins |
+| **Templates** | Starting projects |
 
 ### 9bis.3 Search and tags
 
-- **Search field** (top of the main area) — instant filter on **name + description + tags**, case-insensitive substring match. Refreshes within 16 ms even with 200+ assets.
-- **Tags** in the sidebar (under categories) — each asset is tagged (`geometry`, `audio`, `beat`, `organic`, `glitch`, `retro`, `glow`, `abstract`, `composition`, `flagship`, `postprocess`, `camera`, `particle`, `shader`, etc.). Multi-select uses **AND** (intersection).
-- The 3 filters (category + tags + search) **stack** — assets must match all simultaneously.
+- **Search assets...** looks in the names, the descriptions and the tags, without regard to capitals.
+- **Tags** (`geometry`, `audio`, `beat`, `organic`, `glitch`…) keeps only the items that bear every tag you choose. **Clear Tags** removes them all.
+- Category, tags and search add up.
 
 ### 9bis.4 Grid view (default)
 
-64×64 thumbnails arranged in a responsive grid. Default thumbnails are generic icons per type (mesh = cube, texture = image swatch, shader = code icon, etc.). The number of columns adapts to the panel width. Scroll is virtualized via `ImGuiClipper` for fluid 60 fps with hundreds of assets.
+Tiles in columns that follow the width of the panel. Pictures show themselves; the other items show the name of their kind on a color of its own.
 
 ### 9bis.5 List view
 
-Toggle the **Grid/List** button in the toolbar. Each row shows: name + type + description on a single line. Same data, easier to read for long lists.
+**List** shows one item per line: kind, name and description. **Grid** brings the tiles back.
 
 ### 9bis.6 Tooltip
 
-Hovering an asset shows a tooltip with:
-
-- Name + type
-- Description
-- For **meshes**: vertex / triangle count when available
-- For **shaders**: list of uniforms parsed from the file
-- For **presets**: number of nodes in the graph
+Resting the mouse on an item shows its name, its kind, its description and its tags. A model adds its number of points and triangles, a preset its number of nodes.
 
 ### 9bis.7 Favorites
 
-Right-click an asset → context menu **Add to Favorites** / **Remove from Favorites**. A **Favorites** section is pinned to the top of the grid, separated from the rest by a visual divider. Favorites are persisted in the user preferences (`settings.json`).
+**Right-click** an item: **Add to Scene**, **Add to Favorites** or **Remove from Favorites**, and **Edit Material** for a material. Favorites come first in the list and are kept from one launch to the next.
 
 ### 9bis.8 Drag and drop
 
-Drag any asset out of the panel onto a compatible target. Eight typed payloads are emitted (aligned with `ViewportPanel` and `NodeEditorPanel`):
-
-| Payload | Source asset type | Targets and effect |
+| Item | In the 3D view | In the Node Editor |
 |---|---|---|
-| `MESH_NAME` | Mesh | **Viewport** → creates a `SceneObjectNode` at the drop position (raycast). **Node Editor** → creates a `SceneObjectNode` at the drop point with `mesh_file` pre-set. |
-| `TEXTURE_NAME` | Texture | **SceneObjectNode** (Viewport or Node Editor) → creates a `TextureNode` linked to that scene object. |
-| `MATERIAL_NAME` | Material | **SceneObjectNode** → creates a `MaterialNode` linked to that scene object. |
-| `SHADER_NAME` | `.frag` / `.vert` | **SceneObjectNode** → creates a `ShaderFxNode` via `dbg.create_with_shader`. |
-| `PARTICLE_NAME` | Particle template | **Viewport** / **Node Editor** → creates a `ParticleNode` with the `template` parameter pre-set (uses `dbg.create_with_param`). |
-| `COMPOSITOR_NAME` | Post-process effect | **Node Editor** → creates a `PostProcessNode` with `compositor` pre-set. |
-| `PRESET_NAME` | Preset | **Viewport** / **Node Editor** → instantiates the entire graph via `dbg.preset()`. |
-| `TEMPLATE_NAME` | Template | **Node Editor** → loads the template via `dofile`. |
+| **Mesh** | Creates the object at that place | Creates its `SceneObjectNode` |
+| **Texture**, **Material**, **Shader**, **Video** | Goes on the object under the mouse | Creates its node, linked to the object under the mouse or to the selected one |
+| **Particle** | Creates a `ParticleNode` | The same |
+| **Effect** | Creates a `PostProcessNode` | The same. The **Compositor Stack** takes it too |
+| **Preset** | Adds it to the scene | The same |
+| **Template** | — | Opens it, after asking about unsaved work |
 
 ### 9bis.9 Double-click actions
 
-Double-clicking an asset performs the same action as the typical drop target:
-
-| Asset type | Action |
-|---|---|
-| Mesh | Creates a `SceneObjectNode` in the active scene |
-| Preset | Instantiates the preset (same as drop on Viewport) |
-| Particle | Creates a `ParticleNode` with the chosen template |
-| Effect | Creates a `PostProcessNode` |
-| Template | Loads the template |
-| Texture / Material / Shader | Creates the corresponding node with the asset pre-filled |
+A double-click adds the item to the scene. A picture, a material, a shader or a video goes on the selected object. When the **Material Editor** is open, a double-click on a material opens it there instead.
 
 ### 9bis.10 Default layout
 
-The Asset Browser is **enabled by default** and docked alongside the Timeline (tabbed in the bottom dock). The first launch sets the default layout; subsequent launches restore the user's customised layout (saved on every `Ctrl+S`).
+At the first launch, the Asset Browser is a tab beside the Timeline. Your own layout is kept from one launch to the next.
 
 ---
 
@@ -916,7 +938,7 @@ Header, *"VJ Set List"* (grey) and four buttons:
 | Button | Action |
 |---|---|
 | **+ Add Segment** | Adds a segment named *Segment N* |
-| **Play Set** | Starts at the segment shown in yellow; becomes **Stop** while playing |
+| **Play Set** | Starts at the segment shown in yellow; becomes **Stop** while playing. If the set opens projects, it first asks whether to save the one in place. What you change while the set plays is not saved |
 | **Open...** | Opens a saved set (`.bbfx-set`) |
 | **Save As...** | Saves the set to a file, in `Documents\BBFx\sets` by default |
 
@@ -933,7 +955,7 @@ Each segment unfolds and holds:
 | **Transition** | list | How the segment is left, see below |
 | **Trans. beats** | slider | 1 to 16 beats |
 | **Notes** | text | — |
-| **Delete** button | — | Removes the segment |
+| **Delete** button | — | Removes the segment, at once. **Ctrl+Z** does not bring it back |
 
 The **transition** of a segment says how the next one comes in:
 
@@ -944,7 +966,7 @@ The **transition** of a segment says how the next one comes in:
 | `fade_in` | The next one comes up from black |
 | `fade_out` | The segment goes to black during its last beats |
 
-After the last segment the picture stays black until **Stop**.
+After the last segment the set stops and its scene stays on screen. When that segment ends with `fade_out`, the picture stays black until **Stop**.
 
 **Reorder**: drag a segment up or down.
 
@@ -954,240 +976,209 @@ The set follows the tempo and waits while playback is paused. **PANIC** ends a r
 
 ### 10.2 Performance Mode (F5)
 
-**Performance Mode** is the fullscreen view dedicated to live performance. Toggled with **F5** or **View → Performance Mode**. Pressing **F5** again or **Escape** exits.
-
-**Layout** (decoration-less window, full screen):
+**F5** replaces the working interface with one made for playing live: the picture, pads, faders and a crossfader. **F5** or **Escape** leaves it.
 
 ```
 ┌──────────────────────────────┬────────────────┐
-│                              │ Trigger Grid   │
-│     OGRE Viewport            │ (16 per page)  │
-│     (80% of width)           │ ─────────────  │
+│ Preset Wheel                 │ Pads           │
+│                              │ (16 per page)  │
+│          3D view             │ ─────────────  │
 │                              │ Faders (8)     │
-│  Preset Wheel (top-left)     │ ─────────────  │
-│                              │ Crossfader     │
-│                              │                │
-│       [ PANIC ]              │                │
-├──────────────────────────────┴────────────────┤
-│   VU meters    BPM overlay                    │
-└───────────────────────────────────────────────┘
+│                              │ ─────────────  │
+│ Levels   Tempo   [ PANIC ]   │ Crossfader     │
+└──────────────────────────────┴────────────────┘
 ```
 
 #### 10.2.1 Trigger Grid (top-right)
 
-- 4×4 grid = **16 triggers per page**, multiple pages possible.
-- **+##addPage** button to add a page.
-- **Tab** cycles pages in order.
-- Each trigger is a 56×48 px button, coloured by its `hue` parameter. Active state is shown visually.
+A pad starts an action; a second press takes it back. **1** to **9** play pads 1 to 9, the row of letters below (**Q W E R T**, or **A Z E R T** on a French keyboard) pads 10 to 14. **Tab** goes to the next page; **+** adds one, empty.
 
-**Keyboard shortcuts**:
-- **1 to 9**: toggle triggers 1 to 9 of the current page
-- the row of letters below (**Q W E R T** or **A Z E R T Y**, by position): triggers 10 to 14
-- **Left**, **Right**: choose a fader; **Up**, **Down**: move it
-- **Space**: play or pause
-- (triggers 15-16: mouse or MIDI only)
+At first the 16 pads are chords: Intro, Verse, Chorus… A new chord lights up but changes nothing. Give it a state: **right-click → Capture Current as Snapshot**.
 
-**Right-click a trigger** → context menu:
+**Right-click a pad**:
 
 | Entry | Effect |
 |---|---|
-| **Enable Node ▶** | Submenu of DAG nodes — enables the selected node |
-| **Disable Node ▶** | Same, disables |
-| **Toggle Compositor ▶** | Turns an image effect of the scene on or off |
-| **Set Param ▶** | For each node / port, **Assign** (bind current value) or **Reset** |
-| **Load Preset ▶** | Loads a preset on trigger fire |
+| **Enable Node ▶**, **Disable Node ▶** | Turns a node on or off |
+| **Toggle Compositor ▶** | Turns an image effect on or off |
+| **Set Param ▶** | Gives a value to an input: choose it, write the value, **Assign** |
+| **Chord ▶** | Makes the pad a chord: from the list, or a new name then **Enter** |
+| **Load Preset ▶** | Adds a preset, and gives its main settings to the free faders |
 | **Go to Scene ▶** | Brings in a scene of the project, with its transition |
 | **Go to Section ▶** | Jumps to a section of the score, at the end of the bar |
-| **Edit Macro ▶** | Macro editor: action list (`##macroAction` InputText), **X##del** to delete an action, **+ Add Action** to add one |
-| **Clear Snapshot** / **Capture Current as Snapshot** | Port snapshot attached to the trigger |
-| **Clear Scene** / **Capture Scene** | Same for a full scene |
-| **MIDI Learn** / **Cancel MIDI Learn** / **Clear MIDI** | Binds or unbinds a MIDI Note to the trigger |
-| **Hue** (SliderFloat 0-1) | Button colour |
-| **Momentary** (Checkbox) | Momentary mode (release = off) vs toggle |
-| **Clear** | Wipes the trigger configuration |
+| **Edit Macro ▶** | Chains several actions (10.2.8) |
+| **Capture Current as Snapshot** / **Clear Snapshot** | Keeps every value of the graph, or forgets it. Chord pads only |
+| **Capture Scene** / **Clear Scene** | Keeps the warp, the edges and the camera of each projection zone. Chord pads only |
+| **MIDI Learn** / **Cancel MIDI Learn** / **Clear MIDI** | Links the pad to a button of the controller |
+| **Hue** | Color of the pad |
+| **Momentary** | The action lasts as long as you hold the pad |
+| **Clear** | Empties the pad |
+
+When the project has scenes, the list above the pads says when they come in: **now**, **on the beat**, **on the bar** or **every 4 bars**.
 
 #### 10.2.2 Faders (middle-right)
 
-**8 vertical faders** (`VSliderFloat`, 44×100 px). Each:
+**8 vertical faders**. **Left** and **Right** choose one, **Up** and **Down** move it.
 
-- Float value bounded by `minVal`/`maxVal`
-- **M##midi\<i\>** button for MIDI Learn (binds a CC)
-- **Right-click a fader**:
-  - **Quick Assign ▶** — pre-filled list of *commonly automated* ports
-  - Per-node → per-port submenu for manual assignment
-  - **Clear** — unbinds the fader
+- **Right-click**: **Quick Assign ▶**, or the list of nodes and inputs; **Clear** frees the fader.
+- **M** below the fader, or the key **M** with the mouse on it: links it to a MIDI control.
+- **Auto-assign** gives the main settings of the nodes to the free faders, four per click.
 
-**Auto-assign** gives the free faders to the main settings of the scene: the eight commands of a scene of chapter 21 come first.
-
-**Keyboard shortcut**: **M** triggers MIDI Learn on the hovered fader.
+When a scene is on screen, its eight commands (section 21.1) take the free faders by themselves and give them back to the next scene.
 
 #### 10.2.3 Crossfader
 
-A horizontal 0-100 % fader with:
-- **##cfActive** checkbox — enables crossfade
-- **##crossfade** slider (0-100 %)
-- **Auto** button — launches an automatic fade over N beats
+It goes from a state **A** to a state **B**.
+
+1. Tick the box.
+2. **Right-click A**: **Capture Current**, or **Presets ▶**.
+3. Change the scene, then do the same on **B**.
+4. Drag the cursor, or click **Auto** to go across in four beats.
 
 #### 10.2.4 Preset Wheel (top-left of the viewport)
 
-Interactive circular wheel showing presets marked *"Add to Wheel"*. Each preset occupies a sector. Click a sector = instant activation.
-
-Available popup menu:
-- **Capture Current** — captures the current state as a wheel snapshot
-- **Presets ▶** — submenu to add a preset manually
+It shows the presets added in the Preset Browser with **right-click → Add to Wheel**. The mouse wheel chooses one, a click plays it: each click adds a copy, and **Ctrl+Z** takes the last one back. The wheel and the crossfader are kept in the project.
 
 #### 10.2.5 VU Meters and BPM overlay (bottom)
 
-- Horizontal **VU meters** show the live audio level (several bands depending on `AudioAnalyzerNode` config).
-- The **BPM overlay** shows the current tempo (large digits) + a beat indicator that flashes on every detected kick.
+- Five bars show the level of the sound, from the bass (**Sub**) to the treble (**Air**). **No Audio** shows when the graph holds no `AudioAnalyzerNode`.
+- The tempo is beside them. The frame of the view pulses on each beat.
 
 #### 10.2.6 PANIC button (bottom center of viewport)
 
-Red **PANIC** button (120×36 px) — click = emergency reset on Performance Mode effects / state (*different* from the global `PANIC ALL` in the Stage menu, which also resets warp/blend/DMX/Spout).
+**PANIC** puts the scene back as it was before your moves: pads, faders, crossfader and presets played by the wheel. **PANIC ALL** (**Ctrl+Shift+1**) also resets the outputs and the DMX channels. **Ctrl+Z** undoes both.
 
 #### 10.2.7 MIDI in Performance Mode
 
-When a MIDI device is connected:
-- Incoming CCs update assigned faders and push the value to the bound DAG port.
-- Note On/Off fire assigned triggers (respecting *Momentary* config).
-- Timeline REC captures received values with their beat.
+A control linked to a fader or a pad answers only in Performance Mode. A fader is taken over smoothly as soon as its control moves. **REC** records the moves of the faders that have an armed lane (section 7.7).
 
-#### 10.2.8 MacroRunner
+#### 10.2.8 Macros
 
-Macros (lists of actions on a trigger) run *beat-gated*: each action waits for the current beat to reach the target before executing. Syntax `wait:N` = wait N beats before the next action.
+A macro is a list of actions, played in order. **Right-click** an empty pad, **Edit Macro ▶**, then **+ Add Action** for each line:
+
+| Action | Effect |
+|---|---|
+| `scene:nave` | Shows a scene |
+| `section:Final` | Goes to a section, at the end of the bar |
+| `chord:Chorus` | Turns a chord on, or off when it is on |
+| `enable:fire`, `disable:fire` | Turns the node `fire` on or off |
+| `preset:galaxy` | Adds a preset |
+| `set_param:cube.scale.x=2` | Gives a value |
+| `reset:cube.position.y` | Puts back the value from before your moves |
+| `compositor:Bloom` | Turns the image effect of the node `Bloom` on or off |
+| `wait:4` | Waits four beats. Playback must be running |
+
+A single macro runs at a time.
 
 ### 10.3 Effect Rack (v3.5.1)
 
-Standalone panel that lists every node currently registered in the graph and lets you toggle each one on/off in real time, with optional MIDI / Gamepad / Keyboard bindings per row. Title: **Effect Rack**. Shortcut: **F9**. Available from the **Connect** menu.
-
-The Effect Rack used to live inside the Preset Browser; in v3.5.1 it is a fully autonomous panel with proper bypass and learn modes. Bindings remain active **even when the panel is closed**.
+**Connect → Effect Rack** (**F9**) lists the nodes and turns each of them on or off, by mouse, MIDI, gamepad or keyboard. Its links work even when the panel is closed.
 
 #### 10.3.1 Per-row controls
 
-Each node appears on its own row with the following controls (left to right):
-
-| Control | Behaviour |
+| Control | Effect |
 |---|---|
-| **LED dot** | Round dot showing the node state — **green** when active, **red** when bypassed. Dimmed/grey text when bypassed. Pattern matches the role indicators in MasterView. |
-| **Checkbox** | Toggles the node's `enabled` flag. The action is **undoable** via `SetEnabledCommand` (same command as the Node Editor right-click *Disable* — both stay in sync). |
-| **Node name + type** | Display name of the node (instance name + type label). |
-| **M (MIDI Learn)** | Click to enter MIDI learn mode for this row, then move a fader / press a pad. Once captured the button shows a badge such as `[CC42]` or `[N60]`. CC > 0.5 → enable, CC ≤ 0.5 → disable. Note Down → enable, Note Up → disable. Uses `MidiLearnManager` with target type `rack_toggle`. |
-| **G (Gamepad Learn)** | Click then press a button on any connected gamepad. Badge shows the source token, e.g. `[buttonA]`. Application uses front-edge detection (one toggle per press). |
-| **K (Keyboard Learn)** | Click then press any keyboard key. Badge shows the bound key, e.g. `[F]`. Front-edge detection. The handler runs **before** the global shortcut dispatcher, so any key can be bound — a yellow tooltip warns when binding a globally-used key (F1-F8, Space, Escape, etc.). The handler respects `WantCaptureKeyboard` (no toggle while typing in a text field). |
+| **Dot** | Green when the node is on, red when it is off |
+| **Checkbox** | Turns the node on or off. **Ctrl+Z** undoes it |
+| **Name** and type | The node |
+| **M** | Then press a button or a pad of the MIDI controller |
+| **G** | Then press a button of the gamepad. Sticks and triggers do not suit |
+| **K** | Then press a key. Avoid Space, F1 to F9, F11, + and -: they keep their role. Another key loses its own |
+
+A press turns the node on, the next one turns it off. Once linked, the letter becomes **...**: resting the mouse on it names the control, a click learns another one.
 
 #### 10.3.2 Persistence
 
-- **Keyboard and gamepad bindings** are saved with the project in `extraJson["effectRack"]` (key codes as integers, gamepad source tokens as strings).
-- **MIDI bindings** are managed by `MidiLearnManager` and saved in the project's MIDI bindings section.
+The links to keys, buttons and MIDI controls are saved in the project.
 
 #### 10.3.3 Live performance use
 
-Bindings continue to work whether the Effect Rack panel is visible, hidden, or used in Performance Mode. The bindings update tick is unconditional: enable/disable a node by hitting the bound MIDI CC, gamepad button, or keyboard key from anywhere in the application.
+The links work whether the panel is open or closed, in Performance Mode too: press the linked MIDI control, gamepad button or key from anywhere in the program. A key does nothing while you are typing text.
 
 ---
 
 ## 11. Audio & MIDI
 
-External interaction is handled by four dedicated panels, all accessible from the **Connect** menu. Audio itself is driven via **nodes** in the DAG and visualised in the Timeline (spectrogram) and Performance Mode (VU meters).
+The panels of this chapter are in the **Connect** menu, except the Learn Panel (**View**). The sound goes through **nodes** of the graph; its level shows in the Timeline and in Performance Mode.
 
 ### 11.1 Audio — flow and control
 
-BBFx has no standalone audio panel. Audio enters the system via nodes:
+To play a track and follow it, use the **Music** panel (section 20.4): it is simpler and more exact. The nodes below listen to a microphone or a mixer, band by band.
 
 | Node | Role |
 |---|---|
-| **AudioCaptureNode** | Captures an audio input (microphone, interface) as raw stream |
-| **AudioAnalyzerNode** | Live FFT analysis — outputs a spectrum (frequency bins) + bass / mid / high levels |
-| **BeatDetectorNode** | Detects kicks / pulses → outputs a *beat* boolean + estimated BPM |
-| **BeatTriggerNode** | Beat-based trigger usable as a trigger inside the graph |
+| **AudioCaptureNode** | Listens to the default audio input of Windows, or to the track of the project (**Listen to**) |
+| **AudioAnalyzerNode** | Splits the sound into eight bands, with its level (`rms`) and its peak |
+| **BeatDetectorNode** | Finds the tempo of the sound and gives it to the whole program |
+| **BandSplitNode** | Sums the bands up in three: bass, mids, treble |
+| **BeatTriggerNode** | Gives a pulse on every beat of the tempo, without listening |
 
-To enable audio:
+1. In the **Node Editor** (**F7**), create an **AudioAnalyzerNode**. The capture is created and linked by itself.
+2. Link a band to what must move, through a **MapperNode** (tutorial 17.2).
+3. The status bar shows `Audio: ON`, and the **Timeline** shows the eight bands beside **BPM**.
 
-1. Open the **Node Editor** (**F7**)
-2. **Right-click → Create Node → Audio → AudioCaptureNode**
-3. Link its output to an **AudioAnalyzerNode** then to a **BeatDetectorNode**
-4. The status bar turns to **Audio: On** (green)
-5. The **Timeline** shows the spectrogram at the bottom
-6. **Performance Mode** (F5) displays the VU meters and BPM overlay
-
-The **Default BPM** parameter in the Settings dialog (60-240) is used only when no `BeatDetector` is active.
+While a **BeatDetectorNode** hears beats, it replaces the tempo you set: turn it off to keep yours. **Default BPM**, in the settings, is the tempo of a new project.
 
 ### 11.2 MIDI Activity (Connect → MIDI Activity)
 
-**MIDI Activity** window — live monitor of incoming MIDI messages.
+Every MIDI message that comes in, as it comes: look here first when nothing happens.
 
-Header:
-- **Messages: N \| Rate: N.0/s** — total count + instant rate (per second)
-- **Clear** button — wipes the log and resets the count
+- **Messages** and **Rate** count them; **Clear** empties the list.
+- **Ch Filter** shows a single channel, 1 to 16; 0 shows them all. **Dev Filter** shows a single device; -1 shows them all.
+- **Auto-scroll** follows the latest message.
 
-Filters:
-- **Ch Filter** (InputInt, 0-16) — 0 = no filter; otherwise shows only the chosen channel
-
-Scrollable log (truncated to `kMaxEntries`, several thousand):
-
-| Colour | Type |
-|---|---|
-| **Green** | NoteOn / NoteOff (displayed `Ch\<N\> NoteOn C4 vel=127`) |
-| **Blue** | Control Change (`Ch\<N\> CC CC#74=64`) |
-| **Yellow** | Program Change |
-| **Grey** | PitchBend, Aftertouch, etc. |
-
-The log auto-scrolls as new messages arrive.
+Notes are green, controls (CC) blue, program changes yellow, the rest grey. The list keeps the last 200 messages. The clock is not listed: only **Rate** rises.
 
 ### 11.3 MIDI Mapping (Connect → MIDI Mapping)
 
-**MIDI Mapping** window — centralised binding management.
+The table of the MIDI bindings.
 
-Two states:
-
-**1. Learning** — magenta banner *"LEARNING: waiting for MIDI input → \<target\>"* + **Cancel** button. The next MIDI message captures and creates the binding.
-
-**2. Idle** — three quick-learn buttons:
-- **Learn Fader** — prepares listening for a fader (type `fader`, default index 0)
-- **Learn Trigger** — same for a trigger
-
-For a node input, use the right-click menu of the **Node Editor**.
-
-Below a separator: **"Bindings: N"** indicator and a sortable **bindings table**:
+- **Learn Fader**, **Learn Trigger** — choose a number (1 to 8 for a fader, 1 to 16 for a pad), click, then move the control.
+- While it waits, a magenta line says what for; **Cancel** or **Escape** gives up.
+- For the input of a node, right-click it in the **Inspector** or in the **Node Editor**.
 
 | Column | Contents |
 |---|---|
-| **Type** | `cc` (blue) or `note` (green) |
-| **CC/Note** | Number (0-127) |
-| **Ch** | MIDI channel (1-16) |
-| **Target** | `Fader N`, `Trigger N`, or `<node>.<port>` |
-| **Min** | Floor value (DragFloat 0-1, step 0.01) |
-| **Max** | Ceiling value (DragFloat 0-1, step 0.01) |
-| **X** | Remove-row button |
+| **Type** | `cc` or `note` |
+| **CC/Note** | Its number |
+| **Ch** | Its channel |
+| **Target** | `Fader N`, `Trigger N`, `<node>.<input>`, or `<node> on/off` |
+| **Min**, **Max** | Values at both ends of the control, for an input |
+| **X** | Removes the binding |
 
-Bottom: **Clear All Bindings** button — removes all bindings at once (same as **Connect → Clear All Bindings**).
+**Clear All Bindings** removes them all, after asking.
 
 ### 11.4 OSC Browser (Connect → OSC Browser)
 
-**OSC Browser** window — tree explorer of received OSC addresses.
+The addresses received, as a tree. Unfold a branch and click an address: it is copied, ready to paste in **Address Filter** of an `OscInputNode`. **Clear** empties the tree.
 
-- **"Discovered addresses: N"** indicator + **Clear** button
-- When empty: *"No OSC messages received yet"* in grey
-- Otherwise: hierarchical tree built from `/a/b/c` style addresses
-  - Internal nodes: collapsible **TreeNode**
-  - Leaves: **Selectable**. Click = copies the full address to the clipboard. Hover tooltip.
-
-Useful to discover addresses sent by a device (TouchOSC, Lemur, etc.) before binding them to ports via MIDI Learn equivalent or an `OscInputNode`.
+BBFx listens as soon as the graph holds an `OscInputNode` (port 9000 at first). Some addresses then act without any link: `/bbfx/play`, `/bbfx/stop`, `/bbfx/scene "nave"`, `/bbfx/section "Final"`, `/bbfx/bpm 128`, `/bbfx/set/<node>/<input> 12`, `/bbfx/preset/load/<name>`, `/bbfx/node/enable/<node>` and `/bbfx/node/disable/<node>`.
 
 ### 11.5 MIDI Learn from the Node Editor
 
-From the **Node Editor**, the **node context menu** exposes **MIDI Learn Port ▶**: a submenu listing every input port of the node with `[CC#N]` annotation when already bound. Click to enter Learn mode (display `>> portname <<`), the next received CC/Note creates the binding. Click again to cancel.
+**Right-click the title of a node → MIDI Learn Port ▶** lists its inputs; `[CC#N]` marks those already linked. Click one, then move a control: the binding is made. Click it again to give up.
 
-Same mechanism via **right-click on a fader** or **trigger** in Performance Mode (see chapter 10).
+The same gesture works on an input of the **Inspector**, on a fader and on a pad of the Performance Mode. A control drives a single target: a new binding replaces the previous one.
 
 ### 11.6 Load / save mappings
 
-From the **Connect** menu:
+Bindings are kept in the project. To use them elsewhere: **Connect → Save Mapping As...**, keeping the suggested folder, then **Connect → Load Mapping Preset ▶**. Loading a mapping replaces every binding of the table.
 
-- **Load Mapping Preset ▶** — submenu listing available MIDI preset files (*.json*)
-- **Save Mapping As...** — saves the current mapping as a new file
+Three mappings are delivered: `apc_mini`, `launchpad` and `nanokontrol2`. Each links this controller to the faders and the pads.
 
-The menu also offers **Clear All Bindings** to start from scratch.
+---
+
+### 11.7 Learn Panel (View → Learn Panel, Ctrl+Shift+L)
+
+One table of every input of the graph, to link each of them to a MIDI control, a gamepad control or a key.
+
+- **Learn**, on the line of the input, then move the control. **Clear** removes the link.
+- **Scale**, **Offset**, **Invert**: the value of the control is multiplied, then shifted; inverted, it gives 1 minus the result. A knob, a trigger or a button gives 0 to 1, a stick -1 to 1.
+- **Search ports...** and the boxes **Float**, **Int**, **Bool** and **Trigger** choose the lines shown. The 8 faders and the 16 pads of the Performance Mode are in the table too.
+- **Auto-map all** goes through the lines shown, one control for each. **Cancel learn** or **Escape** stops.
+- **Clear All** removes every link of this panel, after asking.
+
+These links are separate from those of **MIDI Mapping**, and are saved in the project too.
 
 ---
 
@@ -1198,9 +1189,10 @@ A video is played by a **TheoraClipNode** and shown on an object, an overlay or 
 ### 12.1 Inserting a video clip
 
 1. Select an object, then drop the video file on the window. It is converted if needed, and appears on the object.
-2. Without an object: **Right-click → Create Node → Video → TheoraClipNode**, then **filename** in the Inspector, and a link from **material_ready** to the **material_source** input of an object.
+2. Or link it yourself: create a **TheoraClipNode** (category *Video*), choose the file with the **...** button of **Video file**, then link **material_ready** to the **material_source** input of the object.
+3. To fill the screen, link it to the **material_source** input of a **FullscreenOverlayNode** instead.
 
-Converting needs `ffmpeg` on this PC (`winget install ffmpeg`). Without it, only `.ogg` and `.ogv` files open.
+Converting needs `ffmpeg` on this PC (`winget install ffmpeg`, then start BBFx again). Without it, only `.ogg` and `.ogv` files open.
 
 ### 12.2 TheoraClip inputs
 
@@ -1251,63 +1243,30 @@ Two separate panels for **procedural shaders** (animated GLSL effects) and **OGR
 
 ### 13.1 Shader Gallery
 
-**Shader Gallery** window — catalogue of the 8 procedural shaders in BBFx, with animated preview.
-
-| Shader | Fragment file |
-|---|---|
-| **Plasma** | `plasma.frag` |
-| **Voronoi** | `voronoi.frag` |
-| **Mandelbrot** | `mandelbrot.frag` |
-| **Truchet** | `truchet.frag` |
-| **Flow Field** | `flowfield.frag` |
-| **Tunnel** | `tunnel.frag` |
-| **Reaction Diffusion** | `reaction_diffusion.frag` |
-| **Sphere Trace** | `sphere_trace.frag` |
-
-Grid display of 64×64 thumbnails (columns adapt to panel width). Each thumbnail shows a live animation.
+**View → Shader Gallery** shows eight animated shaders: **Plasma**, **Voronoi**, **Mandelbrot**, **Truchet**, **Flow Field**, **Tunnel**, **Reaction Diffusion** and **Sphere Trace**.
 
 | Action | Effect |
 |---|---|
-| **Left-click** | Selects the shader (blue border) |
-| **Double-click** | Applies the shader to the selected scene object (via `mApplyCb` callback) |
-| **Drag-and-drop** | Payload `SHADER_NAME` (frag file name) — droppable on the Viewport or a Node Editor object |
-| **Hover** | Tooltip: full name + fragment file |
+| **Double-click** | Puts the shader on the selected object |
+| **Drag** onto an object | Puts it on this object |
 
-Panel header reminds: *"Double-click to apply shader to selected object"*.
+Every other shader is in the **Asset Browser**, category **Shaders**, with the same gestures.
 
 ### 13.2 Material Editor
 
-**Material Editor** window — editor for an existing OGRE material.
+**View → Material Editor** changes a delivered material, or a new one. Choose it in the list at the top, or by **right-click → Edit Material** in the Asset Browser. A preview shows the result, and the objects that wear the material follow at once.
 
-**Empty state** (no material loaded): shows *"No material selected"* and *"Double-click a material in the browser to open it here."*
+A **physical** material (`Matter/...`) has three parts:
 
-Once a material is loaded (name shown in cyan *"Material: \<name\>"*), the panel contains:
+- **Surface** — its color and its look: metal, roughness, relief, varnish, glass, glow…
+- **Pattern** — veins, plates or stripes, and their second color;
+- **Pictures** — four at most: color, relief, shiny parts and glow.
 
-**1. Preview** — 128×128 px sphere rendered live with the current material (when `ShaderPreviewRenderer` is available).
+A **classic** material has **Diffuse**, **Specular**, **Ambient**, **Emissive**, **Shininess** and **Alpha**. **Textures** shows its pictures, without changing them.
 
-A **physical** material shows instead **Surface** (color, metal, roughness, relief, glow), **Pattern** (a second color) and **Pictures** (one per map). See section 22.3.
+**New material** — type a **Name**, choose what it starts from (**Physical**, **Classic** or **Copy of this one**), then **Create**.
 
-**2. Colors** (section, classic materials) — 4 × ColorEdit3 + 2 sliders:
-
-| Control | Range |
-|---|---|
-| **Diffuse** (ColorEdit3) | diffuse colour |
-| **Specular** (ColorEdit3) | specular colour |
-| **Ambient** (ColorEdit3) | ambient colour |
-| **Emissive** (ColorEdit3) | self-illumination |
-| **Shininess** (SliderFloat) | 0 to 128 |
-| **Alpha** (SliderFloat) | 0 to 1 |
-
-Every change is **applied immediately** to the in-memory OGRE material (no *Apply* button).
-
-**3. Textures** (section) — lists the material's texture unit states:
-
-- *"No texture slots"* when empty
-- Otherwise per slot: 48×48 thumbnail (via thumbnail cache) + label `Slot N: \<name\>`
-
-**4. New material**
-
-Type a **Name**, choose what it starts from (**Physical**, **Classic** or **Copy of this one**), then **Create**. Your materials are kept in the project.
+Materials you create or change are kept in the project. Another project finds the original ones.
 
 ---
 
@@ -1333,10 +1292,16 @@ Effects are listed in the order they are applied, the first one at the top:
 
 ### 14.2 Adding an effect
 
-- **Drag** an effect from **Asset Browser → Effects** onto the window, the 3D view or the Node Editor;
-- or, in the **Node Editor**, **Right-click → Create Node → PostProcess → PostProcessNode**, then choose the effect (**compositor**) in the Inspector.
+- In the **Asset Browser**, category **Effects**, double-click an effect, or drag it onto the Compositor Stack, the 3D view or the Node Editor;
+- or, in the **Preset Browser**, **Effects → Picture**: those are already linked to the music.
 
-A new effect is applied after the others. The 29 effects are listed in **Asset Browser → Effects**.
+A new effect is applied after the others. There are 32; the setting **Effect** of its node changes it for another.
+
+Three of them deserve a word:
+
+- **MotionTrail**: what moves leaves a trail. **intensity** is the part of the picture that remains after a sixtieth of a second: 0.85 gives a short trail, 0.97 a long one.
+- **DOF**: blurs what is not at the chosen distance. **focus** goes from the lens (0) to the horizon (1); 0.5 is 200 units away, where most scenes stand. **range** is the depth that stays sharp, **blur_amount** the size of the blur.
+- **ASCII**: writes the picture with characters. **char_size** is their height in pixels.
 
 ### 14.3 Driving an effect
 
@@ -1354,52 +1319,33 @@ The Studio embeds a **Lua interpreter** accessible via the Console and a full **
 
 ### 15.1 The Console
 
-**Console** window. Shortcut: **F2**.
+**View → Console** (**F2**).
 
-On open, the panel shows:
-
-```
-BBFx Studio Console v3.1
-Type Lua expressions. Tab for autocompletion. help() for commands.
-```
-
-**Toolbar**:
-- **Copy All** (SmallButton) — copies the whole output to the Windows clipboard
-- **Clear** — wipes the output area
-
-**Output area**: auto-scrolls on new lines.
-
-- Lines containing *"error"* or *"Error"* are shown in **red**.
-- Text is wrapped to the panel width.
-- History bounded to `kMaxOutput` lines (several thousand).
-
-**Input field** (bottom, always focused):
-
-| Key | Effect |
+| Gesture | Effect |
 |---|---|
-| **Enter** | Executes the command, appends to history, clears the field |
-| **Tab** | Autocompletion: proposes node names matching the typed prefix |
-| **Escape** | Clears the current line |
+| **Enter** | Runs the line. To see a value, start with `return`: `return dbg.fps()` |
+| **Tab** | Completes a command or, between quotes, the name of a node, a type or a preset. When several fit, lists them |
+| **Up**, **Down** | Brings back the previous lines, from one launch to the next |
+| **Escape** | Clears the line |
+| **Multi-line** | Writes several lines: **Shift+Enter** or **Execute** runs them |
+| **Copy All**, **Clear** | Copies or empties the text |
 
-Each executed command is prefixed with `bbfx> ` in the log. Non-nil results are prefixed with `--> `.
+Commands show after `bbfx>`, results after `-->`, errors in red.
 
 ### 15.2 Built-in console commands
 
-Added globally to the Lua runtime (callable without prefix):
-
 | Command | Description |
 |---|---|
-| `help()` | Shows help in the console |
-| `graph()` | Lists every node (with port values) and every link |
-| `ports("nodeName")` | Details the inputs/outputs of a node |
-| `set("node", "port", val)` | Sets the value of an input port |
-| *any Lua expression* | Evaluated and its result is shown (`--> \<value\>`) |
+| `help()` | Basic commands |
+| `graph()` | Nodes and links |
+| `ports("nodeName")` | Inputs and outputs of a node |
+| `set("node", "port", val)` | Gives a value to an input |
 
 ### 15.3 The `dbg.*` API
 
-Global module available from the console, Lua scripts (CLI arguments), and snippets. This is the reference API for scripting / automating the Studio.
+These commands drive the Studio from the console or from a Lua script. `dbg.help()` prints them in the terminal from which BBFx was started. The most useful ones are below; the 516 commands are described, in French, in [documentation/reference/dbg.md](documentation/reference/dbg.md).
 
-Type `dbg.help()` in the console to show the complete list. Summary by category (full list in [Appendix B](#appendix-b--all-keyboard-shortcuts), dedicated section):
+A node created by a command appears between two images: wait a moment before reading it.
 
 **Node and graph management:**
 
@@ -1420,7 +1366,7 @@ Type `dbg.help()` in the console to show the complete list. Summary by category 
 | `dbg.clear()` | Empties the DAG |
 | `dbg.screenshot("path.png")` | Viewport capture |
 | `dbg.fps()` | Current FPS |
-| `dbg.test()` | Internal test suite (34 assertions) |
+| `dbg.test()` | Internal test suite |
 
 **Editing and view:**
 
@@ -1464,7 +1410,7 @@ Type `dbg.help()` in the console to show the complete list. Summary by category 
 
 **PANIC:**
 
-`dbg.panic_all()` — same as the **Stage → PANIC ALL** button (resets warp/blend/DMX/Spout/network).
+`dbg.panic_all()` — same as **Stage → PANIC ALL**: puts the scene back, resets the outputs and the DMX channels.
 
 **UI tests:**
 
@@ -1472,19 +1418,11 @@ Type `dbg.help()` in the console to show the complete list. Summary by category 
 
 ### 15.4 Undo History
 
-**Undo History** window — shows the full undoable / redoable command history, clickable.
+**View → Undo History** lists what was done, the latest at the top, up to 100 actions.
 
-**Display**:
-- Header: *"Undo stack: N \| Redo stack: N"*
-- Upper zone: **Redo** entries (grey, oldest to newest)
-- Coloured marker: **>>> Current <<<**
-- Lower zone: **Undo** entries (most recent on top, highlighted blue)
-
-**Interactions**:
-- **Click a Redo entry**: redoes up to that position (chained redos)
-- **Click an Undo entry**: undoes to that position (chained undos)
-
-Each entry shows the command's `description()` — typically: *"Create node 'mynode'"*, *"Delete link …"*, *"Set param …"*, *"Reparent …"*, etc.
+- **Click an action**: goes back just after it; what came later is undone.
+- **Click a grey line**, at the very top: redoes everything up to it, included.
+- **>>> Current <<<** marks where you are.
 
 ---
 
@@ -1495,31 +1433,31 @@ Each entry shows the command's `description()` — typically: *"Create node 'myn
 A BBFx project uses the **`.bbfx-project`** extension. It is a JSON file serialising:
 
 - The full graph (nodes + links + positions + parameters)
-- Groups, comments, view bookmarks
-- Animation data (lanes, keyframes, chords)
-- Output configuration (slots, warp, blend, zones) for v3.4
-- MIDI bindings
-- Pads, faders and Preset Wheel of Performance Mode, setlist, effect stack
+- Groups and comments
+- The music, the score, the lanes, the keyframes and the chords
+- The outputs, their correction and their zones
+- The MIDI, gamepad and keyboard links
+- The pads, the faders, the crossfader and the Preset Wheel of the Performance Mode
 
-A project from an earlier version opens normally. If something is missing (absent plugin, moved file), a report lists it and nothing is removed from the file.
+The file also says when the project was created (`created`), when it was last saved (`modified`), and which videos and shaders its nodes show (`media`).
+
+A project from an earlier version opens normally; the first time you save it, the original is kept beside it as `.bak`. If something is missing (absent plugin, moved file), a report lists it and nothing is removed from the file.
 
 ### 16.2 New / Open / Save
-
-From the **File** menu or shortcuts:
 
 | Action | Shortcut | Behaviour |
 |---|---|---|
 | **New** | Ctrl+N | New project |
-| **Open...** | Ctrl+O | Native dialog with `*.bbfx-project` filter |
-| **Save** | Ctrl+S | Writes to the project path; a project never saved asks where |
-| **Save As...** | — | Forces file picker, updates current path after write |
-| **Exit** | Ctrl+Q or Alt+F4 | Quits, after asking what to do with unsaved changes |
+| **Open...** | Ctrl+O | Chooses a `.bbfx-project` file |
+| **Save** | Ctrl+S | Saves; a project never saved asks where |
+| **Save As...** | — | Saves under another name, which becomes the one of the project |
+| **Exit** | Ctrl+Q or Alt+F4 | Quits |
 
-The window title mirrors the loaded project path. The `*` in the status bar indicates unsaved changes.
+BBFx asks what to do with unsaved changes before it closes or changes project. A `*` in the title and in the status bar shows them. Moving the 3D view does not count: save to keep a framing.
 
 ### 16.3 Recent Projects
 
-**File → Recent Projects ▶** submenu lists recently opened projects (up to ~10 entries, persisted in settings). Click to reload directly.
+**File → Recent Projects ▶** keeps the ten latest ones, with their folder.
 
 ### 16.4 Autosave and recovery
 
@@ -1560,6 +1498,19 @@ The set of the **Set Editor** (chapter 10) is kept from one launch to the next i
 
 Settings (**Ctrl+,**), recent projects and open panels are kept in `%APPDATA%\BBFx\settings.json`, the panel layout in `imgui.ini` in the same folder. They apply as soon as you **Save**. The GitHub token is encrypted for your Windows account.
 
+### 16.10 Lua code in a project
+
+A project can hold Lua code, in its **LuaAnimationNode**s. This code can act on this PC like any program: a project received from someone else must not run it before you agree.
+
+BBFx remembers the code that comes with it, the code you write and the code you allow. When a project holds other code, the window **Lua Code in This Project** lists it:
+
+| Button | Effect |
+|---|---|
+| **Keep it off** | The project opens, these nodes stay stopped. The rest works |
+| **Allow this code** | The nodes start. BBFx will not ask again for the same code |
+
+Allow only what comes from someone you trust. Later, the Inspector of a stopped node shows its code and its own **Allow this code** button. In Performance Mode, a message replaces the window: a show is never interrupted.
+
 ---
 
 ## 17. Workflow tutorials
@@ -1568,97 +1519,78 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 
 ### 17.1 Tutorial 1 — Rotate a 3D object on an animated curve
 
-**Goal**: place a cube in the scene and turn it once over 4 beats, with a smooth curve.
+**Goal**: turn a cube once over 4 beats.
 
-1. **Open the Viewport** (menu **View → Viewport** if hidden).
-2. **Right-click in the Viewport void** → **Add Object ▶ → cube.mesh**. A cube appears.
-3. The cube is selected; check the **Scene Hierarchy** (**F8**) for entry `[M] cube`.
-4. Open the **Node Editor** (**F7**). Node `cube` (SceneObjectNode) is visible.
-5. Open the **Timeline** (**F4**). Set **BPM** to 120.
-6. In the Timeline, click **+Lane** to create an automation lane.
-7. **Right-click** the lane → **Assign Port ▶ → cube → rotation.y**. The lane now drives the Y rotation of the cube, in degrees, from -360 to 360.
-8. **Double-click** the lane at beat 0, halfway up, to create the first keyframe (value 0).
-9. **Double-click** at beat 4 to create a second keyframe; **drag** it to the very top of the lane: `360`, a full turn.
-10. **Right-click** the first keyframe → **Interpolation ▶ → Smooth**: it sets the curve up to the next one.
-11. Press **Space** to start playback. The cube makes its turn in four beats, easing in and out.
-12. **File → Save** (Ctrl+S), name the project `cube_tour.bbfx-project`.
+1. In the **Asset Browser**, category **Meshes**, double-click `cube_1m.mesh`. The cube arrives at the center of the scene.
+2. Add a lamp: in the **Node Editor** (**F7**), **right-click → Scene → LightNode**. In the Inspector, under **Input Ports**, write 60 for `position.x`, 80 for `position.y` and 120 for `position.z`.
+3. Open the **Timeline** (**F4**) and click **+Lane**.
+4. **Right-click the name** of the lane → **Assign Port ▶**, the cube, then `rotation.y`. A rotation counts in degrees.
+5. **Double-click** the lane at the start of bar 1, then at the start of bar 2: two keyframes appear.
+6. **Double-click** each of them for its exact values: beat 0 and value 0 for the first, beat 4 and value 360 for the second. **Value** is a slider: **Ctrl + click** types the number. Confirm with **OK**.
+7. **Right-click** the first keyframe → **Interpolation ▶ → Smooth**: the turn starts and ends gently.
+8. Click **[]** to go back to the start, then press **Space**. The cube turns once in four beats.
+9. **File → Save** (**Ctrl+S**).
 
 ### 17.2 Tutorial 2 — Audio-reactive scene (sphere pulsing with the bass)
 
-**Goal**: make the scale of a sphere follow the bass of the incoming sound.
+**Goal**: a sphere that grows with the kick drum heard by the microphone.
 
-1. Plug in a system or microphone audio source. BBFx listens to the default audio input of Windows.
-2. **Right-click in the Viewport void → Add Object → sphere.mesh**.
-3. Open the **Node Editor** (**F7**). Create the needed nodes:
-   - **Right-click** → **Audio → AudioCaptureNode**
-   - **Right-click** → **Audio → AudioAnalyzerNode**
-4. **Link** the `AudioCaptureNode` **audio** output → `AudioAnalyzerNode` **audio** input.
-5. Check the status bar: **Audio** must be green. If not, check that input in the Windows settings.
-6. Create a **Math → MapperNode**: it remaps one range to another.
-7. **Link** the `AudioAnalyzerNode` `band_0` output → `MapperNode` **in** input.
-8. In the `MapperNode` **Inspector**: set `in_min=0`, `in_max=1`, `out_min=0.5`, `out_max=3.0`. The output goes from 0.5× to 3× with the bass.
-9. **Link** the `MapperNode` **out** output → `sphere` **scale.x**, **scale.y** and **scale.z** inputs.
-10. Play loud music: the sphere pulses with the bass. The Timeline **spectrogram** shows the sound live.
+1. BBFx listens to the default audio input of Windows: check it in the sound settings.
+2. Add `sphere.mesh` from the **Asset Browser**, and a lamp (tutorial 1, step 2).
+3. In the **Node Editor**, create an **Audio → AudioAnalyzerNode**. The capture of the sound is created and linked by itself.
+4. Create a **Math → MapperNode**: it turns the level of the sound into a size.
+5. In its **Inspector**, set `in_max` to 0.4. Copy the value of `scale.x` of the sphere in `out_min`, and write twice as much in `out_max`.
+6. **Link** `band_1` of the analyzer (the kick drum) to `in` of the `MapperNode`.
+7. **Link** `out` of the `MapperNode` to `scale.x`, `scale.y` and `scale.z` of the sphere.
+8. Play music: the sphere pulses. Too weak? Lower `in_max`.
 
 ### 17.3 Tutorial 3 — Apply a procedural shader, modulate via MIDI
 
-**Goal**: cover a plane with a *Plasma* shader, and control its `speed` with a MIDI knob.
+**Goal**: cover a plane with *Plasma*, and drive its speed with a MIDI knob.
 
-1. Create a plane: **Right-click in the Viewport → Add Object → bbfx_plane.mesh**.
-2. Open the **Shader Gallery** (**View → Shader Gallery**).
-3. **Drag** the *Plasma* thumbnail onto the plane in the Viewport. A `ShaderFxNode` is created and linked to the plane, which now shows the moving plasma.
-4. Open the **Inspector** — the `ShaderFxNode` appears in the FX Stack of the plane. Click it to see its settings: `scale`, `speed` and `complexity`.
-5. Plug in a MIDI controller (USB). Open **Connect → MIDI Activity** to check that messages come in.
-6. In the **Node Editor**, **right-click the ShaderFxNode → MIDI Learn Port ▶ → speed**. The menu shows `>> speed <<`.
-7. Turn a knob on the MIDI controller. The binding is created at once and the menu shows `[CC#XX]`.
-8. Set the range in **Connect → MIDI Mapping**: **Min** and **Max** of the binding (e.g. 0 → 2.5) are the values at both ends of the knob.
-9. **Connect → Save Mapping As...** to save the MIDI mapping.
+1. Add `bbfx_plane.mesh` from the **Asset Browser**, and select it.
+2. Open **View → Shader Gallery** and double-click **Plasma**. A `ShaderFxNode` is created and linked.
+3. Click this node in the **Node Editor**: the Inspector shows `scale`, `speed` and `complexity`.
+4. Plug in the MIDI controller. **Connect → MIDI Activity** shows its messages.
+5. In the Inspector, **right-click the slider of `speed` → MIDI Learn**, then turn a knob. The binding is made.
+6. In **Connect → MIDI Mapping**, **Min** and **Max** are the values at both ends of the knob, for instance 0 and 2.5.
+7. **Connect → Save Mapping As...** keeps the bindings for other projects.
 
 ### 17.4 Tutorial 4 — Video clip as texture on an object
 
-**Goal**: loop an `.ogv` video clip on a sphere.
+**Goal**: a video that loops on a sphere.
 
-1. Prepare an Ogg Theora file, for example `clip.ogv` (see 12.1).
-2. **Right-click in the Viewport → Add Object → sphere.mesh**.
-3. In the **Node Editor**: **Right-click → Video → TheoraClipNode**.
-4. In the `TheoraClipNode` **Inspector**:
-   - **Video file**: **...** button, then pick `clip.ogv`
-   - Leave the **loop** and **play** inputs at 1: the clip starts and loops by itself. The **speed** input sets the speed.
-5. Create a **MaterialBridgeNode**: **Right-click → Scene → MaterialBridgeNode**.
-6. **Link** the `TheoraClipNode` **material_ready** output → `MaterialBridgeNode` **material_source** input.
-7. **Link** the `sphere` **entity** output → `MaterialBridgeNode` **entity** input: the bridge puts the video on the sphere.
-8. The sphere now shows the looping video across its surface.
-9. To drive playback: link the **envelope** output of a `BeatTriggerNode` → `TheoraClipNode` **play** input (≥ 0.5 plays, < 0.5 pauses).
+1. Add `sphere.mesh` from the **Asset Browser**, and select it.
+2. Drop your video file on the window. BBFx converts it if needed (section 12.1), creates a `TheoraClipNode` and links it to the sphere.
+3. Select the sphere: **Picture on**, **Picture size** and **Picture repeat** place the picture, **Screen light** makes it shine.
+4. Select the `TheoraClipNode`: `speed` sets the speed, `loop` at 1 starts it again at the end.
+5. To follow the tempo, write a number of beats in **Length in beats**: the video lasts exactly that long.
+6. To cut it on the drums, create a `MusicNode` (category *Audio*) and link `snare` to `jump`: the video jumps to the place of **Jump to** on each snare.
 
 ### 17.5 Tutorial 5 — Prepare a live performance (triggers, faders and set)
 
-**Goal**: prepare three presets, a set of three projects, a trigger and a MIDI fader, then switch into Performance Mode.
+**Goal**: three presets on the wheel, a set of three projects, a macro and a MIDI fader.
 
-**Preparation (Design mode):**
+**Preparation:**
 
 1. Start from a template: **File → New from Template ▶ → techno**.
-2. Add 3 presets to the **Preset Wheel**:
-   - In the **Preset Browser**, **right-click** on `fire` → **Add to Wheel**
-   - Same for `galaxy` and `tunnel_infinite`.
-3. Build a **Set List** in the **Set Editor**:
-   - Click **+ Add Segment** three times, rename to *Intro*, *Drop*, *Outro*
-   - For each, choose the project to open with the **...** button of *Project* (save it first), then set *Duration* and *Transition* (crossfade over 4 beats, for instance).
-4. In the console, give a macro to a trigger. This one turns the `scene_drop` node on, waits four beats, then turns `scene_intro` off (use the names of your own nodes):
+2. In the **Preset Browser**, open **Classics** and **right-click** `fire` → **Add to Wheel**. Do the same with `galaxy` and `tunnel_infinite`.
+3. In the **Set Editor**, click **+ Add Segment** three times and name them *Intro*, *Drop* and *Outro*. For each, choose its project with **...**, its duration and its transition.
+4. Give a macro to a pad, here from the console. This one turns the node `scene_drop` on, waits four beats, then turns `scene_intro` off (use the names of your own nodes):
    ```lua
    dbg.trigger_set_macro(0, 0, {"enable:scene_drop", "wait:4", "disable:scene_intro"})
    ```
-   This is the first trigger of the first page. Its menu does the same: **right-click → Edit Macro ▶**.
-5. Assign MIDI as needed: **Connect → MIDI Mapping → Learn Fader**, move a physical fader.
+   This is the first pad of the first page. In Performance Mode, **right-click the pad → Edit Macro ▶** does the same.
+5. **Connect → MIDI Mapping**: choose a number, click **Learn Fader** and move a fader of the controller.
 
-**During performance:**
+**During the show:**
 
-1. Press **F5** to enter **Performance Mode**: viewport on the left, triggers, faders and crossfader on the right.
-2. **Tab** cycles trigger pages if you have several.
-3. **Keys 1-9** and **Q-W-E-R-T** fire triggers; **M** (over a hovered fader) starts MIDI Learn.
-4. The **Preset Wheel** (top-left corner) lets you play a preset directly by click.
-5. **Escape** or **F5** again to exit Performance Mode.
+1. **F5** opens the Performance Mode.
+2. **1** to **9** and the row of letters below play the pads, **Tab** changes page.
+3. The mouse wheel chooses a preset on the **Preset Wheel**, a click plays it.
+4. **F5** or **Escape** comes back.
 
-**Emergency:** if an output goes wrong (broken warp, frozen DMX), **Ctrl+Shift+1** or **Stage → PANIC ALL** resets everything at once; **Ctrl+Z** brings it back.
+**Emergency:** **PANIC** puts the scene back as it was before your moves. **Ctrl+Shift+1** also resets the outputs and the DMX. **Ctrl+Z** undoes both.
 
 ---
 
@@ -1666,89 +1598,103 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 
 ### 18.1 Plugin Manager (Ctrl+Shift+X)
 
-The Plugin Manager is the central hub for all installed plugins.
+**Plugins → Manage...** lists the installed plugins. The checkbox turns each one on or off; the word before its name says its state:
 
-**Installed tab:**
-- Lists all discovered plugins with **state badges**: Enabled (green), Disabled (grey), Failed (red), Validated (blue)
-- **Search bar** with sort options (name, author, state, date)
-- **Context menu** (right-click a plugin): Enable, Disable, Uninstall, Show in folder, View errors
-- **Bulk actions**: "Enable All" / "Disable All" buttons
-- **Status bar** badge shows the count of active plugins (click opens the panel)
+| Word | State |
+|---|---|
+| **VALIDATED**, **DISABLED** | Off |
+| **ENABLED** | On |
+| **FAILED** | Stopped by an error. Rest the mouse on **[error]** to read it, and tick the box to try again |
 
-**Installing plugins:**
-- **Drag & drop** a `.zip` file onto the Studio window
-- **Community Browser** → click "Install" on any plugin
-- **CLI**: `bbfx-studio.exe --install path/to/plugin.zip`
-- **Deep link**: navigate to `bbfx://install/author.plugin-name` in a browser
+- **Search** and **Sort** find a plugin in a long list.
+- **...** — **Open folder**, **Homepage**, **Reload** after a change, **Uninstall...**, which deletes its folder after asking.
+- **Enable all** and **Disable all**. The three delivered examples, off at first, are turned on one by one.
+- **Needs:**, under a plugin, names those it needs. Turning it on turns them on too; turning one off stops those that need it.
 
-A **Permission Prompt** (Chrome-style dialog) appears before installation, listing the permissions the plugin requests (network, filesystem, UI, MIDI, etc.). You must explicitly accept.
+A plugin that is on puts its presets under **Plugins** in the Preset Browser, and its nodes under **Community** in the Node Editor.
+
+**Installing a plugin:**
+
+- drop its `.zip` on the window;
+- or **Community Browser** (section 18.2);
+- or `bbfx-studio.exe --install path\to\plugin.zip`, without opening the window.
+
+BBFx shows first what the plugin asks for (network, files, panels, MIDI…): nothing is installed before you accept. From the command line, no question is asked. An installed plugin stays off until you turn it on. To update one, uninstall the old version first.
+
+A plugin of the online list is downloaded only from a secure address (`https`) and only when the list gives its SHA-256; the file is refused if it does not match.
+
+What a plugin can reach:
+- **without any permission**: calculations, shapes, pictures, video files, the tempo and its own node;
+- **with a permission**: only what this permission names;
+- **files**: its own folder, the contents of BBFx and `Documents\BBFx`. Never another file of the PC;
+- **never**: the classes of the engine, the graph, or the code of a Lua node.
 
 ### 18.2 Community Browser
 
-A VS Code Marketplace-style panel for discovering and installing community plugins.
+**Plugins → Community Browser...** (**Ctrl+Shift+C**) shows the plugins of the online list, in three columns:
 
-**Layout (3 columns):**
-1. **Sidebar** — Filter by: category, tags, author, license, rating, sort order
-2. **Grid** — Plugin cards (256x256) with animated thumbnail on hover, name, author, rating stars, Install button
-3. **Detail panel** — Full plugin information with tabs: README (rendered markdown), Screenshots, Changelog, Reviews
+1. **Search & Filters** — words, category, license, author, lowest rating, version of BBFx, **Featured only**;
+2. the plugins, sorted by trend, installs, date, rating or name;
+3. the chosen one: its permissions, its **README**, its details, **Homepage** and **Report**.
 
-**Features:**
-- **Featured section** at the top highlights curated plugins
-- **Search** with real-time filtering
-- **Install** button downloads, extracts, validates, and enables the plugin in one click
-- **Rating** from GitHub Reactions API (live overlay on cards)
-- **Author profiles** — click an author name to see all their published plugins
+**Install** downloads it, compares its SHA-256, then shows what it asks for. A click on the name of an author shows all their plugins.
 
 ### 18.3 Plugin Authoring
 
-**Export mode** (right-click a preset or output template → "Export as Plugin"):
-- Auto-detects resources (shaders, textures, materials, particles)
-- Auto-detects required permissions
-- Generates manifest.json and plugin structure
-- Creates a ready-to-publish ZIP
+**From the scene** — **File → Export Plugin ▶** writes the plugin for you:
 
-**New Plugin Wizard** (Plugins menu → "Create Plugin"):
-1. Choose template (node generator, node FX, preset, shader, panel, output template)
-2. Fill metadata (name, author, description, category, tags, license)
-3. Select permissions
-4. Studio generates the plugin skeleton and auto-enables it for development
+- **Subgraph as Plugin...** — the selected nodes with their links, or the whole graph when nothing is selected;
+- **Scene Preset Plugin...** — the whole scene;
+- **Output Template Plugin...** — the layout of the outputs.
 
-**Hot reload**: changes to plugin Lua files are detected every 500ms and auto-reloaded (no restart needed during development).
+Give a name, an author, a description and a license, then **Generate**. The plugin is in the Plugin Manager, off. Turning it on puts back what it holds: selected nodes add up to the scene, while a scene or outputs **replace** those in place.
+
+**From a model** — in the console, `dbg.plugin_new_wizard("my-name.trial", "node_fx")` creates a working plugin in `Documents\BBFx\plugins`. Models: `node_fx`, `node_generator`, `preset`, `shader`, `panel`, `output_template`.
+
+**dependencies** (manifest): identifiers of the plugins this one needs, for instance `"dependencies": ["author.shapes"]`. They are started first; if one is not installed, the plugin does not start and says which one is missing.
+
+**Reading again**: BBFx reads a plugin again by itself when one of its Lua files changes. After a change to a picture, a material or a shader, use **... → Reload**.
+
+The full guide is [plugin-authoring-guide.md](plugin-authoring-guide.md).
 
 ### 18.4 Publishing to Community
 
-1. **Plugins → Publish**
-2. Studio authenticates with GitHub via **device flow** (displays a code + URL to enter)
-3. Forks the community repository, creates a branch, commits plugin files, opens a PR
-4. A GitHub Action CI validates the plugin automatically
-5. Once merged, the plugin appears in the Community Browser for all users
+1. Check the plugin: `bbfx-studio.exe --validate-plugin path\to\plugin`.
+2. Put its folder in a `.zip` file: anyone can install it by dropping it on BBFx.
+3. To have it in the online list, propose it to the community repository with a pull request: [community-plugins-repo/CONTRIBUTING.md](community-plugins-repo/CONTRIBUTING.md) gives the steps and the files to add.
 
 ### 18.5 Command Palette (Ctrl+Shift+P)
 
-Type-ahead search for all available commands (like VS Code). Includes:
-- All menu actions
-- Plugin-registered commands
-- Debugger commands
-- Node creation shortcuts
+Type one or several words, choose with the arrows, confirm with **Enter**:
+
+- a panel: `timeline`;
+- a node or a preset to add: `light`, `perlin pulse`;
+- a recent project, a template, a technical example: `mesh morph`;
+- a command: `save`, `panic`;
+- a plugin to turn on, to turn off or to remove.
 
 ### 18.6 Deep Links
 
-BBFx supports `bbfx://` URL scheme (registered in Windows):
-- `bbfx://install/author.plugin-name` — download and install
-- `bbfx://enable/author.plugin-name` — enable an installed plugin
-- `bbfx://disable/author.plugin-name` — disable a plugin
-- `bbfx://run/author.plugin-name` — enable and run a plugin
+A web page can ask BBFx to act:
 
-If BBFx Studio is already running, deep links are forwarded via IPC.
+| Address | Effect |
+|---|---|
+| `bbfx://install/author.plugin-name` | Shows the plugin in the Community Browser |
+| `bbfx://enable/author.plugin-name` | Turns it on, after you agree |
+| `bbfx://disable/author.plugin-name` | Turns it off |
+| `bbfx://run/author.plugin-name/NodeName` | Turns it on, after you agree, and adds this node to the scene |
+
+**File → Settings... → Open them with this BBFx** gives these links to this program. When BBFx is already open, it receives them.
 
 ### 18.7 Plugin Errors (Ctrl+Shift+E)
 
-Shows a ring-buffer log of plugin errors:
-- Sandbox violations (attempted access to restricted APIs)
-- Load failures (missing resources, syntax errors)
-- Runtime errors (Lua exceptions in plugin code)
+**Plugins → Errors** lists the errors of the plugins: a file that cannot be read, a line of code that fails, a function that the plugin has no right to use.
 
-Each error entry has actions: "Show Plugin", "Retry Load", "Disable Plugin".
+- **Severity** and **Plugin id filter** narrow the list.
+- **Acknowledge all** marks them as read, **Clear** empties the list.
+- **Re-enable** starts a stopped plugin again.
+
+A node of a plugin that fails ten times in a row is paused; the rest of the show goes on. To start it again, set its `enabled` input to 0, then to 1.
 
 ---
 
@@ -1756,42 +1702,51 @@ Each error entry has actions: "Show Plugin", "Retry Load", "Disable Plugin".
 
 ### 19.1 Gamepad Panel
 
-Real-time visualization of the connected gamepad. Accessible from **View** or **Plugins** menu.
+Plug the controller in, then **Connect → Gamepad...** (**Ctrl+Shift+G**). With several controllers, **Gamepad** chooses the one shown.
 
-**Display elements:**
-- **Sticks** — 2D pads showing left/right stick position
-- **Triggers** — vertical bars for L2/R2
-- **Buttons** — lit indicators for all face buttons, bumpers, D-pad
-- **Gyroscope** — 3D rotating cube showing real-time orientation (PS5/Switch)
-- **Touchpad** — 2D pad showing up to 2 finger positions (PS5)
-- **LED** — color picker to set the controller LED color (PS5)
-- **Battery** — level bar with charging state indicator
+The panel shows every control live: sticks, triggers, buttons and, when the controller has them, the gyroscope and the touchpad. **Last control moved** gives the name of the last one touched.
 
-**Test buttons:**
-- "Rumble" — test low/high frequency haptic feedback
-- "Trigger Rumble" — test adaptive trigger haptic (PS5)
-- "LED Test" — cycle through LED colors
-- "Calibrate" — start gyroscope calibration (hold controller still)
+| Button | Effect |
+|---|---|
+| **Rumble test**, **Trigger rumble test**, **Stop rumble** | Tries the vibrations |
+| **Light bar (LED)**, then **Apply** | Color of the light |
+| **LED cycle 3s** | Goes through the colors |
+| **Calibrate gyro** | Lay the controller flat, click, and leave it for three seconds |
+| **Reset rotation** | Puts the picture of the gyroscope back |
+| **Mapping preset**, then **Apply preset** | Gives the controller one of the three delivered profiles (section 19.3) |
+
+> These functions were tried with a simulated controller: vibrations, gyroscope and light have not been tried on a real one.
 
 ### 19.2 GamepadNode
 
-A DAG node with 33 output ports covering all gamepad data:
-- Sticks (4), triggers (2), buttons (16), gyroscope (3), accelerometer (3), touchpad (4), battery (1)
+It gives every control of the controller as an output, 33 in all: sticks from -1 to 1, triggers from 0 to 1, buttons 0 or 1, gyroscope, accelerometer, touchpad and battery. **Gamepad Index** chooses the controller: 1 for the second one.
 
-Wire outputs to any parameter: gyro → camera rotation, triggers → effect intensity, touchpad → XY position, etc.
+Example, an object that turns with the left stick: link `leftStickX` to `in` of a `MapperNode`, then its `out` to `rotation.y` of the object. In the `MapperNode`, set `in_min` to -1, `out_min` to -180 and `out_max` to 180.
+
+A `JoystickRouterNode` lets a stick through only while a button is held, or turns a button into a switch.
 
 ### 19.3 Gamepad Profiles
 
-Three shipped mapping profiles:
-- **PS5 VJ Mode** — sticks control camera, triggers control FX intensity, touchpad controls pan/zoom
-- **Xbox DJ Mode** — bumpers for beat skip, triggers for crossfader, sticks for parameter sweep
-- **SwitchPro Performance** — optimized for live performance with gyro camera control
+Each profile links a controller to the faders and the pads of the Performance Mode. It replaces the gamepad links made in the Learn Panel.
 
-Custom profiles can be saved/loaded via `bbfx.gamepadMapping.save/load`.
+| Control | PS5 DualSense - VJ default | Xbox - DJ setup | Switch Pro - Performance |
+|---|---|---|---|
+| Left stick | faders 3 and 4 | faders 1 and 2 | faders 1 and 2 |
+| Right stick | faders 5 and 6 | faders 3 and 4 | faders 3 and 4 |
+| Triggers | faders 1 and 2 | faders 5 and 6 | pads 11 and 12 |
+| Right buttons: down, right, left, up | pads 1 to 4 | pads 1 to 4 | pads 1 to 4 |
+| Directional pad: up, right, down, left | pads 5 to 8 | — | pads 5 to 8 |
+| Bumpers | — | pads 5 and 6 | pads 9 and 10 |
+
+To write your own: [gamepad-mapping-guide.md](gamepad-mapping-guide.md).
 
 ### 19.4 Learn Mode
 
-Press "Learn" in the Gamepad Panel, then move any gamepad control, then click a parameter in the Inspector or a fader in Performance Mode — the binding is created automatically.
+To link a control to any input: **View → Learn Panel** (**Ctrl+Shift+L**), **Learn** on its line, then move the control. A stick gives -1 to 1, a trigger 0 to 1: **Scale** multiplies it, **Offset** adds to it, **Invert** gives 1 minus the result. For a rotation, which counts in degrees, write 180 in **Scale**.
+
+**Auto-map all** goes through the lines shown, one after the other: move one control for each. A control already given during this pass is ignored. **Escape** or **Cancel learn** stops.
+
+To turn a node on or off with a button, use **G** in the **Effect Rack** (section 10.3).
 
 ---
 
@@ -1809,11 +1764,12 @@ Press "Learn" in the Gamepad Panel, then move any gamepad control, then click a 
 | **Technical examples** | Small projects that each explain one part of BBFx |
 | **Your music** | A show written for your track |
 
-A preview moves while the mouse is on it. **Search** looks in every page.
+A preview moves while the mouse is on it. In **Effects**, **Search** finds an effect by its name or its family.
 
 | Button | Effect |
 |---|---|
 | **Play** | The show goes full screen. **Esc** comes back, **Space** pauses, **F5** shows the controls |
+| **Try** | Same thing for an effect, on a small scene made for it |
 | **How it's made** | Opens the real project of the show, with a guide that explains it part by part |
 | **Open** | Opens the project |
 | **Add to my project** | Adds the scene or the effect to the current project |
@@ -1858,7 +1814,7 @@ The sound card gives the time: picture and music never drift apart. The **MusicN
 
 ### 20.5 The guided tour
 
-**Help → Guided Tour**: six steps, about five minutes. Choose a track, bring a scene in, wire the kick, put a video on an object, write two sections, make a video of it. **Show me** does the step for you.
+**Help → Guided Tour**: six steps, about five minutes. Choose a track, bring a scene in, wire the kick, put a video on an object, write two sections, make a video of it. **Show me** opens the panel of the step; the button beside it does the step for you.
 
 ---
 
@@ -1870,8 +1826,8 @@ A **SceneNode** groups objects, lights, effects and a camera into a world of its
 
 - In the Node Editor, a scene shows as a frame. A node dropped in the frame belongs to the scene.
 - A 3D object belongs to one scene; numbers can travel between scenes.
-- **Right-click selected nodes → Make a scene of the selection**; **Move to ▶** puts them in another scene, **Take out of the scene** brings them out.
-- **Right-click a scene**: **Show now**, **Show on the next bar**, **Save as a scene file...** (in `Documents\BBFx\scenes`; it then appears in the Preset Browser), **Dissolve (keep its nodes)**.
+- **Right-click the title of a selected node → Scene ▶ → Make a scene of the selection**; **Move to ▶** puts the nodes in another scene, **Take out of the scene** brings them out.
+- **Right-click a scene frame**: **Show now**, **Show on the next bar**, **Select the scene and its nodes**, **Save as a scene file...** (in `Documents\BBFx\scenes`; it then appears in the Preset Browser), **Dissolve (keep its nodes)**.
 
 **The eight commands.** Every delivered scene answers to the same settings, held by its **ControlsNode**: **Energy**, **Speed**, **Density**, **Color**, **Camera**, **Light**, **Deform** and **Surprise**. In Performance Mode, the eight faders drive them, whatever the scene.
 
@@ -1884,8 +1840,9 @@ The colored band at the top of the Timeline. It says what happens, bar after bar
 | Action | Effect |
 |---|---|
 | **+** | Adds a section after the last one |
+| **Double-click** in an empty part | Adds a section of four bars there |
 | **Drag** a section or its edge | Moves it or changes its length, on whole bars |
-| **Double-click** | Goes there at the end of the bar |
+| **Double-click** a section | Goes there at the end of the bar |
 | **Right-click** | Opens its settings |
 
 Settings of a section:
@@ -1913,14 +1870,16 @@ A **ShotNode** is a camera move with a beginning and an end.
 | `crane` | Rises or comes down (**height**, **height_end**) |
 | `shoulder` | A travel held by hand |
 | `top` | Looks straight down |
-| `path` | Follows the points given in **points** |
+| `path` | Follows the places you add with **Add this view** |
 
 - **beats**: length of the shot. **ease**: how it starts and stops. **after**: what follows (`stay`, `again`, `back and forth`, `go on`).
 - **blend**: beats to glide from the previous shot; 0 cuts.
-- **lens** is a focal length in millimetres: 18 is wide, 85 is tight. **lens_end** zooms.
+- **lens** is the vertical angle of view, in degrees: a small angle brings closer, a wide one shows more. 45 at first. **lens_end** zooms.
 - **punch** and **shake**: link them to a drum. Their **size** and **fall** set the strength and the length.
 - **aperture** and **focus** blur what is far from the point looked at; **shutter** blurs what moves.
 - **activate** launches the shot; the score does it for you.
+
+In the Inspector: **Take this view** starts the shot where the view is, **End here** gives its arrival, **Play** tries it. For a `path`, **Add this view** adds a place and **Clear** forgets them all.
 
 ### 21.4 Step sequencer
 
@@ -1948,7 +1907,7 @@ A **StepSequencerNode** holds eight tracks of 16 or 32 steps and eight patterns,
 
 An **EnvironmentNode** lights the scene with a place: studio, burning sky, night city, desert, church… It also gives the reflections, the background (**background**, **background_blur**) and a floor (**floor**, **floor_mirror** for a mirror, **floor_gloss**, **floor_relief**).
 
-A physical material without surroundings or lights stays dark.
+Without an EnvironmentNode, a plain studio lights the physical materials, softly as soon as the scene has its own lights.
 
 ### 22.3 Physical materials
 
@@ -2009,7 +1968,7 @@ A take holds what you did, not the project: keep both.
 | **MP4 video** / **PNG images** | With PNG, the music is written beside, in `sound.wav` |
 | **Which part** | The take, from the playhead for a number of seconds, the whole show, one section, or some bars |
 | **Seamless loop** | The end joins the start: the clip repeats without a visible cut |
-| **Picture** | 720p, 1080p, 1440p, 4K, or any width and height; images per second |
+| **Picture** | 720p, 1080p, 1440p, 4K, or any width and height; 25, 30, 50 or 60 images per second |
 | **Where** | A dated name in `Documents\BBFx\exports` is suggested |
 
 BBFx computes every image with an exact time step: the video is smooth and at the right speed on any PC. The bars before the chosen part are played first, without being written, so that trails and particles are already there. **Stop Export** ends it. An existing file is never replaced.
@@ -2035,7 +1994,7 @@ bbfx-studio.exe --render ignition ignition.mp4 --bars 17-32 --loop
 
 1. Open the same project on each PC.
 2. On the first one, give a **Name of this PC**, then **Lead the show**. A code appears.
-3. On the others, choose it under **follow another PC**, type the code and press **Follow**. If the list stays empty, type its address.
+3. On the others, choose it under **Or follow another PC:**, type the code and press **Follow**. If the list stays empty, type its address.
 
 The other PCs follow the tempo, the position, the section, the scene, the chords and **PANIC**. The leader can also share some faders. Up to four PCs follow one leader.
 
@@ -2045,9 +2004,9 @@ The picture is computed by each PC: no video travels, so any resolution works. T
 
 ### 25.2 Commands from other PCs
 
-**Let other PCs send commands (port 33195)** is off by default. It needs a password, which never travels in clear. Other PCs can then play and adjust the show, but cannot open files or start programs.
+**Let other PCs send commands (port 33195)** is off by default. It needs a password of eight characters or more (**Set the password**), which never travels in clear. Other PCs can then play and adjust the show, but cannot open files or start programs.
 
-**Full access** removes that limit: whoever has the password can then read, change and delete files on this PC. Keep it for a network you control.
+**Full access** removes that limit: whoever has the password can then read, change and delete files, and start programs, on this PC. Keep it for a network you control.
 
 ### 25.3 MIDI clock
 
@@ -2108,10 +2067,10 @@ Continuous or event signals.
 | **RampNode** | Moves to `target` at a constant speed (`rate` per second, or per beat with `beat_sync`) | I: `beat_sync`, `dt`, `entity`, `rate`, `target` — O: `out` |
 | **DelayNode** | Delays a signal | I: `delay_time`, `dt`, `entity`, `in` — O: `out` |
 | **EnvelopeFollowerNode** | Envelope follower (attack, release) | I: `attack`, `dt`, `entity`, `in`, `release` — O: `out` |
-| **BeatTriggerNode** | Fires on every beat or subdivision, with an attack/decay envelope | I: `beat`, `beatFrac`, `dt` — O: `envelope`, `phase`, `trigger` — settings: `subdivision`, `attack`, `decay`, `intensity` |
-| **TriggerNode** | Fires when a value crosses a threshold, with a hold time | I: `dt`, `in`, `mode`, `threshold` — O: `gate`, `trigger` — settings: `mode`, `hold_time` |
+| **BeatTriggerNode** | Fires on every beat or subdivision, with an attack/decay envelope. `phase` goes from 0 to 1 between two shots | I: `beat`, `beatFrac`, `dt` — O: `envelope`, `phase`, `trigger` — settings: `subdivision`, `attack`, `decay`, `intensity` |
+| **TriggerNode** | Fires when a value crosses a threshold, with a hold time. `gate` stays at 1 while the chosen condition is true | I: `dt`, `in`, `mode`, `threshold` — O: `gate`, `trigger` — settings: `mode`, `hold_time` |
 | **SplitterNode** | Copies a signal to several outputs | I: `in` — O: `out_1` to `out_4` — settings: `outputs` |
-| **StepSequencerNode** | Eight tracks of 16 or 32 steps, eight patterns (section 21.4) | I: `beat` — O: `step`, `track_1` to `track_8` — settings: `pattern`, `steps`, `swing`, `attack_1` to `attack_8`, `release_1` to `release_8` |
+| **StepSequencerNode** | Eight tracks of 16 or 32 steps, eight patterns (section 21.4) | I: `beat` — O: `step`, `track_1` to `track_8` — settings: `pattern`, `steps`, `swing`, `grid_A` to `grid_H`, `attack_1` to `attack_8`, `release_1` to `release_8` |
 | **ControlsNode** | The few big settings of an effect or a scene; its inputs and outputs carry the names you give | I and O: one per name — settings: `knobs` |
 
 ## Audio
@@ -2120,7 +2079,7 @@ Capture, analysis and beat detection.
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **AudioCaptureNode** | Captures the default audio input of Windows | O: `audio`, `samples_ready` |
+| **AudioCaptureNode** | Captures the default audio input of Windows, or the track of the project. A microphone plugged in later is heard at once | O: `audio`, `samples_ready` — settings: `source` |
 | **AudioAnalyzerNode** | Splits the sound into eight frequency bands, with level and peak | I: `audio` — O: `audio`, `band_0` to `band_7`, `peak`, `rms` |
 | **BeatDetectorNode** | Finds the beats and the tempo | I: `audio`, `dt`, `sensitivity` — O: `beat`, `bpm` |
 | **BandSplitNode** | Groups the eight bands into low, mid and high | I: `band_0` to `band_7`, `entity`, `smoothing` — O: `high`, `low`, `mid` |
@@ -2132,17 +2091,17 @@ Effects on scene objects, and texture generators.
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **PerlinFxNode** | Perlin deformation (animated vertex noise) | I: `density`, `displacement`, `dt`, `entity`, `timeDensity` — O: `mesh_dirty` |
-| **ShaderFxNode** | GLSL shader applied to an object; its uniforms are inputs | I: `amplitude`, `bass`, `dt`, `entity`, `frequency`, `high`, `mid`, `thickness`, `time` — settings: `vert_shader`, `frag_shader` |
-| **WaveVertexShader** | Sine wave deformation (keeps texture coordinates) | I: `amplitude`, `axis`, `dt`, `entity`, `frequency`, `speed` — O: `mesh_dirty` |
+| **PerlinFxNode** | Perlin deformation (animated vertex noise). `timeDensity` slows it down: 4 is slower than 0.5 | I: `density`, `displacement`, `dt`, `entity`, `timeDensity` — O: `mesh_dirty` |
+| **ShaderFxNode** | GLSL shader applied to an object. Its uniforms are inputs. It stays over the material and the pictures of the object, and reads its picture as `tex0`; `time`, when linked, replaces the clock | I: `dt`, `entity`, `time`, and one per uniform of the shader — settings: `vert_shader`, `frag_shader` |
+| **WaveVertexShader** | A wave that runs through the object linked | I: `amplitude`, `axis`, `dt`, `entity`, `frequency`, `speed` — O: `mesh_dirty` — settings: `model` (`linked`, or `ogre_head` as before 3.6.1) |
 | **DeformNode** | Twist, sway, melt, slices, shatter, breathe or ripple (chapter 23) | I: `amount`, `detail`, `entity`, `hits`, `sound`, `speed` — settings: `kind`, `target_entity` |
 | **ColorShiftNode** | Shifts hue, saturation and brightness of a material | I: `brightness`, `entity`, `hue_shift`, `saturation` |
-| **GrayscaleNode** | Turns a texture into shades of grey | I: `mix` — O: `texture_ready` — settings: `source_texture`, `mix`, `intensity`, `texture_out` |
-| **NoiseTextureNode** | Procedural noise texture (perlin, simplex, worley) | I: `displacement_x`, `displacement_y`, `time_offset` — O: `texture_ready` — settings: `noise_type`, `resolution`, `scale`, `octaves`, `seed`, `lacunarity`, `persistence`, `texture_out` |
-| **SpectrogramTextureNode** | Scrolling spectrogram of the sound | I: `audio`, `time_offset` — O: `texture_ready` — settings: `width`, `height`, `frequency_scale`, `intensity_scale`, `colormap`, `texture_out` |
+| **GrayscaleNode** | Turns a texture into shades of grey | I: `intensity`, `mix`, `source` — O: `texture_ready` — settings: `source_texture`, `mix`, `intensity`, `texture_out` |
+| **NoiseTextureNode** | Procedural noise texture (perlin, simplex, worley) | I: `displacement_x`, `displacement_y`, `lacunarity`, `persistence`, `scale`, `time_offset` — O: `texture_ready` — settings: `noise_type`, `resolution`, `scale`, `octaves`, `seed`, `lacunarity`, `persistence`, `texture_out` |
+| **SpectrogramTextureNode** | Scrolling spectrogram of the sound, from an AudioCaptureNode or an AudioAnalyzerNode | I: `audio`, `time_offset` — O: `texture_ready` — settings: `width`, `height`, `frequency_scale`, `intensity_scale`, `colormap`, `texture_out` |
 | **TextureBlendNode** | Three-layer blend: A, mask, B (the 2006 *TextureFader*) | I: `dt`, `factor`, `mask_offset_u`, `mask_offset_u_speed`, `mask_offset_v`, `mask_offset_v_speed`, `rotate_a`, `rotate_a_speed`, `rotate_b`, `rotate_b_speed`, `scroll_u_a`, `scroll_u_a_speed`, `scroll_u_b`, `scroll_u_b_speed`, `scroll_v_a`, `scroll_v_a_speed`, `scroll_v_b`, `scroll_v_b_speed`, `tex_a_source`, `tex_b_source`, `tex_scale_u_a`, `tex_scale_u_b`, `tex_scale_v_a`, `tex_scale_v_b`, `u_amp`, `v_amp` — O: `material_ready` — settings: `tex_a`, `tex_b`, `mask`, `blend_mode`, `mask_invert`, `material_out` |
 | **TextureBlitterNode** | Fills a texture with a colour or a pattern | I: `a`, `b`, `g`, `pattern`, `r` — O: `texture_dirty` |
-| **TextureFeedbackNode** | Feedback loop (visual echoes) | I: `clear`, `displacement.x/y`, `rotate`, `source_texture` — O: `material_ready` — settings: `decay`, `zoom`, `blend_mode`, `material_out` |
+| **TextureFeedbackNode** | Feedback loop (visual echoes) | I: `clear`, `decay`, `displacement.x/y`, `rotate`, `source_texture`, `zoom` — O: `material_ready` — settings: `decay`, `zoom`, `blend_mode`, `material_out` |
 
 ## Color
 
@@ -2155,7 +2114,7 @@ Effects on scene objects, and texture generators.
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
 | **SkyboxNode** | Background: cube sky, plain colour or gradient | I: `rotation` — settings: `sky_type`, `bg_color`, `material` |
-| **FogNode** | Linear or exponential fog (`exp`, `exp2`) | I: `density`, `end`, `start` — settings: `fog_type`, `color`, `density`, `start`, `end` |
+| **FogNode** | Linear or exponential fog (`exp`, `exp2`), with drifting patches | I: `color.r/g/b`, `density`, `drift`, `dust`, `end`, `ground`, `ground_height`, `patches`, `start` — settings: `fog_type`, `color` |
 | **EnvironmentNode** | Place that lights and reflects, background and floor (section 22.2) | I: `ambient.r/g/b`, `background`, `background_blur`, `floor_gloss`, `floor_height`, `floor_mirror`, `floor_relief`, `floor_size`, `rotation`, `strength` — settings: `surroundings`, `floor` |
 
 ## Scene
@@ -2167,24 +2126,24 @@ Objects of the 3D scene, their textures and materials.
 | **SceneObjectNode** | 3D object | I: `material_source`, `mesh_source`, `picture_repeat`, `picture_size`, `position.x/y/z`, `projector`, `rotation.x/y/z`, `scale.x/y/z`, `screen`, `visible` — O: `entity` — settings: `mesh_file`, `material`, `parent_node`, `picture_part`, `picture_place` |
 | **LightNode** | Light (point, directional, spot), with shadow, beam and pattern | I: `angle`, `beam`, `diffuse.r/g/b`, `direction.x/y/z`, `position.x/y/z`, `power`, `reach`, `softness`, `target` — O: `entity` — settings: `light_type`, `shadow`, `pattern` |
 | **LightRigNode** | One to sixteen lamps that move together (section 22.4) | I: `angle`, `beam`, `chase`, `color.r/g/b`, `fan`, `pan`, `power`, `reach`, `second.r/g/b`, `size`, `speed`, `spread`, `sweep`, `target`, `tilt`… — settings: `layout`, `count`, `pattern`, `shadow` |
-| **CameraNode** | Show camera: orbit, flight, tracking, crane, shake | I: `crane_amplitude`, `crane_speed`, `damping`, `dolly_speed`, `dt`, `fly_speed`, `fov`, `orbit_height`, `orbit_radius`, `orbit_speed`, `shake_intensity` — settings: `mode`, `fov`, `orbit_radius`, `orbit_speed`, `orbit_height`, `fly_speed`, `fly_axis`, `shake_intensity`, `dolly_speed`, `target_distance`, `damping`, `crane_amplitude`, `crane_speed`, `transition_time` |
-| **ShotNode** | Camera shot with a beginning and an end (section 21.3) | I: `activate`, `angle`, `aperture`, `beats`, `blend`, `focus`, `from.x/y/z`, `height`, `height_end`, `lens`, `lens_end`, `look.x/y/z`, `punch`, `radius`, `roll`, `shake`, `shutter`, `target`, `to.x/y/z`, `turn`, `wobble` — O: `live`, `position.x/y/z` — settings: `kind`, `ease`, `after`, `avoid`, `points` |
-| **SceneNode** | World of its own, with its transition (section 21.1) | I: `activate`, `mask_source` — O: `active`, `beat`, `entered`, `presence` — settings: `transition`, `beats`, `mask`, `background`, `view` |
-| **ParticleNode** | OGRE particle system | I: `color.r/g/b/a`, `emission_rate`, `entity`, `lifetime`, `particle_size`, `position.x/y/z`, `speed`, `velocity` — settings: `template` |
-| **GpuParticleNode** | Up to 500,000 particles that take shapes (chapter 23) | I: `blow`, `flow`, `glow`, `gravity`, `life`, `opacity`, `passage`, `pull`, `sound`, `source`, `speed`, `swirl`, `trail`… — O: `entity` — settings: `count`, `birth`, `shape`, `second_shape`, `model`, `words`, `look`, `color_by` |
-| **SwarmNode** | Up to 20,000 copies of an object (chapter 23) | I: `appeared`, `burst`, `glow`, `material_source`, `noise`, `passage`, `size`, `sound`, `spin`, `variety`, `wave`… — O: `entity` — settings: `mesh`, `count`, `layout`, `second_layout`, `order`, `moves`, `material` |
+| **CameraNode** | Show camera: orbit, flight, tracking, crane, shake | I: `crane_amplitude`, `crane_radius`, `crane_speed`, `damping`, `dolly_speed`, `dt`, `fly_speed`, `fov`, `orbit_height`, `orbit_radius`, `orbit_speed`, `shake_intensity`, `track_distance` — settings: `mode`, `look_at`, `fly_axis`, `target_distance`, `transition_time` |
+| **ShotNode** | Camera shot with a beginning and an end (section 21.3) | I: `activate`, `angle`, `aperture`, `beats`, `blend`, `focus`, `from.x/y/z`, `height`, `height_end`, `lens`, `lens_end`, `look.x/y/z`, `punch`, `punch_fall`, `punch_size`, `radius`, `roll`, `shake`, `shake_fall`, `shake_size`, `shake_speed`, `shutter`, `target`, `to.x/y/z`, `turn`, `wobble` — O: `live`, `position.x/y/z` — settings: `kind`, `ease`, `after`, `avoid`, `points` |
+| **SceneNode** | World of its own, with its transition (section 21.1) | I: `activate`, `mask_source` — O: `active`, `beat`, `entered`, `presence` — settings: `transition`, `beats`, `mask`, `background` |
+| **ParticleNode** | OGRE particle system. `emission_rate` at -1 keeps the rate of the model; 0 stops the emission, unless `rate_zero` is `ignored` | I: `color.r/g/b/a`, `emission_rate`, `entity`, `lifetime`, `particle_size`, `position.x/y/z`, `speed`, `velocity` — settings: `template`, `rate_zero` |
+| **GpuParticleNode** | Up to 500,000 particles that take shapes (chapter 23) | I: `blow`, `flow`, `glow`, `gravity`, `life`, `opacity`, `passage`, `pull`, `sound`, `source`, `speed`, `swirl`, `trail`… — O: `entity` — settings: `count`, `birth`, `shape`, `second_shape`, `model`, `second_model`, `shape_picture`, `words`, `font`, `look`, `color_by` |
+| **SwarmNode** | Up to 20,000 copies of an object (chapter 23) | I: `appeared`, `burst`, `glow`, `material_source`, `noise`, `passage`, `size`, `sound`, `spin`, `variety`, `wave`… — O: `entity` — settings: `mesh`, `count`, `layout`, `second_layout`, `columns`, `surface`, `words`, `font`, `shape_picture`, `order`, `moves`, `spin_around`, `glow_place`, `gradient`, `picture_place`, `shadow`, `material` |
 | **TextNode** | Solid text (chapter 23) | I: `appeared`, `burst`, `depth`, `glow`, `material_source`, `size`, `sound`, `spacing`, `sway`, `wave`… — O: `entity` — settings: `text`, `font`, `entrance`, `material` |
 | **RibbonNode** | Ribbons of light (chapter 23) | I: `color.r/g/b`, `follow`, `glow`, `length`, `opacity`, `pulse`, `size`, `sound`, `speed`, `spread`, `taper`, `width`… — O: `entity` — settings: `path`, `count` |
 | **SculptNode** | Twelve shapes with no model (chapter 23) | I: `detail`, `form`, `glow`, `hits`, `material_source`, `melting`, `quality`, `size`, `sound`, `speed`… — O: `entity` — settings: `shape`, `material` |
 | **TextureNode** | Puts a texture on an object (the last one linked wins) | I: `entity` — settings: `texture`, `lighting_mode` |
-| **MaterialNode** | Puts an OGRE material on an object (the last one linked wins) | I: `entity` — settings: `material` |
+| **MaterialNode** | Puts a material on an object (the last one linked wins). With a `Matter/...` material, its settings are inputs | I: `color.r/g/b`, `entity`, `film`, `glass`, `glow`, `glow_color.r/g/b`, `grain`, `metal`, `opacity`, `relief`, `roughness`, `tile_x`, `tile_y`, `varnish` — settings: `material`, `filled_from`, `color_picture`, `relief_picture`, `parts_picture`, `glow_picture` |
 | **MaterialAnimNode** | Animates the settings of a material | I: `alpha`, `dt`, `rotate_speed`, `scroll_u_speed`, `scroll_v_speed`, `tex_scale_u`, `tex_scale_v` — settings: `target_material`, `layer_index` |
 | **MaterialBridgeNode** | Carries the material or texture of a node to an object or an overlay | I: `entity`, `material_source` — settings: `material_in`, `lighting_mode` |
-| **TextureCycleNode** | Steps through a list of textures (beat, BPM or sound) | I: `beat`, `dt`, `goto_index`, `index`, `next`, `prev` — O: `current_index`, `next_index`, `texture_ready`, `transition_progress` — settings: `textures`, `mode`, `transition_time`, `auto_advance_bpm`, `random_seed`, `current_texture`, `next_texture` |
+| **TextureCycleNode** | Steps through a list of textures (beat, BPM or sound). `texture_ready` is 1 when the picture shown is loaded | I: `beat`, `dt`, `goto_index`, `index`, `next`, `prev` — O: `current_index`, `next_index`, `texture_ready`, `transition_progress` — settings: `textures`, `mode`, `transition_time`, `auto_advance_bpm`, `random_seed`, `current_texture`, `next_texture` |
 | **TextureSetNode** | Set of synchronised textures (the 2006 *Fanions*) | I: `dt`, `goto_index`, `next`, `prev` — O: `current_index`, `factor`, `texture_a_ready`, `texture_b_ready`, `transition_progress` — settings: `presets`, `transition_time`, `current_index_param`, `current_texture_a`, `current_texture_b`, `current_factor` |
-| **MultiTextureBankNode** | Bank of textures addressed by slot | I: `dt`, `goto_index`, `next_preset`, `preset_index`, `prev_preset` — O: `current_preset_index` — settings: `presets`, `slot_count`, `mode`, `slot_0_texture` to `slot_3_texture` |
-| **BillboardLayerNode** | Flat panel facing the camera, with a material or a video | I: `alpha`, `material_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `material`, `width`, `height`, `face_camera` |
-| **FullscreenOverlayNode** | Full-screen picture, in front of or behind the scene | I: `alpha`, `camera_target`, `material_source`, `visible`, `z_offset` — O: `entity` — settings: `material`, `mode`, `z_offset` |
+| **MultiTextureBankNode** | Bank of textures: each `slot_` output gives the texture of its slot to the node linked | I: `dt`, `goto_index`, `next_preset`, `preset_index`, `prev_preset` — O: `current_preset_index`, `slot_0` to `slot_3` — settings: `presets`, `slot_count`, `mode`, `texture_out` |
+| **BillboardLayerNode** | Flat panel facing the camera, with a material or a video. Its rotation is in radians | I: `alpha`, `material_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `material`, `width`, `height`, `face_camera` |
+| **FullscreenOverlayNode** | Full-screen picture, in front of or behind the scene, or at a distance from the camera | I: `alpha`, `distance`, `material_source`, `size`, `visible` — O: `entity` — settings: `material`, `mode` |
 
 ## Animation
 
@@ -2196,7 +2155,7 @@ Objects of the 3D scene, their textures and materials.
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **PostProcessNode** | Image effect over the whole scene, one of 29 (see ch. 14) | I: the settings of the chosen effect — settings: `compositor`, `order` |
+| **PostProcessNode** | Image effect over the whole scene, one of 32 (see ch. 14) | I: `strength` and the settings of the chosen effect — settings: `compositor`, `order` |
 | **CompositorNode** | Former name of PostProcessNode, kept for existing projects | same as PostProcessNode |
 
 ## Input
@@ -2218,7 +2177,7 @@ Objects of the 3D scene, their textures and materials.
 | **NdiOutputNode** | NDI network stream of the picture | settings: `source_name`, `width`, `height`, `fps` |
 | **SpoutOutputNode** | Former name of TextureShareOutputNode | settings: `source_name`, `width`, `height` |
 | **TextureShareOutputNode** | Texture sharing with another program — not available in this version | settings: `source_name`, `width`, `height` — *off by default* |
-| **ArtnetOutputNode** | Sends DMX over Art-Net | I: `ch1` to `ch3` — settings: `dest_ip`, `universe`, `channel_count` |
+| **ArtnetOutputNode** | Sends DMX over Art-Net. Turned off, it sets its channels to zero | I: `ch1` to `ch3` — settings: `dest_ip`, `universe`, `channel_count` |
 | **ArtnetVideoMapperNode** | Turns a texture into Art-Net pixels (LED mapping) | I: `source_texture` — O: `packet_count` — settings: `target_ip`, `start_universe`, `pixel_layout`, `pixel_count_x`, `pixel_count_y`, `pixel_format`, `gamma`, `readback_rate_hz` |
 
 ## Video
@@ -2236,8 +2195,8 @@ Multi-projector output (warping, blending).
 
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
-| **WarpNode** | Quad or grid warp, can be animated | I: `bl_x`, `bl_y`, `br_x`, `br_y`, `output_id`, `tl_x`, `tl_y`, `tr_x`, `tr_y` — settings: `output_id` |
-| **BlendNode** | Edge blending for several projectors | I: `bottom`, `gamma`, `left`, `output_id`, `right`, `top` — settings: `output_id` |
+| **WarpNode** | Quad or grid warp, can be animated. The corners are named as seen on the wall | I: `bl_x`, `bl_y`, `br_x`, `br_y`, `output_id`, `tl_x`, `tl_y`, `tr_x`, `tr_y` — settings: `output_id`, `counted_from` |
+| **BlendNode** | Edge blending for several projectors | I: `bottom`, `gamma`, `left`, `output_id`, `right`, `top` — settings: `output_id`, `counted_from` |
 
 Nodes contributed by plugins appear in the category their plugin gives.
 
@@ -2298,7 +2257,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+Shift+S** | Surface Editor |
 | **Ctrl+Shift+N** | Network |
 | **Ctrl+Shift+M** | Master View |
-| **Ctrl+Shift+1** | **PANIC ALL** — reset warp, blend, DMX, Spout |
+| **Ctrl+Shift+1** | **PANIC ALL** — puts the scene back, resets the outputs and the DMX |
 
 ## Plugins (v3.5)
 
@@ -2335,6 +2294,9 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 
 | Shortcut | Action |
 |---|---|
+| **Right button held + W A S D** (Z Q S D on a French keyboard) | Flies in the scene |
+| **Right button held + E** / **C** | Goes up / down |
+| **Right button held + Ctrl** | Turns around the object at the center |
 | **F** | Focus on the selected object |
 | **Home** | Reset camera |
 | **Numpad 1** / **Ctrl+Numpad 1** | Front / back view |
@@ -2376,7 +2338,11 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 | **Double-click in lane** | Creates a keyframe |
 | **Shift+click on keyframe** | Adds/removes from multi-selection |
 | **Drag in lane** | Selection rectangle |
-| **Wheel** | Zooms around the mouse |
+| **Wheel** on the ruler or the chords | Zooms around the mouse |
+| **M** | Adds a cue at the playhead |
+| **L** | Loop on / off |
+| **Ctrl+C** / **Ctrl+V** | Copy / paste keyframes |
+| **Delete** | Removes the selected keyframes or the cue |
 | **Ctrl+Left** / **Ctrl+Right** | Previous / next cue |
 | **Ctrl+Q** | Quantize the selected keyframes |
 
@@ -2404,8 +2370,9 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 
 | Shortcut | Action |
 |---|---|
-| **Tab** | Autocompletion of node names |
-| **Enter** | Runs the command |
+| **Tab** | Completes a command or, between quotes, the name of a node, a type or a preset |
+| **Enter** | Runs the command (**Shift+Enter** in **Multi-line**) |
+| **Up** / **Down** | Previous / next line of the history |
 | **Escape** | Clears the current line |
 
 ## Scene Hierarchy
@@ -2435,12 +2402,11 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 
 The effects shipped with BBFx live in `lua/presets/`, the scenes in `lua/scenes/`. To add one:
 
-- **From the Preset Browser** (F6): double-click or drag-and-drop to the Node Editor
-- **From the console**: `dbg.preset("<name>")`
-- **From a Lua script**: `dbg.preset("<name>")`
+- **From the Preset Browser** (F6): double-click, or drag it to the 3D view or the Node Editor
+- **From the console or a Lua script**: `dbg.preset("<name>")`
 - **From the Preset Wheel** of Performance Mode (chapter 10)
 
-Format: v2 with `ParamSpec`. Each preset adds a sub-topology (nodes + links + positions + parameters).
+Each preset adds its nodes, their links and their settings to the scene. Its file is short Lua code: `version = 3` for the effects of 3.6.0, `version = 2` for the older ones.
 
 ## New in 3.6.0
 
@@ -2553,7 +2519,7 @@ The **20 scenes** and the **48 effects** of the gallery. They follow the music a
 | Name | File | Description |
 |---|---|---|
 | **Analog Tape** | `analog_tape` | An old video tape: bleeding colors, noise and tracking errors on the kick |
-| **Comic Print** | `comic_print` | The picture is printed like a comic book: flat colors, dots and ink |
+| **Comic Print** | `comic_print` | The picture is printed like a comic book: flat colors, dots and ink. The dots swell and the paper lights up on the kick |
 | **Endless Echo** | `endless_echo` | The picture falls into its own echo, wider with the bass |
 | **Glitch Snare** | `glitch_kick` | The picture breaks on the snare and mends itself |
 | **Kaleidoscope Drop** | `kaleidoscope_drop` | The whole picture folds into a mandala that breathes with the kick |
@@ -2573,7 +2539,7 @@ Geometric deformations applied to meshes.
 | **perlin_explosion** | High displacement Perlin explosion with fast centrifugal deformation |
 | **perlin_glitch** | Nervous high-frequency Perlin noise with fast animation |
 | **perlin_organic** | Smooth organic Perlin breathing on high-detail geosphere |
-| **wave_morph** | Sinusoidal wave deformation on geosphere |
+| **wave_morph** | A wave runs through the object |
 
 ## Color (6)
 
@@ -2693,7 +2659,7 @@ Full ready-made scenes.
 | **neon_geometry** | Multi-mesh neon wireframe geometry with trails |
 | **particle_symphony** | 4 particle systems: fire, electric arc, sparks, magic dust |
 | **perlin_sphere** | Iconic BonneBalle with Perlin displacement on geosphere |
-| **retro_arcade** | Retro pixelated look with ASCII and posterize effects |
+| **retro_arcade** | The picture of an old terminal: a few colors, written with characters |
 | **starwars_tribute** | BBFx 2006 StarWars tribute — multiple particle systems under an orbiting camera |
 | **texture_vjing** | An object changes its texture on every beat |
 | **tunnel_infinite** | Infinite tunnel with pulsation |
@@ -2728,23 +2694,37 @@ These names still work and open another preset.
 
 ## Creating your own preset
 
-From the Node Editor:
-1. Select the nodes to save (Ctrl+click for multi-selection)
-2. Right-click → **Save as Preset**
-3. Preset name → **Save**
+**One node with its settings** — in the Node Editor, right-click its title → **Save as Preset**, a name, **Save** (section 5.11).
 
-The file is written to `Documents\BBFx\presets` and appears at once in the Preset Browser.
+**Several linked nodes** — make a scene of them and save it as a scene file (section 21.1), or write a preset by hand: a Lua file in `Documents\BBFx\presets`, named like the preset. It appears in the Preset Browser under **My Presets**.
 
-To edit manually, open the Lua file in an external editor. Format:
+`Documents\BBFx\presets\my_ball.lua`, a ball whose bumps come and go:
 
 ```lua
 return {
-    name = "my_preset", version = 2, category = "Custom",
-    description = "My description",
-    nodes = { ... },
-    links = { ... },
+    name = "my_ball", version = 2, category = "Geometry",
+    description = "A ball that breathes",
+    tags = { "ball" },
+    build = function()
+        return {
+            primary = "wave",
+            nodes = {
+                { name = "ball",  type = "SceneObjectNode", params = { mesh_file = "geosphere4500.mesh" } },
+                { name = "bumps", type = "PerlinFxNode" },
+                { name = "wave",  type = "LFONode" },
+                { name = "scale", type = "MapperNode" },
+            },
+            links = {
+                { from = "ball",  fromPort = "entity", to = "bumps", toPort = "entity" },
+                { from = "wave",  fromPort = "out",    to = "scale", toPort = "in" },
+                { from = "scale", fromPort = "out",    to = "bumps", toPort = "displacement" },
+            },
+        }
+    end,
 }
 ```
+
+The preset does not light itself: add a lamp to the scene. `lua/show.lua` gives a shorter way, with music and colors: see [documentation/developpeurs/ecrire-preset.md](documentation/developpeurs/ecrire-preset.md) (in French).
 
 ---
 
@@ -2758,53 +2738,51 @@ To open one: **File → New from Template ▶**. The template replaces the curre
 
 | File | Display name | BPM | Description |
 |---|---|---|---|
-| `empty.lua` | **Empty Project** | 120 | Start from scratch |
-| `bonneballe_basic.lua` | **BonneBalle Basic** | 120 | Geosphere + Perlin + orbit camera (historical scene) |
-| `full_performance.lua` | **Full Performance** | 128 | Complete VJ set pre-configured with triggers, faders, Preset Wheel |
+| `empty.lua` | **Empty Project** | 120 | Nothing but the clock `time` |
+| `bonneballe_basic.lua` | **BonneBalle Basic** | 120 | The ball of 2006: turquoise, Perlin bumps, orbiting camera |
+| `full_performance.lua` | **Full Performance** | 128 | Turquoise ball, smoke, two lamps and Bloom: a base to build on |
 
 ## By musical style
 
 | File | Name | BPM | Description |
 |---|---|---|---|
-| `ambient.lua` | **Ambient** | 70 | Slow organic visuals for ambient music |
-| `hiphop.lua` | **Hip-Hop** | 90 | Cool flowing visuals for hip-hop |
-| `house.lua` | **House** | 124 | Warm pulsing visuals for house music |
-| `beat_machine.lua` | **Beat Machine** | 128 | 4 presets on chord triggers |
-| `techno.lua` | **Techno** | 135 | Hard geometric visuals for techno |
-| `dubstep.lua` | **Dubstep** | 140 | Heavy bass drop visuals for dubstep |
-| `dnb.lua` | **Drum & Bass** | 172 | Fast nervous visuals for D&B |
+| `ambient.lua` | **Ambient** | 70 | Ball with small slow spikes, whose color goes round in twenty seconds |
+| `hiphop.lua` | **Hip-Hop** | 90 | Green ring, gently deformed |
+| `house.lua` | **House** | 124 | Orange Perlin ball with Bloom |
+| `beat_machine.lua` | **Beat Machine** | 128 | Green Perlin ball and smoke. Nothing follows the tempo yet: place your chords in the Timeline |
+| `techno.lua` | **Techno** | 135 | Deformed cube in the middle, a ring on the left, a ball on the right |
+| `dubstep.lua` | **Dubstep** | 140 | Blue ball with large spikes, seen as on a worn tape (VHS) |
+| `dnb.lua` | **Drum & Bass** | 172 | Blue ball with nervous spikes and smoke, with ChromaticAberration |
 
 ## By use case
 
 | File | Name | BPM | Description |
 |---|---|---|---|
-| `audio_reactive.lua` | **Audio Reactive** | 0 | Microphone input drives visuals (free BPM) |
-| `shader_lab.lua` | **Shader Lab** | 120 | Explore GPU shaders |
-| `particle_show.lua` | **Particle Show** | 140 | 4 particle systems on triggers |
-| `video_mix.lua` | **Video Mix** | 120 | 2 video sources with crossfade |
-| `vj_dual_video_crossfade.lua` | **VJ Dual Video Crossfade** | 120 | Two video layers and their crossfade |
-| `vj_hybrid_3d_overlay.lua` | **VJ Hybrid 3D Overlay** | 128 | 3D scene under a full-screen layer |
-| `vj_texture_set_classic.lua` | **VJ Texture Set Classic** | 144 | Synchronised texture sets, 2006 style |
+| `audio_reactive.lua` | **Audio Reactive** | 120 | The microphone sets the size of the spikes of a red ball. Needs an audio input. The tempo then follows the sound |
+| `shader_lab.lua` | **Shader Lab** | 120 | Upright screen painted by a shader, to try the delivered ones |
+| `particle_show.lua` | **Particle Show** | 140 | Fire, sparks, snow and stars |
+| `video_mix.lua` | **Video Mix** | 120 | Two videos that fade into each other. Replace them with yours |
+| `vj_dual_video_crossfade.lua` | **VJ Dual Video Crossfade** | 120 | Two videos and their crossfade, by gamepad: hold **A** and lean the left stick |
+| `vj_hybrid_3d_overlay.lua` | **VJ Hybrid 3D Overlay** | 128 | Deformed 3D ball with a video over it |
+| `vj_texture_set_classic.lua` | **VJ Texture Set Classic** | 144 | Two series of pictures mixed by a mask, as in 2006. By gamepad: **A** goes to the next pictures |
 
 ## Creating a template
 
-A template is a simple Lua file returning a table with:
+A template is a Lua file that builds a small project:
 
 ```lua
 return {
-    name = "Display name",
+    name = "my_template",
     bpm = 120,
-    description = "...",
+    description = "A cube and a lamp",
     setup = function()
-        -- Code executed on load
-        dbg.create("SceneObjectNode", "mesh_1")
-        dbg.preset("bonneballe_classic")
-        -- ...
+        dbg.create("SceneObjectNode", "cube")
+        dbg.create("LightNode", "lamp")
     end,
 }
 ```
 
-Drop the file in `lua/templates/`, it will be detected on the next launch.
+Put it in `lua/templates`, beside the program: at the next launch, **File → New from Template ▶** lists it under the name of its file.
 
 ---
 
@@ -2824,39 +2802,39 @@ Terms used in the interface and this manual.
 
 **Singleton** — Unique node (`RootTimeNode`) that cannot be duplicated or deleted. *File → New* preserves it.
 
-**Preset** — Predefined sub-graph that can be instantiated (e.g. `perlin_pulse`). See Appendix C.
+**Preset** — Ready-made piece of graph that adds itself to the scene (e.g. `fire`). See Appendix C.
 
 **Template** — Complete starter project (a scene and its tempo) tuned for a style. Stored in `lua/templates/*.lua`. See Appendix D.
 
-**ParamSpec** — Parameter metadata (type, bounds, label, widget). Used by the Inspector to auto-generate widgets.
+**ParamSpec** — Description of the settings of a node (kind, limits, label), from which the Inspector draws them.
 
 ## Animation and time
 
 **Beat** — Musical time unit. The Timeline indexes keyframes in beats (not seconds).
 
-**BPM** (*Beats Per Minute*) — Project tempo. Adjustable in the Timeline (20-1200), via **+/-** keyboard, or through default settings.
+**BPM** (*Beats Per Minute*) — Project tempo. From 20 to 1200, in the Timeline or with **+** and **-**.
 
 **Keyframe** — Animation point on a lane (beat + value). Connected to its neighbour by an interpolation curve (linear, ease, bezier, etc.).
 
 **Lane** — Automation curve for a specific port (`node.port`). Can be *muted*, *armed* (for recording), *collapsed*.
 
-**Chord** — Time block in the chord track, able to hold a port *snapshot* (instant recall).
+**Chord** — Part of the track (Intro, Verse, Chorus…), able to hold a *snapshot*.
 
-**Snapshot** — Capture of every port's value at a given time, recallable at will.
+**Snapshot** — Values kept to be brought back at once: those of the inputs that have a lane for a chord of the Timeline, those of the whole graph for a pad.
 
 ## Live performance
 
-**Trigger** — Trigger button in Performance Mode (4×4 grid, 16 per page). Mappable to keyboard key (1-9, Q-W-E-R-T), MIDI note, or beat-gated macro.
+**Trigger** — Trigger button in Performance Mode (4×4 grid, 16 per page). Played by the mouse, a key (1-9, Q-W-E-R-T), a MIDI note or a gamepad button.
 
 **Fader** — Vertical slider driving a continuous value (assignable to a DAG port or a MIDI CC).
 
-**Crossfader** — Horizontal 0-100 % fader mixing two sources (A/B), with *Auto* for an automatic fade.
+**Crossfader** — Goes from a state A to a state B of the graph; *Auto* does it in four beats.
 
 **Preset Wheel** — Circular wheel in Performance Mode showing presets marked *Add to Wheel*.
 
-**Macro** — Action list on a trigger, run sequentially *beat-gated* (with `wait:N` between actions).
+**Macro** — List of actions on a pad, played in order; `wait:N` waits N beats.
 
-**PANIC** — Emergency reset of in-flight effects. *PANIC* local (Performance Mode button) ≠ *PANIC ALL* (Ctrl+Shift+1: resets warp, blend, DMX, Spout, network).
+**PANIC** — Puts the scene back as it was before your moves. *PANIC ALL* (Ctrl+Shift+1) also resets the outputs and the DMX channels.
 
 ## Rendering and outputs (v3.4)
 
@@ -2872,7 +2850,7 @@ Terms used in the interface and this manual.
 
 **Image effect** (*compositor*) — Processing over the whole picture (bloom, blur, colours…). Effects are chained in the *Compositor Stack*.
 
-**Render target** (RT) — OGRE texture used as render destination, sized to the main window (*cover* mode for display).
+**Render target** (RT) — Picture kept in the memory of the graphics card, drawn before it is shown.
 
 ## External
 
@@ -2893,8 +2871,6 @@ Terms used in the interface and this manual.
 **Modal popup** — Blocking dialog (About, Settings, Recover Autosave, Save as Preset, Edit Comment, etc.).
 
 **Selectable** — Clickable list item (presets, nodes in hierarchy, assets).
-
-**DragDropPayload** — Dragged content: texture name (`TEXTURE_NAME`), material name (`MATERIAL_NAME`), etc.
 
 **Tooltip** — Hover info. Some include the matching keyboard shortcut.
 
@@ -2927,21 +2903,18 @@ The render target is not yet initialised. Typically happens 1-2 frames after lau
 
 ### The render is black
 
-- Check the **camera** position (menu **View → Use Editor Camera** if lost)
-- Press **Home** to reset the camera
-- If an active `CameraNode` is in use, check its `near` / `far` / `fov` in the Inspector
-- If you just exited Performance Mode and the viewport is black: move the window to force a resize
+- Check that the scene holds a **lamp** (`LightNode`, `LightRigNode`) or surroundings (`EnvironmentNode`): without light, objects are black.
+- Press **Home** to put the camera back.
+- Tick **View → Use Editor Camera**: the 3D view then shows the working camera instead of the one of the scene.
+- When a set plays, its last segment may end in black (`fade_out`): press **Stop** in the Set Editor.
 
 ### Objects gradually disappear / 3D render degrades
 
-Typically a GL state conflict between outputs and the main viewport. Try:
-- Close every output window (**Stage → Output Manager → Remove All**)
-- Restart the Studio
-- This scenario is fixed since I-FIX-3; report it if still reproducible.
+This was corrected; no case is known in 3.6.1. If it happens, close the outputs (**Stage → Output Manager → Remove**), start the Studio again, and report it with the log `%APPDATA%\BBFx\bbfx.log`.
 
 ## Audio
 
-### Status bar shows *"Audio: Off"*
+### Status bar shows *"Audio: OFF"*
 
 - No `AudioCaptureNode` in the graph. Create one and link it to an `AudioAnalyzerNode`.
 - BBFx listens to the default audio input of Windows: check it in the sound settings.
@@ -2957,31 +2930,31 @@ Typically a GL state conflict between outputs and the main viewport. Try:
 
 ### Status bar shows *"MIDI: Off"*
 
-- No MIDI device detected. Plug the device in before launching the Studio.
+- No MIDI device detected. A device can be plugged in at any time: it is recognized within a few seconds. Another program may be holding it: close that program.
 - In the console: `dbg.midi_devices()` lists devices; `dbg.midi_open(0)` opens the first one.
 
 ### I move a MIDI knob, nothing happens
 
 - Check in **Connect → MIDI Activity** that messages arrive (they should appear in the log).
 - If yes but no effect: no active binding. Open **Connect → MIDI Mapping**, inspect the bindings table, or run **MIDI Learn** on the desired target.
-- Check the channel: if the CC arrives on a filtered channel, no effect.
+- A binding made on a channel answers only to this channel.
+- A control linked to a fader or a pad answers only in Performance Mode.
 - Bindings have **Min/Max** — if both are 0, the value does not move.
 
 ### MIDI bindings are lost at the next launch
 
-- Save via **Connect → Save Mapping As...** to a preset file
-- Reload via **Connect → Load Mapping Preset ▶**
-- Bindings are also saved inside the `.bbfx-project` when it is explicitly saved
+- Bindings are saved in the project: save it (**Ctrl+S**).
+- To use them in another project: **Connect → Save Mapping As...**, then **Connect → Load Mapping Preset ▶**.
 
 ## Node Editor
 
-### *"Smart wire: no compatible ports found"* in the console
+### *"Smart wire: no compatible ports"*
 
 Ctrl+L tried to auto-link two selected nodes, but no compatible port pair was found. Create the link manually (drag from one pin to the other).
 
-### *"Pasted 0 nodes"* after Ctrl+V
+### Ctrl+V pastes nothing
 
-The internal clipboard is empty (no previous Ctrl+C) or the last copied selection was empty.
+Nothing was copied: select nodes in the Node Editor, then **Ctrl+C**. When the Timeline has the keyboard, **Ctrl+C** and **Ctrl+V** deal with keyframes.
 
 ### The selection rectangle does not appear
 
@@ -2991,27 +2964,34 @@ The rectangle is triggered by click-drag in an **empty** area (no node or link u
 
 ### No render on the open output window
 
-- Check that the output is **active** in **Output Manager** (checkbox)
+- In **Output Manager**, check its **Monitor**, then click **Fullscreen**.
+- In **Master View**, check that the output is not hidden.
 - From the console: `dbg.output_list()` to list slots
 - Try a warp reset: `dbg.output_warp_reset(0)`
 - Press **F11** to toggle fullscreen / windowed
 
+### The projected picture is cut on the sides, or at the top and bottom
+
+An output fills its screen without distorting the picture: when the two shapes differ, the edges that overflow are cut, as in the 3D view. To choose the part shown yourself, assign a **zone** to this output: a zone fills the output exactly.
+
 ### Output image upside down or distorted
 
-- *Fixed since I-FIX-4* for vertical flip. If still present, **Ctrl+Shift+1** (PANIC ALL) to reset all warps.
-- In **Output Manager → Warp tab**, click **Reset** on the relevant output.
+- In **Output Manager**, click **Reset Warp** and **Reset Grid** for this output.
+- **PANIC Warp** puts back the corners of every output; **Ctrl+Shift+1** (PANIC ALL) resets everything.
+- Check the direction of the screen in the display settings of Windows, and the menu of the projector.
 
 ### Crash when adding a 2nd or 3rd output
 
-- Check GPU compatibility (requires OpenGL 3.3 core + shared FBO)
-- On AMD: some drivers have issues with cross-DC `wglMakeCurrent` — make sure drivers are up to date.
+- Update the driver of the graphics card: each output is a window drawn by OpenGL 3.3.
+- Join to the report the file left in `%APPDATA%\BBFx\crashes`.
 
 ## Performance and FPS
 
 ### Very low FPS (< 30)
 
-- **Settings → Render scale**: lower to 0.5 or 0.25
-- High node count: temporarily bypass non-essential nodes via the **Effect Rack** (**F9**)
+- **Connect → Performance Meter** says what costs the most (chapter 26).
+- **Settings**: lower **Render scale**, or tick **Lower it when the graphics card falls behind**.
+- Turn off the nodes you do not need in the **Effect Rack** (**F9**).
 - Heavy shaders: in the `ShaderFxNode` Inspector, reduce `complexity`, `octaves` or `iterations` when the shader has one
 - Too many image effects: turn them off one by one in the **Compositor Stack** (**O** button)
 
@@ -3024,13 +3004,14 @@ The rectangle is triggered by click-drag in an **empty** area (no node or link u
 
 ### I cannot find my presets
 
-They are in `Documents\BBFx\presets`, and under *My presets* in the Preset Browser.
+They are in `Documents\BBFx\presets`, and under **My Presets** in the Preset Browser.
 
 ### Video export produces frames but no .mp4 file
 
-Expected: the export writes a **PNG sequence**. Use `ffmpeg` to assemble, e.g.:
+An MP4 file needs `ffmpeg` on this PC: `winget install ffmpeg`, then start BBFx again. Without it, the export writes images and the sound (`sound.wav`) in a dated folder. Once `ffmpeg` is installed, they can be put together:
+
 ```
-ffmpeg -framerate 30 -i frame_%06d.png -c:v libx264 -pix_fmt yuv420p out.mp4
+ffmpeg -framerate 60 -i frame_%06d.png -i sound.wav -c:v libx264 -pix_fmt yuv420p film.mp4
 ```
 
 ## Misc
@@ -3045,7 +3026,7 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.5.3** (**Help → About**)
+- Check you are in version **3.6.1** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 
@@ -3053,19 +3034,22 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### A plugin fails to load with "sandbox violation"
 
-The plugin attempted to use a restricted API (io, debug, os.execute, require("ffi"), etc.). Check the **Plugin Errors** panel (Ctrl+Shift+E) for details. The plugin is automatically disabled — contact the plugin author.
+The plugin used something no plugin may reach: `io`, `os.execute`, `debug`, `require("ffi")`… It stays stopped. **Plugins → Errors** (**Ctrl+Shift+E**) gives the detail; its author must change it.
+
+### A plugin that worked before finds `nil`
+
+Since 3.6.1 a plugin receives only a written list of functions. If a plugin used a class of the engine (`bbfx.Animator`, `bbfx.Engine`, a node class), it must be changed by its author: the node it declares receives `self`, which gives its name, its ports and the objects linked to it.
 
 ### Installed plugin nodes do not appear in the menu
 
-- Ensure the plugin state is **Enabled** (green badge in Plugin Manager)
-- Plugin nodes appear under the **Community** category in the node creation menu
-- Try **Plugins → Manage... → right-click → Reload**
+- Turn the plugin on: tick its box in **Plugins → Manage...**, its word becomes **ENABLED**.
+- Its nodes are in **Create Node → Community**.
+- After a change to the plugin, use **... → Reload**.
 
-### Community Browser shows "Failed to fetch index"
+### Community Browser shows "Community index load failed"
 
-- Check your internet connection
-- The Community Browser fetches from GitHub — verify access to `api.github.com`
-- A local cache is used when offline (from `~/Documents/BBFx/.community-cache/`)
+- Check the internet connection, and the access to `raw.githubusercontent.com`.
+- Without a connection, the list read last time is shown (`Documents\BBFx\.community-cache`).
 
 ---
 
@@ -3086,4 +3070,4 @@ The plugin attempted to use a restricted API (io, debug, os.execute, require("ff
 | `dbg.plugin_scan()` | Re-scan plugin directories |
 | `dbg.gamepad_count()` | Number of connected gamepads |
 | `dbg.community_search("query")` | Search community index |
-| `dbg.test()` | Internal test suite (673 assertions) |
+| `dbg.test()` | Internal test suite |

@@ -19,7 +19,7 @@ MixerNode::MixerNode(const std::string& name) : AnimationNode(name) {
 
 void MixerNode::update() {
     auto& in = getInputs();
-    int mode = static_cast<int>(in.at("mode")->getValue());
+    const int mode = choiceFromInput("mode");
     float result = 0, maxV = -1e9f, minV = 1e9f, sum = 0;
     float wSum = 0, wAcc = 0; // pour le mode weighted
     int count = 0;

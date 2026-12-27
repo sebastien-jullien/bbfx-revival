@@ -11,6 +11,7 @@
 #include <OgreRenderTexture.h>
 #include <SDL3/SDL.h>
 #include <imgui.h>
+#include <map>
 #include <memory>
 
 namespace bbfx {
@@ -34,6 +35,8 @@ public:
     /// Dessine le décor montré, ou les deux d'un passage, puis les effets d'image. `keep` : l'image compte pour les effets de
     /// traînée ; faux quand la même image est redessinée.
     void updateRenderTarget(bool keep = true);
+    /// Dessine ce décor en petit, sans le montrer : ses matières et ses modèles sont alors prêts.
+    void drawHidden(const std::shared_ptr<Stage>& stage);
     /// Image montrée partout, effets compris : vue du Studio, mode Performance, sorties, captures, export.
     Ogre::TexturePtr getShownImage() const;
     /// Même image, pour ImGui::Image().
@@ -76,15 +79,29 @@ private:
         explicit StageImage(const std::string& name) : name(name), buffers(name + "_Effects") {}
         std::string name;
         OwnedTexture scene;
+        OwnedTexture depth;             // rendu classique : copie de la profondeur, si un effet la demande
+        ImageDepth measured;            // distance des points de `scene`
         ImageBuffers buffers;
         std::weak_ptr<Stage> stage;     // celui dont `buffers` garde l'image précédente
         bool common = true;             // le décor commun
         HdrHistory history;
+        void release() { measured = {}; scene.release(); depth.release(); buffers.release(); history.release(); }
     };
-    StageImage mImages[2] = {StageImage("StudioRenderTexture"), StageImage("StudioLeavingTexture")};
+    /// Un point de vue sur le spectacle : ses images, ses effets et ce qu'il garde d'une image à l'autre.
+    struct Sight {
+        explicit Sight(const std::string& name)
+            : name(name), images{StageImage(name + "RenderTexture"), StageImage(name + "LeavingTexture")}, master(name + "Master"), chain(name + "Hdr") {}
+        ~Sight() { release(); }
+        void release();
+        std::string name;
+        StageImage images[2];
+        OwnedTexture mixed;             // les deux décors d'un passage, mélangés
+        ImageBuffers master;
+        HdrChain chain;
+    };
+    Sight mSight{"Studio"};                                 // l'image commune
+    std::map<int, std::unique_ptr<Sight>> mZoneSights;      // par sortie dont la zone a sa caméra
     StageImage mWarmingImage{"StudioWarmingTexture"};
-    OwnedTexture mMixed;                // les deux décors d'un passage, mélangés
-    ImageBuffers mMasterBuffers{"StudioMaster"};
     Ogre::TexturePtr mShownImage;
     bool mAidsShown = true;
 
@@ -92,14 +109,20 @@ private:
     Look mLook;
     void forgetScene(Ogre::SceneManager* scene) override;
 
-    HdrChain mChain{"StudioHdr"}, mWarmingChain{"StudioWarmingHdr"};
+    HdrChain mWarmingChain{"StudioWarmingHdr"};
     StageLight mStageLight;
     float mTime = 0.0f, mDt = 0.0f;
 
     /// Image réservée à ce décor, en laissant à l'autre la sienne.
-    StageImage& imageOf(const std::shared_ptr<Stage>& stage, const StageImage* other);
-    Ogre::TexturePtr drawStage(const std::shared_ptr<Stage>& stage, StageImage& image, uint32_t width, uint32_t height, bool keep);
-    Ogre::TexturePtr mixStages(const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming);
+    static StageImage& imageOf(Sight& sight, const std::shared_ptr<Stage>& stage, const StageImage* other);
+    /// Relève la distance des points de l'image qui vient d'être dessinée.
+    void measure(StageImage& image, const HdrChain& chain, const Ogre::Camera& camera);
+    Ogre::TexturePtr drawStage(const std::shared_ptr<Stage>& stage, StageImage& image, HdrChain& chain, uint32_t width, uint32_t height, bool keep);
+    Ogre::TexturePtr mixStages(OwnedTexture& mixed, const std::string& name, const Stages::Mix& mix, const Ogre::TexturePtr& leaving, const Ogre::TexturePtr& coming);
+    /// Le décor montré, ou les deux d'un passage, puis les effets de l'image finie.
+    Ogre::TexturePtr compose(Sight& sight, uint32_t width, uint32_t height, bool keep);
+    /// Donne leur image aux sorties dont la zone a sa propre caméra.
+    void drawZones();
 
     uint32_t mRTWidth = 1280;
     uint32_t mRTHeight = 720;

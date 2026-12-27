@@ -3,7 +3,7 @@
 -- Lancé par bbfx-tests.ps1 depuis un autre dossier, sans les outils de développement, sur un
 -- dossier du programme en lecture seule. Les essais eux-mêmes ne sont pas livrés : ils viennent du dépôt.
 
-package.path = (os.getenv("BBFX_REPO") or "."):gsub("\\", "/") .. "/bbfx-revival/lua/?.lua;" .. package.path
+package.path = (os.getenv("BBFX_REPO") or "."):gsub("\\", "/") .. "/lua/?.lua;" .. package.path
 local T = require "tests.harness"
 
 local function exists(path) local f = io.open(path, "rb"); if f then f:close() end; return f ~= nil end

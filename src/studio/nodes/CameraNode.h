@@ -1,5 +1,6 @@
 #pragma once
 #include "../../core/AnimationNode.h"
+#include "../../core/Pace.h"
 #include "../../core/ParamSpec.h"
 #include <OgreSceneManager.h>
 #include <OgreCamera.h>
@@ -9,6 +10,7 @@ class CameraNode : public AnimationNode {
 public:
     CameraNode(const std::string& name, Ogre::SceneManager* scene);
     void update() override;
+    void restartAt(double seconds) override { mTime = static_cast<float>(seconds); mFlyPos = 0.0f; mFlyDir = 1.0f; mAimed = mTransitioning = false; mPace.restart(); }
     void setEnabled(bool en) override;
     void cleanup() override;
     std::string getTypeName() const override { return "CameraNode"; }
@@ -32,6 +34,7 @@ private:
     Ogre::SceneNode* mScriptPlace = nullptr;    // sans le Studio : support que le script avait donné à la caméra
     Ogre::SceneNode* mOwnNode = nullptr;
     ParamSpec mSpec;
+    Pace mPace;
     float mTime = 0.0f;
     float mOriginalFov = 45.0f;
 

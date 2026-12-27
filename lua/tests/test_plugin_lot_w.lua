@@ -76,7 +76,7 @@ check("W-023", "example-sdf-raymarch/shaders/sdf_raymarch.frag exists",
       bbfx.fs.exists("lua/plugins/example-sdf-raymarch/shaders/sdf_raymarch.frag"))
 
 -- ── Documentation files (I-1534, I-1535) ──────────────────────────────
-local docsRoot = (os.getenv("BBFX_REPO") or "../../../..") .. "/docs"
+local docsRoot = (os.getenv("BBFX_REPO") or "../../..") .. "/docs"
 local docs = {
     "plugin-api.md",
     "plugin-authoring-guide.md",

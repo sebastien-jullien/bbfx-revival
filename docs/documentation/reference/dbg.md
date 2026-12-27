@@ -1,0 +1,658 @@
+# Toutes les commandes dbg
+
+Les **516 commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. Entre crochets : ce qui peut être laissé de côté.
+
+> Beaucoup de ces commandes servent aux essais du programme. Celles des premières familles sont utiles à tout le monde.
+
+Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les-valeurs-et-les-réglages), [Les liens et le graphe](#les-liens-et-le-graphe), [Les presets et les projets](#les-presets-et-les-projets), [La vue 3D et la caméra](#la-vue-3d-et-la-caméra), [Les textures, les matières et les shaders](#les-textures-les-matières-et-les-shaders), [La vidéo](#la-vidéo), [Les effets d'image](#les-effets-dimage), [La galerie et le guide](#la-galerie-et-le-guide), [La musique et la partition](#la-musique-et-la-partition), [Les scènes, les plans et les prises](#les-scènes-les-plans-et-les-prises), [L'image](#limage), [La timeline, le tempo et les accords](#la-timeline-le-tempo-et-les-accords), [Le mode Performance](#le-mode-performance), [Le Set Editor](#le-set-editor), [Le son](#le-son), [Le MIDI](#le-midi), [Les manettes et les liaisons](#les-manettes-et-les-liaisons), [OSC et Art-Net](#osc-et-art-net), [Les sorties](#les-sorties), [Les panneaux, le clavier et la souris](#les-panneaux-le-clavier-et-la-souris), [L'export](#lexport), [Les plugins et la communauté](#les-plugins-et-la-communauté), [Un show sur plusieurs PC](#un-show-sur-plusieurs-pc), [Les commandes à distance](#les-commandes-à-distance), [Le réseau](#le-réseau), [Les essais](#les-essais).
+
+## Les nœuds
+
+| Commande | Rôle |
+|---|---|
+| `dbg.create(typeName, nodeName)` | Crée un nœud. La création se fait entre deux images : attends quelques images avant de le lire. |
+| `dbg.create_with_param(typeName, nodeName, paramName, paramValue)` | Crée un nœud avec un réglage déjà fait. |
+| `dbg.create_with_shader(nodeName, vertShader, fragShader)` | Crée un ShaderFxNode avec un shader de forme et un shader de couleur. |
+| `dbg.delete(nodeName)` | Supprime un nœud. L'horloge `time` est refusée. |
+| `dbg.ui_delete(nodeName)` | Supprime un nœud comme la touche Suppr : annulable. |
+| `dbg.rename(from, to)` | Renomme un nœud, comme l'Inspector. |
+| `dbg.list()` | Écrit et rend la liste des nœuds. |
+| `dbg.visible_nodes()` | Rend les nœuds montrés à l'écran, sans les nœuds de service. |
+| `dbg.types()` | Rend la liste des types de nœuds. |
+| `dbg.node_type(name)` | Rend le type d'un nœud. |
+| `dbg.inspect(nodeName)` | Écrit dans le terminal toutes les entrées, sorties et réglages d'un nœud. |
+| `dbg.node_state(name)` | Rend l'état complet d'un nœud : entrées, sorties et réglages. |
+| `dbg.node_error(name)` | Rend l'erreur en cours d'un nœud, ou un texte vide. |
+| `dbg.set_enabled(nodeName, en)` | Allume ou éteint un nœud. |
+| `dbg.is_enabled(nodeName)` | Dit si un nœud est allumé. |
+| `dbg.ui_enable(name, enabled)` | Allume ou éteint un nœud comme le menu de l'éditeur : annulable. |
+| `dbg.clear()` | Supprime tous les nœuds, sauf l'horloge. |
+| `dbg.transform(nodeName, px, py, pz)` | Place un objet à une position. |
+| `dbg.reparent(child, newParent)` | Attache un objet à un autre. |
+| `dbg.attach_to_camera(nodeName)` | Attache un objet à la caméra, pour essai. |
+| `dbg.node_visible(name)` | Dit si l'objet d'un nœud est affiché. |
+| `dbg.update_count(name)` | Nombre de calculs faits par un nœud depuis sa création. |
+| `dbg.trace(nodeName)` | Écrit dans le terminal les entrées d'un nœud et ce qui les alimente, ses sorties et ses réglages. |
+| `dbg.capture_graph([names])` | Rend les nœuds donnés, ou tous, avec leurs liens et leurs réglages. |
+| `dbg.failed_creations()` | Rend les créations demandées puis ratées depuis le dernier appel. |
+
+## Les valeurs et les réglages
+
+| Commande | Rôle |
+|---|---|
+| `dbg.set(nodeName, portName, value)` | Donne une valeur à une entrée. |
+| `dbg.get(nodeName, portName)` | Lit la valeur d'une entrée ou d'une sortie. |
+| `dbg.has_input(node, port)` | Dit si un nœud a cette entrée. |
+| `dbg.set_param(nodeName, paramName, value)` | Change un réglage, donné en texte. |
+| `dbg.get_param(name, param)` | Lit un réglage, dans son type. |
+| `dbg.input_range()` | Rend la plus petite et la plus grande valeur que propose l'Inspector pour une entrée. |
+| `dbg.set_param_json(name, param, value)` | Change un réglage depuis son écriture JSON. |
+| `dbg.param_defs(name)` | Rend la description des réglages d'un nœud : type, valeur, plage, choix. |
+| `dbg.ui_set(node, port, value)` | Change une entrée comme un curseur de l'Inspector : annulable. |
+| `dbg.ui_param(node, name, value)` | Change un réglage comme l'Inspector : annulable. |
+| `dbg.live_set(node, port, value)` | Pousse une valeur comme un contrôleur : le projet n'est pas marqué comme modifié. |
+| `dbg.entity_inputs(name)` | Rend les entrées d'un nœud qui attendent un lien vers un autre nœud. |
+
+## Les liens et le graphe
+
+| Commande | Rôle |
+|---|---|
+| `dbg.link(fromNode, fromPort, toNode, toPort)` | Relie une sortie à une entrée. |
+| `dbg.ui_link()` | Relie comme la souris dans l'éditeur : annulable. |
+| `dbg.unlink(fromNode, fromPort, toNode, toPort)` | Retire un lien. |
+| `dbg.links()` | Écrit et rend la liste des liens. |
+| `dbg.graph_links()` | Rend les liens sous la forme `nœud.port -> nœud.port`. |
+| `dbg.graph_order()` | Rend l'ordre de calcul des nœuds. |
+| `dbg.graph_builds()` | Nombre de fois où l'ordre de calcul a été refait. |
+| `dbg.graph_ms()` | Durée du calcul du graphe pour une image, en millisecondes. |
+| `dbg.check_graph()` | Cherche les incohérences entre les nœuds et le graphe. Liste vide si tout va bien. |
+| `dbg.fx_reorder(sceneObj, fxList)` | Change l'ordre des effets d'un objet. |
+| `dbg.select(nodeName)` | Sélectionne un nœud. |
+| `dbg.select_nodes(…)` | Sélectionne plusieurs nœuds. |
+| `dbg.selected()` | Rend le nœud sélectionné. |
+| `dbg.selection()` | Rend tous les nœuds sélectionnés. |
+| `dbg.clear_selection()` | Ne choisit plus rien. |
+| `dbg.ui_enable_selection()` | Allume ou éteint tous les nœuds sélectionnés, comme le menu de l'éditeur : annulable. |
+| `dbg.shown_pins()` | Rend les entrées affichées sur un nœud de l'éditeur. |
+| `dbg.group(name)` | Groupe les nœuds sélectionnés, sous un nom. |
+| `dbg.ungroup(name)` | Défait un groupe. |
+| `dbg.list_groups()` | Rend la liste des groupes. |
+| `dbg.comment(nodeName, text)` | Pose un commentaire sur un nœud. |
+| `dbg.get_comment(nodeName)` | Lit le commentaire d'un nœud. |
+| `dbg.collapse(nodeName, collapsed)` | Replie ou déplie un nœud. |
+| `dbg.is_collapsed(nodeName)` | Dit si un nœud est replié. |
+| `dbg.align(edge)` | Aligne les nœuds sélectionnés : top, bottom, left ou right. |
+| `dbg.distribute(direction)` | Répartit les nœuds sélectionnés : `horizontally` ou `vertically`. |
+| `dbg.layout_nodes(names)` | Range des nœuds en colonnes. |
+| `dbg.node_pos(name)` | Rend la place d'un nœud dans l'éditeur. |
+| `dbg.undo()` | Annule la dernière action. |
+| `dbg.redo()` | Rétablit l'action annulée. |
+| `dbg.undo_depth()` | Nombre d'actions annulables. |
+| `dbg.redo_depth()` | Nombre d'actions rétablissables. |
+| `dbg.bookmark_set(index)` | Dit si une vue du Node Editor est gardée sous ce numéro, de 1 à 9. |
+
+## Les presets et les projets
+
+| Commande | Rôle |
+|---|---|
+| `dbg.presets()` | Rend la liste des presets. |
+| `dbg.preset(presetName, [object])` | Ajoute un preset à la scène. Avec le nom d'un objet, l'y relie. |
+| `dbg.load_preset(name)` | Ajoute un preset et rend le numéro de cette copie. |
+| `dbg.unload_preset(id)` | Retire la copie d'un preset, par son numéro. |
+| `dbg.preset_info(id)` | Rend les nœuds et les liens d'une copie de preset. |
+| `dbg.new()` | Commence un projet vide. |
+| `dbg.save(path)` | Enregistre le projet dans un fichier. |
+| `dbg.load(path)` | Ouvre un projet. |
+| `dbg.open_template(name)` | Ouvre un modèle. |
+| `dbg.open_demo(name)` | Ouvre un exemple technique. |
+| `dbg.load_problems()` | Rend les problèmes rencontrés au dernier chargement. |
+| `dbg.project_path()` | Rend le chemin du projet ouvert. |
+| `dbg.project_modified()` | Dit si le projet a des changements non enregistrés. |
+| `dbg.window_title()` | Rend le titre de la fenêtre. |
+| `dbg.autosave()` | Enregistre tout de suite la copie de secours. |
+| `dbg.recoverable()` | Rend la copie de secours proposée, s'il y en a une. |
+| `dbg.recover()` | Ouvre la copie de secours. |
+| `dbg.request(gesture, [what])` | Fait un geste du menu File : `new`, `open`, `demo`, `template` ou `exit`, avec le nom du fichier s'il en faut un. |
+| `dbg.asking_to_leave()` | Dit si la question « Unsaved changes » est affichée. |
+| `dbg.answer_leave(answer)` | Répond à la question « Unsaved changes » : `save`, `discard` ou `cancel`. |
+| `dbg.choose_file(path)` | Répond à la prochaine fenêtre de choix de fichier. |
+| `dbg.file_dialogs()` | Nombre de fenêtres de choix de fichier demandées. |
+| `dbg.drop_file(path)` | Dépose un fichier sur la fenêtre. |
+| `dbg.json_get(path, pointer)` | Lit une valeur dans un fichier de projet. |
+| `dbg.json_set(path, pointer, value)` | Change une valeur dans un fichier de projet. |
+| `dbg.state_json(pointer)` | Lit une valeur du projet ouvert, comme elle serait enregistrée. |
+| `dbg.preset_groups()` | Rend les groupes du panneau **Presets** et leur nombre de lignes. |
+| `dbg.preset_search(words)` | Cherche dans le panneau **Presets**. |
+| `dbg.held_code()` | Rend les nœuds dont le code Lua attend ton accord. |
+| `dbg.allow_code()` | Donne ton accord au code Lua du projet. |
+| `dbg.asking_about_code()` | Dit si la question sur le code Lua est à l'écran. |
+| `dbg.write_code(name, source)` | Donne un code à un LuaAnimationNode, comme le bouton **Apply**. |
+| `dbg.document_text()` | Rend le projet ouvert, tel qu'il serait enregistré. |
+| `dbg.modified_by()` | Rend ce qui a changé dans le projet depuis l'enregistrement. |
+| `dbg.own_session(own)` | Essai : prend ou rend la session de travail. |
+
+## La vue 3D et la caméra
+
+| Commande | Rôle |
+|---|---|
+| `dbg.screenshot(filename)` | Enregistre l'image de la vue 3D dans un fichier PNG. |
+| `dbg.window_shot(path)` | Enregistre l'image de la fenêtre entière, panneaux compris. |
+| `dbg.window_size(w, h)` | Change la taille de la fenêtre. |
+| `dbg.fps()` | Rend le nombre d'images par seconde. |
+| `dbg.camera_mode(mode)` | Règle le mouvement du CameraNode. |
+| `dbg.camera_move(x, y, z)` | Place la caméra de l'éditeur. |
+| `dbg.camera_orbit(yaw, pitch)` | Tourne la caméra de l'éditeur autour de son centre. |
+| `dbg.camera_state()` | Rend la distance et le centre visé par la caméra de l'éditeur. |
+| `dbg.editor_camera(on)` | Comme **View > Use Editor Camera** : `true` pour la caméra de travail, `false` pour celle du graphe. |
+| `dbg.handle_drag(tool, axis, dx, dy)` | Tire une poignée de l'objet choisi : outil (`translate`, `rotate` ou `scale`), axe (0 à 2) et mouvement de la souris. Rend `false` si aucun objet n'est choisi. |
+| `dbg.handle_offset()` | Rend ce que les poignées ont ajouté à la place, à la rotation et à la taille d'un nœud. |
+| `dbg.shown_place()` | Rend la place, la taille et l'orientation d'un objet dans la scène, celles de l'objet qui le porte comprises. |
+| `dbg.view_rect()` | Rend les bords de l'image de la vue 3D dans la fenêtre. |
+| `dbg.on_view()` | Rend l'endroit de la fenêtre où se voit un point de la scène. |
+| `dbg.drop_place()` | Rend le point de la scène où tomberait un objet déposé à cet endroit de la fenêtre. |
+| `dbg.render_size()` | Rend la taille de l'image calculée. |
+| `dbg.image_stats()` | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée. |
+| `dbg.image_change()` | Mesure la différence avec l'image de l'appel précédent. |
+| `dbg.blank_pictures()` | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir. |
+| `dbg.lockon_test()` | Essai : tour complet de la caméra autour d'un objet, avec huit images. |
+| `dbg.mesh_shown(name)` | Rend le fichier 3D affiché par un objet et son nombre de sommets. |
+| `dbg.mesh_inside_out(name)` | Rend la part des faces d'un objet qui sont à l'envers. |
+| `dbg.resources()` | Rend la mémoire utilisée, les textures, matières, objets 3D et shaders présents, et le nombre d'objets de la scène. |
+| `dbg.list_files(folder, suffix)` | Rend les fichiers d'un dossier qui ont une fin donnée. |
+| `dbg.camera_node(name)` | Rend la distance au centre et l'inclinaison d'un CameraNode. |
+| `dbg.particles()` | Rend le nombre de particules vivantes d'un ParticleNode, et combien naissent par seconde. |
+
+## Les textures, les matières et les shaders
+
+| Commande | Rôle |
+|---|---|
+| `dbg.texture_blend(nodeName, texA, texB, [mask])` | Crée un TextureBlendNode avec ses deux textures et son masque. |
+| `dbg.texture_cycle(nodeName, textures)` | Crée un TextureCycleNode avec sa liste de textures. |
+| `dbg.texture_feedback(nodeName, [blend])` | Crée un TextureFeedbackNode. |
+| `dbg.multi_texture_bank(nodeName, presets, [slotCount])` | Crée un MultiTextureBankNode avec ses bancs. |
+| `dbg.noise_texture(nodeName, [type])` | Crée un NoiseTextureNode. |
+| `dbg.spectrogram(nodeName, [colormap])` | Crée un SpectrogramTextureNode. |
+| `dbg.grayscale(nodeName, [sourceTex], [mix])` | Crée un GrayscaleNode. |
+| `dbg.fullscreen_overlay(nodeName, materialName, [mode])` | Crée un FullscreenOverlayNode avec sa matière. |
+| `dbg.billboard_layer(nodeName, materialName, [w], [h])` | Crée un BillboardLayerNode avec sa matière et sa taille. |
+| `dbg.material_bridge(nodeName, [matIn], [lighting])` | Crée un MaterialBridgeNode. |
+| `dbg.material_anim(nodeName, targetMaterial, [layerIdx])` | Crée un MaterialAnimNode pour une matière. |
+| `dbg.material_create(name, [from])` | Crée une matière, vide ou copiée d'une autre. |
+| `dbg.material_edit(matName, prop, r, g, b)` | Change une couleur d'une matière. |
+| `dbg.material_look(name)` | Rend la couleur et la brillance d'une matière, ou `nil` si elle n'existe pas. |
+| `dbg.object_material(name)` | Rend le nom de la matière portée par un objet. |
+| `dbg.programs_created()` | Rend le nombre de shaders créés depuis le lancement. |
+| `dbg.shader_apply(fragShader, targetNode)` | Applique un shader de couleur à un objet. |
+| `dbg.joystick_router(nodeName, [btn], [ax], [mode])` | Crée un JoystickRouterNode. |
+| `dbg.material_open(name)` | Ouvre une matière dans le Material Editor. |
+| `dbg.material_set(name, setting, value)` | Règle une matière physique : son nom, le réglage, la valeur. |
+| `dbg.material_get(name)` | Rend les réglages d'une matière physique. |
+| `dbg.material_names()` | Rend les matières proposées par l'Inspector. |
+| `dbg.mesh_normals(name)` | Dit si la lumière tombe juste sur un objet : 1 = parfaitement. |
+| `dbg.mesh_save(mesh, file, size, materials)` | Fabrication du pack : enregistre un objet 3D mis à la taille voulue. |
+| `dbg.meshes_missing()` | Rend les matières qui manquent aux objets livrés. |
+
+## La vidéo
+
+| Commande | Rôle |
+|---|---|
+| `dbg.video_library(nodeName, clips)` | Crée un VideoLibraryNode avec sa liste de vidéos. |
+| `dbg.video_slicer(nodeName, [clipNodeName])` | Crée un VideoSlicerNode relié à une vidéo. |
+| `dbg.video_crossfade(nodeName, [clipANodeName], [clipBNodeName])` | Crée un VideoCrossfadeNode relié à deux vidéos. |
+| `dbg.video_blitted_index(nodeName)` | Numéro de l'image vidéo affichée. |
+| `dbg.video_current_index(nodeName)` | Numéro de l'image vidéo en cours. |
+| `dbg.video_total_frames(nodeName)` | Nombre d'images de la vidéo. |
+| `dbg.video_time(nodeName)` | Position de la vidéo, en secondes. |
+| `dbg.video_duration(nodeName)` | Durée de la vidéo, en secondes. |
+| `dbg.video_decoded(nodeName)` | Nombre d'images lues dans le fichier. |
+| `dbg.video_is_reversed(nodeName)` | Dit si la vidéo est lue à l'envers. |
+| `dbg.video_set_reverse(nodeName, rev)` | Change le sens de lecture. |
+| `dbg.video_verify_seek(file, targetIdx)` | Essai : compare une image atteinte directement et la même image atteinte pas à pas. |
+| `dbg.video_verify_mirror(fwdFile, revFile, fwdIdx)` | Essai : vérifie qu'une vidéo inversée est bien le miroir de l'autre. |
+| `dbg.videos()` | Rend les vidéos disponibles. |
+| `dbg.video_import(path)` | Convertit une vidéo et l'ajoute, comme un dépôt sur la fenêtre. |
+| `dbg.video_busy()` | Dit si une conversion est en cours. |
+| `dbg.loading()` | Rend le nombre d'images, de matières et d'objets en cours de lecture. |
+| `dbg.waiting()` | Dit si quelque chose de demandé n'est pas encore à l'image. |
+
+## Les effets d'image
+
+| Commande | Rôle |
+|---|---|
+| `dbg.effects()` | Rend la liste des effets d'image. |
+| `dbg.effect_settings(node)` | Rend les réglages de l'effet d'un nœud. |
+| `dbg.effect_chain()` | Rend les effets dans leur ordre d'application. |
+| `dbg.effect_move(node, rank)` | Déplace un effet dans la chaîne. |
+| `dbg.effect_solo(node)` | N'affiche que cet effet ; un deuxième appel rend les autres. |
+| `dbg.postprocess_list()` | Écrit la liste des effets actifs. |
+| `dbg.postprocess_add(name, materialName)` | Ajoute un effet à la main, à partir d'une matière. |
+| `dbg.postprocess_remove(name)` | Retire un effet ajouté à la main. |
+| `dbg.postprocess_order(name, pos)` | Change la place d'un effet ajouté à la main. |
+| `dbg.postprocess_param(effectName, param, value)` | Change un réglage d'un effet ajouté à la main. |
+| `dbg.postprocess_enable(name, enabled)` | Allume ou éteint un effet ajouté à la main. |
+| `dbg.postprocess_clear()` | Retire tous les effets ajoutés à la main. |
+
+## La galerie et le guide
+
+| Commande | Rôle |
+|---|---|
+| `dbg.gallery_open(on)` | Montre ou cache la galerie. |
+| `dbg.gallery_page(page)` | Va à une page : 1 = Shows, 2 = Scenes, 3 = Effects, 4 = Technical examples, 5 = Your music. |
+| `dbg.gallery_play(kind, key)` | Joue un contenu : `show`, `scene`, `effect` ou `example`, puis son nom de fichier. |
+| `dbg.gallery_explain(kind, key)` | Ouvre un contenu avec son guide, comme **How it's made**. |
+| `dbg.gallery_add(kind, key)` | Ajoute une scène ou un effet au projet ouvert. |
+| `dbg.gallery_compose(track)` | Écrit un show pour un morceau, comme la page **Your music**. |
+| `dbg.gallery_showcase()` | Lance le **Showcase**. |
+| `dbg.gallery_tour()` | Lance la visite guidée. |
+| `dbg.gallery_escape()` | Revient en arrière, comme la touche Échap. |
+| `dbg.gallery_controls()` | Montre ou cache les commandes pendant qu'un contenu joue. |
+| `dbg.gallery_describe(kind, key)` | Rend le titre, la phrase, la famille et les chiffres d'un contenu. |
+| `dbg.gallery_state()` | Rend l'état de la galerie : page, contenus, ce qui joue, erreurs. |
+| `dbg.gallery_spoiled()` | Rend les aperçus qui n'ont pas pu être lus. |
+| `dbg.guide_turn(pages)` | Tourne les pages du guide : 1 = suivante, -1 = précédente. |
+| `dbg.guide_do()` | Fait l'étape du guide à ta place. |
+| `dbg.show_open(name, [play])` | Ouvre le projet d'un show livré, et le joue si tu ajoutes `true`. |
+
+## La musique et la partition
+
+| Commande | Rôle |
+|---|---|
+| `dbg.music_load(path)` | Ouvre un morceau. |
+| `dbg.music_play()` | Lance la lecture. |
+| `dbg.music_pause()` | Met en pause. |
+| `dbg.music_position()` | Rend la position du morceau, en secondes. |
+| `dbg.music_info()` | Rend tout ce que BBFx sait du morceau : tempo, durée, coups, volume, retard. |
+| `dbg.music_grid(bpm, firstBeat)` | Corrige le tempo et le premier temps, en secondes. |
+| `dbg.music_wait()` | Attend la fin de l'analyse du morceau. |
+| `dbg.music_map_write(partition, out)` | Fabrication du pack : écrit la carte exacte d'un morceau. |
+| `dbg.listen(on)` | Écoute l'entrée son (`true`) ou le morceau (`false`). |
+| `dbg.heard()` | Rend ce que BBFx entend : graves, médiums, aigus, énergie, coups. |
+| `dbg.hear(frequency, strength)` | Fait entendre un son fabriqué : fréquence et force. Une force nulle rend l'écoute normale. |
+| `dbg.clock_source([source])` | Lit ou choisit ce qui bat la mesure : `manual` ou `midi_clock`. |
+| `dbg.midi_clock()` | Rend l'état de l'horloge MIDI reçue. |
+| `dbg.show_state()` | Rend ce que joue le show : battement, tempo, scène, plan. |
+| `dbg.score_list()` | Écrit les sections de la partition. |
+| `dbg.score_section()` | Rend le nom de la section en cours. |
+| `dbg.score_edit(gesture, rank, [bar], [bars], [name])` | Modifie la partition : `insert`, `duplicate`, `place`, `rename` ou `erase`, puis le rang de la section. Les mesures se comptent à partir de 0. |
+| `dbg.score_pending()` | Rend le saut qui attend la prochaine mesure. |
+| `dbg.score_text()` | Rend la partition écrite en Lua. |
+| `dbg.score_json()` | Rend la partition sous forme de table. |
+| `dbg.section_point(section, [part])` | Rend la place d'une section à l'écran. |
+
+## Les scènes, les plans et les prises
+
+| Commande | Rôle |
+|---|---|
+| `dbg.scene_list()` | Rend les scènes du projet, leur état et leurs nœuds. |
+| `dbg.scene_show(name, [grid])` | Montre une scène ; un second nombre la fait attendre ce nombre de battements. Un nom vide montre le décor commun. |
+| `dbg.scene_mix()` | Rend ce qui est à l'image : la scène d'avant, la nouvelle, le passage en cours. |
+| `dbg.scene_make(name, nodes)` | Fait une scène avec des nœuds. |
+| `dbg.scene_move(scene, nodes)` | Range des nœuds dans une scène. |
+| `dbg.scene_dissolve(scene)` | Sort les nœuds d'une scène et retire la scène. |
+| `dbg.scene_save(scene, path)` | Enregistre une scène dans un fichier. |
+| `dbg.scene_add(path)` | Ajoute au projet une scène enregistrée. |
+| `dbg.scene_grid(beats)` | Règle le moment où les scènes entrent en mode Performance, en battements. |
+| `dbg.shot_play(name, [late])` | Lance un plan de caméra. |
+| `dbg.shot_take(name, [which])` | Donne à un plan le cadrage actuel, comme départ (`start`), fin (`end`) ou étape (`point`). |
+| `dbg.free_camera(on)` | Rend la caméra à la souris (`true`) ou aux plans (`false`). |
+| `dbg.view_now()` | Rend la place, la direction et l'angle de la caméra à l'image, et le plan qui la conduit. |
+| `dbg.take_record(file)` | Commence une prise, dans ce fichier. |
+| `dbg.take_finish()` | Termine la prise. |
+| `dbg.take_play(file)` | Rejoue une prise. |
+| `dbg.take_stop()` | Arrête la prise. |
+| `dbg.take_tracks(file)` | Change une prise en pistes de la Timeline. |
+| `dbg.take_state()` | Rend l'état de la prise en cours. |
+
+## L'image
+
+| Commande | Rôle |
+|---|---|
+| `dbg.hdr(on)` | Choisit le rendu à grande dynamique (`true`) ou le rendu classique (`false`). |
+| `dbg.is_hdr()` | Dit si le rendu à grande dynamique est choisi. |
+| `dbg.look(setting, value)` | Règle une valeur du panneau **Look**. |
+| `dbg.get_look(setting)` | Lit une valeur du panneau **Look**. |
+| `dbg.look_table(file)` | Choisit une table de couleurs (`.cube`). |
+| `dbg.reset_look()` | Remet le panneau **Look** à zéro. |
+| `dbg.mood(id)` | Choisit une ambiance. |
+| `dbg.moods()` | Rend les ambiances. |
+
+## La timeline, le tempo et les accords
+
+| Commande | Rôle |
+|---|---|
+| `dbg.tempo([bpm])` | Lit le tempo, ou le règle. |
+| `dbg.tempo_source(src)` | Choisit la source du tempo de `bbfx.tempo` : `manual`, `midi_clock` ou `audio`. |
+| `dbg.seek(beat)` | Place la tête de lecture sur un battement. |
+| `dbg.playhead()` | Rend la position de la tête de lecture. |
+| `dbg.timeline_paused([on])` | Met la Timeline en pause, ou dit si elle l'est. |
+| `dbg.keyframe(node, port, beat, value)` | Ajoute une image clé ; crée la piste s'il le faut. |
+| `dbg.select_keyframe(node, port, index)` | Sélectionne une image clé. |
+| `dbg.keyframe_beats(node, port)` | Rend les battements des images clés d'une piste. |
+| `dbg.lane_range(node, port)` | Rend les valeurs basse et haute d'une piste. |
+| `dbg.loop_region()` | Dit si la boucle est active, et rend son début et sa fin. |
+| `dbg.chord_span(name)` | Rend le début et la fin d'un accord. |
+| `dbg.chord_active(name)` | Dit si un accord est en cours. |
+| `dbg.chord_has_scene(name)` | Dit si un accord a une scène enregistrée. |
+| `dbg.rename_chord(from, to)` | Renomme un accord. |
+| `dbg.scene_capture(chordName)` | Enregistre la scène actuelle dans un accord. |
+| `dbg.scene_apply(chordName)` | Applique la scène d'un accord. |
+| `dbg.timeline_point(beat)` | Rend le point de l'écran d'un battement sur la règle. |
+| `dbg.chord_point(name, beat)` | Rend le point de l'écran d'un accord. |
+| `dbg.lane_point(node, port, beat, value)` | Rend le point de l'écran d'une valeur sur une piste. |
+| `dbg.record_start()` | Commence un enregistrement. |
+| `dbg.record_stop()` | Arrête l'enregistrement. |
+| `dbg.record_arm(node, port, replace)` | Arme une piste, comme **R**. Avec `true`, la prise remplace les images clés ; avec `false`, elle s'y ajoute. |
+| `dbg.record_value(node, port, value, beat)` | Enregistre une valeur dans la prise en cours, à un battement donné. |
+| `dbg.lane_value(node, port, beat)` | Rend la valeur d'une piste à un battement. |
+| `dbg.timeline_stop()` | Arrête et revient au début, comme **[]**. |
+| `dbg.timeline_test()` | Essai de `bbfx.timeline`. |
+| `dbg.lanes()` | Rend les pistes de la Timeline et leur nombre d'images clés. |
+| `dbg.timeline_view(beat, pixelsPerBeat)` | Place la vue de la Timeline : battement de gauche, pixels par battement. |
+
+## Le mode Performance
+
+| Commande | Rôle |
+|---|---|
+| `dbg.performance_mode([on])` | Entre dans le mode Performance ou en sort ; sans argument, dit s'il est actif. |
+| `dbg.mode(modeName)` | Change de mode : `design` ou `performance`. |
+| `dbg.trigger_page(page)` | Va à une page de pads. |
+| `dbg.trigger_page_add()` | Ajoute une page de pads. |
+| `dbg.trigger_set_action(page, idx, action)` | Donne une action à un pad. |
+| `dbg.trigger_set_macro(page, idx, actions)` | Donne une suite d'actions à un pad. |
+| `dbg.trigger_fire(page, idx)` | Appuie sur un pad puis le relâche. |
+| `dbg.trigger_momentary(page, idx, on)` | Rend un pad actif seulement tant qu'on appuie. |
+| `dbg.trigger_active(page, idx)` | Dit si un pad est allumé. |
+| `dbg.macro_running()` | Dit si une macro est en cours. |
+| `dbg.fader_assign(idx, nodeName, portName)` | Relie un fader à une entrée. |
+| `dbg.fader_get(idx)` | Rend l'entrée reliée à un fader. |
+| `dbg.fader(i, [part])` | Pousse un fader, de 0 à 1, puis rend son état : nœud, entrée, valeur. Sans seconde valeur, le fader ne bouge pas. Le premier porte le numéro 0. |
+| `dbg.fader_auto()` | Relie les faders libres, comme le bouton Auto-assign. |
+| `dbg.crossfade_capture(side)` | Enregistre la scène sur le côté A ou B du fondu. |
+| `dbg.crossfade_preset(side, preset)` | Met un preset sur le côté A ou B du fondu. |
+| `dbg.crossfade_set(pos)` | Place le curseur du fondu, de 0 (A) à 1 (B). |
+| `dbg.crossfade_auto(beats)` | Lance un fondu sur un nombre de battements. |
+| `dbg.crossfade_pos()` | Rend la position du fondu. |
+| `dbg.crossfading()` | Dit si un fondu automatique est en cours. |
+| `dbg.wheel()` | Rend les presets de la roue. |
+| `dbg.wheel_add(preset)` | Ajoute un preset à la roue. |
+| `dbg.wheel_remove(preset)` | Retire un preset de la roue. |
+| `dbg.wheel_fire(idx)` | Lance le preset d'une place de la roue. |
+| `dbg.bind_key(node, key)` | Relie une touche du clavier à un nœud, comme l'Effect Rack. |
+| `dbg.panic_all()` | Fait PANIC ALL : remet au repos déformations, raccords, DMX et partage d'image. |
+| `dbg.perf_layout()` | Rend la place à l'écran de chaque élément du mode Performance. |
+
+## Le Set Editor
+
+| Commande | Rôle |
+|---|---|
+| `dbg.set_list([set])` | Lit ou remplace la liste des segments, en JSON. |
+| `dbg.set_play([from])` | Lance le set, au début ou à partir d'un segment. |
+| `dbg.set_stop()` | Arrête le set. |
+| `dbg.set_step(direction)` | Passe au segment suivant (1) ou précédent (-1). |
+| `dbg.set_state()` | Rend l'état du set : numéro du segment, lecture en cours, battements écoulés, puis les parts d'image tenue et de noir du passage. |
+
+## Le son
+
+| Commande | Rôle |
+|---|---|
+| `dbg.audio_feed(amplitude, hertz)` | Envoie un son pur aux nœuds audio, sans micro : force et fréquence. |
+| `dbg.mic()` | Dit si le micro écoute. Avec `off`, l'éteint ; avec `plugged`, fait comme si on venait d'en brancher un. |
+| `dbg.audio_received()` | Nombre d'échantillons de son reçus. S'il grandit, le son arrive. |
+
+## Le MIDI
+
+| Commande | Rôle |
+|---|---|
+| `dbg.midi_devices()` | Rend les appareils MIDI branchés. |
+| `dbg.midi_open(index)` | Ouvre une entrée MIDI. |
+| `dbg.midi_close(index)` | Ferme une entrée MIDI. |
+| `dbg.midi_device(id)` | Rend le nom d'une entrée MIDI. |
+| `dbg.midi_ports([inputs], [outputs])` | Remplace les appareils par des appareils d'essai ; sans argument, revient aux vrais. |
+| `dbg.midi_in(port, elapsed, status, data1, data2)` | Fait arriver un message sur un appareil d'essai. |
+| `dbg.midi_inject(channel, status, data1, data2)` | Fait comme si un message MIDI venait d'arriver. |
+| `dbg.midi_poll()` | Écrit et rend les messages reçus pendant cette image. |
+| `dbg.midi_monitor(on)` | Écrit les messages reçus dans le terminal. |
+| `dbg.midi_activity(on)` | Allume ou éteint le relevé du panneau MIDI Activity. |
+| `dbg.midi_logged()` | Nombre de messages relevés par le panneau MIDI Activity. |
+| `dbg.midi_note_down(channel, note)` | Dit si une note est tenue. |
+| `dbg.midi_send(channel, status, data1, data2)` | Envoie un message MIDI. |
+| `dbg.midi_send_cc(outDev, ch, cc, value)` | Envoie un contrôleur MIDI. |
+| `dbg.midi_sent()` | Rend les messages envoyés aux appareils d'essai. |
+| `dbg.midi_clock_start(nodeName, bpm)` | Fait d'un MidiOutputNode l'horloge maître. |
+| `dbg.midi_clock_stop(nodeName)` | Arrête cette horloge. |
+| `dbg.midi_clock_status(nodeName)` | Écrit l'état de cette horloge. |
+| `dbg.midi_learn_fader(faderIndex)` | Attend un geste sur l'appareil pour le relier à un fader. |
+| `dbg.midi_learn_trigger(trigIndex)` | Attend un geste sur l'appareil pour le relier à un pad. |
+| `dbg.midi_learn_port(nodeName, portName)` | Attend un geste sur l'appareil pour le relier à une entrée. |
+| `dbg.midi_learn_cancel()` | Annule l'attente. |
+| `dbg.midi_bindings()` | Nombre de liaisons MIDI ; les écrit dans le terminal. |
+| `dbg.midi_bindings_json([text])` | Lit ou remplace les liaisons, en JSON. |
+| `dbg.midi_clear_bindings()` | Retire toutes les liaisons MIDI. |
+
+## Les manettes et les liaisons
+
+| Commande | Rôle |
+|---|---|
+| `dbg.gamepad_plug(on)` | Branche ou débranche une manette simulée, pour essai. |
+| `dbg.gamepad_move(name, value)` | Bouge une commande de la manette simulée : `leftStickX`, `buttonA`… De -1 à 1 pour un stick, 0 ou 1 pour un bouton. |
+| `dbg.gamepad_count([again])` | Rend le nombre de manettes connues. Avec `true`, refait la recherche. |
+| `dbg.gamepad_profile(path)` | Applique des liaisons de manette, par leur fichier. |
+| `dbg.learn_start(node, port)` | Attend un geste pour relier une commande à une entrée, comme **Learn** dans le Learn Panel. |
+| `dbg.learn_pending()` | Dit si le Learn Panel attend un geste. |
+| `dbg.learn_clear()` | Annule l'attente et efface toutes les liaisons du Learn Panel. |
+| `dbg.rack_learn_gamepad(node)` | Attend un bouton de manette pour un nœud, comme **G** dans l'Effect Rack. |
+
+## OSC et Art-Net
+
+| Commande | Rôle |
+|---|---|
+| `dbg.osc_send(dest, address, value)` | Envoie un message OSC avec un nombre décimal. |
+| `dbg.osc_send_int(port, address, value)` | Envoie un message OSC avec un nombre entier. |
+| `dbg.osc_send_group(port, addresses, value)` | Envoie le même nombre à plusieurs adresses OSC, dans un seul groupe (`#bundle`). |
+| `dbg.udp_port_free(port)` | Dit si un port UDP est libre sur cet ordinateur. |
+| `dbg.artnet_send(ip, universe, …)` | Montre dans le terminal le paquet Art-Net de ces canaux, de 0 à 1. N'envoie rien. |
+| `dbg.artnet_quick_assign(nodeName)` | Relie d'un coup les canaux d'un ArtnetOutputNode à l'analyse du son. Il faut un AudioAnalyzerNode. |
+
+## Les sorties
+
+| Commande | Rôle |
+|---|---|
+| `dbg.output_add(w, h)` | Ajoute une sortie et rend son numéro. |
+| `dbg.output_remove(id)` | Retire une sortie. |
+| `dbg.output_list()` | Écrit la liste des sorties. |
+| `dbg.outputs()` | Rend la liste des sorties. |
+| `dbg.output_state(id)` | Rend l'état complet d'une sortie. |
+| `dbg.output_open(w, h)` | Ouvre la sortie simple, d'une taille donnée. |
+| `dbg.output_close()` | Ferme la sortie simple. |
+| `dbg.output_fullscreen()` | Met la sortie simple en plein écran, ou en revient. |
+| `dbg.output_resolution(w, h)` | Change la taille de la sortie simple. |
+| `dbg.output_size(id, w, h)` | Change la taille d'une sortie. |
+| `dbg.output_rect(id)` | Rend la place de la fenêtre d'une sortie sur les écrans. |
+| `dbg.output_cover(id)` | Met une sortie en plein écran. |
+| `dbg.output_monitor(id, index)` | Place une sortie sur un écran. |
+| `dbg.output_share(id, name)` | Partage l'image d'une sortie sous un nom ; un nom vide arrête. Sans effet : le partage d'image n'est pas inclus. |
+| `dbg.output_warp(id, tl_x, tl_y, tr_x, tr_y, bl_x, bl_y, br_x, br_y)` | Place les quatre coins de l'image d'une sortie. |
+| `dbg.output_warp_reset(id)` | Remet les coins à leur place. |
+| `dbg.output_warp_panic()` | Remet les coins de toutes les sorties à leur place. |
+| `dbg.output_blend(id, left, right, top, bottom, gamma)` | Règle les bords fondus d'une sortie. |
+| `dbg.output_blend_reset(id)` | Retire les bords fondus. |
+| `dbg.output_gridwarp(id, row, col, x, y)` | Déplace un point de la grille d'une sortie. |
+| `dbg.output_gridwarp_reset(id)` | Remet la grille à plat. |
+| `dbg.wizard_start(slotId)` | Commence le calage en quatre clics. |
+| `dbg.wizard_click(nx, ny)` | Pose un coin pendant le calage. |
+| `dbg.wizard_cancel()` | Abandonne le calage. |
+| `dbg.wizard_state()` | Rend l'état du calage. |
+| `dbg.calibrating()` | Rend le nombre de coins déjà posés, ou -1 si aucun calage n'est en cours. |
+| `dbg.output_click()` | Clique dans la fenêtre d'une sortie : numéro, puis place de 0 à 1 depuis le haut à gauche. |
+| `dbg.output_escape()` | Appuie sur Échap dans la fenêtre d'une sortie. |
+| `dbg.zone_add(name, x, y, w, h)` | Ajoute une zone au Surface Editor et rend son numéro. |
+| `dbg.zone_remove(id)` | Retire une zone. |
+| `dbg.zone_assign(zoneId, outputSlotId)` | Relie une zone à une sortie. |
+| `dbg.zone_camera()` | Donne sa caméra à une zone, ou la lui retire : numéro, oui ou non, place, tour, inclinaison, angle de vue. |
+| `dbg.zone_list()` | Écrit la liste des zones. |
+| `dbg.zone_output(zone)` | Rend la sortie d'une zone : -1 si elle n'en a pas, -2 si la zone n'existe pas. |
+| `dbg.surface_chords()` | Rend les accords proposés par **Capture Scene** du Surface Editor. |
+| `dbg.master_view()` | Ouvre ou ferme la Master View. |
+| `dbg.screens()` | Rend les écrans branchés. |
+| `dbg.shown_images()` | Rend l'image envoyée aux sorties et l'image affichée. |
+| `dbg.spout_enable(slotId, [name])` | Allume le partage d'image d'une sortie. Sans effet, pour la même raison. |
+| `dbg.spout_disable(slotId)` | Arrête ce partage. |
+| `dbg.ndi_status()` | Écrit l'état de l'envoi NDI. |
+| `dbg.texture_receiver_test()` | Essai : dit quel moyen de partage d'image est actif. |
+| `dbg.output_color(id, x, y)` | Rend la couleur d'un point de l'image projetée, de 0 à 1 depuis le haut à gauche. |
+
+## Les panneaux, le clavier et la souris
+
+| Commande | Rôle |
+|---|---|
+| `dbg.show_panel(name, on)` | Ouvre ou ferme un panneau. |
+| `dbg.panel_visible(name)` | Dit si un panneau est ouvert. |
+| `dbg.focus_panel(name)` | Donne le clavier à un panneau. |
+| `dbg.on_panel(name, x, y)` | Dit si un point tombe sur la partie visible d'un panneau. |
+| `dbg.palette_find(text)` | Rend ce que la palette de commandes trouve pour un texte. |
+| `dbg.palette_run(text)` | Lance la première commande que la palette trouve pour un texte. |
+| `dbg.popup_open()` | Dit si un menu ou une fenêtre surgissante est ouvert. |
+| `dbg.press(key, [modifiers], [place])` | Appuie sur une touche, avec ou sans Ctrl, Maj ou Alt. |
+| `dbg.hold_key()` | Tient une touche, ou la relâche. |
+| `dbg.hold_shift(down)` | Tient ou relâche la touche Maj. |
+| `dbg.mouse(x, y, down)` | Place la souris, bouton gauche appuyé ou non. |
+| `dbg.mouse_wheel(steps)` | Tourne la molette. |
+| `dbg.mouse_state()` | Rend la position de la souris, l'état du bouton gauche et la fenêtre survolée. |
+| `dbg.ui_state()` | Rend l'état des panneaux et des outils. |
+| `dbg.toast_showing(text)` | Dit si un message passager contient ce texte. |
+| `dbg.toast_clear()` | Efface les messages passagers. |
+| `dbg.close_window()` | Demande la fermeture de la fenêtre. |
+| `dbg.setting(name, value)` | Change une préférence : `viewportScale`, `fontSize`, `communityCacheTTL` ou `defaultBPM`. |
+| `dbg.user_folder(name)` | Rend le chemin d'un dossier de l'utilisateur. |
+| `dbg.user_dir_overridden()` | Dit si `BBFX_USER_DIR` déplace les dossiers de l'utilisateur. |
+| `dbg.is_openable_link(url)` | Dit si un lien peut être ouvert (http et https seulement). |
+| `dbg.panel_rect(name)` | Rend la place et la taille d'un panneau. |
+
+## L'export
+
+| Commande | Rôle |
+|---|---|
+| `dbg.export_start(folder, width, height, fps, seconds)` | Lance l'export : dossier, taille, images par seconde, durée. |
+| `dbg.export_stop()` | Arrête l'export. |
+| `dbg.exporting()` | Dit si un export est en cours. |
+| `dbg.export_frames()` | Nombre d'images écrites. |
+| `dbg.export_error()` | Rend l'erreur de l'export, ou un texte vide. |
+| `dbg.export_part({ target, width, height, fps, from, to, loop })` | Exporte une partie : fichier ou dossier, taille, images par seconde, début et fin en battements. Un nom en `.mp4` fait une vidéo. |
+| `dbg.export_total()` | Rend le nombre d'images à faire. |
+| `dbg.replay()` | Rejoue la musique et la scène depuis un battement, à pas fixe, comme un export : deux passages donnent la même image. Sans battement, revient au direct. |
+| `dbg.ffmpeg()` | Rend l'emplacement de ffmpeg, vide s'il manque. |
+
+## Les plugins et la communauté
+
+| Commande | Rôle |
+|---|---|
+| `dbg.plugin_scan()` | Relit les dossiers de plugins. |
+| `dbg.plugin_list()` | Rend la liste des plugins. |
+| `dbg.plugin_info(id)` | Rend la fiche d'un plugin. |
+| `dbg.plugin_validate(path)` | Contrôle le manifeste d'un dossier de plugin. |
+| `dbg.plugin_user_dir()` | Rend le dossier des plugins de l'utilisateur. |
+| `dbg.plugin_load(id)` | Charge un plugin. |
+| `dbg.plugin_enable(id)` | Active un plugin. |
+| `dbg.plugin_disable(id)` | Désactive un plugin. |
+| `dbg.plugin_unload(id)` | Décharge un plugin. |
+| `dbg.plugin_log(id)` | Rend les messages d'un plugin. |
+| `dbg.plugin_sandbox_violation(id, detail)` | Essai : note un accès interdit au nom d'un plugin. |
+| `dbg.plugin_test_permissions()` | Essai des droits des plugins. |
+| `dbg.plugin_new_wizard(id, type)` | Crée un plugin à partir d'un modèle. |
+| `dbg.plugin_hotreload_trigger()` | Relit les plugins modifiés. |
+| `dbg.plugin_export_subgraph(id, name)` | Exporte les nœuds sélectionnés en plugin. |
+| `dbg.plugin_export_scene(id)` | Exporte la scène en plugin. |
+| `dbg.plugin_export_output(id)` | Exporte les sorties en plugin. |
+| `dbg.community_refresh()` | Relit le catalogue en ligne. |
+| `dbg.community_search(q)` | Cherche dans le catalogue. |
+| `dbg.community_load_json(path)` | Charge un catalogue depuis un fichier. |
+| `dbg.community_size()` | Nombre de plugins du catalogue. |
+| `dbg.github_auth()` | Commence la connexion à GitHub. |
+| `dbg.github_publish_dry_run(pluginId)` | Prépare une publication sans rien envoyer. |
+| `dbg.install_refusal(url, sha256)` | Dit pourquoi un plugin de la galerie en ligne serait refusé. |
+
+## Un show sur plusieurs PC
+
+| Commande | Rôle |
+|---|---|
+| `dbg.link_lead()` | Conduit le show : les autres PC suivent celui-ci. Rend le code à donner. |
+| `dbg.link_join(address, [code])` | Rejoint le PC qui conduit : son adresse, et le code la première fois. |
+| `dbg.link_stop()` | Quitte le show partagé. |
+| `dbg.link_state()` | Rend l'état : rôle, code, PC trouvés, PC qui suivent, écart. |
+| `dbg.link_look(on)` | Cherche les PC du réseau. |
+| `dbg.link_name(name)` | Donne un nom à ce PC. |
+| `dbg.link_fader(index, on)` | Partage un fader, ou cesse de le partager. |
+| `dbg.link_dismiss(client)` | Renvoie un PC qui suit. |
+| `dbg.link_forget()` | Oublie tous les PC déjà acceptés. |
+| `dbg.link_notes()` | Rend les messages du panneau **Network**. |
+| `dbg.link_mute(on)` | Essai : coupe la liaison sans la fermer. |
+| `dbg.link_version(version)` | Essai : annonce une autre version. |
+| `dbg.link_skew(seconds)` | Essai : décale l'horloge de ce PC. |
+
+## Les commandes à distance
+
+| Commande | Rôle |
+|---|---|
+| `dbg.remote_set(on, [password], [full])` | Ouvre ou ferme les commandes à distance, avec le mot de passe et l'accès complet. |
+| `dbg.remote_open()` | Dit si les commandes à distance sont ouvertes. |
+| `dbg.remote_visitors()` | Rend les programmes reliés. |
+| `dbg.remote_dismiss(client)` | Renvoie un programme relié. |
+| `dbg.visitor(password, [from])` | Essai : relie un programme d'essai. |
+| `dbg.visitor_say(index, text, [unsignedLine])` | Essai : fait parler le programme d'essai. |
+| `dbg.visitor_state(index)` | Essai : rend ce que le programme d'essai a reçu. |
+| `dbg.visitors_leave()` | Essai : fait partir les programmes d'essai. |
+
+## Le réseau
+
+| Commande | Rôle |
+|---|---|
+| `dbg.http_get_sync(url)` | Lit une adresse web et attend la réponse. |
+| `dbg.http_pump()` | Traite les réponses arrivées. |
+| `dbg.http_wait_idle([secs])` | Attend la fin des lectures en cours. |
+| `dbg.http_sha256(path)` | Calcule l'empreinte SHA-256 d'un fichier. |
+
+## Les essais
+
+| Commande | Rôle |
+|---|---|
+| `dbg.test()` | Lance la suite d'essais interne et rend le nombre d'échecs. |
+| `dbg.run_ui_tests([filter])` | Lance les essais d'interface, tous ou ceux qui contiennent un texte. |
+| `dbg.ui_tests_result()` | Rend le résultat des essais d'interface. |
+| `dbg.each_frame(step)` | Appelle une fonction à chaque image. |
+| `dbg._each_frame()` | Usage interne : la fonction donnée à `each_frame`. |
+| `dbg.quit(code)` | Ferme le programme avec un code de retour. |
+| `dbg.expect_verdict()` | Annonce qu'un script d'essai rendra un verdict. |
+| `dbg.frame_errors()` | Rend les erreurs survenues pendant les images. |
+| `dbg.forget_errors(text)` | Oublie les erreurs qui contiennent un texte. |
+| `dbg.keep_running()` | Garde le programme ouvert à la fin d'un script. |
+| `dbg.is_running()` | Dit si le programme tourne encore. |
+| `dbg.crash()` | Provoque un arrêt brutal, pour essayer la récupération. |
+| `dbg.update_cost(name, count, [port])` | Mesure la durée de calcul d'un nœud. |
+| `dbg.debug_build()` | Dit si le programme est une version Debug. |
+| `dbg.version()` | Rend la version du programme. |
+| `dbg.lua_eval(code)` | Exécute une ligne de Lua. |
+| `dbg.help()` | Écrit la liste des commandes principales. |
+| `dbg.console_complete(line)` | Complète une ligne comme la touche Tab ; rend la ligne et le nombre de choix. |
+| `dbg.noise_test()` | Essai de `bbfx.noise`. |
+| `dbg.noise_gpu_test()` | Essai du bruit calculé par la carte graphique. |
+| `dbg.sdf_test()` | Essai de `bbfx.sdf`. |
+| `dbg.fractal_test(type)` | Essai de `bbfx.fractals`. |
+| `dbg.lsystem_test()` | Essai de `bbfx.lsystem`. |
+| `dbg.rtt_test()` | Essai du rendu dans une texture. |
+| `dbg.fb_save_test(path)` | Essai de l'enregistrement d'image. |
+| `dbg.media_video(path)` | Ouvre une vidéo avec `bbfx.media`. |
+| `dbg.images_load(path)` | Ouvre une image avec `bbfx.images`. |
+| `dbg.sequences_load(dir, pattern, s, e)` | Ouvre une suite d'images avec `bbfx.sequences`. |
+| `dbg.models_import(path)` | Importe un objet 3D avec `bbfx.models`. |
+| `dbg.perf_report()` | Rend les mesures du Performance Meter. |
+| `dbg.perf_detail(wanted)` | Demande ou arrête la mesure détaillée. |
+| `dbg.perf_clear()` | Oublie les mesures. |
+| `dbg.compiler_threads()` | Nombre de shaders que la carte graphique prépare à côté de l'image. 0 = aucun, c'est le réglage de BBFx ; -1 = la carte ne le dit pas. |
+| `dbg.graphics_memory()` | Rend la mémoire graphique prise par BBFx, en mégaoctets. |
+| `dbg.prepare_graphics()` | Refait la préparation du premier démarrage. |
+| `dbg.programs_recalled()` | Rend le nombre de programmes graphiques repris du lancement d'avant. |
+| `dbg.steady()` | Rend l'horloge du PC, en secondes. |
+| `dbg.other_load()` | Rend la part du processeur prise par les autres programmes, de 0 à 1. |
+| `dbg.settings_path()` | Rend l'emplacement du fichier de réglages. |
+| `dbg.fault(kind)` | Provoque un arrêt brutal, par une adresse interdite ou par `abort`. |
+| `dbg.break_frame()` | Provoque une erreur au milieu du dessin de l'interface. |

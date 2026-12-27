@@ -20,6 +20,14 @@ public:
     void onLinkChanged() override;
     void enable();
     void disable();
+    /// Usage par script, sans objet du graphe : déforme une copie du maillage sous le nom donné
+    /// à la construction. Le script crée lui-même l'objet qui la montre.
+    void deformOwnCopy();
+    /// Maillage montré à la place d'un objet relié ; vide s'il n'est pas déformé.
+    std::string shownFor(const std::string& object) const {
+        const auto found = mClones.find(object);
+        return isEnabled() && found != mClones.end() && found->second.entityCreated ? found->second.cloneMeshName : std::string();
+    }
 
 protected:
     /// `fallbackMesh` sert si l'objet ne nomme pas de maillage ; `prefix` commence le nom des copies.
@@ -29,10 +37,14 @@ protected:
     /// Tient les copies à jour ; à appeler au début de chaque calcul.
     void follow();
     virtual std::unique_ptr<SoftwareVertexShader> makeShader(const std::string& mesh, const std::string& clone) = 0;
+    /// Le modèle à copier : celui de l'objet relié.
+    virtual std::string meshOf(const std::string& targetName);
+    /// La copie porte les matières de l'objet relié ; sinon elle garde celles de son modèle.
+    virtual bool wearsTarget() const { return true; }
 
     struct FxClone {
         std::unique_ptr<SoftwareVertexShader> shader;
-        std::string cloneMeshName, entityName, sceneNodeName;
+        std::string sourceMesh, cloneMeshName, entityName, sceneNodeName;
         bool entityCreated = false;
     };
     std::map<std::string, FxClone> mClones;     // par nom de l'objet déformé

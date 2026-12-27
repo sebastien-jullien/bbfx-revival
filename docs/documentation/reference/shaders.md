@@ -1,0 +1,158 @@
+# Tous les shaders
+
+BBFx est livré avec **120 shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : `geosphere4500.mesh`, avec la matière `Examples/Rockwall`.
+
+## Les shaders de couleur
+
+Ils peignent la surface d'un objet. À utiliser avec la Shader Gallery ou un ShaderFxNode.
+
+| Image | Shader | Description |
+|---|---|---|
+| ![cellular_automata.frag](../images/shaders/cellular_automata.frag.webp) | `cellular_automata.frag` | Cases vertes et noires qui clignotent. |
+| ![datamosh.frag](../images/shaders/datamosh.frag.webp) | `datamosh.frag` | Blocs déplacés. |
+| ![fbm_warp.frag](../images/shaders/fbm_warp.frag.webp) | `fbm_warp.frag` | Nuages fluides. |
+| ![fire.frag](../images/shaders/fire.frag.webp) | `fire.frag` | Flammes. |
+| ![flowfield.frag](../images/shaders/flowfield.frag.webp) | `flowfield.frag` | Lignes de courant. |
+| ![glitch_block.frag](../images/shaders/glitch_block.frag.webp) | `glitch_block.frag` | Blocs et bandes abîmés. |
+| ![hexagonal.frag](../images/shaders/hexagonal.frag.webp) | `hexagonal.frag` | Hexagones colorés. |
+| ![julia.frag](../images/shaders/julia.frag.webp) | `julia.frag` | Fractale de Julia. |
+| ![mandelbrot.frag](../images/shaders/mandelbrot.frag.webp) | `mandelbrot.frag` | Fractale de Mandelbrot. |
+| ![moire.frag](../images/shaders/moire.frag.webp) | `moire.frag` | Moiré. |
+| ![motion_trail.frag](../images/shaders/motion_trail.frag.webp) | `motion_trail.frag` | Image dédoublée, décalée dans une direction qui tourne. |
+| ![passthrough.frag](../images/shaders/passthrough.frag.webp) | `passthrough.frag` | Couleur de l'objet, sans changement. |
+| ![pixel_sort.frag](../images/shaders/pixel_sort.frag.webp) | `pixel_sort.frag` | Zones claires qui glissent sur le côté. |
+| ![plasma.frag](../images/shaders/plasma.frag.webp) | `plasma.frag` | Plasma coloré. |
+| ![reaction_diffusion.frag](../images/shaders/reaction_diffusion.frag.webp) | `reaction_diffusion.frag` | Taches mouvantes aux couleurs changeantes. |
+| ![sphere_trace.frag](../images/shaders/sphere_trace.frag.webp) | `sphere_trace.frag` | Forme en relief qui tourne, dessinée dans l'image. |
+| ![truchet.frag](../images/shaders/truchet.frag.webp) | `truchet.frag` | Courbes de Truchet. |
+| ![tunnel.frag](../images/shaders/tunnel.frag.webp) | `tunnel.frag` | Tunnel. |
+| ![voronoi.frag](../images/shaders/voronoi.frag.webp) | `voronoi.frag` | Cellules de Voronoï. |
+| ![wave_deform.frag](../images/shaders/wave_deform.frag.webp) | `wave_deform.frag` | Image qui ondule à partir du centre. |
+| ![waveform.frag](../images/shaders/waveform.frag.webp) | `waveform.frag` | Courbe verte qui ondule. Elle ne suit pas le son. |
+
+## Les shaders de forme
+
+Ils déplacent les points d'un objet. Avec leurs valeurs de départ, on ne voit souvent rien : les images les montrent sur une tête d'ogre, avec des réglages poussés. `passthrough.vert` montre la forme d'origine.
+
+| Image | Shader | Description |
+|---|---|---|
+| ![audio_pulse.vert](../images/shaders/audio_pulse.vert.webp) | `audio_pulse.vert` | Gonfle la forme au tempo. Pour qu'elle suive le son, relie ses entrées `bass`, `mid` et `high`. |
+| ![explode.vert](../images/shaders/explode.vert.webp) | `explode.vert` | Couvre la surface de bosses mouvantes. |
+| ![flatten.vert](../images/shaders/flatten.vert.webp) | `flatten.vert` | Écrase la forme. |
+| ![inflate.vert](../images/shaders/inflate.vert.webp) | `inflate.vert` | Gonfle la forme. |
+| ![landscape.vert](../images/shaders/landscape.vert.webp) | `landscape.vert` | Collines qui montent au tempo. Pour qu'elles suivent le son, relie les entrées `bass`, `mid` et `high`. Fait pour `terrain_1m.mesh`. |
+| ![passthrough.vert](../images/shaders/passthrough.vert.webp) | `passthrough.vert` | Forme de l'objet, sans changement. |
+| ![perlin_deform.glsl](../images/shaders/perlin_deform.glsl.webp) | `perlin_deform.glsl` | Bruit de Perlin ; le shader d'office du ShaderFxNode. |
+| ![perlin_gpu.vert](../images/shaders/perlin_gpu.vert.webp) | `perlin_gpu.vert` | Bruit de Perlin, autre version. |
+| ![spiral.vert](../images/shaders/spiral.vert.webp) | `spiral.vert` | Torsion qui tourne sans arrêt. |
+| ![twist.vert](../images/shaders/twist.vert.webp) | `twist.vert` | Torsion ; l'objet tourne aussi sur lui-même. |
+| ![wave_gpu.vert](../images/shaders/wave_gpu.vert.webp) | `wave_gpu.vert` | Onde qui fait monter et descendre la surface. |
+
+## Les shaders d'effets d'image
+
+Ils sont faits pour toute l'image : passe par le PostProcessNode, comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir.
+
+| Image | Shader | Description |
+|---|---|---|
+| ![ascii_art.frag](../images/shaders/ascii_art.frag.webp) | `ascii_art.frag` | L'image écrite avec des caractères. |
+| ![barrel.frag](../images/shaders/barrel.frag.webp) | `barrel.frag` | Déformation en tonneau. |
+| ![bbfx_embossed.frag](../images/shaders/bbfx_embossed.frag.webp) | `bbfx_embossed.frag` | Relief gris. |
+| ![bbfx_glass.frag](../images/shaders/bbfx_glass.frag.webp) | `bbfx_glass.frag` | Verre déformant. |
+| ![bbfx_oldtv.frag](../images/shaders/bbfx_oldtv.frag.webp) | `bbfx_oldtv.frag` | Vieille télévision. |
+| ![bloom.frag](../images/shaders/bloom.frag.webp) | `bloom.frag` | Halo lumineux. |
+| ![chromatic_aberration.frag](../images/shaders/chromatic_aberration.frag.webp) | `chromatic_aberration.frag` | Couleurs décalées. |
+| ![color_lut.frag](../images/shaders/color_lut.frag.webp) | `color_lut.frag` | Étalonnage des couleurs. |
+| ![cross_hatch.frag](../images/shaders/cross_hatch.frag.webp) | `cross_hatch.frag` | Hachures. |
+| ![dof.frag](../images/shaders/dof.frag.webp) | `dof.frag` | Net à une distance, flou ailleurs. |
+| ![edge_blend.frag](../images/shaders/edge_blend.frag.webp) | `edge_blend.frag` | Bords fondus. |
+| ![edge_detect.frag](../images/shaders/edge_detect.frag.webp) | `edge_detect.frag` | Contours. |
+| ![feedback_zoom.frag](../images/shaders/feedback_zoom.frag.webp) | `feedback_zoom.frag` | Traînée zoomée. |
+| ![filmgrain.frag](../images/shaders/filmgrain.frag.webp) | `filmgrain.frag` | Grain. |
+| ![grid_warp.frag](../images/shaders/grid_warp.frag.webp) | `grid_warp.frag` | Image posée sur une grille souple. |
+| ![halftone.frag](../images/shaders/halftone.frag.webp) | `halftone.frag` | Trame de points. |
+| ![invert.frag](../images/shaders/invert.frag.webp) | `invert.frag` | Couleurs inversées. |
+| ![kaleidoscope.frag](../images/shaders/kaleidoscope.frag.webp) | `kaleidoscope.frag` | Kaléidoscope. |
+| ![oil_paint.frag](../images/shaders/oil_paint.frag.webp) | `oil_paint.frag` | Peinture à l'huile. |
+| ![pixelate.frag](../images/shaders/pixelate.frag.webp) | `pixelate.frag` | Gros pixels. |
+| ![posterize.frag](../images/shaders/posterize.frag.webp) | `posterize.frag` | Peu de couleurs. |
+| ![pp_afterimage.frag](../images/shaders/pp_afterimage.frag.webp) | `pp_afterimage.frag` | Traînée de ce qui bouge. |
+| ![pp_motion_trail.frag](../images/shaders/pp_motion_trail.frag.webp) | `pp_motion_trail.frag` | Traînée des images précédentes. |
+| ![quad_warp.frag](../images/shaders/quad_warp.frag.webp) | `quad_warp.frag` | Quatre coins déplacés. |
+| ![radial_blur.frag](../images/shaders/radial_blur.frag.webp) | `radial_blur.frag` | Flou radial. |
+| ![vhs.frag](../images/shaders/vhs.frag.webp) | `vhs.frag` | Cassette vidéo. |
+| ![vignette.frag](../images/shaders/vignette.frag.webp) | `vignette.frag` | Bords sombres. |
+
+## Les shaders internes
+
+Le programme s'en sert lui-même.
+
+| Image | Shader | Description |
+|---|---|---|
+| ![crossfade.frag](../images/shaders/crossfade.frag.webp) | `crossfade.frag` | Fondu du nœud VideoCrossfadeNode. |
+| ![debug_red.frag](../images/shaders/debug_red.frag.webp) | `debug_red.frag` | Rouge uni, pour vérifier qu'un shader s'applique. |
+| ![feedback_node.frag](../images/shaders/feedback_node.frag.webp) | `feedback_node.frag` | Traînée du nœud TextureFeedbackNode. |
+| ![noise_generator.frag](../images/shaders/noise_generator.frag.webp) | `noise_generator.frag` | Bruit du nœud NoiseTextureNode. |
+| ![selection_highlight.frag](../images/shaders/selection_highlight.frag.webp) | `selection_highlight.frag` | Contour orange de l'objet choisi. |
+| ![selection_highlight.vert](../images/shaders/selection_highlight.vert.webp) | `selection_highlight.vert` | Contour orange de l'objet choisi. |
+| ![veil.frag](../images/shaders/veil.frag.webp) | `veil.frag` | Voile du fondu au noir. |
+
+## Les shaders du rendu
+
+Ils dessinent les matières physiques, les essaims, les particules, les textes et le [rendu à grande dynamique](../guide/rendu.md). Le programme s'en sert lui-même. Ils sont dans `resources/shaders`.
+
+| Shader | Rôle |
+|---|---|
+| `show/around_make.frag` | Prépare le lieu à partir d'une image à 360° ou d'un lieu calculé. |
+| `show/around_soften.frag` | Prépare les reflets flous du lieu, pour les matières rugueuses. |
+| `show/comic.frag` | L'effet d'image `Comic`. |
+| `show/copy.frag` | Recopie une image. |
+| `show/cube_face.glsl` | Trouve la direction d'un point du lieu. |
+| `show/feedback.frag` | La traînée du TextureFeedbackNode. |
+| `show/glitch.frag` | L'effet d'image `Glitch`. |
+| `show/grayscale.frag` | L'image grise du GrayscaleNode. |
+| `show/haze.frag` | La brume et la poussière dans les faisceaux. |
+| `show/hdr_back.frag` | Remet l'image calculée derrière les objets transparents. |
+| `show/hdr_bloom_down.frag` | Le halo, première moitié : l'image est réduite. |
+| `show/hdr_bloom_up.frag` | Le halo, seconde moitié : l'image est agrandie. |
+| `show/hdr_exposure.frag` | L'exposition automatique. |
+| `show/hdr_finish.frag` | Bords lissés et grain. |
+| `show/hdr_focus.frag` | Le flou de profondeur. |
+| `show/hdr_focus_mix.frag` | Pose le flou de profondeur sur l'image. |
+| `show/hdr_focus_ready.frag` | Mesure ce qui est flou. |
+| `show/hdr_grade.frag` | Le halo, l'exposition et les couleurs du panneau Look. |
+| `show/hdr_motion.frag` | Le flou de mouvement de la caméra. |
+| `show/hdr_occlusion.frag` | L'ombre dans les creux. |
+| `show/hdr_occlusion_blur.frag` | Adoucit l'ombre dans les creux. |
+| `show/hdr_resolve.frag` | Réunit les objets, l'ombre des creux et la brume. |
+| `show/lamp_glow.frag` | Le halo d'une lampe visible. |
+| `show/lamp_glow.vert` | La place du halo d'une lampe. |
+| `show/matter.glsl` | Les dessins des matières : marbre, rouille, braises… |
+| `show/noise.frag` | Les bruits du NoiseTextureNode. |
+| `show/particles.frag` | La couleur d'une particule. |
+| `show/particles.vert` | La place et la forme d'une particule. |
+| `show/particles_step.frag` | Fait avancer les particules d'une image. |
+| `show/pattern.frag` | Les motifs du TextureBlitterNode. |
+| `show/pbr.frag` | La surface d'une matière physique. |
+| `show/pbr.vert` | La forme d'un objet à matière physique. |
+| `show/picture_look.frag` | La transparence et le faux écran d'une vidéo. |
+| `show/ribbon.frag` | La couleur d'un ruban. |
+| `show/ribbon.vert` | La forme d'un ruban. |
+| `show/scene.glsl` | Ce que tous les shaders de scène partagent : caméra, temps, lampes, ombres, lieu. |
+| `show/screen.vert` | Couvre toute l'image. |
+| `show/sculpt.glsl` | Les formes sculptées. |
+| `show/sculpt.vert` | La boîte qui entoure une forme sculptée. |
+| `show/sculpt_shadow.frag` | L'ombre d'une forme sculptée. |
+| `show/shadow.frag` | L'ombre d'un objet. |
+| `show/shadow.vert` | La forme de l'ombre d'un objet. |
+| `show/show_common.glsl` | Le passage des couleurs de l'écran à la lumière. |
+| `show/sky_around.frag` | Le lieu, montré derrière la scène. |
+| `show/spectrogram.frag` | L'image du SpectrogramTextureNode. |
+| `show/surface.glsl` | La lumière sur une surface : métal, rugosité, vernis, film. |
+| `show/swarm.glsl` | La place, le mouvement et la couleur d'une copie d'essaim. |
+| `show/swarm.vert` | La forme d'une copie d'essaim. |
+| `show/swarm_shadow.vert` | L'ombre d'un essaim. |
+| `show/text.glsl` | L'arrivée et le mouvement d'une lettre. |
+| `show/text.vert` | La forme d'une lettre. |
+| `show/text_shadow.vert` | L'ombre d'un texte. |
+| `show/video.frag` | Les couleurs d'une image de vidéo. |
+| `stage_transition.frag` | Les passages d'une scène à l'autre. |

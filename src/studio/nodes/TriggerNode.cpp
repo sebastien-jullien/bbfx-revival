@@ -16,6 +16,8 @@ TriggerNode::TriggerNode(const std::string& name) : AnimationNode(name) {
     addInput(new AnimationPort("mode", 0.0f)); // 0=rising, 1=falling, 2=both, 3=above, 4=below
     addOutput(new AnimationPort("trigger", 0.0f));
     addOutput(new AnimationPort("gate", 0.0f));
+    setPortTooltip("trigger", "1 for the hold time each time the condition is met.");
+    setPortTooltip("gate", "1 as long as the input is on the watched side of the threshold: below it for falling and below, above it otherwise.");
 }
 
 void TriggerNode::update() {
@@ -23,7 +25,7 @@ void TriggerNode::update() {
     float val = in.at("in")->getValue();
     float thresh = in.at("threshold")->getValue();
     float dt = in.at("dt")->getValue();
-    int mode = static_cast<int>(in.at("mode")->getValue());
+    const int mode = choiceFromInput("mode");
 
     bool above = val >= thresh;
     bool prevAbove = mPrevValue >= thresh;
@@ -41,7 +43,8 @@ void TriggerNode::update() {
     else if (mHoldTimer > 0) mHoldTimer -= dt;
 
     getOutputs().at("trigger")->setValue(mHoldTimer > 0 ? 1.0f : 0.0f);
-    getOutputs().at("gate")->setValue(above ? 1.0f : 0.0f);
+    const bool under = mode == 1 || mode == 4;      // falling, below : c'est le dessous du seuil qui est attendu
+    getOutputs().at("gate")->setValue(above != under ? 1.0f : 0.0f);
     mPrevValue = val;
 }
 } // namespace bbfx

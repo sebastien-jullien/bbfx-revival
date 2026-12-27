@@ -100,7 +100,7 @@ void SettingsManager::save() const {
             f.flush();
             if (!f) throw std::runtime_error("cannot write " + p + ".tmp");
         }
-        std::filesystem::rename(p + ".tmp", p);
+        UserPaths::putInPlace(p + ".tmp", p);
     } catch (const std::exception& e) {
         std::cerr << "[Settings] Failed to save: " << e.what() << std::endl;
     }

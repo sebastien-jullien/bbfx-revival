@@ -220,8 +220,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 if (!op.paramName.empty()) params[op.paramName] = op.paramValue;
                 CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(
                     op.arg1, op.arg2, lua, nlohmann::json{{"params", params}}));
-                auto* node = Animator::instance()
-                    ? Animator::instance()->getRegisteredNode(op.arg2) : nullptr;
+                // L'horloge est celle du programme : elle garde son nom.
+                auto* node = !Animator::instance() ? nullptr
+                    : op.arg1 == "RootTimeNode" ? RootTimeNode::instance() : Animator::instance()->getRegisteredNode(op.arg2);
                 // Post-create param injection (v3.2.4)
                 if (node && !op.paramName.empty() && node->getParamSpec()) {
                     auto* p = node->getParamSpec()->getParam(op.paramName);
@@ -2945,7 +2946,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             }
             check("BLD-002 3 TUS present in pass 0 of generated material", threeTus);
 
-            // BLD-003: blend_mode change applies colour_op_ex to TUS 2 (layer B; TUS 1 = mask)
+            // BLD-003 : le mode choisit l'opération de la dernière couche
             bool blendModeOk = false;
             if (bld) {
                 bld->getParamSpec()->getParam("blend_mode")->stringVal = "add";
@@ -2957,9 +2958,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     blendModeOk = (tusB->getColourBlendMode().operation == Ogre::LBX_ADD);
                 }
             }
-            check("BLD-003 blend_mode='add' -> layer-B TUS 2 colour_op = LBX_ADD", blendModeOk);
+            check("BLD-003 blend_mode='add' -> last layer colour_op = LBX_ADD", blendModeOk);
 
-            // BLD-004: scroll_u_a applied -> TUS 0 has the U scroll
+            // BLD-004: scroll_u_a applied -> the layer of A has the U scroll
             bool scrollOk = false;
             if (bld) {
                 bld->getInputs().at("scroll_u_a")->setValue(0.42f);
@@ -2967,13 +2968,13 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
                 if (matPtr) {
-                    auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
+                    auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(bld->getLayerA());
                     scrollOk = (std::abs(tusA->getTextureUScroll() - 0.42f) < 1e-4f);
                 }
             }
-            check("BLD-004 scroll_u_a port -> TUS 0 textureUScroll = 0.42", scrollOk);
+            check("BLD-004 scroll_u_a port -> layer A textureUScroll = 0.42", scrollOk);
 
-            // BLD-005: rotate_a applied -> TUS 0 rotate radians
+            // BLD-005: rotate_a applied -> the layer of A rotates, in radians
             bool rotateOk = false;
             if (bld) {
                 bld->getInputs().at("rotate_a")->setValue(1.5f);
@@ -2981,11 +2982,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto matPtr = Ogre::MaterialManager::getSingleton().getByName(
                     bld->getGeneratedMaterialName());
                 if (matPtr) {
-                    auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(0);
+                    auto* tusA = matPtr->getTechnique(0)->getPass(0)->getTextureUnitState(bld->getLayerA());
                     rotateOk = (std::abs(tusA->getTextureRotate().valueRadians() - 1.5f) < 1e-4f);
                 }
             }
-            check("BLD-005 rotate_a port -> TUS 0 textureRotate = 1.5 rad", rotateOk);
+            check("BLD-005 rotate_a port -> layer A textureRotate = 1.5 rad", rotateOk);
 
             // BLD-006: mask_offset_v sweep -> mask layer (TUS 1) V scroll evolves
             bool sweepOk = false;
@@ -4857,6 +4858,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         lua.script("dbg.set_param('csc4_a','texture','BumpyMetal.jpg')");
                         lua.script("dbg.set_param('csc4_b','texture','Water01.jpg')");
                         lua.script("dbg.set_param('csc4_c','texture','Chrome.jpg')");
+                        const std::string origMat = geo->getEntity()->getSubEntity(0)->getMaterialName();
                         anim->link(geo->getOutputs().at("entity"), tA->getInputs().at("entity")); tA->update();
                         anim->link(geo->getOutputs().at("entity"), tB->getInputs().at("entity")); tB->update();
                         anim->link(geo->getOutputs().at("entity"), tC->getInputs().at("entity")); tC->update();
@@ -4864,9 +4866,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         const std::string matA = texMatName("csc4_a", "BumpyMetal.jpg", "lit");
                         const std::string matB = texMatName("csc4_b", "Water01.jpg", "lit");
                         const std::string matC = texMatName("csc4_c", "Chrome.jpg", "lit");
-                        const std::string origMat = tA->getOriginalMaterials().count("csc4_geo")
-                                                  ? tA->getOriginalMaterials().at("csc4_geo").front()
-                                                  : std::string();
                         bool step1 = (sub0->getMaterialName() == matC);
                         tC->setEnabled(false);  bool step2 = (sub0->getMaterialName() == matB);
                         tB->setEnabled(false);  bool step3 = (sub0->getMaterialName() == matA);
@@ -6906,8 +6905,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (!app || !app->getPerformanceModePanel()) return;
         auto& wheel = app->getPerformanceModePanel()->getWheelPresets();
         if (idx >= 0 && idx < static_cast<int>(wheel.size())) {
-            // Load preset via dbg.preset
-            queuePreset(wheel[idx]);
+            app->getPerformanceModePanel()->fireWheel(idx);
             std::cout << "[dbg] wheel_fire: " << wheel[idx] << std::endl;
         }
     };
@@ -7009,24 +7007,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── Reparent (v3.2.5) ──────────────────────────────────────────────
     dbg["reparent"] = [](const std::string& child, const std::string& newParent) {
-        // Find old parent by checking SceneNode hierarchy
-        std::string oldParent = ""; // empty = root
-        auto* animator = Animator::instance();
-        if (animator) {
-            auto* childNode = dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(child));
-            if (childNode && childNode->getSceneNode() && childNode->getSceneNode()->getParentSceneNode()) {
-                // Try to find which SceneObjectNode owns the parent SceneNode
-                for (auto& name : animator->getRegisteredNodeNames()) {
-                    auto* soNode = dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(name));
-                    if (soNode && soNode->getSceneNode() == childNode->getSceneNode()->getParentSceneNode()) {
-                        oldParent = name;
-                        break;
-                    }
-                }
-            }
-        }
-        CommandManager::instance().execute(
-            std::make_unique<ReparentNodeCommand>(child, newParent, oldParent));
+        CommandManager::instance().execute(std::make_unique<ReparentNodeCommand>(child, newParent));
         std::cout << "[dbg] reparent: " << child << " under " << newParent << std::endl;
     };
 
@@ -7256,7 +7237,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         c[0]=tl_x; c[1]=tl_y; c[2]=tr_x; c[3]=tr_y;
         c[4]=bl_x; c[5]=bl_y; c[6]=br_x; c[7]=br_y;
         if (!slot->warpEnabled) mgr->enableWarp(id);
-        mgr->updateWarpParams(id);
         std::cout << "[dbg] output_warp(" << id << "): TL=(" << tl_x << "," << tl_y
                   << ") TR=(" << tr_x << "," << tr_y
                   << ") BL=(" << bl_x << "," << bl_y
@@ -7269,7 +7249,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* slot = mgr->getSlot(id);
         if (!slot) return;
         slot->warpProfile.reset();
-        if (slot->warpEnabled) mgr->updateWarpParams(id);
         std::cout << "[dbg] output_warp_reset(" << id << "): identity restored" << std::endl;
     };
 
@@ -7293,7 +7272,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         slot->blendProfile.bottom = bottom;
         slot->blendProfile.gamma  = gamma;
         if (!slot->blendEnabled) mgr->enableBlend(id);
-        mgr->updateBlendParams(id);
         std::cout << "[dbg] output_blend(" << id << "): L=" << left << " R=" << right
                   << " T=" << top << " B=" << bottom << " g=" << gamma << std::endl;
     };
@@ -7304,7 +7282,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* slot = mgr->getSlot(id);
         if (!slot) return;
         slot->blendProfile.reset();
-        if (slot->blendEnabled) mgr->updateBlendParams(id);
         std::cout << "[dbg] output_blend_reset(" << id << "): cleared" << std::endl;
     };
 
@@ -7330,7 +7307,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             std::cout << "[dbg] wizard_click: no wizard active" << std::endl;
             return;
         }
-        wizard.handleMouseClick(nx, ny);
+        app->calibrate(nx, ny);
         std::cout << "[dbg] wizard_click(" << nx << ", " << ny
                   << "): clicks=" << wizard.getNumClicked()
                   << " state=" << wizard.getInstructionText() << std::endl;

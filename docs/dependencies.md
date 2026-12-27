@@ -1,10 +1,68 @@
 # Analyse des dépendances — BBFx
 
-> Inventaire complet de toutes les dépendances de BBFx, leur version d'origine, leur statut en 2026 et la stratégie recommandée pour chacune dans le cadre de la remise en fonctionnement.
+> Les bibliothèques de BBFx : celles d'aujourd'hui d'abord, puis l'inventaire de 2006 — version d'origine, statut en 2026 et stratégie retenue pour la remise en fonctionnement — et ce que chaque version a changé.
 
 ---
 
-## Résumé exécutif
+## Les dépendances d'aujourd'hui (3.6.1)
+
+Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé depuis 2006 ; leurs versions sont celles de leur époque.
+
+### Installées par vcpkg
+
+`vcpkg.json` les demande, et sa ligne `builtin-baseline` fige leur version. La première configuration les compile.
+
+| Bibliothèque | Version | Emploi |
+|---|---|---|
+| OGRE (avec `overlay`) | 14.5.2 | Rendu 3D, par OpenGL |
+| SDL3 | 3.4.2 | Fenêtre, clavier, souris, manettes, son |
+| Lua | 5.5.0 | Scripts |
+| sol2 | 3.5.0 | Lien entre Lua et le C++ |
+| nlohmann-json | 3.12.0 | Projets, réglages, manifestes |
+| libtheora, libogg | 1.2.0, 1.3.6 | Vidéo |
+| dr_libs | `dr_wav` 0.14.5 | Morceaux WAV, FLAC et MP3 |
+| stb | 2024-07-29 | Images, Ogg Vorbis, polices |
+| rtmidi | 6.0.0 | MIDI |
+| assimp | 6.0.4 | Modèles 3D d'autres formats |
+| libcurl | 8.19.0 | Internet, limité à `http` et `https` |
+| minizip-ng | 4.1.0 | Archives des plugins |
+| asio | 1.32.0 | Liée, mais le code ne l'emploie plus |
+
+Elles amènent les leurs : FreeType, zlib, libpng, libjpeg-turbo, FreeImage, pugixml et d'autres. Toutes les licences partent avec le programme, dans son dossier `licenses`.
+
+### Prises par CMake
+
+Chacune est figée à une révision dans `CMakeLists.txt`.
+
+| Bibliothèque | Révision | Emploi |
+|---|---|---|
+| Dear ImGui | `v1.92.7-docking` | Interface |
+| imgui-node-editor | `b302971` (22/07/2024), avec deux retouches automatiques | Éditeur de nœuds |
+| imgui_test_engine | `d1ef307` (29/05/2026) | Essais de l'interface : vrais clics, vraies touches |
+| [ogre-lua](https://github.com/sebastien-jullien/ogre-lua) | `v0.1.0-alpha` | OGRE en Lua |
+
+`kiss_fft` (analyse du son) et le bruit de Perlin sont dans les sources.
+
+### Le système et les autres programmes
+
+- **Compilation** : Windows 10 ou 11, outils C++ de Visual Studio 2019 ou 2022, CMake 3.25 ou plus.
+- **Windows** : DPAPI (`crypt32`) pour le jeton GitHub, `dbghelp` pour l'état gardé après un arrêt brutal.
+- **`ffmpeg.exe`**, dans le PATH, facultatif : export MP4, import de vidéos, `bbfx.media`. Sans lui, un export laisse ses images et son fichier son.
+- **Python 3**, facultatif : seulement pour refaire des contenus ou le site de la documentation (`tools`, `docs/documentation/outils`).
+
+### Facultatives, absentes de la version livrée
+
+| Définition du compilateur | Bibliothèque | Effet |
+|---|---|---|
+| `BBFX_HAS_SPOUT`, option de CMake | SDK Spout, à relier soi-même | Partage de l'image avec un autre programme, sous Windows |
+| `BBFX_HAS_NDI`, à définir soi-même | SDK NDI, à relier soi-même | Vidéo par le réseau |
+| `BBFX_HAS_DMABUF`, option de CMake | EGL et GBM | Le même partage sous Linux |
+
+Sans elles, les nœuds existent et écrivent dans l'Inspecteur que rien n'est envoyé.
+
+---
+
+## Résumé exécutif du projet de 2006
 
 | Dépendance | Version 2006 | Statut 2026 | Criticité | Action requise |
 |---|---|---|---|---|
@@ -516,7 +574,7 @@ libtheora est disponible (`sudo apt install libtheora-dev`). Le plugin OGRE Theo
 
 ---
 
-## Note — Etat actuel (v3.2.1, avril 2026)
+## Etat des dependances v3.2.1 (Avril 2026)
 
 Ce document analyse les dependances du projet **original 2006**. Le revival BBFx (v2.0+) utilise un stack entierement different, gere par **vcpkg** :
 
@@ -779,3 +837,12 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **Contenus** : polices, éclairages et modèles repris d'ailleurs sont tous nommés, avec leur licence, dans `resources/LICENSES.md`.
 - **Programme externe** : `ffmpeg.exe`, pour l'export MP4 et l'import de vidéos. Sans lui, l'export laisse les images et le son.
 - **Outils de contenu** (`tools/`) : Python 3 sans bibliothèque, CMake, et `ffmpeg` pour les aperçus.
+
+---
+
+## Stack v3.6.1
+
+- **Aucune bibliothèque ajoutée ni retirée.**
+- **Système** : `dbghelp` écrit l'état du programme après un arrêt brutal.
+- **Livraison** : les licences de toutes les bibliothèques sont copiées dans `licenses`, à côté du programme.
+- **CMake** : `tools/find-cmake.ps1` prend celui du PC s'il convient ; le lanceur et la recette l'emploient.

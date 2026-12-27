@@ -24,6 +24,7 @@ public:
     ~TextureFeedbackNode() override;
 
     void update() override;
+    void restartAt(double) override { mRestart = true; }
     void cleanup() override;
     std::string getTypeName() const override { return "TextureFeedbackNode"; }
 
@@ -39,7 +40,7 @@ private:
     Ogre::MaterialPtr mMaterial;
     std::string mMaterialName, mTextureName;
     BlendMode mBlendMode = BlendMode::Screen;
-    bool mWantedClear = false, mCleared = false;
+    bool mWantedClear = false, mCleared = false, mRestart = false;
 
     gl::Texture mEcho[2];
     int mNow = 0;

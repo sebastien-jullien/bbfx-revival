@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/Drawable.h"
 
 #include <OgreHardwareVertexBuffer.h>
@@ -21,6 +22,7 @@ public:
     RibbonNode(const std::string& name, Ogre::SceneManager* scene);
     ~RibbonNode() override;
     void update() override;
+    void restartAt(double) override { mTrails.clear(); mClock = 0.0; mPace.restart(); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -43,6 +45,7 @@ private:
     int mRibbons = 0;
     double mClock = 0.0;                        // temps des chemins relevés
     ParamSpec mSpec;
+    Pace mPace;
     std::unique_ptr<ColorSetting> mColor, mSecond;
 };
 

@@ -6,7 +6,9 @@
 #include <imgui.h>
 #include <nlohmann/json_fwd.hpp>
 #include <functional>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -64,6 +66,7 @@ private:
     bool mAutoMapAll = false;                 ///< sequential capture across filtered ports
     size_t mAutoMapIndex = 0;
     std::vector<PortRef> mAutoMapList;        ///< snapshot of ports to walk
+    std::set<std::pair<LearnBindingManager::SourceType, int>> mAutoMapUsed;   ///< commandes déjà données pendant ce parcours
     bool mPendingClearAll = false;            ///< triggers confirm modal
 
     // Filters
@@ -88,7 +91,9 @@ private:
 
     // ── Capture helpers ──────────────────────────────────────────────────
     void capture(const std::vector<MidiMessage>& messages);
-    void completeLearn(LearnBindingManager::SourceType type, int sourceId);
+    /// Lie cette commande à l'entrée attendue. Faux si le parcours l'a déjà donnée à une autre : un seul geste de
+    /// fader envoie des dizaines de messages.
+    bool completeLearn(LearnBindingManager::SourceType type, int sourceId);
     void advanceAutoMap();
 };
 

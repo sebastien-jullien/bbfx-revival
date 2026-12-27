@@ -72,6 +72,7 @@ void ImageBuffers::fit(uint32_t width, uint32_t height) {
     if (mPing) makeDrawable(mPing, mName + "_Ping", width, height);
     if (mPong) makeDrawable(mPong, mName + "_Pong", width, height);
     if (mPrevious) { makeDrawable(mPrevious, mName + "_Previous", width, height); remember({}); }
+    forgetOwn();
 }
 
 OwnedTexture& ImageBuffers::next() {
@@ -82,6 +83,7 @@ OwnedTexture& ImageBuffers::next() {
 }
 
 void ImageBuffers::remember(const Ogre::TexturePtr& image) {
+    if (!image) forgetOwn();
     if (!mPrevious) {
         if (!image) return;
         makeDrawable(mPrevious, mName + "_Previous", mWidth, mHeight);
@@ -92,7 +94,19 @@ void ImageBuffers::remember(const Ogre::TexturePtr& image) {
     system->clearFrameBuffer(Ogre::FBT_COLOUR, Ogre::ColourValue::Black);
 }
 
+OwnedTexture& ImageBuffers::own(const std::string& effect, const Ogre::TexturePtr& received) {
+    auto& texture = mOwn[effect];
+    if (!texture) {
+        makeDrawable(texture, mName + "_Own_" + effect, mWidth, mHeight);
+        texture->getBuffer()->blit(received->getBuffer());
+    }
+    return texture;
+}
+
+void ImageBuffers::forgetOwn() { mOwn.clear(); }
+
 void ImageBuffers::release() {
+    forgetOwn();
     for (auto* texture : {&mPing, &mPong, &mPrevious}) texture->release();
     mWidth = mHeight = 0;
 }
@@ -119,7 +133,7 @@ bool PostProcessStack::addEffect(const std::string& name, const std::string& mat
     effect.materialName = materialName;
     effect.order = mEffects.empty() ? 0 : mEffects.back().order + 1;
 
-    // Auto-detect if this effect uses prevFrame feedback
+    // Le nom que son programme donne à la seconde image dit laquelle lui donner.
     auto mat = Ogre::MaterialManager::getSingleton().getByName(materialName,
         Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
     if (mat) {
@@ -130,9 +144,9 @@ bool PostProcessStack::addEffect(const std::string& name, const std::string& mat
             if (pass->hasFragmentProgram()) {
                 try {
                     auto fpParams = pass->getFragmentProgramParameters();
-                    if (fpParams && fpParams->_findNamedConstantDefinition("prevFrame")) {
-                        effect.needsPrevFrame = true;
-                    }
+                    using Second = PostProcessEffect::Second;
+                    for (const auto& [image, second] : {std::pair{"prevFrame", Second::PrevFrame}, {"ownFrame", Second::OwnFrame}, {"depthTex", Second::Depth}})
+                        if (fpParams && fpParams->_findNamedConstantDefinition(image)) effect.second = second;
                 } catch (...) {}
             }
         }
@@ -204,6 +218,15 @@ bool PostProcessStack::hasActiveEffects() const {
     return false;
 }
 
+bool PostProcessStack::needsDepth() const {
+    return std::any_of(mEffects.begin(), mEffects.end(), [](const auto& e) { return e.enabled && e.second == PostProcessEffect::Second::Depth; });
+}
+
+/// Valeurs que le programme donne lui-même : ce ne sont pas des réglages.
+static bool isGiven(const std::string& name) {
+    return name == "time" || name == "frames" || name == "near_plane" || name == "far_plane";
+}
+
 std::map<std::string, float> PostProcessStack::settings(const std::string& materialName) {
     std::map<std::string, float> result;
     if (materialName == kLookMaterial) {
@@ -219,14 +242,15 @@ std::map<std::string, float> PostProcessStack::settings(const std::string& mater
     // Les valeurs du programme, pas celles de la passe : un autre nœud a pu changer celles-ci.
     const auto values = technique->getPass(0)->getFragmentProgram()->getDefaultParameters();
     for (const auto& [name, constant] : values->getConstantDefinitions().map)
-        if (constant.constType == Ogre::GCT_FLOAT1 && constant.arraySize == 1 && name != "time" && name.find('[') == std::string::npos)
+        if (constant.constType == Ogre::GCT_FLOAT1 && constant.arraySize == 1 && !isGiven(name) && name.find('[') == std::string::npos)
             result[name] = *values->getFloatPointer(constant.physicalIndex);
     return result;
 }
 
 // ── Rendering pipeline ───────────────────────────────────────────────────────
 
-Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep) {
+Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep, const ImageDepth& depth) {
+    using Second = PostProcessEffect::Second;
     if (!source) return source;
     std::vector<PostProcessEffect> active;
     for (auto& e : getEffects())
@@ -235,16 +259,31 @@ Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBu
     if (active.empty() && !veiled) return source;
 
     buffers.fit(source->getWidth(), source->getHeight());
-    if (std::any_of(active.begin(), active.end(), [](const auto& e) { return e.needsPrevFrame; }) && !buffers.previous()) buffers.remember(source);
+    if (std::any_of(active.begin(), active.end(), [](const auto& e) { return e.second == Second::PrevFrame; }) && !buffers.previous()) buffers.remember(source);
     Ogre::TexturePtr image = source;
-    const auto pass = [&](const std::string& material, const std::map<std::string, float>& params, const Ogre::TexturePtr& second) {
+    const auto pass = [&](const std::string& material, std::map<std::string, float> params, const Ogre::TexturePtr& second) {
         auto& target = buffers.next();
         drawFullscreen(target, material, {image, second}, params, mTime);
         image = target.get();
     };
     for (const auto& effect : active) {
         Meter::instance().mark(Meter::Effects, effect.name);
-        pass(effect.materialName, effect.params, effect.needsPrevFrame ? buffers.previous() : Ogre::TexturePtr{});
+        auto params = effect.params;
+        if (effect.second == Second::OwnFrame) {
+            // La même image redessinée n'avance pas la traînée.
+            auto& own = buffers.own(effect.name, image);
+            params["frames"] = keep ? mFrames : 0.0f;
+            pass(effect.materialName, std::move(params), own.get());
+            if (keep) own->getBuffer()->blit(image->getBuffer());
+            continue;
+        }
+        if (effect.second == Second::Depth) {
+            params["near_plane"] = depth.texture ? depth.nearPlane : 0.0f;
+            params["far_plane"] = depth.texture ? depth.farPlane : 0.0f;
+            pass(effect.materialName, std::move(params), depth.texture);
+            continue;
+        }
+        pass(effect.materialName, std::move(params), effect.second == Second::PrevFrame ? buffers.previous() : Ogre::TexturePtr{});
     }
     Meter::instance().stop(Meter::Effects);
 

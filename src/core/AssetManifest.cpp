@@ -250,7 +250,9 @@ size_t AssetManifest::loadFromLuaFile(sol::state& lua, const std::string& luaPat
         // Missing manifest is not an error — pipeline may not have been run yet.
         return 0;
     }
-    sol::protected_function_result res = lua.safe_script_file(luaPath, sol::script_pass_on_error);
+    // Un catalogue n'est qu'une table : il se lit sans rien pouvoir appeler, car il vient parfois d'un plugin.
+    const sol::environment nothing(lua, sol::create);
+    sol::protected_function_result res = lua.safe_script_file(luaPath, nothing, sol::script_pass_on_error, sol::load_mode::text);
     if (!res.valid()) {
         sol::error err = res;
         std::cerr << "[AssetManifest] " << luaPath << ": " << err.what() << std::endl;

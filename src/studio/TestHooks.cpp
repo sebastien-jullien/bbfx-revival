@@ -12,6 +12,7 @@
 #include "commands/AutomationCommands.h"
 #include "commands/EditCommands.h"
 #include "commands/GraphCommands.h"
+#include "dialogs/PluginInstall.h"
 #include "OutputManager.h"
 #include "panels/CommandPalette.h"
 #include "panels/ConsolePanel.h"
@@ -24,8 +25,12 @@
 #include "panels/TimelinePanel.h"
 #include "panels/SetEditorPanel.h"
 #include "panels/SurfaceEditorPanel.h"
+#include "../fx/MeshFxNode.h"
 #include "nodes/CameraNode.h"
+#include "nodes/ParticleNode.h"
 #include "panels/ViewportPanel.h"
+#include "commands/LinkCommands.h"
+#include "commands/TransformCommands.h"
 #include "../audio/AudioCapture.h"
 #include "../bindings/LuaJson.h"
 #include "../core/MeshNormals.h"
@@ -36,6 +41,7 @@
 #include "../midi/MidiLearnManager.h"
 #include "../network/ArtnetInput.h"
 #include "../network/UdpServer.h"
+#include "../plugin/CommunityIndex.h"
 #include "../plugin/PluginErrorLog.h"
 #include "nodes/PostProcessNode.h"
 #include "nodes/SceneObjectNode.h"
@@ -57,6 +63,8 @@
 #include <vector>
 
 #include <OgreEntity.h>
+#include <OgreParticleEmitter.h>
+#include <OgreParticleSystem.h>
 #include <OgreHighLevelGpuProgramManager.h>
 #include <OgreImage.h>
 #include <OgreMaterialManager.h>
@@ -355,6 +363,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         out["params"] = params;
         return out;
     };
+    // Place d'un objet dans son décor, telle que l'image la montre : une fois composée avec celle de son porteur.
+    dbg["shown_place"] = [&lua](const std::string& name) -> std::optional<sol::table> {
+        const auto* object = dynamic_cast<const SceneObjectNode*>(findNode(name));
+        if (!object || !object->getSceneNode()) return std::nullopt;
+        const auto at = object->getSceneNode()->_getDerivedPosition(), size = object->getSceneNode()->_getDerivedScale();
+        const auto ahead = object->getSceneNode()->_getDerivedOrientation() * Ogre::Vector3::UNIT_Z;
+        const auto up = object->getSceneNode()->_getDerivedOrientation() * Ogre::Vector3::UNIT_Y;
+        return lua.create_table_with("x", at.x, "y", at.y, "z", at.z, "size", size.x, "size_y", size.y, "ahead_x", ahead.x, "ahead_y", ahead.y, "up_x", up.x, "up_y", up.y,
+                                     "visible", object->getEntity() && object->getEntity()->getVisible());
+    };
     // Active ou désactive par la commande du bouton de l'éditeur.
     // Un réglage changé dans l'Inspecteur, donc annulable.
     dbg["ui_set"] = [](const std::string& node, const std::string& port, float value) {
@@ -439,6 +457,22 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         programs.remove(probe);
         return handle - ++asked;
     };
+    // Images absentes des matières montrées : OGRE y met son damier jaune et noir.
+    dbg["blank_pictures"] = [] {
+        std::set<std::string> blank;
+        for (const auto& [name, scene] : Ogre::Root::getSingleton().getSceneManagers())
+            for (const auto& [id, movable] : scene->getMovableObjects("Entity")) {
+                const auto* entity = static_cast<Ogre::Entity*>(movable);
+                if (!entity->isInScene() || !entity->isVisible()) continue;
+                for (const auto* part : entity->getSubEntities())
+                    if (const auto& material = part->getMaterial(); material && material->getNumTechniques() > 0)
+                        for (const auto* pass : material->getTechnique(0)->getPasses())
+                            for (const auto* unit : pass->getTextureUnitStates())
+                                if (unit->getContentType() == Ogre::TextureUnitState::CONTENT_NAMED && (unit->getTextureName().empty() || unit->isTextureLoadFailing()))
+                                    blank.insert(material->getName());
+            }
+        return sol::as_table(std::vector<std::string>(blank.begin(), blank.end()));
+    };
     dbg["object_material"] = [](const std::string& name) -> std::string {
         auto* node = dynamic_cast<SceneObjectNode*>(Animator::instance()->getRegisteredNode(name));
         return node && node->getEntity() ? node->getEntity()->getSubEntity(0)->getMaterialName() : std::string();
@@ -487,9 +521,13 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
                         for (int c = 0; c < 3; ++c) acc[c] += pixels[(static_cast<size_t>(y) * width + x) * 3 + c];
                 for (const size_t value : acc) thumb.push_back(n ? static_cast<int>(value / n) : 0);
             }
+        // Une trame ou un grain : l'écart de chaque point avec ses voisins de gauche et de droite. Un dégradé n'en a pas.
+        double grain = 0.0;
+        const auto light = [&](size_t i) { return pixels[i * 3] + pixels[i * 3 + 1] + pixels[i * 3 + 2]; };
+        for (size_t i = 2; i + 2 < total; ++i) grain += std::abs(2 * light(i) - light(i - 2) - light(i + 2)) / 6.0;
         return sol::make_object(lua, lua.create_table_with(
             "width", width, "height", height, "busy", double(total - most) / double(total),
-            "mean", sum / double(total), "colors", shown, "thumb", sol::as_table(thumb)));
+            "mean", sum / double(total), "colors", shown, "grain", grain / double(total), "thumb", sol::as_table(thumb)));
     };
 
     dbg["update_count"] = [](const std::string& name) -> double {
@@ -554,7 +592,43 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["choose_file"] = [app](const std::string& path) { app->setNextFileChoice(path); };
     dbg["file_dialogs"] = [app] { return app->fileDialogCount(); };
     dbg["autosave"] = [app] { app->autoSaveNow(); };
+    dbg["own_session"] = [app](bool own) { app->ownSession(own); };
     dbg["recoverable"] = [app] { return app->recoverableFile(); };
+    dbg["held_code"] = [app] {
+        std::vector<std::string> names;
+        for (const auto* node : app->heldCode()) names.push_back(node->getName());
+        return sol::as_table(names);
+    };
+    dbg["asking_about_code"] = [app] { return app->isAskingAboutCode(); };
+    dbg["allow_code"] = [app] { app->allowCode(); };
+    dbg["write_code"] = [](const std::string& name, const std::string& source, sol::this_state lua) {     // « Apply » de l'Inspecteur
+        auto* node = dynamic_cast<LuaAnimationNode*>(Animator::instance()->getRegisteredNode(name));
+        return node && node->setSource(lua, source);
+    };
+    dbg["install_refusal"] = [](const std::string& url, const std::string& sha256) {
+        CommunityIndexEntry entry;
+        entry.downloadUrl = url;
+        entry.sha256 = sha256;
+        return PluginInstall::refusal(entry);
+    };
+    // Un arrêt brutal, dans un Studio d'essai lancé pour cela.
+    // Les deux façons de tomber : une adresse interdite, une vérification qui échoue.
+    dbg["fault"] = [](const std::string& kind) {
+        if (kind == "abort") std::abort();
+        *static_cast<volatile int*>(nullptr) = 1;
+    };
+    // Une erreur au milieu du dessin de l'interface, une fenêtre ouverte.
+    dbg["break_frame"] = [] {
+        ImGuiContextHook hook;
+        hook.Type = ImGuiContextHookType_NewFramePost;
+        hook.Callback = [](ImGuiContext* context, ImGuiContextHook* self) {
+            ImGui::RemoveContextHook(context, self->HookId);
+            ImGui::Begin("##broken");
+            ImGui::BeginChild("##inside");
+            throw std::runtime_error("broken on purpose");
+        };
+        ImGui::AddContextHook(ImGui::GetCurrentContext(), &hook);
+    };
     dbg["recover"] = [app] { app->recover(); };
     dbg["is_running"] = [app] { return app->isRunning(); };
     // Renomme un nœud comme l'inspecteur.
@@ -588,6 +662,18 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
             t.get_or("fps", 30), t.get_or("from", 0.0), t.get_or("to", 16.0), t.get_or("loop", false)};
         if (const sol::optional<std::string> take = t["take"]) job.take = std::make_shared<const Take>(Take::read(*take));
         return app->getExporter().start(*app->getEngine(), job);
+    };
+    // Rejoue depuis un battement comme un export : pas fixe de 1/30 s, horloges des effets remises à zéro. Deux passages
+    // identiques donnent la même image. Sans battement : retour au direct.
+    dbg["replay"] = [app](sol::optional<double> beat) {
+        auto& engine = *app->getEngine();
+        if (beat) {
+            engine.setOfflineMode(30);
+            auto* time = RootTimeNode::instance();
+            time->startAt(*beat);
+            engine.startEffects(time->getTotalTime());
+        } else engine.setOnlineMode();
+        app->getTimelinePanel()->setPaused(!beat);
     };
     dbg["export_total"] = [app] { return app->getExporter().getTotal(); };
     dbg["ffmpeg"] = [] { return VideoEncoder::findFFmpeg(); };
@@ -634,6 +720,17 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         e.key.down = false;
         SDL_PushEvent(&e);
         return e.key.key != SDLK_UNKNOWN;
+    };
+    // Tient une touche, ou la lâche.
+    dbg["hold_key"] = [window](const std::string& key, bool down) {
+        SDL_Event e{};
+        e.common.reserved = kFromTest;
+        e.key.windowID = window();
+        e.key.key = SDL_GetKeyFromName(key.c_str());
+        e.key.scancode = SDL_GetScancodeFromKey(e.key.key, nullptr);
+        e.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
+        e.key.down = down;
+        SDL_PushEvent(&e);
     };
     // Donne le clavier à un panneau, comme un clic dans son titre.
     dbg["focus_panel"] = [](const std::string& name) {
@@ -840,12 +937,32 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     };
     dbg["outputs"] = [app, &lua] { return jsonToLua(lua, app->getEngine()->getOutputManager()->toJson()); };
     dbg["is_openable_link"] = &isOpenableLink;
-    /// Maillage affiché par un objet 3D, et son nombre de sommets.
+    // Débit et nombre de particules vivantes.
+    dbg["particles"] = [&lua](const std::string& name) -> std::optional<sol::table> {
+        const auto* node = dynamic_cast<ParticleNode*>(findNode(name));
+        const auto* system = node ? node->getSystem() : nullptr;
+        if (!system) return std::nullopt;
+        sol::table out = lua.create_table();
+        out["count"] = system->getNumParticles();
+        out["rate"] = system->getNumEmitters() ? system->getEmitter(0)->getEmissionRate() : 0.0f;
+        return out;
+    };
+    // Les entrées que montre le graphe pour un nœud, et les bornes d'une entrée.
+    dbg["shown_pins"] = [app](const std::string& name) { return sol::as_table(app->getNodeEditorPanel()->shownInputs(name)); };
+    dbg["input_range"] = [](const std::string& name, const std::string& port) {
+        const auto* node = findNode(name);
+        const auto range = node ? node->inputRange(port) : std::pair{0.0f, 0.0f};
+        return std::tuple{range.first, range.second};
+    };
+    /// Maillage affiché pour un objet 3D (la copie d'un effet qui le déforme, sinon le sien), et son nombre de sommets.
     dbg["mesh_shown"] = [](const std::string& name) -> std::tuple<std::string, int> {
         const auto* object = dynamic_cast<SceneObjectNode*>(findNode(name));
         if (!object || !object->getEntity()) return {"", 0};
         int vertices = 0;
-        const auto& mesh = object->getEntity()->getMesh();
+        auto mesh = object->getEntity()->getMesh();
+        for (const auto* fx : Animator::instance()->nodesOf<MeshFxNode>())
+            if (const auto copy = fx->shownFor(name); !copy.empty())
+                if (const auto shown = Ogre::MeshManager::getSingleton().getByName(copy, Ogre::RGN_AUTODETECT)) mesh = shown;
         if (mesh->sharedVertexData) vertices += static_cast<int>(mesh->sharedVertexData->vertexCount);
         for (const auto* sub : mesh->getSubMeshes()) if (!sub->useSharedVertices) vertices += static_cast<int>(sub->vertexData->vertexCount);
         return {mesh->getName(), vertices};
@@ -860,6 +977,45 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         sol::table out = lua.create_table();
         for (const auto& entry : PluginErrorLog::instance().snapshot(id)) out.add(entry.message);
         return out;
+    };
+    // Un point de l'image projetée, de 0 à 1 depuis le haut à gauche : rouge, vert, bleu.
+    dbg["output_color"] = [app](int id, float x, float y) {
+        int width = 0, height = 0;
+        const auto pixels = app->getEngine()->getOutputManager()->readOutput(id, width, height);
+        if (pixels.empty()) return std::make_tuple(-1, -1, -1);
+        const auto at = (static_cast<std::size_t>(std::clamp(y, 0.0f, 1.0f) * static_cast<float>(height - 1)) * width
+                         + static_cast<std::size_t>(std::clamp(x, 0.0f, 1.0f) * static_cast<float>(width - 1))) * 3;
+        return std::make_tuple(int(pixels[at]), int(pixels[at + 1]), int(pixels[at + 2]));
+    };
+    dbg["compiler_threads"] = [] { return gl::compilerThreads(); };
+    // Un vrai clic, ou Échap, dans la fenêtre d'une sortie.
+    dbg["output_click"] = [app](int id, float x, float y) {
+#ifdef _WIN32
+        const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
+        if (!slot || !slot->nativeHWND) return false;
+        const auto size = OutputManager::windowRect(*slot);
+        const auto at = MAKELPARAM(static_cast<int>(x * static_cast<float>(size.w)), static_cast<int>(y * static_cast<float>(size.h)));
+        return PostMessageW(static_cast<HWND>(slot->nativeHWND), WM_LBUTTONDOWN, MK_LBUTTON, at) != 0;
+#else
+        return false;
+#endif
+    };
+    dbg["output_escape"] = [app](int id) {
+#ifdef _WIN32
+        const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
+        return slot && slot->nativeHWND && PostMessageW(static_cast<HWND>(slot->nativeHWND), WM_KEYDOWN, VK_ESCAPE, 0) != 0;
+#else
+        return false;
+#endif
+    };
+    dbg["calibrating"] = [app] { return app->getWarpWizard().isActive() ? app->getWarpWizard().getNumClicked() : -1; };
+    // Point de vue propre à une zone : place, puis tour, inclinaison et angle de vue en degrés.
+    dbg["zone_camera"] = [app](int id, bool on, float x, float y, float z, float yaw, float pitch, float fov) {
+        auto* zone = app->getSurfaceMap()->getZone(id);
+        if (!zone) return false;
+        zone->customCamera = on;
+        zone->camera = ZoneCamera{{x, y, z}, yaw, pitch, fov};
+        return true;
     };
     dbg["output_state"] = [app](int id) {
         const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
@@ -1073,6 +1229,38 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         gizmo->confirmKeyboardTransform();
         return true;
     };
+    // Vue 3D : place à l'écran d'un point du décor, et point du décor où un dépôt fait là poserait un objet.
+    dbg["on_view"] = [app](float x, float y, float z) {
+        const auto* view = app->getViewportPanel();
+        auto* camera = app->getEngine()->getShownCamera();
+        const auto seen = camera->getProjectionMatrix() * (camera->getViewMatrix() * Ogre::Vector4(x, y, z, 1.0f));
+        const ImVec2 low = view->getImageMin(), high = view->getImageMax();
+        const auto from = view->pointOnImage(low, low, high), to = view->pointOnImage(high, low, high);
+        const float u = (seen.x / seen.w + 1.0f) * 0.5f, v = (1.0f - seen.y / seen.w) * 0.5f;
+        return std::make_tuple(low.x + (u - from.x) / (to.x - from.x) * (high.x - low.x), low.y + (v - from.y) / (to.y - from.y) * (high.y - low.y));
+    };
+    dbg["drop_place"] = [app](float x, float y) {
+        const auto* view = app->getViewportPanel();
+        const auto at = view->pointOnImage({x, y}, view->getImageMin(), view->getImageMax());
+        const auto place = view->viewportDropPosition(at.x, at.y);
+        return std::make_tuple(place.x, place.y, place.z);
+    };
+    dbg["view_rect"] = [app] {
+        const auto* view = app->getViewportPanel();
+        return std::make_tuple(view->getImageMin().x, view->getImageMin().y, view->getImageMax().x, view->getImageMax().y);
+    };
+    // Les commandes de l'éditeur de nœuds.
+    dbg["ui_link"] = [](const std::string& from, const std::string& out, const std::string& to, const std::string& in) {
+        CommandManager::instance().execute(std::make_unique<CreateLinkCommand>(from, out, to, in));
+    };
+    dbg["ui_enable_selection"] = [app](bool on) { app->getNodeEditorPanel()->enableNodes(on); };
+    dbg["wheel"] = [app] { return sol::as_table(app->getPerformanceModePanel()->getWheelPresets()); };
+    // Ce que les poignées ont ajouté à la place d'un nœud.
+    dbg["handle_offset"] = [&lua](const std::string& name) {
+        const auto at = placementOf(*findNode(name));
+        return lua.create_table_with("x", at.pos.x, "y", at.pos.y, "z", at.pos.z, "rx", at.rot.x, "ry", at.rot.y, "rz", at.rot.z,
+                                     "sx", at.scale.x, "sy", at.scale.y, "sz", at.scale.z);
+    };
     // Palette de commandes : ce qu'elle trouve, et lancer la première trouvée.
     dbg["palette_find"] = [](const std::string& text) {
         CommandPalette::instance().open();
@@ -1121,6 +1309,19 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         for (std::size_t i = 0; i < samples.size(); ++i)
             samples[i] = amplitude * std::sin(6.2831853f * hertz * static_cast<float>(i) / capture->getSampleRate());
         capture->write(samples.data(), static_cast<int>(samples.size()));
+    };
+
+    // Le micro commun : l'éteindre (« off »), ou faire comme si l'on venait d'en brancher un (« plugged »). Rend vrai s'il écoute.
+    dbg["mic"] = [](sol::optional<std::string> what) {
+        const auto capture = AudioCapture::open();
+        if (what == "off" && capture) capture->stop();
+        if (what == "plugged") {
+            SDL_Event event{};
+            event.type = SDL_EVENT_AUDIO_DEVICE_ADDED;
+            event.adevice.recording = true;
+            SDL_PushEvent(&event);
+        }
+        return capture && capture->isRunning();
     };
 
     // Part du processeur prise par les autres programmes depuis l'appel précédent, de 0 à 1.

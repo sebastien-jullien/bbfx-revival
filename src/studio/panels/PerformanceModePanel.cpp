@@ -164,6 +164,9 @@ void PerformanceModePanel::reset() {
     mTriggerPages = {page};
     mCurrentTriggerPage = 0;
     for (auto& fader : mFaders) fader = {};
+    mWheelPresets.clear();
+    mWheelInstances.clear();
+    mWheelSelection = 0;
     mMacroRunner.cancel();
     mAwaitedPresets.clear();
     mChordSnapshots.clear();
@@ -272,22 +275,10 @@ void PerformanceModePanel::render(StudioEngine* engine) {
     if (engine) {
         ImTextureID texId = engine->getRenderTextureID();
         if (texId) {
-            // Cover mode: fill the perf viewport without distortion
             int winW = 0, winH = 0;
             SDL_GetWindowSize(engine->getSDLWindow(), &winW, &winH);
-            float rtRatio    = (winH > 0) ? static_cast<float>(winW) / winH : 1.0f;
-            float panelRatio = viewW / viewH;
-            float uMin = 0.0f, vMin = 0.0f, uMax = 1.0f, vMax = 1.0f;
-            if (panelRatio < rtRatio) {
-                float frac = panelRatio / rtRatio;
-                float m = (1.0f - frac) * 0.5f;
-                uMin = m; uMax = 1.0f - m;
-            } else if (panelRatio > rtRatio) {
-                float frac = rtRatio / panelRatio;
-                float m = (1.0f - frac) * 0.5f;
-                vMin = m; vMax = 1.0f - m;
-            }
-            ImGui::Image(texId, {viewW, viewH}, {uMin, vMin}, {uMax, vMax});
+            const CoveringPart part(static_cast<float>(winW), static_cast<float>(winH), viewW, viewH);
+            ImGui::Image(texId, {viewW, viewH}, part.from, part.to);
             mViewCorner = {ImGui::GetItemRectMax().x - 10.0f, ImGui::GetItemRectMax().y - 10.0f};
         }
     }
@@ -580,6 +571,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     ImGui::EndMenu();
                 }
             }
+            chordMenu(trig);
             // Load Preset sub-menu
             if (ImGui::BeginMenu("Load Preset")) {
                 for (const auto& name : ResourceEnumerator::listPresets()) {
@@ -866,7 +858,7 @@ bool PerformanceModePanel::isLive() const {
     for (const auto& page : mTriggerPages)
         for (const auto& trig : page)
             if (trig.active) return true;
-    return mMacroRunner.running || mZonesMoved || mCrossfadeActive || !activeChords(mLua).empty();
+    return mMacroRunner.running || mZonesMoved || mCrossfadeActive || !mWheelInstances.empty() || !activeChords(mLua).empty();
 }
 
 std::vector<int> PerformanceModePanel::livePresets() const {
@@ -875,6 +867,7 @@ std::vector<int> PerformanceModePanel::livePresets() const {
         for (const auto& trig : page) ids.insert(ids.end(), trig.presetInstances.begin(), trig.presetInstances.end());
     for (const auto& side : mSides)
         if (side.preset) ids.push_back(side.preset);
+    ids.insert(ids.end(), mWheelInstances.begin(), mWheelInstances.end());
     return ids;
 }
 
@@ -889,6 +882,7 @@ PerformanceModePanel::LiveState PerformanceModePanel::liveState() const {
         for (std::size_t i = 0; i < page.size(); ++i) triggers[i] = {page[i].active, page[i].presetInstances};
     }
     state.chords = activeChords(mLua);
+    state.wheel = mWheelInstances;
     std::copy(std::begin(mSides), std::end(mSides), std::begin(state.sides));
     state.crossfade = mCrossfadePos;
     state.crossfadeActive = mCrossfadeActive;
@@ -902,6 +896,7 @@ void PerformanceModePanel::backToRest() {
     mCrossfadePos = 0.0f;
     for (auto& side : mSides)
         if (side.preset) side = {};
+    mWheelInstances.clear();
     for (auto& page : mTriggerPages)
         for (auto& trig : page) {
             trig.active = false;
@@ -922,6 +917,7 @@ void PerformanceModePanel::restore(const LiveState& before) {
         for (std::size_t i = 0; i < mTriggerPages[p].size(); ++i)
             std::tie(mTriggerPages[p][i].active, mTriggerPages[p][i].presetInstances) = before.triggers[p][i];
     setActiveChords(mLua, before.chords);
+    mWheelInstances = before.wheel;
     std::copy(std::begin(before.sides), std::end(before.sides), std::begin(mSides));
     mCrossfadePos = mAppliedPos = before.crossfade;
     mCrossfadeActive = before.crossfadeActive;
@@ -1205,7 +1201,7 @@ int PerformanceModePanel::executeTriggerAction(const std::string& action) {
         const auto& score = Score::instance();
         if (const int index = score.find(target); index >= 0) Transport::instance().jump(score.sections[index].start());
     } else if (prefix == "preset") {
-        const int id = Debugger::queuePreset(target);
+        const int id = Debugger::queuePresetForSelection(target);
         mAwaitedPresets.push_back(id);
         return id;
     } else if (prefix == "reset") {
@@ -1329,9 +1325,79 @@ void PerformanceModePanel::renderPresetWheel() {
         if (scroll < 0) mWheelSelection = mWheelSelection > 0 ? mWheelSelection - 1 : n - 1;
 
         if (ImGui::IsMouseClicked(0) && mWheelSelection >= 0 && mWheelSelection < n) {
-            executeTriggerAction("preset:" + mWheelPresets[mWheelSelection]);
+            fireWheel(mWheelSelection);
         }
     }
+}
+
+void PerformanceModePanel::fireWheel(int index) {
+    if (index < 0 || index >= static_cast<int>(mWheelPresets.size())) return;
+    mWheelInstances.push_back(executeTriggerAction("preset:" + mWheelPresets[index]));
+}
+
+nlohmann::json PerformanceModePanel::crossfaderToJson() const {
+    if (mSides[0].empty() && mSides[1].empty()) return nullptr;
+    nlohmann::json saved = {{"active", mCrossfadeActive}, {"position", mCrossfadePos}, {"sides", nlohmann::json::array()}};
+    for (const auto& side : mSides) {
+        nlohmann::json one = nlohmann::json::object();
+        if (!side.empty()) {
+            one = {{"name", side.name}, {"values", bbfx::toJson(side.dag.getData())}};
+            if (!side.zones.empty()) one["zones"] = side.zones.toJson();
+            if (const auto* copy = PresetLoader::find(side.preset)) one["preset"] = {{"name", copy->presetName}, {"nodes", copy->nodes}};
+        }
+        saved["sides"].push_back(std::move(one));
+    }
+    return saved;
+}
+
+void PerformanceModePanel::crossfaderFromJson(const nlohmann::json& saved) {
+    mSides[0] = mSides[1] = {};
+    mCrossfadeActive = mAutoFading = false;
+    mCrossfadePos = 0.0f;
+    mAppliedPos = -1.0f;
+    if (!saved.is_object()) return;
+    const auto& sides = saved.at("sides");
+    for (std::size_t i = 0; i < std::min<std::size_t>(2, sides.size()); ++i) {
+        if (!sides[i].contains("values")) continue;
+        auto& side = mSides[i];
+        side.name = sides[i].value("name", "Current");
+        side.dag.setData(portValuesFromJson(sides[i]["values"]));
+        if (sides[i].contains("zones")) side.zones.fromJson(sides[i]["zones"]);
+        if (const auto copy = sides[i].find("preset"); copy != sides[i].end())
+            side.preset = PresetLoader::adopt(copy->value("name", ""), copy->value("nodes", std::vector<std::string>()));
+    }
+    mCrossfadeActive = saved.value("active", false);
+    mCrossfadePos = mAppliedPos = saved.value("position", 0.0f);    // la scène enregistrée est déjà à cette place
+}
+
+std::vector<std::string> PerformanceModePanel::knownChords() const {
+    std::set<std::string> names;
+    if (onListChords)
+        for (const auto& name : onListChords()) names.insert(name);
+    for (const auto& [name, snapshot] : mChordSnapshots) names.insert(name);
+    for (const auto& [name, zones] : mChordZoneSnapshots) names.insert(name);
+    for (const auto& page : mTriggerPages)
+        for (const auto& trig : page)
+            if (trig.action.starts_with("chord:")) names.insert(trig.action.substr(6));
+    return {names.begin(), names.end()};
+}
+
+void PerformanceModePanel::chordMenu(TriggerSlot& trig) {
+    if (!ImGui::BeginMenu("Chord")) return;
+    static char name[64] = "";
+    std::string chosen;
+    ImGui::SetNextItemWidth(160.0f);
+    if (ImGui::InputTextWithHint("##newChord", "New chord, then Enter", name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue)) chosen = name;
+    ImGui::Separator();
+    for (const auto& known : knownChords())
+        if (ImGui::MenuItem(known.c_str())) chosen = known;
+    if (!chosen.empty()) {
+        trig.action = "chord:" + chosen;
+        trig.label = chosen;
+        name[0] = 0;
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndMenu();
 }
 
 void PerformanceModePanel::renderCrossfader() {

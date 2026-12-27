@@ -58,6 +58,13 @@ CreateLinkCommand::CreateLinkCommand(const std::string& fromNode,
       mToNode(toNode), mToPort(toPort) {}
 
 void CreateLinkCommand::execute() {
+    // Une entrée de valeur ne suit qu'un lien : le nouveau prend la place de l'ancien, que l'annulation rend.
+    mReplaced.clear();
+    if (const auto* input = findInput({mToNode, mToPort}); input && mToPort != "entity" && !input->isMultiLink())
+        for (const auto& link : Animator::instance()->getLinks())
+            if (link.toNode == mToNode && link.toPort == mToPort && (link.fromNode != mFromNode || link.fromPort != mFromPort))
+                mReplaced.push_back({link.fromNode, link.fromPort});
+    for (const auto& from : mReplaced) unlinkPorts(from.node, from.port, mToNode, mToPort);
     linkPorts(mFromNode, mFromPort, mToNode, mToPort);
 
     // Auto-create entity→entity link when connecting data ports between
@@ -102,6 +109,7 @@ void CreateLinkCommand::execute() {
 
 void CreateLinkCommand::undo() {
     unlinkPorts(mFromNode, mFromPort, mToNode, mToPort);
+    for (const auto& from : mReplaced) linkPorts(from.node, from.port, mToNode, mToPort);
     if (mAutoEntityCreated) {
         unlinkPorts(mAutoEntityFrom, "entity", mAutoEntityTo, "entity");
         mAutoEntityCreated = false;

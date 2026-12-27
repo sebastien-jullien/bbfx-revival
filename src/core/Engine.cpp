@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "Gl.h"
 #include "Meter.h"
 #include "ShaderCache.h"
 #include "StatsOverlay.h"
@@ -6,6 +7,7 @@
 #include "PrimitiveNodes.h"
 #include "Stage.h"
 #include "UserPaths.h"
+#include "../audio/AudioCapture.h"
 #include "../video/TheoraClip.h"
 #include "../record/VideoExporter.h"
 #include "Transport.h"
@@ -85,21 +87,6 @@ public:
     }
 };
 
-std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
-    auto current = std::filesystem::absolute(start);
-    while (!current.empty()) {
-        if (std::filesystem::exists(current / "resources.cfg") &&
-            std::filesystem::exists(current / "lua") &&
-            std::filesystem::exists(current / "src")) {
-            return current;
-        }
-        auto parent = current.parent_path();
-        if (parent == current) break;
-        current = parent;
-    }
-    return {};
-}
-
 } // anon namespace
 
 namespace bbfx {
@@ -177,6 +164,7 @@ void Engine::initOGRE(bool externalGLContext) {
     Ogre::NameValuePairList params;
     fillWindowParams(params, externalGLContext);
     mRenderWindow = mRoot->createRenderWindow("BBFx", 800, 600, false, &params);
+    gl::compileInPlace();
     ShaderCache::open();
 
     mSceneManager = mRoot->createSceneManager("OctreeSceneManager");
@@ -246,7 +234,7 @@ void Engine::loadOgrePlugins() {
 
 void Engine::loadResources() {
     auto exeDir = std::filesystem::current_path();
-    auto projectRoot = findProjectRoot(exeDir);
+    auto projectRoot = UserPaths::sourceDir();
     auto configPath = !projectRoot.empty()
         ? (projectRoot / "resources.cfg")
         : (exeDir / "resources.cfg");
@@ -373,6 +361,7 @@ void Engine::startRendering() {
             if (mInputManager) {
                 mInputManager->handleSDLEvent(evt);
             }
+            AudioCapture::noteEvent(evt);
 
             if (evt.type == SDL_EVENT_QUIT) {
                 mStopQueued = true;

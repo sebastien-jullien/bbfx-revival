@@ -2,12 +2,16 @@
 
 #include "../../core/NodeSettings.h"
 #include "../render/Drawable.h"
+#include "../render/Shapes.h"
 #include "../../core/Gl.h"
 #include "../../fx/OwnedTexture.h"
 
 #include <OgreMaterial.h>
 
+#include <cstdint>
+#include <future>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,6 +27,7 @@ public:
     GpuParticleNode(const std::string& name, Ogre::SceneManager* scene);
     ~GpuParticleNode() override;
     void update() override;
+    void restartAt(double) override { mFresh = true; mLastBlow = 0.0f; }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -35,10 +40,24 @@ public:
     const std::vector<Ogre::Vector3>& follow(int wanted);
 
 private:
-    struct Shape { std::string wanted; OwnedTexture places, colors; };
+    /// Une forme rangée comme la carte la lit, ou ce qui a empêché de la faire.
+    struct Laid { int high = 0; std::vector<float> places; std::vector<std::uint8_t> colors; std::string error; };
+    struct Shape {
+        std::string shown, making;                      // forme montrée, forme en route
+        std::future<std::shared_ptr<const Laid>> coming;
+        std::shared_ptr<const Laid> laid;               // calculée, en route vers la carte
+        OwnedTexture places, colors, nextPlaces, nextColors;
+        std::optional<gl::Sending> sendingPlaces, sendingColors;
+        int turn = 0;                                   // les textures d'une forme et de la suivante ont chacune leur nom
+        std::string error;
+        void forget() { sendingPlaces.reset(); sendingColors.reset(); nextPlaces.release(); nextColors.release(); laid.reset(); making.clear(); }
+    };
     struct Step;
+    static std::shared_ptr<const Laid> layOut(const ShapeRecipe& recipe, int count, bool flat);
     void resize(int count);
-    bool takeShape(Shape& shape, const std::string& kind, const char* model, int count);
+    bool prepare(Shape& shape, const std::string& kind, const char* model, int count);
+    bool send(Shape& shape, bool atOnce);
+    void settle(Shape& shape);
     void stepOnCard(const Step& step);
     void stepOnProcessor(const Step& step);
     void readLeaders();

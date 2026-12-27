@@ -7,6 +7,7 @@
 #include <OgreSceneNode.h>
 #include <OgreEntity.h>
 
+#include <array>
 #include <memory>
 
 namespace bbfx {
@@ -30,8 +31,23 @@ public:
     /// recreated (mesh change).  FX nodes compare this against a cached value
     /// to detect entity replacement (avoids dangling-pointer / address-reuse UB).
     int getEntityVersion() const { return mEntityVersion; }
+    /// Pose la matière voulue : celle du dernier nœud relié qui l'habille, sinon la sienne, sinon celles du maillage.
+    void dress();
+    /// Faux tant que les images de ce maillage se lisent : ce qui est montré reste en place.
+    static bool isMeshReady(const std::string& mesh);
     /// Maillage affiché : celui du nœud relié à `mesh_source`, sinon le réglage `mesh_file`.
     std::string getMeshName() const { return mCurrentMesh; }
+
+    // ── Attache (réglage `parent_node`, seule source) ─────────────────────
+    /// L'objet qui porte celui-ci. nullptr : aucun, absent, dans un autre décor, ou porté lui-même par celui-ci.
+    SceneObjectNode* getCarrier() const;
+    bool canHangFrom(const SceneObjectNode& other) const;
+    /// Change de porteur sans bouger à l'image : les entrées deviennent relatives à lui. Vide : plus de porteur.
+    void attachTo(const std::string& carrier);
+    /// Nom du porteur et valeurs des entrées de position, d'échelle et de rotation.
+    struct Hold { std::string carrier; std::array<float, 9> place{}; };
+    Hold getHold() const;
+    void setHold(const Hold& hold);
 
     // ── Transform offsets (v3.3) ──────────────────────────────────────────
     // Offsets are applied ON TOP of DAG port values:
@@ -70,10 +86,13 @@ private:
     ParamSpec mSpec;
     std::string mCurrentMesh;
     std::string mMeshError;     // maillage qui n'a pas pu être lu
-    std::string mCurrentMaterial;
+    std::string mOwnMaterial;       // le réglage `material`, une fois ses images lues
+    std::string mCurrentMaterial;   // ce que porte l'objet, sous l'image reliée
     std::unique_ptr<OwnMatter> mPainted;    ///< matière qui montre l'image reliée à `material_source`
     int mPaintedVersion = -1;
     int mPaintedPart = 0;
+    std::string mShader;                    ///< matière du shader porté par-dessus, vide sans shader
+    int mShaderVersion = -1;
     Ogre::Vector3 mOffsetPos   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetRot   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetScale = Ogre::Vector3::UNIT_SCALE;
@@ -82,6 +101,9 @@ private:
     bool mLinkedPosX = false, mLinkedPosY = false, mLinkedPosZ = false;
     bool mLinkedRotX = false, mLinkedRotY = false, mLinkedRotZ = false;
     bool mTurned = false;            // les entrées de rotation ont tourné l'objet
+    // Sans entrée de rotation, un script relié peut tourner l'objet : le décalage s'ajoute à ce qu'il a posé.
+    Ogre::Quaternion mScriptTurn = Ogre::Quaternion::IDENTITY, mShownTurn = Ogre::Quaternion::IDENTITY;
+    const Ogre::Node* mHolder = nullptr;    // nœud OGRE sous lequel l'attache a mis l'objet
     bool mVisibleSetting = true;    // réglage « visible » déjà passé à l'entrée du même nom
     bool mLinkedSclX = false, mLinkedSclY = false, mLinkedSclZ = false;
     bool mLinkedVis  = false;
@@ -92,16 +114,18 @@ private:
     /// Échelle donnée d'office aux entrées, pour que l'objet se voie depuis la caméra de départ.
     float mDisplayScale = 1.0f;
 
+    struct Offsets { Ogre::Vector3 pos, rot, scale; };
+    Offsets effectiveOffsets() const;
+    void followCarrier();
+    /// Montre ou cache l'objet et ce qui y est accroché ; les objets portés se cachent eux-mêmes.
+    void show(bool visible);
     void createDefaultObject();
     std::string wantedMesh() const;
     void fitDisplayScale();
-    void dress();
     /// Place l'image reliée : dépliage du modèle, projection ou enveloppe.
     void layPicture();
     void wearOwnMaterials(Ogre::Entity& entity, const std::string& chosen);
     Ogre::Entity* createEntity(const std::string& name, const std::string& mesh);
-    /// Faux tant que les images de ce maillage se lisent : l'objet montré reste en place.
-    static bool isMeshReady(const std::string& mesh);
 };
 
 } // namespace bbfx

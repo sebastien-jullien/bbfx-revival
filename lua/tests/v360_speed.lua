@@ -27,14 +27,21 @@ end
 local function judge(id, title, most)
     T.wait(90)
     local a, b = measure(), measure()
-    local cost = math.max(b.cpu.median, b.gpu.median)
-    local drift = math.max(math.abs(a.cpu.median - b.cpu.median), math.abs(a.gpu.median - b.gpu.median))
+    local cost, drift, allowed
+    -- Sous une demi-milliseconde, l'écart est celui de l'horloge, pas de la scène. Un autre programme peut gêner un
+    -- passage : jusqu'à trois de plus, le temps que deux de suite concordent.
+    for more = 3, 0, -1 do
+        cost = math.max(b.cpu.median, b.gpu.median)
+        drift = math.max(math.abs(a.cpu.median - b.cpu.median), math.abs(a.gpu.median - b.gpu.median))
+        allowed = math.max(0.5, cost * 0.05)
+        if drift <= allowed or more == 0 then break end
+        a, b = b, measure()
+    end
     local text = string.format("calcul %.2f ms, carte %.2f ms, 99 %% des images en %.1f ms", b.cpu.median, b.gpu.median, b.interval.p99)
     print("  MESURE " .. title .. " : " .. text)
     if notes then notes:write(string.format("%s;%.2f;%.2f;%.2f\n", title, b.cpu.median, b.gpu.median, b.interval.p99)) notes:flush() end
     T.timed(id .. " " .. title .. " tient en " .. most .. " ms", cost <= most, text)
-    -- Sous une demi-milliseconde, l'écart est celui de l'horloge, pas de la scène.
-    T.timed(id .. "b deux passages d'accord", drift <= math.max(0.5, cost * 0.05), string.format("%.2f ms d'écart sur %.2f", drift, cost))
+    T.timed(id .. "b deux passages d'accord", drift <= allowed, string.format("%.2f ms d'écart sur %.2f", drift, cost))
     return b
 end
 
@@ -99,9 +106,12 @@ return T.parts({
             local title, kind, params = table.unpack(case)
             T.wait(60)
             local worst, last = 0, dbg.steady()
-            create(kind, "arrive" .. i, params)
-            for _ = 1, 60 do
+            dbg.create(kind, "arrive" .. i)
+            for frame = 1, 60 do
                 T.wait(1)
+                if frame == 2 then
+                    for key, value in pairs(params) do dbg.set_param("arrive" .. i, key, tostring(value)) end
+                end
                 local now = dbg.steady()
                 worst, last = math.max(worst, now - last), now
             end

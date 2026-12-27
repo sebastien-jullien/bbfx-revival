@@ -306,6 +306,7 @@ void register_bbfx_bindings(sol::state& lua) {
         "addOutput", &LuaAnimationNode::addOutput,
         "update", &LuaAnimationNode::update,
         "setUpdateFunction", &LuaAnimationNode::setUpdateFunction,
+        "setRestartFunction", &LuaAnimationNode::setRestartFunction,
         "setSource", [](LuaAnimationNode& self, const std::string& body, sol::this_state s) {
             return self.setSource(s, body);
         },
@@ -990,27 +991,20 @@ void register_bbfx_bindings(sol::state& lua) {
     );
     bbfx["TextureBlitterNode"] = lua["bbfx_TextureBlitterNode"];
 
-    // ── WaveVertexShader (AnimationNode + SoftwareVertexShader) ──────────
+    // ── WaveVertexShader ────────────────────────────────────────────────
     lua.new_usertype<WaveVertexShader>("bbfx_WaveVertexShader",
         sol::call_constructor, sol::factories(
             [](const std::string& meshName, const std::string& cloneName) {
-                return new WaveVertexShader(meshName, cloneName);
+                auto* node = new WaveVertexShader(meshName, cloneName);
+                node->getInputs().at("speed")->setValue(1.0f);
+                node->deformOwnCopy();
+                return node;
             }
         ),
         "enable", &WaveVertexShader::enable,
         "disable", &WaveVertexShader::disable,
         "renderOneFrame", &WaveVertexShader::renderOneFrame,
-        "getName", &AnimationNode::getName,
-        "getOutput", [](WaveVertexShader& self, const std::string& name) -> AnimationPort* {
-            auto& outputs = self.AnimationNode::getOutputs();
-            auto it = outputs.find(name);
-            return (it != outputs.end()) ? it->second : nullptr;
-        },
-        "getInput", [](WaveVertexShader& self, const std::string& name) -> AnimationPort* {
-            auto& inputs = self.AnimationNode::getInputs();
-            auto it = inputs.find(name);
-            return (it != inputs.end()) ? it->second : nullptr;
-        }
+        sol::base_classes, sol::bases<AnimationNode>()
     );
     bbfx["WaveVertexShader"] = lua["bbfx_WaveVertexShader"];
 

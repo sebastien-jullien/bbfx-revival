@@ -3,6 +3,7 @@
 #include "../core/PrimitiveNodes.h"
 #include "../core/DebugLog.h"
 #include "../studio/nodes/SceneObjectNode.h"
+#include "../studio/render/Matter.h"
 #include <OgreHighLevelGpuProgramManager.h>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
@@ -152,8 +153,7 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
         fragSource.find("sampler2D rt0") != std::string::npos) {
         auto* tus = pass->createTextureUnitState();
         tus->setTextureAddressingMode(Ogre::TextureUnitState::TAM_CLAMP);
-        // The texture will be inherited from the entity's original material
-        // when applyToEntity() is called
+        tus->setTextureName(matter::kNoPicture);        // l'objet donne la sienne quand il porte ce shader
         mNeedsTex0 = true;
     }
 
@@ -177,144 +177,56 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
               << (mNeedsTex0 ? ", needs tex0" : "") << ")");
 }
 
+ShaderFxNode* ShaderFxNode::wornBy(const AnimationNode& object) {
+    ShaderFxNode* last = nullptr;
+    if (const auto* animator = Animator::instance())
+        for (auto* one : animator->nodesOf<ShaderFxNode>())
+            if (one->isEnabled() && one->mMaterial && one->mTargetNodeName == object.getName() && one->mRank > (last ? last->mRank : 0)) last = one;
+    return last;
+}
+
+std::string ShaderFxNode::pictureOf(const Ogre::MaterialPtr& material) {
+    if (material && material->getNumTechniques() > 0 && material->getTechnique(0)->getNumPasses() > 0) {
+        const auto* pass = material->getTechnique(0)->getPass(0);
+        if (pass->getNumTextureUnitStates() > 0)
+            if (const auto* first = pass->getTextureUnitState(0); first->getTextureType() == Ogre::TEX_TYPE_2D && !first->getTextureName().empty())
+                return first->getTextureName();
+    }
+    return matter::kNoPicture;
+}
+
+void ShaderFxNode::show(const std::string& picture) {
+    if (!mNeedsTex0) return;
+    auto* unit = mMaterial->getTechnique(0)->getPass(0)->getTextureUnitState(0);
+    if (unit->getTextureName() != picture) unit->setTextureName(picture);
+}
+
+void ShaderFxNode::dressTarget(const std::string& name) {
+    if (name.empty()) return;
+    if (auto* object = dynamic_cast<SceneObjectNode*>(Animator::instance()->getRegisteredNode(name))) object->dress();
+}
+
 void ShaderFxNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (!en) {
-        detachFromEntity();
-    }
-    // On re-enable, resolveTarget() in next update() will re-attach
+    if (Animator::instance()) dressTarget(mTargetNodeName);
 }
 
 void ShaderFxNode::onLinkChanged() {
-    resolveTarget();
+    followLink();
 }
 
-void ShaderFxNode::resolveTarget() {
-    // Read first target from the DAG graph (source of truth)
-    std::string targetName;
+/// Un shader habille un objet : le premier relié à son entrée `entity`.
+void ShaderFxNode::followLink() {
     auto* animator = Animator::instance();
-    if (animator) {
-        auto& inputs = getInputs();
-        auto it = inputs.find("entity");
-        if (it != inputs.end()) {
-            auto sources = animator->getSourceNodes(it->second);
-            if (!sources.empty() && sources[0])
-                targetName = sources[0]->getName();
-        }
-    }
-
-    showTargets({targetName});
-
-    // Diagnostic log (once per target change)
-    static std::string sLastDiag;
-    std::string diag = getName() + "→" + targetName;
-    if (diag != sLastDiag) {
-        sLastDiag = diag;
-        if (targetName.empty()) {
-            BBFX_DLOG("[ShaderFx DIAG] " << getName() << ": no entity source found in DAG");
-        } else {
-            auto* targetNode = animator ? animator->getRegisteredNode(targetName) : nullptr;
-            auto* sceneObj = targetNode ? dynamic_cast<SceneObjectNode*>(targetNode) : nullptr;
-            BBFX_DLOG("[ShaderFx DIAG] " << getName() << ": target='" << targetName
-                      << "' node=" << (targetNode ? "found" : "NULL")
-                      << " isSceneObj=" << (sceneObj ? "yes" : "no")
-                      << " entity=" << (sceneObj && sceneObj->getEntity() ? "present" : "NULL")
-                      << " enabled=" << (sceneObj ? (sceneObj->isEnabled() ? "yes" : "no") : "N/A")
-                      << " material=" << (mMaterial ? mMaterial->getName() : "NULL"));
-        }
-    }
-
-    // No target configured — detach if we were attached
-    if (targetName.empty()) {
-        if (mEntity) detachFromEntity();
-        mTargetNodeName.clear();
-        return;
-    }
-
-    // Look up the SceneObjectNode by name
     if (!animator) return;
-    auto* targetNode = animator->getRegisteredNode(targetName);
-    if (!targetNode) {
-        if (mEntity) detachFromEntity();
-        mTargetNodeName.clear();
-        return;
-    }
-
-    auto* sceneObj = dynamic_cast<SceneObjectNode*>(targetNode);
-    if (!sceneObj || !sceneObj->getEntity()) {
-        if (mEntity) detachFromEntity();
-        mTargetNodeName.clear();
-        return;
-    }
-
-    // If target mesh is disabled, detach shader
-    if (!sceneObj->isEnabled()) {
-        if (mEntity) detachFromEntity();
-        return;
-    }
-
-    // Target changed — detach from old, attach to new
-    if (targetName != mTargetNodeName) {
-        if (mEntity) detachFromEntity();
-        mTargetNodeName = targetName;
-        mEntityVersion = -1;
-    }
-
-    // Entity recreated (mesh change during project load) — detach so we reattach
-    int curVersion = sceneObj->getEntityVersion();
-    if (mEntity && curVersion != mEntityVersion) {
-        detachFromEntity();
-    }
-
-    // Apply if not yet applied
-    if (!mEntity) {
-        BBFX_DLOG("[ShaderFx] Applying material '" << mMaterial->getName()
-                  << "' to entity of '" << targetName << "'");
-        applyToEntity(sceneObj->getEntity());
-        mEntityVersion = curVersion;
-    }
-}
-
-void ShaderFxNode::applyToEntity(Ogre::Entity* entity) {
-    if (!entity || !mMaterial) return;
-    if (mEntity.get() == entity) return; // already applied
-
-    mEntity.reset(entity);
-    mOriginalMaterials.clear();
-
-    // If shader needs tex0, copy the original diffuse texture to our material
-    if (mNeedsTex0) {
-        auto* pass = mMaterial->getTechnique(0)->getPass(0);
-        if (pass->getNumTextureUnitStates() > 0 && entity->getNumSubEntities() > 0) {
-            auto origMat = entity->getSubEntity(0)->getMaterial();
-            if (origMat && origMat->getNumTechniques() > 0) {
-                auto* origPass = origMat->getTechnique(0)->getPass(0);
-                if (origPass && origPass->getNumTextureUnitStates() > 0) {
-                    auto* origTus = origPass->getTextureUnitState(0);
-                    pass->getTextureUnitState(0)->setTextureName(origTus->getTextureName());
-                }
-            }
-        }
-    }
-
-    for (unsigned i = 0; i < entity->getNumSubEntities(); ++i) {
-        mOriginalMaterials.push_back(entity->getSubEntity(i)->getMaterialName());
-        entity->getSubEntity(i)->setMaterial(mMaterial);
-    }
-}
-
-void ShaderFxNode::detachFromEntity() {
-    // Si l'objet a été recréé ou supprimé, il n'y a plus rien à lui rendre.
-    if (auto* entity = mEntity.get()) {
-        try {
-            for (unsigned i = 0; i < entity->getNumSubEntities() && i < mOriginalMaterials.size(); ++i) {
-                auto origMat = Ogre::MaterialManager::getSingleton().getByName(mOriginalMaterials[i]);
-                if (origMat) entity->getSubEntity(i)->setMaterial(origMat);
-            }
-        } catch (...) {}
-    }
-    mEntity.reset();
-    mOriginalMaterials.clear();
+    const auto sources = animator->getSourceNodes(getInputs().at("entity"));
+    const std::string now = sources.empty() ? std::string() : sources.front()->getName();
+    if (now == mTargetNodeName) return;
+    const auto before = std::exchange(mTargetNodeName, now);
+    mRank = now.empty() ? 0 : nextCascadeApplySeq();
+    showTargets({now});
+    dressTarget(before);
+    dressTarget(now);
 }
 
 float ShaderFxNode::beatPulse(const std::string& uniformName, float beat) const {
@@ -334,8 +246,7 @@ float ShaderFxNode::beatPulse(const std::string& uniformName, float beat) const 
 void ShaderFxNode::update() {
     if (!mVertParams) return;
 
-    // Resolve target entity each frame (handles deletion/reconnection)
-    resolveTarget();
+    followLink();
 
     // Accumulate time
     float dt = mInputs.count("dt") ? mInputs["dt"]->getValue() : 0.016f;
@@ -381,7 +292,10 @@ void ShaderFxNode::update() {
 
         float val = 0.0f;
         if (u.name == "time") {
-            val = mTime;
+            // Reliée, l'entrée conduit le temps ; sinon elle s'ajoute à celui du nœud, qui avance seul.
+            const auto given = mInputs.find("time");
+            const bool linked = given != mInputs.end() && !Animator::instance()->getSourcePorts(given->second).empty();
+            val = (linked ? 0.0f : mTime) + (given == mInputs.end() ? 0.0f : given->second->getValue());
         } else if (mInputs.count(u.name)) {
             val = mInputs[u.name]->getValue();
         }
@@ -421,10 +335,11 @@ void ShaderFxNode::update() {
 }
 
 void ShaderFxNode::cleanup() {
-    detachFromEntity();
     mVertParams.reset();
     mFragParams.reset();
     mMaterial.reset();
+    if (Animator::instance()) dressTarget(mTargetNodeName);     // d'abord : une matière portée ne se retire pas
+    mTargetNodeName.clear();
     // Libère le matériau + les programmes GLSL runtime (sinon fuite à chaque create/delete).
     std::string grp = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
     auto& matMgr = Ogre::MaterialManager::getSingleton();

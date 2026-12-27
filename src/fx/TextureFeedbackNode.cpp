@@ -4,6 +4,7 @@
 #include "../core/NodeSettings.h"
 #include "../core/PrimitiveNodes.h"
 
+#include <utility>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreMaterialManager.h>
 #include <OgrePass.h>
@@ -58,7 +59,7 @@ void TextureFeedbackNode::update() {
     const auto& blend = mSpec.getParam("blend_mode")->stringVal;
     mBlendMode = blend == "additive" ? BlendMode::Additive : blend == "max" ? BlendMode::Max : BlendMode::Screen;
     const bool clear = in("clear") > 0.5f;
-    mCleared = clear && !mWantedClear;
+    mCleared = (clear && !mWantedClear) || std::exchange(mRestart, false);
     mWantedClear = clear;
 
     const auto source = pictureTexture(linkedPicture(*this, "source_texture"));

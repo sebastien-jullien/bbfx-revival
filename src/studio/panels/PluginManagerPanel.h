@@ -24,16 +24,11 @@ public:
 private:
     void renderInstalledTab();
     void renderCommunityTab();
-    void renderUninstallConfirm();
 
     int    mActiveTab = 0;
     int    mSortMode  = 0;  // 0=name, 1=installed_at, 2=last_used, 3=size
     char   mSearchBuf[128] = {};
     bool   mUseRegex = false;
-
-    // Uninstall confirm modal
-    std::string mPendingUninstall;  // non-empty while the modal is open
-    bool        mOpenUninstallPopup = false;
 
     std::function<void()> mOpenCommunityBrowser;
 };

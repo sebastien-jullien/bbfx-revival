@@ -1,0 +1,121 @@
+# Shaders livrés : fichier | genre | description. Genres : couleur, forme, image (fait pour un effet d'image), interne, rendu (sans image)
+ascii_art.frag | image | L'image écrite avec des caractères.
+audio_pulse.vert | forme | Gonfle la forme au tempo. Pour qu'elle suive le son, relie ses entrées `bass`, `mid` et `high`.
+barrel.frag | image | Déformation en tonneau.
+bbfx_embossed.frag | image | Relief gris.
+bbfx_glass.frag | image | Verre déformant.
+bbfx_oldtv.frag | image | Vieille télévision.
+bloom.frag | image | Halo lumineux.
+cellular_automata.frag | couleur | Cases vertes et noires qui clignotent.
+chromatic_aberration.frag | image | Couleurs décalées.
+color_lut.frag | image | Étalonnage des couleurs.
+cross_hatch.frag | image | Hachures.
+crossfade.frag | interne | Fondu du nœud VideoCrossfadeNode.
+datamosh.frag | couleur | Blocs déplacés.
+debug_red.frag | interne | Rouge uni, pour vérifier qu'un shader s'applique.
+dof.frag | image | Net à une distance, flou ailleurs.
+edge_blend.frag | image | Bords fondus.
+edge_detect.frag | image | Contours.
+explode.vert | forme | Couvre la surface de bosses mouvantes.
+fbm_warp.frag | couleur | Nuages fluides.
+feedback_node.frag | interne | Traînée du nœud TextureFeedbackNode.
+feedback_zoom.frag | image | Traînée zoomée.
+filmgrain.frag | image | Grain.
+fire.frag | couleur | Flammes.
+flatten.vert | forme | Écrase la forme.
+flowfield.frag | couleur | Lignes de courant.
+glitch_block.frag | couleur | Blocs et bandes abîmés.
+grid_warp.frag | image | Image posée sur une grille souple.
+halftone.frag | image | Trame de points.
+hexagonal.frag | couleur | Hexagones colorés.
+inflate.vert | forme | Gonfle la forme.
+invert.frag | image | Couleurs inversées.
+julia.frag | couleur | Fractale de Julia.
+kaleidoscope.frag | image | Kaléidoscope.
+landscape.vert | forme | Collines qui montent au tempo. Pour qu'elles suivent le son, relie les entrées `bass`, `mid` et `high`. Fait pour `terrain_1m.mesh`.
+mandelbrot.frag | couleur | Fractale de Mandelbrot.
+moire.frag | couleur | Moiré.
+motion_trail.frag | couleur | Image dédoublée, décalée dans une direction qui tourne.
+noise_generator.frag | interne | Bruit du nœud NoiseTextureNode.
+oil_paint.frag | image | Peinture à l'huile.
+passthrough.frag | couleur | Couleur de l'objet, sans changement.
+passthrough.vert | forme | Forme de l'objet, sans changement.
+perlin_deform.glsl | forme | Bruit de Perlin ; le shader d'office du ShaderFxNode.
+perlin_gpu.vert | forme | Bruit de Perlin, autre version.
+pixel_sort.frag | couleur | Zones claires qui glissent sur le côté.
+pixelate.frag | image | Gros pixels.
+plasma.frag | couleur | Plasma coloré.
+posterize.frag | image | Peu de couleurs.
+pp_afterimage.frag | image | Traînée de ce qui bouge.
+pp_motion_trail.frag | image | Traînée des images précédentes.
+quad_warp.frag | image | Quatre coins déplacés.
+radial_blur.frag | image | Flou radial.
+reaction_diffusion.frag | couleur | Taches mouvantes aux couleurs changeantes.
+selection_highlight.frag | interne | Contour orange de l'objet choisi.
+selection_highlight.vert | interne | Contour orange de l'objet choisi.
+sphere_trace.frag | couleur | Forme en relief qui tourne, dessinée dans l'image.
+spiral.vert | forme | Torsion qui tourne sans arrêt.
+truchet.frag | couleur | Courbes de Truchet.
+tunnel.frag | couleur | Tunnel.
+twist.vert | forme | Torsion ; l'objet tourne aussi sur lui-même.
+veil.frag | interne | Voile du fondu au noir.
+vhs.frag | image | Cassette vidéo.
+vignette.frag | image | Bords sombres.
+voronoi.frag | couleur | Cellules de Voronoï.
+wave_deform.frag | couleur | Image qui ondule à partir du centre.
+wave_gpu.vert | forme | Onde qui fait monter et descendre la surface.
+waveform.frag | couleur | Courbe verte qui ondule. Elle ne suit pas le son.
+show/around_make.frag | rendu | Prépare le lieu à partir d'une image à 360° ou d'un lieu calculé.
+show/around_soften.frag | rendu | Prépare les reflets flous du lieu, pour les matières rugueuses.
+show/comic.frag | rendu | L'effet d'image `Comic`.
+show/copy.frag | rendu | Recopie une image.
+show/cube_face.glsl | rendu | Trouve la direction d'un point du lieu.
+show/feedback.frag | rendu | La traînée du TextureFeedbackNode.
+show/glitch.frag | rendu | L'effet d'image `Glitch`.
+show/grayscale.frag | rendu | L'image grise du GrayscaleNode.
+show/haze.frag | rendu | La brume et la poussière dans les faisceaux.
+show/hdr_back.frag | rendu | Remet l'image calculée derrière les objets transparents.
+show/hdr_bloom_down.frag | rendu | Le halo, première moitié : l'image est réduite.
+show/hdr_bloom_up.frag | rendu | Le halo, seconde moitié : l'image est agrandie.
+show/hdr_exposure.frag | rendu | L'exposition automatique.
+show/hdr_finish.frag | rendu | Bords lissés et grain.
+show/hdr_focus.frag | rendu | Le flou de profondeur.
+show/hdr_focus_mix.frag | rendu | Pose le flou de profondeur sur l'image.
+show/hdr_focus_ready.frag | rendu | Mesure ce qui est flou.
+show/hdr_grade.frag | rendu | Le halo, l'exposition et les couleurs du panneau Look.
+show/hdr_motion.frag | rendu | Le flou de mouvement de la caméra.
+show/hdr_occlusion.frag | rendu | L'ombre dans les creux.
+show/hdr_occlusion_blur.frag | rendu | Adoucit l'ombre dans les creux.
+show/hdr_resolve.frag | rendu | Réunit les objets, l'ombre des creux et la brume.
+show/lamp_glow.frag | rendu | Le halo d'une lampe visible.
+show/lamp_glow.vert | rendu | La place du halo d'une lampe.
+show/matter.glsl | rendu | Les dessins des matières : marbre, rouille, braises…
+show/noise.frag | rendu | Les bruits du NoiseTextureNode.
+show/particles.frag | rendu | La couleur d'une particule.
+show/particles.vert | rendu | La place et la forme d'une particule.
+show/particles_step.frag | rendu | Fait avancer les particules d'une image.
+show/pattern.frag | rendu | Les motifs du TextureBlitterNode.
+show/pbr.frag | rendu | La surface d'une matière physique.
+show/pbr.vert | rendu | La forme d'un objet à matière physique.
+show/picture_look.frag | rendu | La transparence et le faux écran d'une vidéo.
+show/ribbon.frag | rendu | La couleur d'un ruban.
+show/ribbon.vert | rendu | La forme d'un ruban.
+show/scene.glsl | rendu | Ce que tous les shaders de scène partagent : caméra, temps, lampes, ombres, lieu.
+show/screen.vert | rendu | Couvre toute l'image.
+show/sculpt.glsl | rendu | Les formes sculptées.
+show/sculpt.vert | rendu | La boîte qui entoure une forme sculptée.
+show/sculpt_shadow.frag | rendu | L'ombre d'une forme sculptée.
+show/shadow.frag | rendu | L'ombre d'un objet.
+show/shadow.vert | rendu | La forme de l'ombre d'un objet.
+show/show_common.glsl | rendu | Le passage des couleurs de l'écran à la lumière.
+show/sky_around.frag | rendu | Le lieu, montré derrière la scène.
+show/spectrogram.frag | rendu | L'image du SpectrogramTextureNode.
+show/surface.glsl | rendu | La lumière sur une surface : métal, rugosité, vernis, film.
+show/swarm.glsl | rendu | La place, le mouvement et la couleur d'une copie d'essaim.
+show/swarm.vert | rendu | La forme d'une copie d'essaim.
+show/swarm_shadow.vert | rendu | L'ombre d'un essaim.
+show/text.glsl | rendu | L'arrivée et le mouvement d'une lettre.
+show/text.vert | rendu | La forme d'une lettre.
+show/text_shadow.vert | rendu | L'ombre d'un texte.
+show/video.frag | rendu | Les couleurs d'une image de vidéo.
+stage_transition.frag | rendu | Les passages d'une scène à l'autre.

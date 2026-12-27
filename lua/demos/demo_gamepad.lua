@@ -1,78 +1,54 @@
--- ============================================================================
--- BBFx v3.5 Lot L — Gamepad demo
--- ============================================================================
--- Wire the first connected gamepad into a minimal node graph:
---   * gyro X/Y   -> CameraNode rotation (rotX / rotY)
---   * touchpad X -> MixerNode fader    (mx.fade)
---   * button A   -> flash trigger      (tr.flash)
+-- demo_gamepad.lua — la première manette branchée anime une petite scène
 --
--- The demo is resilient to controllers that don't expose some features
--- (PS5 / PS4 have touchpad + gyro; Xbox has neither; Switch Pro has gyro
--- but no touchpad): every feature check uses bbfx.gamepad.hasXxx first.
--- ============================================================================
+-- Stick gauche : tourne la tête. Gâchette droite : la déforme. Bouton A : un éclair, avec une vibration si
+-- la manette en a une. La manette peut être branchée après le départ.
 
-print("=== BBFx Gamepad Demo (Lot L) ===\n")
+package.path = "lua/?.lua;" .. package.path
+if not require 'studio_only' ('demo_gamepad') then return end
 
-local n = bbfx.gamepad.count()
-if n == 0 then
-    print("No gamepad detected. Plug in a controller and re-run.")
-    return
+local gamepad = bbfx.gamepad
+if gamepad.count() > 0 then
+    print("[demo_gamepad] " .. gamepad.getName(0) .. " (" .. gamepad.getType(0) .. ")")
+else
+    print("[demo_gamepad] No gamepad yet: plug one in at any time.")
 end
+print("  Left stick    : turn the head")
+print("  Right trigger : deform it")
+print("  Button A      : a flash of light, with a vibration")
 
-local idx = 0
-local name = bbfx.gamepad.getName(idx)
-local kind = bbfx.gamepad.getType(idx)
-print(string.format("Using gamepad #%d: %s (%s)", idx, name, kind))
-print("  gyro      : " .. tostring(bbfx.gamepad.hasGyro(idx)))
-print("  touchpad  : " .. tostring(bbfx.gamepad.hasTouchpad(idx)))
-print("  LED       : " .. tostring(bbfx.gamepad.hasLED(idx)))
-local batt = bbfx.gamepad.getBatteryPercent(idx)
-print(string.format("  battery   : %s",
-      batt < 0 and "unknown" or (tostring(batt) .. "%")))
+dbg.create("GamepadNode", "pad")
+dbg.create("SceneObjectNode", "head")
+dbg.set_param("head", "mesh_file", "ogrehead.mesh")
 
--- ── Minimal node graph ────────────────────────────────────────────────────
--- We don't force a specific scene: the demo only prints what it would drive.
--- Users of demo_studio can attach a CameraNode and a MixerNode and the
--- bindings below will work unchanged.
-
-local cam  = bbfx.createNode and bbfx.createNode("CameraNode",  "democam") or nil
-local mix  = bbfx.createNode and bbfx.createNode("MixerNode",   "demomix") or nil
-local flash = 0.0
-
--- Beat-driven rumble: if the audio analyser reports a beat AND the gamepad
--- supports rumble, give a short bump. Guarded so the demo keeps running
--- on headless/offline systems.
-local function pulseRumble()
-    bbfx.gamepad.rumble(idx, 0.6, 0.9, 120)
+-- Un stick va de -1 à 1 et une gâchette de 0 à 1 ; une rotation se donne en degrés.
+local function through(name, from, low, high, node, port)
+    dbg.create("MapperNode", name)
+    dbg.set(name, "in_min", low < 0 and -1 or 0)
+    dbg.set(name, "out_min", low)
+    dbg.set(name, "out_max", high)
+    dbg.link("pad", from, name, "in")
+    dbg.link(name, "out", node, port)
 end
+through("turn", "leftStickX", -120, 120, "head", "rotation.y")
+through("tilt", "leftStickY", -45, 45, "head", "rotation.x")
 
--- ── Per-frame update hook ────────────────────────────────────────────────
-function onFrame(dt)
-    -- Gyro -> camera
-    if cam and bbfx.gamepad.hasGyro(idx) then
-        local gx, gy, gz = bbfx.gamepad.getGyro(idx)
-        bbfx.setParam(cam, "rotX", gx * 0.02)
-        bbfx.setParam(cam, "rotY", gy * 0.02)
-    end
+dbg.create("PerlinFxNode", "perlin")
+dbg.link("head", "entity", "perlin", "entity")
+through("push", "rightTrigger", 0, 0.3, "perlin", "displacement")
 
-    -- Touchpad finger 0 -> fader
-    if mix and bbfx.gamepad.hasTouchpad(idx) then
-        local t = bbfx.gamepad.getTouchpadFingers(idx)
-        if t.count > 0 and t.fingers[1] then
-            bbfx.setParam(mix, "fade", t.fingers[1].x)
-        end
-    end
+dbg.create("LightNode", "lamp")
+dbg.set("lamp", "position.x", 80)
+dbg.set("lamp", "position.y", 120)
+dbg.set("lamp", "position.z", 200)
+through("flash", "buttonA", 1, 4, "lamp", "power")
 
-    -- Button A -> flash, with decay
-    if bbfx.gamepad.isPressed(idx, 0) then
-        flash = 1.0
-        pulseRumble()
-    else
-        flash = math.max(0.0, flash - dt * 3.0)
-    end
-    if mix then bbfx.setParam(mix, "flash", flash) end
-end
-
-print("\nDemo ready. Move the sticks, tilt the controller, touch the pad, press A.")
-print("Connect a CameraNode named 'democam' + a MixerNode named 'demomix'")
-print("in the NodeEditor to see the effect live in the viewport.\n")
+local down = false
+local tick = bbfx.LuaAnimationNode("_demo_gamepad_tick", function()
+    local now = gamepad.count() > 0 and gamepad.isPressed(0, 0)
+    if now and not down then gamepad.rumble(0, 0.6, 0.9, 120) end
+    down = now
+end)
+tick:addInput("dt")
+local animator = bbfx.Animator.instance()
+animator:addNode(tick)
+animator:addPort(bbfx.RootTimeNode.instance(), "dt", tick, "dt")

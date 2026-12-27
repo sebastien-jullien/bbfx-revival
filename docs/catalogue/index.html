@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catalogue de BBFx</title>
+<style>
+  body { margin: 0; background: #0d0e11; color: #d9dce2; font: 16px/1.5 "Segoe UI", system-ui, sans-serif; }
+  header, section { max-width: 1320px; margin: 0 auto; padding: 24px 20px; }
+  h1 { font-size: 34px; margin: 0; }
+  h2 { font-size: 24px; margin: 24px 0 8px; } h2 small { color: #858b98; font-weight: 400; }
+  h3 { font-size: 16px; color: #ffb347; margin: 22px 0 8px; }
+  h4 { font-size: 15px; margin: 8px 0 0; }
+  nav { position: sticky; top: 0; z-index: 1; background: #0d0e11f2; border-bottom: 1px solid #23262d; padding: 10px 20px; text-align: center; }
+  nav a { color: #d9dce2; margin: 0 12px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(256px, 1fr)); gap: 20px 16px; }
+  article p { margin: 2px 0 0; font-size: 14px; color: #a4aab6; } article span { font-size: 13px; color: #858b98; }
+  .film, .still { width: 100%; border-radius: 6px; background-color: #000; }
+  .still { aspect-ratio: 4 / 3; background-size: cover; background-position: center; }
+  /* Une planche de 25 images : une seule en place, toutes au survol. */
+  .film { aspect-ratio: 16 / 9; background-size: 500% 500%; background-position: 50% 50%; }
+  article:hover .film { animation: across .5s steps(5, jump-none) infinite, down 2.5s steps(5, jump-none) infinite; }
+  @keyframes across { from { background-position-x: 0; } to { background-position-x: 100%; } }
+  @keyframes down { from { background-position-y: 0; } to { background-position-y: 100%; } }
+  @media (prefers-reduced-motion: reduce) { article:hover .film { animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Catalogue de BBFx</h1>
+  <p>Tout ce qui est livré avec la version 3.6.0. Chaque image a été faite par BBFx ; passez la souris dessus pour la voir bouger.</p>
+</header>
+<nav><a href="#show">Shows</a><a href="#scene">Scènes</a><a href="#effect">Effets</a><a href="#model">Modèles</a><a href="#matter">Matières</a></nav>
+<section id="show"><h2>Shows <small>8</small></h2>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Ignition" style="background-image:url('images/show_ignition.jpg')"></div><h4>Ignition</h4><span>128 BPM, 2:00</span><p>Ten thousand steel columns play the spectrum, then forge a name.</p></article>
+<article><div class="film" role="img" aria-label="Cath&#233;drale" style="background-image:url('images/show_cathedrale.jpg')"></div><h4>Cath&#233;drale</h4><span>84 BPM, 2:06</span><p>Marble, dust and light: a bust crumbles into a hundred thousand grains and comes back as a lion.</p></article>
+<article><div class="film" role="img" aria-label="N&#233;on 2084" style="background-image:url('images/show_neon.jpg')"></div><h4>N&#233;on 2084</h4><span>104 BPM, 2:00</span><p>A night city made of video: every tower, every television and at last the whole town is a screen.</p></article>
+<article><div class="film" role="img" aria-label="X-Ray Day" style="background-image:url('images/show_xray.jpg')"></div><h4>X-Ray Day</h4><span>140 BPM, 2:03</span><p>The 2006 film comes back: cut, scratched and reversed on every hit, then 2006 meets 2026.</p></article>
+<article><div class="film" role="img" aria-label="Nu&#233;e" style="background-image:url('images/show_nuee.jpg')"></div><h4>Nu&#233;e</h4><span>172 BPM, 2:03</span><p>Half a million grains swim like a shoal, take a shape, burst and start again.</p></article>
+<article><div class="film" role="img" aria-label="Organique" style="background-image:url('images/show_organique.jpg')"></div><h4>Organique</h4><span>122 BPM, 1:58</span><p>Living matter: liquid metal melts together, a fractal opens and lets us in, ink takes over the water.</p></article>
+<article><div class="film" role="img" aria-label="R&#233;gie" style="background-image:url('images/show_regie.jpg')"></div><h4>R&#233;gie</h4><span>126 BPM, 2:02, you play it</span><p>Eight scenes on the pads, eight controls on the faders: this one is yours to play, on any music.</p></article>
+<article><div class="film" role="img" aria-label="Fa&#231;ade" style="background-image:url('images/show_facade.jpg')"></div><h4>Fa&#231;ade</h4><span>110 BPM, 2:02</span><p>A building as a screen: its edges light up, its wall crumbles and rebuilds, every window plays a film.</p></article>
+</div>
+</section>
+<section id="scene"><h2>Scènes <small>20</small></h2>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Aurora Field" style="background-image:url('images/scene_aurora_field.jpg')"></div><h4>Aurora Field</h4><p>Curtains of light wave over a black lake</p></article>
+<article><div class="film" role="img" aria-label="Black Sun" style="background-image:url('images/scene_black_sun.jpg')"></div><h4>Black Sun</h4><p>A dark star that spikes with the drums, wrapped in ribbons of light</p></article>
+<article><div class="film" role="img" aria-label="Clockwork" style="background-image:url('images/scene_clockwork.jpg')"></div><h4>Clockwork</h4><p>Copper wheels mesh and turn exactly on the beat</p></article>
+<article><div class="film" role="img" aria-label="Crystal Cave" style="background-image:url('images/scene_crystal_cave.jpg')"></div><h4>Crystal Cave</h4><p>A corridor of glowing crystals that never ends</p></article>
+<article><div class="film" role="img" aria-label="Deep Shoal" style="background-image:url('images/scene_deep_shoal.jpg')"></div><h4>Deep Shoal</h4><p>Three hundred thousand lights swim like a shoal</p></article>
+<article><div class="film" role="img" aria-label="Fire Bull" style="background-image:url('images/scene_fire_bull.jpg')"></div><h4>Fire Bull</h4><p>A bull&#39;s head forged in a storm of embers</p></article>
+<article><div class="film" role="img" aria-label="Fractal Garden" style="background-image:url('images/scene_fractal_garden.jpg')"></div><h4>Fractal Garden</h4><p>A three-dimensional fractal opens like a flower among its pollen</p></article>
+<article><div class="film" role="img" aria-label="Galaxy Moon" style="background-image:url('images/scene_galaxy_moon.jpg')"></div><h4>Galaxy Moon</h4><p>A galaxy turns behind a moon of embers</p></article>
+<article><div class="film" role="img" aria-label="Glass Knot" style="background-image:url('images/scene_glass_knot.jpg')"></div><h4>Glass Knot</h4><p>A knot of glass turns in the light, bubbles all around</p></article>
+<article><div class="film" role="img" aria-label="Gold Rain" style="background-image:url('images/scene_gold_rain.jpg')"></div><h4>Gold Rain</h4><p>A golden lion under a rain of cut stones and sparks</p></article>
+<article><div class="film" role="img" aria-label="Laser Nave" style="background-image:url('images/scene_laser_nave.jpg')"></div><h4>Laser Nave</h4><p>Thin beams sweep a nave of stone arches</p></article>
+<article><div class="film" role="img" aria-label="Liquid Chrome" style="background-image:url('images/scene_liquid_chrome.jpg')"></div><h4>Liquid Chrome</h4><p>Drops of chrome melt into each other over a mirror</p></article>
+<article><div class="film" role="img" aria-label="Mandala Machine" style="background-image:url('images/scene_mandala_machine.jpg')"></div><h4>Mandala Machine</h4><p>A spinning jewel folded into a mandala</p></article>
+<article><div class="film" role="img" aria-label="Marble Hall" style="background-image:url('images/scene_marble_hall.jpg')"></div><h4>Marble Hall</h4><p>A stone queen among the pillars, wrung by the music</p></article>
+<article><div class="film" role="img" aria-label="Night City" style="background-image:url('images/scene_night_city.jpg')"></div><h4>Night City</h4><p>A city at night; every tower plays its own note</p></article>
+<article><div class="film" role="img" aria-label="Steel Ocean" style="background-image:url('images/scene_steel_ocean.jpg')"></div><h4>Steel Ocean</h4><p>Ten thousand steel columns roll like a sea and play the spectrum</p></article>
+<article><div class="film" role="img" aria-label="Television Wall" style="background-image:url('images/scene_television_wall.jpg')"></div><h4>Television Wall</h4><p>A curved wall of screens shares one video; a small set plays it too</p></article>
+<article><div class="film" role="img" aria-label="Video Temple" style="background-image:url('images/scene_video_temple.jpg')"></div><h4>Video Temple</h4><p>A rose window made of video lights a nave</p></article>
+<article><div class="film" role="img" aria-label="Windy Flags" style="background-image:url('images/scene_windy_flags.jpg')"></div><h4>Windy Flags</h4><p>Rows of flags share one picture and turn over with the music</p></article>
+<article><div class="film" role="img" aria-label="Wormhole" style="background-image:url('images/scene_wormhole.jpg')"></div><h4>Wormhole</h4><p>An endless fall through a living tunnel</p></article>
+</div>
+</section>
+<section id="effect"><h2>Effets <small>48</small></h2>
+<h3>Picture</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Analog Tape" style="background-image:url('images/effect_analog_tape.jpg')"></div><h4>Analog Tape</h4><p>An old video tape: bleeding colors, noise and tracking errors on the kick</p></article>
+<article><div class="film" role="img" aria-label="Comic Print" style="background-image:url('images/effect_comic_print.jpg')"></div><h4>Comic Print</h4><p>The picture is printed like a comic book: flat colors, dots and ink. The dots swell and the paper lights up on the kick</p></article>
+<article><div class="film" role="img" aria-label="Endless Echo" style="background-image:url('images/effect_endless_echo.jpg')"></div><h4>Endless Echo</h4><p>The picture falls into its own echo, wider with the bass</p></article>
+<article><div class="film" role="img" aria-label="Glitch Snare" style="background-image:url('images/effect_glitch_kick.jpg')"></div><h4>Glitch Snare</h4><p>The picture breaks on the snare and mends itself</p></article>
+<article><div class="film" role="img" aria-label="Kaleidoscope Drop" style="background-image:url('images/effect_kaleidoscope_drop.jpg')"></div><h4>Kaleidoscope Drop</h4><p>The whole picture folds into a mandala that breathes with the kick</p></article>
+<article><div class="film" role="img" aria-label="Zoom Hit" style="background-image:url('images/effect_zoom_hit.jpg')"></div><h4>Zoom Hit</h4><p>Every kick pulls the picture towards the audience</p></article>
+</div>
+<h3>Video</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Beat Scratch" style="background-image:url('images/effect_beat_scratch.jpg')"></div><h4>Beat Scratch</h4><p>The snare makes the video jump, the hi-hat chops it. A curved screen shows it</p></article>
+<article><div class="film" role="img" aria-label="Hologram" style="background-image:url('images/effect_hologram.jpg')"></div><h4>Hologram</h4><p>The dark parts of the video vanish; the rest floats in the air</p></article>
+<article><div class="film" role="img" aria-label="Old Television" style="background-image:url('images/effect_old_television.jpg')"></div><h4>Old Television</h4><p>A fifties television set. The video plays on its tube only</p></article>
+<article><div class="film" role="img" aria-label="Video Mosaic" style="background-image:url('images/effect_video_mosaic.jpg')"></div><h4>Video Mosaic</h4><p>The video lies on a wall of cubes; each cube follows its own note</p></article>
+<article><div class="film" role="img" aria-label="Video Planet" style="background-image:url('images/effect_video_sphere.jpg')"></div><h4>Video Planet</h4><p>The video wraps a globe whose surface swells with the sound</p></article>
+<article><div class="film" role="img" aria-label="Projected Statue" style="background-image:url('images/effect_video_statue.jpg')"></div><h4>Projected Statue</h4><p>A projector throws the video onto a sculpture</p></article>
+</div>
+<h3>Sculpted Shapes</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Black Star" style="background-image:url('images/effect_black_star.jpg')"></div><h4>Black Star</h4><p>A dark star whose spikes shoot out with the drums</p></article>
+<article><div class="film" role="img" aria-label="Breathing Coral" style="background-image:url('images/effect_breathing_coral.jpg')"></div><h4>Breathing Coral</h4><p>A coral that opens and closes slowly, lit from its depths</p></article>
+<article><div class="film" role="img" aria-label="Living Gem" style="background-image:url('images/effect_floating_gems.jpg')"></div><h4>Living Gem</h4><p>A cut stone that keeps being cut again, facet after facet</p></article>
+<article><div class="film" role="img" aria-label="Fractal Bulb" style="background-image:url('images/effect_fractal_bulb.jpg')"></div><h4>Fractal Bulb</h4><p>A three-dimensional fractal that keeps unfolding</p></article>
+<article><div class="film" role="img" aria-label="Golden Maze" style="background-image:url('images/effect_golden_maze.jpg')"></div><h4>Golden Maze</h4><p>An endless folded surface, thin as gold leaf</p></article>
+<article><div class="film" role="img" aria-label="Mercury Drops" style="background-image:url('images/effect_mercury_drops.jpg')"></div><h4>Mercury Drops</h4><p>Drops of liquid metal that melt into each other with the bass</p></article>
+</div>
+<h3>Deformations</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Breathing Lion" style="background-image:url('images/effect_breathing_lion.jpg')"></div><h4>Breathing Lion</h4><p>A golden lion head that swells and breathes with the bass</p></article>
+<article><div class="film" role="img" aria-label="Melting Bust" style="background-image:url('images/effect_melting_bust.jpg')"></div><h4>Melting Bust</h4><p>A marble bust melts like a candle, and comes back</p></article>
+<article><div class="film" role="img" aria-label="Rippling Mask" style="background-image:url('images/effect_rippling_mask.jpg')"></div><h4>Rippling Mask</h4><p>Rings of sound travel over a mask as if it were water</p></article>
+<article><div class="film" role="img" aria-label="Shattered Idol" style="background-image:url('images/effect_shattered_idol.jpg')"></div><h4>Shattered Idol</h4><p>A sculpture breaks into pieces on the kick and pulls itself together</p></article>
+<article><div class="film" role="img" aria-label="Sliced Head" style="background-image:url('images/effect_sliced_head.jpg')"></div><h4>Sliced Head</h4><p>A sculpture cut into slices that slide to a new place on every beat</p></article>
+<article><div class="film" role="img" aria-label="Twisted Statue" style="background-image:url('images/effect_twisted_statue.jpg')"></div><h4>Twisted Statue</h4><p>A stone statue wrung by the music, height by height</p></article>
+</div>
+<h3>Light</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Rose Light" style="background-image:url('images/effect_cathedral_light.jpg')"></div><h4>Rose Light</h4><p>One wide beam cut by a stained-glass pattern, full of dust</p></article>
+<article><div class="film" role="img" aria-label="Concert Rig" style="background-image:url('images/effect_concert_rig.jpg')"></div><h4>Concert Rig</h4><p>A line of moving heads that swing on the beat and flash with the kick</p></article>
+<article><div class="film" role="img" aria-label="Halo Ring" style="background-image:url('images/effect_halo_ring.jpg')"></div><h4>Halo Ring</h4><p>A crown of lamps over the scene; the light runs around it</p></article>
+<article><div class="film" role="img" aria-label="Laser Fan" style="background-image:url('images/effect_laser_fan.jpg')"></div><h4>Laser Fan</h4><p>Thin beams that open and close like a fan, one lamp after the other</p></article>
+<article><div class="film" role="img" aria-label="Searchlights" style="background-image:url('images/effect_searchlights.jpg')"></div><h4>Searchlights</h4><p>Strong beams rise from the ground, sweep the night and cross</p></article>
+<article><div class="film" role="img" aria-label="Strobe Wall" style="background-image:url('images/effect_strobe_wall.jpg')"></div><h4>Strobe Wall</h4><p>A wall of lamps facing the audience: the snare lights it, the hi-hat runs along it</p></article>
+</div>
+<h3>Ribbons and Text</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Comet Orbits" style="background-image:url('images/effect_comet_orbits.jpg')"></div><h4>Comet Orbits</h4><p>Comets race around each other and leave long tails</p></article>
+<article><div class="film" role="img" aria-label="Light Ribbons" style="background-image:url('images/effect_light_ribbons.jpg')"></div><h4>Light Ribbons</h4><p>Ribbons of light drift through the air, each widening with its own note</p></article>
+<article><div class="film" role="img" aria-label="Rising Title" style="background-image:url('images/effect_rising_title.jpg')"></div><h4>Rising Title</h4><p>A solid title; the letters rise one by one. Type yours in &#39;text&#39;</p></article>
+<article><div class="film" role="img" aria-label="Silk Knot" style="background-image:url('images/effect_silk_knot.jpg')"></div><h4>Silk Knot</h4><p>A knot of silk with grains of light running along it</p></article>
+<article><div class="film" role="img" aria-label="Singing Letters" style="background-image:url('images/effect_singing_letters.jpg')"></div><h4>Singing Letters</h4><p>Every letter grows with its own note, like an equalizer you can read</p></article>
+<article><div class="film" role="img" aria-label="Video Word" style="background-image:url('images/effect_video_word.jpg')"></div><h4>Video Word</h4><p>A giant word used as a window on a video</p></article>
+</div>
+<h3>Swarms</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Crystal Storm" style="background-image:url('images/effect_crystal_storm.jpg')"></div><h4>Crystal Storm</h4><p>Ice crystals hang in the air; the kick throws them outwards</p></article>
+<article><div class="film" role="img" aria-label="Double Helix" style="background-image:url('images/effect_double_helix.jpg')"></div><h4>Double Helix</h4><p>Two strands of glossy beads wound around each other, swelling with the music</p></article>
+<article><div class="film" role="img" aria-label="Golden Swarm" style="background-image:url('images/effect_golden_statue.jpg')"></div><h4>Golden Swarm</h4><p>A statue made of golden beads that dissolves into a cloud and comes back</p></article>
+<article><div class="film" role="img" aria-label="Neon Corridor" style="background-image:url('images/effect_neon_corridor.jpg')"></div><h4>Neon Corridor</h4><p>A tunnel of light bars with a wave racing through it on the beat</p></article>
+<article><div class="film" role="img" aria-label="Sea Urchin" style="background-image:url('images/effect_sea_urchin.jpg')"></div><h4>Sea Urchin</h4><p>A ball of needles that bristles with every note</p></article>
+<article><div class="film" role="img" aria-label="Spectrum Field" style="background-image:url('images/effect_spectrum_field.jpg')"></div><h4>Spectrum Field</h4><p>Thousands of steel columns, each one playing its own note</p></article>
+</div>
+<h3>Particles</h3>
+<div class="grid">
+<article><div class="film" role="img" aria-label="Kick Burst" style="background-image:url('images/effect_kick_burst.jpg')"></div><h4>Kick Burst</h4><p>A ball of sparks that blows up on every kick drum</p></article>
+<article><div class="film" role="img" aria-label="Living Smoke" style="background-image:url('images/effect_living_smoke.jpg')"></div><h4>Living Smoke</h4><p>Thick smoke that curls, rises and catches color</p></article>
+<article><div class="film" role="img" aria-label="Rain of Light" style="background-image:url('images/effect_rain_of_light.jpg')"></div><h4>Rain of Light</h4><p>Streaks of light fall from the sky, heavier with the music</p></article>
+<article><div class="film" role="img" aria-label="Spiral Galaxy" style="background-image:url('images/effect_spiral_galaxy.jpg')"></div><h4>Spiral Galaxy</h4><p>Two hundred thousand stars turning around a bright heart</p></article>
+<article><div class="film" role="img" aria-label="Two Faces" style="background-image:url('images/effect_two_faces.jpg')"></div><h4>Two Faces</h4><p>A bust made of dust turns into another sculpture, grain by grain</p></article>
+<article><div class="film" role="img" aria-label="Word of Sparks" style="background-image:url('images/effect_word_of_sparks.jpg')"></div><h4>Word of Sparks</h4><p>A word written in sparks. Change &#39;words&#39; to write your own</p></article>
+</div>
+</section>
+<section id="model"><h2>Modèles <small>35</small></h2>
+<div class="grid">
+<article><div class="still" role="img" aria-label="bead.mesh" style="background-image:url('images/model_bead.jpg')"></div><h4>bead.mesh</h4></article>
+<article><div class="still" role="img" aria-label="boombox.mesh" style="background-image:url('images/model_boombox.jpg')"></div><h4>boombox.mesh</h4></article>
+<article><div class="still" role="img" aria-label="brick.mesh" style="background-image:url('images/model_brick.jpg')"></div><h4>brick.mesh</h4></article>
+<article><div class="still" role="img" aria-label="brilliant.mesh" style="background-image:url('images/model_brilliant.jpg')"></div><h4>brilliant.mesh</h4></article>
+<article><div class="still" role="img" aria-label="bull_head.mesh" style="background-image:url('images/model_bull_head.jpg')"></div><h4>bull_head.mesh</h4></article>
+<article><div class="still" role="img" aria-label="cat_statue.mesh" style="background-image:url('images/model_cat_statue.jpg')"></div><h4>cat_statue.mesh</h4></article>
+<article><div class="still" role="img" aria-label="crt_tv.mesh" style="background-image:url('images/model_crt_tv.jpg')"></div><h4>crt_tv.mesh</h4></article>
+<article><div class="still" role="img" aria-label="crystal.mesh" style="background-image:url('images/model_crystal.jpg')"></div><h4>crystal.mesh</h4></article>
+<article><div class="still" role="img" aria-label="curved_screen.mesh" style="background-image:url('images/model_curved_screen.jpg')"></div><h4>curved_screen.mesh</h4></article>
+<article><div class="still" role="img" aria-label="dna_helix.mesh" style="background-image:url('images/model_dna_helix.jpg')"></div><h4>dna_helix.mesh</h4></article>
+<article><div class="still" role="img" aria-label="facade.mesh" style="background-image:url('images/model_facade.jpg')"></div><h4>facade.mesh</h4></article>
+<article><div class="still" role="img" aria-label="facade_frames.mesh" style="background-image:url('images/model_facade_frames.jpg')"></div><h4>facade_frames.mesh</h4></article>
+<article><div class="still" role="img" aria-label="facade_walls.mesh" style="background-image:url('images/model_facade_walls.jpg')"></div><h4>facade_walls.mesh</h4></article>
+<article><div class="still" role="img" aria-label="facade_windows.mesh" style="background-image:url('images/model_facade_windows.jpg')"></div><h4>facade_windows.mesh</h4></article>
+<article><div class="still" role="img" aria-label="gas_mask.mesh" style="background-image:url('images/model_gas_mask.jpg')"></div><h4>gas_mask.mesh</h4></article>
+<article><div class="still" role="img" aria-label="gear.mesh" style="background-image:url('images/model_gear.jpg')"></div><h4>gear.mesh</h4></article>
+<article><div class="still" role="img" aria-label="gothic_arch.mesh" style="background-image:url('images/model_gothic_arch.jpg')"></div><h4>gothic_arch.mesh</h4></article>
+<article><div class="still" role="img" aria-label="gothic_pillar.mesh" style="background-image:url('images/model_gothic_pillar.jpg')"></div><h4>gothic_pillar.mesh</h4></article>
+<article><div class="still" role="img" aria-label="gothic_statue.mesh" style="background-image:url('images/model_gothic_statue.jpg')"></div><h4>gothic_statue.mesh</h4></article>
+<article><div class="still" role="img" aria-label="horse_head.mesh" style="background-image:url('images/model_horse_head.jpg')"></div><h4>horse_head.mesh</h4></article>
+<article><div class="still" role="img" aria-label="horse_statue.mesh" style="background-image:url('images/model_horse_statue.jpg')"></div><h4>horse_statue.mesh</h4></article>
+<article><div class="still" role="img" aria-label="lion_head.mesh" style="background-image:url('images/model_lion_head.jpg')"></div><h4>lion_head.mesh</h4></article>
+<article><div class="still" role="img" aria-label="marble_bust.mesh" style="background-image:url('images/model_marble_bust.jpg')"></div><h4>marble_bust.mesh</h4></article>
+<article><div class="still" role="img" aria-label="mobius_band.mesh" style="background-image:url('images/model_mobius_band.jpg')"></div><h4>mobius_band.mesh</h4></article>
+<article><div class="still" role="img" aria-label="moon_rock.mesh" style="background-image:url('images/model_moon_rock.jpg')"></div><h4>moon_rock.mesh</h4></article>
+<article><div class="still" role="img" aria-label="old_tv.mesh" style="background-image:url('images/model_old_tv.jpg')"></div><h4>old_tv.mesh</h4></article>
+<article><div class="still" role="img" aria-label="pennant.mesh" style="background-image:url('images/model_pennant.jpg')"></div><h4>pennant.mesh</h4></article>
+<article><div class="still" role="img" aria-label="rose_window.mesh" style="background-image:url('images/model_rose_window.jpg')"></div><h4>rose_window.mesh</h4></article>
+<article><div class="still" role="img" aria-label="small_tv.mesh" style="background-image:url('images/model_small_tv.jpg')"></div><h4>small_tv.mesh</h4></article>
+<article><div class="still" role="img" aria-label="soft_box.mesh" style="background-image:url('images/model_soft_box.jpg')"></div><h4>soft_box.mesh</h4></article>
+<article><div class="still" role="img" aria-label="spiral_shell.mesh" style="background-image:url('images/model_spiral_shell.jpg')"></div><h4>spiral_shell.mesh</h4></article>
+<article><div class="still" role="img" aria-label="torus_knot.mesh" style="background-image:url('images/model_torus_knot.jpg')"></div><h4>torus_knot.mesh</h4></article>
+<article><div class="still" role="img" aria-label="tower_a.mesh" style="background-image:url('images/model_tower_a.jpg')"></div><h4>tower_a.mesh</h4></article>
+<article><div class="still" role="img" aria-label="tower_b.mesh" style="background-image:url('images/model_tower_b.jpg')"></div><h4>tower_b.mesh</h4></article>
+<article><div class="still" role="img" aria-label="tower_c.mesh" style="background-image:url('images/model_tower_c.jpg')"></div><h4>tower_c.mesh</h4></article>
+</div>
+</section>
+<section id="matter"><h2>Matières <small>31</small></h2>
+<div class="grid">
+<article><div class="still" role="img" aria-label="Armor Plates" style="background-image:url('images/matter_Matter_Armor_Plates.jpg')"></div><h4>Armor Plates</h4></article>
+<article><div class="still" role="img" aria-label="Beetle" style="background-image:url('images/matter_Matter_Beetle.jpg')"></div><h4>Beetle</h4></article>
+<article><div class="still" role="img" aria-label="Black Marble" style="background-image:url('images/matter_Matter_Black_Marble.jpg')"></div><h4>Black Marble</h4></article>
+<article><div class="still" role="img" aria-label="Black Mirror" style="background-image:url('images/matter_Matter_Black_Mirror.jpg')"></div><h4>Black Mirror</h4></article>
+<article><div class="still" role="img" aria-label="Brushed Steel" style="background-image:url('images/matter_Matter_Brushed_Steel.jpg')"></div><h4>Brushed Steel</h4></article>
+<article><div class="still" role="img" aria-label="Candy Blue" style="background-image:url('images/matter_Matter_Candy_Blue.jpg')"></div><h4>Candy Blue</h4></article>
+<article><div class="still" role="img" aria-label="Carbon Fiber" style="background-image:url('images/matter_Matter_Carbon_Fiber.jpg')"></div><h4>Carbon Fiber</h4></article>
+<article><div class="still" role="img" aria-label="Chrome" style="background-image:url('images/matter_Matter_Chrome.jpg')"></div><h4>Chrome</h4></article>
+<article><div class="still" role="img" aria-label="Circuits" style="background-image:url('images/matter_Matter_Circuits.jpg')"></div><h4>Circuits</h4></article>
+<article><div class="still" role="img" aria-label="City Windows" style="background-image:url('images/matter_Matter_City_Windows.jpg')"></div><h4>City Windows</h4></article>
+<article><div class="still" role="img" aria-label="Clear Glass" style="background-image:url('images/matter_Matter_Clear_Glass.jpg')"></div><h4>Clear Glass</h4></article>
+<article><div class="still" role="img" aria-label="Copper" style="background-image:url('images/matter_Matter_Copper.jpg')"></div><h4>Copper</h4></article>
+<article><div class="still" role="img" aria-label="Embers" style="background-image:url('images/matter_Matter_Embers.jpg')"></div><h4>Embers</h4></article>
+<article><div class="still" role="img" aria-label="Glossy Red" style="background-image:url('images/matter_Matter_Glossy_Red.jpg')"></div><h4>Glossy Red</h4></article>
+<article><div class="still" role="img" aria-label="Gold" style="background-image:url('images/matter_Matter_Gold.jpg')"></div><h4>Gold</h4></article>
+<article><div class="still" role="img" aria-label="Hammered Bronze" style="background-image:url('images/matter_Matter_Hammered_Bronze.jpg')"></div><h4>Hammered Bronze</h4></article>
+<article><div class="still" role="img" aria-label="Ice" style="background-image:url('images/matter_Matter_Ice.jpg')"></div><h4>Ice</h4></article>
+<article><div class="still" role="img" aria-label="Light Bands" style="background-image:url('images/matter_Matter_Light_Bands.jpg')"></div><h4>Light Bands</h4></article>
+<article><div class="still" role="img" aria-label="Matte Black" style="background-image:url('images/matter_Matter_Matte_Black.jpg')"></div><h4>Matte Black</h4></article>
+<article><div class="still" role="img" aria-label="Neon Cyan" style="background-image:url('images/matter_Matter_Neon_Cyan.jpg')"></div><h4>Neon Cyan</h4></article>
+<article><div class="still" role="img" aria-label="Neon Magenta" style="background-image:url('images/matter_Matter_Neon_Magenta.jpg')"></div><h4>Neon Magenta</h4></article>
+<article><div class="still" role="img" aria-label="Obsidian" style="background-image:url('images/matter_Matter_Obsidian.jpg')"></div><h4>Obsidian</h4></article>
+<article><div class="still" role="img" aria-label="Pearl" style="background-image:url('images/matter_Matter_Pearl.jpg')"></div><h4>Pearl</h4></article>
+<article><div class="still" role="img" aria-label="Polished Concrete" style="background-image:url('images/matter_Matter_Polished_Concrete.jpg')"></div><h4>Polished Concrete</h4></article>
+<article><div class="still" role="img" aria-label="Rock" style="background-image:url('images/matter_Matter_Rock.jpg')"></div><h4>Rock</h4></article>
+<article><div class="still" role="img" aria-label="Ruby Glass" style="background-image:url('images/matter_Matter_Ruby_Glass.jpg')"></div><h4>Ruby Glass</h4></article>
+<article><div class="still" role="img" aria-label="Rusted Iron" style="background-image:url('images/matter_Matter_Rusted_Iron.jpg')"></div><h4>Rusted Iron</h4></article>
+<article><div class="still" role="img" aria-label="Soap Bubble" style="background-image:url('images/matter_Matter_Soap_Bubble.jpg')"></div><h4>Soap Bubble</h4></article>
+<article><div class="still" role="img" aria-label="Wet Asphalt" style="background-image:url('images/matter_Matter_Wet_Asphalt.jpg')"></div><h4>Wet Asphalt</h4></article>
+<article><div class="still" role="img" aria-label="White Ceramic" style="background-image:url('images/matter_Matter_White_Ceramic.jpg')"></div><h4>White Ceramic</h4></article>
+<article><div class="still" role="img" aria-label="White Marble" style="background-image:url('images/matter_Matter_White_Marble.jpg')"></div><h4>White Marble</h4></article>
+</div>
+</section>
+
+</body>
+</html>

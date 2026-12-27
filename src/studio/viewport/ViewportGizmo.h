@@ -71,7 +71,9 @@ private:
 
     // Drag state
     bool mDragging = false;
-    int  mDragAxis = -1;       // 0=X, 1=Y, 2=Z, -1=none
+    int  mDragAxis = -1;       // 0=X, 1=Y, 2=Z, kAllAxes=les trois, -1=none
+    static constexpr int kAllAxes = 3;
+    Ogre::Vector3 mGrabbed{0, 0, 0};   // du centre au point saisi sur un cercle
     int mHighlightAxis = -1;
     Placement mStart;                  // place au début du geste, pour l'annulation
     Ogre::Vector3 mTravel{0, 0, 0};    // mouvement cumulé depuis : l'aimantation s'applique à lui, pas à chaque pixel
@@ -87,6 +89,10 @@ private:
     void buildScaleGizmo();
 
     int hitTestAxis(float vpX, float vpY);
+    /// Cercle de rotation sous la souris, ou -1.
+    int hitTestCircle(const Ogre::Ray& ray, const Ogre::Vector3& center, float radius);
+    /// Sens d'une direction du décor à l'écran : (0, 0) si elle s'éloigne tout droit de la caméra.
+    Ogre::Vector2 onScreen(const Ogre::Vector3& from, const Ogre::Vector3& along) const;
     Ogre::Vector3 getAxisVector(int axis) const;
     float projectMouseOnAxis(float dx, float dy, int axis);
 

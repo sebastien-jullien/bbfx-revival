@@ -1,6 +1,8 @@
 #include "PrimitiveNodes.h"
 #include "Animator.h"
+#include "KnownCode.h"
 #include "../studio/nodes/SceneObjectNode.h"
+#include <utility>
 #include <OgreSkeletonInstance.h>
 #include <OgreBone.h>
 #include <OgreRTShaderSystem.h>
@@ -23,7 +25,17 @@ LuaAnimationNode::LuaAnimationNode(const string& name, sol::function update)
 
 LuaAnimationNode::~LuaAnimationNode() = default;
 
+void LuaAnimationNode::holdSource(const std::string& body) {
+    mSource = body;
+    mHeld = true;
+    mUpdateHook = sol::function();
+    setErrorText("Its Lua code was never allowed on this PC and does not run: allow it in the Inspector");
+}
+
 bool LuaAnimationNode::setSource(sol::state_view lua, const std::string& body) {
+    // Seul un geste de l'utilisateur, ou un code déjà connu, arrive ici.
+    KnownCode::instance().learn(body);
+    mHeld = false;
     std::string error;
     auto chunk = lua.load("return function(node)\n" + body + "\nend", "=" + getName());
     if (chunk.valid()) {
@@ -69,21 +81,29 @@ void LuaAnimationNode::update() {
         const auto failed = runHook();
         if (error.empty()) error = failed;
     };
-    if (mTargetNodeNames.size() <= 1) {
-        run();
-    } else {
-        // Plusieurs objets reliés : un appel par objet, pour que getTargetSceneNode() rende
-        // chacun à son tour.
+    mTargetAsked = false;
+    run();
+    // Plusieurs objets reliés : une fonction qui a demandé « son » objet est appelée pour chacun à son tour.
+    // Celle qui n'en demande pas (LFO, rampe, retard) compte le temps : elle ne l'est qu'une fois.
+    if (mTargetAsked && mTargetNodeNames.size() > 1) {
         const std::string first = mTargetNodeName;
         const auto targets = mTargetNodeNames;
-        for (const auto& name : targets) {
-            mTargetNodeName = name;
+        for (std::size_t i = 1; i < targets.size(); ++i) {
+            mTargetNodeName = targets[i];
             run();
         }
         mTargetNodeName = first;
     }
     // tick() la garde sur le nœud, la montre une seule fois et l'efface au premier succès.
     if (!error.empty()) throw std::runtime_error(error);
+}
+
+void LuaAnimationNode::restartAt(double seconds) {
+    if (!mRestartHook.valid()) return;
+    const sol::protected_function_result done = sol::protected_function(mRestartHook)(seconds);
+    if (done.valid()) return;
+    const sol::error why = done;
+    std::cerr << "[" << getName() << "] restart: " << why.what() << std::endl;
 }
 
 void LuaAnimationNode::onLinkChanged() {
@@ -105,6 +125,7 @@ void LuaAnimationNode::onLinkChanged() {
 }
 
 Ogre::SceneNode* LuaAnimationNode::getTargetSceneNode() const {
+    mTargetAsked = true;
     if (mTargetNodeName.empty()) return nullptr;
     auto* animator = Animator::instance();
     if (!animator) return nullptr;
@@ -285,7 +306,8 @@ void AnimationStateNode::update() {
         if (playing) {
             float speed = mSpeedPort ? mSpeedPort->getValue() : 1.0f;
             float dt    = mDtPort ? mDtPort->getValue() : 0.0f;
-            mAccumTime  = wrap(mAccumTime + dt * speed);
+            const float missed = std::exchange(mCarry, 0.0f);
+            mAccumTime  = wrap(mAccumTime + (dt + (loop ? missed : 0.0f)) * speed);
             state->setTimePosition(mAccumTime);
         }
     }

@@ -38,16 +38,16 @@ return {
         _dbg_process_pending()
 
         dbg.set_param("sphere", "mesh_file", "sphere.mesh"); dbg.set_param("sphere","material","Examples/Chrome")
-        dbg.set("sphere","position.y",30.0); dbg.set("sphere","scale.x",0.4); dbg.set("sphere","scale.y",0.4); dbg.set("sphere","scale.z",0.4)
+        dbg.set("sphere","position.x",8.0); dbg.set("sphere","position.y",15.0); dbg.set("sphere","scale.x",0.25); dbg.set("sphere","scale.y",0.25); dbg.set("sphere","scale.z",0.25)
         dbg.set_param("cube",  "mesh_file", "cube.mesh"); dbg.set_param("cube","material","Examples/EnvMappedRustySteel")
         dbg.set("cube","position.x",-90.0); dbg.set("cube","position.z",-30.0); dbg.set("cube","scale.x",0.4); dbg.set("cube","scale.y",0.4); dbg.set("cube","scale.z",0.4)
         dbg.set_param("knot",  "mesh_file", "knot.mesh"); dbg.set_param("knot","material","Examples/Chrome")
-        dbg.set("knot","position.x",90.0); dbg.set("knot","position.z",-30.0)
+        dbg.set("knot","position.x",78.0); dbg.set("knot","position.z",-30.0); dbg.set("knot","scale.x",0.3); dbg.set("knot","scale.y",0.3); dbg.set("knot","scale.z",0.3)
         dbg.set_param("column","mesh_file", "column.mesh"); dbg.set_param("column","material","Examples/EnvMappedRustySteel")
-        dbg.set("column","position.z",95.0); dbg.set("column","scale.x",0.3); dbg.set("column","scale.y",0.3); dbg.set("column","scale.z",0.3)
+        dbg.set("column","position.x",-45.0); dbg.set("column","position.z",-90.0); dbg.set("column","scale.x",0.3); dbg.set("column","scale.y",0.3); dbg.set("column","scale.z",0.3)
 
-        dbg.set("wave_sphere","amplitude",10.0); dbg.set("wave_sphere","frequency",4.0); dbg.set("wave_sphere","speed",6.0)
-        dbg.set("wave_knot",  "amplitude",4.0);  dbg.set("wave_knot","frequency",6.0);  dbg.set("wave_knot","speed",15.0)
+        dbg.set("wave_sphere","amplitude",10.0); dbg.set("wave_sphere","frequency",0.08); dbg.set("wave_sphere","speed",6.0)
+        dbg.set("wave_knot",  "amplitude",4.0);  dbg.set("wave_knot","frequency",0.2);  dbg.set("wave_knot","speed",15.0)
         dbg.set("perlin_cube","density",4.0); dbg.set("perlin_cube","displacement",0.3); dbg.set("perlin_cube","timeDensity",1.67)
         dbg.set("perlin_col", "density",3.0); dbg.set("perlin_col","displacement",0.2); dbg.set("perlin_col","timeDensity",0.8)
 

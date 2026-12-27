@@ -1,11 +1,11 @@
 -- Template: Beat Machine
--- Description: 4 effects tied to beat subdivisions
+-- Description: Green ball and smoke at 128 BPM, ready for your chords
 -- BPM: 128
 -- Nodes: SceneObjectNode, PerlinFxNode, ParticleNode, ColorShiftNode, CameraNode, LightNode
 return {
     name = "Beat Machine",
     bpm = 128,
-    description = "4 presets on chord triggers",
+    description = "Green ball and smoke at 128 BPM, ready for your chords",
     setup = function()
         dbg.create("SceneObjectNode", "mesh")
         dbg.create("PerlinFxNode", "perlin")

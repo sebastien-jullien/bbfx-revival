@@ -2,6 +2,7 @@
 build/
 *.o
 *.obj
+!resources/models/*.obj
 *.lib
 *.a
 *.so
@@ -45,6 +46,10 @@ _deps/
 
 # CMake bundlé — doc offline inutile dans le repo
 extern/cmake/doc/
+
+# Documentation : site et PDF refaits par docs/documentation/outils
+docs/documentation/site/
+docs/documentation/*.pdf
 
 # Asset pipeline secrets (CDN credentials, API keys) — never commit
 .env

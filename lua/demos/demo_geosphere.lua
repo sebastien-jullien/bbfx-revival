@@ -1,5 +1,5 @@
--- demo_geosphere.lua — BBFx v2.3 Geosphere Perlin Demo
--- The signature BBFx effect: geosphere with Perlin noise deformation
+-- demo_geosphere.lua — BBFx v2.3 Perlin demo
+-- The signature BBFx effect: an ogre head deformed by Perlin noise (in 2006, a geosphere)
 
 package.path = "lua/?.lua;" .. package.path
 
@@ -26,7 +26,7 @@ Effect.bg(Ogre.ColourValue(0.05, 0.05, 0.15))
 local lightObj = Object:fromLight(Ogre.Light.LT_POINT, Ogre.ColourValue(1, 1, 1))
 lightObj:setPosition(Ogre.Vector3(200, 300, 200))
 
--- Geosphere with Perlin (use ogrehead as stand-in if geosphere not available)
+-- Ogre head with Perlin
 local meshName = "ogrehead.mesh"
 local perlin = bbfx.PerlinVertexShader(meshName, "geosphere_perlin")
 perlin:enable()
@@ -85,6 +85,14 @@ local updateNode = bbfx.LuaAnimationNode("geoUpdate", function(self)
     if keyboard:wasKeyPressed(1073741905) then -- DOWN
         displacementVal = math.max(0, displacementVal - 0.02)
         print("[demo_geosphere] displacement = " .. displacementVal)
+    end
+    if keyboard:wasKeyPressed(1073741903) then -- RIGHT
+        rotSpeed = rotSpeed + 0.1
+        print("[demo_geosphere] rotation speed = " .. rotSpeed)
+    end
+    if keyboard:wasKeyPressed(1073741904) then -- LEFT
+        rotSpeed = rotSpeed - 0.1
+        print("[demo_geosphere] rotation speed = " .. rotSpeed)
     end
 
     -- Joystick control

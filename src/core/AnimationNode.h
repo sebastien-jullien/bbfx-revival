@@ -58,6 +58,10 @@ public:
     /// liens ne soient posés.
     virtual void rebuildFromParams() {}
 
+    /// Une partie rejouée (export) part de cet instant : ce qui avance tout seul s'y recale, et deux exports de la même
+    /// partie donnent les mêmes images. Un choix fait à la main ou un compte ne change pas.
+    virtual void restartAt(double /*seconds*/) {}
+
     /// Enable/disable the node. Disabled nodes skip update() and appear grayed out in the editor.
     bool isEnabled() const { return mEnabled; }
     /// Écrit aussi le port `enabled`. Une classe qui réagit au changement appelle d'abord
@@ -78,6 +82,9 @@ public:
 
     /// Un réglage vient de changer : l'entrée du même nom, ou ses parties (`.r .g .b`, `.x .y .z`), le suivent.
     void portsFollow(const ParamDef& param);
+    /// Place choisie d'un réglage à choix qui a aussi son entrée : c'est l'entrée qui commande (un lien, un
+    /// pad, la Console) et le réglage montré la suit.
+    int choiceFromInput(const string& name);
     /// Montre dans l'Inspecteur les objets reliés : réglage « target_entity », en lecture seule.
     void showTargets(const std::vector<std::string>& names);
 

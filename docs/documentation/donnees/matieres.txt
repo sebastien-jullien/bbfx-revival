@@ -1,0 +1,115 @@
+# Sorte | nom | ce qu'on voit. Sortes : physique, objet et ciel (montrés en images), modele (faites pour un objet précis, sans texte).
+# Les autres matières proposées par l'Inspector se rangent toutes seules dans « Les autres ».
+physique | Matter/Armor Plates | Plaques d'acier rivetées.
+physique | Matter/Beetle | Carapace verte aux reflets changeants.
+physique | Matter/Black Marble | Marbre noir veiné d'or.
+physique | Matter/Black Mirror | Miroir noir.
+physique | Matter/Brushed Steel | Acier brossé.
+physique | Matter/Candy Blue | Laque bleue, comme une carrosserie.
+physique | Matter/Carbon Fiber | Fibre de carbone tressée.
+physique | Matter/Chrome | Chrome.
+physique | Matter/Circuits | Noir parcouru de traits de lumière bleus.
+physique | Matter/City Windows | Noir percé de fenêtres allumées.
+physique | Matter/Clear Glass | Verre transparent.
+physique | Matter/Copper | Cuivre.
+physique | Matter/Embers | Charbon fendu de braises.
+physique | Matter/Glossy Red | Plastique rouge brillant.
+physique | Matter/Gold | Or.
+physique | Matter/Hammered Bronze | Bronze martelé.
+physique | Matter/Ice | Glace.
+physique | Matter/Light Bands | Noir cerclé de lumière orange.
+physique | Matter/Matte Black | Noir mat.
+physique | Matter/Neon Cyan | Néon bleu clair.
+physique | Matter/Neon Magenta | Néon rose.
+physique | Matter/Obsidian | Pierre noire et brillante.
+physique | Matter/Pearl | Nacre.
+physique | Matter/Polished Concrete | Béton ciré.
+physique | Matter/Rock | Roche craquelée.
+physique | Matter/Ruby Glass | Verre rouge.
+physique | Matter/Rusted Iron | Fer rongé par la rouille.
+physique | Matter/Soap Bubble | Bulle de savon.
+physique | Matter/Wet Asphalt | Route mouillée.
+physique | Matter/White Ceramic | Céramique blanche.
+physique | Matter/White Marble | Marbre blanc veiné de gris.
+objet | BaseWhite | Blanc satiné, avec ses ombres.
+objet | BBFx/Chrome | Métal gris strié, comme brossé.
+objet | BBFx/Emissive | Blanc pur, sans ombre.
+objet | BBFx/GlassVJ | Verre sombre et transparent.
+objet | BBFx/Gradient | Blanc satiné, un peu brillant.
+objet | BBFx/Hologram | Bleu transparent et lumineux.
+objet | BBFx/Neon | Vert vif, sans ombre.
+objet | BBFx/Reflective | Laque brune et brillante.
+objet | BBFx/Wireframe | L'objet en fil de fer vert.
+objet | bbfx_legacy/2_Default | Tôle grise à damier en relief.
+objet | Examples/10PointBlock | Rayures bleu nuit et blanches.
+objet | Examples/Aureola | Volutes blanches, transparentes entre elles.
+objet | Examples/BumpyMetal | Tôle brune en relief.
+objet | Examples/Chrome | Métal gris brossé.
+objet | Examples/CloudySky | Nuages bleus qui défilent.
+objet | Examples/DarkMaterial | Galets.
+objet | Examples/Droplet | Bleu transparent et lumineux, avec des reflets.
+objet | Examples/EnvMappedRustySteel | Cuivre brillant.
+objet | Examples/GrassBlades | Brins d'herbe, transparents entre eux.
+objet | Examples/GrassFloor | Herbe vue de dessus.
+objet | Examples/Hilite/Yellow | Jaune uni.
+objet | Examples/OgreLogo | Le logo d'OGRE sur fond blanc.
+objet | Examples/Rockwall | Mur de pierres.
+objet | Examples/Rocky | Roche grise.
+objet | Examples/RustySteel | Rouille.
+objet | Examples/SceneCubeMap1 | Miroir où se reflète une terrasse.
+objet | Examples/SceneCubeMap2 | Miroir où se reflète un jardin : le plus beau chrome.
+objet | Examples/SpaceSkyPlane | Nébuleuse rouge sombre.
+objet | Examples/TextureEffect1 | Tôle brune dont l'image tourne et se déforme.
+objet | Examples/TextureEffect2 | Eau bleue qui défile.
+objet | Examples/TextureEffect3 | Eau très claire qui défile en deux couches.
+objet | Examples/TextureEffect4 | Eau sombre et transparente qui dérive lentement.
+objet | Examples/TransparentTest | Eau transparente qui défile.
+objet | RustyBarrel | Métal rouillé et peint.
+objet | WoodPallet | Planches de bois.
+ciel | BBFx/CloudyNoonSkyBox | Mer sombre à midi, ciel nuageux.
+ciel | BBFx/EarlyMorningSkyBox | Mer sombre à l'aube, nuages orange.
+ciel | BBFx/EveningSkyBox | Soir orange et brumeux.
+ciel | BBFx/MorningSkyBox | Mer sombre, matin doré.
+ciel | BBFx/StormySkyBox | Mer bleu nuit sous l'orage.
+ciel | Examples/CloudyNoonSkyBox | Le même que `BBFx/CloudyNoonSkyBox`.
+ciel | Examples/CloudySky | Nuages bleus qui défilent.
+ciel | Examples/SceneSkyBox1 | Terrasse au soleil.
+ciel | Examples/SceneSkyBox2 | Chemin dans l'herbe.
+ciel | Examples/SpaceSkyBox | L'espace, une lune et une planète bleue.
+ciel | Examples/SpaceSkyPlane | Nébuleuse rouge.
+modele | 2 - Default
+modele | bbfx_legacy/Material_25
+modele | bbfx_legacy/Material_3
+modele | bbfx_legacy/Material_8
+modele | bbfx_legacy/Material_9
+modele | drbunsen_eye
+modele | drbunsen_glasses
+modele | drbunsen_glasses_frame
+modele | drbunsen_gums
+modele | drbunsen_head
+modele | drbunsen_teeth
+modele | drbunsen_tongue
+modele | Examples/Fish
+modele | Examples/Ninja
+modele | Examples/Robot
+modele | Ground_Grass_sub2
+modele | Material__25
+modele | Ogre/Earring
+modele | Ogre/Eyes
+modele | Ogre/Skin
+modele | Ogre/Tusks
+modele | RZR-002
+modele | Model/Marble Bust
+modele | Model/Gothic Statue
+modele | Model/Horse Statue
+modele | Model/Horse Statue Base
+modele | Model/Horse Head
+modele | Model/Bull Head
+modele | Model/Lion Head
+modele | Model/Cat Statue
+modele | Model/Gas Mask
+modele | Model/Moon Rock
+modele | Model/Boombox
+modele | Model/Boombox Speakers
+modele | Model/Old TV
+modele | Model/Small TV

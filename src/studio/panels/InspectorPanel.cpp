@@ -4,11 +4,13 @@
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/KnownCode.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../commands/CommandManager.h"
 #include "../commands/EditCommands.h"
 #include "../commands/NodeCommands.h"
 #include "../commands/LinkCommands.h"
+#include "../commands/SceneCommands.h"
 #include "../../core/ParamSpec.h"
 #include "../ResourceEnumerator.h"
 #include "../TextureThumbnailCache.h"
@@ -496,6 +498,27 @@ void InspectorPanel::renderParamSpec() {
             } else if (ImGui::IsItemHovered()) {
                 ImGui::SetTooltip("%s (read-only mirror)", param.name.c_str());
             }
+            continue;
+        }
+
+        // L'objet qui porte celui-ci se choisit dans une liste ; la commande garde sa place à l'image.
+        if (const auto* object = dynamic_cast<const SceneObjectNode*>(node); object && param.name == "parent_node") {
+            ImGui::Text("%s", label.c_str());
+            ImGui::SameLine(column);
+            ImGui::SetNextItemWidth(-1.0f);
+            const auto shown = param.stringVal.empty() ? std::string("None") : object->getCarrier() ? param.stringVal : param.stringVal + " (missing)";
+            const auto choose = [&](const std::string& carrier) {
+                if (carrier != param.stringVal)
+                    CommandManager::instance().execute(std::make_unique<ReparentNodeCommand>(mSelectedNode, carrier));
+            };
+            if (ImGui::BeginCombo(id.c_str(), shown.c_str())) {
+                if (ImGui::Selectable("None", param.stringVal.empty())) choose("");
+                for (const auto* other : Animator::instance()->nodesOf<SceneObjectNode>())
+                    if (object->canHangFrom(*other) && ImGui::Selectable(other->getName().c_str(), other->getName() == param.stringVal))
+                        choose(other->getName());
+                ImGui::EndCombo();
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", param.tooltip.c_str());
             continue;
         }
 
@@ -1010,6 +1033,15 @@ void InspectorPanel::renderLuaEditor() {
         mLuaSourceNode = mSelectedNode;
     }
 
+    if (luaNode->isHeld()) {
+        ImGui::PushTextWrapPos();
+        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "This code was never allowed on this PC and does not run. It could read, change and delete your files.");
+        ImGui::PopTextWrapPos();
+        if (ImGui::Button("Allow this code")) {
+            luaNode->setSource(mLua, std::string(luaNode->getSource()));
+            KnownCode::instance().keep();
+        }
+    }
     ImGui::TextDisabled("Lua Source");
     if (mLuaModified) {
         ImGui::SameLine();

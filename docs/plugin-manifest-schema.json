@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "BBFx Plugin Manifest",
+  "description": "Schema of the manifest.json at the root of each BBFx plugin (3.5 and later).",
+  "type": "object",
+  "required": [
+    "id",
+    "name",
+    "version",
+    "bbfx_version",
+    "author",
+    "description",
+    "category",
+    "license",
+    "entry"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+\\.[a-z0-9-]+$",
+      "description": "Reverse-DNS style unique id, e.g. sjullien.plasma-wave"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+      "description": "Semver MAJOR.MINOR.PATCH, optional -prerelease"
+    },
+    "bbfx_version": {
+      "type": "string",
+      "pattern": "^(>=|==|\\^|~)?\\d+\\.\\d+(\\.\\d+)?$",
+      "description": "Compatibility constraint against the running BBFx version"
+    },
+    "author": {
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        }
+      }
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "category": {
+      "enum": [
+        "Geometry",
+        "Color",
+        "PostProcess",
+        "Particle",
+        "Camera",
+        "Audio",
+        "Scene",
+        "Gamepad",
+        "Custom",
+        "OutputTemplate",
+        "ScenePreset"
+      ]
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "license": {
+      "enum": [
+        "MIT",
+        "Apache-2.0",
+        "GPL-3.0",
+        "BSD-3-Clause",
+        "CC0-1.0",
+        "Proprietary"
+      ]
+    },
+    "homepage": {
+      "type": "string",
+      "format": "uri"
+    },
+    "entry": {
+      "type": "string"
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "presets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "resources": {
+      "type": "object",
+      "properties": {
+        "shaders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "textures": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "materials": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "particles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "permissions": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "audio",
+          "midi",
+          "osc",
+          "artnet",
+          "texture-share",
+          "network",
+          "fs",
+          "ui",
+          "gamepad",
+          "models",
+          "scene"
+        ]
+      }
+    }
+  }
+}

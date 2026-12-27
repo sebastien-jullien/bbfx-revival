@@ -73,7 +73,6 @@ TextureCycleNode::TextureCycleNode(const std::string& name)
     addOutput(new AnimationPort("current_index", 0.0f));
     addOutput(new AnimationPort("next_index", 0.0f));
     addOutput(new AnimationPort("transition_progress", 0.0f));
-    // v3.5.2 Sprint S7 Lot AA — texture_ready : 1.0 pendant une transition active.
     addOutput(new AnimationPort("texture_ready", 0.0f));
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
@@ -85,7 +84,7 @@ TextureCycleNode::TextureCycleNode(const std::string& name)
     setPortTooltip("current_index",        "Active index (output). Useful to drive other cycles in lock-step.");
     setPortTooltip("next_index",           "Index that we are transitioning to (during fade); equals current_index when idle.");
     setPortTooltip("transition_progress",  "Fade progress 0..1 (0 = idle on current_index, 1 = arrived on next_index).");
-    setPortTooltip("texture_ready",        "Pulses 1.0 while a transition is active, 0.0 idle (drives border-pulse green).");
+    setPortTooltip("texture_ready",        "1 while the current picture is loaded and shown. A transition is followed with transition_progress.");
 }
 
 void TextureCycleNode::setTextures(const std::vector<std::string>& list) {
@@ -310,15 +309,11 @@ void TextureCycleNode::update() {
     if (itNxtOut != out.end()) itNxtOut->second->setValue(static_cast<float>(mNextIndex));
     auto itPrgOut = out.find("transition_progress");
     if (itPrgOut != out.end()) itPrgOut->second->setValue(mTransitionProgress);
-    auto itRdyOut = out.find("texture_ready");
-    if (itRdyOut != out.end()) {
-        // Active si une transition est en cours (progress > 0 et < 1).
-        bool active = (mTransitionProgress > 0.001f && mTransitionProgress < 0.999f);
-        itRdyOut->second->setValue(active ? 1.0f : 0.0f);
-    }
 
     auto* curMir = mSpec.getParam("current_texture");
     if (curMir) Preload::instance().follow(curMir->stringVal, getCurrentTexture());
+    if (const auto ready = out.find("texture_ready"); curMir && ready != out.end())
+        ready->second->setValue(!curMir->stringVal.empty() && curMir->stringVal == getCurrentTexture() ? 1.0f : 0.0f);
     auto* nxtMir = mSpec.getParam("next_texture");
     if (nxtMir) Preload::instance().follow(nxtMir->stringVal, getNextTexture());
     // Celle d'après se lit d'avance : elle sera prête à son tour.

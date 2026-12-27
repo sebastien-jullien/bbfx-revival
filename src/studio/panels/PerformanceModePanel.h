@@ -9,6 +9,7 @@
 #include <imgui.h>
 #include <sol/forward.hpp>
 #include "../DagSnapshot.h"
+#include <nlohmann/json.hpp>
 #include "../ZoneSnapshot.h"
 
 namespace Ogre { class Camera; }
@@ -136,6 +137,7 @@ private:
     // Preset wheel (v3.2.5)
     std::vector<std::string> mWheelPresets;
     int mWheelSelection = 0;
+    std::vector<int> mWheelInstances;   ///< copies chargées par la roue, que PANIC retire
     void renderPresetWheel();
     std::vector<std::array<TriggerSlot, 16>> mTriggerPages;
     int mCurrentTriggerPage = 0;
@@ -194,6 +196,7 @@ private:
         bool zonesMoved = false;
         std::vector<std::array<std::pair<bool, std::vector<int>>, 16>> triggers;
         std::vector<std::string> chords;
+        std::vector<int> wheel;
         FadeSide sides[2];
         float crossfade = 0.0f;
         bool crossfadeActive = false;
@@ -201,6 +204,7 @@ private:
     LiveState liveState() const;
     void backToRest();
     void restore(const LiveState& before);
+    void chordMenu(TriggerSlot& trig);
     std::vector<int> livePresets() const;
     // Auto-crossfade
     bool mAutoFading = false;
@@ -305,6 +309,14 @@ public:
         mAutoFading = false;
     }
     bool isCrossfading() const { return mAutoFading; }
+    /// Les deux côtés du fondu et sa position, gardés dans le projet. Nul tant qu'il n'y a rien.
+    nlohmann::json crossfaderToJson() const;
+    void crossfaderFromJson(const nlohmann::json& saved);
+    /// Clic sur la roue : charge ce preset, sur l'objet choisi s'il lui en faut un.
+    void fireWheel(int index);
+    /// Noms d'accord connus : ceux des pads, de la timeline et des clichés.
+    std::vector<std::string> knownChords() const;
+    std::function<std::vector<std::string>()> onListChords;     ///< accords de la timeline
     /// Mémorise l'état de la scène sur le côté A ou B du fondu.
     void captureCrossfade(bool sideB);
     /// Charge un preset d'un seul côté du fondu. Un côté encore vide prend la scène actuelle.

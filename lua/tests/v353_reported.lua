@@ -338,7 +338,7 @@ end
 
 -- ── La Timeline et les faders montrent et cachent un objet ──────────────────
 local function shown_and_hidden()
-    reset()
+    reset(); T.wait(12)
     local empty = dbg.image_stats()
     create("SceneObjectNode", "boite", { mesh_file = "cube_1m.mesh" }); T.wait(8)
     local function seen() return gap(empty, dbg.image_stats()) end
@@ -669,7 +669,7 @@ local function cameras_frame_what_they_show()
     -- Un ancien projet garde la distance qu'il avait.
     dbg.save(T.tmp("camera.bbfx-project"))
     local file = assert(io.open(T.tmp("camera.bbfx-project"), "rb")); local text = file:read("a"); file:close()
-    text = text:gsub('"version"%s*:%s*"3%.6%.0"', '"version": "3.5.3"'):gsub(',%s*"track_distance"%s*:%s*[%d.]+', ""):gsub(',%s*"crane_radius"%s*:%s*[%d.]+', "")
+    text = text:gsub('"version"%s*:%s*"%d+%.%d+%.%d+"', '"version": "3.5.3"'):gsub(',%s*"track_distance"%s*:%s*[%d.]+', ""):gsub(',%s*"crane_radius"%s*:%s*[%d.]+', "")
         :gsub(',%s*"look_at"%s*:%s*"object"', "")
     file = assert(io.open(T.tmp("camera_353.bbfx-project"), "wb")); file:write(text); file:close()
     dbg.load(T.tmp("camera_353.bbfx-project")); T.wait(12)
@@ -713,9 +713,14 @@ local function targets_are_shown()
     end
 end
 
-return function()
-    cameras_frame_what_they_show(); the_clock_stays(); a_script_gets_the_same_clock(); a_scripted_node_stays(); targets_are_shown()
-    view(); signals(); materials(); contents(); switched_off(); selected_goes(); straight_again(); shown_and_hidden()
-    scripts(); playing(); shipped_mappings(); missing_names(); presets_keep_their_word(); templates_are_set()
-    T.clear()
+local function all(...)
+    local steps = { ... }
+    return function() for _, step in ipairs(steps) do step() end T.clear() end
 end
+
+return T.parts({
+    { "horloge", all(cameras_frame_what_they_show, the_clock_stays, a_script_gets_the_same_clock, a_scripted_node_stays, targets_are_shown) },
+    { "vue", all(view, signals, materials) },
+    { "contenu", all(contents, switched_off, selected_goes, straight_again, shown_and_hidden) },
+    { "jeu", all(scripts, playing, shipped_mappings, missing_names, presets_keep_their_word, templates_are_set) },
+})

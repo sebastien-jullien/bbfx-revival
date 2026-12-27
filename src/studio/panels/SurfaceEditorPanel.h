@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../SurfaceMap.h"
+#include "ProjectionGesture.h"
 #include <imgui.h>
 #include <functional>
 #include <string>
@@ -67,6 +68,7 @@ private:
     float mDragZoneX   = 0.f, mDragZoneY   = 0.f;
     float mDragZoneW   = 0.f, mDragZoneH   = 0.f;
     Zone  mBefore;               ///< Zone au début du geste en cours
+    ProjectionGesture mGesture;  ///< déformation et bords fondus
 
     // Background image (optional preview).
     std::string mLoadedBgPath;

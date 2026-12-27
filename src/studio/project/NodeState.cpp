@@ -160,6 +160,16 @@ AnimationNode* createNode(const json& saved, const std::string& name, sol::state
         auto* node = NodeTypeRegistry::instance().create(full.value("type", std::string()), name, lua, full);
         if (!node) return nullptr;
         applyNodeState(*node, full);
+        // Un choix, par son nom ou son numéro, et une case cochée valent pour le réglage et pour l'entrée du même nom.
+        if (auto* spec = node->getParamSpec())
+            for (const auto& [setting, value] : settings->items())
+                if (auto* param = spec->getParam(setting)) {
+                    if (value.is_number() && param->type == ParamType::BOOL) param->boolVal = value.get<float>() >= 0.5f;
+                    if (value.is_number() && param->type == ParamType::ENUM)
+                        if (const auto place = value.get<std::size_t>(); place < param->choices.size()) param->stringVal = param->choices[place];
+                    node->portsFollow(*param);
+                }
+        node->syncEnabledFromPort();
         try { checkSettings(*node, *settings); }
         catch (const std::exception& e) { node->setErrorText(e.what()); }
         return node;

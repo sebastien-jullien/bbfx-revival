@@ -95,7 +95,7 @@ private:
     char mHeritageCategoryFilter[64] = "all";
     std::map<std::string, std::vector<std::string>> mHeritageGroups;    // noms par catégorie, pour le filtre d'alors
     std::string mHeritageGroupedBy;
-    std::size_t mHeritageGrouped = 0;
+    std::size_t mHeritageGrouped = 0, mHeritageHere = 0;
     bool mHeritageVisible = true; // tracked for ABH-001 assertion
     size_t mHeritageRenderedCount = 0; // updated each render of the section
 

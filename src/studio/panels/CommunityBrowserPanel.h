@@ -21,8 +21,7 @@ struct CommunityIndexEntry;
 /// buttons).
 ///
 /// GIF hover + ratings from GitHub Reactions API arrive in Lot I.
-/// Install lands via PluginManager::installFromUrl and goes through the
-/// existing PermissionPromptDialog (Lot F).
+/// Install goes through `PluginInstall`: SHA-256 compared, permissions shown, then an agreement.
 class CommunityBrowserPanel {
 public:
     CommunityBrowserPanel();

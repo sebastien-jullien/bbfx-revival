@@ -1,4 +1,5 @@
 #pragma once
+#include "ProjectionGesture.h"
 #include <imgui.h>
 
 namespace bbfx {
@@ -13,6 +14,9 @@ class StudioApp;
 class OutputManagerPanel {
 public:
     void render(StudioEngine* engine, StudioApp* app = nullptr);
+
+private:
+    ProjectionGesture mGesture;
 };
 
 } // namespace bbfx

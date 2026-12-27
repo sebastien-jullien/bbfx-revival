@@ -56,6 +56,8 @@ public:
     std::function<GLuint(const View&, const Buffers&)> haze;
     /// La brume vient d'être posée au milieu du décor : ce qui se dessine ensuite s'y voile lui-même.
     std::function<void()> afterHaze;
+    /// Distance des points de la dernière image dessinée.
+    const Ogre::TexturePtr& getDepth() const { return mDepth.get(); }
 
 private:
     void fit(uint32_t width, uint32_t height, Ogre::Camera& camera);
@@ -65,7 +67,8 @@ private:
     std::string mName;
     OwnedTexture mColor, mDepth;                    // rendu des objets
     Ogre::MultiRenderTarget* mTarget = nullptr;
-    gl::Texture mLinear[2], mShade[2], mBloom, mGraded, mReady, mBlurred;
+    static constexpr int kGlowLevels = 7;
+    gl::Texture mLinear[2], mShade[2], mGlow[kGlowLevels], mGraded, mReady, mBlurred;
     std::string mTableName;
     GLuint mTable = 0;
 

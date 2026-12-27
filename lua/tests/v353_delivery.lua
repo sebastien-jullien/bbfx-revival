@@ -46,14 +46,13 @@ local function films()
     dbg.create("FullscreenOverlayNode", "ecran"); T.wait(3)
     dbg.link("film", "material_ready", "ecran", "material_source"); T.wait(6)
     local length, total = dbg.video_duration("film"), dbg.video_total_frames("film")
-    local place, before, start = folder(), dbg.video_time("film"), dbg.get("time", "total")
+    local place, start = folder(), dbg.get("time", "total")
     dbg.export_start(place, 160, 90, 25, 3)
     T.wait_until(function() return not dbg.exporting() end, 400)
     T.equal("DLV-020 trois secondes à 25 images/s", dbg.export_frames(), 75)
-    local elapsed = 3 + math.min(start, 16 * 60 / dbg.get("time", "bpm"))      -- l'export rejoue d'abord ce qui précède, sans l'écrire
-    local expected = (before + elapsed) % length
+    local expected = (start + 3) % length       -- à l'export, une vidéo suit le temps du show : deux exports sont identiques
     local gap = math.abs(dbg.video_time("film") - expected); gap = math.min(gap, length - gap)
-    T.check("DLV-021 la vidéo a avancé d'autant", gap < 0.09, gap)
+    T.check("DLV-021 la vidéo est au temps du show", gap < 0.09, gap)
     local wanted = math.floor(expected / length * total)
     local shown = dbg.video_blitted_index("film")
     local off = math.abs(shown - wanted); off = math.min(off, total - off)

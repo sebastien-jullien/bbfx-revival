@@ -1,0 +1,81 @@
+# Les contenus de la galerie. « show | clé | titre | tempo | mesures | description | moments ; moments »
+show | ignition | Ignition | 128 | 64 | Techno. Un monolithe noir dans la brume : dix mille colonnes d'acier jouent le morceau comme un égaliseur géant, puis forgent un nom. | Brume ; Éveil ; Forge ; Survol ; Braise ; Ignition
+show | nuee | Nuée | 172 | 88 | Drum and bass. Un demi-million de grains nagent comme un banc de poissons, prennent une forme, éclatent et recommencent. | Naissance ; Nage ; Formes ; Tempête ; Dispersion
+show | cathedrale | Cathédrale | 84 | 44 | Lent. Du marbre, de la poussière et des faisceaux : un buste se défait en cent mille grains et revient en lion. | Entrée ; Galerie ; Dissolution ; Renaissance ; Sortie
+show | facade | Façade | 110 | 56 | Projection sur bâtiment. Les arêtes s'allument, le mur se défait, chaque fenêtre joue un film. Se regarde sur un écran, ou se projette avec plusieurs projecteurs. | Contours ; Briques ; Fenêtres ; Ouverture
+show | xray | X-Ray Day | 140 | 72 | Breakbeat. La vidéo de 2006 revient : coupée, rayée, inversée à chaque coup. | Écran d'époque ; Rupture ; Fanions ; Hachage ; Double
+show | organique | Organique | 122 | 60 | House. De la matière vivante : du métal liquide, une fractale où l'on entre, de l'encre qui envahit l'eau. | Goutte ; Fusion ; Traversée ; Encre ; Retour
+show | neon | Néon 2084 | 104 | 52 | Synthwave. Une ville la nuit, faite de vidéo : chaque tour, chaque téléviseur, puis la ville entière devient un écran. | Lever ; Survol ; Rue ; Nuit ; Horizon
+show | regie | Régie | 126 | 64 | Celui que tu joues : huit scènes sur les pads, huit commandes sur les faders, avec n'importe quelle musique. | 
+
+# « scene | clé | titre | description | ce que fait Density | ce que fait Deform | ce que fait Surprise »
+scene | aurora_field | Aurora Field | Des voiles de lumière ondulent au-dessus d'un lac noir. | largeur des voiles | voiles plus écartés et plus longs | éclair des voiles sur la caisse claire
+scene | black_sun | Black Sun | Un astre noir se hérisse avec la batterie, dans une couronne de rubans. | rubans plus opaques | pointes plus longues | éclair des rubans sur la caisse claire
+scene | clockwork | Clockwork | Des roues de cuivre s'engrènent et tournent sur le temps. | nombre de roues | roues en désordre | roues projetées par la caisse claire
+scene | crystal_cave | Crystal Cave | Un couloir sans fin de cristaux lumineux. | nombre de cristaux | cristaux en désordre | cristaux projetés par la caisse claire
+scene | deep_shoal | Deep Shoal | Trois cent mille lumières nagent comme un banc de poissons. | lumières plus opaques | courants plus forts | éclatement sur la grosse caisse
+scene | fire_bull | Fire Bull | Une tête de taureau forgée dans une tempête de braises. | braises plus opaques | la tête frappe, les braises tourbillonnent | éclatement des braises sur la grosse caisse
+scene | fractal_garden | Fractal Garden | Une fractale s'ouvre comme une fleur, au milieu de son pollen. | pollen plus gros et plus opaque | la fleur change de forme | éclair sur la grosse caisse
+scene | galaxy_moon | Galaxy Moon | Une galaxie tourne derrière une lune de braise. | étoiles plus opaques | étoiles en désordre | éclatement sur la grosse caisse
+scene | glass_knot | Glass Knot | Un nœud de verre tourne dans la lumière, entouré de bulles. | nombre de bulles | le nœud ondule | bulles projetées par la grosse caisse
+scene | gold_rain | Gold Rain | Un lion d'or sous une pluie de pierres taillées et d'étincelles. | nombre de pierres | le lion gonfle | pierres projetées par la grosse caisse
+scene | laser_nave | Laser Nave | Des rayons fins balaient une nef de pierre. | longueur des rayons | éventail plus ouvert | second éventail sur la caisse claire
+scene | liquid_chrome | Liquid Chrome | Des gouttes de chrome se fondent l'une dans l'autre au-dessus d'un miroir. | nombre de gouttes | gouttes plus fondues | gouttes rassemblées par la grosse caisse
+scene | mandala_machine | Mandala Machine | Un bijou tourne, replié en mandala. | nombre de parts du mandala | le bijou change de forme | éclatement sur la grosse caisse
+scene | marble_hall | Marble Hall | Une reine de pierre entre des piliers, tordue par la musique. | brume au sol | la statue se tord | torsion par la caisse claire
+scene | night_city | Night City | Une ville la nuit, dont chaque tour joue sa note. | largeur des tours | tours en désordre | fenêtres plus vives sur la caisse claire
+scene | steel_ocean | Steel Ocean | Dix mille colonnes d'acier roulent comme la mer et jouent le morceau. | largeur des colonnes | houle plus haute | colonnes projetées par la grosse caisse
+scene | television_wall | Television Wall | Un mur courbe d'écrans se partage une vidéo ; un petit poste la joue aussi. | nombre d'écrans | écrans en désordre | saut dans la vidéo sur la caisse claire
+scene | video_temple | Video Temple | Une rosace faite de vidéo éclaire une nef. | poussière plus grosse et plus opaque | la rosace ondule, la poussière s'agite | saut dans la vidéo sur la caisse claire
+scene | windy_flags | Windy Flags | Des rangées de drapeaux se partagent une image et se retournent avec la musique. | nombre de drapeaux | drapeaux plus agités | drapeaux qui tournent sur la caisse claire
+scene | wormhole | Wormhole | Une chute sans fin dans un tunnel vivant. | comètes plus opaques | tunnel plus tordu | éclair sur la caisse claire
+
+# « effet | clé | titre | famille | description | réglage=ce qu'il fait ; … ». Color et Turn ont un texte commun, donné par references.py.
+effet | crystal_storm | Crystal Storm | Swarms | Des cristaux de glace flottent en l'air ; la grosse caisse les projette. | Blow=Force de la projection ; Tumble=Vitesse à laquelle ils tournent sur eux-mêmes ; Size=Taille des cristaux
+effet | double_helix | Double Helix | Swarms | Deux brins de perles enroulés l'un sur l'autre, qui gonflent avec la musique. | Sound=Force du son ; Ring=De l'hélice (0) à l'anneau (1) ; Twist=Nombre de tours
+effet | golden_statue | Golden Swarm | Swarms | Une statue faite de perles d'or, qui se défait en nuage et se refait. | Dissolve=De la statue (0) au nuage (1) ; Sound=Force du son ; Beads=Taille des perles
+effet | neon_corridor | Neon Corridor | Swarms | Un tunnel de barres de lumière, parcouru par une onde. | Rush=Vitesse de l'onde ; Sound=Force du son ; Width=Largeur du tunnel
+effet | sea_urchin | Sea Urchin | Swarms | Une boule d'aiguilles qui se hérisse à chaque note. | Needles=Longueur des aiguilles ; Kick=Force de la grosse caisse ; Spin=Vitesse de rotation avec le son
+effet | spectrum_field | Spectrum Field | Swarms | Des milliers de colonnes d'acier, chacune sur sa note. | Height=Hauteur des colonnes ; Swell=Houle lente ; Width=Largeur du champ
+effet | kick_burst | Kick Burst | Particles | Une boule d'étincelles qui éclate à chaque grosse caisse. | Force=Force de l'éclat ; Trails=Longueur des traînées ; Gravity=Chute des étincelles
+effet | living_smoke | Living Smoke | Particles | Une fumée épaisse qui s'enroule, monte et prend la couleur. | Curl=Force des tourbillons ; Rise=Vitesse de la montée ; Thickness=Épaisseur
+effet | rain_of_light | Rain of Light | Particles | Des traits de lumière tombent du ciel, plus fort avec la musique. | Fall=Vitesse de la chute ; Streaks=Longueur des traits ; Wind=Force du vent
+effet | spiral_galaxy | Spiral Galaxy | Particles | Deux cent mille étoiles tournent autour d'un cœur brillant. | Swirl=Vitesse de rotation ; Sound=Force du son ; Brightness=Lumière des étoiles
+effet | two_faces | Two Faces | Particles | Un buste de poussière devient une autre sculpture, grain par grain. | Passage=Du buste (0) au lion (1) ; Hold=Netteté de la forme ; Flow=Force des courants
+effet | word_of_sparks | Word of Sparks | Particles | Un mot écrit en étincelles. Pour écrire le tien, change `words` sur le nœud « word ». | Hold=Netteté du mot ; Flow=Force des courants ; Size=Taille du mot
+effet | concert_rig | Concert Rig | Light | Une rampe de projecteurs qui se balancent sur le temps et s'allument avec la grosse caisse. | Power=Lumière ; Swing=Largeur du balancement ; Fan=Ouverture de l'éventail ; Kick=Force de la grosse caisse
+effet | halo_ring | Halo Ring | Light | Une couronne de lampes au-dessus de la scène ; la lumière en fait le tour. | Power=Lumière ; Run=De toutes les lampes (0) à une lumière qui court (1) ; Speed=Vitesse ; Lean=Inclinaison des lampes ; Kick=Force de la grosse caisse
+effet | laser_fan | Laser Fan | Light | Des rayons fins qui s'ouvrent et se ferment en éventail. | Power=Lumière ; Open=Ouverture de l'éventail ; Speed=Vitesse ; Chase=De toutes les lampes (0) à une lumière qui court (1) ; Kick=Force de la grosse caisse
+effet | cathedral_light | Rose Light | Light | Un large faisceau découpé par une rosace, plein de poussière. | Power=Lumière ; Beam=Force du faisceau dans l'air ; Width=Largeur du faisceau ; Kick=Force de la grosse caisse
+effet | searchlights | Searchlights | Light | De grands faisceaux montent du sol, balaient la nuit et se croisent. | Power=Lumière ; Sweep=Largeur du balayage ; Speed=Vitesse ; Width=Largeur des faisceaux ; Kick=Force de la grosse caisse
+effet | strobe_wall | Strobe Wall | Light | Un mur de lampes face au public, allumé par la caisse claire. | Power=Force des éclats ; Chase=De toutes les lampes (0) à une lumière qui court (1) ; Speed=Vitesse
+effet | beat_scratch | Beat Scratch | Video | La caisse claire fait sauter la vidéo, montrée sur un écran courbe. | Light=Lumière de l'écran ; Jump To=Endroit du saut, du début (0) à la fin (1) ; Chop=À 0,5 ou plus, le même morceau se répète ; Length=Durée de ce morceau
+effet | hologram | Hologram | Video | Les parties sombres de la vidéo disparaissent ; le reste flotte dans l'air. | Light=Lumière de l'image ; Reach=Étendue de ce qui disparaît ; Lines=Nombre de lignes ; Float=Hauteur du flottement ; Kick=Force de la grosse caisse
+effet | old_television | Old Television | Video | Un poste des années cinquante. La vidéo ne joue que sur son écran. | Light=Lumière de l'écran ; Lines=Nombre de lignes ; Jolt=Secousse sur la grosse caisse
+effet | video_statue | Projected Statue | Video | Un projecteur envoie la vidéo sur une sculpture. | Light=Lumière de l'image ; Size=Taille de l'image ; Beam=Force du faisceau dans l'air ; Kick=Force de la grosse caisse
+effet | video_mosaic | Video Mosaic | Video | La vidéo couvre un mur de cubes ; chaque cube suit sa note. | Relief=Force du son ; Light=Lumière de l'image ; Break Up=Du mur (0) aux cubes dispersés (1) ; Spin=Rotation des cubes avec le son
+effet | video_sphere | Video Planet | Video | La vidéo entoure un globe dont la surface gonfle avec le son. | Light=Lumière de l'image ; Swell=Force du son ; Repeat=Nombre de fois où l'image se répète ; Kick=Force de la grosse caisse
+effet | breathing_lion | Breathing Lion | Deformations | Une tête de lion en or qui gonfle et respire avec les basses. | Breath=Force du souffle ; Sound=Force du son ; Kick=Force de la grosse caisse
+effet | melting_bust | Melting Bust | Deformations | Un buste de marbre qui fond comme une bougie, puis revient. | Melt=Avancée de la fonte ; Drips=Nombre de coulures ; Kick=Force de la grosse caisse
+effet | rippling_mask | Rippling Mask | Deformations | Des ronds de son traversent un masque comme de l'eau. | Ripples=Hauteur des vagues ; Rings=Nombre de vagues ; Speed=Vitesse ; Sound=Force du son
+effet | shattered_idol | Shattered Idol | Deformations | Une sculpture éclate à chaque grosse caisse, puis se recompose. | Break=Écart des morceaux ; Kick=Force de la grosse caisse ; Pieces=Finesse des morceaux
+effet | sliced_head | Sliced Head | Deformations | Une sculpture coupée en tranches, qui changent de place à chaque temps. | Shift=Décalage des tranches ; Slices=Nombre de tranches ; Sound=Force du son
+effet | twisted_statue | Twisted Statue | Deformations | Une statue de pierre que la musique tord. | Twist=Force de la torsion ; Sound=Force du son ; Kick=Force de la grosse caisse
+effet | black_star | Black Star | Sculpted Shapes | Un astre noir dont les pointes jaillissent avec la batterie. | Spikes=Longueur des pointes ; Sound=Force du son ; Kick=Force des coups ; Glow=Lumière
+effet | breathing_coral | Breathing Coral | Sculpted Shapes | Un corail qui s'ouvre et se ferme lentement, éclairé du dedans. | Open=Ouverture ; Detail=Nombre de branches ; Sound=Force du son ; Glow=Lumière
+effet | fractal_bulb | Fractal Bulb | Sculpted Shapes | Une fractale en volume, qui n'en finit pas de se déplier. | Unfold=Forme des plis ; Detail=Finesse des plis ; Speed=Vitesse ; Depth=Part de la seconde couleur
+effet | golden_maze | Golden Maze | Sculpted Shapes | Une surface sans fin, pliée, fine comme une feuille d'or. | Thickness=Épaisseur ; Folds=Nombre de plis ; Speed=Vitesse ; Sound=Force du son
+effet | floating_gems | Living Gem | Sculpted Shapes | Une pierre taillée dont les facettes changent sans cesse. | Cut=Forme de la pierre ; Sound=Force du son ; Kick=Force des coups ; Glow=Lumière
+effet | mercury_drops | Mercury Drops | Sculpted Shapes | Des gouttes de métal liquide qui se fondent l'une dans l'autre avec les basses. | Melt=Fusion des gouttes ; Sound=Force du son ; Kick=Force des coups ; Speed=Vitesse
+effet | comet_orbits | Comet Orbits | Ribbons and Text | Des comètes tournent l'une autour de l'autre et laissent de longues traînées. | Speed=Vitesse ; Tails=Longueur des traînées ; Spread=Écart entre les comètes ; Sound=Force du son
+effet | light_ribbons | Light Ribbons | Ribbons and Text | Des rubans de lumière dérivent ; chacun s'élargit avec sa note. | Speed=Vitesse ; Sound=Force du son ; Length=Longueur ; Spread=Écart entre les rubans
+effet | rising_title | Rising Title | Ribbons and Text | Un titre en relief dont les lettres montent une à une. Pour écrire le tien, change `text` sur le nœud « title ». | Appear=Arrivée des lettres : 0 = aucune, 1 = toutes ; Sway=Balancement ; Kick=Force de la grosse caisse ; Glow=Lumière ; Size=Taille
+effet | silk_knot | Silk Knot | Ribbons and Text | Un nœud de soie parcouru de grains de lumière. | Speed=Vitesse ; Width=Largeur des rubans ; Grains=Force des grains ; Sound=Force du son
+effet | singing_letters | Singing Letters | Ribbons and Text | Chaque lettre grandit avec sa note : un égaliseur qui se lit. | Sound=Force du son ; Wave=Hauteur de la vague ; Spacing=Écart entre les lettres ; Glow=Lumière
+effet | video_word | Video Word | Ribbons and Text | Un mot géant rempli de vidéo. | Light=Lumière de l'image ; Sway=Balancement ; Break Up=Écart des lettres ; Size=Taille ; Kick=Force de la grosse caisse
+effet | analog_tape | Analog Tape | Picture | Une vieille cassette : couleurs qui bavent, parasites, sauts sur la grosse caisse. | Noise=Parasites ; Bleed=Bavure des couleurs ; Tracking=Force des sauts
+effet | comic_print | Comic Print | Picture | L'image imprimée comme une bande dessinée : aplats, points et encre. Les points grossissent et le papier s'éclaire à chaque grosse caisse. | Dots=Taille des points ; Tones=Nombre de tons ; Ink=Force du trait noir ; Paper=Clarté du papier dans les zones sombres ; Kick=Force de la grosse caisse
+effet | endless_echo | Endless Echo | Picture | L'image tombe dans son propre écho. | Echo=Longueur de l'écho ; Zoom=Vitesse à laquelle il grandit ; Twist=Rotation : 0,5 = aucune ; Bass=Force des basses, qui agrandissent l'écho
+effet | glitch_kick | Glitch Snare | Picture | L'image se casse sur la caisse claire, puis se répare. | Damage=Force des dégâts sur la caisse claire ; Blocks=Taille des blocs ; Always=Dégâts permanents
+effet | kaleidoscope_drop | Kaleidoscope Drop | Picture | Toute l'image se replie en mandala et respire avec la grosse caisse. | Segments=Nombre de parts ; Zoom=Partie de l'image montrée ; Kick=Force de la grosse caisse
+effet | zoom_hit | Zoom Hit | Picture | Chaque grosse caisse tire l'image vers le public. | Force=Force du coup ; Left Right=Point de départ, de gauche à droite ; Up Down=Point de départ, de haut en bas

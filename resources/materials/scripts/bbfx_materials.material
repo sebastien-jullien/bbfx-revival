@@ -12,6 +12,7 @@ material BBFx/Chrome
             specular 1.0 1.0 1.0 128
             texture_unit
             {
+                texture Chrome.jpg
                 env_map spherical
                 filtering trilinear
             }
@@ -118,6 +119,7 @@ material BBFx/Reflective
             specular 1.0 1.0 1.0 200
             texture_unit
             {
+                texture spheremap.png
                 env_map spherical
                 filtering trilinear
             }

@@ -46,6 +46,10 @@ public:
     void setEnabled(bool en) override;
     void rebuildFromParams() override;
 
+    /// Ce qu'un plugin peut faire de son nœud, `self` : le lire et trouver ses objets reliés. Rien de
+    /// `LuaAnimationNode`, dont `setSource` exécute du texte hors du bac à sable.
+    static void bind(sol::state& lua);
+
     /// Type déclaré sous ce nom, créé s'il n'existe pas encore.
     static std::shared_ptr<PluginNodeType> type(const std::string& typeName);
     /// Le type vient d'être déclaré, ou déclaré de nouveau : ses nœuds repartent.

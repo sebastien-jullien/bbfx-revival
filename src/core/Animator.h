@@ -96,6 +96,8 @@ public:
 
     /// Returns all source AnimationNodes whose output ports are connected to the given input port.
     std::vector<AnimationNode*> getSourceNodes(AnimationPort* targetPort) const;
+    /// Les sorties reliées à cette entrée, dans l'ordre de création des liens.
+    std::vector<AnimationPort*> getSourcePorts(AnimationPort* targetPort) const;
 
     /// Calcule le graphe pour une image. RootTimeNode doit déjà avoir avancé.
     /// Une entrée `dt` sans lien reçoit la durée réelle de l'image.

@@ -20,6 +20,7 @@ public:
     ~VideoSlicerNode() override = default;
 
     void update() override;
+    void restartAt(double seconds) override { mInternalPlayhead = 0.0f; mCarry = static_cast<float>(seconds); }
     std::string getTypeName() const override { return "VideoSlicerNode"; }
 
     float getInternalPlayhead() const { return mInternalPlayhead; }
@@ -32,6 +33,7 @@ private:
     float mInPoint = 0.0f;
     float mOutPoint = 1.0f;
     float mInternalPlayhead = 0.0f;
+    float mCarry = 0.0f;        // temps à rattraper après restartAt
     bool  mAutoPlay = true;
     float mPlaybackSpeed = 1.0f;
     bool  mPlayheadConnected = false;

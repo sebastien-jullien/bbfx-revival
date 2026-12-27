@@ -261,7 +261,7 @@ void CameraNode::followAim(float dt) {
 }
 
 void CameraNode::updateOrbit(float radius, float speed, float height) {
-    float angle = mTime * speed;
+    float angle = static_cast<float>(mPace.at(mTime, speed));
     float x = radius * std::sin(angle);
     float z = radius * std::cos(angle);
     mOwnNode->setPosition(mAim + Ogre::Vector3(x, height, z));
@@ -300,7 +300,7 @@ void CameraNode::updateShake(float intensity) {
 
 float CameraNode::updateDollyZoom(float speed, float targetDist, float fov) {
     // La distance va et vient ; l'angle compense, et ce qui est au centre garde sa taille.
-    const float dist = std::max(targetDist * (1.0f + 0.5f * std::sin(mTime * speed)), 1.0f);
+    const float dist = std::max(targetDist * (1.0f + 0.5f * std::sin(static_cast<float>(mPace.at(mTime, speed)))), 1.0f);
     mOwnNode->setPosition(mAim + Ogre::Vector3(0, 5, dist));
     mOwnNode->lookAt(mAim, Ogre::Node::TS_WORLD);
     const float half = targetDist * Ogre::Math::Tan(Ogre::Degree(fov * 0.5f));
@@ -318,7 +318,7 @@ void CameraNode::updateTrack(float dt, float damping, float distance) {
 }
 
 void CameraNode::updateCrane(float radius, float amplitude, float speed) {
-    const float angle = mTime * speed;
+    const float angle = static_cast<float>(mPace.at(mTime, speed));
     mOwnNode->setPosition(mAim + Ogre::Vector3(radius * std::sin(angle), amplitude * std::sin(angle * 0.7f) + 0.4f * radius, radius * std::cos(angle)));
     mOwnNode->lookAt(mAim, Ogre::Node::TS_WORLD);
 }

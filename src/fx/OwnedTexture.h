@@ -12,6 +12,9 @@ namespace bbfx {
 /// que les matériaux qui l'affichent déjà suivent.
 class OwnedTexture {
 public:
+    OwnedTexture() = default;
+    OwnedTexture(const OwnedTexture&) = delete;
+    OwnedTexture& operator=(const OwnedTexture&) = delete;
     ~OwnedTexture() { release(); }
 
     /// Crée la texture ou la met à cette taille. Rend vrai si son contenu est à refaire.
@@ -24,6 +27,9 @@ public:
     /// Rend la mémoire tout de suite, même si un matériau cite encore la texture. OGRE détruit
     /// une cible de rendu par son nom : une ancienne qui s'attarde emporterait la nouvelle.
     void release();
+
+    /// Prend la place de l'autre : une texture remplie à part devient celle qu'on montre.
+    void swap(OwnedTexture& other) noexcept { mTexture.swap(other.mTexture); }
 
     Ogre::RenderTexture* target() const;
     const Ogre::TexturePtr& get() const { return mTexture; }

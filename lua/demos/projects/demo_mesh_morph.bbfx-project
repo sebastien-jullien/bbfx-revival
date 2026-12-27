@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-25T03:29:33Z",
+  "created": "2026-12-26T09:01:34Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -72,6 +72,7 @@
       "backgroundImage": "",
       "canvasHeight": 3.0,
       "canvasWidth": 10.0,
+      "origin": "top",
       "zones": []
     }
   },
@@ -185,7 +186,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.4689621031284332,
+          "rotation.y": 0.12036217749118805,
           "rotation.z": 0.0,
           "scale.x": 0.5,
           "scale.y": 0.5,
@@ -243,7 +244,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.018269900232553482,
+          "dt": 0.01685510016977787,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -332,10 +333,10 @@
           "out"
         ],
         "params": {
-          "operation": "add"
+          "operation": "multiply"
         },
         "ports": {
-          "a": 0.4689621031284332,
+          "a": 0.12036217749118805,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -361,7 +362,7 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 84.41317749023438,
+          "hue_shift": 21.665191650390625,
           "saturation": 1.0
         },
         "position": {
@@ -416,7 +417,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.4689621031284332,
+          "rotation.y": 0.12036217749118805,
           "rotation.z": 0.0,
           "scale.x": 0.4446605443954468,
           "scale.y": 0.4446605443954468,
@@ -575,7 +576,7 @@
         "ports": {
           "density": 6.0,
           "displacement": 0.3499999940395355,
-          "dt": 0.018269900232553482,
+          "dt": 0.01685510016977787,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.3300000429153442
@@ -623,15 +624,16 @@
           "mesh_dirty"
         ],
         "params": {
+          "model": "linked",
           "target_entity": "knot"
         },
         "ports": {
           "amplitude": 8.0,
           "axis": 1.0,
-          "dt": 0.018269900232553482,
+          "dt": 0.01685510016977787,
           "enabled": 1.0,
           "entity": 0.0,
-          "frequency": 3.0,
+          "frequency": 0.11999999731779099,
           "speed": 7.5
         },
         "position": {
@@ -647,6 +649,7 @@
     "videos": []
   },
   "midi_mappings": [],
+  "modified": "2026-12-26T09:01:34Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -806,5 +809,5 @@
     "bpm": 110.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.0"
+  "version": "3.6.1"
 }

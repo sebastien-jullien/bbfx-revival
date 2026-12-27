@@ -9,7 +9,7 @@ namespace bbfx {
 /// The grid stores source UV coordinates for each control point.
 /// Identity: point (row, col) maps to (col/(N-1), row/(N-1)).
 ///
-/// Points are stored row-major: pts[row * N + col] = {x, y}.
+/// Points are stored row-major: pts[row * N + col] = {x, y}. La première ligne est celle du haut : voir WarpProfile.
 struct GridWarpProfile {
     static constexpr int N   = 4;          ///< Grid dimension (4x4 = 16 control points)
     static constexpr int CNT = N * N;      ///< Total control point count
@@ -43,6 +43,14 @@ struct GridWarpProfile {
     /// Get source UV of control point (row, col).
     float getX(int row, int col) const { return pts[(row * N + col) * 2 + 0]; }
     float getY(int row, int col) const { return pts[(row * N + col) * 2 + 1]; }
+
+    GridWarpProfile flipped() const {
+        GridWarpProfile other;
+        for (int r = 0; r < N; ++r)
+            for (int c = 0; c < N; ++c) other.setPoint(r, c, getX(N - 1 - r, c), 1.0f - getY(N - 1 - r, c));
+        return other;
+    }
+    bool operator==(const GridWarpProfile&) const = default;
 
     nlohmann::json toJson() const;
     void fromJson(const nlohmann::json& j);

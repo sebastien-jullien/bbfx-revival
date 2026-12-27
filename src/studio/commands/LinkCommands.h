@@ -1,7 +1,9 @@
 #pragma once
 
 #include "CommandManager.h"
+#include "../../core/PortRef.h"
 #include <string>
+#include <vector>
 
 namespace bbfx {
 
@@ -18,6 +20,7 @@ private:
     // between a SceneObjectNode and a node with entity input)
     std::string mAutoEntityFrom, mAutoEntityTo;
     bool mAutoEntityCreated = false;
+    std::vector<PortRef> mReplaced;     // liens que celui-ci a remplacés
 };
 
 class DeleteLinkCommand : public Command {

@@ -16,8 +16,7 @@
 #include "../../core/Stage.h"
 #include "../../core/ParamSpec.h"
 #include "../../midi/MidiLearnManager.h"
-#include "../nodes/MaterialBridgeNode.h"
-#include "../nodes/TextureNode.h"
+#include "../nodes/Covering.h"
 #include "../Debugger.h"
 #include "../PresetLoader.h"
 #include "../ToastSystem.h"
@@ -375,6 +374,8 @@ ImVec4 NodeEditorPanel::portColor(const std::string& portName) const {
 NodeEditorPanel::NodeEditorPanel(sol::state& lua) : mLua(lua) {
     ned::Config cfg;
     cfg.SettingsFile = ""; // Don't persist to file — positions managed by .bbfx-project
+    // Sans cette réponse, la bibliothèque croit n'avoir jamais enregistré : elle réécrivait la place de tous les nœuds à chaque image.
+    cfg.SaveSettings = [](const char*, size_t, ned::SaveReasonFlags, void*) { return true; };
     cfg.NavigateButtonIndex = 2; // Middle mouse button for canvas panning (avoid conflict with viewport right-click camera)
     mEditorContext = ned::CreateEditor(&cfg);
 
@@ -524,6 +525,23 @@ void NodeEditorPanel::renameNode(const std::string& from, const std::string& to)
     }
 }
 
+/// Les broches d'un nœud suivent ses entrées ou ses sorties ; celles qui restent gardent leur numéro, donc leurs liens.
+void NodeEditorPanel::syncPins(const AnimationNode& node, NodeData& shown) {
+    const auto follow = [this](const AnimationNode::Ports& ports, auto& names, auto& pins) {
+        const auto same = [](const std::string& name, const auto& port) { return name == port.first; };
+        if (names.size() == ports.size() && std::equal(names.begin(), names.end(), ports.begin(), same)) return;
+        const auto oldNames = std::exchange(names, {});
+        const auto oldPins = std::exchange(pins, {});
+        for (const auto& [name, port] : ports) {
+            const auto place = std::find(oldNames.begin(), oldNames.end(), name);
+            names.push_back(name);
+            pins.push_back(place == oldNames.end() ? ned::PinId(allocId()) : oldPins[place - oldNames.begin()]);
+        }
+    };
+    follow(node.getInputs(), shown.inputNames, shown.inputPins);
+    follow(node.getOutputs(), shown.outputNames, shown.outputPins);
+}
+
 void NodeEditorPanel::syncFromDAG() {
     auto* animator = Animator::instance();
     if (!animator) return;
@@ -539,7 +557,10 @@ void NodeEditorPanel::syncFromDAG() {
     // Add new nodes (links are synced afterwards in syncLinksFromDAG)
     std::vector<std::string> freshlyAdded;
     for (auto& name : names) {
-        if (mNodes.count(name)) continue;
+        if (const auto known = mNodes.find(name); known != mNodes.end()) {
+            if (const auto* node = animator->getRegisteredNode(name)) syncPins(*node, known->second);
+            continue;
+        }
         if (name.rfind("shell/", 0) == 0) continue; // hide internal TCP shell node
 
         auto* node = animator->getRegisteredNode(name);
@@ -878,74 +899,23 @@ void NodeEditorPanel::render() {
     }
 
     // ── Draw links ────────────────────────────────────────────────────────────
-    // v3.5.2 Sprint S6 Lot X: link cascade visualization. For links emitted by
-    // a Texture/Material/MaterialBridge node toward a SceneObjectNode, probe
-    // the source's `mApplySeq` to display a [N] badge at link midpoint and
-    // highlight the cascade winner with thicker line + saturated color.
+    // Plusieurs nœuds habillent le même objet : le lien de celui qu'on voit est vert et épais, les autres sont pâles.
     auto* anim = Animator::instance();
-    // Step 1 : per-target peers map → max applySeq among Texture/Material/Bridge nodes.
-    std::map<std::string, unsigned> targetMaxSeq;
-    auto getApplySeqForLink = [&](const LinkData& lk) -> unsigned {
-        if (!anim) return 0;
-        auto* src = anim->getRegisteredNode(lk.fromNode);
-        if (!src) return 0;
-        if (auto* mb = dynamic_cast<MaterialBridgeNode*>(src)) return mb->getApplySeq(lk.toNode);
-        if (auto* tn = dynamic_cast<TextureNode*>(src))         return tn->getApplySeq(lk.toNode);
-        return 0;
-    };
-    auto isCascadeLink = [&](const LinkData& lk) -> bool {
-        if (!anim) return false;
-        auto* src = anim->getRegisteredNode(lk.fromNode);
-        if (!src) return false;
-        if (lk.toPort != "entity") return false;  // only entity-link draws the cascade badge
-        return (dynamic_cast<MaterialBridgeNode*>(src) != nullptr
-             || dynamic_cast<TextureNode*>(src) != nullptr);
-    };
-    for (auto& lk : mLinks) {
-        if (isCascadeLink(lk)) {
-            unsigned seq = getApplySeqForLink(lk);
-            auto it = targetMaxSeq.find(lk.toNode);
-            if (it == targetMaxSeq.end() || seq > it->second) targetMaxSeq[lk.toNode] = seq;
-        }
-    }
-    // Step 2 : draw each link, with thickness + label for cascade links.
-    for (auto& lk : mLinks) {
-        if (isCascadeLink(lk)) {
-            unsigned seq      = getApplySeqForLink(lk);
-            unsigned maxSeq   = targetMaxSeq[lk.toNode];
-            bool     isWinner = (seq == maxSeq && seq > 0);
-            ImVec4 col = isWinner ? ImVec4(0.40f, 1.00f, 0.40f, 1.00f)
-                                   : ImVec4(0.90f, 0.90f, 0.90f, 0.40f);
-            float thick = isWinner ? 4.0f : 2.0f;
-            ned::Link(lk.id, lk.startPin, lk.endPin, col, thick);
-
-            // Midpoint label : "[N]" at the average of the 2 node positions.
-            // Pin pivot positions aren't trivially exposed by ax::NodeEditor in a
-            // canvas-stable way; using node centers gives a usable, predictable
-            // anchor that survives zoom/pan (tested on the existing layout pattern).
-            auto fromIt = mNodes.find(lk.fromNode);
-            auto toIt   = mNodes.find(lk.toNode);
-            if (seq > 0 && fromIt != mNodes.end() && toIt != mNodes.end()) {
-                ImVec2 a = ned::GetNodePosition(fromIt->second.id);
-                ImVec2 b = ned::GetNodePosition(toIt->second.id);
-                ImVec2 mid = {(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
-                ned::Suspend();
-                auto* dl = ImGui::GetWindowDrawList();
-                char buf[16];
-                std::snprintf(buf, sizeof(buf), "[%u]", seq);
-                ImVec2 ts = ImGui::CalcTextSize(buf);
-                ImVec2 r0 = {mid.x - ts.x*0.5f - 4.0f, mid.y - ts.y*0.5f - 2.0f};
-                ImVec2 r1 = {mid.x + ts.x*0.5f + 4.0f, mid.y + ts.y*0.5f + 2.0f};
-                dl->AddRectFilled(r0, r1, IM_COL32(0, 0, 0, 153), 4.0f);
-                dl->AddText({mid.x - ts.x*0.5f, mid.y - ts.y*0.5f},
-                            isWinner ? IM_COL32(102, 255, 102, 255)
-                                      : IM_COL32(220, 220, 220, 200),
-                            buf);
-                ned::Resume();
-            }
-        } else {
+    std::map<std::string, std::vector<const Covering*>> dressers;
+    if (anim)
+        for (const auto* one : anim->nodesOf<Covering>())
+            for (const auto& target : one->getCurrentTargets()) dressers[target].push_back(one);
+    for (const auto& lk : mLinks) {
+        const auto rivals = lk.toPort == "entity" ? dressers.find(lk.fromNode) : dressers.end();
+        const auto* cover = rivals != dressers.end() && rivals->second.size() > 1 ? dynamic_cast<const Covering*>(anim->getRegisteredNode(lk.toNode)) : nullptr;
+        if (!cover) {
             ned::Link(lk.id, lk.startPin, lk.endPin);
+            continue;
         }
+        const bool shown = cover->isEnabled() && std::none_of(rivals->second.begin(), rivals->second.end(), [&](const Covering* other) {
+            return other->isEnabled() && other->getApplySeq(lk.fromNode) > cover->getApplySeq(lk.fromNode);
+        });
+        ned::Link(lk.id, lk.startPin, lk.endPin, shown ? ImVec4(0.40f, 1.00f, 0.40f, 1.00f) : ImVec4(0.90f, 0.90f, 0.90f, 0.40f), shown ? 4.0f : 2.0f);
     }
 
     // ── Handle new link creation ──────────────────────────────────────────────
@@ -1848,11 +1818,9 @@ void NodeEditorPanel::showNodeContextMenu() {
             auto* animator = Animator::instance();
             auto* node = animator ? animator->getRegisteredNode(mSelectedNode) : nullptr;
             if (node) {
-                bool en = node->isEnabled();
-                if (ImGui::MenuItem(en ? "Disable" : "Enable")) {
-                    CommandManager::instance().execute(
-                        std::make_unique<SetEnabledCommand>(mSelectedNode, en, !en));
-                }
+                // Le nœud visé dit le sens ; tout le choix suit, d'un seul geste.
+                const bool on = !node->isEnabled();
+                if (ImGui::MenuItem(on ? "Enable" : "Disable")) enableNodes(on);
                 ImGui::Separator();
             }
         }
@@ -2061,6 +2029,8 @@ void NodeEditorPanel::showNodeContextMenu() {
         if (idx == 0) ImGui::TextDisabled("No results");
 
         ImGui::EndPopup();
+    } else {
+        mPendingDragLink.active = false;     // recherche refermée sans choix : le fil lâché est oublié
     }
 
     // ── Group context menu popup ────────────────────────────────────────────
@@ -2155,6 +2125,19 @@ void NodeEditorPanel::showNodeContextMenu() {
     }
 
     ned::Resume();
+}
+
+void NodeEditorPanel::enableNodes(bool on) {
+    auto names = mSelectedNodes;
+    names.insert(mSelectedNode);
+    auto gesture = std::make_unique<CompoundCommand>(on ? "Enable nodes" : "Disable nodes");
+    int count = 0;
+    for (const auto& name : names)
+        if (const auto* node = Animator::instance()->getRegisteredNode(name); node && node->isEnabled() != on) {
+            gesture->add(std::make_unique<SetEnabledCommand>(name, !on, on));
+            ++count;
+        }
+    if (count > 0) CommandManager::instance().execute(std::move(gesture));
 }
 
 void NodeEditorPanel::quickAdd(const std::string& type) {
@@ -2349,6 +2332,10 @@ void NodeEditorPanel::paste() {
         auto state = snap->state;
         if (const auto scene = nameMap.find(state.value("scene", std::string())); scene != nameMap.end()) state["scene"] = scene->second;
         else state.erase("scene");
+        // Un objet collé avec son porteur est porté par la copie de celui-ci.
+        if (auto params = state.find("params"); params != state.end() && params->is_object())
+            if (const auto carrier = nameMap.find(params->value("parent_node", std::string())); carrier != nameMap.end())
+                (*params)["parent_node"] = carrier->second;
         compound->add(std::make_unique<CreateNodeCommand>(snap->typeName, nameMap[snap->name], mLua, std::move(state)));
     }
 

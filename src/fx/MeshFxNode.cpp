@@ -42,20 +42,16 @@ SceneObjectNode* MeshFxNode::findTargetSceneObj(const std::string& targetName) {
     return targetNode ? dynamic_cast<SceneObjectNode*>(targetNode) : nullptr;
 }
 
+std::string MeshFxNode::meshOf(const std::string& targetName) {
+    if (auto* sceneObj = findTargetSceneObj(targetName))
+        if (auto* spec = sceneObj->getParamSpec())
+            if (auto* mesh = spec->getParam("mesh_file"); mesh && !mesh->stringVal.empty()) return mesh->stringVal;
+    return mFallbackMesh;
+}
+
 void MeshFxNode::addCloneForTarget(const std::string& targetName) {
     if (mClones.count(targetName)) return;
-
-    // Determine source mesh from the target SceneObjectNode
-    std::string sourceMesh = mFallbackMesh;
-    auto* sceneObj = findTargetSceneObj(targetName);
-    if (sceneObj) {
-        auto* spec = sceneObj->getParamSpec();
-        if (spec) {
-            auto* meshParam = spec->getParam("mesh_file");
-            if (meshParam && !meshParam->stringVal.empty())
-                sourceMesh = meshParam->stringVal;
-        }
-    }
+    const std::string sourceMesh = meshOf(targetName);
 
     // Create unique clone names
     std::string suffix = "_" + std::to_string(sCloneCounter++);
@@ -64,6 +60,7 @@ void MeshFxNode::addCloneForTarget(const std::string& targetName) {
     std::string snName = "fx_sn" + suffix;
 
     FxClone clone;
+    clone.sourceMesh = sourceMesh;
     clone.cloneMeshName = cloneName;
     clone.entityName = entName;
     clone.sceneNodeName = snName;
@@ -171,15 +168,25 @@ void MeshFxNode::resolveTargets() {
         }
     }
 
-    // Detect added targets
+    // Detect added targets. La copie attend, comme l'objet, que les images du modèle soient lues : sinon OGRE les
+    // lit toutes sur place et l'image s'arrête un quart de seconde.
+    std::vector<std::string> followed;
     for (auto& nt : newTargets) {
-        if (std::find(mTargetNodeNames.begin(), mTargetNodeNames.end(), nt) == mTargetNodeNames.end()) {
+        const auto known = mClones.find(nt);
+        const std::string mesh = meshOf(nt);
+        if (known == mClones.end() || known->second.sourceMesh != mesh) {
+            if (!SceneObjectNode::isMeshReady(mesh)) {
+                if (known != mClones.end()) followed.push_back(nt);     // l'ancienne copie reste, le temps de la lecture
+                continue;
+            }
+            if (known != mClones.end()) removeClone(nt);                // l'objet a changé de modèle
             addCloneForTarget(nt);
         }
+        followed.push_back(nt);
     }
 
-    mTargetNodeNames = newTargets;
-    showTargets(mTargetNodeNames);
+    mTargetNodeNames = followed;
+    showTargets(newTargets);
 
     // Sync each clone with its target
     auto* sceneMgr = getScene();
@@ -213,7 +220,7 @@ void MeshFxNode::resolveTargets() {
                 }
                 // Transfer materials from original entity to clone
                 auto* origEntity = sceneObj->getEntity();
-                if (origEntity && sceneMgr->hasEntity(it->second.entityName)) {
+                if (origEntity && wearsTarget() && sceneMgr->hasEntity(it->second.entityName)) {
                     auto* cloneEntity = sceneMgr->getEntity(it->second.entityName);
                     const auto origSubs = origEntity->getNumSubEntities();
                     const auto cloneSubs = cloneEntity->getNumSubEntities();
@@ -231,6 +238,15 @@ void MeshFxNode::resolveTargets() {
             } catch (...) {}
         }
     }
+}
+
+void MeshFxNode::deformOwnCopy() {
+    FxClone copy;
+    copy.cloneMeshName = mPrefix;
+    copy.shader = makeShader(mFallbackMesh, mPrefix);
+    copy.shader->enable();
+    copy.entityCreated = true;   // l'objet est au script
+    mClones[""] = std::move(copy);
 }
 
 void MeshFxNode::enable() {

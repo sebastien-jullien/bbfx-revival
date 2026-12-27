@@ -23,6 +23,7 @@ public:
     ~MaterialAnimNode() override = default;
 
     void update() override;
+    void restartAt(double seconds) override { mScrollUOffset = mScrollVOffset = mRotateOffset = 0.0f; mCarry = static_cast<float>(seconds); }
     void cleanup() override;
     void setEnabled(bool en) override;
     std::string getTypeName() const override { return "MaterialAnimNode"; }
@@ -38,6 +39,7 @@ private:
     float mScrollUOffset = 0.0f;
     float mScrollVOffset = 0.0f;
     float mRotateOffset  = 0.0f;
+    float mCarry = 0.0f;        // temps à rattraper après restartAt
 
     // Backup state
     bool  mBackupCaptured = false;

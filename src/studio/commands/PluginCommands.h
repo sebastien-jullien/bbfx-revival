@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "CommandManager.h"
 
@@ -10,8 +11,8 @@ namespace bbfx {
 /// what was done in the Plugin Manager.
 ///
 /// Semantics:
-///   - Enable  : execute() -> enable(id)   , undo() -> disable(id)
-///   - Disable : execute() -> disable(id)  , undo() -> enable(id)
+///   - Enable  : execute() -> enable(id)   , undo() -> disable tout ce que cela a démarré
+///   - Disable : execute() -> disable(id)  , undo() -> enable tout ce que cela a arrêté
 
 class PluginEnableCommand : public Command {
 public:
@@ -21,7 +22,7 @@ public:
     std::string description() const override { return "Enable plugin " + mId; }
 private:
     std::string mId;
-    bool mWasEnabled = false;  // captured at execute() for undo safety
+    std::vector<std::string> mStarted;   // lui, et ceux dont il a besoin
 };
 
 class PluginDisableCommand : public Command {
@@ -32,7 +33,7 @@ public:
     std::string description() const override { return "Disable plugin " + mId; }
 private:
     std::string mId;
-    bool mWasEnabled = true;
+    std::vector<std::string> mStopped;   // lui, et ceux qui en ont besoin
 };
 
 } // namespace bbfx

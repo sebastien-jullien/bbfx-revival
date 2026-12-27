@@ -94,10 +94,12 @@ void ViewportPanel::updateOgreRender() {
     const auto* time = RootTimeNode::instance();
     evt.timeSinceLastEvent = evt.timeSinceLastFrame = time ? time->getOutputs().at("dt")->getValue() : 0.0f;
     root->_fireFrameStarted(evt);
+    // Particules et textures animées avancent au premier dessin qui suit le compte de l'image. Compter juste avant
+    // celui-ci : un dessin fait à part (aperçu, sortie, relevé) ne prend jamais leur pas (REL-216).
+    root->_fireFrameRenderingQueued(evt);
 
     mEngine->updateRenderTarget();
 
-    root->_fireFrameRenderingQueued(evt);   // compte l'image : textures animées et particules avancent
     root->_fireFrameEnded(evt);
 }
 
@@ -118,14 +120,19 @@ void ViewportPanel::syncSize() {
     mLastHeight = h;
 }
 
+ImVec2 ViewportPanel::pointOnImage(const ImVec2& at, const ImVec2& imageMin, const ImVec2& imageMax) const {
+    const float width = imageMax.x - imageMin.x, height = imageMax.y - imageMin.y;
+    if (width <= 0.0f || height <= 0.0f) return {0.5f, 0.5f};
+    const CoveringPart part(static_cast<float>(mLastWidth), static_cast<float>(mLastHeight), width, height);
+    return {part.from.x + (at.x - imageMin.x) / width * (part.to.x - part.from.x),
+            part.from.y + (at.y - imageMin.y) / height * (part.to.y - part.from.y)};
+}
+
 std::string ViewportPanel::objectUnderDrop(const ImVec2& imageMin, const ImVec2& imageMax) {
     if (!mPicker) return {};
     const std::string chosen = mPicker->getSelectedNodeName();
-    const ImVec2 mouse = ImGui::GetMousePos();
-    const float width = imageMax.x - imageMin.x, height = imageMax.y - imageMin.y;
-    if (width > 0.0f && height > 0.0f)
-        if (auto* hit = mPicker->pick((mouse.x - imageMin.x) / width, (mouse.y - imageMin.y) / height))
-            mPicker->select(hit);
+    const auto mouse = pointOnImage(ImGui::GetMousePos(), imageMin, imageMax);
+    if (auto* hit = mPicker->pick(mouse.x, mouse.y)) mPicker->select(hit);
     // Un objet sans nœud (copie d'un effet Perlin) laisse la place au choix précédent.
     const std::string under = mPicker->getSelectedNodeName();
     return under.empty() ? chosen : under;
@@ -167,36 +174,15 @@ void ViewportPanel::render() {
 
     const ImTextureID texId = mEngine->getRenderTextureID();
     if (texId) {
-        // Cover mode: fill the panel without distortion, cropping edges that overflow.
-        // Like CSS background-size:cover — no bars, no stretch.
-        float rtW = static_cast<float>(mLastWidth);
-        float rtH = static_cast<float>(mLastHeight);
-        float panelRatio = panelSize.x / panelSize.y;
-        float rtRatio    = rtW / rtH;
-
-        float uMin = 0.0f, vMin = 0.0f, uMax = 1.0f, vMax = 1.0f;
-        if (panelRatio < rtRatio) {
-            // Panel is more portrait than RT → crop left/right
-            float visibleFrac = panelRatio / rtRatio;
-            float margin = (1.0f - visibleFrac) * 0.5f;
-            uMin = margin;
-            uMax = 1.0f - margin;
-        } else if (panelRatio > rtRatio) {
-            // Panel is more landscape than RT → crop top/bottom
-            float visibleFrac = rtRatio / panelRatio;
-            float margin = (1.0f - visibleFrac) * 0.5f;
-            vMin = margin;
-            vMax = 1.0f - margin;
-        }
-
-        ImGui::Image(texId, panelSize, {uMin, vMin}, {uMax, vMax});
+        const CoveringPart part(static_cast<float>(mLastWidth), static_cast<float>(mLastHeight), panelSize.x, panelSize.y);
+        ImGui::Image(texId, panelSize, part.from, part.to);
     } else {
         ImGui::TextDisabled("(OGRE RenderTexture not ready)");
     }
 
     // Store viewport image rect for picking during drag-drop
-    ImVec2 mImgRectMin = ImGui::GetItemRectMin();
-    ImVec2 mImgRectMax = ImGui::GetItemRectMax();
+    mImageMin = ImGui::GetItemRectMin();
+    mImageMax = ImGui::GetItemRectMax();
 
     // ── Viewport interaction ──────────────────────────────────────────────────
     mIsHovered = ImGui::IsItemHovered();
@@ -226,14 +212,15 @@ void ViewportPanel::render() {
         SDL_WarpMouseInWindow(mEngine->getSDLWindow(),
                               mSavedMouseX, mSavedMouseY);
         // Un clic bref et sans mouvement demande le menu ; tenir le bouton fait regarder autour.
-        if (mLookTravel < 6.0f && mLookTime < 0.35f) openMenu({mSavedMouseX, mSavedMouseY}, mImgRectMin, mImgRectMax);
+        if (mLookTravel < 6.0f && mLookTime < 0.35f) openMenu({mSavedMouseX, mSavedMouseY}, mImageMin, mImageMax);
     }
 
     // Les poignées suivent la barre d'outils et l'objet choisi, où que soit la souris.
     if (mGizmo) {
-        const auto tool = mToolbar.getTool();
-        mGizmo->setTool(tool == ViewportToolbar::Tool::Rotate ? ViewportGizmo::Tool::Rotate
-                        : tool == ViewportToolbar::Tool::Scale ? ViewportGizmo::Tool::Scale : ViewportGizmo::Tool::Translate);
+        // Pendant un geste aux touches G, R ou S, c'est la touche qui dit l'outil.
+        if (const auto tool = mToolbar.getTool(); !mGizmo->isInKeyboardMode())
+            mGizmo->setTool(tool == ViewportToolbar::Tool::Rotate ? ViewportGizmo::Tool::Rotate
+                            : tool == ViewportToolbar::Tool::Scale ? ViewportGizmo::Tool::Scale : ViewportGizmo::Tool::Translate);
         mGizmo->setSpace(mToolbar.getSpace() == ViewportToolbar::Space::Local ? ViewportGizmo::Space::Local : ViewportGizmo::Space::World);
         mGizmo->setSnap(mToolbar.isSnapOn() || io.KeyCtrl, mToolbar.getSnapSize());
         mGizmo->update();
@@ -247,13 +234,7 @@ void ViewportPanel::render() {
         bool middleDown = ImGui::IsMouseDown(ImGuiMouseButton_Middle);
 
         // Compute normalized viewport coordinates
-        ImVec2 mousePos = ImGui::GetMousePos();
-        ImVec2 rectMin  = ImGui::GetItemRectMin();
-        ImVec2 rectMax  = ImGui::GetItemRectMax();
-        float w = rectMax.x - rectMin.x;
-        float h = rectMax.y - rectMin.y;
-        float nx = (w > 0) ? (mousePos.x - rectMin.x) / w : 0;
-        float ny = (h > 0) ? (mousePos.y - rectMin.y) / h : 0;
+        const auto [nx, ny] = pointOnImage(ImGui::GetMousePos(), mImageMin, mImageMax);
 
         // Gizmo mouse events (highest priority)
         bool gizmoConsumed = false;
@@ -283,15 +264,12 @@ void ViewportPanel::render() {
 
         // Picking — left click without Alt (only if gizmo didn't consume)
         if (!gizmoConsumed && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !altDown && mPicker) {
-            if (w > 0 && h > 0) {
-                auto* hit = mPicker->pick(nx, ny);
-                if (hit) {
-                    mPicker->select(hit);
-                    showSelected(mPicker->getSelectedNodeName());
-                } else {
-                    mPicker->deselect();
-                    showSelected({});
-                }
+            if (auto* hit = mPicker->pick(nx, ny)) {
+                mPicker->select(hit);
+                showSelected(mPicker->getSelectedNodeName());
+            } else {
+                mPicker->deselect();
+                showSelected({});
             }
         }
 
@@ -408,26 +386,20 @@ void ViewportPanel::render() {
         // Accept mesh drag from Preset Browser
         if (auto* payload = ImGui::AcceptDragDropPayload("MESH_NAME")) {
             std::string meshName(static_cast<const char*>(payload->Data));
-            ImVec2 mousePos = ImGui::GetMousePos();
-            ImVec2 rectMin = ImGui::GetItemRectMin();
-            ImVec2 rectMax = ImGui::GetItemRectMax();
-            float w = rectMax.x - rectMin.x;
-            float h = rectMax.y - rectMin.y;
-            float nx = (w > 0) ? (mousePos.x - rectMin.x) / w : 0.5f;
-            float ny = (h > 0) ? (mousePos.y - rectMin.y) / h : 0.5f;
-            auto dropPos = viewportDropPosition(nx, ny);
+            const auto at = pointOnImage(ImGui::GetMousePos(), mImageMin, mImageMax);
+            auto dropPos = viewportDropPosition(at.x, at.y);
             if (mCreateSceneObjectFn)
                 mCreateSceneObjectFn(meshName, dropPos.x, dropPos.y, dropPos.z);
         }
         // Un preset déposé charge ses nœuds dans la scène ; sans objet 3D à lui, il habille l'objet visé.
         if (auto* payload = ImGui::AcceptDragDropPayload("PRESET_NAME"))
-            Debugger::queuePreset(static_cast<const char*>(payload->Data), objectUnderDrop(mImgRectMin, mImgRectMax));
+            Debugger::queuePreset(static_cast<const char*>(payload->Data), objectUnderDrop(mImageMin, mImageMax));
         // Une texture, une matière ou un shader se pose sur l'objet visé.
         for (const auto& [kind, type] : {std::pair{"TEXTURE_NAME", "TextureNode"}, {"MATERIAL_NAME", "MaterialNode"},
                                          {"SHADER_NAME", "ShaderFxNode"}, {"VIDEO_NAME", "TheoraClipNode"}})
             if (auto* payload = ImGui::AcceptDragDropPayload(kind)) {
                 const std::string file(static_cast<const char*>(payload->Data));
-                const std::string object = objectUnderDrop(mImgRectMin, mImgRectMax);
+                const std::string object = objectUnderDrop(mImageMin, mImageMax);
                 if (mCreateNodeFn) mCreateNodeFn(type, file, object);
             }
         // Accept particle drag → create ParticleNode
@@ -548,7 +520,7 @@ void ViewportPanel::openMenu(const ImVec2& at, const ImVec2& imageMin, const ImV
     const float w = imageMax.x - imageMin.x, h = imageMax.y - imageMin.y;
     if (!mPicker || w <= 0.0f || h <= 0.0f) return;
     mMenuPos = at;
-    mMenuAt = {(at.x - imageMin.x) / w, (at.y - imageMin.y) / h};
+    mMenuAt = pointOnImage(at, imageMin, imageMax);
     // Le menu d'un objet porte sur celui qui est sous la souris.
     auto* hit = mPicker->pick(mMenuAt.x, mMenuAt.y);
     if (hit && hit != mPicker->getSelected()) {
@@ -568,14 +540,10 @@ Ogre::Vector3 ViewportPanel::viewportDropPosition(float nx, float ny) const {
     if (result.first && result.second > 0 && result.second < 1000.0f) {
         return ray.getPoint(result.second);
     }
-    // Fallback: 10 units in front of camera, Y=0
-    auto* camNode = cam->getParentSceneNode();
-    if (camNode) {
-        auto pos = camNode->_getDerivedPosition() + camNode->_getDerivedOrientation() * Ogre::Vector3(0, 0, -10.0f);
-        pos.y = 0;
-        return pos;
-    }
-    return Ogre::Vector3::ZERO;
+    // Au-dessus de l'horizon, ou trop loin : devant la caméra, sous la souris, à la distance de ce qu'elle regarde.
+    const float away = mCameraController && cam == mCameraController->getCamera() ? mCameraController->getOrbitState().distance
+                                                                                  : cam->getDerivedPosition().length();
+    return ray.getPoint(std::clamp(away, 20.0f, 1000.0f));
 }
 
 } // namespace bbfx

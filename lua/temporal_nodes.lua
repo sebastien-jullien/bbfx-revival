@@ -9,6 +9,24 @@ require 'helpers'
 --        waveform(in), phase(in), out(out)
 -- ============================================================
 
+--- `moment` × `freq`, décalé pour continuer d'où on était quand la fréquence change. Un retour en arrière ou un saut
+--- oublie le décalage : à fréquence tenue, le même moment rend la même valeur. `onBeat` : l'onde rejoint le battement dès
+--- que la fréquence est tenue, en avançant de moitié plus vite ou moins vite.
+local function pace()
+    local before, was, shift = math.huge, 0.0, 0.0
+    return function(moment, freq, onBeat)
+        if moment < before or moment > before + 4.0 then shift = 0.0
+        elseif was ~= freq then shift = shift + before * (was - freq)
+        elseif onBeat then
+            shift = shift - math.floor(shift + 0.5)
+            local most = 0.5 * (moment - before) * math.abs(freq)
+            shift = math.abs(shift) <= most and 0.0 or shift - (shift > 0 and most or -most)
+        end
+        before, was = moment, freq
+        return moment * freq + shift
+    end, function() before = math.huge end
+end
+
 LFONode = {}
 LFONode.SIN    = 0
 LFONode.TRI    = 1
@@ -24,6 +42,8 @@ function LFONode:new(params)
     local phase     = params.phase     or 0.0
 
     local t = 0.0  -- accumulated time (in seconds)
+    local onward, restart = pace()
+    local beats, lastFrac = 0, 0.0   -- battements comptés sur une entrée `beatFrac` qui n'est pas celle de l'horloge
 
     local node = bbfx.LuaAnimationNode(params.name or UID("lfo/"), function(self)
         local dtPort   = self:getInput("dt")
@@ -51,15 +71,23 @@ function LFONode:new(params)
 
         local tp
         if beatSync and bfPort then
-            -- Beat-sync : phase verrouillée sur la position DANS le beat.
-            -- freq = cycles par beat (1 ⇒ un cycle complet par beat), beatFrac ∈ [0,1).
-            local beatFrac = bfPort:getValue()
+            -- freq = cycles par battement. Le numéro du battement compte aussi : 0,5 fait un cycle en deux
+            -- battements, 1,5 n'a pas fini le sien à la fin du battement.
+            local time = bbfx.RootTimeNode.instance()
+            local beat = time and time:getBeat() or 0.0
+            local frac = bfPort:getValue()
+            local apart = math.abs(frac - beat % 1.0)
+            if frac ~= 0.0 and math.min(apart, 1.0 - apart) > 0.02 then   -- relié à autre chose que l'horloge
+                if frac < lastFrac - 0.5 then beats = beats + 1 end
+                beat = beats + frac
+            end
+            lastFrac = frac
             t = t + dt  -- on continue d'accumuler (lecture externe cohérente)
-            tp = (beatFrac * freq + ph) % 1.0
+            tp = (onward(beat, freq, true) + ph) % 1.0
         else
             -- Mode libre : phase en fonction du temps accumulé (Hz).
             t = t + dt
-            tp = (t * freq + ph) % 1.0
+            tp = (onward(t, freq) + ph) % 1.0
         end
 
         local v
@@ -75,6 +103,8 @@ function LFONode:new(params)
 
         outPort:setValue(off + amp * v)
     end)
+    -- Une partie rejouée (export) repart de cet instant.
+    node:setRestartFunction(function(seconds) t = seconds restart() end)
 
     node:addInput("dt")
     node:addInput("frequency")

@@ -11,6 +11,7 @@
 #  include <windows.h>
 #endif
 
+#include <algorithm>
 #include <iostream>
 #include <regex>
 #include <stdexcept>
@@ -47,6 +48,24 @@ void load() {
     GetProgramBinary = reinterpret_cast<PFNGLGETPROGRAMBINARYPROC>(addressOf("glGetProgramBinary"));
     ProgramBinary = reinterpret_cast<PFNGLPROGRAMBINARYPROC>(addressOf("glProgramBinary"));
     ProgramParameteri = reinterpret_cast<PFNGLPROGRAMPARAMETERIPROC>(addressOf("glProgramParameteri"));
+}
+
+static const GLenum kCompilerThreads = 0x91B0;      // GL_MAX_SHADER_COMPILER_THREADS_KHR
+
+static void (APIENTRY* compilerThreadsSetting())(GLuint) {
+    using Setting = void (APIENTRY*)(GLuint);
+    if (const auto found = reinterpret_cast<Setting>(addressOf("glMaxShaderCompilerThreadsKHR"))) return found;
+    return reinterpret_cast<Setting>(addressOf("glMaxShaderCompilerThreadsARB"));
+}
+
+void compileInPlace() {
+    if (const auto setting = compilerThreadsSetting()) setting(0);
+}
+
+int compilerThreads() {
+    GLint count = -1;
+    if (compilerThreadsSetting()) glGetIntegerv(kCompilerThreads, &count);
+    return count;
 }
 
 // ── Programmes ──────────────────────────────────────────────────────────────
@@ -175,6 +194,15 @@ void Texture::release() {
     if (mId) glDeleteTextures(1, &mId);
     mId = 0;
     mWidth = mHeight = 0;
+}
+
+bool Sending::step() {
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    const int rows = std::min(std::max(1, static_cast<int>((std::size_t{2} << 20) / std::max<std::size_t>(mRow, 1))), mHeight - mSent);
+    if (rows > 0) glTexSubImage2D(GL_TEXTURE_2D, 0, 0, mSent, mWidth, rows, mFormat, mType, mPoints + mSent * mRow);
+    mSent += rows;
+    return isDone();
 }
 
 void drawInto(GLuint texture, int width, int height, int level) {

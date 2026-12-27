@@ -39,6 +39,9 @@ public:
     /// manque ou n'est pas un preset. À appeler hors du dessin et du calcul du graphe.
     static bool load(int id, sol::state& lua);
 
+    /// Reprend dans une copie les nœuds d'un preset déjà dans le graphe (projet rouvert) : elle se retire comme les autres.
+    static int adopt(const std::string& presetName, const std::vector<std::string>& nodes);
+
     /// Retrouve une copie par son identifiant (nullptr si inconnue).
     static const Instance* find(int id);
 

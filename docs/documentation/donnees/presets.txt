@@ -1,0 +1,101 @@
+# Presets : nom du fichier | description. « > nom » : autre nom d'un preset.
+audio_pulse_deform | Boule couverte d'un plasma coloré, qui gonfle à chaque battement. Pour qu'elle suive le son, ajoute un BandSplitNode et relie ses sorties `low`, `mid` et `high` aux entrées `bass`, `mid` et `high` du shader.
+aureola | Grands halos pâles couchés à plat, qui envahissent la vue.
+auto_track | Caméra qui suit le premier objet visible de la scène, à 200 unités de lui.
+barrel_roll | Tonneau bosselé par un bruit de Perlin, avec une lampe et une caméra en orbite. La lampe naît dans le tonneau : pour l'éclairer comme sur l'image, mets la `position.y` de la lampe à 60 et sa `position.z` à 120.
+bloom_dream | Effet Bloom : les parties claires débordent un peu. Discret sur une scène sombre.
+bonneballe_classic | La scène emblème : boule Perlin turquoise, effet Bloom et caméra en orbite.
+bubbles | Bulles lumineuses, si serrées qu'elles forment une masse blanche et bleue.
+bw_high_contrast | Image en noir et blanc contrasté.
+cellular_life | Boule couverte de cases vertes et noires qui s'allument et s'éteignent, proche du jeu de la vie.
+color_grade_cinematic | Couleurs chaudes et contraste renforcé, comme au cinéma.
+color_lut_cinematic | Couleurs de cinéma, froides et contrastées.
+color_shift | > hue_cycle
+confetti | Nuage serré de confettis roses, blancs et violets.
+cube_transform | Cube turquoise qui se déforme à chaque battement, puis reprend sa forme.
+datamosh | Boule de roche grise dont l'image saute par blocs, façon vidéo abîmée.
+depth_of_field | Net à une distance, flou devant et derrière, comme avec un appareil photo. `focus` choisit la distance.
+desaturate | Passe toute l'image en noir et blanc. `lut_intensity` dose l'effet, de 0 à 1.
+dolly_zoom | Caméra qui avance et recule pendant que son angle s'ouvre et se ferme : l'objet garde sa taille, le décor bouge derrière lui.
+elastic_bounce | Tête d'ogre dont la surface se hérisse à chaque battement, puis se calme.
+electric_arc | Filets bleutés très rapides, qui jaillissent vers le haut.
+explode_mesh | Boule couverte d'un plasma, dont la surface éclate en pointes qui bougent sans cesse. `intensity` règle leur longueur.
+fanions_dans_la_plaine | Reproduction du set de 2006 : deux suites de textures mêlées par un masque. Manette : le bouton A passe à la suite, le bouton B tenu laisse le stick gauche faire glisser les textures.
+fbm_clouds | Boule couverte de nuages colorés qui coulent.
+feedback_organic | Bruit nuageux en plein écran, mêlé à l'image précédente. Il ne bouge pas tant que tu n'animes rien.
+feedback_tunnel | Tunnel fait de l'image précédente, zoomée et tournée.
+fire | Grande lueur jaune et orange qui remplit la vue. Recule avec la molette.
+fireflies | Nuée de lucioles vertes et jaunes.
+fish_swim | Poisson dont le corps ondule, avec une caméra en orbite.
+flash_strobe | Éclair blanc à chaque battement, donné par une lampe placée devant la scène.
+flatten_squash | Boule couverte d'un plasma, aplatie en disque. `flatness` va de 0, la forme d'origine, à 1, tout plat.
+fluid_dreams | Boule couverte de nuages colorés qui coulent, avec une caméra en orbite. Des points de poussière lumineuse sortent de la boule et flottent autour d'elle.
+fluid_fire | Boule couverte de flammes dessinées par un shader.
+fly_through | Caméra qui part du centre vers les Z positifs, fait demi-tour à 100 unités et retraverse la scène. Place tes objets entre 30 et 100 sur l'axe Z pour les voir arriver.
+fractal_explorer | Fractale de Mandelbrot sur un écran, avec un zoom qui va et vient.
+frequency_landscape | Collines qui montent avec les graves, les médiums et les aigus du micro. Demande une entrée son.
+galaxy | Amas de particules très lumineux, blanc au centre.
+geosphere_explode | > perlin_explosion
+glitch_art | Boule Perlin vue à travers deux effets d'image : ChromaticAberration et VHS.
+glitch_corruption | Boule vue à travers deux effets d'image : FeedbackZoom et VHS.
+glitch_fx | Boule en tôle rouillée dont des blocs se décalent par à-coups.
+gradient_pulse | Boule couverte d'un plasma arc-en-ciel qui défile vite.
+halftone_comic | Trame de points, façon bande dessinée.
+heat_distort | Boule sombre parcourue de lignes bleues qui coulent.
+hexagonal_grid | Boule pavée d'hexagones colorés.
+hue_cycle | Fait passer l'objet par toutes les couleurs, un tour en dix secondes. La vitesse est la `frequency` du LFONode.
+inflate_breath | Boule couverte d'un plasma, qui respire : elle gonfle, puis rapetisse.
+jet_exhaust | Flamme de réacteur jaune, d'après les exemples d'OGRE. `velocity` règle sa vitesse.
+julia_explorer | Fractale de Julia qui se transforme, sur une boule.
+knot_dance | Nœud bleu et bosselé, avec une caméra en orbite.
+landscape_deform | Collines qui se soulèvent avec le tempo et changent lentement de couleur.
+laser_beam | Jet vert, étroit et discret.
+magic_dust | Nuage de poussière blanche et lumineuse.
+mandelbrot_explorer | Fractale de Mandelbrot, zoom et couleurs animés, sur une boule.
+material_cycle | Comme `hue_cycle`, en plus rapide et en plus soutenu : quatre tours en dix secondes.
+matrix_rain | Pluie de particules vertes, si dense qu'elle forme une nappe.
+mirror_kaleidoscope | Kaléidoscope sur toute l'image.
+moire_pattern | Motif de moiré coloré qui défile, sur une boule.
+monochrome_fade | Toute l'image passe lentement au noir et blanc, puis revient en couleurs.
+motion_trail | Boule en acier rouillé, floue comme si elle bougeait. La direction du flou tourne lentement.
+multibank_chamber | Deux textures mélangées en plein écran. Le bouton A de la manette passe au couple suivant.
+neon_geometry | Un tore déformé et un nœud, peints en magenta vif, avec une caméra en orbite.
+neon_trail | Traits verts lumineux qui montent.
+oil_painting | Image peinte à l'huile.
+old_film | Image tordue et tachée, comme sur une vieille télévision.
+orbit_slow | Caméra qui tourne lentement autour du sujet.
+particle_symphony | Feu, arcs électriques, étincelles et poussière ensemble.
+particle_tunnel | Amas lumineux blanc bordé de violet, repris du tunnel de 2006.
+perlin_breath | > perlin_organic
+perlin_explosion | Boule hérissée de grandes pointes. Pour les accélérer, baisse `timeDensity`.
+perlin_glitch | Boule hérissée de pointes moyennes. Pour un bruit nerveux, baisse `timeDensity` vers 0,5.
+perlin_gpu_deform | Boule couverte d'un plasma, dont la surface se creuse et se gonfle sans cesse. Le calcul est fait par la carte graphique.
+perlin_organic | Boule hérissée de petites pointes qui frémissent vite. Pour la calmer, monte `timeDensity`.
+perlin_pulse | > perlin_explosion
+perlin_sphere | La BonneBalle : boule déformée par un bruit de Perlin.
+pixel_sort | Boule en pierres dont les parties claires ondulent par bandes.
+radial_zoom | Flou qui part du centre et grandit vers les bords. Discret quand le sujet est au centre.
+rain_drops | Gouttes vertes et translucides qui tombent.
+retro_arcade | Boule rouge vue à travers deux effets d'image, Posterize et ASCII : peu de couleurs, écrites avec des caractères, comme sur un vieux terminal.
+shake_beat | Caméra en orbite, secouée à chaque battement.
+sketch_mode | Dessin en noir et blanc, fait de hachures croisées.
+smoke_rise | Fumée épaisse qui monte et remplit la vue. Recule avec la molette.
+snowfall | Flocons blancs qui tombent.
+spark_burst | Gerbe d'étincelles à chaque battement.
+spectrogram_displacement | Le son du micro, dessiné en spectrogramme, habille une boule qui gonfle avec lui. Demande une entrée son.
+spiral_twist | Boule vrillée autour de son axe vertical, au point d'éclater en lamelles.
+split_tone_warm | Couleurs chaudes et dorées.
+star_field | Champ d'étoiles qui entoure la vue.
+starwars_tribute | Étoiles, galaxie et étincelles ensemble, avec une caméra en orbite : un hommage au tableau de 2006.
+texture_sweep | Forme calculée par lancer de rayons, posée sur une boule, qui se transforme.
+texture_vjing | Boule qui change de texture à chaque battement.
+theora_on_geosphere | Vidéo posée sur une boule 3D.
+tunnel_infinite | Rayures arc-en-ciel qui sortent d'un point et s'élargissent, sur une boule, comme si tu avançais dans un tunnel.
+tunnel_party | Tunnel de particules qui file et s'embrase à chaque battement.
+vertex_noise | > perlin_glitch
+video_scrub_loop | Vidéo qui va et vient. Avec une manette : bouton A tenu, le stick gauche la pousse plus loin.
+vj_complete_show | Scène complète à la manette : deux vidéos en fondu, jeux de textures et spectrogramme. Au repos, une vidéo remplit l'écran.
+wave_gpu_morph | Boule couverte d'un plasma, traversée par des vagues. Le calcul est fait par la carte graphique.
+wave_morph | Tête d'ogre parcourue par une onde. Ajoute un LightNode : sans lampe, la tête reste presque noire. L'image en a deux.
+waveform_display | Courbe verte lumineuse, façon oscilloscope, sur une boule. Sa hauteur suit le son du micro.
+waveform_ring | Anneau qui gonfle à chaque battement. Pour qu'il suive le son, ajoute un BandSplitNode et relie ses sorties `low`, `mid` et `high` aux entrées `bass`, `mid` et `high` du shader.

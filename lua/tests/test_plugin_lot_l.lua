@@ -80,8 +80,7 @@ for _, fn in ipairs({
 end
 
 -- ── demo_gamepad.lua loads without error (I-1409) ───────────────────────
--- loadfile only parses — we don't run it because it defines onFrame and
--- relies on a live engine loop.
+-- loadfile only parses: v361_repaired.lua (REL-255) plays it with a gamepad.
 local chunk, err = loadfile("lua/demos/demo_gamepad.lua")
 check("L-010", "lua/demos/demo_gamepad.lua parses without error",
       type(chunk) == "function", err)

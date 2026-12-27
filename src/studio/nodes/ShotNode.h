@@ -18,6 +18,7 @@ public:
     ShotNode(const std::string& name, Ogre::SceneManager* scene);
     ~ShotNode() override;
     void update() override;
+    void restartAt(double) override { mPunch = mShake = mPunchWas = mShakeWas = 0.0f; mShakeTime = 0.0; }
     void cleanup() override;
     std::string getTypeName() const override { return "ShotNode"; }
 

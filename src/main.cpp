@@ -1,6 +1,7 @@
 #include "platform.h"
 #include "core/Engine.h"
 #include "core/Animator.h"
+#include "core/CrashDump.h"
 #include "core/UserPaths.h"
 #include "bindings/bbfx_bindings.h"
 #include "plugin/PluginManager.h"
@@ -13,21 +14,6 @@
 #include <filesystem>
 
 namespace {
-std::filesystem::path findProjectRoot(const std::filesystem::path& start) {
-    auto current = std::filesystem::absolute(start);
-    while (!current.empty()) {
-        if (std::filesystem::exists(current / "resources.cfg") &&
-            std::filesystem::exists(current / "lua") &&
-            std::filesystem::exists(current / "src")) {
-            return current;
-        }
-        auto parent = current.parent_path();
-        if (parent == current) break;
-        current = parent;
-    }
-    return {};
-}
-
 std::filesystem::path resolveLuaScriptPath(const std::filesystem::path& projectRoot,
                                            const std::string& argPath) {
     std::filesystem::path requested(argPath);
@@ -47,8 +33,9 @@ std::filesystem::path resolveLuaScriptPath(const std::filesystem::path& projectR
 int main(int argc, char* argv[]) {
     try {
         bbfx::UserPaths::keepErrorsInLog();
+        bbfx::keepCrashDumps();
         bbfx::UserPaths::enterProgramDir();
-        auto projectRoot = findProjectRoot(std::filesystem::current_path());
+        auto projectRoot = bbfx::UserPaths::sourceDir();
         sol::state lua;
         lua.open_libraries(sol::lib::base, sol::lib::math, sol::lib::string,
                            sol::lib::table, sol::lib::io, sol::lib::os,

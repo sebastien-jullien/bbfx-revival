@@ -126,8 +126,8 @@ void LearnPanel::cancelLearn() {
     mAutoMapIndex = 0;
 }
 
-void LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceId) {
-    if (mLearning.empty()) return;
+bool LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceId) {
+    if (mLearning.empty() || (mAutoMapAll && !mAutoMapUsed.emplace(type, sourceId).second)) return false;
     auto& mgr = LearnBindingManager::instance();
     LearnBindingManager::Binding b;
     b.target     = mLearning;
@@ -145,6 +145,7 @@ void LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceI
     mgr.addBinding(b);
     mLearning = {};
     if (mAutoMapAll) advanceAutoMap();
+    return true;
 }
 
 void LearnPanel::advanceAutoMap() {
@@ -170,10 +171,8 @@ bool LearnPanel::handleKeyEvent(const SDL_Event& evt) {
 void LearnPanel::capture(const std::vector<MidiMessage>& messages) {
     if (mLearning.empty()) return;
     for (const auto& msg : messages) {
-        if (msg.type() == MidiMessage::ControlChange)
-            return completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1);
-        if (msg.isNoteOn())
-            return completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1);
+        if (msg.type() == MidiMessage::ControlChange && completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1)) return;
+        if (msg.isNoteOn() && completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1)) return;
     }
 }
 
@@ -237,6 +236,7 @@ void LearnPanel::render() {
     if (ImGui::Button("Auto-map all")) {
         // Snapshot the visible port list and start sequentially.
         mAutoMapList = listPorts();
+        mAutoMapUsed.clear();
         if (!mAutoMapList.empty()) {
             mAutoMapAll = true;
             mAutoMapIndex = 0;
@@ -252,9 +252,10 @@ void LearnPanel::render() {
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
                            "Learning '%s' - press a control or key...",
                            mLearning.label().c_str());
-    } else if (mAutoMapAll) {
-        ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
-                           "Auto-map %zu / %zu", mAutoMapIndex + 1, mAutoMapList.size());
+        if (mAutoMapAll) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%zu / %zu, one control each", mAutoMapIndex + 1, mAutoMapList.size());
+        }
     }
 
     ImGui::Separator();

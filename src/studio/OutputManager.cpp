@@ -1,4 +1,5 @@
 #include "OutputManager.h"
+#include "../core/Gl.h"
 #include "../core/Meter.h"
 #include "../core/KeptGlState.h"
 #include "SurfaceMap.h"
@@ -18,6 +19,7 @@
 #include <OgrePass.h>
 #include <algorithm>
 #include <iostream>
+#include <tuple>
 
 #ifdef _WIN32
 #  ifndef NOMINMAX
@@ -47,6 +49,11 @@ static LRESULT CALLBACK bbfxOutputWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     case WM_CLOSE:
         ShowWindow(hwnd, SW_HIDE);
         return 0; // Don't destroy — managed by OutputManager
+    case WM_LBUTTONDOWN:
+    case WM_KEYDOWN:
+        if (auto* outputs = reinterpret_cast<OutputManager*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); outputs && (msg == WM_LBUTTONDOWN || wp == VK_ESCAPE))
+            outputs->noteInput(hwnd, msg == WM_KEYDOWN, static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp)));
+        return 0;
     case WM_ERASEBKGND:
         return 1; // Suppress background erase — GL handles rendering
     case WM_PAINT: {
@@ -134,6 +141,14 @@ bool OutputManager::createNativeOutputWindow(OutputSlot& slot) {
 
     slot.nativeHWND = hwnd;
     slot.nativeDC   = hdc;
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(this));      // ses clics nous reviennent
+    // La fenêtre principale donne la cadence. Si chaque sortie attendait aussi son écran, les attentes
+    // s'ajouteraient : une sortie de plus diviserait la cadence du Studio.
+    if (makeNativeWindowCurrent(slot)) {
+        using SwapInterval = BOOL(WINAPI*)(int);
+        if (const auto wait = reinterpret_cast<SwapInterval>(wglGetProcAddress("wglSwapIntervalEXT"))) wait(0);
+        restoreMainContext();
+    }
 
     std::cout << "[OutputManager] Native output window created for slot " << slot.id
               << " (" << slot.width << "x" << slot.height << ")" << std::endl;
@@ -476,19 +491,28 @@ const OutputSlot* OutputManager::getSlot(int id) const {
     return nullptr;
 }
 
+void OutputManager::noteInput(void* window, bool escape, int x, int y) {
+    for (const auto& slot : mSlots) {
+#ifdef _WIN32
+        if (slot.nativeHWND != window) continue;
+#else
+        if (slot.window != window) continue;
+#endif
+        const auto size = windowRect(slot);
+        if (size.w > 0 && size.h > 0) mInput.push_back({slot.id, escape, static_cast<float>(x) / static_cast<float>(size.w), static_cast<float>(y) / static_cast<float>(size.h)});
+    }
+}
+
 void OutputManager::updateAll() {
     if (mSlots.empty()) return;
 
     ensureBindFBO();
 
-    // Get the GL texture ID from the main scene RenderTexture (set via setSourceTexture).
-    unsigned int srcTexId = 0;
-    if (mSourceTexture)
-        mSourceTexture->getCustomAttribute("GLID", &srcTexId);
-
     // Texture sharing (v3.4 Lot H): send main texture for each slot that needs it.
-    if (srcTexId) {
+    {
         for (auto& slot : mSlots) {
+            const auto srcTexId = static_cast<unsigned int>(getTextureID(slot));
+            if (!srcTexId) continue;
             if (!slot.visible) continue; // Skip hidden outputs
             if (!slot.textureShareEnabled || !slot.textureSender) continue;
             if (!slot.textureSender->isInitialised()) {
@@ -522,6 +546,7 @@ void OutputManager::updateAll() {
         // Skip rendering for hidden outputs (no GL context switch, no blit, no swap).
         if (!slot.visible) continue;
 
+        const auto srcTexId = static_cast<unsigned int>(getTextureID(slot));
         if (!makeNativeWindowCurrent(slot))
             continue;
 
@@ -549,6 +574,7 @@ void OutputManager::updateAll() {
         }
         // Skip rendering for hidden outputs.
         if (!slot.visible) continue;
+        const auto srcTexId = static_cast<unsigned int>(getTextureID(slot));
         SDL_GL_MakeCurrent(slot.window, mSharedGLContext);
         if (slot.testPattern.active) {
             renderTestPattern(slot);
@@ -695,39 +721,38 @@ void OutputManager::disableWarp(int id) {
     std::cout << "[OutputManager] Warp disabled on output " << id << std::endl;
 }
 
-void OutputManager::updateWarpParams(int id) {
-    auto* slot = getSlot(id);
-    if (!slot || !slot->warpEnabled) return;
+OutputManager::Projection OutputManager::getProjection() const {
+    Projection now;
+    for (const auto& s : mSlots) now.outputs.push_back({s.id, s.warpProfile, s.gridWarpProfile, s.blendProfile, s.warpEnabled, s.gridWarpEnabled, s.blendEnabled});
+    if (mSurfaceMap)
+        for (const auto& z : mSurfaceMap->getAllZones())
+            now.zones.push_back({z.id, z.warpProfile, z.outputWarp, z.blendProfile, z.outputBlend, z.warpEnabled, z.outputWarpEnabled, z.blendEnabled, z.outputBlendEnabled});
+    return now;
+}
 
-    // Update the shared BBFx/QuadWarp material uniforms.
-    // Rendering is sequential so updating before each render is safe.
-    auto mat = Ogre::MaterialManager::getSingleton().getByName("BBFx/QuadWarp");
-    if (!mat) return;
-    auto* pass = mat->getTechnique(0)->getPass(0);
-    auto params = pass->getFragmentProgramParameters();
-    if (!params) return;
+void OutputManager::setProjection(const Projection& wanted) {
+    for (const auto& o : wanted.outputs)
+        if (auto* s = getSlot(o.id))
+            std::tie(s->warpProfile, s->gridWarpProfile, s->blendProfile, s->warpEnabled, s->gridWarpEnabled, s->blendEnabled) = std::tie(o.warp, o.grid, o.blend, o.warpOn, o.gridOn, o.blendOn);
+    for (const auto& a : wanted.zones)
+        if (auto* z = mSurfaceMap ? mSurfaceMap->getZone(a.id) : nullptr)
+            std::tie(z->warpProfile, z->outputWarp, z->blendProfile, z->outputBlend, z->warpEnabled, z->outputWarpEnabled, z->blendEnabled, z->outputBlendEnabled)
+                = std::tie(a.warp, a.outputWarp, a.blend, a.outputBlend, a.warpOn, a.outputWarpOn, a.blendOn, a.outputBlendOn);
+}
 
-    const float* c = slot->warpProfile.corners;
-    try {
-        params->setNamedConstant("tl_x", c[0]);
-        params->setNamedConstant("tl_y", c[1]);
-        params->setNamedConstant("tr_x", c[2]);
-        params->setNamedConstant("tr_y", c[3]);
-        params->setNamedConstant("bl_x", c[4]);
-        params->setNamedConstant("bl_y", c[5]);
-        params->setNamedConstant("br_x", c[6]);
-        params->setNamedConstant("br_y", c[7]);
-    } catch (const std::exception& e) {
-        std::cerr << "[OutputManager] updateWarpParams error: " << e.what() << std::endl;
-    }
+bool OutputManager::Projection::sameThings(const Projection& other) const {
+    const auto same = [](const auto& a, const auto& b) { return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const auto& x, const auto& y) { return x.id == y.id; }); };
+    return same(outputs, other.outputs) && same(zones, other.zones);
+}
+
+Zone* OutputManager::zoneOf(const OutputSlot& slot) const {
+    return mSurfaceMap && slot.zoneId >= 0 ? mSurfaceMap->getZone(slot.zoneId) : nullptr;
 }
 
 void OutputManager::resetAllWarps() {
     for (auto& slot : mSlots) {
         slot.warpProfile.reset();
-        if (slot.warpEnabled) {
-            updateWarpParams(slot.id);
-        }
+        if (auto* zone = zoneOf(slot); zone && zone->warpEnabled) zone->warpProfile.reset();      // c'est la sienne qui se voyait
     }
     std::cout << "[OutputManager] All warps reset to identity" << std::endl;
 }
@@ -769,33 +794,10 @@ void OutputManager::disableBlend(int id) {
     std::cout << "[OutputManager] Blend disabled on output " << id << std::endl;
 }
 
-void OutputManager::updateBlendParams(int id) {
-    auto* slot = getSlot(id);
-    if (!slot || !slot->blendEnabled) return;
-
-    auto mat = Ogre::MaterialManager::getSingleton().getByName("BBFx/EdgeBlend");
-    if (!mat) return;
-    auto* pass = mat->getTechnique(0)->getPass(0);
-    auto params = pass->getFragmentProgramParameters();
-    if (!params) return;
-
-    try {
-        params->setNamedConstant("blend_left",   slot->blendProfile.left);
-        params->setNamedConstant("blend_right",  slot->blendProfile.right);
-        params->setNamedConstant("blend_top",    slot->blendProfile.top);
-        params->setNamedConstant("blend_bottom", slot->blendProfile.bottom);
-        params->setNamedConstant("blend_gamma",  slot->blendProfile.gamma);
-    } catch (const std::exception& e) {
-        std::cerr << "[OutputManager] updateBlendParams error: " << e.what() << std::endl;
-    }
-}
-
 void OutputManager::resetAllBlends() {
     for (auto& slot : mSlots) {
         slot.blendProfile.reset();
-        if (slot.blendEnabled) {
-            updateBlendParams(slot.id);
-        }
+        if (auto* zone = zoneOf(slot); zone && zone->blendEnabled) zone->blendProfile.reset();
     }
     std::cout << "[OutputManager] All blends reset to default" << std::endl;
 }
@@ -832,7 +834,6 @@ void OutputManager::setZoneWarp(Zone& zone, bool on, const WarpProfile& profile)
     if (!slot || !concerned) return;
     slot->warpProfile = on ? profile : zone.outputWarp;
     slot->warpEnabled = on || zone.outputWarpEnabled;
-    updateWarpParams(slot->id);
 }
 
 void OutputManager::setZoneBlend(Zone& zone, bool on, const BlendProfile& profile) {
@@ -847,7 +848,6 @@ void OutputManager::setZoneBlend(Zone& zone, bool on, const BlendProfile& profil
     if (!slot || !concerned) return;
     slot->blendProfile = on ? profile : zone.outputBlend;
     slot->blendEnabled = on || zone.outputBlendEnabled;
-    updateBlendParams(slot->id);
 }
 
 std::vector<OutputManager::BlendSuggestion> OutputManager::detectAdjacentOutputs() const {
@@ -885,11 +885,11 @@ std::vector<OutputManager::BlendSuggestion> OutputManager::detectAdjacentOutputs
     return suggestions;
 }
 
-ImTextureID OutputManager::getTextureID() const {
-    // All outputs share the same source texture (main scene RT).
-    if (!mSourceTexture) return 0;
+ImTextureID OutputManager::getTextureID(const OutputSlot& slot) const {
+    const auto& picture = pictureOf(slot);
+    if (!picture) return 0;
     unsigned int glId = 0;
-    mSourceTexture->getCustomAttribute("GLID", &glId);
+    picture->getCustomAttribute("GLID", &glId);
     return static_cast<ImTextureID>(glId);
 }
 
@@ -936,7 +936,8 @@ void main() {
         float((gl_VertexID & 2) * 2 - 1)
     );
     gl_Position = vec4(pos, 0.0, 1.0);
-    vUV = pos * 0.5 + 0.5;
+    // Compté depuis le haut à gauche, comme les coins, la grille, les bords, les zones et l'image elle-même.
+    vUV = vec2(pos.x, -pos.y) * 0.5 + 0.5;
 }
 )GLSL";
 
@@ -986,8 +987,7 @@ vec2 invBilinear(vec2 p, vec2 tl, vec2 tr, vec2 bl, vec2 br) {
     float s, t;
 
     if (abs(k2) < 1e-6) {
-        float denom = k1 - k0;
-        t = (abs(denom) > 1e-9) ? -k0 / denom : 0.0;
+        t = (abs(k1) > 1e-9) ? -k0 / k1 : 0.0;       // bords opposés parallèles : l'équation n'est plus que du premier degré
         float ex = e.x + g.x * t;
         float ey = e.y + g.y * t;
         s = (abs(ex) > abs(ey)) ? (h.x - f.x * t) / (ex + 1e-12)
@@ -1053,9 +1053,6 @@ void main() {
 
     // [2] Zone crop: map [0,1] warped UV to zone sub-region of source texture
     uv = uZoneCrop.xy + uv * uZoneCrop.zw;
-
-    // [2b] Flip Y: OGRE renders with origin top-left, GL texture has origin bottom-left
-    uv.y = 1.0 - uv.y;
 
     // [3] Sample
     fragColor = texture(uTex, uv);
@@ -1139,15 +1136,60 @@ void main() {
     sBindVertexArray(0);
 }
 
-void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId) {
+CoveringPart OutputManager::shownPart(const OutputSlot& slot) const {
+    // Une zone est placée à la main sur son support : elle le remplit exactement.
+    // Vue par sa propre caméra, elle a déjà une image à sa taille.
+    CoveringPart part(0, 0, 0, 0);
+    if (slot.texture) return part;
+    if (const auto* zone = zoneOf(slot)) {
+        part.from = {zone->x, zone->y};
+        part.to = {zone->x + zone->width, zone->y + zone->height};
+        return part;
+    }
+    if (!mSourceTexture) return part;
+    const SDL_Rect window = windowRect(slot);
+    return CoveringPart(static_cast<float>(mSourceTexture->getWidth()), static_cast<float>(mSourceTexture->getHeight()),
+                        static_cast<float>(window.w), static_cast<float>(window.h));
+}
+
+std::vector<unsigned char> OutputManager::readOutput(int id, int& width, int& height) {
+    const auto* slot = getSlot(id);
+    if (!slot || !pictureOf(*slot)) return {};
+    const SDL_Rect window = windowRect(*slot);
+    width = window.w;
+    height = window.h;
+    if (width <= 0 || height <= 0) return {};
+
+    ensureBindFBO();
+    const KeptGlState kept;
+    gl::load();
+    gl::Texture picture;
+    picture.ensure(width, height, GL_RGBA8);
+    GLuint framebuffer = 0;
+    gl::GenFramebuffers(1, &framebuffer);
+    gl::BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+    gl::FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, picture.id(), 0);
+    blitToWindow(*slot, gl::idOf(pictureOf(*slot)), framebuffer);
+
+    const std::size_t line = static_cast<std::size_t>(width) * 3;
+    std::vector<unsigned char> fromBottom(line * height), pixels(line * height);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, fromBottom.data());
+    glPixelStorei(GL_PACK_ALIGNMENT, 4);
+    gl::DeleteFramebuffers(1, &framebuffer);
+    for (int y = 0; y < height; ++y)
+        std::copy_n(fromBottom.begin() + static_cast<std::ptrdiff_t>(line * (height - 1 - y)), line, pixels.begin() + static_cast<std::ptrdiff_t>(line * y));
+    return pixels;
+}
+
+void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId, unsigned int framebuffer) {
     if (mBlitProg == 0) {
         initBlitGL();
         if (mBlitProg == 0) return;
     }
     if (!glTexId) return;
 
-    // Draw to the output window's default framebuffer.
-    if (sBindFBO) sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, 0);
+    if (sBindFBO) sBindFBO(0x8D40 /*GL_FRAMEBUFFER*/, framebuffer);   // 0 : la fenêtre de la sortie
     // En plein écran, la fenêtre a la taille de l'écran, pas celle de la sortie.
     const SDL_Rect window = windowRect(slot);
     glViewport(0, 0, window.w, window.h);
@@ -1160,19 +1202,10 @@ void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId) {
         sUniform1i(locTex, 0);
 
     // ── Zone crop: map output to its assigned zone sub-region ────────────────
-    float zx = 0.f, zy = 0.f, zw = 1.f, zh = 1.f;
-    if (mSurfaceMap && slot.zoneId >= 0) {
-        const auto* zone = mSurfaceMap->getZone(slot.zoneId);
-        if (zone) {
-            zx = zone->x;
-            zy = zone->y;
-            zw = zone->width;
-            zh = zone->height;
-        }
-    }
+    const auto part = shownPart(slot);
     int locCrop = sGetUniformLoc(mBlitProg, "uZoneCrop");
     if (locCrop >= 0 && sUniform4f)
-        sUniform4f(locCrop, zx, zy, zw, zh);
+        sUniform4f(locCrop, part.from.x, part.from.y, part.to.x - part.from.x, part.to.y - part.from.y);
 
     // ── Warp / Blend / Grid uniforms ─────────────────────────────────────────
     // Quad warp

@@ -1,11 +1,11 @@
 -- Template: Full Performance
--- Description: Complete VJ set with all node types
+-- Description: Ball, smoke, two lamps and Bloom: a base to build on
 -- BPM: 128
--- Nodes: SceneObjectNode, PerlinFxNode, ColorShiftNode, ParticleNode, PostProcessNode, CameraNode, LightNode, ShaderFxNode
+-- Nodes: SceneObjectNode, PerlinFxNode, ColorShiftNode, ParticleNode, PostProcessNode, CameraNode, LightNode
 return {
     name = "Full Performance",
     bpm = 128,
-    description = "Complete VJ set pre-configured",
+    description = "Ball, smoke, two lamps and Bloom: a base to build on",
     setup = function()
         dbg.create("SceneObjectNode", "mesh")
         dbg.create("PerlinFxNode", "perlin")

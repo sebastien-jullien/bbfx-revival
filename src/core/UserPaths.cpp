@@ -76,6 +76,17 @@ fs::path UserPaths::programFile() {
 #endif
 }
 
+void UserPaths::putInPlace(const fs::path& draft, const fs::path& file) {
+#ifdef _WIN32
+    const HANDLE written = CreateFileW(draft.c_str(), GENERIC_WRITE, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    const bool safe = written != INVALID_HANDLE_VALUE && FlushFileBuffers(written);
+    const auto error = GetLastError();
+    if (written != INVALID_HANDLE_VALUE) CloseHandle(written);
+    if (!safe) throw fs::filesystem_error("the file could not be written to the disk", draft, std::error_code(static_cast<int>(error), std::system_category()));
+#endif
+    fs::rename(draft, file);
+}
+
 fs::path UserPaths::programDir() {
     const auto file = programFile();
     return file.empty() ? fs::current_path() : file.parent_path();
@@ -86,7 +97,19 @@ void UserPaths::keepErrorsInLog() {
     if (!isOverridden()) return;
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0, _WRITE_ABORT_MSG);
+    SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
 #endif
+}
+
+fs::path UserPaths::sourceDir() {
+    static const fs::path found = [] {
+        std::error_code ec;
+        for (fs::path folder = programDir();; folder = folder.parent_path()) {
+            if (fs::exists(folder / "resources.cfg", ec) && fs::exists(folder / "lua", ec) && fs::exists(folder / "src", ec)) return folder;
+            if (folder.empty() || folder == folder.parent_path()) return fs::path();
+        }
+    }();
+    return found;
 }
 
 void UserPaths::enterProgramDir() {

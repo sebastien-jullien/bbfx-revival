@@ -167,7 +167,14 @@ public:
     /// Réponse toute prête à la prochaine demande de fichier (tests).
     void setNextFileChoice(std::string path) { mFileChoices.push_back(std::move(path)); }
     int fileDialogCount() const { return mFileDialogCount; }
+    /// Nœuds dont le code Lua, jamais accepté sur ce PC, attend un accord.
+    std::vector<class LuaAnimationNode*> heldCode();
+    bool isAskingAboutCode() const { return mAskingCode || mShowCodeDialog; }
+    /// L'utilisateur accepte le code de ce projet, sur ce PC, une fois pour toutes.
+    void allowCode();
     void autoSaveNow();
+    /// Un second Studio ouvert sur ce PC : la séance n'est pas la sienne (tests).
+    void ownSession(bool own) { mOwnsSession = own; }
     bool isRunning() const { return mRunning; }
     /// Revient sur une fermeture qui n'a pas encore eu lieu (tests).
     void keepRunning() { mRunning = true; }
@@ -192,12 +199,6 @@ public:
     /// PANIC : la scène revient à son état de repos. Avec `all`, les sorties aussi : warps et
     /// fondus de projecteurs à plat, partage de texture et DMX coupés. Un seul Ctrl+Z annule tout.
     void panic(bool all);
-
-    /// v3.5 Lot F — drop-target / menu entry-point for installing a ZIP plugin.
-    /// Reads the manifest out of the ZIP without extracting, opens the
-    /// permission prompt, and on accept performs the real install +
-    /// shows a toast for success or failure.
-    void promptInstallZip(const std::string& zipPath);
 
     // ── Pour les panneaux et les commandes ──
     /// Prend ce fichier comme morceau du projet (annulable). La partition reste : elle est en mesures.
@@ -238,6 +239,10 @@ private:
 
     // ── Per-frame ─────────────────────────────────────────────────────────────
     void handleEvents();
+public:
+    /// Un coin montré à la mire de calibrage ; le quatrième pose la déformation, annulable.
+    void calibrate(float x, float y);
+private:
     void handleEvent(const SDL_Event& evt);
 
     // Raccourcis clavier : tous passent par handleShortcut, quel que soit le panneau qui a le
@@ -245,6 +250,7 @@ private:
     bool handleShortcut(const SDL_KeyboardEvent& key);
     bool panelShortcut(SDL_Keycode key);               // Ctrl+Maj+lettre
     bool performanceShortcut(const SDL_KeyboardEvent& key);
+    void keyReleased(const SDL_KeyboardEvent& key);
     bool editShortcut(const SDL_KeyboardEvent& key, bool ctrl);
     void renderFrame();
     void followRename(const std::string& from, const std::string& to);
@@ -263,7 +269,11 @@ private:
     void renderAboutDialog();
     void renderShortcutsDialog();
     void renderRecoveryDialog();
-    void renderDeepLinkConfirmDialog();   // confirmation avant enable/run via deep-link externe
+    void askAboutCode();
+    void renderCodeDialog();
+    void renderDeepLinkConfirmDialog();
+    /// `bbfx://run/<plugin>/<nœud>`, une fois accepté : démarre le plugin et ajoute ce nœud à la scène.
+    void runFromLink(const std::string& id, const std::string& type);   // confirmation avant enable/run via deep-link externe
     void renderSettingsDialog();
     /// Destroys every user node (DAG vertices + their OGRE entities/lights/particles),
     /// keeping only the root "time" node and runtime-only nodes (shell/, _dbg_, _test_).
@@ -335,6 +345,9 @@ private:
     bool mPlayAtStart = false;
     bool mShowcaseAtStart = false;
     void openGalleryAtStart();
+    /// Au premier démarrage, fait assembler les programmes graphiques derrière un message (FirstStart).
+    void prepareGraphics();
+    bool drawPreparation(int done, int all);
     bool mFullScreen = false;
     std::string mInitialProject;   // projet donné au lancement, à la place du dernier ouvert
     std::string mLayoutFile;       // disposition des panneaux (ImGui en garde l'adresse)
@@ -475,6 +488,8 @@ private:
     bool mShowShortcuts     = false;
     bool mShowSettings      = false;
     bool mShowRecoveryDialog = false;
+    bool mShowCodeDialog = false;
+    bool mAskingCode = false;                    // sa fenêtre est à l'écran
     struct Recovery { std::string project, autosave; };
     Recovery mRecovery;           // travail d'une séance interrompue
 

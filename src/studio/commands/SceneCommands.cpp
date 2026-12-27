@@ -72,92 +72,33 @@ std::string generateSceneObjectName(const std::string& meshFile, Animator* anima
 
 // ─── ReparentNodeCommand ─────────────────────────────────────────────────────
 
-ReparentNodeCommand::ReparentNodeCommand(const std::string& childName,
-                                         const std::string& newParentName,
-                                         const std::string& oldParentName)
-    : mChildName(childName), mNewParent(newParentName), mOldParent(oldParentName)
-{
+ReparentNodeCommand::ReparentNodeCommand(const std::string& childName, const std::string& newParentName)
+    : mChildName(childName), mNewParent(newParentName) {}
+
+static SceneObjectNode* objectNamed(const std::string& name) {
+    auto* animator = Animator::instance();
+    return animator ? dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(name)) : nullptr;
 }
 
-static void doReparent(const std::string& childName, const std::string& parentName) {
-    auto* animator = Animator::instance();
-    if (!animator) return;
-
-    auto* childNode = dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(childName));
-    if (!childNode || !childNode->getSceneNode()) return;
-
-    auto* childSN = childNode->getSceneNode();
-
-    if (parentName.empty()) {
-        // Unparent: move back to root
-        auto* currentParent = childSN->getParentSceneNode();
-        if (currentParent && currentParent != childNode->getSceneNode()->getCreator()->getRootSceneNode()) {
-            // Convert local to world
-            auto worldPos = childSN->_getDerivedPosition();
-            auto worldOri = childSN->_getDerivedOrientation();
-            auto worldScale = childSN->_getDerivedScale();
-            currentParent->removeChild(childSN);
-            childNode->getSceneNode()->getCreator()->getRootSceneNode()->addChild(childSN);
-            childSN->setPosition(worldPos);
-            childSN->setOrientation(worldOri);
-            childSN->setScale(worldScale);
-        }
-        // Clear parent param
-        if (childNode->getParamSpec()) {
-            auto* p = childNode->getParamSpec()->getParam("parent_node");
-            if (p) p->stringVal = "";
-        }
-    } else {
-        auto* parentNode = dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(parentName));
-        if (!parentNode || !parentNode->getSceneNode()) return;
-        auto* parentSN = parentNode->getSceneNode();
-
-        // Save world transform
-        auto worldPos = childSN->_getDerivedPosition();
-        auto worldOri = childSN->_getDerivedOrientation();
-
-        // Detach from current parent
-        auto* currentParent = childSN->getParentSceneNode();
-        if (currentParent) currentParent->removeChild(childSN);
-
-        // Attach to new parent
-        parentSN->addChild(childSN);
-
-        // Convert world to local
-        auto parentWorldOri = parentSN->_getDerivedOrientation();
-        auto parentWorldPos = parentSN->_getDerivedPosition();
-        auto parentWorldScale = parentSN->_getDerivedScale();
-
-        auto localPos = parentWorldOri.Inverse() * (worldPos - parentWorldPos);
-        if (parentWorldScale.x > 0.001f) localPos.x /= parentWorldScale.x;
-        if (parentWorldScale.y > 0.001f) localPos.y /= parentWorldScale.y;
-        if (parentWorldScale.z > 0.001f) localPos.z /= parentWorldScale.z;
-        auto localOri = parentWorldOri.Inverse() * worldOri;
-
-        childSN->setPosition(localPos);
-        childSN->setOrientation(localOri);
-
-        // Set parent param
-        if (childNode->getParamSpec()) {
-            auto* p = childNode->getParamSpec()->getParam("parent_node");
-            if (p) p->stringVal = parentName;
-        }
-    }
-
-    // Update DAG ports to match local position
-    auto& inputs = childNode->getInputs();
-    auto pos = childSN->getPosition();
-    if (inputs.count("position.x")) inputs["position.x"]->setValue(pos.x);
-    if (inputs.count("position.y")) inputs["position.y"]->setValue(pos.y);
-    if (inputs.count("position.z")) inputs["position.z"]->setValue(pos.z);
+bool ReparentNodeCommand::isPossible(const std::string& child, const std::string& parent) {
+    const auto* object = objectNamed(child);
+    const auto* carrier = objectNamed(parent);
+    return object && (parent.empty() || (carrier && object->canHangFrom(*carrier)));
 }
 
 void ReparentNodeCommand::execute() {
-    doReparent(mChildName, mNewParent);
+    mBefore.reset();
+    if (!isPossible(mChildName, mNewParent)) {
+        std::cerr << "[Reparent] '" << mChildName << "' cannot be carried by '" << mNewParent << "'" << std::endl;
+        return;
+    }
+    auto* child = objectNamed(mChildName);
+    mBefore = child->getHold();
+    child->attachTo(mNewParent);
 }
 
 void ReparentNodeCommand::undo() {
-    doReparent(mChildName, mOldParent);
+    if (auto* child = mBefore ? objectNamed(mChildName) : nullptr) child->setHold(*mBefore);
 }
 
 std::string ReparentNodeCommand::description() const {

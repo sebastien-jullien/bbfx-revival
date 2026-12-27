@@ -335,6 +335,8 @@ bool PluginManager::enable(const std::string& id, bool restored) {
     if (!info) return false;
     if (info->state == PluginState::ENABLED) return true;
     if (info->state == PluginState::FAILED && !refresh(*info)) return false;
+    if (!startNeeded(*info)) return false;
+    if (info->state == PluginState::ENABLED) return true;     // deux plugins qui ont besoin l'un de l'autre
     if (info->state != PluginState::LOADED && !load(id)) return false;
     if (info->onEnable.valid()) {
         const sol::object api = info->sandbox["bbfx"]["plugin"];
@@ -358,6 +360,34 @@ bool PluginManager::enable(const std::string& id, bool restored) {
     return true;
 }
 
+bool PluginManager::startNeeded(PluginInfo& info) {
+    if (info.manifest.dependencies.empty() || !mStarting.insert(info.id).second) return true;
+    std::string why;
+    for (const auto& id : info.manifest.dependencies) {
+        if (!getPlugin(id)) why = "it needs the plugin " + id + ", which is not installed";
+        else if (!enable(id, /*restored=*/true)) why = "it needs the plugin " + id + ", which does not start";
+        if (!why.empty()) break;
+    }
+    mStarting.erase(info.id);
+    return why.empty() || fail(info, why, "dependencies");
+}
+
+std::vector<std::string> PluginManager::enabledPlugins() const {
+    std::vector<std::string> enabled;
+    for (const auto& id : listPlugins())
+        if (const auto* info = getPlugin(id); info && info->state == PluginState::ENABLED) enabled.push_back(id);
+    return enabled;
+}
+
+std::vector<std::string> PluginManager::runningUsersOf(const std::string& id) const {
+    std::vector<std::string> users = enabledPlugins();
+    std::erase_if(users, [&](const std::string& user) {
+        const auto& needs = getPlugin(user)->manifest.dependencies;
+        return user == id || std::find(needs.begin(), needs.end(), id) == needs.end();
+    });
+    return users;
+}
+
 bool PluginManager::disable(const std::string& id) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
@@ -367,6 +397,11 @@ bool PluginManager::disable(const std::string& id) {
         return true;
     }
     if (!isRunning(*info)) return false;
+    if (mStopping.insert(id).second) {
+        for (const auto& user : runningUsersOf(id))
+            if (!mStopping.contains(user)) disable(user);
+        mStopping.erase(id);
+    }
     if (info->onDisable.valid()) {
         auto r = info->onDisable();
         if (!r.valid()) {
@@ -412,9 +447,13 @@ bool PluginManager::reload(const std::string& id, bool activate) {
     const auto& wanted = SettingsManager::instance().get().enabledPlugins;
     const bool active = activate || info->state == PluginState::ENABLED
         || std::find(wanted.begin(), wanted.end(), id) != wanted.end();
+    const auto before = enabledPlugins();
     unload(id);
     if (!refresh(*info)) return false;
-    return !active || enable(id, /*restored=*/true);
+    if (active && !enable(id, /*restored=*/true)) return false;
+    for (const auto& other : before)      // ceux qui en ont besoin s'étaient arrêtés avec lui
+        if (other != id) enable(other, /*restored=*/true);
+    return true;
 }
 
 bool PluginManager::uninstall(const std::string& id) {

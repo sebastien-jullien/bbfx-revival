@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/Drawable.h"
 #include "../render/OwnMatter.h"
 #include "../render/Shapes.h"
@@ -8,6 +9,7 @@
 #include <OgreHardwareVertexBuffer.h>
 #include <OgreMesh.h>
 
+#include <future>
 #include <memory>
 #include <string>
 
@@ -22,6 +24,7 @@ public:
     SwarmNode(const std::string& name, Ogre::SceneManager* scene);
     ~SwarmNode() override;
     void update() override;
+    void restartAt(double) override { mWaves.restart(); mNoise.restart(); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -33,23 +36,31 @@ public:
 private:
     /// Ce qui décide d'une répartition : la même demande rend la même.
     std::string wanted(const std::string& layout, int count) const;
-    ShapePoints arrange(const std::string& layout, int count, int columns) const;
+    ShapeRecipe arrange(const std::string& layout, int count, int columns) const;
     void takeMesh(const std::string& name);
     void place(int count);
+    void dress(int count);
     void show(bool shown);
 
     Ogre::SceneManager* mScene;
     Ogre::SceneNode* mNode = nullptr;
-    std::unique_ptr<Drawable> mBody;
-    std::unique_ptr<OwnMatter> mMatter;
+    std::unique_ptr<Drawable> mBody, mFront;    // la matière ; la profondeur seule, dessinée d'abord
+    std::unique_ptr<OwnMatter> mMatter, mDepth;
+    bool mSolid = true;                         // la matière cache tout ce qui est derrière
     Ogre::MeshPtr mMesh;
-    std::string mMeshName, mPlaced;
+    struct Copy { float placeA[4], turnA[4], placeB[4], turnB[4], cell[4]; };
+    struct Placed { std::vector<Copy> copies; int columns = 1, rows = 1; std::string error; };
+    static Placed placed(const ShapeRecipe& first, const ShapeRecipe& second, const ShapeRecipe& grid, int count, int columns);
+    std::string mMeshName, mPlaced, mPlacing;   // répartition montrée, répartition en route
+    std::future<Placed> mComing;
     Ogre::HardwareVertexBufferSharedPtr mCopies;
+    int mPlacedCount = 0, mDrawn = 0;
     Ogre::Vector3 mCentre = Ogre::Vector3::ZERO;
     float mUnit = 1.0f, mHalfHeight = 0.5f;     // du maillage : 1 / taille, puis demi-hauteur ramenée à 1
     std::size_t mTriangles = 0;
     int mColumns = 1, mRows = 1;
     ParamSpec mSpec;
+    Pace mWaves, mNoise;
     std::unique_ptr<ColorSetting> mColor, mSecond;
 };
 

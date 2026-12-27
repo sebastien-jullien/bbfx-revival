@@ -22,6 +22,7 @@ public:
     void update() override;
     void cleanup() override;
     void setEnabled(bool en) override;
+    std::optional<std::pair<float, float>> knownRange(const std::string& port) const override;
     void setUserVisible(bool v) override;
     std::string getTypeName() const override { return "BillboardLayerNode"; }
 

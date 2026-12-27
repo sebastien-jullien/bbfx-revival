@@ -1,10 +1,12 @@
 # Architecture de BBFx
 
-> Document d'analyse de l'architecture interne du moteur BBFx (BonneBalleFX), établi en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
+> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.6.1. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
 
 ---
 
 ## Table des matieres
+
+**[BBFx aujourd'hui (3.6.1)](#bbfx-aujourdhui-361)** — par où commencer
 
 **Architecture originale (2006)**
 1. [Vue d'ensemble](#1-vue-densemble)
@@ -25,9 +27,9 @@
 14. [FX Pipeline (v2.2)](#14-fx-pipeline-v22)
 15. [Composition Engine & Live Pipeline (v2.3)](#15-composition-engine--live-pipeline-v23)
 16. [Video Pipeline (v2.4)](#16-video-pipeline-v24)
-17. [Animator Avance (v2.5)](#17-animator-avancé-v25)
+17. [Animator Avance (v2.5)](#17-animator-avance-v25)
 18. [Shell & Scripting (v2.6)](#18-shell--scripting-v26)
-19. [Audio Reactif (v2.7)](#19-audio-réactif-v27)
+19. [Audio Reactif (v2.7)](#19-audio-reactif-v27)
 20. [GPU & Shaders (v2.8)](#20-gpu--shaders-v28)
 21. [Production Pipeline (v2.9)](#21-production-pipeline-v29)
 
@@ -37,7 +39,7 @@
 24. [BBFx Studio Content (v3.2)](#24-bbfx-studio-content-v32)
 25. [BBFx Studio Interactive Viewport (v3.2.1)](#25-bbfx-studio-interactive-viewport-v321)
 
-**Sections compactes (v3.2.2 → v3.5.1)**
+**Sections compactes (v3.2.2 → v3.6.1)**
 - [v3.2.2 — Multi-Object Scene](#v322--multi-object-scene)
 - [v3.2.3 — Timeline Automation](#v323--timeline-automation)
 - [v3.2.4 — Asset Pipeline & Visual Application](#v324--asset-pipeline--visual-application)
@@ -46,6 +48,104 @@
 - [v3.4 — Stage](#v34--stage)
 - [v3.5 — Community](#v35--community)
 - [v3.5.1 — Asset Library & Polish](#v351--asset-library--polish)
+- [v3.5.3 — Stabilisation](#v353--stabilisation)
+- [v3.6.0 — Showtime](#v360--showtime)
+- [v3.6.1 — Corrective](#v361--corrective)
+
+---
+
+## BBFx aujourd'hui (3.6.1)
+
+Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa construction, version par version : leurs nombres et leurs noms sont ceux de leur époque. **Quand deux chapitres se contredisent, le plus récent a raison.** La page [L'architecture](documentation/developpeurs/architecture.md) de la documentation donne la version courte, avec les règles à suivre pour écrire du code.
+
+### Les étages
+
+```
+┌───────────────────────────────────────────────────────────────────────┐
+│  CONTENUS (Lua)      shows · scènes · effets · modèles · démos         │
+│                      plugins, chacun dans son bac à sable              │
+├───────────────────────────────────────────────────────────────────────┤
+│  STUDIO (C++)        panneaux ImGui · annulation · projets · sorties   │
+│  bbfx-studio.exe     rendu HDR, scènes, partition, galerie, export     │
+├───────────────────────────────────────────────────────────────────────┤
+│  LIAISON (sol2)      src/bindings · ogre-lua · src/studio/*Console     │
+├───────────────────────────────────────────────────────────────────────┤
+│  MOTEUR (C++20)      graphe · temps et musique · effets · vidéo        │
+│  bbfx-core, bbfx.exe manettes · MIDI · OSC · Art-Net · réseau          │
+├───────────────────────────────────────────────────────────────────────┤
+│  BIBLIOTHÈQUES       OGRE 14.5 · SDL3 · Lua 5.5 · Dear ImGui …         │
+└───────────────────────────────────────────────────────────────────────┘
+```
+
+Trois cibles de compilation : `bbfx-core`, la bibliothèque commune ; `bbfx`, le moteur seul, qui joue un script ; `bbfx-studio`, l'application. `test_runner` passe les essais du moteur.
+
+### Les dossiers
+
+| Dossier | Contenu |
+|---|---|
+| `src/core` | `Engine` (fenêtre, OGRE), `Animator` et `AnimationNode` (graphe), `ParamSpec`, `Transport`, `Score`, `Stage`, `Preload`, `UserPaths`, `Meter`, `ShaderCache`, `KnownCode`, `CrashDump`, accès direct à OpenGL (`Gl`, `KeptGlState`) |
+| `src/fx` | Déformations (`MeshFxNode`), `ShaderFxNode`, textures calculées, effets d'image (`PostProcessStack`), réglages du rendu (`Look`) |
+| `src/audio` | `Music`, `MusicPlayer`, `AudioClip`, `TrackMap`, `Sound`, micro (`AudioCapture`, `AudioAnalyzer`, `BeatDetector`) |
+| `src/video`, `src/media` | Lecture Theora ; images, séquences, modèles et vidéos d'autres formats (assimp, `ffmpeg`) |
+| `src/input`, `src/midi`, `src/osc` | Clavier, souris, manettes ; appareils et horloge MIDI ; messages OSC |
+| `src/network` | `HttpClient`, Art-Net, `ShowLink` et `LinkClock` (deux BBFx ensemble), `Door` et `Secret` (mot de passe) |
+| `src/timing`, `src/record`, `src/procedural` | Tempo et timelines Lua ; prises et vidéo exportée ; bruits, formes, volumes, L-systèmes |
+| `src/plugin` | Lecture, bac à sable, installation, publication, liens `bbfx://` |
+| `src/bindings` | Ce que Lua voit du C++ |
+| `src/studio` | L'application : `StudioApp` (boucle, menus, raccourcis), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort` |
+| `src/studio/panels`, `dialogs`, `gallery`, `viewport` | Les fenêtres, la galerie et la vue 3D |
+| `src/studio/nodes`, `commands`, `project` | Nœuds du Studio, gestes annulables, projets et export |
+| `src/studio/render` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Fonts`, `Shapes`, `FirstStart` |
+| `lua` | Contenus, `show.lua` (écriture courte), essais (`lua/tests`) |
+| `resources`, `data` | Modèles, matières, shaders, pack ; mappings MIDI |
+| `tools`, `docs` | Fabrication du pack et des aperçus ; documentation |
+
+### Une image
+
+La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, puis l'image suivante commence.
+
+1. **Ce qui attendait** : créations, suppressions et ouvertures demandées par l'interface ou un script (`mBetweenFrames`). `Preload` donne à la carte ce qui vient d'être lu.
+2. **Les entrées** : fenêtre, clavier, souris, manettes, MIDI.
+3. **Le temps** : `Music` est l'horloge quand un morceau joue, sinon le tempo. `ScoreRunner` lance ce qui est écrit, `AutomationEngine` pose les valeurs des pistes.
+4. **Le graphe** : `Animator::renderOneFrame` prend les nœuds dans l'ordre de leurs dépendances, copie leurs entrées, et appelle `tick()` une fois chacun. Les nœuds d'une scène endormie sont sautés.
+5. **Le dessin** : `Stages` dit quelles scènes sont visibles, `HdrChain` les dessine (ou le rendu classique, pour un ancien projet), `PostProcessStack` passe les effets.
+6. **Les sorties** : chaque `OutputManager` slot reçoit sa partie de l'image, avec ses zones, sa déformation et ses bords. L'export enregistre l'image.
+7. **Le réseau**, puis **l'interface**.
+
+### Où chercher
+
+| Sujet | Classes | Chapitre |
+|---|---|---|
+| Graphe, `enabled`, erreurs d'un nœud | `Animator`, `AnimationNode` | [3.5.3](#v353--stabilisation) |
+| Musique, partition, scènes | `Transport`, `Music`, `Score`, `Stages` | [3.6.0](#v360--showtime) |
+| Rendu, lumière, matières | `HdrChain`, `StageLight`, `Matter` | [3.6.0](#v360--showtime) |
+| Réseau, deux BBFx ensemble | `CommandPort`, `ShowLink`, `SharedShow` | [3.6.0](#v360--showtime) |
+| Code d'un projet, bac à sable, installation | `KnownCode`, `PluginSandboxApi`, `PluginInstall` | [3.6.1](#v361--corrective) |
+| Sorties, zones, bords fondus | `OutputManager`, `SurfaceMap`, `CoveringPart` | [3.6.1](#v361--corrective) |
+| Plusieurs effets sur un objet | `Covering`, `SceneObjectNode::dress` | [3.6.1](#v361--corrective) |
+| Chargements sans arrêt de l'image | `Preload`, `gl::Sending`, `ShapeRecipe` | [3.6.1](#v361--corrective) |
+
+### Noms remplacés
+
+Les anciens chapitres citent des classes et des dossiers qui n'existent plus.
+
+| Avant | Maintenant |
+|---|---|
+| Boost.Graph, propagation en largeur (`propagateFreshValues`) | `Animator` : ordre des dépendances, `tick()` une fois par nœud |
+| `target_entity` choisi à la main | Lien vers l'entrée `entity` ; le réglage ne fait que montrer les objets reliés |
+| `CompositorNode` seul, `Ogre::CompositorManager` | `PostProcessNode` et `PostProcessStack` ; l'ancien type s'ouvre encore |
+| `SyncManager`, `SyncProtocol` | `ShowLink`, `LinkClock`, `SharedShow` |
+| `MidiClockNode` | `MidiClockGenerator` |
+| `MidiBindingStore` | `MidiLearnManager`, `LearnBindingManager`, `MappingProfile` |
+| `QuadWarpEditor`, `GridWarpEditor`, `EdgeBlendEditor` | `OutputManagerPanel`, `WarpWizard`, `ProjectionGesture` |
+| `SceneSwitcher`, `SceneSwitcherPanel` | `ZoneSnapshot`, `ChordSystem`, `SetEditorPanel` |
+| `SpoutSender`, `DmaBufSender`, `NullSender` | `SpoutTextureSender`, `DmaBufTextureSender`, `NullTextureSender` |
+| `oscpack`, `winsock` dans les nœuds | `OscMessage`, `OscReceiver`, `UdpServer` |
+| `src/output`, `src/surface`, `src/share` | `src/studio` |
+| `src/plugin/network`, `src/plugin/media`, `src/plugin/procedural` | `src/network`, `src/media`, `src/procedural` |
+| Jeton GitHub brouillé (XOR) | Chiffré par Windows (DPAPI) |
+
+`bbfx.websocket` existe toujours, mais ne se connecte jamais : aucune bibliothèque WebSocket n'est incluse, et l'appel le dit aussitôt.
 
 ---
 
@@ -1953,7 +2053,7 @@ Remplacement de JoystickManager (alias retrocompat conserve). SDL3 gamepad API c
 
 #### Securite sandbox
 
-Modele de securite a 11 permissions : `network`, `filesystem`, `ui`, `midi`, `osc`, `artnet`, `texture_share`, `audio`, `video`, `system`, `gamepad`. Chaque permission est declaree dans manifest.json et verifiee a runtime (tentative d'acces sans permission → sandbox violation → FAILED state → auto-disable).
+Modele de securite par permissions : `audio`, `midi`, `osc`, `artnet`, `texture-share`, `network`, `fs`, `ui`, `gamepad`, `models`, `scene`. Chaque permission est declaree dans manifest.json et verifiee a runtime (tentative d'acces sans permission → sandbox violation → FAILED state → auto-disable).
 
 17 tests de penetration couvrent : io absent, os.execute/remove/getenv absent, debug+package absent, load("return io") → nil, require("ffi") → violation, loadfile cross-dir → violation, permission gating network/fs/ui.
 
@@ -2187,7 +2287,7 @@ Non-regression v3.5 (673 tests preserves), test chargement projets v3.5 (Composi
 
 ## v3.5.3 — Stabilisation
 
-Ce chapitre décrit le fonctionnement actuel. Là où un chapitre plus ancien dit autre chose, c'est celui-ci qui vaut.
+Là où un chapitre plus ancien dit autre chose, c'est celui-ci qui vaut.
 
 ### Moteur
 - **Un calcul par nœud et par image.** `Animator` range les nœuds dans l'ordre de leurs dépendances et appelle `AnimationNode::tick()` une fois chacun. Dans une boucle, le nœud qui la ferme reçoit la valeur de l'image d'avant. La propagation en largeur (BFS) et Boost.Graph ont disparu.
@@ -2234,7 +2334,7 @@ Ce chapitre décrit le fonctionnement actuel. Là où un chapitre plus ancien di
 - `cmake --install` rassemble un dossier autonome : programmes, bibliothèques, greffons OGRE, Lua (plugins compris), ressources, données. `--target package` en fait un ZIP, et un installeur si NSIS est présent.
 
 ### Essais
-- `bbfx-tests.ps1` à la racine lance toute la recette. Les suites sont dans `lua/tests/v353_*.lua` (moteur : `tests/lua/`), les vrais clics dans les essais ImGui Test Engine. Préréglage `windows-asan` pour les contrôles mémoire.
+- `bbfx-tests.ps1`, à la racine du dépôt, lance toute la recette. Les suites sont dans `lua/tests/v353_*.lua` (moteur : `tests/lua/`), les vrais clics dans les essais ImGui Test Engine. Préréglage `windows-asan` pour les contrôles mémoire.
 
 ---
 
@@ -2268,6 +2368,12 @@ Ce chapitre s'ajoute à celui de la 3.5.3, qui reste valable sauf ce qui suit.
 - **`ShowRoom`** ouvre la galerie, joue, explique et ajoute. **`Contents`** liste ce qui existe, **`Previews`** montre les aperçus de `resources/pack/thumbs/`.
 - Le pack est dans `resources/pack/` ; chaque fichier est nommé dans `resources/LICENSES.md`, ce qu'un essai contrôle.
 
+- `Show:swell(commande, réglage, gain, base, signal, force, coup)` ajoute un coup de musique à un réglage déjà tenu par une commande.
+
+### Rejouer à l'identique
+- **`StudioEngine::startEffects(secondes)`** ouvre un export : il appelle `AnimationNode::restartAt` sur chaque nœud, puis remet le son, la caméra des shows, les effets d'image et le hasard à leur départ. Un nœud qui avance tout seul s'y recale ; un choix fait à la main ou un compte ne change pas.
+- **`Pace`** (`src/core/Pace.h`) multiplie un moment par une vitesse sans saut quand elle change ; avec `turning`, le mouvement rejoint ensuite le battement. En Lua, `LFONode` suit la même règle.
+
 ### Export
 - **`ShowExporter`** rend un `Job` image par image, à pas fixe, le son écrit à part ; **`VideoEncoder`** lance `ffmpeg`. Sans `ffmpeg`, il reste les images et un `.wav`.
 - `--render` fait la même chose sans interface.
@@ -2296,3 +2402,50 @@ Ce chapitre s'ajoute à celui de la 3.5.3, qui reste valable sauf ce qui suit.
 ### Qualité
 - `src/` se compile au niveau 4 sans avertissement ; un nouvel avertissement arrête la compilation (`BBFX_WARNINGS_AS_ERRORS`).
 - `tools/lint.ps1` passe clang-tidy ; `.github/workflows/ci.yml` compile et passe les essais sans rendu.
+
+## v3.6.1 — Corrective
+
+Ce chapitre s'ajoute à celui de la 3.6.0, qui reste valable sauf ce qui suit.
+
+### Code Lua d'un projet
+- **`KnownCode`** (`src/core/KnownCode`) garde l'empreinte SHA-256 du code accepté. `learn` vaut pour la séance ; `keep`, appelé à l'enregistrement d'un projet et à l'accord de l'utilisateur, l'écrit dans `known_code.txt`.
+- `LuaAnimationNode::setSource` fait tourner et apprend un code ; `holdSource` le garde sans le compiler (`isHeld`). La fabrique du Studio choisit selon `KnownCode::knows`. Un code retenu est enregistré tel quel avec le projet.
+- `StudioApp::askAboutCode` pose la question après l'ouverture d'un projet ou une reprise ; `allowCode` et le bouton de l'Inspecteur donnent l'accord. En mode Performance, un message suffit.
+- Les presets livrés et ceux de l'utilisateur sont appris à la lecture, pas ceux d'un plugin.
+
+### Bac à sable des plugins
+- `PluginSandboxApi` construit la table `bbfx` d'un plugin à partir d'une **liste de ce qui est donné** (`kGiven`), avec le droit nécessaire ou aucun. Tout ce qui n'y est pas est absent : une fonction ajoutée au moteur n'arrive jamais par mégarde chez un plugin.
+- `confineReader` entoure chaque fonction qui lit un fichier : dossier du plugin, ressources du programme, `Documents\BBFx`.
+- Le `self` d'un nœud est un `PluginNode`, pas un nœud du moteur : nom, ports, objets reliés.
+- **`PluginInstall`** (`src/studio/dialogs`) est le seul chemin d'installation du Studio : adresse sûre, empreinte, question, puis installation. `askRemoval` est le seul chemin de retrait.
+- `PluginManager::startNeeded` démarre d'abord les plugins nommés par `dependencies` ; `runningUsersOf` dit lesquels s'arrêtent avec un plugin. En ligne de commande, `--install` note le plugin comme allumé sans le charger : le moteur 3D n'existe pas encore.
+
+### Projection
+- **`CoveringPart`** donne la partie d'une image qui remplit un écran sans déformation. `OutputManager::shownPart` l'applique à une sortie ; la vue 3D, le mode Performance, la vue d'ensemble et les vignettes emploient la même règle.
+- Une zone se compte depuis le haut (`"origin": "top"` dans le projet). Un projet sans cette ligne vient d'avant : `SurfaceMap::fromJson` retourne ses zones, l'image projetée ne change pas. Les coins, la grille et les bords fondus d'une sortie suivent la même règle ; un `WarpNode` ou un `BlendNode` d'avant garde `counted_from` = `bottom`.
+- **`Sight`** (`StudioEngine.h`) est la vue propre à une zone. Elle n'est dessinée que si elle diffère de l'image commune.
+- **`ProjectionGesture`** rend annulable tout geste sur une sortie : coin, grille, bord, zone, remise à zéro.
+
+### Fichiers et arrêts
+- `UserPaths::putInPlace` écrit jusqu'au disque puis remplace. `UserPaths::sourceDir` est la seule recherche du dossier des sources.
+- **`CrashDump`** garde l'état du programme dans `crashes` (`MiniDumpWriteDump`), y compris pour `abort` et `terminate`. Avec les `.pdb` de la même compilation, un débogueur retrouve l'endroit.
+- `StudioApp::closeBrokenFrame` referme l'image d'ImGui quand un panneau lève une exception.
+
+### Objets, matières et effets d'image
+- **`Covering`** (`src/studio/nodes`) est la base de `TextureNode`, `MaterialNode` et `MaterialBridgeNode`. Le nœud ne retient pas ce que portait l'objet : l'objet demande à chaque image qui l'habille (`materialFor`). La dernière liaison l'emporte.
+- **`MeshFxNode`** (`src/fx`) est la base de `PerlinFxNode` et `WaveVertexShader` : une copie déformée par objet relié, refaite quand il change de modèle.
+- **`ShaderFxNode`** ne touche pas à l'objet : c'est l'objet qui pose le shader (`SceneObjectNode::dress`), par-dessus sa matière et ses images. `wornBy` dit lequel, `pictureOf` quelle image il lit.
+- **Projets d'avant** : `keepOldSense` (`ProjectSerializer.cpp`) donne aux nœuds dont le sens a changé leur ancien réglage — `counted_from`, `rate_zero`, `model`. L'essai REL-220 compare leur image à celle de la 3.6.0.
+- **`Picture`** (`src/fx`) : `offeredBy` dit quelle image donne une sortie, dont les places de `MultiTextureBankNode`.
+- **Pile d'effets** : le nom de la seconde texture d'un effet dit laquelle il reçoit — `prevFrame`, `ownFrame` ou `depthTex`.
+- `choiceFromInput` lit un choix par son entrée ou son réglage, et tient les deux d'accord.
+
+### Rien n'arrête l'image
+- **`gl::compileInPlace`** (`Engine::initOGRE`) demande au pilote de compiler les programmes dans le fil de l'image. Compilés à côté, ils bloquaient au hasard le pilote AMD au moment de montrer l'image.
+- **`gl::Sending`** (`src/core/Gl.h`) remet une grande image à la carte par bandes de 2 Mo, une à chaque appel de `step()`. `Preload`, `Surroundings` et `GpuParticleNode` l'emploient ; une image n'est montrée qu'une fois entière. `setAtOnce(true)` envoie tout d'un coup.
+- **`ShapeRecipe`** (`render/Shapes.h`) contient tout ce qu'il faut pour calculer une forme (modèle, texte, image) dans un autre fil, sans toucher à OGRE. `leaveRunning` (`src/core/LeftRunning.h`) laisse finir un calcul devenu inutile au lieu de l'attendre.
+- **`FirstStart`** (`render/FirstStart.h`) dessine une fois chaque sorte de contenu, hors de la vue, au premier démarrage : le pilote assemble alors les programmes. `settings/shaders.ready` retient que c'est fait. `dbg.prepare_graphics()` recommence.
+- **`ShaderCache`** écrit l'identité (carte, pilote, version) à la fin de son fichier, là où il la relit.
+- **Essaim** : un premier dessin (`BBFx/SwarmDepth`) ne note que la profondeur, puis la matière n'est calculée que pour les points visibles. Il est sauté quand la matière laisse voir au travers. Les deux programmes de sommets déclarent `invariant gl_Position` : ils tombent sur les mêmes points.
+- **Formes sculptées** : ce qui est le même pour toute l'image se calcule dans le nœud (`SculptNode`, places des gouttes). Un tableau rempli par le programme de points est rangé en mémoire lente par les pilotes AMD.
+- `NodeEditorPanel` coupe l'enregistrement propre à la bibliothèque (`SaveSettings`), qui réécrivait la place de tous les nœuds à chaque image.

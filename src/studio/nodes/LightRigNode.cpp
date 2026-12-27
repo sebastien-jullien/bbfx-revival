@@ -117,7 +117,7 @@ void LightRigNode::update() {
     const auto pattern = std::find(patterns.begin(), patterns.end(), mSpec.getParam("pattern")->stringVal);
     const auto* time = RootTimeNode::instance();
     const double beat = time ? time->getExactBeat() : 0.0;
-    const float phase = valueOf(*this, "phase") + static_cast<float>(std::fmod(beat * valueOf(*this, "speed"), 1.0));
+    const float phase = valueOf(*this, "phase") + static_cast<float>(std::fmod(mPace.at(beat, valueOf(*this, "speed"), true), 1.0));
     const float chase = std::clamp(valueOf(*this, "chase"), 0.0f, 1.0f), width = std::clamp(valueOf(*this, "chase_width"), 0.05f, 1.0f);
     const int columns = std::max(1, static_cast<int>(std::ceil(std::sqrt(static_cast<float>(count)))));
     const int rows = (count + columns - 1) / columns;

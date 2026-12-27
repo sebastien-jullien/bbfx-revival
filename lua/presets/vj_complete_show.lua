@@ -72,6 +72,8 @@ return {
 
                 {from="gamepad",       fromPort="buttonB",      to="router_next",  toPort="button"},
                 {from="router_next",   fromPort="trigger",      to="bank",         toPort="next_preset"},
+                {from="bank",          fromPort="slot_0",       to="blend",        toPort="tex_a_source"},
+                {from="bank",          fromPort="slot_1",       to="blend",        toPort="tex_b_source"},
 
                 {from="audio",         fromPort="audio",  to="spectro",      toPort="audio"},
 

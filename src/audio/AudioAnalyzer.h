@@ -28,11 +28,13 @@ public:
     float getPeak() const { return mPeak; }
     float getBand(int i) const { return (i >= 0 && i < NUM_BANDS) ? mBands[i] : 0.0f; }
 
+    /// La capture reliée à l'entrée `audio`, nulle s'il n'y en a pas.
+    AudioCaptureNode* findCapture() const;
+
     /// Numéro du dernier bloc analysé.
     uint64_t getSerial() const { return mSerial; }
 
 private:
-    AudioCaptureNode* findCapture() const;
     void prepareWindow(int size);
     void publish();
     void silence();

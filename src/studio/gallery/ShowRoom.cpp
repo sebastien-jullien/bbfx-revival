@@ -379,7 +379,7 @@ void ShowRoom::tour() {
                                  mApp.addContent("TheoraClipNode", "resources/pack/video/kaleido.ogg", name);
                              });
                          }});
-        pages.push_back({"Write two sections", "The score is the bar at the top of the Timeline. A right click there adds a section; drag its edges to change its length.\n\n"
+        pages.push_back({"Write two sections", "The score is the bar at the top of the Timeline. The + button adds a section, and so does a double-click in its empty part; drag the edges of a section to change its length.\n\n"
                          "Each section can call a scene, a transition and its camera shots.", {}, "Timeline",
                          [] { return Score::instance().sections.size() >= 2; },
                          "Write them for me", [] {

@@ -10,6 +10,7 @@ class DeformNode : public MeshFxNode {
 public:
     explicit DeformNode(const std::string& name);
     void update() override;
+    void restartAt(double) override { mBeat = 1e12; }       // la prochaine image se recale sur le battement
     std::string getTypeName() const override { return "DeformNode"; }
 
     /// Ce que la déformation reçoit à chaque image.

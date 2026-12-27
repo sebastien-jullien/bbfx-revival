@@ -1,0 +1,12 @@
+material MesMatieres/Or
+{
+    technique
+    {
+        pass
+        {
+            ambient  0.30 0.20 0.05
+            diffuse  1.00 0.75 0.20
+            specular 1.00 0.90 0.60 60
+        }
+    }
+}

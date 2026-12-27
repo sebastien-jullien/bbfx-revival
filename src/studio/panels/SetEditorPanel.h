@@ -25,6 +25,7 @@ public:
 
     /// Ce que le panneau demande au Studio.
     struct Host {
+        std::function<void(std::function<void()>)> leave; // propose d'enregistrer le projet en place, puis continue
         std::function<void(const Segment&)> open;         // ouvre le projet, puis pose le tempo
         std::function<void()> hold;                       // garde l'image montrée
         std::function<void(float, float)> veil;           // part de l'image gardée, part de noir
@@ -57,6 +58,8 @@ public:
     void keepIn(const std::string& path);
 
 private:
+    /// Le bouton Play Set : un set qui ouvre des projets demande d'abord ce que devient celui en place.
+    void start();
     void go(int index);
     void enter(int index, const std::string& transition, int beats);
     void renderSegment(int index);

@@ -39,6 +39,12 @@ void SetEditorPanel::play(int from) {
     enter(std::clamp(from, 0, static_cast<int>(mSegments.size()) - 1), "cut", 0);
 }
 
+void SetEditorPanel::start() {
+    const bool opens = std::any_of(mSegments.begin(), mSegments.end(), [](const Segment& s) { return !s.source.empty(); });
+    if (opens && mHost.leave) mHost.leave([this] { play(mCurrent); });
+    else play(mCurrent);
+}
+
 void SetEditorPanel::stop() {
     mPlaying = false;
     mElapsed = 0.0;
@@ -131,7 +137,8 @@ void SetEditorPanel::render() {
     ImGui::SameLine();
     if (!mPlaying) {
         ImGui::BeginDisabled(mSegments.empty());
-        if (ImGui::Button("Play Set")) play(mCurrent);
+        if (ImGui::Button("Play Set")) start();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Opens the projects one after the other. What you change while the set plays is not saved.");
         ImGui::EndDisabled();
     } else if (ImGui::Button("Stop")) {
         stop();

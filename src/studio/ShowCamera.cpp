@@ -52,6 +52,15 @@ void ShowCamera::hold() {
     if (const auto it = mRigs.find(mLastScene); it != mRigs.end()) it->second.ofMusic = true;
 }
 
+void ShowCamera::restartAt(double beat) {
+    for (auto& [scene, rig] : mRigs) {
+        rig.beat = beat;
+        rig.blend = 0.0;
+        rig.fresh = true;
+    }
+    mLast = beat;
+}
+
 void ShowCamera::rest() {
     for (auto& [scene, rig] : mRigs) {
         rig.shot = nullptr;

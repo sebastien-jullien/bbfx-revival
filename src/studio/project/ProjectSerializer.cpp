@@ -5,7 +5,9 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Animator.h"
+#include "../../core/KnownCode.h"
 #include "../../core/PrimitiveNodes.h"
+#include "../../core/UserPaths.h"
 #include "../../core/Version.h"
 
 #include <algorithm>
@@ -115,6 +117,14 @@ void keepCameraDistances(json& node) {
             if (const auto held = node.find(part); held != node.end() && held->is_object() && !held->contains(name)) (*held)[name] = value;
 }
 
+/// Jusqu'à la 3.6.1, la projection comptait depuis le bas, un débit de particules à 0 ne changeait rien et la vague
+/// montrait une tête d'ogre à la place de l'objet relié : ces nœuds gardent l'image de leur projet.
+void keepOldSense(json& node) {
+    if (node["type"] == "WarpNode" || node["type"] == "BlendNode") node["params"]["counted_from"] = "bottom";
+    if (node["type"] == "ParticleNode") node["params"]["rate_zero"] = "ignored";
+    if (node["type"] == "WaveVertexShader") node["params"]["model"] = "ogre_head";
+}
+
 /// Entrées connues du document : sert à redécouper les anciens noms « nœud.port ».
 PortRef::Exists portsOf(const json& nodes) {
     std::map<std::string, std::set<std::string>> known;
@@ -185,6 +195,8 @@ void readPerformance(const json& perf, const PortRef::Exists& exists, ProjectSer
         }
     }
     for (const auto& name : expect(perf, "compositorStack", json::value_t::array)) state.compositorStack.push_back(name.get<std::string>());
+    for (const auto& name : expect(perf, "wheel", json::value_t::array)) state.wheelPresets.push_back(name.get<std::string>());
+    state.crossfadeJson = expect(perf, "crossfader", json::value_t::object);
     const auto& faders = expect(perf, "faders", json::value_t::array);
     for (std::size_t i = 0; i < std::min<std::size_t>(8, faders.size()); ++i)
         state.faders[i] = {faders[i].value("nodeName", ""), faders[i].value("portName", ""),
@@ -230,6 +242,8 @@ bool ProjectSerializer::read(json given, Document& document) {
             });
         if (isOlder(document.version, "3.6.0"))
             section("graph", [&] { for (auto& node : root["graph"]["nodes"]) keepCameraDistances(node); });
+        if (isOlder(document.version, "3.6.1"))
+            section("graph", [&] { for (auto& node : root["graph"]["nodes"]) keepOldSense(node); });
         const auto exists = portsOf(root["graph"]["nodes"]);
         section("chords", [&] {
             for (const auto& c : expect(root, "chords", json::value_t::array)) {
@@ -318,6 +332,13 @@ std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& gra
         const auto fromPort = link["from_port"].get<std::string>(), toPort = link["to_port"].get<std::string>();
         if (!restoreLink(name(link, "from_node"), fromPort, name(link, "to_node"), toPort))
             addProblem("Link '" + from + "." + fromPort + "' to '" + to + "." + toPort + "': one of the ports no longer exists");
+    }
+    // Un objet nomme celui qui le porte : si ce dernier a changé de nom, le réglage suit.
+    for (const auto& [id, given] : actual) {
+        auto* node = Animator::instance()->getRegisteredNode(given);
+        auto* carrier = node && node->getParamSpec() ? node->getParamSpec()->getParam("parent_node") : nullptr;
+        const auto it = carrier ? actual.find(carrier->stringVal) : actual.end();
+        if (it != actual.end()) carrier->stringVal = it->second;
     }
     return actual;
 }
@@ -413,6 +434,8 @@ json ProjectSerializer::stateToJson(const ProjectState& state) {
     auto& perf = j["performance"];
     perf["triggerPages"] = std::move(pages);
     perf["compositorStack"] = state.compositorStack;
+    if (!state.wheelPresets.empty()) perf["wheel"] = state.wheelPresets;
+    if (!state.crossfadeJson.is_null()) perf["crossfader"] = state.crossfadeJson;
     perf["faders"] = json::array();
     for (const auto& f : state.faders)
         perf["faders"].push_back({{"nodeName", f.nodeName}, {"portName", f.portName}, {"minVal", f.minVal}, {"maxVal", f.maxVal}});
@@ -457,14 +480,31 @@ json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, con
     return {{"nodes", std::move(nodes)}, {"links", std::move(links)}};
 }
 
+/// Les vidéos et les shaders que montrent les nœuds : ce qu'il faut emporter avec le projet.
+static json mediaUsed() {
+    std::set<std::string> videos, shaders;
+    for (const auto& name : Animator::instance()->getRegisteredNodeNames()) {
+        auto* node = Animator::instance()->getRegisteredNode(name);
+        const auto* spec = node && !isRuntimeNode(name) ? node->getParamSpec() : nullptr;
+        if (!spec) continue;
+        for (const auto& param : spec->getParams()) {
+            if (param.stringVal.empty()) continue;
+            if (param.type == ParamType::SHADER) shaders.insert(param.stringVal);
+            else if (param.fileFilter && node->getTypeName() == "TheoraClipNode") videos.insert(param.stringVal);
+        }
+    }
+    return {{"videos", videos}, {"shaders", shaders}};
+}
+
 json ProjectSerializer::buildDocument(const ProjectState& state) const {
     json j = stateToJson(state);
     j["version"] = BBFX_VERSION_STRING;
     const auto now = std::time(nullptr);
     std::ostringstream stamp;
     stamp << std::put_time(std::gmtime(&now), "%FT%TZ");
-    j["created"] = stamp.str();
-    j["media"] = {{"videos", json::array()}, {"shaders", json::array()}};
+    j["modified"] = stamp.str();
+    j["created"] = mOriginal.is_object() && mOriginal.contains("created") ? mOriginal["created"] : j["modified"];
+    j["media"] = mediaUsed();
 
     // ── Graphe ──
     j["graph"] = captureGraph(state.nodePositions);
@@ -484,7 +524,7 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
 
     // ── Champs que cette version ne connaît pas ──
     for (const char* part : {"graph", "timeline", "automation"}) keepUnknown(j[part], member(mOriginal, part), {});
-    keepUnknown(j["performance"], member(mOriginal, "performance"), {"chordZoneSnapshots"});
+    keepUnknown(j["performance"], member(mOriginal, "performance"), {"chordZoneSnapshots", "wheel", "crossfader"});
     keepUnknown(j["extra"], member(mOriginal, "extra"), {"midiBindings"});
     for (const char* part : {"music", "score"})
         if (j.contains(part)) keepUnknown(j[part], member(mOriginal, part), {"grid"});
@@ -504,6 +544,8 @@ bool ProjectSerializer::save(const std::string& path, const ProjectState& state,
     try {
         if (!Animator::instance()) throw std::runtime_error("the graph is not ready");
         json j = buildDocument(state);
+        // Un nouveau fichier est un nouveau projet, même né d'un autre.
+        if (kind == SaveKind::Project && !fs::exists(path)) j["created"] = j["modified"];
         {
             std::ofstream file(temporary, std::ios::binary);
             if (!file) throw std::runtime_error(fs::is_directory(fs::absolute(path).parent_path())
@@ -521,8 +563,9 @@ bool ProjectSerializer::save(const std::string& path, const ProjectState& state,
             const fs::path backup = path + "." + version + ".bak";
             if (!version.empty() && version != BBFX_VERSION_STRING && !fs::exists(backup)) fs::copy_file(path, backup);
         }
-        fs::rename(temporary, path);
+        UserPaths::putInPlace(temporary, path);
         if (kind == SaveKind::Project) mOriginal = std::move(j);
+        KnownCode::instance().keep();
         return true;
     } catch (const fs::filesystem_error& e) {
         mLastError = e.code().message();

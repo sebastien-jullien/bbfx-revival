@@ -1,0 +1,544 @@
+# Commandes dbg : ## famille, puis nom | description
+## Les nœuds
+create | Crée un nœud. La création se fait entre deux images : attends quelques images avant de le lire.
+create_with_param | Crée un nœud avec un réglage déjà fait.
+create_with_shader | Crée un ShaderFxNode avec un shader de forme et un shader de couleur.
+delete | Supprime un nœud. L'horloge `time` est refusée.
+ui_delete | Supprime un nœud comme la touche Suppr : annulable.
+rename | Renomme un nœud, comme l'Inspector.
+list | Écrit et rend la liste des nœuds.
+visible_nodes | Rend les nœuds montrés à l'écran, sans les nœuds de service.
+types | Rend la liste des types de nœuds.
+node_type | Rend le type d'un nœud.
+inspect | Écrit dans le terminal toutes les entrées, sorties et réglages d'un nœud.
+node_state | Rend l'état complet d'un nœud : entrées, sorties et réglages.
+node_error | Rend l'erreur en cours d'un nœud, ou un texte vide.
+set_enabled | Allume ou éteint un nœud.
+is_enabled | Dit si un nœud est allumé.
+ui_enable | Allume ou éteint un nœud comme le menu de l'éditeur : annulable.
+clear | Supprime tous les nœuds, sauf l'horloge.
+transform | Place un objet à une position.
+reparent | Attache un objet à un autre.
+attach_to_camera | Attache un objet à la caméra, pour essai.
+node_visible | Dit si l'objet d'un nœud est affiché.
+update_count | Nombre de calculs faits par un nœud depuis sa création.
+trace | Écrit dans le terminal les entrées d'un nœud et ce qui les alimente, ses sorties et ses réglages.
+capture_graph | Rend les nœuds donnés, ou tous, avec leurs liens et leurs réglages.
+failed_creations | Rend les créations demandées puis ratées depuis le dernier appel.
+## Les valeurs et les réglages
+set | Donne une valeur à une entrée.
+get | Lit la valeur d'une entrée ou d'une sortie.
+has_input | Dit si un nœud a cette entrée.
+set_param | Change un réglage, donné en texte.
+get_param | Lit un réglage, dans son type.
+input_range | Rend la plus petite et la plus grande valeur que propose l'Inspector pour une entrée.
+set_param_json | Change un réglage depuis son écriture JSON.
+param_defs | Rend la description des réglages d'un nœud : type, valeur, plage, choix.
+ui_set | Change une entrée comme un curseur de l'Inspector : annulable.
+ui_param | Change un réglage comme l'Inspector : annulable.
+live_set | Pousse une valeur comme un contrôleur : le projet n'est pas marqué comme modifié.
+entity_inputs | Rend les entrées d'un nœud qui attendent un lien vers un autre nœud.
+## Les liens et le graphe
+link | Relie une sortie à une entrée.
+ui_link | Relie comme la souris dans l'éditeur : annulable.
+unlink | Retire un lien.
+links | Écrit et rend la liste des liens.
+graph_links | Rend les liens sous la forme `nœud.port -> nœud.port`.
+graph_order | Rend l'ordre de calcul des nœuds.
+graph_builds | Nombre de fois où l'ordre de calcul a été refait.
+graph_ms | Durée du calcul du graphe pour une image, en millisecondes.
+check_graph | Cherche les incohérences entre les nœuds et le graphe. Liste vide si tout va bien.
+fx_reorder | Change l'ordre des effets d'un objet.
+select | Sélectionne un nœud.
+select_nodes | Sélectionne plusieurs nœuds.
+selected | Rend le nœud sélectionné.
+selection | Rend tous les nœuds sélectionnés.
+clear_selection | Ne choisit plus rien.
+ui_enable_selection | Allume ou éteint tous les nœuds sélectionnés, comme le menu de l'éditeur : annulable.
+shown_pins | Rend les entrées affichées sur un nœud de l'éditeur.
+group | Groupe les nœuds sélectionnés, sous un nom.
+ungroup | Défait un groupe.
+list_groups | Rend la liste des groupes.
+comment | Pose un commentaire sur un nœud.
+get_comment | Lit le commentaire d'un nœud.
+collapse | Replie ou déplie un nœud.
+is_collapsed | Dit si un nœud est replié.
+align | Aligne les nœuds sélectionnés : top, bottom, left ou right.
+distribute | Répartit les nœuds sélectionnés : `horizontally` ou `vertically`.
+layout_nodes | Range des nœuds en colonnes.
+node_pos | Rend la place d'un nœud dans l'éditeur.
+undo | Annule la dernière action.
+redo | Rétablit l'action annulée.
+undo_depth | Nombre d'actions annulables.
+redo_depth | Nombre d'actions rétablissables.
+bookmark_set | Dit si une vue du Node Editor est gardée sous ce numéro, de 1 à 9.
+## Les presets et les projets
+presets | Rend la liste des presets.
+preset | Ajoute un preset à la scène. Avec le nom d'un objet, l'y relie.
+load_preset | Ajoute un preset et rend le numéro de cette copie.
+unload_preset | Retire la copie d'un preset, par son numéro.
+preset_info | Rend les nœuds et les liens d'une copie de preset.
+new | Commence un projet vide.
+save | Enregistre le projet dans un fichier.
+load | Ouvre un projet.
+open_template | Ouvre un modèle.
+open_demo | Ouvre un exemple technique.
+load_problems | Rend les problèmes rencontrés au dernier chargement.
+project_path | Rend le chemin du projet ouvert.
+project_modified | Dit si le projet a des changements non enregistrés.
+window_title | Rend le titre de la fenêtre.
+autosave | Enregistre tout de suite la copie de secours.
+recoverable | Rend la copie de secours proposée, s'il y en a une.
+recover | Ouvre la copie de secours.
+request | Fait un geste du menu File : `new`, `open`, `demo`, `template` ou `exit`, avec le nom du fichier s'il en faut un.
+asking_to_leave | Dit si la question « Unsaved changes » est affichée.
+answer_leave | Répond à la question « Unsaved changes » : `save`, `discard` ou `cancel`.
+choose_file | Répond à la prochaine fenêtre de choix de fichier.
+file_dialogs | Nombre de fenêtres de choix de fichier demandées.
+drop_file | Dépose un fichier sur la fenêtre.
+json_get | Lit une valeur dans un fichier de projet.
+json_set | Change une valeur dans un fichier de projet.
+state_json | Lit une valeur du projet ouvert, comme elle serait enregistrée.
+preset_groups | Rend les groupes du panneau **Presets** et leur nombre de lignes.
+preset_search | Cherche dans le panneau **Presets**.
+held_code | Rend les nœuds dont le code Lua attend ton accord.
+allow_code | Donne ton accord au code Lua du projet.
+asking_about_code | Dit si la question sur le code Lua est à l'écran.
+write_code | Donne un code à un LuaAnimationNode, comme le bouton **Apply**.
+document_text | Rend le projet ouvert, tel qu'il serait enregistré.
+modified_by | Rend ce qui a changé dans le projet depuis l'enregistrement.
+own_session | Essai : prend ou rend la session de travail.
+## La vue 3D et la caméra
+screenshot | Enregistre l'image de la vue 3D dans un fichier PNG.
+window_shot | Enregistre l'image de la fenêtre entière, panneaux compris.
+window_size | Change la taille de la fenêtre.
+fps | Rend le nombre d'images par seconde.
+camera_mode | Règle le mouvement du CameraNode.
+camera_move | Place la caméra de l'éditeur.
+camera_orbit | Tourne la caméra de l'éditeur autour de son centre.
+camera_state | Rend la distance et le centre visé par la caméra de l'éditeur.
+editor_camera | Comme **View > Use Editor Camera** : `true` pour la caméra de travail, `false` pour celle du graphe.
+handle_drag | Tire une poignée de l'objet choisi : outil (`translate`, `rotate` ou `scale`), axe (0 à 2) et mouvement de la souris. Rend `false` si aucun objet n'est choisi.
+handle_offset | Rend ce que les poignées ont ajouté à la place, à la rotation et à la taille d'un nœud.
+shown_place | Rend la place, la taille et l'orientation d'un objet dans la scène, celles de l'objet qui le porte comprises.
+view_rect | Rend les bords de l'image de la vue 3D dans la fenêtre.
+on_view | Rend l'endroit de la fenêtre où se voit un point de la scène.
+drop_place | Rend le point de la scène où tomberait un objet déposé à cet endroit de la fenêtre.
+render_size | Rend la taille de l'image calculée.
+image_stats | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée.
+image_change | Mesure la différence avec l'image de l'appel précédent.
+blank_pictures | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir.
+lockon_test | Essai : tour complet de la caméra autour d'un objet, avec huit images.
+mesh_shown | Rend le fichier 3D affiché par un objet et son nombre de sommets.
+mesh_inside_out | Rend la part des faces d'un objet qui sont à l'envers.
+resources | Rend la mémoire utilisée, les textures, matières, objets 3D et shaders présents, et le nombre d'objets de la scène.
+list_files | Rend les fichiers d'un dossier qui ont une fin donnée.
+camera_node | Rend la distance au centre et l'inclinaison d'un CameraNode.
+particles | Rend le nombre de particules vivantes d'un ParticleNode, et combien naissent par seconde.
+## Les textures, les matières et les shaders
+texture_blend | Crée un TextureBlendNode avec ses deux textures et son masque.
+texture_cycle | Crée un TextureCycleNode avec sa liste de textures.
+texture_feedback | Crée un TextureFeedbackNode.
+multi_texture_bank | Crée un MultiTextureBankNode avec ses bancs.
+noise_texture | Crée un NoiseTextureNode.
+spectrogram | Crée un SpectrogramTextureNode.
+grayscale | Crée un GrayscaleNode.
+fullscreen_overlay | Crée un FullscreenOverlayNode avec sa matière.
+billboard_layer | Crée un BillboardLayerNode avec sa matière et sa taille.
+material_bridge | Crée un MaterialBridgeNode.
+material_anim | Crée un MaterialAnimNode pour une matière.
+material_create | Crée une matière, vide ou copiée d'une autre.
+material_edit | Change une couleur d'une matière.
+material_look | Rend la couleur et la brillance d'une matière, ou `nil` si elle n'existe pas.
+object_material | Rend le nom de la matière portée par un objet.
+programs_created | Rend le nombre de shaders créés depuis le lancement.
+shader_apply | Applique un shader de couleur à un objet.
+joystick_router | Crée un JoystickRouterNode.
+material_open | Ouvre une matière dans le Material Editor.
+material_set | Règle une matière physique : son nom, le réglage, la valeur.
+material_get | Rend les réglages d'une matière physique.
+material_names | Rend les matières proposées par l'Inspector.
+mesh_normals | Dit si la lumière tombe juste sur un objet : 1 = parfaitement.
+mesh_save | Fabrication du pack : enregistre un objet 3D mis à la taille voulue.
+meshes_missing | Rend les matières qui manquent aux objets livrés.
+## La vidéo
+video_library | Crée un VideoLibraryNode avec sa liste de vidéos.
+video_slicer | Crée un VideoSlicerNode relié à une vidéo.
+video_crossfade | Crée un VideoCrossfadeNode relié à deux vidéos.
+video_blitted_index | Numéro de l'image vidéo affichée.
+video_current_index | Numéro de l'image vidéo en cours.
+video_total_frames | Nombre d'images de la vidéo.
+video_time | Position de la vidéo, en secondes.
+video_duration | Durée de la vidéo, en secondes.
+video_decoded | Nombre d'images lues dans le fichier.
+video_is_reversed | Dit si la vidéo est lue à l'envers.
+video_set_reverse | Change le sens de lecture.
+video_verify_seek | Essai : compare une image atteinte directement et la même image atteinte pas à pas.
+video_verify_mirror | Essai : vérifie qu'une vidéo inversée est bien le miroir de l'autre.
+videos | Rend les vidéos disponibles.
+video_import | Convertit une vidéo et l'ajoute, comme un dépôt sur la fenêtre.
+video_busy | Dit si une conversion est en cours.
+loading | Rend le nombre d'images, de matières et d'objets en cours de lecture.
+waiting | Dit si quelque chose de demandé n'est pas encore à l'image.
+## Les effets d'image
+effects | Rend la liste des effets d'image.
+effect_settings | Rend les réglages de l'effet d'un nœud.
+effect_chain | Rend les effets dans leur ordre d'application.
+effect_move | Déplace un effet dans la chaîne.
+effect_solo | N'affiche que cet effet ; un deuxième appel rend les autres.
+postprocess_list | Écrit la liste des effets actifs.
+postprocess_add | Ajoute un effet à la main, à partir d'une matière.
+postprocess_remove | Retire un effet ajouté à la main.
+postprocess_order | Change la place d'un effet ajouté à la main.
+postprocess_param | Change un réglage d'un effet ajouté à la main.
+postprocess_enable | Allume ou éteint un effet ajouté à la main.
+postprocess_clear | Retire tous les effets ajoutés à la main.
+## La galerie et le guide
+gallery_open | Montre ou cache la galerie.
+gallery_page | Va à une page : 1 = Shows, 2 = Scenes, 3 = Effects, 4 = Technical examples, 5 = Your music.
+gallery_play | Joue un contenu : `show`, `scene`, `effect` ou `example`, puis son nom de fichier.
+gallery_explain | Ouvre un contenu avec son guide, comme **How it's made**.
+gallery_add | Ajoute une scène ou un effet au projet ouvert.
+gallery_compose | Écrit un show pour un morceau, comme la page **Your music**.
+gallery_showcase | Lance le **Showcase**.
+gallery_tour | Lance la visite guidée.
+gallery_escape | Revient en arrière, comme la touche Échap.
+gallery_controls | Montre ou cache les commandes pendant qu'un contenu joue.
+gallery_describe | Rend le titre, la phrase, la famille et les chiffres d'un contenu.
+gallery_state | Rend l'état de la galerie : page, contenus, ce qui joue, erreurs.
+gallery_spoiled | Rend les aperçus qui n'ont pas pu être lus.
+guide_turn | Tourne les pages du guide : 1 = suivante, -1 = précédente.
+guide_do | Fait l'étape du guide à ta place.
+show_open | Ouvre le projet d'un show livré, et le joue si tu ajoutes `true`.
+## La musique et la partition
+music_load | Ouvre un morceau.
+music_play | Lance la lecture.
+music_pause | Met en pause.
+music_position | Rend la position du morceau, en secondes.
+music_info | Rend tout ce que BBFx sait du morceau : tempo, durée, coups, volume, retard.
+music_grid | Corrige le tempo et le premier temps, en secondes.
+music_wait | Attend la fin de l'analyse du morceau.
+music_map_write | Fabrication du pack : écrit la carte exacte d'un morceau.
+listen | Écoute l'entrée son (`true`) ou le morceau (`false`).
+heard | Rend ce que BBFx entend : graves, médiums, aigus, énergie, coups.
+hear | Fait entendre un son fabriqué : fréquence et force. Une force nulle rend l'écoute normale.
+clock_source | Lit ou choisit ce qui bat la mesure : `manual` ou `midi_clock`.
+midi_clock | Rend l'état de l'horloge MIDI reçue.
+show_state | Rend ce que joue le show : battement, tempo, scène, plan.
+score_list | Écrit les sections de la partition.
+score_section | Rend le nom de la section en cours.
+score_edit | Modifie la partition : `insert`, `duplicate`, `place`, `rename` ou `erase`, puis le rang de la section. Les mesures se comptent à partir de 0.
+score_pending | Rend le saut qui attend la prochaine mesure.
+score_text | Rend la partition écrite en Lua.
+score_json | Rend la partition sous forme de table.
+section_point | Rend la place d'une section à l'écran.
+## Les scènes, les plans et les prises
+scene_list | Rend les scènes du projet, leur état et leurs nœuds.
+scene_show | Montre une scène ; un second nombre la fait attendre ce nombre de battements. Un nom vide montre le décor commun.
+scene_mix | Rend ce qui est à l'image : la scène d'avant, la nouvelle, le passage en cours.
+scene_make | Fait une scène avec des nœuds.
+scene_move | Range des nœuds dans une scène.
+scene_dissolve | Sort les nœuds d'une scène et retire la scène.
+scene_save | Enregistre une scène dans un fichier.
+scene_add | Ajoute au projet une scène enregistrée.
+scene_grid | Règle le moment où les scènes entrent en mode Performance, en battements.
+shot_play | Lance un plan de caméra.
+shot_take | Donne à un plan le cadrage actuel, comme départ (`start`), fin (`end`) ou étape (`point`).
+free_camera | Rend la caméra à la souris (`true`) ou aux plans (`false`).
+view_now | Rend la place, la direction et l'angle de la caméra à l'image, et le plan qui la conduit.
+take_record | Commence une prise, dans ce fichier.
+take_finish | Termine la prise.
+take_play | Rejoue une prise.
+take_stop | Arrête la prise.
+take_tracks | Change une prise en pistes de la Timeline.
+take_state | Rend l'état de la prise en cours.
+## L'image
+hdr | Choisit le rendu à grande dynamique (`true`) ou le rendu classique (`false`).
+is_hdr | Dit si le rendu à grande dynamique est choisi.
+look | Règle une valeur du panneau **Look**.
+get_look | Lit une valeur du panneau **Look**.
+look_table | Choisit une table de couleurs (`.cube`).
+reset_look | Remet le panneau **Look** à zéro.
+mood | Choisit une ambiance.
+moods | Rend les ambiances.
+## La timeline, le tempo et les accords
+tempo | Lit le tempo, ou le règle.
+tempo_source | Choisit la source du tempo de `bbfx.tempo` : `manual`, `midi_clock` ou `audio`.
+seek | Place la tête de lecture sur un battement.
+playhead | Rend la position de la tête de lecture.
+timeline_paused | Met la Timeline en pause, ou dit si elle l'est.
+keyframe | Ajoute une image clé ; crée la piste s'il le faut.
+select_keyframe | Sélectionne une image clé.
+keyframe_beats | Rend les battements des images clés d'une piste.
+lane_range | Rend les valeurs basse et haute d'une piste.
+loop_region | Dit si la boucle est active, et rend son début et sa fin.
+chord_span | Rend le début et la fin d'un accord.
+chord_active | Dit si un accord est en cours.
+chord_has_scene | Dit si un accord a une scène enregistrée.
+rename_chord | Renomme un accord.
+scene_capture | Enregistre la scène actuelle dans un accord.
+scene_apply | Applique la scène d'un accord.
+timeline_point | Rend le point de l'écran d'un battement sur la règle.
+chord_point | Rend le point de l'écran d'un accord.
+lane_point | Rend le point de l'écran d'une valeur sur une piste.
+record_start | Commence un enregistrement.
+record_stop | Arrête l'enregistrement.
+record_arm | Arme une piste, comme **R**. Avec `true`, la prise remplace les images clés ; avec `false`, elle s'y ajoute.
+record_value | Enregistre une valeur dans la prise en cours, à un battement donné.
+lane_value | Rend la valeur d'une piste à un battement.
+timeline_stop | Arrête et revient au début, comme **[]**.
+timeline_test | Essai de `bbfx.timeline`.
+lanes | Rend les pistes de la Timeline et leur nombre d'images clés.
+timeline_view | Place la vue de la Timeline : battement de gauche, pixels par battement.
+## Le mode Performance
+performance_mode | Entre dans le mode Performance ou en sort ; sans argument, dit s'il est actif.
+mode | Change de mode : `design` ou `performance`.
+trigger_page | Va à une page de pads.
+trigger_page_add | Ajoute une page de pads.
+trigger_set_action | Donne une action à un pad.
+trigger_set_macro | Donne une suite d'actions à un pad.
+trigger_fire | Appuie sur un pad puis le relâche.
+trigger_momentary | Rend un pad actif seulement tant qu'on appuie.
+trigger_active | Dit si un pad est allumé.
+macro_running | Dit si une macro est en cours.
+fader_assign | Relie un fader à une entrée.
+fader_get | Rend l'entrée reliée à un fader.
+fader | Pousse un fader, de 0 à 1, puis rend son état : nœud, entrée, valeur. Sans seconde valeur, le fader ne bouge pas. Le premier porte le numéro 0.
+fader_auto | Relie les faders libres, comme le bouton Auto-assign.
+crossfade_capture | Enregistre la scène sur le côté A ou B du fondu.
+crossfade_preset | Met un preset sur le côté A ou B du fondu.
+crossfade_set | Place le curseur du fondu, de 0 (A) à 1 (B).
+crossfade_auto | Lance un fondu sur un nombre de battements.
+crossfade_pos | Rend la position du fondu.
+crossfading | Dit si un fondu automatique est en cours.
+wheel | Rend les presets de la roue.
+wheel_add | Ajoute un preset à la roue.
+wheel_remove | Retire un preset de la roue.
+wheel_fire | Lance le preset d'une place de la roue.
+bind_key | Relie une touche du clavier à un nœud, comme l'Effect Rack.
+panic_all | Fait PANIC ALL : remet au repos déformations, raccords, DMX et partage d'image.
+perf_layout | Rend la place à l'écran de chaque élément du mode Performance.
+## Le Set Editor
+set_list | Lit ou remplace la liste des segments, en JSON.
+set_play | Lance le set, au début ou à partir d'un segment.
+set_stop | Arrête le set.
+set_step | Passe au segment suivant (1) ou précédent (-1).
+set_state | Rend l'état du set : numéro du segment, lecture en cours, battements écoulés, puis les parts d'image tenue et de noir du passage.
+## Le son
+audio_feed | Envoie un son pur aux nœuds audio, sans micro : force et fréquence.
+mic | Dit si le micro écoute. Avec `off`, l'éteint ; avec `plugged`, fait comme si on venait d'en brancher un.
+audio_received | Nombre d'échantillons de son reçus. S'il grandit, le son arrive.
+## Le MIDI
+midi_devices | Rend les appareils MIDI branchés.
+midi_open | Ouvre une entrée MIDI.
+midi_close | Ferme une entrée MIDI.
+midi_device | Rend le nom d'une entrée MIDI.
+midi_ports | Remplace les appareils par des appareils d'essai ; sans argument, revient aux vrais.
+midi_in | Fait arriver un message sur un appareil d'essai.
+midi_inject | Fait comme si un message MIDI venait d'arriver.
+midi_poll | Écrit et rend les messages reçus pendant cette image.
+midi_monitor | Écrit les messages reçus dans le terminal.
+midi_activity | Allume ou éteint le relevé du panneau MIDI Activity.
+midi_logged | Nombre de messages relevés par le panneau MIDI Activity.
+midi_note_down | Dit si une note est tenue.
+midi_send | Envoie un message MIDI.
+midi_send_cc | Envoie un contrôleur MIDI.
+midi_sent | Rend les messages envoyés aux appareils d'essai.
+midi_clock_start | Fait d'un MidiOutputNode l'horloge maître.
+midi_clock_stop | Arrête cette horloge.
+midi_clock_status | Écrit l'état de cette horloge.
+midi_learn_fader | Attend un geste sur l'appareil pour le relier à un fader.
+midi_learn_trigger | Attend un geste sur l'appareil pour le relier à un pad.
+midi_learn_port | Attend un geste sur l'appareil pour le relier à une entrée.
+midi_learn_cancel | Annule l'attente.
+midi_bindings | Nombre de liaisons MIDI ; les écrit dans le terminal.
+midi_bindings_json | Lit ou remplace les liaisons, en JSON.
+midi_clear_bindings | Retire toutes les liaisons MIDI.
+## Les manettes et les liaisons
+gamepad_plug | Branche ou débranche une manette simulée, pour essai.
+gamepad_move | Bouge une commande de la manette simulée : `leftStickX`, `buttonA`… De -1 à 1 pour un stick, 0 ou 1 pour un bouton.
+gamepad_count | Rend le nombre de manettes connues. Avec `true`, refait la recherche.
+gamepad_profile | Applique des liaisons de manette, par leur fichier.
+learn_start | Attend un geste pour relier une commande à une entrée, comme **Learn** dans le Learn Panel.
+learn_pending | Dit si le Learn Panel attend un geste.
+learn_clear | Annule l'attente et efface toutes les liaisons du Learn Panel.
+rack_learn_gamepad | Attend un bouton de manette pour un nœud, comme **G** dans l'Effect Rack.
+## OSC et Art-Net
+osc_send | Envoie un message OSC avec un nombre décimal.
+osc_send_int | Envoie un message OSC avec un nombre entier.
+osc_send_group | Envoie le même nombre à plusieurs adresses OSC, dans un seul groupe (`#bundle`).
+udp_port_free | Dit si un port UDP est libre sur cet ordinateur.
+artnet_send | Montre dans le terminal le paquet Art-Net de ces canaux, de 0 à 1. N'envoie rien.
+artnet_quick_assign | Relie d'un coup les canaux d'un ArtnetOutputNode à l'analyse du son. Il faut un AudioAnalyzerNode.
+## Les sorties
+output_add | Ajoute une sortie et rend son numéro.
+output_remove | Retire une sortie.
+output_list | Écrit la liste des sorties.
+outputs | Rend la liste des sorties.
+output_state | Rend l'état complet d'une sortie.
+output_open | Ouvre la sortie simple, d'une taille donnée.
+output_close | Ferme la sortie simple.
+output_fullscreen | Met la sortie simple en plein écran, ou en revient.
+output_resolution | Change la taille de la sortie simple.
+output_size | Change la taille d'une sortie.
+output_rect | Rend la place de la fenêtre d'une sortie sur les écrans.
+output_cover | Met une sortie en plein écran.
+output_monitor | Place une sortie sur un écran.
+output_share | Partage l'image d'une sortie sous un nom ; un nom vide arrête. Sans effet : le partage d'image n'est pas inclus.
+output_warp | Place les quatre coins de l'image d'une sortie.
+output_warp_reset | Remet les coins à leur place.
+output_warp_panic | Remet les coins de toutes les sorties à leur place.
+output_blend | Règle les bords fondus d'une sortie.
+output_blend_reset | Retire les bords fondus.
+output_gridwarp | Déplace un point de la grille d'une sortie.
+output_gridwarp_reset | Remet la grille à plat.
+wizard_start | Commence le calage en quatre clics.
+wizard_click | Pose un coin pendant le calage.
+wizard_cancel | Abandonne le calage.
+wizard_state | Rend l'état du calage.
+calibrating | Rend le nombre de coins déjà posés, ou -1 si aucun calage n'est en cours.
+output_click | Clique dans la fenêtre d'une sortie : numéro, puis place de 0 à 1 depuis le haut à gauche.
+output_escape | Appuie sur Échap dans la fenêtre d'une sortie.
+zone_add | Ajoute une zone au Surface Editor et rend son numéro.
+zone_remove | Retire une zone.
+zone_assign | Relie une zone à une sortie.
+zone_camera | Donne sa caméra à une zone, ou la lui retire : numéro, oui ou non, place, tour, inclinaison, angle de vue.
+zone_list | Écrit la liste des zones.
+zone_output | Rend la sortie d'une zone : -1 si elle n'en a pas, -2 si la zone n'existe pas.
+surface_chords | Rend les accords proposés par **Capture Scene** du Surface Editor.
+master_view | Ouvre ou ferme la Master View.
+screens | Rend les écrans branchés.
+shown_images | Rend l'image envoyée aux sorties et l'image affichée.
+spout_enable | Allume le partage d'image d'une sortie. Sans effet, pour la même raison.
+spout_disable | Arrête ce partage.
+ndi_status | Écrit l'état de l'envoi NDI.
+texture_receiver_test | Essai : dit quel moyen de partage d'image est actif.
+output_color | Rend la couleur d'un point de l'image projetée, de 0 à 1 depuis le haut à gauche.
+## Les panneaux, le clavier et la souris
+show_panel | Ouvre ou ferme un panneau.
+panel_visible | Dit si un panneau est ouvert.
+focus_panel | Donne le clavier à un panneau.
+on_panel | Dit si un point tombe sur la partie visible d'un panneau.
+palette_find | Rend ce que la palette de commandes trouve pour un texte.
+palette_run | Lance la première commande que la palette trouve pour un texte.
+popup_open | Dit si un menu ou une fenêtre surgissante est ouvert.
+press | Appuie sur une touche, avec ou sans Ctrl, Maj ou Alt.
+hold_key | Tient une touche, ou la relâche.
+hold_shift | Tient ou relâche la touche Maj.
+mouse | Place la souris, bouton gauche appuyé ou non.
+mouse_wheel | Tourne la molette.
+mouse_state | Rend la position de la souris, l'état du bouton gauche et la fenêtre survolée.
+ui_state | Rend l'état des panneaux et des outils.
+toast_showing | Dit si un message passager contient ce texte.
+toast_clear | Efface les messages passagers.
+close_window | Demande la fermeture de la fenêtre.
+setting | Change une préférence : `viewportScale`, `fontSize`, `communityCacheTTL` ou `defaultBPM`.
+user_folder | Rend le chemin d'un dossier de l'utilisateur.
+user_dir_overridden | Dit si `BBFX_USER_DIR` déplace les dossiers de l'utilisateur.
+is_openable_link | Dit si un lien peut être ouvert (http et https seulement).
+panel_rect | Rend la place et la taille d'un panneau.
+## L'export
+export_start | Lance l'export : dossier, taille, images par seconde, durée.
+export_stop | Arrête l'export.
+exporting | Dit si un export est en cours.
+export_frames | Nombre d'images écrites.
+export_error | Rend l'erreur de l'export, ou un texte vide.
+export_part | Exporte une partie : fichier ou dossier, taille, images par seconde, début et fin en battements. Un nom en `.mp4` fait une vidéo.
+export_total | Rend le nombre d'images à faire.
+replay | Rejoue la musique et la scène depuis un battement, à pas fixe, comme un export : deux passages donnent la même image. Sans battement, revient au direct.
+ffmpeg | Rend l'emplacement de ffmpeg, vide s'il manque.
+## Les plugins et la communauté
+plugin_scan | Relit les dossiers de plugins.
+plugin_list | Rend la liste des plugins.
+plugin_info | Rend la fiche d'un plugin.
+plugin_validate | Contrôle le manifeste d'un dossier de plugin.
+plugin_user_dir | Rend le dossier des plugins de l'utilisateur.
+plugin_load | Charge un plugin.
+plugin_enable | Active un plugin.
+plugin_disable | Désactive un plugin.
+plugin_unload | Décharge un plugin.
+plugin_log | Rend les messages d'un plugin.
+plugin_sandbox_violation | Essai : note un accès interdit au nom d'un plugin.
+plugin_test_permissions | Essai des droits des plugins.
+plugin_new_wizard | Crée un plugin à partir d'un modèle.
+plugin_hotreload_trigger | Relit les plugins modifiés.
+plugin_export_subgraph | Exporte les nœuds sélectionnés en plugin.
+plugin_export_scene | Exporte la scène en plugin.
+plugin_export_output | Exporte les sorties en plugin.
+community_refresh | Relit le catalogue en ligne.
+community_search | Cherche dans le catalogue.
+community_load_json | Charge un catalogue depuis un fichier.
+community_size | Nombre de plugins du catalogue.
+github_auth | Commence la connexion à GitHub.
+github_publish_dry_run | Prépare une publication sans rien envoyer.
+install_refusal | Dit pourquoi un plugin de la galerie en ligne serait refusé.
+## Un show sur plusieurs PC
+link_lead | Conduit le show : les autres PC suivent celui-ci. Rend le code à donner.
+link_join | Rejoint le PC qui conduit : son adresse, et le code la première fois.
+link_stop | Quitte le show partagé.
+link_state | Rend l'état : rôle, code, PC trouvés, PC qui suivent, écart.
+link_look | Cherche les PC du réseau.
+link_name | Donne un nom à ce PC.
+link_fader | Partage un fader, ou cesse de le partager.
+link_dismiss | Renvoie un PC qui suit.
+link_forget | Oublie tous les PC déjà acceptés.
+link_notes | Rend les messages du panneau **Network**.
+link_mute | Essai : coupe la liaison sans la fermer.
+link_version | Essai : annonce une autre version.
+link_skew | Essai : décale l'horloge de ce PC.
+## Les commandes à distance
+remote_set | Ouvre ou ferme les commandes à distance, avec le mot de passe et l'accès complet.
+remote_open | Dit si les commandes à distance sont ouvertes.
+remote_visitors | Rend les programmes reliés.
+remote_dismiss | Renvoie un programme relié.
+visitor | Essai : relie un programme d'essai.
+visitor_say | Essai : fait parler le programme d'essai.
+visitor_state | Essai : rend ce que le programme d'essai a reçu.
+visitors_leave | Essai : fait partir les programmes d'essai.
+## Le réseau
+http_get_sync | Lit une adresse web et attend la réponse.
+http_pump | Traite les réponses arrivées.
+http_wait_idle | Attend la fin des lectures en cours.
+http_sha256 | Calcule l'empreinte SHA-256 d'un fichier.
+## Les essais
+test | Lance la suite d'essais interne et rend le nombre d'échecs.
+run_ui_tests | Lance les essais d'interface, tous ou ceux qui contiennent un texte.
+ui_tests_result | Rend le résultat des essais d'interface.
+each_frame | Appelle une fonction à chaque image.
+_each_frame | Usage interne : la fonction donnée à `each_frame`.
+quit | Ferme le programme avec un code de retour.
+expect_verdict | Annonce qu'un script d'essai rendra un verdict.
+frame_errors | Rend les erreurs survenues pendant les images.
+forget_errors | Oublie les erreurs qui contiennent un texte.
+keep_running | Garde le programme ouvert à la fin d'un script.
+is_running | Dit si le programme tourne encore.
+crash | Provoque un arrêt brutal, pour essayer la récupération.
+update_cost | Mesure la durée de calcul d'un nœud.
+debug_build | Dit si le programme est une version Debug.
+version | Rend la version du programme.
+lua_eval | Exécute une ligne de Lua.
+help | Écrit la liste des commandes principales.
+console_complete | Complète une ligne comme la touche Tab ; rend la ligne et le nombre de choix.
+noise_test | Essai de `bbfx.noise`.
+noise_gpu_test | Essai du bruit calculé par la carte graphique.
+sdf_test | Essai de `bbfx.sdf`.
+fractal_test | Essai de `bbfx.fractals`.
+lsystem_test | Essai de `bbfx.lsystem`.
+rtt_test | Essai du rendu dans une texture.
+fb_save_test | Essai de l'enregistrement d'image.
+media_video | Ouvre une vidéo avec `bbfx.media`.
+images_load | Ouvre une image avec `bbfx.images`.
+sequences_load | Ouvre une suite d'images avec `bbfx.sequences`.
+models_import | Importe un objet 3D avec `bbfx.models`.
+perf_report | Rend les mesures du Performance Meter.
+perf_detail | Demande ou arrête la mesure détaillée.
+perf_clear | Oublie les mesures.
+compiler_threads | Nombre de shaders que la carte graphique prépare à côté de l'image. 0 = aucun, c'est le réglage de BBFx ; -1 = la carte ne le dit pas.
+graphics_memory | Rend la mémoire graphique prise par BBFx, en mégaoctets.
+prepare_graphics | Refait la préparation du premier démarrage.
+programs_recalled | Rend le nombre de programmes graphiques repris du lancement d'avant.
+steady | Rend l'horloge du PC, en secondes.
+other_load | Rend la part du processeur prise par les autres programmes, de 0 à 1.
+settings_path | Rend l'emplacement du fichier de réglages.
+fault | Provoque un arrêt brutal, par une adresse interdite ou par `abort`.
+break_frame | Provoque une erreur au milieu du dessin de l'interface.

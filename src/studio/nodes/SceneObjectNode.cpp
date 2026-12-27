@@ -1,9 +1,11 @@
 #include "SceneObjectNode.h"
 #include "../../core/Preload.h"
 #include "../../core/Meter.h"
+#include "Covering.h"
 #include "Placed.h"
 #include "../render/Matter.h"
 #include "../../fx/Picture.h"
+#include "../../fx/ShaderFxNode.h"
 #include "../../fx/MeshTexCoords.h"
 #include "EntityRef.h"
 #include "../../core/Animator.h"
@@ -17,10 +19,19 @@
 #include <OgreTextureManager.h>
 #include <cmath>
 #include <iostream>
+#include <set>
 
 namespace bbfx {
 
 static int sSceneObjCounter = 0;
+static constexpr const char* kPlacePorts[] = {"position.x", "position.y", "position.z", "scale.x", "scale.y", "scale.z",
+                                              "rotation.x", "rotation.y", "rotation.z"};
+static constexpr const char* kObjectMark = "bbfx_object";      // sur le nœud OGRE d'un objet
+
+static Ogre::Quaternion turned(const Ogre::Vector3& degrees) {
+    return Ogre::Quaternion(Ogre::Degree(degrees.y), Ogre::Vector3::UNIT_Y) * Ogre::Quaternion(Ogre::Degree(degrees.x), Ogre::Vector3::UNIT_X)
+         * Ogre::Quaternion(Ogre::Degree(degrees.z), Ogre::Vector3::UNIT_Z);
+}
 
 SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* scene)
     : AnimationNode(name), mScene(scene)
@@ -44,6 +55,7 @@ SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* sc
     ParamDef parentDef;
     parentDef.name = "parent_node"; parentDef.label = "Parent"; parentDef.type = ParamType::STRING;
     parentDef.stringVal = "";
+    parentDef.tooltip = "Carries this object: it follows its moves, its turns and its size. Position, scale and rotation become relative to it.";
     mSpec.addParam(parentDef);
 
     setParamSpec(&mSpec);
@@ -104,6 +116,8 @@ void SceneObjectNode::createDefaultObject() {
     if (meshParam && !meshParam->stringVal.empty()) meshName = meshParam->stringVal;
     mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(getName() + "_sn_" + id);
     Meter::own(*mSceneNode, *this);
+    mSceneNode->getUserObjectBindings().setUserAny(kObjectMark, Ogre::Any(true));
+    mHolder = mScene->getRootSceneNode();
     if (!isMeshReady(meshName)) return;         // `update` le posera
     mCurrentMesh = meshName;
 
@@ -191,23 +205,9 @@ void SceneObjectNode::update() {
         onLinkChanged();
     }
 
+    followCarrier();
     auto& in = getInputs();
-
-    // Effective offsets: when DAG Priority is ON, zero offset on axes with active DAG links.
-    Ogre::Vector3 effPos = mOffsetPos;
-    Ogre::Vector3 effRot = mOffsetRot;
-    Ogre::Vector3 effScl = mOffsetScale;
-    if (mDAGPriority) {
-        if (mLinkedPosX) effPos.x = 0.0f;
-        if (mLinkedPosY) effPos.y = 0.0f;
-        if (mLinkedPosZ) effPos.z = 0.0f;
-        if (mLinkedRotX) effRot.x = 0.0f;
-        if (mLinkedRotY) effRot.y = 0.0f;
-        if (mLinkedRotZ) effRot.z = 0.0f;
-        if (mLinkedSclX) effScl.x = 1.0f;
-        if (mLinkedSclY) effScl.y = 1.0f;
-        if (mLinkedSclZ) effScl.z = 1.0f;
-    }
+    const auto [effPos, effRot, effScl] = effectiveOffsets();
 
     // Position & Scale: always set ABSOLUTE values (DAG + offset).
     // These don't compound because we set, not add.
@@ -238,24 +238,15 @@ void SceneObjectNode::update() {
 
     if (rotFromDAG && std::isfinite(dagRx) && std::isfinite(dagRy) && std::isfinite(dagRz)) {
         // DAG ports drive rotation — set absolute orientation from DAG + offset
-        float rx = dagRx + effRot.x, ry = dagRy + effRot.y, rz = dagRz + effRot.z;
-        Ogre::Quaternion qx(Ogre::Degree(rx), Ogre::Vector3::UNIT_X);
-        Ogre::Quaternion qy(Ogre::Degree(ry), Ogre::Vector3::UNIT_Y);
-        Ogre::Quaternion qz(Ogre::Degree(rz), Ogre::Vector3::UNIT_Z);
-        mSceneNode->setOrientation(qy * qx * qz);
+        mSceneNode->setOrientation(turned({dagRx + effRot.x, dagRy + effRot.y, dagRz + effRot.z}));
         mTurned = true;
-    } else if (mTurned) {
-        // De retour à zéro : l'objet se redresse, puis un script relié peut de nouveau le tourner.
-        mSceneNode->setOrientation(Ogre::Quaternion::IDENTITY);
+    } else {
+        // De retour à zéro, l'objet se redresse. Sinon, ce qui a changé depuis l'image d'avant vient d'un script relié.
+        if (mTurned) mScriptTurn = Ogre::Quaternion::IDENTITY;
+        else if (const auto& now = mSceneNode->getOrientation(); now != mShownTurn) mScriptTurn = now;
         mTurned = false;
-    } else if (effRot != Ogre::Vector3::ZERO) {
-        // No DAG rotation — Lua script may control via entity link (setOrientation each frame).
-        // Compose gizmo offset ON TOP of whatever Lua set. Safe: Lua resets base each frame.
-        Ogre::Quaternion current = mSceneNode->getOrientation();
-        Ogre::Quaternion qx(Ogre::Degree(effRot.x), Ogre::Vector3::UNIT_X);
-        Ogre::Quaternion qy(Ogre::Degree(effRot.y), Ogre::Vector3::UNIT_Y);
-        Ogre::Quaternion qz(Ogre::Degree(effRot.z), Ogre::Vector3::UNIT_Z);
-        mSceneNode->setOrientation(current * qy * qx * qz);
+        mSceneNode->setOrientation(mScriptTurn * turned(effRot));
+        mShownTurn = mSceneNode->getOrientation();
     }
 
     // L'entrée décide ; la case de l'Inspecteur l'écrit quand on la change. Timeline et faders agissent donc aussi.
@@ -263,7 +254,108 @@ void SceneObjectNode::update() {
     const auto* box = mSpec.getParam("visible");
     if (box && mLinkedVis) mVisibleSetting = !box->boolVal;         // lien retiré : la case reprend la main
     else if (box && std::exchange(mVisibleSetting, box->boolVal) != box->boolVal) visible->setValue(box->boolVal ? 1.0f : 0.0f);
-    mSceneNode->setVisible(visible->getValue() >= 0.5f && mEnabled && mUserVisible && !mFxHidden);
+    show(isNodeVisible() && !mFxHidden);
+}
+
+SceneObjectNode::Offsets SceneObjectNode::effectiveOffsets() const {
+    Offsets own{mOffsetPos, mOffsetRot, mOffsetScale};
+    if (!mDAGPriority) return own;
+    // Un axe animé par un lien ne garde pas le décalage des poignées.
+    const bool pos[] = {mLinkedPosX, mLinkedPosY, mLinkedPosZ}, rot[] = {mLinkedRotX, mLinkedRotY, mLinkedRotZ},
+               scale[] = {mLinkedSclX, mLinkedSclY, mLinkedSclZ};
+    for (int axis = 0; axis < 3; ++axis) {
+        if (pos[axis]) own.pos[axis] = 0.0f;
+        if (rot[axis]) own.rot[axis] = 0.0f;
+        if (scale[axis]) own.scale[axis] = 1.0f;
+    }
+    return own;
+}
+
+void SceneObjectNode::show(bool visible) {
+    mSceneNode->setVisible(visible, false);
+    for (auto* child : mSceneNode->getChildren())
+        if (auto* node = static_cast<Ogre::SceneNode*>(child); !node->getUserObjectBindings().getUserAny(kObjectMark).has_value())
+            node->setVisible(visible);
+}
+
+// ── Attache ─────────────────────────────────────────────────────────────────
+
+/// L'objet que nomme le réglage, qu'il puisse porter celui-ci ou non.
+static SceneObjectNode* namedCarrier(const SceneObjectNode& object) {
+    const auto& name = object.getParamSpec()->getParam("parent_node")->stringVal;
+    auto* animator = name.empty() ? nullptr : Animator::instance();
+    return animator ? dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode(name)) : nullptr;
+}
+
+bool SceneObjectNode::canHangFrom(const SceneObjectNode& other) const {
+    if (other.mScene != mScene || !other.mSceneNode) return false;
+    std::set<const SceneObjectNode*> seen;
+    for (const auto* at = &other; at && seen.insert(at).second; at = namedCarrier(*at))
+        if (at == this) return false;
+    return true;
+}
+
+SceneObjectNode* SceneObjectNode::getCarrier() const {
+    auto* named = namedCarrier(*this);
+    return named && canHangFrom(*named) ? named : nullptr;
+}
+
+void SceneObjectNode::followCarrier() {
+    auto* carrier = getCarrier();
+    auto* wanted = carrier ? carrier->mSceneNode : mScene->getRootSceneNode();
+    auto* now = mSceneNode->getParent();        // vide si le porteur vient d'être supprimé
+    if (now && wanted == mHolder) return;
+    if (now) now->removeChild(mSceneNode);
+    wanted->addChild(mSceneNode);
+    mHolder = wanted;
+}
+
+SceneObjectNode::Hold SceneObjectNode::getHold() const {
+    Hold hold{mSpec.getParam("parent_node")->stringVal, {}};
+    for (std::size_t i = 0; i < hold.place.size(); ++i) hold.place[i] = getInputs().at(kPlacePorts[i])->getValue();
+    return hold;
+}
+
+void SceneObjectNode::setHold(const Hold& hold) {
+    mSpec.getParam("parent_node")->stringVal = hold.carrier;
+    for (std::size_t i = 0; i < hold.place.size(); ++i) getInputs().at(kPlacePorts[i])->setValue(hold.place[i]);
+}
+
+void SceneObjectNode::attachTo(const std::string& carrier) {
+    auto* setting = mSpec.getParam("parent_node");
+    if (!mSceneNode) {
+        setting->stringVal = carrier;
+        return;
+    }
+    const auto place = mSceneNode->_getDerivedPosition(), size = mSceneNode->_getDerivedScale();
+    const auto turn = mSceneNode->_getDerivedOrientation();
+    setting->stringVal = carrier;
+    followCarrier();
+
+    auto* holder = mSceneNode->getParentSceneNode();
+    const auto at = holder->convertWorldToLocalPosition(place);
+    const auto own = holder->convertWorldToLocalOrientation(turn);
+    auto scale = size;
+    for (int axis = 0; axis < 3; ++axis)
+        if (const float from = holder->_getDerivedScale()[axis]; std::abs(from) > 1e-6f) scale[axis] /= from;
+    mSceneNode->setPosition(at);
+    mSceneNode->setOrientation(own);
+    mSceneNode->setScale(scale);
+
+    const auto offsets = effectiveOffsets();
+    Ogre::Matrix3 matrix;
+    own.ToRotationMatrix(matrix);
+    Ogre::Radian yaw, pitch, roll;
+    matrix.ToEulerAnglesYXZ(yaw, pitch, roll);
+    const Ogre::Vector3 angles(pitch.valueDegrees(), yaw.valueDegrees(), roll.valueDegrees());
+    const bool scripted = !mTurned && mScriptTurn != Ogre::Quaternion::IDENTITY;    // tourné par un script : il recommence à chaque image
+    const auto put = [&](int port, float value) { getInputs().at(kPlacePorts[port])->setValue(std::abs(value) < 1e-3f ? 0.0f : value); };
+    for (int axis = 0; axis < 3; ++axis) {
+        put(axis, at[axis] - offsets.pos[axis]);
+        put(3 + axis, offsets.scale[axis] != 0.0f ? scale[axis] / offsets.scale[axis] : scale[axis]);
+        if (!scripted) put(6 + axis, angles[axis] - offsets.rot[axis]);
+    }
+    if (!scripted) mTurned = true;      // l'image d'après reprend les entrées, même toutes à zéro
 }
 
 void SceneObjectNode::dress() {
@@ -274,10 +366,18 @@ void SceneObjectNode::dress() {
     }
     // Une matière introuvable est signalée, l'objet garde la sienne ; elle est posée dès qu'elle existe.
     const auto& wanted = mSpec.getParam("material")->stringVal;
-    const bool missing = !wanted.empty() && wanted != mCurrentMaterial
+    const bool missing = !wanted.empty() && wanted != mOwnMaterial
         && !Ogre::MaterialManager::getSingleton().getByName(wanted, Ogre::RGN_AUTODETECT);
     setErrorText(mMeshError.empty() && missing ? "Material not found: " + wanted : mMeshError);
-    const std::string chosen = missing || (wanted != mCurrentMaterial && !Preload::instance().ready(wanted)) ? mCurrentMaterial : wanted;
+    if (!missing && wanted != mOwnMaterial && Preload::instance().ready(wanted)) mOwnMaterial = wanted;
+    const auto cover = Covering::materialFor(*this);
+    const std::string chosen = cover.empty() ? mOwnMaterial : cover;
+    // Un shader se pose par-dessus : ce qu'il couvre est d'abord remis, puis il reçoit son image.
+    auto* shader = ShaderFxNode::wornBy(*this);
+    const std::string over = shader ? shader->getMaterial()->getName() : std::string();
+    const bool changed = over != mShader || (shader && mShaderVersion != mEntityVersion);
+    mShader = over;
+    mShaderVersion = mEntityVersion;
     if (const auto picture = linkedPicture(*this, "material_source"); !picture.empty()) {
         if (!mPainted) {
             mPainted = std::make_unique<OwnMatter>("BBFx/PlainMatter");
@@ -286,16 +386,24 @@ void SceneObjectNode::dress() {
         mPainted->wear(chosen, picture, std::max(valueOf(*this, "screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
         layPicture();
         const int part = mSpec.getParam("picture_part")->intVal, count = static_cast<int>(entity->getNumSubEntities());
-        if (mPaintedVersion != mEntityVersion || mPaintedPart != part || mCurrentMaterial != chosen) {
+        if (shader) shader->show(picture);
+        if (changed || mPaintedVersion != mEntityVersion || mPaintedPart != part || mCurrentMaterial != chosen) {
             wearOwnMaterials(*entity, chosen);
             if (part <= 0 || part > count) entity->setMaterial(mPainted->get());
             else entity->getSubEntity(part - 1)->setMaterial(mPainted->get());
+            if (shader) entity->setMaterial(shader->getMaterial());
         }
         mPaintedVersion = mEntityVersion;
         mPaintedPart = part;
         return;
     }
-    if (chosen != mCurrentMaterial || mPainted) wearOwnMaterials(*entity, chosen);
+    if (changed || chosen != mCurrentMaterial || mPainted) {
+        wearOwnMaterials(*entity, chosen);
+        if (shader && entity->getNumSubEntities() > 0) {
+            shader->show(ShaderFxNode::pictureOf(entity->getSubEntity(0)->getMaterial()));
+            entity->setMaterial(shader->getMaterial());
+        }
+    }
     mPainted.reset();
 }
 
@@ -375,6 +483,7 @@ void SceneObjectNode::onLinkChanged() {
 
 bool SceneObjectNode::isNodeVisible() const {
     if (!mEnabled || !mUserVisible) return false;
+    if (const auto* carrier = getCarrier(); carrier && !carrier->isNodeVisible()) return false;     // un objet caché cache ce qu'il porte
     const auto* box = mSpec.getParam("visible");
     if (box && box->boolVal != mVisibleSetting && !mLinkedVis) return box->boolVal;      // case changée à l'instant
     return getInputs().at("visible")->getValue() >= 0.5f;
@@ -383,14 +492,14 @@ bool SceneObjectNode::isNodeVisible() const {
 void SceneObjectNode::setEnabled(bool en) {
     bool wasDisabled = !mEnabled;
     AnimationNode::setEnabled(en);
-    if (mSceneNode) mSceneNode->setVisible(en && mUserVisible);
+    if (mSceneNode) show(isNodeVisible() && !mFxHidden);
     // Re-apply current port values immediately so rotation/position resume
     if (en && wasDisabled && mSceneNode) update();
 }
 
 void SceneObjectNode::setUserVisible(bool v) {
     AnimationNode::setUserVisible(v);
-    if (mSceneNode) mSceneNode->setVisible(v && mEnabled);
+    if (mSceneNode) show(isNodeVisible() && !mFxHidden);
 }
 
 void SceneObjectNode::cleanup() {

@@ -1,6 +1,7 @@
 #include "AudioCapture.h"
 #include "Music.h"
 #include <SDL3/SDL_audio.h>
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
 #include <iostream>
@@ -40,6 +41,11 @@ std::shared_ptr<AudioCapture> AudioCapture::shared() {
         }
     }
     return capture;
+}
+
+void AudioCapture::noteEvent(const SDL_Event& event) {
+    if (event.type != SDL_EVENT_AUDIO_DEVICE_ADDED || !event.adevice.recording) return;
+    if (const auto capture = sShared.lock(); capture && !capture->isRunning()) capture->start();
 }
 
 // Fil du micro : ni verrou, ni allocation, ni affichage.
