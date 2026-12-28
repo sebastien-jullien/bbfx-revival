@@ -13,7 +13,7 @@ Un `TextureNode` est créé et relié. Tu peux aussi faire glisser l'image sur l
 ![Les textures, avec leurs vignettes.](../images/asset_browser_2.webp)
 *Les textures, avec leurs vignettes.*
 
-Pour une image à toi (`.png`, `.jpg`, `.tga`, `.dds` ou `.bmp`), copie-la dans `resources\materials\textures`, à côté de `bbfx-studio.exe`, puis relance BBFx.
+Pour une image à toi (`.png`, `.jpg`, `.tga`, `.dds` ou `.bmp`), copie-la dans `resources\materials\textures`, à côté du programme, puis relance BBFx.
 
 Choisis ensuite le `TextureNode` dans le graphe pour le régler dans l'Inspector. **Texture** change l'image : passe la souris sur une image pour l'essayer, clique pour la garder. **Lighting** change l'aspect :
 

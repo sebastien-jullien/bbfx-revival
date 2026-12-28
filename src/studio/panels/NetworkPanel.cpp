@@ -26,9 +26,7 @@ template <class Change> static void changeSettings(Change change) {
 void NetworkPanel::note(const std::string& text) {
     char hour[16] = {};
     const std::time_t now = std::time(nullptr);
-    std::tm local{};
-    localtime_s(&local, &now);
-    std::strftime(hour, sizeof hour, "%H:%M:%S  ", &local);
+    std::strftime(hour, sizeof hour, "%H:%M:%S  ", std::localtime(&now));
     mNotes.push_back(hour + text);
     if (mNotes.size() > 100) mNotes.pop_front();
 }

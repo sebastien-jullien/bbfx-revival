@@ -156,6 +156,15 @@ double Song::write(const std::string& folder) {
     for (auto& [name, stem] : mStems) {
         const Room room = mRooms.count(name) ? mRooms[name] : Room{};
         auto& send = mSends[name];
+        for (const Hush& hush : mHushes) {
+            if (std::find(hush.stems.begin(), hush.stems.end(), name) == hush.stems.end()) continue;
+            const double from = seconds(hush.from) * kRate, to = seconds(hush.to) * kRate, out = 0.012 * kRate, in = 0.002 * kRate;
+            for (auto i = static_cast<std::size_t>(from); i < std::min(stem.size(), static_cast<std::size_t>(to)); ++i) {
+                const double at = static_cast<double>(i);
+                const auto left = static_cast<float>(std::max({0.0, 1.0 - (at - from) / out, 1.0 - (to - at) / in}));
+                for (Stereo* s : {&stem, &send}) { s->l[i] *= left; s->r[i] *= left; }
+            }
+        }
         reverb(send, room.seconds, room.size, room.damp, room.preDelay, 1.0, 220);
         for (std::size_t i = 0; i < stem.size(); ++i) { stem.l[i] += send.l[i]; stem.r[i] += send.r[i]; }
         send = Stereo();

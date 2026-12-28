@@ -58,4 +58,4 @@ Beaucoup de nœuds n'ont même pas besoin de ce lien. Les [essaims, les textes, 
 
 Pour un DJ ou un groupe, coche **Listen to the microphone** dans le panneau **Music**. Tout ce qui bouge en musique suit alors ce que le micro entend, `MusicNode` compris. Un morceau qui joue passe toujours avant le micro.
 
-BBFx prend l'entrée son par défaut de Windows. Pour un travail plus fin, fréquence par fréquence, voir [Écouter une entrée son](son-tempo.md).
+BBFx prend l'entrée son par défaut du système. Pour un travail plus fin, fréquence par fréquence, voir [Écouter une entrée son](son-tempo.md).

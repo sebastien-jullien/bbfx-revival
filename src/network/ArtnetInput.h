@@ -53,9 +53,7 @@ public:
                          const std::vector<uint8_t>& data);
 
     /// Construct an Art-Net ArtDMX packet for `universe` with `data`
-    /// (0..512 bytes). Symmetric with ArtnetOutputNode::buildPacket and
-    /// shared here so bbfx-core can build packets without depending on
-    /// the studio target.
+    /// (0..512 bytes). The Studio's nodes and `bbfx.artnet.send` use this one.
     static std::vector<uint8_t> buildDmxPacket(int universe,
                                                  const std::vector<uint8_t>& data,
                                                  uint8_t sequence);
@@ -91,10 +89,12 @@ private:
     // Atomique : écrit par stop() (thread principal) et lu par listenLoop()
     // (thread réseau) — sinon data race sur le handle de socket.
 #ifdef _WIN32
-    std::atomic<uintptr_t> mSocket{~uintptr_t(0)};
+    using Handle = uintptr_t;
 #else
-    std::atomic<int> mSocket{-1};
+    using Handle = int;
 #endif
+    static constexpr Handle kNone = static_cast<Handle>(-1);
+    std::atomic<Handle> mSocket{kNone};
 };
 
 } // namespace bbfx

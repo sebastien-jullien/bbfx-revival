@@ -53,6 +53,8 @@ public:
     /// Chemin reçu en ligne de commande : relatif au dossier de lancement s'il y existe,
     /// sinon au dossier du programme.
     static std::string fromCommandLine(const std::string& argument);
+    /// Chemin d'une adresse `file://`, telle que la donnent certains bureaux de Linux.
+    static std::string fromFileUrl(const std::string& url);
     /// Fichier à écrire, demandé en ligne de commande : relatif au dossier de lancement.
     static std::string outputFromCommandLine(const std::string& argument);
 

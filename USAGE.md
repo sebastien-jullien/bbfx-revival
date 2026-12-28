@@ -1,4 +1,4 @@
-# BBFx — Usage (v3.6.1)
+# BBFx — Usage (v3.6.2)
 
 Options, variables, folders and everyday commands, on one page. To learn BBFx, start with the
 [user manual](docs/user_manual.md); in French, with [your first show](docs/premier_show.md) and the
@@ -33,8 +33,8 @@ From the root of the repository, in PowerShell:
 | `.\bbfx-studio lua\demos\demo_midi_live.lua` | Runs a script |
 | `.\run-demo.ps1 demo_geosphere.lua` | Runs a script with the engine alone (`-Release` for the fast version) |
 
-In Git Bash: `./bbfx-studio` and `./bbfx`, with `--build` and `--release`. From the delivered folder, call
-`bbfx-studio.exe` and `bbfx.exe` directly.
+On Linux and in Git Bash: `bash bbfx-studio`, `bash bbfx` and `bash run-demo.sh`, with `--build` and `--release`. From the delivered
+folder, call `bbfx-studio` and `bbfx` directly (`.exe` on Windows).
 
 Everything else is passed on to the program:
 
@@ -52,7 +52,7 @@ Everything else is passed on to the program:
 | `--uninstall <id>`, `--list-plugins`, `--validate-plugin <folder>` | Removes a plugin, lists them, checks one, then quits. The code is 0 when all is well, 1 otherwise |
 | `--deep-link <address>` | Follows a `bbfx://` address |
 
-`--d3d11` only changes the engine alone (`bbfx.exe`): the Studio always draws with OpenGL.
+`--d3d11` only changes the engine alone (`bbfx`), on Windows: the Studio always draws with OpenGL.
 
 ---
 
@@ -78,6 +78,8 @@ thing is **File → Export...** (Ctrl+E).
 ---
 
 ## Your files
+
+On Linux, `Documents\BBFx` is the folder `BBFx` of your documents, and `%APPDATA%\BBFx` is `~/.config/BBFx`.
 
 | In `Documents\BBFx` | Content |
 |---|---|
@@ -116,6 +118,10 @@ is written in the folder of the program.
 
 ```powershell
 $env:BBFX_USER_DIR = "D:\try"; .\bbfx-studio     # until this PowerShell window is closed
+```
+
+```sh
+BBFX_USER_DIR=~/try bash bbfx-studio             # Linux: for this launch only
 ```
 
 ---
@@ -176,7 +182,7 @@ The `dbg` commands do everything the interface does. They answer in the terminal
 `dbg.create` acts between two frames. `dbg.link`, `dbg.set` and `dbg.set_param` wait for a node that was just
 created; `dbg.get` does not.
 
-All 516 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
+All 518 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
 [bbfx reference](docs/documentation/reference/api-lua.md) (both in French).
 
 ---
@@ -300,5 +306,7 @@ write one: [plugin guide](docs/plugin-authoring-guide.md), [API](docs/plugin-api
 .\bbfx-tests -Only presets,ui      # some stages
 .\bbfx-tests -Config Release       # one version
 ```
+
+On Linux: `bash bbfx-tests`, with `--build`, `--only presets,ui` and `--config Release`.
 
 The report is written in `build/tests`. The stages are described in the [README](README.md#tests).

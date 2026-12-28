@@ -62,10 +62,10 @@ check("A-012", "validatePath on missing dir returns ok=false",
 -- ── Write a temporary valid manifest and validate it ────────────────────────
 -- We use io here because these are INTERNAL tests running outside the plugin
 -- sandbox. Plugins themselves never get access to io in v3.5+.
+local folders = dofile "lua/tests/folders.lua"
 local tmpDir = os.getenv("TEMP") or os.getenv("TMP") or "/tmp"
 local testPluginDir = tmpDir .. "/bbfx_test_plugin_lot_a"
-os.execute('mkdir "' .. testPluginDir .. '" 2>NUL')
-os.execute('mkdir "' .. testPluginDir .. '" 2>/dev/null')
+folders.make(testPluginDir)
 
 local manifestOK = [[
 {
@@ -177,8 +177,7 @@ check("A-017", "validatePath rejects incompatible bbfx_version",
 -- ── Cleanup test plugin ─────────────────────────────────────────────────────
 os.remove(testPluginDir .. "/manifest.json")
 os.remove(testPluginDir .. "/init.lua")
-os.execute('rmdir "' .. testPluginDir .. '" 2>NUL')
-os.execute('rmdir "' .. testPluginDir .. '" 2>/dev/null')
+folders.remove(testPluginDir)
 
 -- ── Summary ─────────────────────────────────────────────────────────────────
 print("\n--------------------------------------------------------------")

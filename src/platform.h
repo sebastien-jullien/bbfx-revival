@@ -12,9 +12,11 @@
 //                 Plugin_ParticleFX
 //
 //   Linux (BBFX_LINUX):
-//     - Renderer: "Vulkan Rendering Subsystem"
-//     - Plugins:  RenderSystem_Vulkan, RenderSystem_GL3Plus,
-//                 Plugin_OctreeSceneManager, Plugin_ParticleFX
+//     - Renderer: "OpenGL 3+ Rendering Subsystem"
+//     - Plugins:  RenderSystem_GL3Plus, Plugin_OctreeSceneManager,
+//                 Plugin_ParticleFX
+//     - Fenêtres : X11, et XWayland sous Wayland, où un programme ne peut pas
+//       placer lui-même ses fenêtres sur un écran choisi.
 //
 
 #if defined(_WIN32)
@@ -38,9 +40,8 @@
   #endif
 #else
   #define BBFX_LINUX
-  #define BBFX_OGRE_RENDERER "Vulkan Rendering Subsystem"
-  #define BBFX_OGRE_PLUGINS  {"RenderSystem_Vulkan", \
-                               "RenderSystem_GL3Plus", \
+  #define BBFX_OGRE_RENDERER "OpenGL 3+ Rendering Subsystem"
+  #define BBFX_OGRE_PLUGINS  {"RenderSystem_GL3Plus", \
                                "Plugin_OctreeSceneManager", \
                                "Plugin_ParticleFX", \
                                "Codec_STBI"}
@@ -57,8 +58,6 @@
     #define NOMINMAX
   #endif
   #include <windows.h>
-#else
-  #include <X11/Xlib.h>
 #endif
 
 #include <SDL3/SDL.h>
@@ -76,8 +75,7 @@ inline std::string getNativeWindowHandle(SDL_Window* win) {
     }
     return std::to_string(reinterpret_cast<uintptr_t>(hwnd));
 #else
-    auto xwin = static_cast<::Window>(SDL_GetNumberProperty(props,
-        SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
+    const auto xwin = SDL_GetNumberProperty(props, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
     if (xwin == 0) {
         throw std::runtime_error("Failed to get X11 Window from SDL3 window");
     }

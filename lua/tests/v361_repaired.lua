@@ -215,7 +215,7 @@ local function projected()
     dbg.save(old)
     local marks = 0
     edit_file(old, function(text)
-        text = text:gsub('"version"%s*:%s*"3%.6%.1"', '"version": "3.6.0"')
+        text = text:gsub('"version"%s*:%s*"' .. dbg.version():gsub("%p", "%%%0") .. '"', '"version": "3.6.0"')
         text, marks = text:gsub('"from"%s*:%s*"top"%s*,', "")
         return text
     end)
@@ -819,7 +819,7 @@ end
 local function plugin(id, needs, init)
     if bbfx.plugin.info(id) then bbfx.plugin.uninstall(id) end
     local dir = T.tmp("plugin_" .. id:gsub("%p", "_"))
-    os.execute('mkdir "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.make_folder(dir)
     local manifest = {
         id = id, name = id, version = "1.0.0", type = "Node", bbfx_version = ">=3.5", author = { name = "Essais" }, description = "Essai",
         category = "Custom", license = "MIT", entry = "init.lua", tags = { "essai" }, permissions = { "ui" },
@@ -829,7 +829,7 @@ local function plugin(id, needs, init)
         local f = assert(io.open(dir .. "/" .. name, "wb")); f:write(text); f:close()
     end
     local result = bbfx.plugin.install(dir)
-    os.execute('rmdir /S /Q "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.remove_folder(dir)
     return result.ok
 end
 
@@ -920,14 +920,14 @@ local function carried_on()
             dbg.set("mobile", port, 1); T.wait(2)
             dbg.replay(1000); T.wait(5)
             if speed then dbg.set("mobile", port, speed) end
-            T.wait(frame or 1)
+            T.frames(frame or 1)      -- compte exact : deux images ne se comparent qu'au même instant
             local thumb = dbg.image_stats().thumb
             dbg.replay()
             return thumb
         end
         local held, changed, later = picture(), picture(1.0137), picture(nil, 6)
         if name:find("vague") or name == "la rampe" then      -- à 1 tour par battement, puis 1,5 : calé de nouveau en deux battements
-            local late = far(picture(1.5, 60), (function() dbg.set("mobile", port, 1.5); T.wait(2); dbg.replay(1000); T.wait(65)
+            local late = far(picture(1.5, 60), (function() dbg.set("mobile", port, 1.5); T.wait(2); dbg.replay(1000); T.frames(65)
                 local thumb = dbg.image_stats().thumb; dbg.replay(); return thumb end)())
             T.check("REL-205 " .. name .. " rejoint le battement", late <= 2, late)
         end

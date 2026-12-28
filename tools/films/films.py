@@ -1,10 +1,11 @@
 """Fabrique les films de BBFx : un MP4 par show, puis la bande-annonce.
 
     python tools/films/films.py --studio <bbfx-studio.exe> --out <dossier> [--only ignition,nuee | --only trailer]
-        [--work <dossier>] [--music <bbfx-music.exe>]
+        [--work <dossier>] [--music <bbfx-music.exe>] [--loops <loops.exe>]
 
 Les images et le son viennent tous du Studio (`--render`). La bande-annonce a son propre montage : `annonce.py`, et ses
-plans : `annonce.lua` ; `--music` compose son morceau, `--draft` en donne vite une épreuve. Demande ffmpeg dans le PATH.
+plans : `annonce.lua` ; `--music` compose son morceau, `--loops` écrit les
+vidéos de son mur d'écrans (`ecrans.py`), `--draft` en donne vite une épreuve. Demande ffmpeg dans le PATH.
 """
 import argparse, os, subprocess, sys
 
@@ -41,8 +42,9 @@ if __name__ == "__main__":
     reader.add_argument("--studio", required=True); reader.add_argument("--out", required=True)
     reader.add_argument("--work", default=os.path.join(os.environ.get("TEMP", "."), "bbfx_films")); reader.add_argument("--only", default="")
     reader.add_argument("--draft", action="store_true"); reader.add_argument("--music", default="")
+    reader.add_argument("--loops", default="")
     options = reader.parse_args()
-    for name in ("studio", "out", "work", *(["music"] if options.music else [])): setattr(options, name, os.path.abspath(getattr(options, name)))
+    for name in ("studio", "out", "work", *(name for name in ("music", "loops") if getattr(options, name))): setattr(options, name, os.path.abspath(getattr(options, name)))
     os.makedirs(options.out, exist_ok=True); os.makedirs(options.work, exist_ok=True)
     wanted = [name for name in options.only.split(",") if name] or SHOWS + ["trailer"]
     for name in wanted: trailer(options) if name == "trailer" else film(options, name)

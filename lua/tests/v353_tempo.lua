@@ -55,12 +55,12 @@ return function()
     time:setBPM(120); T.wait(2)
     -- Le battement d'une image date de son début : il est compris entre la fin de l'image d'avant et maintenant.
     local function sample()
-        local before = os.clock()
+        local before = dbg.steady()
         T.wait(1)
-        return dbg.get("time", "beat"), before, os.clock()
+        return dbg.get("time", "beat"), before, dbg.steady()
     end
     local beat, before, clock = sample()
-    while os.clock() - clock < 2 do end
+    while dbg.steady() - clock < 2 do end
     T.wait(1)
     T.check("TMP-030 le pas donné aux animations reste à 0,1 s au plus", dbg.get("time", "dt") <= 0.1001, dbg.get("time", "dt"))
     T.wait(2)

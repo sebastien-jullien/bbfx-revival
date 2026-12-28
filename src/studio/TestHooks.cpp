@@ -84,11 +84,42 @@
 #define NOMINMAX
 #include <windows.h>
 #include <psapi.h>
+#else
+#include <ctime>
+#include <unistd.h>
 #endif
 
 namespace bbfx {
 
 namespace {
+
+/// Temps de calcul écoulé depuis le démarrage du PC, tous cœurs réunis, en secondes : en tout, au repos, et pour ce programme.
+struct ProcessorTime { double all = 0.0, idle = 0.0, mine = 0.0; };
+ProcessorTime processorTime() {
+    ProcessorTime time;
+#ifdef _WIN32
+    const auto seconds = [](const FILETIME& t) {
+        return static_cast<double>((static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime) / 1.0e7;
+    };
+    FILETIME idle, kernel, user, born, dead, myKernel, myUser;
+    if (GetSystemTimes(&idle, &kernel, &user) && GetProcessTimes(GetCurrentProcess(), &born, &dead, &myKernel, &myUser))
+        time = {seconds(kernel) + seconds(user), seconds(idle), seconds(myKernel) + seconds(myUser)};
+#else
+    std::string label;
+    std::ifstream stat("/proc/stat");       // utilisateur, nice, système, repos, attente du disque, interruptions, volé
+    double value = 0.0;
+    stat >> label;
+    for (int i = 0; i < 8 && stat >> value; ++i) {
+        time.all += value;
+        if (i == 3 || i == 4) time.idle += value;
+    }
+    const double perSecond = static_cast<double>(sysconf(_SC_CLK_TCK));
+    timespec mine{};
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &mine);
+    time = {time.all / perSecond, time.idle / perSecond, static_cast<double>(mine.tv_sec) + static_cast<double>(mine.tv_nsec) / 1.0e9};
+#endif
+    return time;
+}
 
 SDL_Joystick* gTestGamepad = nullptr;       ///< manette virtuelle des essais
 
@@ -428,6 +459,13 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         PROCESS_MEMORY_COUNTERS_EX memory{};
         GetProcessMemoryInfo(GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&memory), sizeof(memory));
         out["private_mb"] = memory.PrivateUsage / 1048576.0;
+#else
+        // Ce que BBFx a demandé pour lui, en mémoire ou mis de côté par le système.
+        double kept = 0;
+        std::ifstream status("/proc/self/status");
+        for (std::string line; std::getline(status, line);)
+            if (line.rfind("RssAnon:", 0) == 0 || line.rfind("VmSwap:", 0) == 0) kept += std::stod(line.substr(line.find(':') + 1));
+        out["private_mb"] = kept / 1024.0;
 #endif
         const auto count = [&](const char* kind, Ogre::ResourceManager& manager) {
             sol::table names = lua.create_table();
@@ -683,6 +721,24 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["export_error"] = [app] { return app->getExporter().getError(); };
     dbg["render_size"] = [app] {
         return std::make_tuple(app->getEngine()->getRenderWidth(), app->getEngine()->getRenderHeight());
+    };
+    // Choix de l'Output Manager : « auto », « window », « 720p »… Rend le choix en place.
+    dbg["picture_size"] = [](sol::optional<std::string> name) {
+        auto settings = SettingsManager::instance().get();
+        if (name) {
+            if (*name != PictureSize::choice(*name).name) throw std::runtime_error("unknown picture size '" + *name + "'");
+            settings.pictureSize = *name;
+            SettingsManager::instance().set(settings);
+        }
+        return settings.pictureSize;
+    };
+    // Sorties qui agrandissent l'image : { { id, picture = { w, h }, output = { w, h } } }
+    dbg["soft_outputs"] = [app, &lua] {
+        sol::table list = lua.create_table();
+        for (const auto& soft : app->getEngine()->getOutputManager()->softOutputs())
+            list.add(lua.create_table_with("id", soft.id, "picture", lua.create_table_with(1, soft.picture.width, 2, soft.picture.height),
+                                           "output", lua.create_table_with(1, soft.output.width, 2, soft.output.height)));
+        return list;
     };
     dbg["user_folder"] = [](const std::string& name) { return UserPaths::documentsDir(name).generic_string(); };
     dbg["setting"] = [app](const std::string& name, float value) {
@@ -997,7 +1053,18 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         const auto at = MAKELPARAM(static_cast<int>(x * static_cast<float>(size.w)), static_cast<int>(y * static_cast<float>(size.h)));
         return PostMessageW(static_cast<HWND>(slot->nativeHWND), WM_LBUTTONDOWN, MK_LBUTTON, at) != 0;
 #else
-        return false;
+        const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
+        if (!slot || !slot->window) return false;
+        const auto size = OutputManager::windowRect(*slot);
+        SDL_Event e{};
+        e.common.reserved = kFromTest;
+        e.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+        e.button.windowID = SDL_GetWindowID(slot->window);
+        e.button.button = SDL_BUTTON_LEFT;
+        e.button.down = true;
+        e.button.x = x * static_cast<float>(size.w);
+        e.button.y = y * static_cast<float>(size.h);
+        return SDL_PushEvent(&e);
 #endif
     };
     dbg["output_escape"] = [app](int id) {
@@ -1005,7 +1072,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
         return slot && slot->nativeHWND && PostMessageW(static_cast<HWND>(slot->nativeHWND), WM_KEYDOWN, VK_ESCAPE, 0) != 0;
 #else
-        return false;
+        const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
+        if (!slot || !slot->window) return false;
+        SDL_Event e{};
+        e.common.reserved = kFromTest;
+        e.type = SDL_EVENT_KEY_DOWN;
+        e.key.windowID = SDL_GetWindowID(slot->window);
+        e.key.key = SDLK_ESCAPE;
+        e.key.scancode = SDL_SCANCODE_ESCAPE;
+        e.key.down = true;
+        return SDL_PushEvent(&e);
 #endif
     };
     dbg["calibrating"] = [app] { return app->getWarpWizard().isActive() ? app->getWarpWizard().getNumClicked() : -1; };
@@ -1325,18 +1401,12 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     };
 
     // Part du processeur prise par les autres programmes depuis l'appel précédent, de 0 à 1.
-    dbg["other_load"] = [idleBefore = 0ull, allBefore = 0ull, mineBefore = 0ull, last = 0.0]() mutable {
-        const auto ticks = [](const FILETIME& t) { return (static_cast<unsigned long long>(t.dwHighDateTime) << 32) | t.dwLowDateTime; };
-        FILETIME idle, kernel, user, born, dead, myKernel, myUser;
-        if (!GetSystemTimes(&idle, &kernel, &user) || !GetProcessTimes(GetCurrentProcess(), &born, &dead, &myKernel, &myUser)) return 0.0;
-        const auto idleNow = ticks(idle), allNow = ticks(kernel) + ticks(user), mineNow = ticks(myKernel) + ticks(myUser);
-        const double all = static_cast<double>(allNow - allBefore);
-        if (all < 8.0e7) return last;          // trop peu de temps écoulé pour en juger
-        const double others = all - static_cast<double>(idleNow - idleBefore) - static_cast<double>(mineNow - mineBefore);
-        idleBefore = idleNow;
-        allBefore = allNow;
-        mineBefore = mineNow;
-        last = std::clamp(others / all, 0.0, 1.0);
+    dbg["other_load"] = [before = ProcessorTime{}, last = 0.0]() mutable {
+        const ProcessorTime now = processorTime();
+        const double all = now.all - before.all;
+        if (all < 8.0) return last;            // trop peu de temps écoulé pour en juger
+        last = std::clamp((all - (now.idle - before.idle) - (now.mine - before.mine)) / all, 0.0, 1.0);
+        before = now;
         return last;
     };
 

@@ -290,7 +290,8 @@ steps.follower = {
         dbg.link_join("127.0.0.1")
         T.check("LNK-052 un PC déjà associé revient sans code", T.wait_until(function() return dbg.link_state().linked end, 900), dbg.link_state().error)
         local settings = settings_text()
-        T.check("LNK-053 la clé gardée est illisible", settings:find("dpapi:", 1, true) ~= nil)
+        T.check(T.keeps_secrets() and "LNK-053 la clé gardée est illisible" or "LNK-053 sans trousseau, aucune clé n'est gardée",
+            (settings:find('"' .. T.vault, 1, true) ~= nil) == T.keeps_secrets())
         dbg.link_stop()
         put("refused")
     end },

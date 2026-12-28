@@ -1,0 +1,25 @@
+--- a/include/sol/demangle.hpp
++++ b/include/sol/demangle.hpp
+@@ -27,6 +27,7 @@
+ #include <sol/string_view.hpp>
+ #include <string>
+ #include <array>
++#include <cstdint>
+ #include <cctype>
+ #if SOL_IS_ON(SOL_MINGW_CCTYPE_IS_POISONED)
+ extern "C" {
+@@ -129,6 +130,14 @@
+ 	template <typename T>
+ 	std::string demangle_once() {
+ 		std::string realname = ctti_get_type_name<T>();
++#if SOL_IS_ON(SOL_COMPILER_GCC)
++		// GCC names every lambda of a function by its parameters only: two of them would share one metatable, and
++		// Lua would destroy the captures of one with the destructor of the other. One address per type tells them apart.
++		if (realname.find("<lambda(") != std::string::npos) {
++			static char here = 0;
++			realname.append(" at ").append(std::to_string(reinterpret_cast<std::uintptr_t>(&here)));
++		}
++#endif
+ 		return realname;
+ 	}
+ 

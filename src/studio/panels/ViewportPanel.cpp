@@ -104,20 +104,20 @@ void ViewportPanel::updateOgreRender() {
 }
 
 void ViewportPanel::syncSize() {
-    // The RT uses the main window size as reference — not the panel size.
-    // This gives outputs and performance mode a consistent, high-res source.
-    // The viewport panel displays the RT in "cover" mode (see render()).
+    // Jamais la taille du panneau : sorties et mode Performance montrent la même image, et la vue 3D
+    // la remplit sans la déformer (render).
     int winW = 0, winH = 0;
     SDL_GetWindowSize(mEngine->getSDLWindow(), &winW, &winH);
+    const PictureSize window{static_cast<uint32_t>(winW > 0 ? winW : 1280), static_cast<uint32_t>(winH > 0 ? winH : 720)};
+    const auto* outputs = mEngine->getOutputManager();
     const auto& settings = SettingsManager::instance().get();
-    float scale = std::clamp(settings.viewportScale, 0.25f, 2.0f);
-    if (settings.adaptiveScale) scale *= mAdaptive.advance(Meter::instance().getGpu(), ImGui::GetIO().DeltaTime);
+    auto size = PictureSize::wanted(settings.pictureSize, window, outputs ? outputs->largestOutput() : PictureSize{},
+                                    std::clamp(settings.viewportScale, 0.25f, 2.0f));
+    if (settings.adaptiveScale) size = size.scaled(mAdaptive.advance(Meter::instance().getGpu(), ImGui::GetIO().DeltaTime));
     else mAdaptive.reset();
-    const auto w = static_cast<uint32_t>(static_cast<float>(winW > 0 ? winW : 1280) * scale);
-    const auto h = static_cast<uint32_t>(static_cast<float>(winH > 0 ? winH : 720) * scale);
-    mEngine->resizeRenderTexture(w, h);
-    mLastWidth  = w;
-    mLastHeight = h;
+    mEngine->resizeRenderTexture(size.width, size.height);
+    mLastWidth  = mEngine->getRenderWidth();
+    mLastHeight = mEngine->getRenderHeight();
 }
 
 ImVec2 ViewportPanel::pointOnImage(const ImVec2& at, const ImVec2& imageMin, const ImVec2& imageMax) const {

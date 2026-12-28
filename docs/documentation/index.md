@@ -2,7 +2,7 @@
 
 BBFx fabrique des shows d'images en 3D sur ta musique. Donne-lui un morceau : il en trouve le tempo et les parties, et peut écrire un show complet pour lui. Ou construis le tien, scène par scène, puis joue-le en direct ou fais-en une vidéo.
 
-Cette documentation décrit la version **3.6.1**.
+Cette documentation décrit la version **3.6.2**.
 
 ![BBFx Studio, avec l'exemple demo_vj_full ouvert.](images/interface_complete.webp)
 *BBFx Studio, avec l'exemple demo_vj_full ouvert.*
@@ -11,7 +11,7 @@ Cette documentation décrit la version **3.6.1**.
 
 | Tu veux… | Va voir |
 |---|---|
-| installer et lancer le programme | [Installer et lancer BBFx](demarrer/installer.md) |
+| installer et lancer le programme | [Installer et lancer BBFx](demarrer/installer.md), ou [BBFx sous Linux](demarrer/linux.md) |
 | voir ce que BBFx sait faire, ou lui donner ta musique | [La galerie et ta musique](demarrer/galerie.md) |
 | monter un show en vingt minutes | [Ton premier show](demarrer/premier-show.md) |
 | comprendre les nœuds en quelques minutes | [Ton premier visuel](demarrer/premier-visuel.md) |

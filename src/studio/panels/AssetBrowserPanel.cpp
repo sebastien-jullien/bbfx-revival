@@ -1,5 +1,6 @@
 #include "AssetBrowserPanel.h"
 #include "PanelText.h"
+#include "../../core/FolderOrder.h"
 #include "../../core/UserPaths.h"
 #include "../ResourceEnumerator.h"
 #include "../../record/VideoImport.h"
@@ -156,7 +157,7 @@ void AssetBrowserPanel::refreshAssets() {
         std::error_code ec;
         const std::string dir = "lua/templates";
         if (std::filesystem::is_directory(dir, ec)) {
-            for (auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+            for (const auto& entry : entriesOf(dir)) {
                 if (!entry.is_regular_file() || entry.path().extension() != ".lua") continue;
                 std::string name = entry.path().stem().string();
                 if (name.empty() || name[0] == '_') continue;

@@ -24,6 +24,8 @@ void keep(std::uint32_t id, unsigned program);
 bool isPrepared();
 void setPrepared();
 
+/// Faux si le pilote ne sait pas rendre un programme assemblé.
+bool isSupported();
 /// Programmes relus au lancement (tests).
 std::size_t recalled();
 

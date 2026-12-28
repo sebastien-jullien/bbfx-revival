@@ -32,7 +32,7 @@ end
 local function install(id, init, permissions, files)
     if bbfx.plugin.info(id) then bbfx.plugin.uninstall(id) end
     local dir = T.tmp("plugin_" .. id:gsub("%p", "_"))
-    os.execute('mkdir "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.make_folder(dir)
     write(dir .. "/manifest.json", bbfx.json.encode({
         id = id, name = id, version = "1.0.0", type = "Node", bbfx_version = ">=3.5", author = { name = "Essais" },
         description = "Essai", category = "Custom", license = "MIT", entry = "init.lua", tags = { "essai" }, permissions = permissions or {},
@@ -40,7 +40,7 @@ local function install(id, init, permissions, files)
     write(dir .. "/init.lua", init)
     for name, text in pairs(files or {}) do write(dir .. "/" .. name, text) end
     local result = bbfx.plugin.install(dir)
-    os.execute('rmdir /S /Q "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.remove_folder(dir)
     return result.ok, result.error
 end
 

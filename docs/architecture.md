@@ -1,12 +1,12 @@
 # Architecture de BBFx
 
-> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.6.1. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
+> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.6.2. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
 
 ---
 
 ## Table des matieres
 
-**[BBFx aujourd'hui (3.6.1)](#bbfx-aujourdhui-361)** — par où commencer
+**[BBFx aujourd'hui (3.6.2)](#bbfx-aujourdhui-362)** — par où commencer
 
 **Architecture originale (2006)**
 1. [Vue d'ensemble](#1-vue-densemble)
@@ -39,7 +39,7 @@
 24. [BBFx Studio Content (v3.2)](#24-bbfx-studio-content-v32)
 25. [BBFx Studio Interactive Viewport (v3.2.1)](#25-bbfx-studio-interactive-viewport-v321)
 
-**Sections compactes (v3.2.2 → v3.6.1)**
+**Sections compactes (v3.2.2 → v3.6.2)**
 - [v3.2.2 — Multi-Object Scene](#v322--multi-object-scene)
 - [v3.2.3 — Timeline Automation](#v323--timeline-automation)
 - [v3.2.4 — Asset Pipeline & Visual Application](#v324--asset-pipeline--visual-application)
@@ -51,10 +51,11 @@
 - [v3.5.3 — Stabilisation](#v353--stabilisation)
 - [v3.6.0 — Showtime](#v360--showtime)
 - [v3.6.1 — Corrective](#v361--corrective)
+- [v3.6.2 — Linux](#v362--linux)
 
 ---
 
-## BBFx aujourd'hui (3.6.1)
+## BBFx aujourd'hui (3.6.2)
 
 Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa construction, version par version : leurs nombres et leurs noms sont ceux de leur époque. **Quand deux chapitres se contredisent, le plus récent a raison.** La page [L'architecture](documentation/developpeurs/architecture.md) de la documentation donne la version courte, avec les règles à suivre pour écrire du code.
 
@@ -92,7 +93,7 @@ Trois cibles de compilation : `bbfx-core`, la bibliothèque commune ; `bbfx`, le
 | `src/timing`, `src/record`, `src/procedural` | Tempo et timelines Lua ; prises et vidéo exportée ; bruits, formes, volumes, L-systèmes |
 | `src/plugin` | Lecture, bac à sable, installation, publication, liens `bbfx://` |
 | `src/bindings` | Ce que Lua voit du C++ |
-| `src/studio` | L'application : `StudioApp` (boucle, menus, raccourcis), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort` |
+| `src/studio` | L'application : `StudioApp`, un sujet par fichier (`StudioApp.cpp` boucle et raccourcis, `StudioProject.cpp` projets, `StudioNodeTypes.cpp` types de nœuds, `StudioDialogs.cpp` fenêtres, `StudioTests.cpp` essais d'interface), `Debugger` (commandes `dbg`) et `Autotest` (`dbg.test()`), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort` |
 | `src/studio/panels`, `dialogs`, `gallery`, `viewport` | Les fenêtres, la galerie et la vue 3D |
 | `src/studio/nodes`, `commands`, `project` | Nœuds du Studio, gestes annulables, projets et export |
 | `src/studio/render` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Fonts`, `Shapes`, `FirstStart` |
@@ -124,6 +125,8 @@ La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, pu
 | Sorties, zones, bords fondus | `OutputManager`, `SurfaceMap`, `CoveringPart` | [3.6.1](#v361--corrective) |
 | Plusieurs effets sur un objet | `Covering`, `SceneObjectNode::dress` | [3.6.1](#v361--corrective) |
 | Chargements sans arrêt de l'image | `Preload`, `gl::Sending`, `ShapeRecipe` | [3.6.1](#v361--corrective) |
+| Taille de l'image projetée | `PictureSize`, `OutputManager::largestOutput` | [3.6.2](#v362--linux) |
+| Windows et Linux | `Secret`, `CrashDump`, `DeepLinkRegistry`, `AnyCaseFolder`, `entriesOf` | [3.6.2](#v362--linux) |
 
 ### Noms remplacés
 
@@ -143,7 +146,7 @@ Les anciens chapitres citent des classes et des dossiers qui n'existent plus.
 | `oscpack`, `winsock` dans les nœuds | `OscMessage`, `OscReceiver`, `UdpServer` |
 | `src/output`, `src/surface`, `src/share` | `src/studio` |
 | `src/plugin/network`, `src/plugin/media`, `src/plugin/procedural` | `src/network`, `src/media`, `src/procedural` |
-| Jeton GitHub brouillé (XOR) | Chiffré par Windows (DPAPI) |
+| Jeton GitHub brouillé (XOR) | Chiffré par le système : DPAPI sous Windows, trousseau du bureau sous Linux |
 
 `bbfx.websocket` existe toujours, mais ne se connecte jamais : aucune bibliothèque WebSocket n'est incluse, et l'appel le dit aussitôt.
 
@@ -803,13 +806,14 @@ Le coeur du moteur est **inchangé conceptuellement** :
 
 ```cpp
 #if defined(_WIN32)
-  #define BBFX_OGRE_RENDERER "Direct3D11 Rendering Subsystem"
+  #define BBFX_WIN32
 #else
-  #define BBFX_OGRE_RENDERER "Vulkan Rendering Subsystem"
+  #define BBFX_LINUX
 #endif
+#define BBFX_OGRE_RENDERER "OpenGL 3+ Rendering Subsystem"
 ```
 
-Résultat : **zéro `#ifdef` dans le code applicatif** (main.cpp, Engine.cpp, etc.).
+Ce qui reste propre à un système tient dans peu de fichiers : `Secret.cpp` (coffre), `CrashDump.cpp` (trace d'un arrêt brutal), `DeepLinkRegistry.cpp` (liens et double-clic), `FileDialogs.cpp`, `UserPaths.cpp`, `OutputManager.cpp` (fenêtres de sortie), `AnyCaseFolder.cpp` (sous Linux, un contenu est trouvé quelles que soient ses majuscules) et les lanceurs de programmes (`FFmpegBridge`, `VideoEncoder`, `VideoImport`).
 
 ### 11.4 Input SDL3
 
@@ -2309,7 +2313,7 @@ Là où un chapitre plus ancien dit autre chose, c'est celui-ci qui vaut.
 |---|---|
 | dossier du programme | ressources livrées, jamais écrit ; `enterProgramDir()` s'y place au lancement |
 | `Documents\BBFx\{projects,presets,mappings,exports,recordings,screenshots,plugins,autosave}` | fichiers de l'utilisateur |
-| `%APPDATA%\BBFx` | `settings.json`, `imgui.ini`, favoris, `bbfx.log` |
+| `%APPDATA%\BBFx` ; sous Linux, `~/.config/BBFx` | `settings.json`, `imgui.ini`, favoris, `bbfx.log` |
 | `BBFX_USER_DIR` | variable d'environnement qui déplace les deux précédents (essais) |
 | `BBFX_COMMAND_PORT` | variable d'environnement qui remplace le port 33195 (essais à côté d'un Studio ouvert) |
 
@@ -2449,3 +2453,37 @@ Ce chapitre s'ajoute à celui de la 3.6.0, qui reste valable sauf ce qui suit.
 - **Essaim** : un premier dessin (`BBFx/SwarmDepth`) ne note que la profondeur, puis la matière n'est calculée que pour les points visibles. Il est sauté quand la matière laisse voir au travers. Les deux programmes de sommets déclarent `invariant gl_Position` : ils tombent sur les mêmes points.
 - **Formes sculptées** : ce qui est le même pour toute l'image se calcule dans le nœud (`SculptNode`, places des gouttes). Un tableau rempli par le programme de points est rangé en mémoire lente par les pilotes AMD.
 - `NodeEditorPanel` coupe l'enregistrement propre à la bibliothèque (`SaveSettings`), qui réécrivait la place de tous les nœuds à chaque image.
+
+---
+
+## v3.6.2 — Linux
+
+Ce chapitre s'ajoute à celui de la 3.6.1, qui reste valable.
+
+### Un seul code pour deux systèmes
+- Ce qui diffère tient dans les fichiers nommés au [chapitre 11.3](#113-abstraction-plateforme). Ailleurs, le code ne demande pas sur quel système il tourne.
+- **Fenêtres** : X11 et GLX, par XWayland sous Wayland. Une fenêtre de sortie s'ouvre par SDL sous Linux, par Win32 sous Windows.
+- **`AnyCaseFolder`** : une sorte de dossier de ressources d'OGRE qui trouve un fichier malgré ses majuscules, comme Windows. `kResourceFolder` donne celle qui convient au système.
+- **`entriesOf`** (`src/core/FolderOrder.h`) lit un dossier dans l'ordre alphabétique : Linux rend les fichiers dans un ordre quelconque.
+- **`Engine::restartChance`** remet au départ la suite de hasard d'OGRE : les particules prennent les mêmes places sur les deux systèmes.
+- **`secret::lock`** : DPAPI sous Windows (préfixe `dpapi:`) ; sous Linux, une clé gardée par le trousseau du bureau (`vault:`). `libsecret` est cherchée au moment de s'en servir. Sans elle, `lock` rend un texte vide et rien n'est gardé.
+- **`CrashDump`** écrit sous Linux un texte (`.txt`) : la pile des appels et l'endroit où chaque bibliothèque était chargée.
+- **`DeepLinkRegistry`** pose un fichier `bbfx-studio.desktop` et un type de fichier, puis appelle `xdg-mime`. Comme sous Windows, seulement sur demande.
+- **`settleChild`** (`src/core/ChildProcess.h`) ferme, dans un programme lancé par BBFx, les tuyaux et les connexions du parent.
+
+### Projection et clavier
+- **`PictureSize`** (`src/studio/PictureSize.h`) : la taille de l'image calculée ne dépend plus de la fenêtre. `auto` prend celle de la plus grande sortie, 1080p au plus, quand elle est plus fine que la fenêtre. Le choix est gardé dans les réglages (`pictureSize`).
+- **Ctrl+Z et Ctrl+Y** vont au champ de texte seulement si l'on y a écrit (`isWriting`, `StudioApp.cpp`), sinon au projet.
+- **`StudioApp::followAtStart`** : un lien `bbfx://` donné au lancement montre sa question à la place de la galerie.
+
+### Export
+- **`VideoEncoder`** encode le son avec `-aac_pns 0`. Par défaut, l'encodeur AAC de ffmpeg remplace le bruit d'une frappe par un bruit de synthèse, parfois plus fort que le morceau. L'essai EXP-008 compare le son du MP4 à celui du morceau.
+
+### Fichiers du Studio
+- `StudioApp.cpp` et `Debugger.cpp` sont découpés par sujet, sans changer ce que fait le programme : `StudioProject`, `StudioNodeTypes`, `StudioDialogs`, `StudioTests` et `Autotest`.
+
+### Compilation, livraison et essais
+- Préréglages `linux-debug` et `linux-release`. Le triplet `vcpkg-triplets/x64-linux-bbfx.cmake` compile des bibliothèques partagées, et OGRE sans EGL : il dessine dans le contexte ouvert par SDL.
+- `--target package` fait un `.tar.gz` d'un seul dossier, avec ses bibliothèques dans `lib` et leurs licences dans `licenses`.
+- `bbfx-tests` lance sous Linux `tests/linux_recipe.py`, qui lit la liste des suites dans `bbfx-tests.ps1` : les deux recettes ne peuvent pas s'écarter.
+- L'intégration continue compile et essaie les deux systèmes. Sous Linux, avec GCC 14.

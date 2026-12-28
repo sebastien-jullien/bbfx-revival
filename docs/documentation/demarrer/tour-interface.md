@@ -64,7 +64,7 @@ De gauche à droite :
 | `MIDI: 1 dev, 4 bind` | Appareils branchés et liaisons. `MIDI: Off` : aucun appareil. |
 | `[SCN]` | S'allume en bleu quand un accord a rappelé une [scène de projection](../guide/sorties-mapping.md#retenir-les-réglages-des-zones). |
 | `*` | Le projet a des changements non enregistrés. |
-| `v3.6.1` | La version de BBFx. |
+| `v3.6.2` | La version de BBFx. |
 
 ## L'aide dans le programme
 

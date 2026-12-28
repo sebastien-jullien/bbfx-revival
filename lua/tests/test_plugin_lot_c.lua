@@ -30,10 +30,9 @@ local userDir = bbfx.plugin.userDir()
 local pluginId = "bbfx-lotc.demo"
 local pluginPath = userDir .. "/" .. pluginId
 
-os.execute('rmdir /S /Q "' .. pluginPath:gsub("/", "\\") .. '" 2>NUL')
-os.execute('rm -rf "' .. pluginPath .. '" 2>/dev/null')
-os.execute('mkdir "' .. pluginPath:gsub("/", "\\") .. '" 2>NUL')
-os.execute('mkdir -p "' .. pluginPath .. '" 2>/dev/null')
+local folders = dofile "lua/tests/folders.lua"
+folders.remove(pluginPath)
+folders.make(pluginPath)
 
 local function writeFile(p, c)
     local f = io.open(p, "w")
@@ -112,8 +111,7 @@ check("C-006", "5x enable/disable cycles complete without error", ok5)
 bbfx.plugin.unload(pluginId)
 
 -- Cleanup the test plugin from disk.
-os.execute('rmdir /S /Q "' .. pluginPath:gsub("/", "\\") .. '" 2>NUL')
-os.execute('rm -rf "' .. pluginPath .. '" 2>/dev/null')
+folders.remove(pluginPath)
 bbfx.plugin.scan()
 
 print("\n--------------------------------------------------------------")

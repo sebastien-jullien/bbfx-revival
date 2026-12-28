@@ -104,8 +104,12 @@ function steps.default()
     local before, now = read(folder .. "/settings_before.json"), read(settings .. "/settings/settings.json")
     T.equal("STA-041 dernier projet et projets récents intacts", (now:gsub(token, "")), (before:gsub(token, "")))
     local old, stored = before:match(token), now:match(token)
-    T.check("STA-042 jeton d'une version d'avant : chiffré au lancement", old ~= "" and stored:sub(1, 6) == "dpapi:", stored)
-    T.equal("STA-043 sans être perdu", bbfx.github.decodeToken(stored), "gho_essai_ancien")
+    if T.keeps_secrets() then
+        T.check("STA-042 jeton d'une version d'avant : chiffré au lancement", old ~= "" and stored:sub(1, 6) == T.vault, stored)
+        T.equal("STA-043 sans être perdu", bbfx.github.decodeToken(stored), "gho_essai_ancien")
+    else
+        T.check("STA-042 sans trousseau, aucun jeton lisible ne reste dans les réglages", T.linux and old ~= "" and stored == "", stored)
+    end
 end
 
 -- Dernier projet disparu, sans sauvegarde automatique.

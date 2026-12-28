@@ -47,7 +47,7 @@ Pour changer la durée d'une partie, tirez son bord. Pour essayer un passage en 
 
 ## 5. Faire bouger les commandes
 
-**À la main, pendant que ça joue**
+**À la main, pendant que la musique joue**
 
 1. Appuyez sur `F5` : c'est le mode Performance. Les commandes de la scène sont sur les faders.
 2. Bougez **Energy** et **Deform** en écoutant. Avec un contrôleur MIDI, touchez **M** à côté d'un fader, puis tournez le bouton voulu.

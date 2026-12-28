@@ -1,7 +1,7 @@
 # BBFx Plugin Authoring Guide
 
 > **Audience** : developers creating Lua+GLSL plugins for BBFx v3.5+.
-> **Status** : up to date with BBFx v3.6.1.
+> **Status** : up to date with BBFx v3.6.2.
 > **Reference** : every function is described in [`plugin-api.md`](plugin-api.md), the
 > closed space of plugins in [`sandbox-security.md`](sandbox-security.md).
 
@@ -34,7 +34,8 @@ my-plugin/
 
 BBFx scans two directories at startup:
 
-- **User dir** : `Documents\BBFx\plugins\` (created automatically). This is
+- **User dir** : `Documents\BBFx\plugins\`, on Linux `BBFx/plugins/` in your
+  documents folder (created automatically). This is
   where installed / authored plugins live and where you should drop your plugin
   during development. If a user-installed plugin has the same `id` as a bundled
   plugin, the user version wins.
@@ -88,7 +89,7 @@ validated at scan time. A missing file downgrades the plugin to `FAILED`.
 
 BBFx reports its current version through `bbfx.plugin.currentBBFxVersion()`,
 which is derived from the app's single source of truth `BBFX_VERSION_STRING`
-(returns `"3.6.1"` in v3.6.1, and tracks the app version on every release).
+(returns `"3.6.2"` in v3.6.2, and tracks the app version on every release).
 Your manifest's `bbfx_version` acts as a gate (the running app version is
 matched against the constraint; bare versions mean an exact `==` match) :
 

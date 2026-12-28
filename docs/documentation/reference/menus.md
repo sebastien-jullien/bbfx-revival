@@ -1,6 +1,6 @@
 # Les menus
 
-Chaque ligne du menu de BBFx 3.6.1, dans l'ordre de l'écran.
+Chaque ligne du menu de BBFx 3.6.2, dans l'ordre de l'écran.
 
 ## File
 

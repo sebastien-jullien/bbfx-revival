@@ -1,13 +1,14 @@
 # BBFx plugin sandbox — security model
 
 This document describes the sandbox that isolates every Lua plugin in
-BBFx, as it is in v3.6.1. It is the canonical reference for plugin developers and
+BBFx, as it is in v3.6.2. It is the canonical reference for plugin developers and
 security researchers.
 
 ## Goals
 
 1. **A plugin writes only in its own directory.** It reads there, in the
-   contents of BBFx and in `Documents\BBFx`, nowhere else.
+   contents of BBFx and in `Documents\BBFx` (on Linux, the folder `BBFx` of your
+   documents), nowhere else.
 2. **A plugin cannot open arbitrary sockets.** Network access is
    permission-gated and confined to `bbfx.http` and `bbfx.assets`.
 3. **A plugin cannot import arbitrary modules.** `require` is

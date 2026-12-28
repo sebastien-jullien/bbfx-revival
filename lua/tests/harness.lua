@@ -7,6 +7,23 @@
 local T = { pass = 0, failures = {}, known = {}, unjudged = {}, name = "" }
 local KNOWN = require "tests.known_failures"
 
+-- Le pilote de carte de WSL n'avance son horloge que par pas de 67 ms (2^26 ns) : il ne mesure pas une image.
+-- Le temps de la carte y vaut alors zéro, et la mesure est notée.
+local COARSE = 2^26 / 1e6
+local measured, noted = dbg.perf_report, false
+if measured then
+    dbg.perf_report = function(...)
+        local report = measured(...)
+        local steps = report.gpu.median / COARSE
+        if steps > 0.99 and math.abs(steps - math.floor(steps + 0.5)) < 1e-4 then
+            if not noted then print("  note : l'horloge de cette carte avance par pas de 67 ms, le temps de la carte n'est pas jugé") end
+            noted = true
+            for key in pairs(report.gpu) do report.gpu[key] = 0 end
+        end
+        return report
+    end
+end
+
 local function show(v)
     if type(v) == "string" then return "'" .. v .. "'" end
     return tostring(v)
@@ -47,8 +64,8 @@ end
 --- elle est comptée à part, « non jugée ». BBFX_STRICT=1 : jugée quoi qu'il arrive.
 function T.timed(id, ok, detail)
     local others = dbg.other_load()
-    if ok or others < 0.35 or os.getenv("BBFX_STRICT") == "1" then return T.check(id, ok, detail) end
-    local why = string.format("%s — PC occupé à %.0f %% par d'autres programmes", tostring(detail), others * 100)
+    if ok or not T.wsl and others < 0.35 or os.getenv("BBFX_STRICT") == "1" then return T.check(id, ok, detail) end
+    local why = tostring(detail) .. (T.wsl and " — carte prêtée par Windows (WSL)" or string.format(" — PC occupé à %.0f %% par d'autres programmes", others * 100))
     table.insert(T.unjudged, id .. " — " .. why)
     print("  NON JUGÉ: " .. id .. " — " .. why)
 end
@@ -83,16 +100,27 @@ function T.shipped(path)
     return not shipped or shipped[path] == true
 end
 
---- Laisse passer `frames` images.
-function T.wait(frames)
-    for _ = 1, frames or 1 do coroutine.yield() end
+--- Laisse passer ce nombre exact d'images, pour ce qui se compte par image.
+function T.frames(count)
+    for _ = 1, count do coroutine.yield() end
 end
 
---- Attend qu'une condition soit vraie. Rend false après `frames` images.
+--- Laisse passer `frames` images.
+--- À partir de vingt, au moins le temps qu'elles prennent à 60 par seconde : un écran virtuel en montre bien plus.
+function T.wait(frames)
+    frames = frames or 1
+    local over = frames >= 20 and dbg.steady and dbg.steady() + frames / 60
+    for _ = 1, frames do coroutine.yield() end
+    while over and dbg.steady() < over do coroutine.yield() end
+end
+
+--- Attend qu'une condition soit vraie. Rend false après `frames` images, et au moins le temps qu'elles prennent à 60 par seconde.
 function T.wait_until(condition, frames)
-    for _ = 1, frames or 300 do
+    frames = frames or 300
+    local over, seen = dbg.steady and dbg.steady() + frames / 60 or 0, 0
+    while seen < frames or over > 0 and dbg.steady() < over do
         if condition() then return true end
-        coroutine.yield()
+        coroutine.yield(); seen = seen + 1
     end
     return false
 end
@@ -148,7 +176,59 @@ end
 
 --- Fichier d'essai dans le dossier temporaire.
 function T.tmp(name)
-    return ((os.getenv("TEMP") or os.getenv("TMP") or "."):gsub("[/\\\\]+$", "") .. "/bbfx_test_" .. name):gsub("\\\\", "/")
+    return ((os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "."):gsub("[/\\\\]+$", "") .. "/bbfx_test_" .. name):gsub("\\\\", "/")
+end
+
+-- ── Windows et Linux ──────────────────────────────────────────────────────
+
+T.linux = package.config:sub(1, 1) == "/"
+--- Un Linux dans Windows : la carte graphique y est prêtée, ses vitesses ne disent rien d'un vrai PC.
+local version = T.linux and io.open("/proc/version", "r")
+T.wsl = version and version:read("a"):find("microsoft", 1, true) ~= nil or false
+if version then version:close() end
+--- Début d'un texte gardé par le coffre du système (Secret.cpp).
+T.vault = T.linux and "vault:" or "dpapi:"
+
+--- Vrai si le système sait garder un secret. Sous Linux, il y faut un trousseau ouvert.
+function T.keeps_secrets()
+    return bbfx.github.encodeToken("essai") ~= ""
+end
+
+--- Lance une commande ; ses chemins sont entre guillemets doubles.
+function T.shell(command)
+    return os.execute(T.linux and command or '"' .. command .. '"')       -- cmd.exe retire les guillemets du dehors
+end
+
+--- Dossier créé, avec ceux qui le contiennent.
+function T.make_folder(path)
+    return T.shell(T.linux and 'mkdir -p "' .. path .. '"' or 'mkdir "' .. path:gsub("/", "\\") .. '" 2>nul')
+end
+
+--- Dossier d'essai effacé, avec ce qu'il contient.
+function T.remove_folder(path)
+    assert(path:find("bbfx_test_", 1, true), "seul un dossier d'essai s'efface : " .. path)
+    return T.shell(T.linux and 'rm -rf "' .. path .. '"' or 'rmdir /S /Q "' .. path:gsub("/", "\\") .. '" 2>nul')
+end
+
+--- Noms de ce que contient un dossier.
+function T.names_in(path)
+    local list, names = T.tmp("noms.txt"), {}
+    T.shell((T.linux and 'ls -A "' .. path .. '"' or 'dir /b "' .. path:gsub("/", "\\") .. '"') .. ' > "' .. list .. '"')
+    for name in io.lines(list) do names[#names + 1] = name:gsub("\r$", "") .. "" end
+    os.remove(list)
+    return names
+end
+
+--- Interdit ou permet d'écrire dans un fichier.
+function T.protect(path, on)
+    return T.shell(T.linux and (on and "chmod a-w " or "chmod u+w ") .. '"' .. path .. '"'
+        or "attrib " .. (on and "+R " or "-R ") .. '"' .. path:gsub("/", "\\") .. '"')
+end
+
+--- Lance un second Studio, avec ses propres réglages, et attend sa fin.
+function T.other_studio(folder, script, log)
+    if T.linux then return T.shell('BBFX_USER_DIR="' .. folder .. '" ./bbfx-studio "' .. script .. '" > "' .. log .. '" 2>&1') end
+    return T.shell('set "BBFX_USER_DIR=' .. folder:gsub("/", "\\") .. '" && .\\bbfx-studio.exe "' .. script .. '" > "' .. log:gsub("/", "\\") .. '" 2>&1')
 end
 
 --- Enregistre la scène, repart de zéro puis la rouvre.
@@ -205,7 +285,7 @@ function T.differences(before, after, name)
         elseif port ~= "dt" and not driven[port] and math.abs(v - w) > 1e-3 * math.max(1, math.abs(v)) then add("entrée " .. port, v, w) end
     end
     for port in pairs(a.outputs) do if not b.outputs[port] then add("sortie " .. port, "présente", "absente") end end
-    for param, v in pairs(a.params) do if b.params[param] ~= v then add("réglage " .. param, v, b.params[param]) end end
+    for param, v in pairs(a.params) do if b.params[param] ~= v and not (driven[param] and b.params[param] ~= nil) then add("réglage " .. param, v, b.params[param]) end end
     table.sort(out)
     return out
 end

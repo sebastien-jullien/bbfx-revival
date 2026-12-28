@@ -78,7 +78,7 @@ std::string mark(const std::string& key, const std::string& text) {
 
 bool LinkClockServer::start(int port, const std::string& card) {
     stop();
-    static Network network;
+    [[maybe_unused]] static Network network;
     mSocket = udp();
     if (mSocket == INVALID_SOCK) return false;
     const int on = 1;
@@ -160,7 +160,7 @@ void LinkClock::stop() {
 }
 
 void LinkClock::run(std::string address, int port, int client, std::string key) {
-    static Network network;
+    [[maybe_unused]] static Network network;
     const SocketType sock = udp();
     if (sock == INVALID_SOCK) return;
     const sockaddr_in to = place(address, port);
@@ -219,7 +219,7 @@ std::vector<LinkSearch::Found> LinkSearch::getFound() {
 }
 
 void LinkSearch::run(int port) {
-    static Network network;
+    [[maybe_unused]] static Network network;
     const SocketType sock = udp();
     if (sock == INVALID_SOCK) return;
     const int on = 1;

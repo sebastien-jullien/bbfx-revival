@@ -1,6 +1,7 @@
 #include "ArtnetVideoMapperNode.h"
 #include "../../fx/Picture.h"
 #include "ArtnetOutputNode.h"
+#include "../../network/ArtnetInput.h"
 #include "../../core/Animator.h"
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
@@ -51,7 +52,7 @@ void ArtnetVideoMapperNode::sendDmxPacket(int universe, const std::vector<uint8_
 
     ++mSequence;
     if (mSequence == 0) mSequence = 1;
-    auto pkt = ArtnetOutputNode::buildPacket(universe, chunk, mSequence);
+    auto pkt = ArtnetInput::buildDmxPacket(universe, chunk, mSequence);
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;

@@ -15,6 +15,12 @@ La conversion demande ffmpeg, un programme gratuit. Pour l'installer, puis relan
 winget install ffmpeg
 ```
 
+Sous Linux :
+
+```sh
+sudo apt install ffmpeg
+```
+
 ![Une vidéo sur un cube.](../images/tuto_video.webp)
 *Une vidéo sur un cube.*
 

@@ -47,10 +47,6 @@ public:
     static constexpr double ARTNET_INTERVAL_MS  = 22.7;   // ~44 Hz : cadence MAX d'envoi sur changement
     static constexpr double ARTNET_KEEPALIVE_MS = 1000.0; // refresh périodique même sans changement (spec Art-Net)
 
-    /// Build a raw Art-Net DMX packet (public for testing/debugging).
-    static std::vector<uint8_t> buildPacket(int universe, const std::vector<uint8_t>& data,
-                                             uint8_t sequence);
-
 private:
     int channelCount() const;
     void rebuildPorts(int count);

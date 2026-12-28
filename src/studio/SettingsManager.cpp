@@ -28,6 +28,7 @@ void SettingsManager::load(const std::string& path) {
         if (j.contains("defaultBPM"))       mSettings.defaultBPM = j["defaultBPM"];
         if (j.contains("viewportScale"))    mSettings.viewportScale = j["viewportScale"];
         mSettings.adaptiveScale = j.value("adaptiveScale", mSettings.adaptiveScale);
+        mSettings.pictureSize = j.value("pictureSize", mSettings.pictureSize);
         if (j.contains("fontSize"))         mSettings.fontSize = j["fontSize"];
         if (j.contains("lastProjectPath"))  mSettings.lastProjectPath = j["lastProjectPath"];
         if (j.contains("recentProjects")) {
@@ -70,6 +71,7 @@ void SettingsManager::save() const {
         j["defaultBPM"] = mSettings.defaultBPM;
         j["viewportScale"] = mSettings.viewportScale;
         j["adaptiveScale"] = mSettings.adaptiveScale;
+        j["pictureSize"] = mSettings.pictureSize;
         j["fontSize"] = mSettings.fontSize;
         j["lastProjectPath"] = mSettings.lastProjectPath;
         j["recentProjects"] = mSettings.recentProjects;

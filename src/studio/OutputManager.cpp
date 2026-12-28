@@ -503,6 +503,11 @@ void OutputManager::noteInput(void* window, bool escape, int x, int y) {
     }
 }
 
+void OutputManager::noteClosed(const SDL_Window* window) {
+    for (const auto& slot : mSlots)
+        if (window && slot.window == window) setOutputVisible(slot.id, false);
+}
+
 void OutputManager::updateAll() {
     if (mSlots.empty()) return;
 
@@ -562,25 +567,36 @@ void OutputManager::updateAll() {
 #else
         // Non-Windows: use SDL windows (no AMD FBO bug).
         if (!slot.window) {
+            SDL_SetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN, "0");      // elle ne prend pas le clavier au Studio
             slot.window = SDL_CreateWindow(
                 ("BBFx Output " + std::to_string(slot.id)).c_str(),
                 static_cast<int>(slot.width), static_cast<int>(slot.height),
-                SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS);
-            if (!slot.window) continue;
+                SDL_WINDOW_OPENGL | SDL_WINDOW_BORDERLESS | (slot.visible ? 0 : SDL_WINDOW_HIDDEN));
+            SDL_ResetHint(SDL_HINT_WINDOW_ACTIVATE_WHEN_SHOWN);
+            if (!slot.window) {
+                std::cerr << "[OutputManager] Output " << slot.id << " has no window: " << SDL_GetError() << std::endl;
+                continue;
+            }
+            // Comme sous Windows : seule la fenêtre principale attend le rafraîchissement de l'écran.
+            int wait = 1;
+            SDL_GL_GetSwapInterval(&wait);
+            SDL_GL_MakeCurrent(slot.window, mSharedGLContext);
+            SDL_GL_SetSwapInterval(0);
             SDL_GL_MakeCurrent(mMainWindow, mSharedGLContext);
+            SDL_GL_SetSwapInterval(wait);
             placeWindow(slot);
-            // If slot was marked hidden before window creation, hide immediately.
-            if (!slot.visible) SDL_HideWindow(slot.window);
         }
         // Skip rendering for hidden outputs.
         if (!slot.visible) continue;
         const auto srcTexId = static_cast<unsigned int>(getTextureID(slot));
         SDL_GL_MakeCurrent(slot.window, mSharedGLContext);
+        Meter::instance().mark(Meter::Outputs, "Output " + std::to_string(slot.id));
         if (slot.testPattern.active) {
             renderTestPattern(slot);
         } else if (srcTexId) {
             blitToWindow(slot, srcTexId);
         }
+        Meter::instance().stop(Meter::Outputs);
         SDL_GL_SwapWindow(slot.window);
 #endif
     }
@@ -677,6 +693,7 @@ void OutputManager::placeWindow(const OutputSlot& slot) {
         SDL_SetWindowPosition(slot.window, screen.x, screen.y);
         SDL_SetWindowSize(slot.window, w, h);
         if (cover) SDL_SetWindowFullscreen(slot.window, true);
+        SDL_SyncWindow(slot.window);        // le gestionnaire de fenêtres répond plus tard : sa place se lit ensuite
     }
 #endif
 }
@@ -1150,6 +1167,33 @@ CoveringPart OutputManager::shownPart(const OutputSlot& slot) const {
     const SDL_Rect window = windowRect(slot);
     return CoveringPart(static_cast<float>(mSourceTexture->getWidth()), static_cast<float>(mSourceTexture->getHeight()),
                         static_cast<float>(window.w), static_cast<float>(window.h));
+}
+
+PictureSize OutputManager::largestOutput() const {
+    PictureSize largest;
+    for (const auto& slot : mSlots) {
+        const SDL_Rect window = windowRect(slot);
+        const PictureSize size{static_cast<uint32_t>(std::max(window.w, 0)), static_cast<uint32_t>(std::max(window.h, 0))};
+        if (slot.visible && !slot.texture && size.pixels() > largest.pixels()) largest = size;
+    }
+    return largest;
+}
+
+std::vector<OutputManager::SoftOutput> OutputManager::softOutputs() const {
+    std::vector<SoftOutput> soft;
+    if (!mSourceTexture) return soft;
+    for (const auto& slot : mSlots) {
+        const SDL_Rect window = windowRect(slot);
+        if (!slot.visible || slot.texture || window.w <= 0 || window.h <= 0) continue;
+        const auto part = shownPart(slot);
+        const PictureSize picture{static_cast<uint32_t>(std::lround((part.to.x - part.from.x) * static_cast<float>(mSourceTexture->getWidth()))),
+                                  static_cast<uint32_t>(std::lround((part.to.y - part.from.y) * static_cast<float>(mSourceTexture->getHeight())))};
+        const PictureSize output{static_cast<uint32_t>(window.w), static_cast<uint32_t>(window.h)};
+        // Quelques pixels de moins ne se voient pas.
+        if (static_cast<float>(picture.width) < 0.97f * static_cast<float>(output.width)
+            || static_cast<float>(picture.height) < 0.97f * static_cast<float>(output.height)) soft.push_back({slot.id, picture, output});
+    }
+    return soft;
 }
 
 std::vector<unsigned char> OutputManager::readOutput(int id, int& width, int& height) {

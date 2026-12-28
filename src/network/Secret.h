@@ -21,9 +21,10 @@ std::optional<std::string> unhex(const std::string& text);
 std::string base64(const std::string& bytes);
 std::string unbase64(const std::string& text);
 
-/// Rend un texte illisible hors de ce compte Windows, pour le garder dans les réglages.
-/// Vide si le système refuse.
+/// Rend un texte illisible hors de ce compte, pour le garder dans les réglages : Windows le chiffre lui-même,
+/// le trousseau du bureau garde la clé sous Linux. Vide si le système refuse.
 std::string lock(const std::string& raw);
 std::string unlock(const std::string& kept);
+bool isLocked(const std::string& kept);
 
 } // namespace bbfx::secret

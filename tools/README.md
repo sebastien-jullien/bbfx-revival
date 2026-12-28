@@ -1,4 +1,4 @@
-# Les outils de BBFx (v3.6.1)
+# Les outils de BBFx (v3.6.2)
 
 Ce dossier fabrique les contenus livrés et sert au développement. Rien n'en est nécessaire pour utiliser BBFx.
 
@@ -7,11 +7,11 @@ Ce dossier fabrique les contenus livrés et sert au développement. Rien n'en es
 | Dossier | Ce qu'il produit | Commande |
 |---|---|---|
 | `music/` | Les huit morceaux du pack, leurs pistes séparées et leur partition exacte | `cmake -S tools/music -B <dossier>`, puis `cmake --build <dossier> --config Release`, puis `bbfx-music <dossier> [nom…]`. `revival`, demandé par son nom, est la version longue d'« Ignition » pour la bande-annonce |
-| `loops/` | Les douze boucles vidéo, sans raccord | `cmake -S tools/loops -B <dossier> -DBBFX_LIBRARIES=<vcpkg x64-windows>`, puis la même compilation, puis `loops <dossier> [nom]` |
+| `loops/` | Les douze boucles vidéo, sans raccord | `cmake -S tools/loops -B <dossier> -DBBFX_LIBRARIES=<vcpkg x64-windows>`, puis la même compilation, puis `loops <dossier> [nom]`. `loops --write <fichier.ogg> <largeur> <hauteur> <images par seconde>` écrit en Theora les images reçues d'un autre programme (plans `yuv420p`) |
 | `models/models.py` | Les modèles calculés du pack, en `.obj`, avec la liste de leurs matières (`models.lua`) | `python tools/models/models.py <dossier>`. Le Studio les ouvre par `bbfx.models.import(fichier)` et les écrit en `.mesh` par `dbg.mesh_save(maillage, fichier, taille, matières)` ; ceux de Poly Haven passent par le même chemin |
 | `previews/` | Les aperçus animés de la galerie (`resources/pack/thumbs/`) | `tools\previews\previews.ps1 -Studio <bbfx-studio.exe>` |
 | `catalogue/` | Le catalogue illustré (`docs/catalogue/`) | `tools\catalogue\catalogue.ps1 -Studio <bbfx-studio.exe>` |
-| `films/films.py` | Un MP4 par show et la bande-annonce : `annonce.py` pour le montage et les textes, `annonce.lua` pour les plans, `partition.lua` pour la carte du morceau | `python tools/films/films.py --studio <bbfx-studio.exe> --out <dossier>`. `--only trailer --music <bbfx-music.exe>` : la bande-annonce seule ; `--draft` : une épreuve |
+| `films/films.py` | Un MP4 par show et la bande-annonce : `annonce.py` pour le montage et les textes, `annonce.lua` pour les plans, `ecrans.py` pour les vidéos du mur d'écrans, `partition.lua` pour la carte du morceau | `python tools/films/films.py --studio <bbfx-studio.exe> --out <dossier>`. `--only trailer --music <bbfx-music.exe> --loops <loops.exe>` : la bande-annonce seule ; `--draft` : une épreuve |
 
 Après un changement visible d'un effet, d'une scène ou d'un show : refaire l'aperçu, puis le catalogue. Chaque fichier
 ajouté au pack est nommé dans [resources/LICENSES.md](../resources/LICENSES.md) ; l'étape `pack` de la recette le vérifie.
@@ -62,4 +62,5 @@ python tools\asset_pipeline.py run-all --lot E       # n'envoie rien et n'écrit
 |---|---|
 | `dbg_send.py` | Envoie une commande au BBFx ouvert sur ce PC, par le port 33195 : `python tools/dbg_send.py dbg.list()`. Sans rien d'autre que Python |
 | `theora_reverse.cpp` | Fabrique la version à l'envers d'une vidéo Theora, pour `bbfx.ReversableClip` : `theora_reverse.exe entree.ogv sortie.ogv`. `compile_reverse.bat` le compile et pose à côté les bibliothèques dont il a besoin |
+| `launch.sh`, `linux-packages.txt` | Le corps des lanceurs `bbfx-studio` et `bbfx` sous Linux et dans Git Bash ; les paquets que Debian et Ubuntu doivent avoir pour compiler BBFx |
 | `lint.ps1` | Analyse `src/` avec clang-tidy, réglé par `.clang-tidy`. Rend 1 s'il reste une alerte grave : `.\tools\lint.ps1 -BuildDir build\windows-release` |

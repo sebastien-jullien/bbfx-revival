@@ -1,5 +1,6 @@
 #include "VideoImport.h"
 #include "VideoEncoder.h"
+#include "../core/ChildProcess.h"
 #include "../core/UserPaths.h"
 #include "../video/TheoraWriter.h"
 #include "../studio/ToastSystem.h"
@@ -69,7 +70,7 @@ bool VideoImport::isForeign(const std::string& path) {
 std::vector<std::string> VideoImport::list() {
     std::vector<std::string> videos;
     std::error_code ec;
-    for (const std::string dir : {std::string("resources/pack/video"), folder()})
+    for (const std::string& dir : {std::string("resources/pack/video"), folder()})
         for (const auto& entry : fs::directory_iterator(dir, ec))
             if (const auto path = entry.path().generic_string(); isReady(path)) videos.push_back(path);
     std::sort(videos.begin(), videos.end());
@@ -81,7 +82,11 @@ std::string VideoImport::getCurrent() const { return mJob ? fs::path(mJob->sourc
 void VideoImport::add(const std::string& path, Ready ready) {
     if (VideoEncoder::findFFmpeg().empty())
         throw std::runtime_error("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on "
+#ifdef _WIN32
                                  "this PC: install it from ffmpeg.org, or put ffmpeg.exe next to BBFx, then drop the video again.");
+#else
+                                 "this PC: install the ffmpeg package of your system, then drop the video again.");
+#endif
     auto job = std::make_unique<Job>();
     job->source = path;
     job->ready = std::move(ready);
@@ -173,6 +178,7 @@ static int runQuietly(std::vector<std::string> args, const std::string& log, con
         std::vector<char*> argv;
         for (auto& arg : args) argv.push_back(arg.data());
         argv.push_back(nullptr);
+        settleChild(false, true);
         execv(argv[0], argv.data());
         _exit(127);
     }

@@ -1,4 +1,5 @@
 #include "FFmpegBridge.h"
+#include "../core/ChildProcess.h"
 #include "../record/VideoEncoder.h"
 
 #include <chrono>
@@ -167,6 +168,7 @@ bool FFmpegBridge::startSubprocess(const std::string& source, double startSecond
             const_cast<char*>("-r"), fps,
             const_cast<char*>("-"), nullptr
         };
+        settleChild(false, false);
         execvp(argv[0], argv);
         _exit(127);
     }

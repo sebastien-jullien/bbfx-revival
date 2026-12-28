@@ -16,9 +16,11 @@ function Device:send(status, a, b)
     self.last = now
 end
 
---- Envoie les tops tombés depuis l'image précédente.
+--- Envoie les tops tombés depuis l'image précédente, pendant au moins le temps de ces images à 60 par seconde.
 function Device:run(frames, on_frame)
-    for _ = 1, frames do
+    local over, seen = dbg.steady() + frames / 60, 0
+    while seen < frames or dbg.steady() < over do
+        seen = seen + 1
         local now = dbg.steady()
         self.next = self.next or now
         while self.next <= now do

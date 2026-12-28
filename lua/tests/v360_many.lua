@@ -228,7 +228,7 @@ return T.parts({
             { "Anton", function() set("texte", { font = "Anton" }) end },
             { "Orbitron", function() set("texte", { font = "Orbitron" }) end },
             { "SpaceGrotesk", function() set("texte", { font = "SpaceGrotesk" }) end },
-            { "Police du PC", function() set("texte", { font = "C:/Windows/Fonts/georgia.ttf" }) end },
+            { "Police du PC", function() set("texte", { font = T.linux and "/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf" or "C:/Windows/Fonts/georgia.ttf" }) end },
         }, 12, 0.1)
         clean("MAN-032 les polices", "texte")
         set("texte", { font = "Anton" })

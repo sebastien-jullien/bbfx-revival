@@ -609,11 +609,12 @@ end
 
 -- ── Caméras, horloge et cibles (constats 69 à 79) ───────────────────────────
 --- Vrai si l'objet se voit en entier : le tour de l'image est vide, à une case près (la pointe d'un sabre).
+--- Un objet qui effleure une case lui donne une vingtaine ; un objet coupé, plus de cent.
 local function whole()
     local thumb = dbg.image_stats().thumb
     local function lit(x, y)
         local i = (y * 16 + x) * 3
-        return math.abs(thumb[i + 1] - thumb[1]) + math.abs(thumb[i + 2] - thumb[2]) + math.abs(thumb[i + 3] - thumb[3]) > 24
+        return math.abs(thumb[i + 1] - thumb[1]) + math.abs(thumb[i + 2] - thumb[2]) + math.abs(thumb[i + 3] - thumb[3]) > 40
     end
     local border = 0
     for x = 0, 15 do for _, y in ipairs({ 0, 8 }) do if lit(x, y) then border = border + 1 end end end

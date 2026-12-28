@@ -14,7 +14,7 @@ local function exists(path) local f = io.open(path, "rb"); if f then f:close() e
 local function plugin(id, init, permissions, files)
     if bbfx.plugin.info(id) then bbfx.plugin.uninstall(id) end
     local dir = tmp("plugin_" .. id:gsub("%p", "_"))
-    os.execute('mkdir "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.make_folder(dir)
     write(dir .. "/manifest.json", bbfx.json.encode({
         id = id, name = id, version = "1.0.0", type = "Node", bbfx_version = ">=3.5", author = { name = "Essais" },
         description = "Essai", category = "Custom", license = "MIT", entry = "init.lua", tags = { "essai" }, permissions = permissions or {},
@@ -22,7 +22,7 @@ local function plugin(id, init, permissions, files)
     write(dir .. "/init.lua", init)
     for name, text in pairs(files or {}) do write(dir .. "/" .. name, text) end
     local done = bbfx.plugin.install(dir)
-    os.execute('rmdir /S /Q "' .. dir:gsub("/", "\\") .. '" 2>NUL')
+    T.remove_folder(dir)
     if not done.ok then return "pas installé : " .. tostring(done.error) end
     bbfx.plugin.enable(id)
     local info = bbfx.plugin.info(id)
@@ -189,7 +189,7 @@ local function names()
     path_ran = nil
     write(tmp("hors_dossier.lua"), "path_ran = true; return { nodes = {} }")
     local full = tmp("hors_dossier")
-    for i, name in ipairs({ full, "../../../../" .. full:gsub("^%a:/", ""), "..\\..\\hors_dossier", "" }) do
+    for i, name in ipairs({ full, "../../../../" .. full:gsub("^%a?:?/", ""), "..\\..\\hors_dossier", "" }) do
         pcall(dbg.preset, name); T.wait(4)
         T.equal("SAF-05" .. i .. " un preset se demande par son nom : « " .. name:sub(-24) .. " »", path_ran, nil)
     end
@@ -197,7 +197,7 @@ local function names()
     dbg.new(); T.wait(4)
     dbg.create("OscInputNode", "reseau"); T.wait(4)
     dbg.set_param("reseau", "port", "9127"); T.wait(6)
-    bbfx.osc.send("127.0.0.1:9127", "/bbfx/preset/load/../../../../" .. full:gsub("^%a:/", "")); T.wait(20)
+    bbfx.osc.send("127.0.0.1:9127", "/bbfx/preset/load/../../../../" .. full:gsub("^%a?:?/", "")); T.wait(20)
     T.equal("SAF-055 par OSC non plus", path_ran, nil)
     bbfx.osc.send("127.0.0.1:9127", "/bbfx/preset/load/perlin_pulse")
     T.wait_until(function() return #T.nodes() > 1 end, 300)

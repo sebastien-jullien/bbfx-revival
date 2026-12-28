@@ -17,14 +17,8 @@ namespace {
 
 std::string formatTime(std::chrono::system_clock::time_point tp) {
     std::time_t t = std::chrono::system_clock::to_time_t(tp);
-    std::tm tmv;
-#ifdef _WIN32
-    localtime_s(&tmv, &t);
-#else
-    localtime_r(&t, &tmv);
-#endif
     char buf[32];
-    std::strftime(buf, sizeof(buf), "%H:%M:%S", &tmv);
+    std::strftime(buf, sizeof(buf), "%H:%M:%S", std::localtime(&t));
     return buf;
 }
 

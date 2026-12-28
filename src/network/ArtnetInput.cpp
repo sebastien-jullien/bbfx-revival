@@ -71,7 +71,7 @@ bool ArtnetInput::start() {
         closesocket(s);
         return false;
     }
-    mSocket = static_cast<uintptr_t>(s);
+    mSocket = static_cast<Handle>(s);
     mRunning = true;
     mThread = std::thread([this]() { listenLoop(); });
     std::cout << "[ArtnetInput] listening on UDP " << ARTNET_PORT << std::endl;
@@ -81,11 +81,16 @@ bool ArtnetInput::start() {
 void ArtnetInput::stop() {
     if (!mRunning) return;
     mRunning = false;
-    if (mSocket != static_cast<uintptr_t>(INVALID_SOCKET)) {
-        closesocket(static_cast<SOCKET>(mSocket));
-        mSocket = static_cast<uintptr_t>(INVALID_SOCKET);
-    }
+    const SOCKET s = static_cast<SOCKET>(mSocket.load());
+#ifdef _WIN32
+    closesocket(s);                 // réveille la lecture en cours
     if (mThread.joinable()) mThread.join();
+#else
+    ::shutdown(s, SHUT_RDWR);       // sous Linux, fermer ne la réveille pas
+    if (mThread.joinable()) mThread.join();
+    closesocket(s);
+#endif
+    mSocket = kNone;
 }
 
 void ArtnetInput::listenLoop() {
@@ -184,24 +189,18 @@ void ArtnetInput::off(int handle) {
 std::vector<uint8_t> ArtnetInput::buildDmxPacket(int universe,
                                                     const std::vector<uint8_t>& data,
                                                     uint8_t sequence) {
-    int len = static_cast<int>(data.size());
-    if (len % 2 != 0) ++len;
-    std::vector<uint8_t> pkt;
-    pkt.reserve(18 + len);
-    pkt.push_back('A'); pkt.push_back('r'); pkt.push_back('t');
-    pkt.push_back('-'); pkt.push_back('N'); pkt.push_back('e');
-    pkt.push_back('t'); pkt.push_back(0);
-    pkt.push_back(0x00); pkt.push_back(0x50);        // OpDmx
-    pkt.push_back(0x00); pkt.push_back(0x0E);        // Protocol 14
-    pkt.push_back(sequence);
-    pkt.push_back(0x00);                              // Physical
-    pkt.push_back(static_cast<uint8_t>(universe & 0xFF));
-    pkt.push_back(static_cast<uint8_t>((universe >> 8) & 0x7F));
-    pkt.push_back(static_cast<uint8_t>((len >> 8) & 0xFF));
-    pkt.push_back(static_cast<uint8_t>(len & 0xFF));
-    for (int i = 0; i < len; ++i) {
-        pkt.push_back(i < static_cast<int>(data.size()) ? data[i] : 0);
-    }
+    const std::size_t len = data.size() + data.size() % 2;      // Art-Net veut une longueur paire
+    const auto low = [](std::size_t value) { return static_cast<uint8_t>(value & 0xFF); };
+    std::vector<uint8_t> pkt = {
+        'A', 'r', 't', '-', 'N', 'e', 't', 0,
+        0x00, 0x50,                                             // OpDmx, octet faible d'abord
+        0x00, 0x0E,                                             // version 14 du protocole
+        sequence, 0x00,                                         // numéro d'ordre, sortie physique
+        low(universe), static_cast<uint8_t>((universe >> 8) & 0x7F),
+        low(len >> 8), low(len)};                               // longueur, octet fort d'abord
+    const std::size_t head = pkt.size();
+    pkt.resize(head + len);
+    std::copy(data.begin(), data.end(), pkt.begin() + static_cast<std::ptrdiff_t>(head));
     return pkt;
 }
 

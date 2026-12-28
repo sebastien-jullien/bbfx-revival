@@ -34,13 +34,7 @@ StudioEngine::StudioEngine(sol::state& lua)
     : Engine(lua, SDL_WINDOW_OPENGL, true)
 {
     // Set OpenGL attributes BEFORE creating the GL context.
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
-    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
-    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-    if (std::getenv("BBFX_GL_DEBUG")) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+    askForOpenGL();
 
     // Create the OpenGL context via SDL3.
     mGLContext = SDL_GL_CreateContext(mWindow);
@@ -372,7 +366,7 @@ void StudioEngine::advanceEffects(float dt) {
 void StudioEngine::startEffects(float seconds) {
     mTime = seconds;
     Ogre::ControllerManager::getSingleton().setElapsedTime(seconds);
-    std::srand(1);      // les particules d'OGRE y tirent leur place
+    restartChance();    // les particules d'OGRE y tirent leur place
     for (auto* node : Animator::instance()->nodesOf<AnimationNode>()) node->restartAt(seconds);
     Sound::instance().restart();
     ShowCamera::instance().restartAt(RootTimeNode::instance()->getExactBeat());

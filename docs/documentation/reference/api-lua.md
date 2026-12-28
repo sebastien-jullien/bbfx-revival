@@ -325,7 +325,7 @@ Les suites d'images
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.sequences.loadGif(chemin)` | Charge un GIF animé. L'objet rendu a : setFPS, getFPS, setLoop, play, pause, stop, update(dt), release, getTextureName, frameCount, currentIndex, isPlaying. |
+| `bbfx.sequences.loadGif(chemin)` | Charge un GIF animé. L'objet rendu a : setFPS, getFPS, setLoop, play, pause, stop, update(dt), release, getTextureName, frameCount, currentIndex, isPlaying. Un fichier qui ne se lit pas en entier donne 0 à `frameCount()`. |
 | `bbfx.sequences.loadSequence(dossier, motif, début, fin)` | Charge une suite d'images numérotées, par exemple `loadSequence("dossier", "image_%04d.png", 1, 100)`. Rend le même objet. |
 
 ## models
@@ -584,7 +584,7 @@ Les panneaux des plugins. Ces fonctions s'appellent pendant le dessin d'un panne
 
 ## types
 
-Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx.exe`.
+Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx`, le moteur seul.
 
 | Appel | Rôle |
 |---|---|

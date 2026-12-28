@@ -117,6 +117,9 @@ target_include_directories(imgui_studio PUBLIC
 target_link_libraries(imgui_studio PUBLIC SDL3::SDL3)
 if(WIN32)
     target_link_libraries(imgui_studio PUBLIC opengl32)
+else()
+    find_package(OpenGL REQUIRED)
+    target_link_libraries(imgui_studio PUBLIC OpenGL::GL)
 endif()
 
 # ── Dear ImGui Test Engine ────────────────────────────────────────────────────
@@ -220,11 +223,15 @@ find_path(THEORA_INCLUDE_DIR theora/theoradec.h)
 find_library(THEORA_LIBRARY NAMES theora)
 find_library(THEORADEC_LIBRARY NAMES theoradec)
 find_library(THEORAENC_LIBRARY NAMES theoraenc REQUIRED)
+if(NOT WIN32)
+    find_package(OpenGL REQUIRED)
+endif()
 
 # ── Core library ─────────────────────────────────────────────────────────────
 add_library(bbfx-core
     src/core/Gl.cpp
     src/core/KeptGlState.cpp
+    src/core/AnyCaseFolder.cpp
     src/core/MeshNormals.cpp
     src/core/Meter.cpp
     src/core/Preload.cpp
@@ -422,6 +429,8 @@ target_link_libraries(bbfx-core PUBLIC
 )
 if(WIN32)
     target_link_libraries(bbfx-core PUBLIC opengl32)        # core/Gl.cpp dessine sans passer par OGRE
+else()
+    target_link_libraries(bbfx-core PUBLIC OpenGL::GL ${CMAKE_DL_LIBS})
 endif()
 if(TARGET asio::asio)
     target_link_libraries(bbfx-core PUBLIC asio::asio)
@@ -463,6 +472,11 @@ add_executable(bbfx-studio
     $<$<BOOL:${MSVC}>:src/bbfx.rc>
     src/studio/main_studio.cpp
     src/studio/StudioApp.cpp
+    src/studio/StudioProject.cpp
+    src/studio/StudioNodeTypes.cpp
+    src/studio/StudioDialogs.cpp
+    src/studio/StudioTests.cpp
+    src/studio/FileDialogs.cpp
     src/studio/StudioEngine.cpp
     # v3.5 Lot P — ImGui Lua bindings + script-panel registry
     src/studio/bbfx_imgui_bindings.cpp
@@ -491,6 +505,7 @@ add_executable(bbfx-studio
     src/studio/nodes/OscOutputNode.cpp
     src/studio/nodes/NdiOutputNode.cpp
     src/studio/Debugger.cpp
+    src/studio/Autotest.cpp
     src/studio/PresetLoader.cpp
     src/studio/TestHooks.cpp
     src/studio/LearnBindingManager.cpp
@@ -674,6 +689,12 @@ if(WIN32)
                 "${_plugins}" "${BBFX_RUNTIME_DIR}")
         endif()
     endforeach()
+else()
+    # Dans `lib`, où le paquet les met aussi (Engine::loadOgrePlugins).
+    list(APPEND BBFX_PLUGIN_COPY COMMAND ${CMAKE_COMMAND} -E copy_directory "${OGRE_PLUGIN_DIR}" "${BBFX_RUNTIME_DIR}/lib")
+    # Les noms des fonctions restent lisibles dans la trace d'un arrêt brutal (CrashDump.cpp), et les
+    # bibliothèques du paquet se trouvent à côté du programme.
+    set_target_properties(bbfx bbfx-studio PROPERTIES ENABLE_EXPORTS ON INSTALL_RPATH "$ORIGIN/lib")
 endif()
 if(BBFX_ASAN)
     cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH _compiler_dir)
@@ -729,14 +750,11 @@ add_test(
 # Un dossier autonome : programmes, bibliothèques, lua, resources et data côte à côte.
 # BBFx y trouve tout d'après l'emplacement de l'exécutable et n'y écrit jamais rien.
 #   cmake --build <dossier> --config Release --target package
+set(BBFX_INSTALL_DIR ".")
+set(BBFX_LICENSES_DIR "licenses")
 if(WIN32)
-    set(BBFX_INSTALL_DIR ".")
-    set(BBFX_LICENSES_DIR "licenses")
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
     include(InstallRequiredSystemLibraries)   # le PC peut ne pas avoir les bibliothèques de Visual C++
-else()
-    set(BBFX_INSTALL_DIR "bin")
-    set(BBFX_LICENSES_DIR "bin/licenses")
 endif()
 install(TARGETS bbfx-studio bbfx RUNTIME DESTINATION "${BBFX_INSTALL_DIR}")
 foreach(_folder lua resources data)
@@ -778,6 +796,27 @@ if(WIN32)
             message(FATAL_ERROR \"Bibliothèques introuvables : \${_missing}\")
         endif()
         file(INSTALL \${_plugins} \${_found} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${BBFX_INSTALL_DIR}\")
+    ")
+else()
+    # Les bibliothèques de vcpkg et les greffons d'OGRE vont dans `lib`. Celles du système (libc, pilote
+    # graphique, X11, son) restent au système : les siennes vont avec sa carte et son bureau, et lisent ses réglages.
+    # Les greffons partent de leur place chez vcpkg : c'est de là qu'ils trouvent leurs bibliothèques.
+    install(CODE "
+        set(_plugins)
+        foreach(_name RenderSystem_GL3Plus Plugin_ParticleFX Plugin_OctreeSceneManager Codec_STBI)
+            list(APPEND _plugins \"${OGRE_PLUGIN_DIR}/\${_name}.so\")
+        endforeach()
+        file(GET_RUNTIME_DEPENDENCIES
+            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\"
+            MODULES \${_plugins}
+            RESOLVED_DEPENDENCIES_VAR _found UNRESOLVED_DEPENDENCIES_VAR _missing
+            DIRECTORIES \"${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib\"
+            POST_EXCLUDE_REGEXES \"^/lib\" \"^/usr/lib\" \"/libasound\")
+        if(_missing)
+            message(FATAL_ERROR \"Bibliothèques introuvables : \${_missing}\")
+        endif()
+        list(FILTER _found INCLUDE REGEX \"^${VCPKG_INSTALLED_DIR}/\")
+        file(INSTALL \${_plugins} \${_found} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/lib\" FOLLOW_SYMLINK_CHAIN)
     ")
 endif()
 

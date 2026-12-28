@@ -130,6 +130,7 @@ void setPrepared() {
     if (!sKey.empty()) std::ofstream(markOf()) << sKey << '\n';
 }
 
+bool isSupported() { return !sKey.empty(); }
 std::size_t recalled() { return sRecalled; }
 
 } // namespace bbfx::ShaderCache

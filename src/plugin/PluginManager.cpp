@@ -15,6 +15,7 @@
 #include "plugin/PluginRegistry.h"
 #include "plugin/PluginSandbox.h"
 #include "plugin/PluginValidator.h"
+#include "core/FolderOrder.h"
 #include "core/UserPaths.h"
 #include "network/HttpClient.h"
 #include "network/ZipExtractor.h"
@@ -136,8 +137,7 @@ void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
         return;
     }
 
-    for (const auto& entry : fs::directory_iterator(dir, ec)) {
-        if (ec) break;
+    for (const auto& entry : entriesOf(dir)) {
         if (!entry.is_directory()) continue;
         // Export en cours ou interrompu.
         if (entry.path().filename().string().starts_with('.')) continue;

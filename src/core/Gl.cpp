@@ -9,6 +9,9 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
+#else
+/// De GL/glx.h, qui amène avec lui les noms de Xlib (None, Bool, Status…).
+extern "C" void (*glXGetProcAddressARB(const GLubyte*))(void);
 #endif
 
 #include <algorithm>
@@ -34,7 +37,7 @@ static void* addressOf(const char* name) {
 #ifdef _WIN32
     return reinterpret_cast<void*>(wglGetProcAddress(name));
 #else
-    return nullptr;
+    return reinterpret_cast<void*>(glXGetProcAddressARB(reinterpret_cast<const GLubyte*>(name)));
 #endif
 }
 

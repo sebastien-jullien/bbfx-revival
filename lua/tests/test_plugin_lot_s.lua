@@ -150,9 +150,9 @@ check("S-061", "output manifest has category 'OutputTemplate'",
       outputManifest.category == "OutputTemplate")
 
 -- ── Cleanup ───────────────────────────────────────────────────────────
+local folders = dofile "lua/tests/folders.lua"
 local function rmdir(p)
-    os.execute('rmdir /S /Q "' .. p:gsub("/", "\\") .. '" 2>NUL')
-    os.execute('rm -rf "' .. p .. '" 2>/dev/null')
+    folders.remove(p)
 end
 rmdir(path)
 rmdir(subPath)

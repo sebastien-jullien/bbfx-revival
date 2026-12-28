@@ -38,8 +38,9 @@ $CMake   = & (Join-Path $Project "tools\find-cmake.ps1")
 $Suites  = "audio", "video", "types", "presets", "projects", "contents", "tempo", "graph", "studio", "effects", "plugins", "performance", "shortcuts", "controllers", "outputs", "delivery", "show", "reported", "ui"
 $Suites36 = "music", "score", "scene", "export", "light", "many", "clips", "pack", "matrix", "gallery", "remote", "clock", "take", "loading", "speed"
 $Suites361 = "safety", "files", "projection", "arrivals", "rate", "repaired"
+$Suites362 = "picture", "keyboard"
 $Alone   = @("scene", "clips", "video", "clock", "speed", "arrivals", "rate")       # ces suites mesurent des durées : rien d'autre ne tourne en même temps
-$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + @("link", "secondstart", "nomic", "startup", "port", "package", "intact")
+$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + @("link", "secondstart", "nomic", "startup", "port", "package", "intact")
 $Only    = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 foreach ($name in $Only) {
     if ($Stages -notcontains $name) { Write-Host "Étape inconnue : $name. Étapes : $($Stages -join ', ')"; exit 1 }
@@ -154,7 +155,7 @@ function Invoke-Startup($cfg, $studio) {
     }
     & $step "default" 0 "--default --d3d11"      # le Studio ne dessine qu'en OpenGL : il le dit et démarre
     $missing = @(Get-Content -LiteralPath (Join-Path $folder "default\output.log") -Encoding UTF8 |
-                 Where-Object { $_ -match "not found|cannot open|Cannot locate|Can't|Unable to" } | Select-Object -Unique -First 5)
+                 Where-Object { $_ -match "not found|cannot open|Cannot locate|Can't|Unable to|ScriptCompiler" } | Select-Object -Unique -First 5)
     $state.Failures += @($missing | ForEach-Object { "au démarrage : $_" })
     if (Test-Path -LiteralPath $named) {      # projet coupé en deux, puis disparu
         $bytes = [IO.File]::ReadAllBytes($named)
@@ -171,7 +172,7 @@ function Invoke-Startup($cfg, $studio) {
 
 # ── Port de commande : le Studio tourne, on l'attaque de l'extérieur ──
 function Invoke-Port($cfg, $studio) {
-    $run = Start-Run $cfg "port" $studio ""
+    $run = Start-Run $cfg "port" $studio "--deep-link bbfx://enable/example-plasma-wave"
     $ready = $false
     for ($i = 0; $i -lt 120 -and -not $ready -and -not $run.Process.HasExited; $i++) {
         Start-Sleep -Milliseconds 500
@@ -368,9 +369,9 @@ foreach ($cfg in $Configs) {
     # Les suites sont indépendantes : quelques-unes à la fois. Celles qui mesurent des durées passent seules, à la fin.
     $waiting = New-Object System.Collections.Queue
     if (Test-Wanted "autotest") { $waiting.Enqueue(@("autotest", "lua/dbg_autotest.lua", @{})) }
-    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
+    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
         if ($suite -in "speed", "rate" -and $cfg -eq "Debug") { continue }        # une version Debug est lente par nature
-        $runner = if ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
+        $runner = if ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
         if (Test-Wanted $suite) { $waiting.Enqueue(@($suite, $runner, @{ BBFX_TESTS = $suite })) }
     }
     $running = @()

@@ -31,8 +31,11 @@ namespace bbfx {
 namespace {
 
 std::vector<unsigned char> readFile(const std::string& path) {
-    std::ifstream file(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())), std::ios::binary | std::ios::ate);
-    if (!file) throw std::runtime_error("cannot open " + path);
+    const std::filesystem::path place(reinterpret_cast<const char8_t*>(path.c_str()));
+    std::ifstream file(place, std::ios::binary | std::ios::ate);
+    // Linux ouvre un dossier comme un fichier, et lui donne une taille immense.
+    std::error_code ec;
+    if (!file || !std::filesystem::is_regular_file(place, ec)) throw std::runtime_error("cannot open " + path);
     std::vector<unsigned char> bytes(static_cast<std::size_t>(file.tellg()));
     file.seekg(0);
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));

@@ -4,9 +4,9 @@ BBFx a trois étages : un moteur en C++, une couche de scripts en Lua, et le Stu
 
 | Étage | Rôle | Programme |
 |---|---|---|
-| **Moteur** | Le graphe, la musique, le dessin 3D (OGRE 14), la vidéo, le réseau. | `bbfx.exe` |
+| **Moteur** | Le graphe, la musique, le dessin 3D (OGRE 14), la vidéo, le réseau. | `bbfx` |
 | **Lua** | Shows, scènes, effets, modèles, plugins, essais. Relié au C++ par sol2. | les deux |
-| **Studio** | Les panneaux (ImGui), l'annulation, les projets. | `bbfx-studio.exe` |
+| **Studio** | Les panneaux (ImGui), l'annulation, les projets. | `bbfx-studio` |
 
 ## Les dossiers
 
@@ -24,6 +24,8 @@ Les chemins partent de la racine du dépôt, `bbfx-revival`.
 | `src/plugin` | Plugins et leur espace fermé. |
 | `src/bindings` | Ce que Lua voit du C++. |
 | `src/studio` | L'application : `panels`, `nodes`, `commands`, `project`, `viewport`, `dialogs`, `gallery`, et `render` pour la lumière, les matières et le halo. |
+| `src/studio/Studio*.cpp` | `StudioApp`, un sujet par fichier : `StudioApp.cpp` (démarrage, boucle, raccourcis), `StudioProject.cpp` (ouvrir, enregistrer, récupérer), `StudioNodeTypes.cpp` (les types de nœuds), `StudioDialogs.cpp` (les fenêtres), `StudioTests.cpp` (les essais d'interface). |
+| `src/studio/Debugger.cpp`, `Autotest.cpp` | Les commandes `dbg`, et la suite interne `dbg.test()`. |
 | `lua` | Les scripts. **C'est ici qu'on les modifie** : la compilation les copie à côté du programme. |
 | `lua/tests` | Les essais du Studio. |
 | `tests` | Les essais du moteur seul et de la commande locale. |

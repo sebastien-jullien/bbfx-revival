@@ -1,11 +1,17 @@
-# BBFx — v3.6.1
+# BBFx — v3.6.2
 
 **A real-time 3D engine and studio for VJs**: music-driven shows, live scenes, video on 3D objects, projection on several screens. Written in modern C++20 on OGRE 14, scriptable in Lua. It is the revival of the 2006 BBFx (BonneBalle Effects).
+
+https://github.com/user-attachments/assets/37d7a251-2c6d-448b-9837-f8ae88202abe
+
+*The end of the trailer. Turn the sound on: the player starts muted. Everything you see is made with BBFx.*
 
 ```powershell
 .\bbfx-studio --build               # the first time: compiles, then opens the Studio
 .\bbfx-studio -Release --showcase   # the fast version: every show, one after the other, full screen
 ```
+
+On Linux, the same with `bash bbfx-studio --build` and `bash bbfx-studio --release --showcase`, once [the tools are installed](#on-linux).
 
 The Gallery opens first. Click a show to play it full screen with its music, **How it's made** to open it in the editor, **Put your music** to get a show cut on your own track.
 
@@ -32,7 +38,7 @@ Under the hood, everything is an **animation graph**: nodes with inputs and outp
 
 ### What you need
 
-- **Windows 10 or 11**, the only systems BBFx is built and tested on. Some Linux code and presets are kept in the sources, untested.
+- **Windows 10 or 11**, or a recent 64-bit **Linux**: Debian 13 and Ubuntu 24.04 are the ones BBFx is built and tested on. What follows is for Windows; for the other one, see [on Linux](#on-linux).
 - **Visual Studio 2019** with its C++ tools. With Visual Studio 2022, configure once by hand (below) with `-G "Visual Studio 17 2022"` added, as the [continuous integration](.github/workflows/ci.yml) does.
 - **[vcpkg](https://vcpkg.io)**, with `VCPKG_ROOT` set to its folder (`C:/vcpkg` when it is not set).
 - **Git** and an Internet connection for the first configuration, which downloads and compiles the libraries. It takes a long while, once.
@@ -63,9 +69,23 @@ $cmake = .\tools\find-cmake.ps1
 
 The programs arrive in `build/windows-release/Release`. They find their files by themselves, from any folder. All options: [USAGE.md](USAGE.md).
 
+### On Linux
+
+From the root of the repository:
+
+```sh
+sudo apt install $(sed -e 's/#.*//' tools/linux-packages.txt)                         # tools and headers, once
+git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh   # once
+export CC=gcc-14 CXX=g++-14                                                           # on Ubuntu 24.04, whose default is GCC 13
+bash bbfx-studio --release --build                                                    # compiles, then opens the Studio
+cmake --build build/linux-release --target package                                    # the archive to give away
+```
+
+The first build compiles the libraries, like on Windows. `ffmpeg` comes from the packages of the system. What differs from Windows is on [one page](docs/documentation/demarrer/linux.md) (in French).
+
 ### Where your files are
 
-Projects, takes, exports and plugins are in `Documents\BBFx`; settings and the log in `%APPDATA%\BBFx`. Nothing is written in the folder of the program. `BBFX_USER_DIR` moves both elsewhere, for a try.
+Projects, takes, exports and plugins are in `Documents\BBFx`; settings and the log in `%APPDATA%\BBFx`. On Linux: `~/Documents/BBFx` and `~/.config/BBFx`. Nothing is written in the folder of the program. `BBFX_USER_DIR` moves both elsewhere, for a try.
 
 ---
 
@@ -77,7 +97,7 @@ Projects, takes, exports and plugins are in `Documents\BBFx`; settings and the l
 - **Playing live** — sets, takes that record your gestures and play them again, a remote control from another PC with a password, and up to four BBFx that follow yours.
 - **Projection** — zones, corners, grid and soft edges for each output, a test card, and a calibration step by step.
 - **Plugins** — Lua and GLSL, in a closed space: each one gets only what its permissions name, and you see them before installing.
-- **Lua everywhere** — a live console, 516 `dbg` commands that drive the Studio like a hand, and a short way to write effects, scenes and shows (`lua/show.lua`).
+- **Lua everywhere** — a live console, 518 `dbg` commands that drive the Studio like a hand, and a short way to write effects, scenes and shows (`lua/show.lua`).
 
 ---
 
@@ -137,7 +157,7 @@ The whole story, version by version, with the reasons: [docs/architecture.md](do
 
 In the Studio, ten projects show how things work: **File → Technical Examples**, or the page of the same name in the Gallery.
 
-The 22 scripts of `lua/demos` each show one part. Those of the engine alone start with `.\run-demo.ps1 <file>` (add `-Release` for the fast version), those of the Studio with `.\bbfx-studio lua/demos/<file>`:
+The 22 scripts of `lua/demos` each show one part. Those of the engine alone start with `.\run-demo.ps1 <file>` (add `-Release` for the fast version), those of the Studio with `.\bbfx-studio lua/demos/<file>`. On Linux: `bash run-demo.sh <file>` and `bash bbfx-studio lua/demos/<file>`.
 
 | Script | Starts with | Shows |
 |------|--------|-------------|
@@ -164,7 +184,7 @@ The 22 scripts of `lua/demos` each show one part. Those of the engine alone star
 | `demo_v25.lua` | engine | Animation, textures and preset written in Lua |
 | `demo_video.lua` | engine | A video on a panel |
 
-Two more scripts start with the engine: `bbfx.exe lua/bbfx_minimal.lua`, a single turning object, and `bbfx.exe lua/demo.lua`, which takes a mode (`minimal`, `perlin`, `wave`, `colorshift`, `combined`).
+Two more scripts start with the engine: `bbfx lua/bbfx_minimal.lua`, a single turning object, and `bbfx lua/demo.lua`, which takes a mode (`minimal`, `perlin`, `wave`, `colorshift`, `combined`).
 
 The keys of each one, and the rest: [lua/demos/USAGE.md](lua/demos/USAGE.md).
 
@@ -250,6 +270,8 @@ The whole campaign runs with one command. It uses its own settings folder, makes
 .\bbfx-tests -Only presets,ui      # some stages
 ```
 
+On Linux: `bash bbfx-tests`, with `--build` and `--only presets,ui`.
+
 | Stage | What it checks |
 |------|-------------|
 | `regression`, `engine`, `demos` | The engine alone: bindings, graph, both examples of this page, and the 22 script demos |
@@ -257,11 +279,12 @@ The whole campaign runs with one command. It uses its own settings folder, makes
 | `audio`, `video`, `types`, `presets`, `projects`, `contents`, `tempo`, `graph`, `studio`, `effects`, `plugins`, `performance`, `shortcuts`, `controllers`, `outputs`, `reported`, `delivery`, `show`, `nomic` | `lua/tests/v353_*.lua`: one suite per area |
 | `music`, `score`, `scene`, `export`, `light`, `many`, `clips`, `pack`, `matrix`, `gallery`, `remote`, `clock`, `take`, `loading`, `speed` | `lua/tests/v360_*.lua`: what 3.6.0 added, and the license of every delivered file (`pack`) |
 | `safety`, `files`, `projection`, `arrivals`, `rate`, `repaired` | `lua/tests/v361_*.lua`: Lua code and plugins, saved files, projected picture, nothing stops the picture, frame rate with outputs, defects repaired |
+| `picture`, `keyboard` | `lua/tests/v362_*.lua`: size of the projected picture, Ctrl+Z everywhere |
 | `link` | Two BBFx playing the same show |
 | `ui` | Real clicks and keys, through the ImGui Test Engine |
 | `startup`, `secondstart`, `port`, `package`, `intact` | Crash and recovery, speed of the second start, local command port, delivered folder on its own, user files untouched |
 
-At each push, the [continuous integration](.github/workflows/ci.yml) compiles the Release version on Windows and runs the `regression` stage (`ctest --preset windows-release`). The other stages need a graphics card. `tests/benchmark.lua` measures frame time and node cost, `tests/test_longrun.lua` looks for leaks over a long run.
+At each push, the [continuous integration](.github/workflows/ci.yml) compiles the Release version on Windows and on Linux, and runs the `regression` stage on both (`ctest --preset windows-release`, `linux-release`). The other stages need a graphics card. `tests/benchmark.lua` measures frame time and node cost, `tests/test_longrun.lua` looks for leaks over a long run.
 
 ---
 
@@ -298,6 +321,7 @@ BBFx was written in 2006 by Sébastien JULLIEN and Thomas LEFORT as a real-time 
 | 3.5.3 | Stabilization: everything that was there works |
 | 3.6 "Showtime" | Music, score, scenes, a new picture, and eight complete shows |
 | 3.6.1 | Corrections |
+| 3.6.2 | Corrections, and BBFx on Linux |
 
 ---
 

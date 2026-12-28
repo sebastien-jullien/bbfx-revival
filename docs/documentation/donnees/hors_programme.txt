@@ -164,3 +164,7 @@ node_generator
 output_template
 Installer
 Macros
+pavucontrol
+glxinfo
+mesa-utils
+utils

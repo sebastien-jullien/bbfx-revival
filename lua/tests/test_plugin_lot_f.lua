@@ -32,26 +32,18 @@ local function check(id, name, cond, extra)
     end
 end
 
--- Only run the ZIP-creation part on Windows; on Linux/macOS the pipeline
--- is still exercised via a vcpkg-installed `zip` CLI when present, else
--- the ZIP-requiring tests are skipped.
-local isWindows = package.config:sub(1,1) == "\\"
-
+local folders = dofile "lua/tests/folders.lua"
 local tmp = (os.getenv("TEMP") or os.getenv("TMP") or "/tmp"):gsub("[/\\]+$", "")
 local srcDir  = tmp .. "/bbfx_lotf_src"
 local zipPath = tmp .. "/bbfx_lotf_good.zip"
 
 local function wipe(p)
-    local winP = p:gsub("/", "\\")
-    os.execute('rmdir /S /Q "' .. winP .. '" 2>NUL')
-    os.execute('rm -rf "' .. p .. '" 2>/dev/null')
+    folders.remove(p)
     os.remove(p)  -- in case it's a regular file
 end
 
 local function mkdir(p)
-    local winP = p:gsub("/", "\\")
-    os.execute('mkdir "' .. winP .. '" 2>NUL')
-    os.execute('mkdir -p "' .. p .. '" 2>/dev/null')
+    folders.make(p)
 end
 
 local function writeFile(p, c, mode)
@@ -79,23 +71,7 @@ writeFile(srcDir .. "/manifest.json", [[
 ]])
 writeFile(srcDir .. "/init.lua", "return {}\n")
 
--- Build the ZIP.
-local zipCreated = false
-if isWindows then
-    -- Compress-Archive puts the contents of srcDir directly into the zip root.
-    local cmd = 'powershell -NoProfile -Command "Compress-Archive -Path \'' ..
-                srcDir:gsub("/", "\\") ..
-                '\\*\' -DestinationPath \'' ..
-                zipPath:gsub("/", "\\") ..
-                '\' -Force"'
-    local ok = os.execute(cmd)
-    zipCreated = ok ~= nil and ok ~= false
-else
-    -- Try zip CLI, skip if absent.
-    local rc = os.execute('cd "' .. srcDir .. '" && zip -qr "' .. zipPath ..
-                          '" . >/dev/null 2>&1')
-    zipCreated = rc == true or rc == 0
-end
+local zipCreated = folders.zip(srcDir, zipPath)
 
 check("F-001", "ZIP created from temp src dir", zipCreated,
       "Compress-Archive/zip must succeed for the rest of the suite")
@@ -127,28 +103,12 @@ check("F-005", "enable(zip-installed plugin) succeeds",
 
 bbfx.plugin.uninstall("bbfx-lotf.demo")
 
--- ── F-006: path traversal is refused. Build a malicious zip via powershell.
-if isWindows then
-    local badZip = tmp .. "/bbfx_lotf_bad.zip"
-    wipe(badZip)
-    -- Use [io.compression.zipfile] to inject a '..' entry. Easier trick:
-    -- create a temp folder named ..xyz and zip it — less rigorous but the
-    -- extractor must still refuse. We forge an entry name containing '..'
-    -- by building a directory called '..\evil' is impossible on Windows
-    -- (reserved), so we instead just verify that a malicious path in Lua
-    -- path-traversal logic at the pluginRoot->manifest step fails cleanly.
-    --
-    -- Instead: give the ZIP no manifest.json at all. The pipeline rejects
-    -- that — exercises the "manifest.json not found" branch.
-    local noManifestDir = tmp .. "/bbfx_lotf_nomanifest"
-    wipe(noManifestDir); mkdir(noManifestDir)
+-- ── F-006 : un ZIP sans manifest.json est refusé ─────────────────────────
+do
+    local badZip, noManifestDir = tmp .. "/bbfx_lotf_bad.zip", tmp .. "/bbfx_lotf_nomanifest"
+    wipe(badZip); wipe(noManifestDir); mkdir(noManifestDir)
     writeFile(noManifestDir .. "/init.lua", "-- no manifest\n")
-    local cmd = 'powershell -NoProfile -Command "Compress-Archive -Path \'' ..
-                noManifestDir:gsub("/", "\\") ..
-                '\\*\' -DestinationPath \'' ..
-                badZip:gsub("/", "\\") ..
-                '\' -Force"'
-    os.execute(cmd)
+    folders.zip(noManifestDir, badZip)
     local rBad = bbfx.plugin.install(badZip)
     check("F-006", "ZIP without manifest.json is refused",
           type(rBad) == "table" and rBad.ok == false)

@@ -1,5 +1,6 @@
 // Fabrique les douze boucles vidéo originales du pack : loops <dossier> [nom] [images] [largeur] [hauteur]. Chaque motif
 // ne dépend du temps que par un angle qui fait un tour complet : la dernière image rejoint exactement la première.
+// loops --write <fichier.ogg> <largeur> <hauteur> <images par seconde> : écrit les images reçues, en plans yuv420p.
 
 #include "video/TheoraWriter.h"
 
@@ -12,6 +13,11 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
 
 namespace {
 
@@ -260,11 +266,33 @@ void picture(Loop make, float t, int n, int width, int height, std::vector<std::
     });
 }
 
+/// Les images qui arrivent par l'entrée du programme, jusqu'à la dernière.
+static int writeReceived(const std::string& file, int width, int height, int rate) {
+#ifdef _WIN32
+    _setmode(_fileno(stdin), _O_BINARY);
+#endif
+    std::vector<std::uint8_t> planes(static_cast<std::size_t>(width) * height * 3 / 2);
+    bbfx::TheoraWriter video(file, {width, height, rate, 1, 52, 12});
+    int written = 0;
+    for (; std::fread(planes.data(), 1, planes.size(), stdin) == planes.size(); ++written) video.write(planes.data());
+    video.finish();
+    std::printf("%s: %d pictures\n", file.c_str(), written);
+    return written > 0 ? 0 : 1;
+}
+
 int main(int count, char** words) {
+    if (count == 6 && std::string(words[1]) == "--write") {
+        try {
+            return writeReceived(words[2], std::atoi(words[3]), std::atoi(words[4]), std::atoi(words[5]));
+        } catch (const std::exception& e) {
+            std::fprintf(stderr, "%s\n", e.what());
+            return 1;
+        }
+    }
     if (count < 2) {
         std::fprintf(stderr, "loops <folder> [name] [pictures] [width] [height]   names:");
         for (const auto& loop : kLoops) std::fprintf(stderr, " %s", loop.name);
-        std::fprintf(stderr, "\n");
+        std::fprintf(stderr, "\nloops --write <file.ogg> <width> <height> <rate>   pictures come in as yuv420p planes\n");
         return 2;
     }
     const std::string only = count > 2 ? words[2] : "";

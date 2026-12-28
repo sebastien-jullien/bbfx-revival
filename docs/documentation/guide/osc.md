@@ -5,7 +5,7 @@ L'OSC envoie des messages par le réseau : depuis une tablette, un téléphone, 
 ## Recevoir
 
 1. Crée un `OscInputNode`. Il écoute le port **9000**.
-2. Mets la tablette et l'ordinateur sur le même réseau. Dans ton application, écris l'adresse de l'ordinateur et le port 9000. Pour trouver cette adresse, tape `ipconfig` dans l'invite de commandes de Windows : c'est la ligne « Adresse IPv4 ».
+2. Mets la tablette et l'ordinateur sur le même réseau. Dans ton application, écris l'adresse de l'ordinateur et le port 9000. Pour trouver cette adresse, tape `ipconfig` dans l'invite de commandes de Windows : c'est la ligne « Adresse IPv4 ». Sous Linux, tape `hostname -I`.
 3. Bouge un bouton, puis ouvre **Connect > OSC Browser** : les adresses reçues s'y rangent en branches. Déplie une branche et clique sur une adresse : elle est copiée.
 4. Dans l'Inspector du nœud, colle l'adresse dans **Address Filter**.
 5. Relie `value1` à l'entrée de ton choix. Un fader envoie souvent de 0 à 1 : pour une position ou une rotation, passe par un [MapperNode](../reference/noeuds-calcul.md#mappernode).

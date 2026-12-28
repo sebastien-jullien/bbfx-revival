@@ -1,5 +1,6 @@
 #include "SurfaceEditorPanel.h"
 #include "PerformanceModePanel.h"
+#include "../FileDialogs.h"
 #include "../SurfaceMap.h"
 #include "../OutputManager.h"
 #include "../StudioEngine.h"
@@ -27,7 +28,6 @@
 #    define NOMINMAX
 #  endif
 #  include <windows.h>
-#  include <commdlg.h>
 #  include <GL/gl.h>
 #else
 #  include <GL/gl.h>
@@ -233,21 +233,12 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
     ImGui::SameLine();
 
     if (ImGui::Button("Import Background")) {
-#ifdef _WIN32
-        char filename[MAX_PATH] = {};
-        OPENFILENAMEA ofn = {};
-        ofn.lStructSize = sizeof(ofn);
-        ofn.lpstrFilter = "Images (*.png;*.jpg)\0*.png;*.jpg\0All Files\0*.*\0";
-        ofn.lpstrFile   = filename;
-        ofn.nMaxFile    = MAX_PATH;
-        ofn.lpstrTitle  = "Select Background Image";
-        ofn.Flags       = OFN_FILEMUSTEXIST | OFN_NOCHANGEDIR;
-        if (GetOpenFileNameA(&ofn)) {
-            mSurfaceMap->backgroundImagePath = filename;
+        const auto picture = openFileDialog(nullptr, "Images (*.png;*.jpg)\0*.png;*.jpg\0All Files\0*.*\0", "Select Background Image");
+        if (!picture.empty()) {
+            mSurfaceMap->backgroundImagePath = picture;
             mLoadedBgPath.clear(); // Force reload
             mBgTexture = 0;
         }
-#endif
     }
     ImGui::SameLine();
 

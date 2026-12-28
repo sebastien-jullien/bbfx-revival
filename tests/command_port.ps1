@@ -11,8 +11,8 @@ function Open-Link($address = "127.0.0.1") {
 }
 function Send($client, $text) { $bytes = $latin.GetBytes($text); $client.GetStream().Write($bytes, 0, $bytes.Length) }
 
-# Lit jusqu'à une fin de ligne, la fermeture ou le délai.
-function Receive($client, $milliseconds = 2000) {
+# Lit jusqu'à une fin de ligne, la fermeture ou le délai, large pour un PC chargé : une réponse en retard décalerait les suivantes.
+function Receive($client, $milliseconds = 20000) {
     $stream = $client.GetStream()
     $stream.ReadTimeout = $milliseconds
     $buffer = New-Object byte[] 65536
@@ -31,7 +31,7 @@ function Receive($client, $milliseconds = 2000) {
     }
 }
 function Test-Closed($client) {
-    for ($i = 0; $i -lt 10; $i++) { if ((Receive $client 300).Closed) { return $true } }
+    for ($i = 0; $i -lt 60; $i++) { if ((Receive $client 300).Closed) { return $true } }
     return $false
 }
 function Check($name, $ok, $detail) { if ($ok) { "PASS: $name" } else { "FAIL: $name — $detail" } }
@@ -39,6 +39,10 @@ function Check($name, $ok, $detail) { if ($ok) { "PASS: $name" } else { "FAIL: $
 $first = Open-Link
 Send $first "1+1`n"; $answer = (Receive $first).Text.Trim()
 Check "POR-001 connexion locale acceptée" ($answer -eq "--> 2") $answer
+# Lancé avec un lien bbfx:// : sa question se voit, la galerie ne la couvre pas.
+Start-Sleep -Seconds 2
+Send $first "tostring(dbg.popup_open()) .. ' ' .. tostring(dbg.gallery_state().shown)`n"; $answer = (Receive $first).Text.Trim()
+Check "POR-010 la question d'un lien est devant" ($answer -eq "--> true false") $answer
 
 $accepted = @()
 $addresses = @([Net.Dns]::GetHostAddresses([Net.Dns]::GetHostName()) | Where-Object { $_.AddressFamily -eq "InterNetwork" -and -not [Net.IPAddress]::IsLoopback($_) })
@@ -71,6 +75,6 @@ Check "POR-007 ligne de plus de 64 Kio refusée" ($refusal.Text -match "longer t
 $second.Close(); Start-Sleep -Milliseconds 300
 Send $first ("#('" + "x" * 60000 + "')`n"); $answer = (Receive $first).Text.Trim()
 Check "POR-008 ligne de 60 Kio acceptée" ($answer -eq "--> 60000") $answer
-Send $first "('y'):rep(900000)`n"; $answer = Receive $first 5000
+Send $first "('y'):rep(900000)`n"; $answer = Receive $first
 Check "POR-009 longue réponse reçue en entier" ($answer.Text.Length -eq 900005) $answer.Text.Length
 Send $first "dbg.quit(0)`n"

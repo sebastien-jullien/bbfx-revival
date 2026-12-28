@@ -4,7 +4,7 @@ Une **sortie** est une fenêtre pour un projecteur ou un écran. BBFx peut en ou
 
 ## Ouvrir une sortie
 
-1. Branche le projecteur et étends l'affichage de Windows (Win+P, **Étendre**).
+1. Branche le projecteur et étends l'affichage : Win+P, **Étendre** sous Windows, les réglages d'écran du bureau sous Linux.
 2. Ouvre **Stage > Output Manager** (Ctrl+Shift+O).
 3. Clique sur **Add Output**. Une fenêtre sans bordure s'ouvre sur ton écran principal, par-dessus BBFx. Si elle cache tout, reviens à BBFx avec Alt+Tab.
 4. Choisis l'écran du projecteur sous **Monitor**.
@@ -15,7 +15,19 @@ Une **sortie** est une fenêtre pour un projecteur ou un écran. BBFx peut en ou
 
 **F11** met aussi en plein écran, mais seulement la première sortie de la liste. **720p**, **1080p** et **4K** donnent la taille de la fenêtre quand elle n'est pas en plein écran.
 
-La finesse de l'image dépend de la taille de la vue 3D dans BBFx et de **Render scale**, dans les [réglages](../reference/reglages-fichiers.md). En mode Performance, la vue est plus grande, donc l'image plus fine.
+### La taille de l'image
+
+**Picture size**, en haut de l'Output Manager, donne la taille de l'image que BBFx calcule. La même image sert à la vue 3D et à toutes les sorties. La taille du moment s'affiche à côté.
+
+| Choix | Taille de l'image |
+|---|---|
+| **Automatic** | Celle de ta plus grande sortie, sans dépasser 1080p. Sans sortie, ou si la vue 3D est plus fine, celle de la vue 3D. |
+| **Same as the BBFx window** | Toujours celle de la vue 3D. |
+| **720p**, **1080p**, **1440p**, **4K** | La taille choisie, quelle que soit la fenêtre de BBFx. |
+
+**Automatic** convient presque toujours : avec un projecteur en 1080p, l'image reste nette au mur même si la fenêtre de BBFx est petite. Prends **4K** pour un projecteur 4K, si ta carte graphique suit. Quand une sortie est plus grande que l'image qu'elle reçoit, une ligne le dit, avec les deux tailles.
+
+Ce choix est gardé sur ton ordinateur, pas dans le projet. **Render scale**, dans les [réglages](../reference/reglages-fichiers.md), réduit ou agrandit les deux premiers choix. Une vidéo ou des images exportées ont toujours la taille demandée à l'export.
 
 Les sorties sont gardées dans le projet et se rouvrent avec lui. Un projet qui n'en a aucune laisse en place celles qui sont ouvertes.
 
@@ -117,7 +129,7 @@ Pour un mur de LED, utilise [ArtnetVideoMapperNode](dmx.md).
 
 > **Spout et NDI ne sont pas inclus dans BBFx.** Les nœuds `SpoutOutputNode`, `TextureShareOutputNode` et `NdiOutputNode` existent, mais rien ne part. Dans l'Output Manager, la case de **Texture Sharing Output** est grisée. Le nœud l'écrit dans l'Inspector : *« Texture sharing is not included in this version of BBFx »*. Les témoins `[SPT]` et `[NDI]` restent éteints.
 
-Une sortie est une fenêtre Windows ordinaire : un logiciel qui sait capturer une fenêtre ou un écran peut la reprendre.
+Une sortie est une fenêtre ordinaire du système : un logiciel qui sait capturer une fenêtre ou un écran peut la reprendre.
 
 ## S'entraîner
 

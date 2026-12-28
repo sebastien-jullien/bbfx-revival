@@ -1,12 +1,38 @@
 
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.6.1
-> **Product:** `bbfx-studio.exe`
+> **Manual version:** v3.6.2
+> **Product:** `bbfx-studio.exe`, or `bbfx-studio` on Linux
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English
 
 This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the code: see [architecture.md](architecture.md), and [plugin-authoring-guide.md](plugin-authoring-guide.md) to write plugins.
+
+---
+
+## BBFx on Linux
+
+BBFx runs on Debian 13, Ubuntu 24.04 and later. Everything in this manual applies there too, with these differences:
+
+| On Windows | On Linux |
+|---|---|
+| `bbfx-studio.exe` | `bbfx-studio`, in the folder of the archive |
+| `Documents\BBFx` | `BBFx`, in your documents folder |
+| `%APPDATA%\BBFx` | `~/.config/BBFx` |
+| `winget install ffmpeg` | `sudo apt install ffmpeg` |
+| The GitHub account and the paired PCs are encrypted by Windows | They are encrypted with a key kept by the keyring of your desktop. Without a keyring they are not kept |
+| Default audio input: sound settings of Windows | Sound settings of your desktop |
+| **Performance Meter** shows the memory of the graphics card | It does not |
+
+On a Wayland desktop BBFx goes through XWayland, which lets it place an output on the right projector.
+
+---
+
+## What changed in v3.6.2
+
+- **Picture size**, in the **Output Manager**: the picture sent to the projectors no longer depends on the size of the BBFx window. **Automatic** takes the size of the largest output, up to 1080p. A line tells when an output receives a smaller picture than its own size.
+- **Ctrl+Z** and **Ctrl+Y** act on the project as soon as nothing has been typed in the field that holds the keyboard. While you are typing, they act on your text.
+- BBFx exists **for Linux**.
 
 ---
 
@@ -242,7 +268,7 @@ Left to right:
 | `MIDI: 1 dev, 4 bind` | Devices connected and bindings. `MIDI: Off`: no device |
 | `[SCN]` | Blue when a chord has recalled a scene of projection zones |
 | `*` (yellow) | The project has unsaved changes |
-| `v3.6.1` | Version of BBFx |
+| `v3.6.2` | Version of BBFx |
 
 ### 2.4 Tooltips and contextual help
 
@@ -335,7 +361,7 @@ Dedicated to multi-output / live / projection mapping:
 
 | Entry | Shortcut | Action |
 |---|---|---|
-| **Output Manager** | Ctrl+Shift+O | Manages output windows (projectors): creation, resolution, monitor, warp, blend |
+| **Output Manager** | Ctrl+Shift+O | Manages output windows (projectors): creation, resolution, monitor, size of the picture, warp, blend |
 | **Surface Editor** | Ctrl+Shift+S | Edits zones (parts of the render sent to each output) |
 | **Network** | Ctrl+Shift+N | One show on several PCs, commands from other PCs (chapter 25) |
 | **Master View** | Ctrl+Shift+M | Unified dashboard (outputs + scene) |
@@ -371,7 +397,7 @@ Opened via **File → Settings...** or **Ctrl+,**. Global parameters:
 - **Font size** — 10 to 24 px.
 
 **Rendering**
-- **Render scale** — 0.25 to 2. Below 1: softer and faster. Above 1: sharper and slower.
+- **Render scale** — 0.25 to 2. Below 1: softer and faster. Above 1: sharper and slower. It has no effect on a size chosen with **Picture size** (**Stage → Output Manager**).
 - **Lower it when the graphics card falls behind** — keeps 60 images per second on a heavy scene. Off by default; an export always uses its full size.
 - **Default texture lighting** *(v3.5.1)* — `unlit` / `lit` / `emissive`. Sets the default `lighting_mode` for newly created `TextureNode`s. Each TextureNode can override locally via the Inspector. `unlit` = raw texture colours, `lit` = standard lighting/ambient, `emissive` = self-illuminated (texture is never darker than its source).
 
@@ -1343,7 +1369,7 @@ Commands show after `bbfx>`, results after `-->`, errors in red.
 
 ### 15.3 The `dbg.*` API
 
-These commands drive the Studio from the console or from a Lua script. `dbg.help()` prints them in the terminal from which BBFx was started. The most useful ones are below; the 516 commands are described, in French, in [documentation/reference/dbg.md](documentation/reference/dbg.md).
+These commands drive the Studio from the console or from a Lua script. `dbg.help()` prints them in the terminal from which BBFx was started. The most useful ones are below; the 518 commands are described, in French, in [documentation/reference/dbg.md](documentation/reference/dbg.md).
 
 A node created by a command appears between two images: wait a moment before reading it.
 
@@ -2020,7 +2046,7 @@ In the Timeline, choose **MIDI clock** instead of **Own tempo**: tempo, start an
 
 At 60 images per second, a picture has 16.7 ms. When it takes longer:
 
-1. In **Settings**, tick **Lower it when the graphics card falls behind**, or lower **Render scale**.
+1. In **Settings**, tick **Lower it when the graphics card falls behind**, or lower **Render scale**, or choose a smaller **Picture size** in the **Output Manager**.
 2. Reduce **quality** on a `SculptNode`, **count** on a swarm or a particle node, and the shadows of the lights.
 3. Close the panels you do not use, or go to **Performance Mode** (**F5**).
 
@@ -2910,7 +2936,7 @@ The render target is not yet initialised. Typically happens 1-2 frames after lau
 
 ### Objects gradually disappear / 3D render degrades
 
-This was corrected; no case is known in 3.6.1. If it happens, close the outputs (**Stage → Output Manager → Remove**), start the Studio again, and report it with the log `%APPDATA%\BBFx\bbfx.log`.
+This was corrected; no case is known since 3.6.1. If it happens, close the outputs (**Stage → Output Manager → Remove**), start the Studio again, and report it with the log `%APPDATA%\BBFx\bbfx.log`.
 
 ## Audio
 
@@ -3026,7 +3052,7 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.6.1** (**Help → About**)
+- Check you are in version **3.6.2** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 

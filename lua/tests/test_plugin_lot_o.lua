@@ -130,13 +130,12 @@ local function writeFile(path, body)
     f:write(body)
     f:close()
 end
+local folders = dofile "lua/tests/folders.lua"
 local userDir = bbfx.plugin.userDir():gsub("\\", "/")
 local function mkPlugin(id, manifest, initLua)
     local dest = userDir .. "/" .. id
-    os.execute('rmdir /S /Q "' .. dest:gsub("/", "\\") .. '" 2>NUL')
-    os.execute('rm -rf "' .. dest .. '" 2>/dev/null')
-    os.execute('mkdir "' .. dest:gsub("/", "\\") .. '" 2>NUL')
-    os.execute('mkdir -p "' .. dest .. '" 2>/dev/null')
+    folders.remove(dest)
+    folders.make(dest)
     writeFile(dest .. "/manifest.json", manifest)
     writeFile(dest .. "/init.lua", initLua)
     return dest
@@ -231,8 +230,7 @@ check("O-053", "absolute path escape marks plugin FAILED",
 for _, id in ipairs({"pen-o.fs-denied","pen-o.fs-good",
                      "pen-o.fs-escape-rel","pen-o.fs-escape-abs"}) do
     bbfx.plugin.disable(id)
-    os.execute('rmdir /S /Q "' .. userDir:gsub("/", "\\") .. '\\' .. id .. '" 2>NUL')
-    os.execute('rm -rf "' .. userDir .. '/' .. id .. '" 2>/dev/null')
+    folders.remove(userDir .. '/' .. id)
 end
 
 -- ── Non-regression : Lot N/M/L bindings still reachable ──────────────────

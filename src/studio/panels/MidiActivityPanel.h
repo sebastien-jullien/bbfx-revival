@@ -1,5 +1,6 @@
 #pragma once
 #include <imgui.h>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <deque>

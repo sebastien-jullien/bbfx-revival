@@ -1,4 +1,4 @@
-# BBFx Demos (v3.6.1)
+# BBFx Demos (v3.6.2)
 
 Two kinds of demos: **ten projects** to open in the Studio, and **22 scripts** to start from a terminal. For the
 options of the programs, the keyboard and the console, read [USAGE.md](../../USAGE.md).
@@ -33,7 +33,10 @@ From the root of the repository:
 .\bbfx-studio lua\demos\demo_gamepad.lua     # with the Studio
 ```
 
-From the delivered folder: `bbfx.exe lua\demos\demo_geosphere.lua` and `bbfx-studio.exe lua\demos\demo_gamepad.lua`.
+On Linux: `bash run-demo.sh demo_geosphere.lua` and `bash bbfx-studio lua/demos/demo_gamepad.lua`.
+
+From the delivered folder: `bbfx.exe lua\demos\demo_geosphere.lua` and `bbfx-studio.exe lua\demos\demo_gamepad.lua`;
+on Linux, `./bbfx lua/demos/demo_geosphere.lua` and `./bbfx-studio lua/demos/demo_gamepad.lua`.
 Started with the wrong program, a Studio script says so and stops. With the engine alone, **Esc** quits, **F3** shows the
 frame rate, **F11** switches to full screen and **F12** saves a picture.
 
@@ -56,7 +59,7 @@ frame rate, **F11** switches to full screen and **F12** saves a picture.
 | `demo_production.lua` | Records your gestures, plays them again at a fixed step, writes the pictures | **R** record, **P** play again, **E** write pictures |
 
 `demo_production.lua` keeps its takes in `Documents\BBFx\recordings` and its pictures in a dated folder of
-`Documents\BBFx\exports`. To make a film of them:
+`Documents\BBFx\exports` (on Linux, the folder `BBFx` of your documents). To make a film of them:
 `ffmpeg -framerate 60 -i frame_%06d.png -c:v libx264 -pix_fmt yuv420p film.mp4`.
 
 Two older scripts are next to this folder: `lua/bbfx_minimal.lua`, a single turning object, and `lua/demo.lua`, which

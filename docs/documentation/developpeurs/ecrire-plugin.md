@@ -74,7 +74,7 @@ Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié un
 |---|---|
 | `id` | Minuscules, chiffres et tirets, avec un seul point : `auteur.nom`. |
 | `version` | Trois nombres. |
-| `bbfx_version` | `>=3.5`, `^3.6`, `~3.6` ou `==3.6.1`. |
+| `bbfx_version` | `>=3.5`, `^3.6`, `~3.6` ou `==3.6.2`. |
 | `category` | Geometry, Color, PostProcess, Particle, Camera, Audio, Scene, Gamepad, Custom, OutputTemplate ou ScenePreset. |
 | `license` | MIT, Apache-2.0, GPL-3.0, BSD-3-Clause, CC0-1.0 ou Proprietary. |
 | `permissions` | Voir [les droits](securite.md#les-droits). |

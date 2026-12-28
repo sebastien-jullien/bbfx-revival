@@ -19,11 +19,11 @@ end
 --- Lance un contenu et attend qu'il joue ; rend les secondes écoulées.
 local function play(kind, key)
     local from = os.time()
-    local clock = os.clock()
+    local clock = dbg.steady()
     dbg.gallery_play(kind, key)
     T.wait(2)
     local ok = T.wait_until(function() return not state().opening end, 2400)
-    return ok, math.min(os.clock() - clock, os.difftime(os.time(), from) + 1)
+    return ok, math.min(dbg.steady() - clock, os.difftime(os.time(), from) + 1)
 end
 
 local function leave()

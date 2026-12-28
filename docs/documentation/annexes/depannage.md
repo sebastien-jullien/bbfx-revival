@@ -2,6 +2,8 @@
 
 Cherche ton souci, puis essaie les gestes dans l'ordre. **Ctrl+Z** annule presque tout.
 
+> Sous Linux, le programme s'appelle `bbfx-studio`, `Documents\BBFx` est le dossier `BBFx` de tes documents, et `%APPDATA%\BBFx` est `~/.config/BBFx`. Le reste de ce qui change est dans [BBFx sous Linux](../demarrer/linux.md).
+
 ## Le programme
 
 ### BBFx ne démarre pas
@@ -15,9 +17,11 @@ Cherche ton souci, puis essaie les gestes dans l'ordre. **Ctrl+Z** annule presqu
 .\bbfx-studio.exe --default
 ```
 
+Sous Linux, ouvre un terminal dans le dossier de BBFx et écris `./bbfx-studio --default`.
+
 ### Il s'est arrêté, ou ne répond plus
 
-S'il ne répond plus depuis une minute, ferme-le avec le Gestionnaire des tâches de Windows (Ctrl+Maj+Échap) : choisis `bbfx-studio.exe`, puis **Fin de tâche**.
+S'il ne répond plus depuis une minute, ferme-le avec le Gestionnaire des tâches de Windows (Ctrl+Maj+Échap) : choisis `bbfx-studio.exe`, puis **Fin de tâche**. Sous Linux, avec le moniteur système.
 
 Relance-le : BBFx propose **Recover**. Accepte, puis enregistre. S'il ne propose rien, il n'a pas de [copie de secours](../guide/projets.md#la-sauvegarde-automatique) plus récente que ton projet.
 
@@ -97,8 +101,8 @@ Aucun nœud n'écoute l'entrée son. Ce n'est pas un souci pour un show sur un m
 
 ### Le micro est là, mais rien ne bouge
 
-- Vérifie l'entrée par défaut dans **Paramètres > Système > Son** de Windows, et l'autorisation du micro dans **Paramètres > Confidentialité > Microphone**.
-- `Audio: ON` dit qu'un nœud écoute, pas que le son arrive. Un micro branché après coup s'entend tout seul. Si tu viens de l'autoriser dans Windows, enregistre, puis rouvre le projet.
+- Vérifie l'entrée par défaut dans les réglages de son du système. Sous Windows, c'est dans **Paramètres > Système > Son** ; regarde aussi l'autorisation du micro dans **Paramètres > Confidentialité > Microphone**.
+- `Audio: ON` dit qu'un nœud écoute, pas que le son arrive. Un micro branché après coup s'entend tout seul. Si tu viens de l'autoriser, enregistre, puis rouvre le projet.
 - Baisse `in_max` du `MapperNode`.
 - Essaie une autre [bande](../guide/son-tempo.md#les-bandes-de-fréquences) : `band_1` pour la grosse caisse, `rms` pour tout le son.
 
@@ -131,7 +135,7 @@ Baisse `sensitivity` du `BeatDetectorNode`, ou supprime-le et règle **BPM** à 
 
 - Crée un `OscInputNode`, même pour les commandes `/bbfx/…`.
 - Vérifie le port (9000) et l'adresse de l'ordinateur.
-- Autorise BBFx dans le pare-feu de Windows, sur le réseau privé.
+- Autorise BBFx dans le pare-feu du système, sur le réseau privé.
 - Regarde **Connect > OSC Browser**.
 - Compare l'adresse reçue au filtre **address** de l'`OscInputNode`.
 
@@ -139,7 +143,7 @@ Baisse `sensitivity` du `BeatDetectorNode`, ou supprime-le et règle **BPM** à 
 
 ### Rien sur le projecteur
 
-1. Windows doit étendre l'affichage : Win+P, **Étendre**.
+1. Le système doit étendre l'affichage : Win+P, **Étendre** sous Windows, les réglages d'écran du bureau sous Linux.
 2. Ouvre **Stage > Output Manager**. S'il affiche `Outputs: 0`, clique sur **Add Output**.
 3. Sous **Monitor**, choisis l'écran, puis clique sur **Fullscreen**.
 
@@ -167,7 +171,7 @@ Le projet contient un programme que BBFx ne connaît pas. S'il vient de quelqu'u
 
 ### Je ne retrouve pas mon travail
 
-Ouvre **File > Recent Projects** : tes dix derniers projets y sont, avec leur dossier. Ce dossier est celui que tu as choisi dans la fenêtre d'enregistrement de Windows.
+Ouvre **File > Recent Projects** : tes dix derniers projets y sont, avec leur dossier. Ce dossier est celui que tu as choisi dans la fenêtre d'enregistrement.
 
 Après un arrêt brutal, la copie de secours est à côté du projet (`.autosave`), ou dans `Documents\BBFx\autosave` s'il n'avait jamais été enregistré.
 

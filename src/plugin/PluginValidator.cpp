@@ -29,8 +29,7 @@ static bool isContained(const fs::path& base, const std::string& rel, fs::path& 
     outResolved = candidate;
     // Vérifie que canonBase est un préfixe de candidate.
     auto rel2 = candidate.lexically_relative(canonBase);
-    if (rel2.empty()) return false;
-    return rel2.native().rfind(L"..", 0) != 0 && rel2 != fs::path("..");
+    return !rel2.empty() && *rel2.begin() != "..";
 }
 
 static void checkFileExists(const fs::path& base, const std::string& rel,

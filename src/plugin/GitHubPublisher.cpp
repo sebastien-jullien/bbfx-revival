@@ -31,7 +31,7 @@ std::map<std::string, std::string> authHeaders(const std::string& token) {
 
 void GitHubPublisher::protectStoredToken() {
     auto settings = SettingsManager::instance().get();
-    if (settings.githubToken.empty() || settings.githubToken.rfind("dpapi:", 0) == 0) return;
+    if (settings.githubToken.empty() || secret::isLocked(settings.githubToken)) return;
     settings.githubToken = encodeToken(decodeToken(settings.githubToken));
     SettingsManager::instance().set(settings);
     SettingsManager::instance().save();
@@ -39,12 +39,12 @@ void GitHubPublisher::protectStoredToken() {
 
 std::string GitHubPublisher::encodeToken(const std::string& raw) {
     const std::string kept = secret::lock(raw);
-    if (kept.empty() && !raw.empty()) std::cerr << "[GitHub] Windows cannot protect the token: it will not be kept" << std::endl;
+    if (kept.empty() && !raw.empty()) std::cerr << "[GitHub] This system cannot protect the token: it will not be kept" << std::endl;
     return kept;
 }
 
 std::string GitHubPublisher::decodeToken(const std::string& stored) {
-    if (stored.rfind("dpapi:", 0) == 0) return secret::unlock(stored);
+    if (secret::isLocked(stored)) return secret::unlock(stored);
     std::string bin = secret::unbase64(stored);
     for (size_t i = 0; i < bin.size(); ++i) bin[i] = static_cast<char>(bin[i] ^ kScramble[i % sizeof(kScramble)]);
     return bin;

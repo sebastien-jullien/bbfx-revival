@@ -116,7 +116,7 @@ int main(int argc, char* argv[]) {
                 auto buildDir = (exeDir / "..").lexically_normal();
                 std::string cmd = "\"" + cmakeExe.string() + "\" --build \"" + buildDir.string() + "\" --config Debug --target bbfx-studio";
 #else
-                std::string cmd = "cmake --build .. --config Debug --target bbfx-studio";
+                std::string cmd = "cmake --build \"" + bbfx::UserPaths::programDir().string() + "\" --target bbfx-studio";
 #endif
                 int rc = std::system(cmd.c_str());
                 if (rc != 0) {
@@ -163,6 +163,9 @@ int main(int argc, char* argv[]) {
                 showcase = true;
             } else if (arg == "--deep-link" && i + 1 < argc) {
                 deepLink = argv[++i];
+            } else if (arg.rfind("file://", 0) == 0) {
+                // Un double-clic, sous certains bureaux de Linux, donne une adresse au lieu d'un chemin.
+                initialProject = bbfx::UserPaths::fromFileUrl(arg);
             } else if (arg.rfind("bbfx://", 0) == 0) {
                 // Browsers may pass the URL directly as the single argument.
                 deepLink = arg;
@@ -250,12 +253,7 @@ int main(int argc, char* argv[]) {
             SDL_SetWindowFullscreen(app.getEngine()->getSDLWindow(), true);
         }
 
-        // v3.5 Lot I — dispatch deep-link if any. StudioApp::ctor has
-        // already wired DeepLinkHandler callbacks.
-        if (!deepLink.empty()) {
-            auto a = bbfx::DeepLinkHandler::parse(deepLink);
-            bbfx::DeepLinkHandler::instance().handle(a);
-        }
+        if (!deepLink.empty()) app.followAtStart(deepLink);
 
         if (render) app.renderAndQuit(*render);
         app.run();

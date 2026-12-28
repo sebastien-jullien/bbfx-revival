@@ -1,6 +1,7 @@
 #include "SequencePlayer.h"
 #include "ImageLoader.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
@@ -108,7 +109,9 @@ bool SequencePlayer::loadGif(const std::string& path) {
     mBackend = "Null";
     return false;
 #else
-    FILE* f = std::fopen(path.c_str(), "rb");
+    // Linux ouvre un dossier comme un fichier, et lui donne une taille immense.
+    std::error_code ec;
+    FILE* f = std::filesystem::is_regular_file(path, ec) ? std::fopen(path.c_str(), "rb") : nullptr;
     if (!f) {
         std::cerr << "[SequencePlayer] loadGif: cannot open " << path << std::endl;
         return false;
@@ -116,9 +119,13 @@ bool SequencePlayer::loadGif(const std::string& path) {
     std::fseek(f, 0, SEEK_END);
     long sz = std::ftell(f);
     std::fseek(f, 0, SEEK_SET);
-    std::vector<uint8_t> buf(static_cast<size_t>(sz));
-    std::fread(buf.data(), 1, buf.size(), f);
+    std::vector<uint8_t> buf(static_cast<size_t>(std::max(sz, 0L)));
+    const size_t got = std::fread(buf.data(), 1, buf.size(), f);
     std::fclose(f);
+    if (buf.empty() || got != buf.size()) {
+        std::cerr << "[SequencePlayer] loadGif: cannot read all of " << path << std::endl;
+        return false;
+    }
 
     int w = 0, h = 0, frames = 0, comp = 0;
     int* delays = nullptr;

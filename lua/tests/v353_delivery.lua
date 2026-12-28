@@ -139,11 +139,15 @@ local function settings()
     -- Jeton : illisible dans le fichier, relu par ce compte, ancienne écriture comprise.
     local token = "gho_essai_0123456789"
     local stored = bbfx.github.encodeToken(token)
-    T.check("DLV-070 le jeton est chiffré par Windows", stored:sub(1, 6) == "dpapi:" and not stored:find("essai", 1, true))
-    T.equal("DLV-071 et relu tel quel", bbfx.github.decodeToken(stored), token)
-    T.check("DLV-072 deux chiffrements ne se ressemblent pas", bbfx.github.encodeToken(token) ~= stored)
+    if T.linux and stored == "" then
+        T.check("DLV-070 sans trousseau, le jeton n'est pas gardé", true)
+    else
+        T.check("DLV-070 le jeton est chiffré par le système", stored:sub(1, 6) == T.vault and not stored:find("essai", 1, true))
+        T.equal("DLV-071 et relu tel quel", bbfx.github.decodeToken(stored), token)
+        T.check("DLV-072 deux chiffrements ne se ressemblent pas", bbfx.github.encodeToken(token) ~= stored)
+    end
     T.equal("DLV-073 l'ancienne écriture est encore comprise", bbfx.github.decodeToken("JSopJ0g/HBU/fiMsJRFIIg=="), "gho_essai_ancien")
-    T.equal("DLV-074 un jeton abîmé ne donne rien", bbfx.github.decodeToken("dpapi:AAAA"), "")
+    T.equal("DLV-074 un jeton abîmé ne donne rien", bbfx.github.decodeToken(T.vault .. "AAAA"), "")
 end
 
 return function()

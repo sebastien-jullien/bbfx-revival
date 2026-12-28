@@ -1,6 +1,6 @@
 # Toutes les commandes dbg
 
-Les **516 commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. Entre crochets : ce qui peut être laissé de côté.
+Les **518 commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. Entre crochets : ce qui peut être laissé de côté.
 
 > Beaucoup de ces commandes servent aux essais du programme. Celles des premières familles sont utiles à tout le monde.
 
@@ -151,6 +151,8 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.on_view()` | Rend l'endroit de la fenêtre où se voit un point de la scène. |
 | `dbg.drop_place()` | Rend le point de la scène où tomberait un objet déposé à cet endroit de la fenêtre. |
 | `dbg.render_size()` | Rend la taille de l'image calculée. |
+| `dbg.picture_size(name)` | Choisit **Picture size** : `auto`, `window`, `720p`, `1080p`, `1440p` ou `4K`. Sans nom, rend le choix du moment. |
+| `dbg.soft_outputs()` | Rend les sorties plus grandes que l'image qu'elles reçoivent, avec les deux tailles. |
 | `dbg.image_stats()` | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée. |
 | `dbg.image_change()` | Mesure la différence avec l'image de l'appel précédent. |
 | `dbg.blank_pictures()` | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir. |
@@ -650,7 +652,7 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.compiler_threads()` | Nombre de shaders que la carte graphique prépare à côté de l'image. 0 = aucun, c'est le réglage de BBFx ; -1 = la carte ne le dit pas. |
 | `dbg.graphics_memory()` | Rend la mémoire graphique prise par BBFx, en mégaoctets. |
 | `dbg.prepare_graphics()` | Refait la préparation du premier démarrage. |
-| `dbg.programs_recalled()` | Rend le nombre de programmes graphiques repris du lancement d'avant. |
+| `dbg.programs_recalled()` | Rend le nombre de programmes graphiques repris du lancement d'avant ; rien si le pilote de la carte ne sait pas les garder. |
 | `dbg.steady()` | Rend l'horloge du PC, en secondes. |
 | `dbg.other_load()` | Rend la part du processeur prise par les autres programmes, de 0 à 1. |
 | `dbg.settings_path()` | Rend l'emplacement du fichier de réglages. |

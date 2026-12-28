@@ -27,19 +27,16 @@ local function check(id, name, cond, extra)
 end
 
 -- ── Setup: install a good + a bad plugin and trigger a sandbox violation
+local folders = dofile "lua/tests/folders.lua"
 local tmp = (os.getenv("TEMP") or os.getenv("TMP") or "/tmp"):gsub("[/\\]+$", "")
 local srcGood = tmp .. "/bbfx_lotg_good"
 local srcBad  = tmp .. "/bbfx_lotg_bad"
 
 local function wipe(p)
-    local winP = p:gsub("/", "\\")
-    os.execute('rmdir /S /Q "' .. winP .. '" 2>NUL')
-    os.execute('rm -rf "' .. p .. '" 2>/dev/null')
+    folders.remove(p)
 end
 local function mkdir(p)
-    local winP = p:gsub("/", "\\")
-    os.execute('mkdir "' .. winP .. '" 2>NUL')
-    os.execute('mkdir -p "' .. p .. '" 2>/dev/null')
+    folders.make(p)
 end
 local function writeFile(p, c)
     local f = io.open(p, "w"); f:write(c); f:close()

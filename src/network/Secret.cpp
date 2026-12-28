@@ -8,6 +8,8 @@
 #include <windows.h>
 #include <wincrypt.h>
 #pragma comment(lib, "crypt32.lib")
+#else
+#include <dlfcn.h>
 #endif
 
 #include <random>
@@ -16,12 +18,16 @@ namespace bbfx::secret {
 
 namespace {
 constexpr std::size_t kBlock = 64;
+#ifdef _WIN32
 constexpr const char* kLocked = "dpapi:";
+#else
+constexpr const char* kLocked = "vault:";
+#endif
 constexpr const char* kLetters = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 } // namespace
 
 std::string random(std::size_t bytes) {
-    std::random_device source;      // générateur de Windows, prévu pour des secrets
+    std::random_device source;      // générateur du système, prévu pour des secrets
     std::string out(bytes, '\0');
     for (auto& c : out) c = static_cast<char>(source() & 0xFF);
     return out;
@@ -117,18 +123,72 @@ static std::string protect(const std::string& bytes, bool on) {
     return result;
 }
 
+#else
+/// La clé de BBFx, gardée par le trousseau du bureau (GNOME, KDE…) ; vide s'il n'y en a pas ou s'il refuse.
+/// La bibliothèque est cherchée au moment de s'en servir : sans elle, BBFx marche, et ne garde aucun secret.
+static const std::string& vaultKey() {
+    static const std::string key = []() -> std::string {
+        // Ce que déclare libsecret/secret.h.
+        struct Attribute { const char* name; int type; };
+        struct Schema { const char* name; int flags; Attribute attributes[32]; int reserved; void* more[7]; };
+        static const Schema schema = {"io.github.bbfx.Key", 0, {{"use", 0}}, 0, {}};
+        using Lookup = char* (*)(const Schema*, void*, void**, ...);
+        using Store = int (*)(const Schema*, const char*, const char*, const char*, void*, void**, ...);
+        using Free = void (*)(char*);
+        void* library = ::dlopen("libsecret-1.so.0", RTLD_LAZY);
+        if (!library) return {};
+        const auto lookup = reinterpret_cast<Lookup>(::dlsym(library, "secret_password_lookup_sync"));
+        const auto store = reinterpret_cast<Store>(::dlsym(library, "secret_password_store_sync"));
+        const auto release = reinterpret_cast<Free>(::dlsym(library, "secret_password_free"));
+        if (!lookup || !store || !release) return {};
+        const char* const none = nullptr;
+        const auto read = [&]() -> std::string {
+            char* const found = lookup(&schema, nullptr, nullptr, "use", "settings", none);
+            const std::string text = found ? found : "";
+            if (found) release(found);
+            const auto bytes = unhex(text);
+            return bytes && bytes->size() == 32 ? *bytes : std::string();
+        };
+        if (auto known = read(); !known.empty()) return known;
+        if (!store(&schema, "default", "BBFx", hex(random(32)).c_str(), nullptr, nullptr, "use", "settings", none)) return {};
+        return read();
+    }();
+    return key;
+}
+
+/// Mélange ces octets à une suite que seule la clé permet de refaire.
+static std::string mixed(std::string bytes, const std::string& key, const std::string& salt) {
+    std::string flow;
+    for (std::size_t i = 0; i < bytes.size(); ++i) {
+        if (i % 32 == 0) flow = sign(key, "flow" + salt + std::to_string(i / 32));
+        bytes[i] = static_cast<char>(bytes[i] ^ flow[i % 32]);
+    }
+    return bytes;
+}
+
+/// Chiffre ou déchiffre avec la clé du trousseau. Vide sans elle, ou si le texte a été touché.
+static std::string protect(const std::string& bytes, bool on) {
+    const auto& key = vaultKey();
+    if (key.empty()) return {};
+    if (on) {
+        const std::string salt = random(16), body = mixed(bytes, key, salt);
+        return salt + body + sign(key, "seal" + salt + body);
+    }
+    if (bytes.size() < 48) return {};
+    const std::string salt = bytes.substr(0, 16), body = bytes.substr(16, bytes.size() - 48);
+    return same(bytes.substr(bytes.size() - 32), sign(key, "seal" + salt + body)) ? mixed(body, key, salt) : std::string();
+}
+#endif
+
+bool isLocked(const std::string& kept) { return kept.rfind(kLocked, 0) == 0; }
+
 std::string lock(const std::string& raw) {
     const std::string bytes = raw.empty() ? raw : protect(raw, true);
     return bytes.empty() ? bytes : kLocked + base64(bytes);
 }
 
 std::string unlock(const std::string& kept) {
-    const std::string mark = kLocked;
-    return kept.rfind(mark, 0) == 0 ? protect(unbase64(kept.substr(mark.size())), false) : std::string();
+    return isLocked(kept) ? protect(unbase64(kept.substr(std::string(kLocked).size())), false) : std::string();
 }
-#else
-std::string lock(const std::string&) { return {}; }     // sans coffre du système, rien n'est gardé
-std::string unlock(const std::string&) { return {}; }
-#endif
 
 } // namespace bbfx::secret

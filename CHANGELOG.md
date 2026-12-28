@@ -2,6 +2,38 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.6.2] - 2026-12-28 — Linux
+
+Corrections, and BBFx on a second system.
+
+### Linux
+- **BBFx runs on Linux**: Debian 13, Ubuntu 24.04 and later, on X11 and on Wayland (through XWayland). Same program, same shows, same project files. One archive to unpack, nothing to install in the system.
+- Files go to the documents folder and to `~/.config/BBFx`. The GitHub token and the paired PCs are encrypted with a key kept by the keyring of the desktop; without a keyring they are not kept.
+- A content is found whatever the capital letters of its name, as on Windows. Folders are read in the same order on both systems, and particles draw the same lots: a show gives the same picture.
+- **Open them with this BBFx** opens `.bbfx-project` files and `bbfx://` links from the desktop. An abrupt stop leaves its trace in `crashes`, as a text file.
+- `bbfx-studio`, `bbfx`, `run-demo.sh` and `bbfx-tests` work from the repository, with the same options. The continuous integration builds and tests both systems.
+
+### Projection
+- **Picture size**, in the Output Manager: the picture sent to the projectors no longer depends on the size of the BBFx window. By default it takes the size of the largest output, up to 1080p; 720p, 1080p, 1440p and 4K can be chosen. A line tells when an output receives a smaller picture than its own size.
+
+### Keyboard
+- **Ctrl+Z and Ctrl+Y always answer.** A field that held the keyboard without anything typed in it kept them for itself: nothing was undone.
+
+### Links
+- A `bbfx://` link that starts BBFx shows its question in front: the Gallery used to cover it.
+
+### Files
+- An animated GIF that cannot be read to its end is refused, instead of being read as if it were whole. A folder given in place of a picture, a song or a text file is refused the same way on both systems.
+
+### Export
+- **The sound of an MP4 keeps its loud hits as they are.** The AAC encoder of ffmpeg replaced their noise with a synthetic one, sometimes louder than the song: a hit could click.
+
+### Tests
+- The ten technical examples are held to 60 frames per second, like the eight shows: 20 checks in the `rate` stage. New stages `picture` and `keyboard`.
+
+### Code
+- `StudioApp.cpp` and `Debugger.cpp`, the two largest files, are divided by subject, without any change in what they do: `StudioProject`, `StudioNodeTypes`, `StudioDialogs`, `StudioTests` and `Autotest`.
+
 ## [3.6.1] - 2026-12-26 — Corrective
 
 Corrections only.

@@ -2,7 +2,7 @@
 
 ## Le raccourci bbfx-studio
 
-Ce raccourci n'existe que dans le dépôt de développement, `bbfx-revival`. Avec l'archive ZIP, lance `bbfx-studio.exe` avec [les options du Studio](#les-options-du-studio). À la racine du dépôt :
+Ce raccourci n'existe que dans le dépôt de développement, `bbfx-revival`. Avec l'archive, lance `bbfx-studio.exe` (sous Linux, `bbfx-studio`) avec [les options du Studio](#les-options-du-studio). À la racine du dépôt :
 
 ```powershell
 .\bbfx-studio
@@ -17,9 +17,11 @@ Ce raccourci n'existe que dans le dépôt de développement, `bbfx-revival`. Ave
 | `.\bbfx-studio --show ignition` | Joue un show livré. [Toutes les options du Studio](#les-options-du-studio) s'écrivent de la même façon. |
 | `.\bbfx-studio lua\demos\ma_scene.lua` | Lance un script, puis ouvre ton dernier projet : les nœuds créés par `dbg.create` s'y ajoutent. |
 
+Sous Linux, et dans Git Bash, écris `bash bbfx-studio` à la place de `.\bbfx-studio`, avec les mêmes options : `bash bbfx-studio --release --build`.
+
 ## Les options du Studio
 
-Elles se placent après `bbfx-studio.exe`, ou après le raccourci.
+Elles se placent après `bbfx-studio.exe` (sous Linux, `./bbfx-studio`), ou après le raccourci.
 
 | Option | Effet |
 |---|---|
@@ -48,6 +50,8 @@ Les commandes de plugin rendent 0 si tout va bien, 1 sinon.
 .\bbfx-studio.exe --render mon.bbfx-project sortie.mp4 --size 1920x1080 --fps 60
 ```
 
+Sous Linux, la même ligne commence par `./bbfx-studio`.
+
 À la place du projet, tu peux donner le nom d'un show livré. Le fichier peut aussi finir par `.mov`. Il faut [ffmpeg](../guide/export.md#installer-ffmpeg). Ces options se placent après `--render` :
 
 | Option | Effet |
@@ -61,11 +65,13 @@ Les commandes de plugin rendent 0 si tout va bien, 1 sinon.
 
 ## Le moteur seul
 
-`bbfx.exe` joue un script sans l'interface. Il est à côté de `bbfx-studio.exe` ; dans le dépôt, c'est le dossier `build\windows-debug\Debug`. Depuis ce dossier :
+`bbfx.exe` joue un script sans l'interface. Il est à côté de `bbfx-studio.exe` ; dans le dépôt, c'est le dossier `build\windows-debug\Debug`, ou `build/linux-debug` sous Linux. Depuis ce dossier :
 
 ```powershell
 .\bbfx.exe lua\demos\demo_geosphere.lua
 ```
+
+Sous Linux : `./bbfx lua/demos/demo_geosphere.lua`.
 
 Les autres [scripts de démonstration](demos.md#les-scripts-de-démonstration) se lancent de la même façon.
 

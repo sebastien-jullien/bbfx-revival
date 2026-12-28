@@ -2,6 +2,8 @@
 #include "../StudioApp.h"
 #include "../StudioEngine.h"
 #include "../OutputManager.h"
+#include "../PictureSize.h"
+#include "../SettingsManager.h"
 #include "../WarpWizard.h"
 #include "../TextureShareSender.h"
 #include "../GridWarpProfile.h"
@@ -92,6 +94,29 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Auto-detect adjacent outputs and apply edge blend");
+
+    // ── Taille de l'image ───────────────────────────────────────────────────
+    auto settings = SettingsManager::instance().get();
+    const auto& chosen = PictureSize::choice(settings.pictureSize);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
+    if (ImGui::BeginCombo("Picture size", chosen.label)) {
+        for (const auto& choice : PictureSize::kChoices)
+            if (ImGui::Selectable(choice.label, &choice == &chosen)) {
+                settings.pictureSize = choice.name;
+                SettingsManager::instance().set(settings);
+                SettingsManager::instance().save();
+            }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Size of the picture BBFx calculates, for the 3D view and every output.\n"
+                          "Automatic: the largest open output, up to 1080p, or the BBFx window when it is larger.\n"
+                          "The larger the picture, the more work for the graphics card.");
+    ImGui::SameLine();
+    ImGui::TextDisabled("now %u x %u", engine->getRenderWidth(), engine->getRenderHeight());
+    for (const auto& soft : mgr->softOutputs())
+        ImGui::TextWrapped("Output %d is %u x %u and receives %u x %u: choose a larger picture for a sharper image.",
+                           soft.id, soft.output.width, soft.output.height, soft.picture.width, soft.picture.height);
 
     ImGui::Separator();
 

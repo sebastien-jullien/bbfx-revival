@@ -24,13 +24,12 @@ local function check(id, name, cond, extra)
 end
 
 -- ── Bootstrap a temporary plugin tree under %TEMP% ─────────────────────────
+local folders = dofile "lua/tests/folders.lua"
 local tmp = (os.getenv("TEMP") or os.getenv("TMP") or "/tmp")
              :gsub("[/\\]+$", "")
 local root = tmp .. "/bbfx_lot_b_pen"
-os.execute('rmdir /S /Q "' .. root .. '" 2>NUL')
-os.execute('rm -rf "' .. root .. '" 2>/dev/null')
-os.execute('mkdir "' .. root .. '" 2>NUL')
-os.execute('mkdir -p "' .. root .. '" 2>/dev/null')
+folders.remove(root)
+folders.make(root)
 
 local function writeFile(p, c)
     local f = io.open(p, "w")
@@ -38,8 +37,7 @@ local function writeFile(p, c)
     f:write(c); f:close()
 end
 local function mkDir(p)
-    os.execute('mkdir "' .. p .. '" 2>NUL')
-    os.execute('mkdir -p "' .. p .. '" 2>/dev/null')
+    folders.make(p)
 end
 
 -- A well-behaved plugin that registers one node type + one preset.
@@ -245,16 +243,10 @@ return {}
 local userDir = bbfx.plugin.userDir():gsub("\\", "/")
 local function copyToUser(src, id)
     local dest = userDir .. "/" .. id
-    os.execute('rmdir /S /Q "' .. dest:gsub("/", "\\") .. '" 2>NUL')
-    os.execute('rm -rf "' .. dest .. '" 2>/dev/null')
-    os.execute('mkdir "' .. dest:gsub("/", "\\") .. '" 2>NUL')
-    os.execute('mkdir -p "' .. dest .. '" 2>/dev/null')
+    folders.remove(dest)
+    folders.make(dest)
     -- Copy every file inside src to dest
-    local cmdWin = string.format('xcopy /E /I /Y "%s" "%s" >NUL',
-                                 src:gsub("/", "\\"), dest:gsub("/", "\\"))
-    local cmdUx  = string.format('cp -R "%s"/* "%s"/', src, dest)
-    os.execute(cmdWin)
-    os.execute(cmdUx)
+    folders.copy(src, dest)
 end
 
 copyToUser(pGoodDir, "bbfx-pen.good")
@@ -346,9 +338,7 @@ check("B-013", "unload(good) transitions to UNLOADED",
 
 -- ── Cleanup ────────────────────────────────────────────────────────────────
 local function wipeUser(id)
-    local p = (bbfx.plugin.userDir() .. "/" .. id):gsub("/", "\\")
-    os.execute('rmdir /S /Q "' .. p .. '" 2>NUL')
-    os.execute('rm -rf "' .. (bbfx.plugin.userDir() .. "/" .. id) .. '" 2>/dev/null')
+    folders.remove(bbfx.plugin.userDir() .. "/" .. id)
 end
 wipeUser("bbfx-pen.good")
 wipeUser("bbfx-pen.io")
@@ -357,8 +347,7 @@ wipeUser("bbfx-pen.req")
 wipeUser("bbfx-pen.dbg")
 wipeUser("bbfx-pen.load")
 wipeUser("bbfx-pen.loadfile")
-os.execute('rmdir /S /Q "' .. root:gsub("/", "\\") .. '" 2>NUL')
-os.execute('rm -rf "' .. root .. '" 2>/dev/null')
+folders.remove(root)
 bbfx.plugin.scan()  -- re-scan so following tests see a clean registry
 
 -- ── Summary ────────────────────────────────────────────────────────────────

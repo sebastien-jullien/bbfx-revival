@@ -1,4 +1,4 @@
-# BBFx v3.6.1 Plugin API reference
+# BBFx v3.6.2 Plugin API reference
 
 > **Audience** : plugin authors. Everything described here can be called from
 > a plugin's `init.lua` once the corresponding permission is granted. BBFx gives
@@ -121,8 +121,8 @@ plugin starts is a Lua error, and the plugin goes to the `FAILED` state.
 
 **Reading a file.** `images.load`, `media.openVideo`, `sequences.*`, `models.import`,
 `music.load`, `gamepadMapping.loadFile` and `assets.*` look in the folder of the plugin
-first, then in the contents of BBFx and in `Documents\BBFx`. Anywhere else, they raise an
-error. An Internet address also asks for the `network` permission.
+first, then in the contents of BBFx and in `Documents\BBFx` (on Linux, the folder `BBFx` of
+your documents). Anywhere else, they raise an error. An Internet address also asks for the `network` permission.
 
 ## Namespaces
 
@@ -602,6 +602,8 @@ valid is never put in place.
 - `dependencies` is followed: the plugins it names start first, and a plugin stops with those
   it needs.
 - `bbfx.ui.image` shows a picture that nothing had loaded yet.
+- 3.6.2 adds no function. Plugins run on Linux too: write the names of your files with their exact
+  capital letters and `/` between folders. `bbfx.fs.readFile` refuses a folder on both systems.
 
 ## Best practices
 
@@ -627,4 +629,4 @@ valid is never put in place.
 - **`generateMesh` returns `""`** if the LSystem / SDF expression
   produces an empty set. Check before linking it to `mesh_source`.
 - **Async callbacks fire between two frames.** In a script started with
-  `bbfx.exe`, without the Studio, call `bbfx.http.pump()` yourself.
+  `bbfx`, without the Studio, call `bbfx.http.pump()` yourself.

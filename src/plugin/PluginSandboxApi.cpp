@@ -14,6 +14,7 @@
 #include <OgreTextureManager.h>
 
 #include "core/Animator.h"
+#include "core/FolderOrder.h"
 #include "core/UserPaths.h"
 #include "plugin/PluginManager.h"
 #include "plugin/PluginNode.h"
@@ -464,9 +465,7 @@ void installSandboxPluginApi(sol::state& lua, sol::environment& env,
             std::error_code ec;
             if (!fs::is_directory(resolved, ec)) return out;
             int i = 1;
-            for (auto& e : fs::directory_iterator(resolved, ec)) {
-                out[i++] = e.path().filename().string();
-            }
+            for (const auto& e : entriesOf(resolved)) out[i++] = e.path().filename().string();
             return out;
         };
         bbfxShadow["fs"] = fsWrap;

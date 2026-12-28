@@ -1,6 +1,7 @@
 #include "ArtnetOutputNode.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Animator.h"
+#include "../../network/ArtnetInput.h"
 #include <iostream>
 #include <cstring>
 #include <cmath>
@@ -129,58 +130,13 @@ void ArtnetOutputNode::update() {
     }
 }
 
-// ── Artnet packet ─────────────────────────────────────────────────────────────
-
-std::vector<uint8_t> ArtnetOutputNode::buildPacket(int universe,
-                                                     const std::vector<uint8_t>& data,
-                                                     uint8_t sequence) {
-    // Ensure even length (Art-Net requirement)
-    int len = static_cast<int>(data.size());
-    if (len % 2 != 0) ++len;
-
-    std::vector<uint8_t> pkt;
-    pkt.reserve(18 + len);
-
-    // Header: "Art-Net\0"
-    pkt.push_back('A'); pkt.push_back('r'); pkt.push_back('t');
-    pkt.push_back('-'); pkt.push_back('N'); pkt.push_back('e');
-    pkt.push_back('t'); pkt.push_back(0);
-
-    // OpCode: 0x5000 little-endian = OpDmx
-    pkt.push_back(0x00); pkt.push_back(0x50);
-
-    // Protocol version: 14 big-endian
-    pkt.push_back(0x00); pkt.push_back(0x0E);
-
-    // Sequence
-    pkt.push_back(sequence);
-
-    // Physical
-    pkt.push_back(0x00);
-
-    // Universe: 15-bit little-endian
-    pkt.push_back(static_cast<uint8_t>(universe & 0xFF));
-    pkt.push_back(static_cast<uint8_t>((universe >> 8) & 0x7F));
-
-    // Length: big-endian
-    pkt.push_back(static_cast<uint8_t>((len >> 8) & 0xFF));
-    pkt.push_back(static_cast<uint8_t>(len & 0xFF));
-
-    // DMX data (padded to even length with 0)
-    for (int i = 0; i < len; ++i) {
-        pkt.push_back(i < static_cast<int>(data.size()) ? data[i] : 0);
-    }
-
-    return pkt;
-}
-
 void ArtnetOutputNode::sendPacket(const std::string& ip, int universe,
                                    const std::vector<uint8_t>& data) {
     // Increment sequence (wrap 1-255, 0 = no sequence tracking)
     ++mSequence;
     if (mSequence == 0) mSequence = 1;
 
-    auto pkt = buildPacket(universe, data, mSequence);
+    auto pkt = ArtnetInput::buildDmxPacket(universe, data, mSequence);
 
 #ifdef _WIN32
     ensureSocket();

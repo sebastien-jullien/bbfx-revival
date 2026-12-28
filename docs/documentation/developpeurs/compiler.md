@@ -1,5 +1,7 @@
 # Compiler
 
+BBFx se compile sous Windows et [sous Linux](#sous-linux).
+
 ## Ce qu'il faut
 
 - Windows 10 ou 11 avec Visual Studio 2019 et ses outils C++.
@@ -42,7 +44,55 @@ Le raccourci, au même endroit. Il configure si besoin, compile, puis lance le S
 | `windows-debug` | Travail de tous les jours. |
 | `windows-release` | Version rapide, celle qu'on livre. |
 | `windows-asan` | Recherche des erreurs de mémoire. Compile avec `--config Release`, et définis `ASAN_WIN_CONTINUE_ON_INTERCEPTION_FAILURE=1` avant de lancer. |
-| `linux-debug`, `linux-release` | Point de départ pour Linux, avec CMake 3.25, Ninja et un compilateur C++20. Seule la version Windows est compilée et essayée. |
+| `linux-debug`, `linux-release` | Les mêmes, [sous Linux](#sous-linux). |
+
+## Sous Linux
+
+Debian 13 et Ubuntu 24.04 ont tout ce qu'il faut dans leurs paquets : CMake, Ninja et GCC 14. Dans le dossier `bbfx-revival` :
+
+1. Installe les outils et les en-têtes du système. La liste est dans `tools/linux-packages.txt`.
+
+```sh
+sudo apt install $(sed -e 's/#.*//' tools/linux-packages.txt)
+```
+
+2. Installe vcpkg, une fois :
+
+```sh
+git clone https://github.com/microsoft/vcpkg ~/vcpkg && ~/vcpkg/bootstrap-vcpkg.sh
+```
+
+3. Sous Ubuntu 24.04, choisis GCC 14, dans le terminal où tu vas compiler. Il prend sinon GCC 13. Debian 13 n'en a pas besoin.
+
+```sh
+export CC=gcc-14 CXX=g++-14
+```
+
+4. Configure, puis compile :
+
+```sh
+VCPKG_ROOT=~/vcpkg cmake --preset linux-release
+```
+
+```sh
+cmake --build build/linux-release
+```
+
+Les programmes arrivent dans `build/linux-release`. Le raccourci fait tout cela, puis lance le Studio ; il cherche vcpkg dans `~/vcpkg` si `VCPKG_ROOT` n'est pas définie :
+
+```sh
+bash bbfx-studio --release --build
+```
+
+La première configuration compile les bibliothèques. Compte 15 Go de disque, et 2 Go de mémoire par fichier compilé en même temps ; le plus gros, `bbfx_bindings.cpp`, en prend 4 à lui seul. Sur un petit ordinateur, ajoute `-j 2` à la commande de compilation.
+
+Le paquet à donner :
+
+```sh
+cmake --build build/linux-release --target package
+```
+
+`BBFx-Studio-<version>-Linux.tar.gz` contient BBFx et ses bibliothèques. Il marche sur un Linux aussi récent que celui qui l'a fabriqué, ou plus récent : fabrique-le sur le plus ancien que tu veux servir.
 
 ## Les bibliothèques
 

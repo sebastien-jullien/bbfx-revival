@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Recette de BBFx : ./bbfx-tests, ou ./bbfx-tests --only presets,ui. Les étapes sont décrites dans bbfx-tests.ps1,
+# que ce lanceur appelle dans Git Bash avec ses propres options (-Only, -Config, -Build).
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ "$(uname -s)" == Linux ]]; then exec python3 -B "$HERE/tests/linux_recipe.py" "$@"; fi
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$HERE/bbfx-tests.ps1")" "$@"

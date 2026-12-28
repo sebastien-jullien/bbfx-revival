@@ -167,17 +167,17 @@ local function sending()
     T.equal("CTL-090 une note part sur la première sortie", table.concat(dbg.midi_sent(), "|"), "Synthé: 90 3C 64|Synthé: 80 3C 00")
     dbg.set_param("sortie", "output_device", tostring(1))
     -- Un message part au milieu d'une image : son heure est comprise entre deux relevés.
-    local asked = os.clock()
+    local asked = dbg.steady()
     dbg.set("sortie", "bpm", 240); dbg.set_param("sortie", "mode", tostring(1)); T.wait(1)
-    local started, slowest = os.clock(), 0
+    local started, slowest = dbg.steady(), 0
     local last, before = started, started
     while last - started <= 2 do
         T.wait(1)
-        local now = os.clock()
+        local now = dbg.steady()
         before, last, slowest = last, now, math.max(slowest, now - last)
     end
     dbg.set_param("sortie", "mode", tostring(0)); T.wait(1)
-    local stopped = os.clock()
+    local stopped = dbg.steady()
     T.wait(1)
     local sent = dbg.midi_sent()
     T.equal("CTL-091 l'horloge commence par un départ, sur la sortie choisie", sent[1], "Boîte: FA")

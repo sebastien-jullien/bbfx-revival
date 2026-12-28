@@ -4,8 +4,11 @@ Appelé par `films.py --only trailer`. Les images viennent du Studio : les extra
 relue à 60 images par seconde, met leurs mesures sur celles du morceau ; les scènes et le nom final sont joués sur ce
 morceau même (`annonce.lua`) : « Ignition » en version longue, composée par `tools/music`. Chaque mot tombe sur un temps.
 """
-import json, os, re, shutil, struct, subprocess
+import json
+import math, os, re, shutil, struct, subprocess
 from concurrent.futures import ThreadPoolExecutor
+
+import ecrans
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -20,8 +23,11 @@ SONG = "revival"      # « Ignition » en version longue : tools/music la compos
 DROP = ["steel_ocean", "black_sun", "clockwork", "wormhole", "crystal_cave", "fractal_garden", "television_wall",
         "video_temple", "windy_flags", "night_city", "fire_bull", "liquid_chrome", "laser_nave", "galaxy_moon"]
 # Les huit shows, deux temps chacun : (show, mesure, temps de la mesure où le plan commence).
-BURST = [("ignition", 47, 0), ("nuee", 54, 0), ("cathedrale", 33, 0), ("neon", 31, 0), ("facade", 18, 1), ("xray", 51, 0),
+BURST = [("ignition", 47, 0), ("nuee", 54, 0), ("cathedrale", 25, 0), ("neon", 31, 0), ("facade", 18, 1), ("xray", 51, 0),
          ("organique", 38, 2), ("regie", 48, 3)]
+# Puis seize effets seuls, deux temps chacun.
+EFFECTS = ["sliced_head", "double_helix", "sea_urchin", "laser_fan", "two_faces", "crystal_storm", "video_sphere", "spiral_galaxy",
+           "breathing_coral", "neon_corridor", "golden_maze", "concert_rig", "light_ribbons", "mercury_drops", "hologram", "silk_knot"]
 # Images : (show, première mesure, mesures rendues) ou (plan d'annonce.lua,), durée en temps, puis ce qui arrive au plan :
 # flash = éclair à la coupe ; black = le noir se fait après ce nombre de temps ; name = son nom s'écrit en bas ;
 # from = le plan commence ce nombre de temps plus loin dans l'extrait.
@@ -38,10 +44,13 @@ SHOTS = [
     # Le second drop : les deux dernières scènes, les shows, le nom.
     (("gold_rain",), 8, {"flash": 1, "name": 1}), (("mandala_machine",), 8, {"name": 1}),
     (("cathedrale", 35, 2), 8, {"name": 1}), (("neon", 19, 2), 8, {"name": 1}), (("organique", 32, 2), 8, {"name": 1}),
-    (("facade", 39, 4), 16, {"name": 1}), (("nuee", 34, 2), 8, {"name": 1}), (("nuee", 65, 2), 8, {}),
+    (("facade", 39, 4), 16, {"name": 1}), (("nuee", 34, 2), 8, {"name": 1}),
+    # Tous les deux temps : les shows, les effets, puis la ville, qui change d'image et de regard.
     *[((show, bar, 2 if start > 2 else 1), 2, {"from": start}) for show, bar, start in BURST],
-    (("neon", 35, 2), 8, {"flash": 1}),
-    (("steel_ocean-2",), 2, {"flash": 1}), (("laser_nave-2",), 2, {"from": 2}), (("wormhole-2",), 2, {}), (("crystal_cave-2",), 2, {"from": 2}),
+    *[((effect,), 2, {"from": rank % 2 * 2}) for rank, effect in enumerate(EFFECTS)],
+    (("trigger",), 32, {}),
+    # Les caractères, l'arrêt et le défilé des angles ; le mur d'écrans, jusqu'à ce qu'il éclate.
+    (("matrix",), 64, {}), (("wall",), 56, {}),
     (("revival",), 30, {"flash": 1}),
 ]
 
@@ -66,15 +75,15 @@ CARDS = [
     (136, 140.8, [[("SORTENT", 136)], [("*DU CADRE", 138)]], {**BIG, "out": "burst"}),
     (168, 172.8, [[("C’EST PAS", 168)], [("UN CLIP", 170)]], BIG),
     (176, 180.8, [[("C’EST DU", 176)], [("*TEMPS RÉEL", 178)]], BIG),
-    (196, 207, [[("GLISSE TA MUSIQUE", 196)]], {**LOW, "way": "calm"}),
-    (212, 223, [[("ON S’OCCUPE DU RESTE", 212)]], {**LOW, "way": "calm"}),
+    (196, 207, [[("SYNCHRONISÉ SUR TA MUSIQUE", 196)]], {**LOW, "way": "calm"}),
+    (212, 223, [[("ON FAIT DANSER LES IMAGES", 212)]], {**LOW, "way": "calm"}),
     (240, 244.6, [[("ET C’EST", 240)], [("*PARTI", 242)]], BIG),
     (281, 294.5, [[("LES MURS", 281), ("ONT DES", 284), ("*OREILLES", 288)]], {**LOW, "y": 890, "wide": 1500}),
     (298, 310, [[("LE RYTHME", 298), ("DANS", 302), ("*LA PEAU", 304)]], LOW),
-    (312, 327, [[("IL Y EN A", 312), ("POUR TOUS", 316), ("*LES GOÛTS", 320)]], {**LOW, "wide": 1500}),
-    (328, 335.8, [[("LIBRE", 328), ("ET", 330), ("*GRATUIT", 332)]], LOW),
-    (336, 343.8, [[("FAIS-TOI", 336), ("*PLAISIR", 338)]], LOW),
-    (356, 374, [[("VINGT ANS APRÈS,", 356), ("ON REMET", 360), ("*LE SON !", 362)]], {**LOW, "y": 950, "wide": 1500}),
+    (320, 342, [[("IL Y EN A", 320), ("POUR TOUS", 324), ("*LES GOÛTS", 328)]], {**LOW, "wide": 1500}),
+    (352, 374, [[("LIBRE", 352), ("ET", 356), ("*GRATUIT", 360)]], LOW),
+    (384, 399.5, [[("FAIS-TOI", 384), ("*PLAISIR", 388)]], LOW),
+    (516, 534, [[("VINGT ANS APRÈS,", 516), ("ON REMET", 520), ("*LE SON !", 522)]], {**LOW, "y": 950, "wide": 1500}),
 ]
 LAND = 0.085      # un mot part ce temps avant le sien : il atterrit dessus
 WHITE, ORANGE, CYAN, RED = "&HFFFFFF&", "&H2C96FF&", "&HE0F23F&", "&H4030FF&"      # bleu, vert, rouge : l'ordre des sous-titres
@@ -232,16 +241,25 @@ def pictures(options, song):
     studio(options, 33463, os.path.join(HERE, "annonce.lua"), BBFX_FILMS_DIR=folder, BBFX_FILMS_MUSIC=song.replace("\\", "/"))
     plan = {shot["id"]: shot for shot in json.load(open(os.path.join(folder, "plan.json"), encoding="utf-8"))}
     found, jobs = {}, []
+    # Les angles d'abord : le mur d'écrans les montre.
+    if any(not os.path.exists(os.path.join(folder, name)) for name in ("angles.ogg", "first.ogg")):
+        if not options.loops: raise SystemExit("le mur d'écrans demande --loops <loops.exe> : voir tools/README.md")
+        shot, angles = plan["angles"], os.path.join(options.work, "scene_angles.mp4")
+        if not os.path.exists(angles):
+            studio(options, 33464, "--render", os.path.join(folder, "angles.bbfx-project"), angles, "--size", "1080x1080", "--fps", str(ecrans.RATE), "--bars", f"{shot['bar']}-{shot['bars']}")
+        ecrans.screens(angles, folder, options.loops, shot["views"], round((plan["wall"]["bar"] - 1) * 4 * BEAT * ecrans.RATE))
     for source, _, _ in SHOTS:
         if source in found: continue
         if len(source) == 1:
             shot, fps = plan[source[0]], FPS
             path, what = os.path.join(options.work, f"scene_{source[0]}.mp4"), os.path.join(folder, source[0] + ".bbfx-project")
-            first, last, skip = shot["bar"] - shot["warm"], shot["bar"] + shot["bars"] - 1, round(shot["warm"] * 4 * BEAT * FPS)
+            first, last, beat = shot["bar"] - shot["warm"], shot["bar"] + shot["bars"] - 1, BEAT * FPS
+            skip = shot["warm"] * 4 * beat
         else:
             (what, first, bars), skip = source, 0
             path, fps, last = os.path.join(options.work, f"show_{what}_{first}_{bars}.mp4"), round(FPS * tempo(what) / BPM), first + bars - 1
-        found[source] = (path, skip)
+            beat = fps * 60 / tempo(what)
+        found[source] = (path, skip, beat)      # début du plan et durée d'un temps, en images du film source
         if not os.path.exists(path):
             jobs.append(("--render", what, path, "--size", f"{WIDE}x{HIGH}", "--fps", str(fps), "--bars", f"{int(first)}-{int(last)}"))
     with ThreadPoolExecutor(2) as pool: list(pool.map(lambda job: studio(options, 33464 + job[0] % 2, *job[1]), enumerate(jobs)))
@@ -260,11 +278,13 @@ def trailer(options):
     wide, high = (WIDE // 2, HIGH // 2) if options.draft else (WIDE, HIGH)
     inputs, filters, at = [], [], 0
     for rank, (source, long, more) in enumerate(SHOTS):
-        path, skip = found[source]
-        skip += round(more.get("from", 0) * BEAT * FPS)
+        path, skip, beat = found[source]
+        # Du premier temps du plan au dernier, sans une image de plus : celle d'avant ou d'après montrerait déjà un autre moment.
+        start = skip + more.get("from", 0) * beat
+        first, last = math.ceil(start - 0.001), math.ceil(start + long * beat - 0.001)
         frames = round((at + long) * BEAT * FPS) - round(at * BEAT * FPS)      # comptées depuis le début : aucune dérive
         inputs += ["-r", str(FPS), "-i", path]
-        steps = [f"trim=start_frame={skip}:end_frame={skip + frames}", f"setpts=N/{FPS}/TB", "tpad=stop_mode=clone:stop=8", f"trim=end_frame={frames}", f"scale={wide}:{high}"]
+        steps = [f"trim=start_frame={first}:end_frame={min(last, first + frames)}", f"setpts=N/{FPS}/TB", "tpad=stop_mode=clone:stop=8", f"trim=end_frame={frames}", f"scale={wide}:{high}"]
         # Chaque mot qui frappe pousse l'image et décale ses couleurs un instant.
         hits = [hit - at * BEAT for hit in titles.hits if -0.001 < hit - at * BEAT < long * BEAT - 0.001]
         if hits:
@@ -288,9 +308,10 @@ def trailer(options):
     inputs += ["-i", song]
     filters.append(f"[{len(SHOTS)}:a]atrim=duration={total:.6f},volume=-1.9dB,afade=t=out:st={total - 0.8:.3f}:d=0.8[sound]")
     with open(os.path.join(options.work, "montage.txt"), "w", encoding="utf-8", newline="\n") as file: file.write(";\n".join(filters))
-    target = os.path.join(options.out, "bande_annonce_revival_v2.mp4")
+    target = os.path.join(options.out, "bande_annonce_revival_v3.mp4")
     quality = ["-preset", "ultrafast", "-crf", "24"] if options.draft else ["-preset", "slow", "-crf", "19", "-maxrate", "40M", "-bufsize", "80M"]
+    # `aac_pns` remplace le bruit par un bruit de synthèse : sur une frappe forte, il dépasse l'original et claque.
     done = subprocess.run(["ffmpeg", "-y", "-v", "error", *inputs, "-filter_complex_script", "montage.txt", "-map", "[picture]", "-map", "[sound]", "-r", str(FPS),
-                           "-c:v", "libx264", *quality, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", target], cwd=options.work)
+                           "-c:v", "libx264", *quality, "-pix_fmt", "yuv420p", "-c:a", "aac", "-aac_pns", "0", "-b:a", "320k", "-movflags", "+faststart", target], cwd=options.work)
     if done.returncode: raise SystemExit("le montage a échoué")
     print(f"bande-annonce : {total:.1f} s, {os.path.getsize(target) / 1e6:.0f} Mo", flush=True)

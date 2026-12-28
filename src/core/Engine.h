@@ -88,6 +88,11 @@ protected:
     // StudioEngine calls this manually after creating the SDL3 GL context.
     void initOGRE(bool externalGLContext = false);
 
+    /// Reprend au début la suite de nombres dont les particules tirent leur place : deux exports donnent la même image.
+    static void restartChance();
+    /// Le contexte que demande le Studio : OpenGL 3.3, sans les fonctions d'avant.
+    static void askForOpenGL();
+
     void loadOgrePlugins();
     void loadResources();
     void prepareScene(Ogre::SceneManager* scene);

@@ -51,8 +51,8 @@ std::optional<std::string> StdinReader::poll() {
     struct timeval tv = {0, 0};
 
     while (select(STDIN_FILENO + 1, &fds, nullptr, nullptr, &tv) > 0) {
-        int ch = fgetc(stdin);
-        if (ch == EOF) return std::nullopt;
+        unsigned char ch = 0;               // lu sans réserve : `select` ne voit pas ce que `stdin` garde pour lui
+        if (read(STDIN_FILENO, &ch, 1) != 1) return std::nullopt;
 
         if (ch == '\n') {
             std::string line = mBuffer;

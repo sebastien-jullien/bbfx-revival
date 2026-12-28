@@ -1,5 +1,7 @@
 # Installer et lancer BBFx
 
+Cette page parle de Windows. Pour Debian, Ubuntu et les autres : [BBFx sous Linux](linux.md).
+
 ## Ce qu'il faut
 
 - Windows 10 ou 11, en 64 bits.

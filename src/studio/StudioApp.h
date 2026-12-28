@@ -225,6 +225,8 @@ public:
     ShowRoom& getShowRoom() { return mShowRoom; }
     /// La galerie accueille l'utilisateur, si le réglage le veut et si rien d'autre n'est demandé au lancement.
     void showcaseAtStart() { mShowcaseAtStart = true; }
+    /// Suit un lien bbfx:// donné au lancement ; la galerie reste fermée, elle couvrirait ce qu'il montre.
+    void followAtStart(const std::string& link);
     void setFullScreen(bool on);
     /// Fait ceci entre deux images, là où créer et supprimer des nœuds est permis.
     void later(std::function<void()> what) { mBetweenFrames.push_back(std::move(what)); }
@@ -343,7 +345,7 @@ private:
     std::string mInitialScript;
     std::string mInitialDemo;   // nom d'un show ou d'une démo donné au lancement
     bool mPlayAtStart = false;
-    bool mShowcaseAtStart = false;
+    bool mShowcaseAtStart = false, mLinkAtStart = false;
     void openGalleryAtStart();
     /// Au premier démarrage, fait assembler les programmes graphiques derrière un message (FirstStart).
     void prepareGraphics();

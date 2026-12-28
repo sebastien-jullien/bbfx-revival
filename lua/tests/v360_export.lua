@@ -9,7 +9,7 @@ local BEAT = 60 / 126
 
 local function run(line)
     local path = T.tmp("sortie.txt")
-    os.execute('"' .. line .. ' > "' .. path .. '" 2>&1"')           -- cmd.exe retire les guillemets du dehors
+    T.shell(line .. ' > "' .. path .. '" 2>&1')
     local file = assert(io.open(path, "r"))
     local out = file:read("a")
     file:close()
@@ -127,6 +127,18 @@ return T.parts({
             os.remove(there)
         end
         os.remove(target)
+        -- Un passage aux frappes fortes : ce qui sépare le son encodé du son d'origine, que l'export en images garde à côté.
+        local part = { width = 320, height = 180, fps = 25, from = 88, to = 104 }
+        target = T.tmp("frappes.mp4")
+        local folder = T.tmp("frappes_" .. os.time())
+        T.make_folder(folder)
+        if export("EXP-008 des frappes fortes en MP4", { target = target, width = part.width, height = part.height, fps = part.fps, from = part.from, to = part.to })
+            and export("EXP-008 les mêmes en images", { target = folder, video = false, width = part.width, height = part.height, fps = part.fps, from = part.from, to = part.to }) then
+            local apart = tonumber(run('"' .. FFMPEG .. '" -hide_banner -i "' .. folder .. '/sound.wav" -i "' .. target .. '" -filter_complex "[0:a]aformat=sample_fmts=flt[x];[1:a]aformat=sample_fmts=flt,volume=-1.0[y];[x][y]amix=inputs=2:normalize=0:duration=shortest,volumedetect" -f null -'):match("max_volume: ([%-%d%.]+) dB"))
+            T.check("EXP-008 le son encodé ne claque pas sur les frappes", apart and apart < -5, string.format("écart de %s dB, moins de -5 attendu", apart))
+        end
+        os.remove(target)
+        T.remove_folder(folder)
         if os.getenv("BBFX_EXPORT_FULL") then
             local length = math.floor((dbg.music_info().duration - first) / BEAT) - 8
             target = T.tmp("entier.mp4")
@@ -202,10 +214,9 @@ return T.parts({
     { "Images et son séparés", function()
         flashes()
         local folder = T.tmp("images_" .. os.time())          -- un dossier neuf : un export n'écrase pas l'autre
-        os.execute('mkdir "' .. folder:gsub("/", "\\") .. '" 2>nul')
+        T.make_folder(folder)
         if export("EXP-030 un dossier d'images", { target = folder, width = 320, height = 180, fps = 30, from = 0, to = 4 }) then
-            local names = {}
-            for name in run('dir /b "' .. folder:gsub("/", "\\") .. '"'):gmatch("[^\r\n]+") do names[#names + 1] = name end
+            local names = T.names_in(folder)
             local pictures, sound = 0, nil
             for _, name in ipairs(names) do
                 if name:find("%.png$") then pictures = pictures + 1 end

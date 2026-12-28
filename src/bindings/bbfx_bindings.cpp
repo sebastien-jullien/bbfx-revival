@@ -7,6 +7,7 @@
 #include <sstream>
 #include <chrono>
 #include "../core/Engine.h"
+#include "../core/FolderOrder.h"
 #include "../core/UserPaths.h"
 #include "../core/Animator.h"
 #include "../core/PrimitiveNodes.h"
@@ -1714,8 +1715,9 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx["fs"] = fsNs;
 
     fsNs["readFile"] = [&lua](const std::string& path) -> sol::object {
+        std::error_code ec;
         std::ifstream f(path, std::ios::binary);
-        if (!f) return sol::make_object(lua, sol::nil);
+        if (!f || !std::filesystem::is_regular_file(path, ec)) return sol::make_object(lua, sol::nil);
         std::string body((std::istreambuf_iterator<char>(f)), {});
         return sol::make_object(lua, body);
     };
@@ -1743,9 +1745,7 @@ void register_bbfx_bindings(sol::state& lua) {
         std::error_code ec;
         if (!std::filesystem::is_directory(path, ec)) return out;
         int i = 1;
-        for (auto& e : std::filesystem::directory_iterator(path, ec)) {
-            out[i++] = e.path().filename().string();
-        }
+        for (const auto& e : entriesOf(path)) out[i++] = e.path().filename().string();
         return out;
     };
 

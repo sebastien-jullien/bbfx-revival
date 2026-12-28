@@ -1,4 +1,5 @@
 #include "VideoEncoder.h"
+#include "../core/ChildProcess.h"
 #include "../core/UserPaths.h"
 
 #include <cstdlib>
@@ -60,7 +61,8 @@ void VideoEncoder::start(const std::string& target, const Format& format) {
     std::vector<std::string> args = {program, "-y", "-hide_banner", "-loglevel", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", std::to_string(format.width) + "x" + std::to_string(format.height),
         "-r", std::to_string(format.fps), "-i", "-"};
-    if (!format.sound.empty()) args.insert(args.end(), {"-i", format.sound, "-c:a", "aac", "-b:a", "320k"});
+    // `aac_pns` remplace le bruit par un bruit de synthèse : sur une frappe forte, il dépasse l'original et le son claque.
+    if (!format.sound.empty()) args.insert(args.end(), {"-i", format.sound, "-c:a", "aac", "-aac_pns", "0", "-b:a", "320k"});
     // Couleurs de la vidéo haute définition, annoncées au lecteur : sans cela, il les devine.
     args.insert(args.end(), {"-vf", "scale=out_color_matrix=bt709:out_range=tv", "-colorspace", "bt709", "-color_primaries", "bt709",
         "-color_trc", "bt709", "-color_range", "tv", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p",
@@ -104,11 +106,11 @@ void VideoEncoder::start(const std::string& target, const Format& format) {
         std::vector<char*> argv;
         for (auto& arg : args) argv.push_back(arg.data());
         argv.push_back(nullptr);
+        settleChild(true, true);
         execv(argv[0], argv.data());
         _exit(127);
     }
     ::close(ends[0]);
-    std::signal(SIGPIPE, SIG_IGN);
     mProcess = static_cast<std::uintptr_t>(child);
     mPipe = static_cast<std::uintptr_t>(ends[1]);
 #endif

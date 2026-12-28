@@ -11,11 +11,11 @@
 |---|---|---|---|
 | **Auto-save interval** | 30 à 600 s | 120 | Temps entre deux copies de secours. |
 | **Font size** | 10 à 24 | 14 | Taille du texte. |
-| **Render scale** | 0,25 à 2 | 1 | Finesse de l'image, dans la vue 3D comme sur les sorties. Plus bas : plus fluide, mais plus flou. |
+| **Render scale** | 0,25 à 2 | 1 | Finesse de l'image, dans la vue 3D comme sur les sorties. Plus bas : plus fluide, mais plus flou. Sans effet sur une [taille choisie](../guide/sorties-mapping.md#la-taille-de-limage) dans l'Output Manager. |
 | **Lower it when the graphics card falls behind** | oui ou non | non | Baisse la finesse toute seule quand la carte ne suit plus. L'export garde toujours sa taille. |
 | **Default texture lighting** | unlit, lit, emissive | lit | Éclairage des nouvelles textures. |
 | **Default BPM** | 60 à 240 | 120 | Tempo des nouveaux projets. |
-| **Output** | liste | Windows default | La sortie son du morceau. |
+| **Output** | liste | Windows default, ou System default sous Linux | La sortie son du morceau. |
 | **Muted on this PC** | oui ou non | non | Coupe le son du morceau ; le show continue de le suivre. |
 | **Local command port (33195)** | oui ou non | oui | Laisse les outils de ce même ordinateur commander BBFx. |
 | **Other PCs...** | bouton | | Ouvre le panneau [Network](../guide/plusieurs-pc.md). |
@@ -24,7 +24,7 @@
 
 ## Où sont mes fichiers
 
-Tes fichiers sont dans `Documents\BBFx` :
+Tes fichiers sont dans `Documents\BBFx`. Sous Linux, dans le dossier `BBFx` de tes documents :
 
 | Dossier | Contenu |
 |---|---|
@@ -40,7 +40,7 @@ Tes fichiers sont dans `Documents\BBFx` :
 | `plugins` | Les plugins installés. |
 | `autosave` | La copie de secours d'un projet jamais enregistré. Celle des autres est à côté du projet, avec la fin `.autosave`. |
 
-Les réglages du programme sont dans `%APPDATA%\BBFx` :
+Les réglages du programme sont dans `%APPDATA%\BBFx`. Sous Linux, dans `~/.config/BBFx` :
 
 | Fichier | Contenu |
 |---|---|
@@ -65,7 +65,13 @@ La variable `BBFX_USER_DIR` range tout ailleurs, par exemple pour un essai :
 $env:BBFX_USER_DIR = "D:\essai-bbfx"; .\bbfx-studio
 ```
 
-BBFx y crée `documents`, `settings` et `cache`. La variable vaut jusqu'à la fermeture de cette fenêtre PowerShell : ferme-la pour retrouver tes fichiers.
+Sous Linux :
+
+```sh
+BBFX_USER_DIR=~/essai-bbfx bash bbfx-studio
+```
+
+BBFx y crée `documents`, `settings` et `cache`. Sous Windows, la variable vaut jusqu'à la fermeture de cette fenêtre PowerShell : ferme-la pour retrouver tes fichiers.
 
 D'autres variables servent aux essais et à la recherche d'un défaut :
 

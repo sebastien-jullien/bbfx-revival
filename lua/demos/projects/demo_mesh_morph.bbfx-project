@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-26T09:01:34Z",
+  "created": "2026-12-27T10:30:56Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -186,7 +186,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.12036217749118805,
+          "rotation.y": 0.45367759466171265,
           "rotation.z": 0.0,
           "scale.x": 0.5,
           "scale.y": 0.5,
@@ -244,7 +244,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.01685510016977787,
+          "dt": 0.027645999565720558,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -336,7 +336,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.12036217749118805,
+          "a": 0.45367759466171265,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -362,7 +362,7 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 21.665191650390625,
+          "hue_shift": 81.6619644165039,
           "saturation": 1.0
         },
         "position": {
@@ -417,7 +417,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.12036217749118805,
+          "rotation.y": 0.45367759466171265,
           "rotation.z": 0.0,
           "scale.x": 0.4446605443954468,
           "scale.y": 0.4446605443954468,
@@ -576,7 +576,7 @@
         "ports": {
           "density": 6.0,
           "displacement": 0.3499999940395355,
-          "dt": 0.01685510016977787,
+          "dt": 0.027645999565720558,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.3300000429153442
@@ -630,7 +630,7 @@
         "ports": {
           "amplitude": 8.0,
           "axis": 1.0,
-          "dt": 0.01685510016977787,
+          "dt": 0.027645999565720558,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 0.11999999731779099,
@@ -649,7 +649,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-26T09:01:34Z",
+  "modified": "2026-12-27T10:30:56Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -809,5 +809,5 @@
     "bpm": 110.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.1"
+  "version": "3.6.2"
 }

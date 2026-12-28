@@ -48,6 +48,8 @@
 
 **v3.6.1** only corrects: a project from someone else no longer runs its Lua code without your agreement, plugins stay within their permissions, projected pictures keep their proportions, open outputs no longer slow the picture down, adding a content during a show no longer stops it, saved files survive a power cut, and some forty nodes, effects and buttons that did not do what their name says now do.
 
+**v3.6.2** brings BBFx to Linux (Debian 13, Ubuntu 24.04 and later): same program, same shows, same project files. It also corrects: the picture sent to the projectors has its own size, whatever the window; Ctrl+Z always answers; the sound of an exported MP4 keeps its loud hits as they are.
+
 ## In detail
 
 ### The engine, before the Studio (v2.0 to v2.9)
@@ -58,7 +60,7 @@
 - **OGRE 14.5** — GL3Plus default, D3D11 for the engine alone (`bbfx.exe --d3d11`), full resource pipeline
 - **SDL3** — Window, keyboard, mouse, gamepad with hotplug support
 - **ogre-lua** — Standalone library exposing 50+ OGRE types to Lua (SceneManager, Entities, Particles, Compositors…)
-- **Windows 10 and 11** — the only systems BBFx is built and tested on. Some Linux code is kept in the sources, untested
+- **Windows 10 and 11** — and Linux since 3.6.2: Debian 13 and Ubuntu 24.04 are the ones BBFx is built and tested on
 
 #### Animation Nodes
 - **Temporal nodes** — LFONode, RampNode, DelayNode, EnvelopeFollowerNode

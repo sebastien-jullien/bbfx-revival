@@ -5,9 +5,7 @@ local T = require "tests.harness"
 local PACK = "resources/pack/music/"
 local FFMPEG = dbg.ffmpeg()
 
-local function run(command)
-    return os.execute('"' .. command .. '"')            -- cmd.exe retire les guillemets du dehors
-end
+local run = T.shell
 
 local function load(path)
     dbg.music_load(path)
@@ -85,6 +83,8 @@ return T.parts({
         file:close()
         T.check("MUS-002 un fichier illisible est dit", load(wrong).error ~= "")
         os.remove(wrong)
+        -- Linux ouvre un dossier comme un fichier : le message doit être celui d'un fichier qui manque.
+        T.check("MUS-003 un dossier n'est pas lu comme un morceau", load("lua").error:find("open", 1, true), dbg.music_info().error)
     end },
 
     { "Commandes", function()
@@ -144,12 +144,18 @@ return T.parts({
         end
         T.check("MUS-020 l'image suit le son à 5 ms près pendant " .. hold .. " s", worst < 0.005, worst * 1000)
 
-        -- Une image bloquée : le fil du son continue seul.
-        T.wait(20)
-        local a, t = dbg.music_position(), dbg.steady()
-        while dbg.steady() - t < 0.5 do end
-        local b, u = dbg.music_position(), dbg.steady()
-        T.near("MUS-021 500 ms sans image ne coupent pas le son", b - a, u - t, 0.03)
+        -- Une image bloquée : le fil du son continue seul. Juste après l'arrêt, la position ne tient qu'à une mesure de ce fil,
+        -- que le système réveille parfois en retard : l'écart du milieu de trois arrêts. Un son coupé les fausserait tous.
+        local gaps = {}
+        for stop = 1, 3 do
+            T.wait(20)
+            local a, t = dbg.music_position(), dbg.steady()
+            while dbg.steady() - t < 0.5 do end
+            local b, u = dbg.music_position(), dbg.steady()
+            gaps[stop] = (b - a) - (u - t)
+        end
+        table.sort(gaps, function(x, y) return math.abs(x) < math.abs(y) end)
+        T.near("MUS-021 500 ms sans image ne coupent pas le son", gaps[2], 0, 0.03)
 
         dbg.music_pause()
         bbfx.music.setLatency(500)

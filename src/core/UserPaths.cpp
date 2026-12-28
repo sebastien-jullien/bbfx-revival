@@ -1,5 +1,7 @@
 #include "UserPaths.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <ctime>
 #include <iostream>
@@ -12,6 +14,8 @@
 #include <windows.h>
 #include <shlobj.h>
 #else
+#include <SDL3/SDL_filesystem.h>
+#include <fcntl.h>
 #include <pwd.h>
 #include <unistd.h>
 #endif
@@ -83,6 +87,15 @@ void UserPaths::putInPlace(const fs::path& draft, const fs::path& file) {
     const auto error = GetLastError();
     if (written != INVALID_HANDLE_VALUE) CloseHandle(written);
     if (!safe) throw fs::filesystem_error("the file could not be written to the disk", draft, std::error_code(static_cast<int>(error), std::system_category()));
+#else
+    const int written = ::open(draft.c_str(), O_RDONLY);
+    const bool safe = written >= 0 && ::fsync(written) == 0;
+    const int error = errno;
+    if (written >= 0) ::close(written);
+    if (!safe) throw fs::filesystem_error("the file could not be written to the disk", draft, std::error_code(error, std::system_category()));
+    // Windows refuse de remplacer un fichier protégé ; Linux le ferait, si le dossier est ouvert.
+    if (::access(file.c_str(), F_OK) == 0 && ::access(file.c_str(), W_OK) != 0)
+        throw fs::filesystem_error("the file is read-only", file, std::make_error_code(std::errc::permission_denied));
 #endif
     fs::rename(draft, file);
 }
@@ -129,6 +142,19 @@ std::string UserPaths::outputFromCommandLine(const std::string& argument) {
     return (given.is_relative() ? launchDir() / given : given).lexically_normal().string();
 }
 
+std::string UserPaths::fromFileUrl(const std::string& url) {
+    std::string text = url.substr(std::min(url.find('/', std::string("file://").size()), url.size())), path;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const auto digit = [&](std::size_t at) { return at < text.size() && std::isxdigit(static_cast<unsigned char>(text[at])); };
+        if (text[i] == '%' && digit(i + 1) && digit(i + 2)) {
+            path += static_cast<char>(std::stoi(text.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        }
+        else path += text[i];
+    }
+    return path;
+}
+
 fs::path UserPaths::settingsFile(const std::string& name) {
     const auto file = settingsDir() / name;
     std::error_code ec;
@@ -156,7 +182,8 @@ fs::path UserPaths::settingsDir() {
 #ifdef _WIN32
     return ensure(knownFolder(FOLDERID_RoamingAppData) / "BBFx");
 #else
-    return ensure(homeDir() / ".config" / "BBFx");
+    const char* chosen = std::getenv("XDG_CONFIG_HOME");
+    return ensure((chosen && *chosen ? fs::path(chosen) : homeDir() / ".config") / "BBFx");
 #endif
 }
 
@@ -165,7 +192,9 @@ fs::path UserPaths::documentsDir() {
 #ifdef _WIN32
     return ensure(knownFolder(FOLDERID_Documents) / "BBFx");
 #else
-    return ensure(homeDir() / "Documents" / "BBFx");
+    // Le dossier du bureau, dans sa langue ; « Documents » sur un système qui n'en a pas.
+    const char* theirs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    return ensure((theirs ? fs::path(theirs) : homeDir() / "Documents") / "BBFx");
 #endif
 }
 

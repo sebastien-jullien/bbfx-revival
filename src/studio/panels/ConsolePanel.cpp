@@ -13,13 +13,6 @@
 #include "../../core/UserPaths.h"
 #include "../../core/Version.h"
 
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <windows.h>
-#endif
-
 namespace bbfx {
 
 ConsolePanel::ConsolePanel(sol::state& lua) : mLua(lua) {
@@ -109,18 +102,7 @@ void ConsolePanel::render() {
     if (ImGui::SmallButton("Copy All")) {
         std::string all;
         for (auto& line : mOutput) { all += line + "\n"; }
-#ifdef _WIN32
-        if (OpenClipboard(nullptr)) {
-            EmptyClipboard();
-            HGLOBAL hg = GlobalAlloc(GMEM_MOVEABLE, all.size() + 1);
-            if (hg) {
-                memcpy(GlobalLock(hg), all.c_str(), all.size() + 1);
-                GlobalUnlock(hg);
-                SetClipboardData(CF_TEXT, hg);
-            }
-            CloseClipboard();
-        }
-#endif
+        ImGui::SetClipboardText(all.c_str());
     }
     ImGui::SameLine();
     if (ImGui::SmallButton("Clear")) {

@@ -55,22 +55,38 @@ end
 local function crash()
     for i, kind in ipairs({ "address", "abort" }) do
         local other = T.tmp("studio_qui_tombe_" .. kind)
-        local win = other:gsub("/", "\\")
+        local kind_of = T.linux and ".txt" or ".dmp"
         write(T.tmp("tombe.lua"), "dbg.fault('" .. kind .. "')")
-        os.execute('rmdir /S /Q "' .. win .. '" 2>nul')
-        os.execute('mkdir "' .. win .. '\\settings\\crashes"')
-        for old = 1, 7 do write(other .. "/settings/crashes/2020-01-0" .. old .. "_00-00-00.dmp", "ancien") end
-        os.execute('"set "BBFX_USER_DIR=' .. win .. '" && .\\bbfx-studio.exe "' .. T.tmp("tombe.lua") .. '" > "' .. win .. '.log" 2>&1"')
-        local kept = dbg.list_files(other .. "/settings/crashes", ".dmp")
+        T.remove_folder(other)
+        T.make_folder(other .. "/settings/crashes")
+        for old = 1, 7 do write(other .. "/settings/crashes/2020-01-0" .. old .. "_00-00-00" .. kind_of, "ancien") end
+        T.other_studio(other, T.tmp("tombe.lua"), other .. ".log")
+        local kept = dbg.list_files(other .. "/settings/crashes", kind_of)
         table.sort(kept)
         T.equal("FIL-03" .. i * 3 - 3 .. " un arrêt brutal laisse son état (" .. kind .. "), les quatre derniers sont gardés avec lui", #kept, 5)
-        local state = read(other .. "/settings/crashes/" .. (kept[#kept] or "") .. ".dmp")
-        T.check("FIL-03" .. i * 3 - 2 .. " lisible, et sans rien d'énorme", state:sub(1, 4) == "MDMP" and #state > 20000 and #state < 50000000, #state)
+        local state = read(other .. "/settings/crashes/" .. (kept[#kept] or "") .. kind_of)
+        -- Windows : une copie de la mémoire ; Linux : la suite des appels, par leurs noms.
+        local readable = T.linux and state:find("bbfx-studio", 1, true) and #state > 1000 or state:sub(1, 4) == "MDMP" and #state > 20000
+        T.check("FIL-03" .. i * 3 - 2 .. " lisible, et sans rien d'énorme", readable and #state < 50000000, #state)
         T.check("FIL-03" .. i * 3 - 1 .. " le journal dit où", read(other .. ".log"):find("Its state is kept in", 1, true) ~= nil, read(other .. ".log"):sub(-300))
     end
 end
 
+--- Un dossier se lit dans le même ordre partout, et les matières qui s'appellent l'une l'autre se trouvent.
+local function sameEverywhere()
+    local folder = T.tmp("ordre")
+    T.remove_folder(folder); T.make_folder(folder)
+    for _, name in ipairs({ "c.txt", "_z.txt", "B.txt", "a.txt" }) do write(folder .. "/" .. name, name) end
+    T.equal("FIL-040 par ordre alphabétique, sans regarder les majuscules", table.concat(bbfx.fs.listDir(folder), " "), "a.txt B.txt c.txt _z.txt")
+    T.remove_folder(folder)
+    local log, wrong = read(os.getenv("BBFX_USER_DIR") .. "/settings/bbfx.log"), {}
+    for line in log:gmatch("[^\r\n]+") do if line:find("ScriptCompiler", 1, true) then wrong[#wrong + 1] = line end end
+    T.check("FIL-041 le journal d'OGRE se lit", #log > 1000, #log)
+    T.check("FIL-042 toutes les matières ont été comprises", #wrong == 0, wrong[1])
+    T.equal("FIL-043 un nombre s'écrit avec un point, quelle que soit la langue du PC", os.setlocale(nil, "numeric"), "C")
+end
+
 return function()
-    damaged(); twoStudios(); brokenFrame(); crash()
+    damaged(); twoStudios(); brokenFrame(); crash(); sameEverywhere()
     dbg.new(); T.wait(6)
 end

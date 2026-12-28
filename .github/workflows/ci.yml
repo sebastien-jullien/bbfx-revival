@@ -82,3 +82,81 @@ jobs:
             if ($lines) { Write-Host "::error title=$name::$(($lines -replace '%', '%25') -join '%0A')" }
           }
         working-directory: bbfx-revival
+
+  # ── Linux ───────────────────────────────────────────────────────────────────
+  linux:
+    runs-on: ubuntu-24.04
+    env:                       # le compilateur qui fabrique l'archive livrée ; Ubuntu 24.04 prend d'office un plus ancien
+      CC: gcc-14
+      CXX: g++-14
+    steps:
+      - name: Checkout bbfx-revival
+        uses: actions/checkout@v5
+        with:
+          path: bbfx-revival
+
+      - name: Install the system tools and headers
+        # Les en-têtes de X11, de Wayland et du son : les seules bibliothèques que vcpkg demande au système.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends $(sed -e 's/#.*//' bbfx-revival/tools/linux-packages.txt)
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: "ff8f729804f07747ee5dae7d40a4a885066f9204"
+
+      - name: Create the folder of the compiled libraries
+        run: mkdir -p vcpkg-cache
+
+      - name: Restore the compiled libraries
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-cache
+          key: vcpkg-linux-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**', 'bbfx-revival/vcpkg-triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-linux-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**', 'bbfx-revival/vcpkg-triplets/**') }}-
+            vcpkg-linux-
+
+      - name: Configure
+        # Un site de sources refuse parfois une machine automatique : trois essais, qui reprennent où le précédent s'est arrêté.
+        run: |
+          for try in 1 2 3; do
+            cmake --preset linux-release && exit 0
+            [ $try = 3 ] || sleep 60
+          done
+          exit 1
+        working-directory: bbfx-revival
+
+      - name: Keep the compiled libraries
+        # Même après un échec : l'exécution suivante ne recompile que ce qui manque.
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-cache
+          key: vcpkg-linux-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**', 'bbfx-revival/vcpkg-triplets/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Build
+        run: |
+          set -o pipefail
+          cmake --build --preset linux-release 2>&1 | tee build/linux-release/build.log
+        working-directory: bbfx-revival
+
+      - name: Test
+        # Sans écran ni carte : un écran d'essai et le rendu par le processeur.
+        run: |
+          set -o pipefail
+          xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-release --output-on-failure 2>&1 | tee build/linux-release/test.log
+        working-directory: bbfx-revival
+
+      - name: Say why it failed
+        # Le journal complet demande un compte GitHub ; ces lignes se lisent sur la page de l'exécution.
+        if: failure()
+        run: |
+          for name in vcpkg-manifest-install.log build.log test.log; do
+            log="build/linux-release/$name"
+            [ -f "$log" ] || continue
+            lines=$(grep -E "error|fail|not found" -i "$log" | tail -15 | sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')
+            [ -z "$lines" ] || echo "::error title=$name::$lines"
+          done
+        working-directory: bbfx-revival

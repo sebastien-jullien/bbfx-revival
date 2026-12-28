@@ -15,7 +15,7 @@ Ouvre **Connect > Performance Meter**. Il dit ce que coûte chaque nœud, chaque
 
 Dans cet ordre :
 
-1. Dans **File > Settings...**, coche **Lower it when the graphics card falls behind** : BBFx baisse la finesse de l'image quand la carte graphique ne suit plus, puis la remonte. Ou baisse toi-même **Render scale**.
+1. Dans **File > Settings...**, coche **Lower it when the graphics card falls behind** : BBFx baisse la finesse de l'image quand la carte graphique ne suit plus, puis la remonte. Ou baisse toi-même **Render scale**, ou [**Picture size**](sorties-mapping.md#la-taille-de-limage) si tu projettes.
 2. Sur les nœuds lourds, baisse **Quality** pour un `SculptNode`, **Copies** pour un `SwarmNode`, **Particles** pour un `GpuParticleNode`.
 3. Éteins les ombres des lampes qui n'en ont pas besoin.
 4. Ferme les panneaux inutiles, ou passe en [mode Performance](performance.md) avec **F5**.

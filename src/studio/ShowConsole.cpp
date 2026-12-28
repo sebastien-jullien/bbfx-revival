@@ -37,6 +37,7 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <optional>
 #include <utility>
 
 namespace bbfx {
@@ -284,8 +285,8 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
             lua["dbg"]["first_start"] = lua.create_table_with("steps", steps, "failed", failed, "done", FirstStart::isDone());
         });
     };
-    /// Programmes graphiques gardés du lancement d'avant, et repris par celui-ci.
-    dbg["programs_recalled"] = [] { return ShaderCache::recalled(); };
+    /// Programmes graphiques gardés du lancement d'avant, et repris par celui-ci ; rien si le pilote ne sait pas les garder.
+    dbg["programs_recalled"] = [] { return ShaderCache::isSupported() ? std::optional(ShaderCache::recalled()) : std::nullopt; };
     dbg["perf_clear"] = [] { Meter::instance().clear(); };
     dbg["perf_report"] = [&lua] {
         const auto& meter = Meter::instance();

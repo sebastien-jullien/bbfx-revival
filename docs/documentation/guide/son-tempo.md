@@ -4,7 +4,7 @@ Pour jouer un morceau et caler le show dessus, va à [La musique](musique.md) : 
 
 ## Choisir la source
 
-BBFx prend l'entrée **par défaut** de Windows : **Paramètres > Système > Son > Entrée**. Un micro suffit ; tu peux le brancher à tout moment. Pour prendre directement la musique de l'ordinateur, choisis une entrée de type « mixage stéréo » ou un câble audio virtuel, si ton ordinateur en a un.
+BBFx prend l'entrée **par défaut** du système. Sous Windows, elle se choisit dans **Paramètres > Système > Son > Entrée** ; [sous Linux](../demarrer/linux.md#ce-qui-change), dans les réglages de son du bureau. Un micro suffit ; tu peux le brancher à tout moment. Pour prendre directement la musique de l'ordinateur, choisis une entrée de type « mixage stéréo » ou un câble audio virtuel, si ton ordinateur en a un.
 
 Pour analyser le morceau du projet au lieu du micro, choisis l'`AudioCaptureNode` et mets **Listen to** sur `music`.
 

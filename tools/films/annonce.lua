@@ -40,11 +40,6 @@ local SCENES = {
     { "deep_shoal", 57, 4, { color = { each = { 0, THIRD, FOURTH, SECOND } }, speed = { 0.4, 1 } }, { radius = { 128, 50 }, height = { 46, 6 }, angle = -24, turn = 110 } },
     { "gold_rain", 61, 2, { deform = 0.15, density = 0.6 }, { radius = { 116, 76 }, height = { 0, -4 }, angle = -108, turn = 38 } },
     { "mandala_machine", 63, 2, { color = THIRD }, { radius = { 110, 96 }, height = { 10, 10 }, angle = -12, turn = 24 } },
-    -- Avant le nom, quatre scènes reviennent sous d'autres couleurs, deux temps chacune.
-    { "steel_ocean-2", 85, 1, { color = SECOND }, { radius = { 84, 68 }, height = { 72, 64 }, angle = 100, turn = 24 } },
-    { "laser_nave-2", 85, 1, { density = 1, color = FOURTH }, { radius = { 106, 88 }, height = { 17, 17 }, angle = 4, turn = 14 } },
-    { "wormhole-2", 86, 1, { speed = 1, color = SECOND }, { from = { 14, 8, 24 }, to = { -10, -6, -10 } } },
-    { "crystal_cave-2", 86, 1, {}, { from = { -20, -4, 90 }, to = { 14, 4, 20 }, roll = -20 } },
 }
 
 --- Un réglage tenu, mené d'une valeur à l'autre pendant le plan, ou changé à chaque mesure.
@@ -105,9 +100,302 @@ local function scene(line)
     return show, bar, bars, warm
 end
 
+--- Ajoute un nœud à une scène reprise de la bibliothèque.
+local function add_to(show, stage, kind, id, settings)
+    show:add(kind, id, settings)
+    show.nodes[#show.nodes].scene, show.known[id] = stage, stage
+end
+
+-- ── Il y en a pour tous les goûts ── Seize effets seuls en scène, deux temps chacun : { nom, commandes, caméra }. `angle` : celui du
+-- milieu du plan.
+local EFFECTS = {
+    { "sliced_head", { shift = 0, slices = 0.3 }, { radius = 88, angle = -50, turn = 60 } },
+    { "double_helix", {}, { radius = 96, angle = 20, turn = 60, roll = 24 } },
+    { "sea_urchin", {}, { radius = 92, angle = 0, turn = 50 } },
+    { "laser_fan", {}, { radius = 120, angle = 10, turn = 40, height = 14 } },
+    { "two_faces", {}, { radius = 98, angle = -30, turn = 50 } },
+    { "crystal_storm", {}, { radius = 110, angle = 0, turn = 70 } },
+    { "video_sphere", {}, { radius = 92, angle = 30, turn = -60 } },
+    { "spiral_galaxy", {}, { radius = 110, angle = 0, turn = 60, height = 60 } },
+    { "breathing_coral", {}, { radius = 110, angle = 0, turn = 60 } },
+    { "neon_corridor", {}, { radius = 70, angle = 0, turn = 0, height = 0 } },
+    { "golden_maze", {}, { radius = 92, angle = 0, turn = 70 } },
+    { "concert_rig", {}, { radius = 170, angle = 20, turn = -40, height = -10 } },
+    { "light_ribbons", {}, { radius = 110, angle = 0, turn = 60 } },
+    { "mercury_drops", {}, { radius = 92, angle = -40, turn = 60 } },
+    { "hologram", {}, { radius = 96, angle = -30, turn = 60 } },
+    { "silk_knot", {}, { radius = 60, angle = -24, turn = 60 } },
+}
+local EFFECTS_BAR = 81
+
+local function effect(line, rank)
+    local id, hand, view = table.unpack(line)
+    local bar, from = EFFECTS_BAR + (rank - 1) // 2, (rank - 1) % 2 * 2      -- sa mesure, et le temps de cette mesure où il se montre
+    local show = Show.new(id, { music = MUSIC, bpm = BPM, look = LOOK, about = "An effect of the trailer" })
+    show:add("MusicNode", "music", { kick_fall = 0.2 })
+    local set = show:scene("set")
+    set:add("EnvironmentNode", "studio", { surroundings = "studio_rim", strength = 0.6, ambient = { 0.01, 0.01, 0.014 }, floor = "Black Mirror", floor_height = -50, floor_size = 700, floor_mirror = 0.9 })
+    set:add("LightNode", "key", { light_type = "spot", position = { -90, 130, 150 }, direction = { 0.6, -0.86, -1 }, power = 12, diffuse = { 1, 0.94, 0.86 }, angle = 40, softness = 0.6, beam = 0.04, reach = 520 })
+    set:add("LightNode", "back", { light_type = "point", position = { 110, 60, -90 }, power = 7, diffuse = { 0.4, 0.6, 1 }, reach = 420 })
+    show:include(id, set)
+    for knob, value in pairs(hand) do show:curve(id .. "/controls." .. knob, { { 1, value } }) end
+    set:add("ShotNode", "view", { kind = "orbit", radius = view.radius, angle = view.angle - view.turn * (1 + (from + 1) / 4), turn = view.turn, height = view.height or 6, height_end = view.height or 6, roll = view.roll or 0, lens = 44, beats = 4, after = "go on", punch_size = 0.12 })
+    show:link("music.kick", "view.punch")
+    show:section { "before", bars = bar - 2, scene = "set" }
+    show:section { id, bars = 4, scene = "set", shots = { { "view" } } }
+    return show, bar, 1, 1
+end
+
+-- ── Libre et gratuit ── La ville, sous un autre regard et une autre image tous les deux temps, comme sous les doigts.
+local TRIGGER_BAR, LOOK_BARS = 89, 1 / 2
+local FROM_ABOVE, CORNER, OTHER_CORNER, STREET, AROUND = 1, 2, 3, 4, 5
+local TRIGGERS = {      -- { regard, palette, effet, réglages }
+    { FROM_ABOVE, 0 }, { CORNER, 0 }, { STREET, THIRD, "Comic", { levels = 5, dot_size = 9, paper = 0.1 } }, { CORNER, THIRD, "Pixelate", { pixel_size = 32 } },
+    { FROM_ABOVE, SECOND, "EdgeDetect" }, { AROUND, SECOND, "Posterize", { levels = 3 } }, { FROM_ABOVE, FOURTH, "Kaleidoscope", { segments = 8 } }, { OTHER_CORNER, SECOND },
+    { STREET, SECOND, "OilPaint", { radius = 8 } }, { AROUND, FOURTH, "Glass", { distortion = 9 } }, { OTHER_CORNER, THIRD, "GridWarp", { bulge = 0.8, twist = 0.4 } }, { FROM_ABOVE, 0, "FeedbackZoom", { zoom = 2.4 } },
+    { STREET, 0, "VHS", { tracking = 3, color_bleed = 3 } }, { CORNER, FOURTH, "RadialBlur", { intensity = 45 } }, { FROM_ABOVE, THIRD, "Invert" }, { AROUND, 0, "Glitch", { intensity = 0.9, block_size = 90 } },
+}
+
+local function trigger()
+    local show = Show.new("Trigger", { music = MUSIC, bpm = BPM, look = LOOK, about = "The city of the trailer, another picture every two beats" })
+    show:add("MusicNode", "music", {})
+    local stage = show:include("night_city")
+    for knob, value in pairs({ energy = 1, speed = 0.7, density = 0.9, light = 0.9, deform = 0.7, surprise = 0.4 }) do show:curve("night_city/controls." .. knob, { { 1, value } }) end
+    show:curve("night_city/smog.density", { { 1, 0.00012 } })
+    show:curve("night_city/smog.ground", { { 1, 0.0008 } })
+    local shots, colors = {}, { { 1, 0, "step" } }
+    for i, line in ipairs(TRIGGERS) do
+        local look, color, kind, settings = table.unpack(line)
+        local bar, id = TRIGGER_BAR + (i - 1) * LOOK_BARS, "look " .. i
+        local side = i % 2 == 0 and 1 or -1
+        local view = ({
+            { kind = "top", radius = { 800, 700 }, angle = i * 20, turn = 34 * side, lens = 44 },
+            { kind = "travel", from = { 2060, 1780, 2180 }, to = { 2290, 1780, 1950 }, look = { 0, 30, 0 }, lens = 10.4, lens_end = 9.2 },
+            { kind = "travel", from = { -2140, 1300, 2260 }, to = { -2370, 1300, 2030 }, look = { 0, 30, 0 }, lens = 10.4, lens_end = 9.2 },
+            { kind = "travel", from = { 0, 14, 236 }, to = { 0, 20, 204 }, look = { 0, 60, -200 }, lens = 62 },
+            { kind = "orbit", radius = 330, angle = i * 70, turn = 42 * side, height = 180, height_end = 150, look = { 0, 40, 0 }, lens = 50 },
+        })[look]
+        view.beats, view.ease, view.after, view.avoid = 4 * LOOK_BARS, "even", "stay", false
+        local far, near = view.radius, nil
+        if type(far) == "table" then far, near = table.unpack(far) end      -- la vue de haut descend vers les toits
+        view.radius = far
+        add_to(show, stage, "ShotNode", id, view)
+        if near then show:curve(id .. ".radius", { { 1, far }, { bar, far }, { bar + LOOK_BARS, near } }) end
+        table.insert(shots, { id, bar = 1 + (i - 1) * LOOK_BARS })
+        table.insert(colors, { bar, color, "step" })
+        if kind then
+            local effect_id = "image " .. i
+            local all = { compositor = kind }
+            for key, value in pairs(settings or {}) do all[key] = value end
+            add_to(show, stage, "PostProcessNode", effect_id, all)
+            show:curve(effect_id .. ".enabled", { { 1, 0, "step" }, { bar, 1, "step" }, { bar + LOOK_BARS, 0, "step" } })
+        end
+    end
+    show:curve("night_city/controls.color", colors)
+    show:section { "before", bars = TRIGGER_BAR - 1, scene = stage }
+    show:section { "trigger", bars = #TRIGGERS * LOOK_BARS, scene = stage, shots = shots }
+    return show, TRIGGER_BAR, #TRIGGERS * LOOK_BARS, WARM
+end
+
+-- ── Fais-toi plaisir ── Le buste en caractères verts ; puis il éclate et tout se fige : plus rien ne bouge que la caméra. Elle en
+-- fait le tour, puis passe d'un regard à l'autre, de plus en plus vite, et revient au premier : c'est un écran du mur.
+-- Rien n'est arrêté pour autant : chaque réglage est simplement tenu, et rien dans cette scène n'écoute la musique.
+local CODE_BAR, STILL_BAR, PARADE_BAR, WALL_BAR, NAME_BAR = 97, 101, 103, 113, 127
+local HERO = { radius = 124, height = 8, lens = 40, angle = -16 } -- la caméra de l'arrêt : le premier écran du mur la reprend
+local ROUND = 4                                                   -- mesures d'un tour complet, pour les écrans
+local SHOWN = 0.6                                                 -- un écran montre cette part, au milieu, de l'image filmée pour lui
+
+-- Les six regards des écrans, chacun filmé sur un tour complet, dans une image carrée. Le premier y voit plus large : son milieu
+-- est exactement ce que montre la caméra de l'arrêt.
+local LOOKS = {
+    { "eyes", radius = HERO.radius, height = HERO.height, lens = math.deg(2 * math.atan(math.tan(math.rad(HERO.lens / 2)) * 16 / 9)) },
+    { "near", radius = 78, height = 16, look = { 0, 9, 0 }, lens = 52 },
+    { "letters", radius = 92, height = -3, look = { 0, 11, 0 }, lens = 52, code = true },
+    { "below", radius = 92, height = -40, look = { 0, 6, 0 }, lens = 62 },
+    { "above", radius = 88, height = 58, look = { 0, 12, 0 }, lens = 50 },
+    { "face", radius = 58, height = 4, look = { 0, 20, 0 }, lens = 48 },
+}
+local EYES, NEAR, LETTERS, BELOW, ABOVE, FACE = 1, 2, 3, 4, 5, 6
+
+--- Le défilé : { regard, angle, temps où il commence, durée }, de quatre temps à un huitième (`parade_cuts`, dans tools/music). Les vues
+--- lentes montrent le visage ; les rapides font tourner la statue sur elle-même, et la dernière finit là où la première attend.
+local PARADE = {}
+do
+    local slow = {      -- { durée, puis les vues : regard, angle }
+        { 4, { NEAR, -62 }, { ABOVE, 4 } },
+        { 2, { LETTERS, 38 }, { FACE, -44 }, { BELOW, -20 }, { EYES, 52 } },
+        { 1, { NEAR, 16 }, { LETTERS, -58 }, { ABOVE, -46 }, { FACE, 12 }, { BELOW, 46 }, { LETTERS, -12 }, { NEAR, -84 }, { ABOVE, 50 } },
+    }
+    local fast = {      -- { durée, degrés jusqu'à la vue suivante, regards }
+        { 1 / 2, 50, { FACE, EYES, NEAR, BELOW, LETTERS, ABOVE, FACE, NEAR, EYES, BELOW, LETTERS, ABOVE } },
+        { 1 / 4, 32, { NEAR, NEAR, NEAR, NEAR, BELOW, BELOW, BELOW, BELOW, FACE, FACE, FACE, FACE, ABOVE, ABOVE, ABOVE, ABOVE } },
+        { 1 / 8, 34, {} },
+    }
+    for i = 1, 32 do fast[3][3][i] = ({ NEAR, FACE, NEAR, EYES })[(i - 1) // 8 + 1] end
+    local beat, angle = 0, 0
+    for _, step in ipairs(slow) do
+        for i = 2, #step do
+            table.insert(PARADE, { step[i][1], step[i][2], beat, step[1] })
+            beat = beat + step[1]
+        end
+    end
+    local first = #PARADE + 1
+    for _, step in ipairs(fast) do
+        for _, kind in ipairs(step[3]) do
+            table.insert(PARADE, { kind, angle, beat, step[1] })
+            beat, angle = beat + step[1], angle + step[2]
+        end
+    end
+    for i = first, #PARADE do PARADE[i][2] = (PARADE[i][2] - angle + HERO.angle - 45) % 360 end
+end
+
+--- `angles` : la même scène, figée d'un bout à l'autre, et un tour de caméra par regard, pour les écrans du mur.
+local function matrix(angles)
+    local show = Show.new("Matrix", { music = MUSIC, bpm = BPM, look = { exposure = 1.15, bloom = 0.5, bloom_radius = 0.7, grade = "neutre", vignette = angles and 0 or 0.4, grain = 0.1, occlusion = 0.6, contrast = 1.1 }, about = "The frozen moment of the trailer" })
+    local core = show:scene("core")
+    local hit, rest = STILL_BAR - 1 / 32, STILL_BAR + 3 / 8       -- un rien avant l'arrêt : au premier temps, les éclats sont déjà en l'air
+    local function change(place, before, after, way)
+        if angles then return show:curve(place, { { 1, after } }) end
+        show:curve(place, way == "step" and { { 1, before, "step" }, { hit, after, "step" } } or { { 1, before }, { hit, before, "ease_out" }, { rest, after } })
+    end
+    core:add("EnvironmentNode", "void", { surroundings = "studio_rim", strength = 0.7, ambient = { 0.004, 0.012, 0.007 }, floor = "Black Mirror", floor_height = -46, floor_size = 900, floor_mirror = 0.9 })
+    core:add("FogNode", "haze", { fog_type = "exp2", color = { 0.01, 0.05, 0.028 }, density = 0.0016, dust = 0 })
+    core:add("SceneObjectNode", "bust", { mesh_file = "marble_bust.mesh", scale = { 8, 8, 8 } })
+    core:add("DeformNode", "shatter", { kind = "shatter", detail = 9, speed = 0, hits = 0, sound = 0 })
+    show:link("bust.entity", "shatter.entity")
+    change("shatter.amount", 0, 0.1)
+    -- Les éclats de marbre et les gouttes restent en l'air ; la pluie de caractères, elle, s'arrête avec le code.
+    core:add("SwarmNode", "chips", { mesh = "brick.mesh", layout = "model", surface = "marble_bust.mesh", count = 1500, size = 80, copy_size = 1.7, variety = 1, moves = "size", order = "random", material = "Matter/White Ceramic", spin_offset = 4 })
+    change("chips.burst", 0, 50)
+    change("chips.appeared", 0, 1, "step")
+    core:add("SwarmNode", "drops", { mesh = "bead.mesh", layout = "cloud", count = 1800, size = 420, copy_size = 0.9, variety = 1, moves = "size", order = "random", material = "Matter/White Ceramic", color = { 0.55, 1, 0.7 }, glow = 2.4 })
+    change("drops.appeared", 0, 1, "step")
+    core:add("SwarmNode", "rain", { mesh = "cube.mesh", layout = "cloud", count = 5200, size = 420, copy_size = 0.34, copy_height = 9, variety = 0.6, moves = "size", order = "random", material = "Matter/Neon Green", color = { 0.2, 1, 0.45 }, second = { 0.75, 1, 0.85 }, gradient = "order", glow = 2 })
+    change("rain.appeared", 1, 0, "step")
+    if not angles then show:curve("rain.position.y", { { 1, 150 }, { CODE_BAR - 1, 150 }, { hit, -150 } }) end
+    core:add("LightNode", "green key", { light_type = "spot", position = { -80, 110, 120 }, direction = { 0.66, -0.86, -1 }, diffuse = { 0.3, 1, 0.5 }, angle = 40, softness = 0.6, beam = 0.03, reach = 480 })
+    core:add("LightNode", "green back", { light_type = "point", position = { 110, 60, -120 }, power = 5, diffuse = { 0.2, 1, 0.45 }, reach = 420 })
+    core:add("LightNode", "white key", { light_type = "spot", position = { -80, 110, 120 }, direction = { 0.66, -0.86, -1 }, diffuse = { 0.92, 1, 0.94 }, angle = 40, softness = 0.6, beam = 0.03, reach = 480 })
+    change("green key.power", 16, 2, "step")
+    change("white key.power", 0, 7.5, "step")
+    core:add("PostProcessNode", "code", { compositor = "ASCII", brightness = 1.6, char_size = 20 })
+    local function look(id, settings)
+        settings.kind, settings.avoid, settings.look = "orbit", false, settings.look or { 0, 0, 0 }
+        settings.height_end, settings.beats, settings.ease = settings.height_end or settings.height, settings.beats or 4, settings.ease or "even"
+        core:add("ShotNode", id, settings)
+    end
+    if angles then
+        local rounds, coded = {}, { { 1, 0, "step" } }
+        for i, line in ipairs(LOOKS) do
+            local bar = 1 + (i - 1) * ROUND
+            look(line[1], { radius = line.radius, height = line.height, look = line.look, lens = line.lens, angle = HERO.angle, turn = 360, beats = ROUND * 4, after = "go on" })
+            table.insert(rounds, { line[1], bar = bar })
+            table.insert(coded, { bar, line.code and 1 or 0, "step" })
+        end
+        show:curve("code.enabled", coded)
+        show:section { "angles", bars = #LOOKS * ROUND, scene = "core", shots = rounds }
+        return show
+    end
+    -- Des caractères de plus en plus fins, un cran tous les deux temps ; puis des chiffres quand un regard du défilé en veut.
+    local sizes, coded, shots = { { 1, 34, "step" } }, { { 1, 1, "step" }, { STILL_BAR, 0, "step" } }, {}
+    for i, size in ipairs({ 34, 30, 26, 22, 18, 15, 12, 10 }) do table.insert(sizes, { CODE_BAR + (i - 1) / 2, size, "step" }) end
+    table.insert(sizes, { STILL_BAR, 24, "step" })
+    look("front", { radius = 78, angle = -22, turn = 26, height = 6, height_end = 10, look = { 0, 10, 0 }, lens = 40 })
+    look("side", { radius = 98, angle = 84, turn = -34, height = 4, lens = 42 })
+    look("under", { radius = 84, angle = -60, turn = 34, height = -30, height_end = -36, look = { 0, 8, 0 }, lens = 48 })
+    look("whole", { radius = 120, angle = 14, turn = -30, height = 12, height_end = 8, lens = 40 })
+    show:curve("whole.radius", { { 1, 118 }, { STILL_BAR - 1, 118 }, { STILL_BAR, 136 } })
+    look("around", { radius = HERO.radius, angle = HERO.angle, turn = 360, height = HERO.height, lens = HERO.lens, beats = 8, ease = "smooth" })
+    local first = 1 + (PARADE_BAR - STILL_BAR)
+    for i, view in ipairs(PARADE) do
+        local line, angle, beat, held = LOOKS[view[1]], view[2], view[3], view[4]
+        local bar, id = PARADE_BAR + beat / 4, "view " .. i
+        look(id, { radius = line.radius, height = line.height, look = line.look, lens = math.deg(2 * math.atan(SHOWN * math.tan(math.rad(line.lens / 2)))), angle = angle, turn = 12, beats = 1, after = "go on" })
+        table.insert(shots, { id, bar = first + beat / 4 })
+        if line.code then
+            table.insert(coded, { bar, 1, "step" })
+            table.insert(coded, { bar + held / 4, 0, "step" })
+        end
+    end
+    look("again", { radius = HERO.radius, angle = HERO.angle - 45, turn = 45, height = HERO.height, lens = HERO.lens, beats = 2, after = "go on" })
+    table.insert(shots, 1, { "around" })
+    table.insert(shots, { "again", bar = first + 38 / 4 })
+    show:curve("code.enabled", coded)
+    show:curve("code.char_size", sizes)
+    show:section { "before", bars = CODE_BAR - 1, scene = "core" }
+    show:section { "code", bars = 4, scene = "core", shots = { { "front" }, { "side", bar = 2 }, { "under", bar = 3 }, { "whole", bar = 4 } } }
+    show:section { "still", bars = WALL_BAR - STILL_BAR + 1, scene = "core", shots = shots }
+    return show
+end
+
+--- Le mur : la caméra recule, l'arrêt n'était qu'un écran parmi cent trente-cinq. Elle le survole, s'en approche, s'en éloigne ; puis
+--- la vague le traverse et il éclate. `ecrans.py` a fait les deux vidéos : tous les angles sur une seule image, un par écran, et
+--- celui du milieu en grand.
+local COLUMNS, ROWS, PITCH = 15, 9, 16
+local function wall()
+    local show = Show.new("Wall", { music = MUSIC, bpm = BPM, look = { exposure = 1.1, bloom = 0.4, bloom_radius = 0.7, grade = "neutre", vignette = 0.45, grain = 0.12, occlusion = 0.4, contrast = 1.08 }, about = "The wall of screens of the trailer" })
+    show:add("MusicNode", "music", { kick_fall = 0.35 })
+    local room = show:scene("room")
+    local size = PITCH * 0.95
+    local green = { 0.78, 1, 0.84 }
+    local function at(beat) return WALL_BAR + beat / 4 end
+    local WAVE, BLAST, OVER = at(40), at(50), NAME_BAR
+    room:add("EnvironmentNode", "dark", { surroundings = "studio_rim", strength = 0.3, ambient = { 0.004, 0.01, 0.006 } })
+    room:add("TheoraClipNode", "angles", { filename = FOLDER .. "/angles.ogg", loop = true })
+    room:add("TheoraClipNode", "first", { filename = FOLDER .. "/first.ogg", loop = true })
+    room:add("SwarmNode", "screens", { mesh = "curved_screen.mesh", layout = "wall", copy_turn = { -90, 0, 0 }, count = COLUMNS * ROWS, columns = COLUMNS, size = PITCH * (COLUMNS - 1), copy_size = size, copy_height = size, picture_place = "the swarm", material = "Matter/Matte Black", color = green, second = green, order = "centre", moves = "lift", wave_repeats = 1.5, wave_speed = 0.5, screen = 1 })
+    show:link("angles.material_ready", "screens.material_source")
+    show:drive("music.kick", "screens.screen", 0.45, 0.75)
+    -- L'écran du milieu a sa propre vidéo, nette de tout près ; de loin, celui du mur prend sa place.
+    room:add("SceneObjectNode", "middle", { mesh_file = "curved_screen.mesh", position = { 0, 0, 0.12 }, scale = { size / 10, size / 6.94, size / 10 }, picture_part = 2, screen = 1 })
+    show:link("first.material_ready", "middle.material_source")
+    show:curve("middle.visible", { { 1, 1, "step" }, { at(8), 0, "step" } })
+    -- Un relief léger pendant le survol. Puis la vague part du milieu et grandit, et le mur éclate : elle retombe aussitôt, sinon un
+    -- écran qu'elle pousse vers la caméra cache l'explosion.
+    show:curve("screens.wave", { { 1, 0 }, { at(8), 0, "smooth" }, { at(14), 1.2 }, { WAVE, 1.2, "ease_in" }, { BLAST, 10, "ease_out" }, { BLAST + 1 / 8, 0.5 }, { OVER, 0.5 } })
+    show:curve("screens.burst", { { 1, 0 }, { BLAST, 0, "ease_out" }, { OVER, 230 } })
+    show:curve("screens.spin_offset", { { 1, 0 }, { BLAST, 0, "ease_out" }, { OVER, 1.6 } })
+    room:add("PostProcessNode", "ripple", { compositor = "HeatDistort", amplitude = 0, frequency = 7, speed = 2 })
+    show:curve("ripple.enabled", { { 1, 0, "step" }, { WAVE, 1, "step" } })
+    show:curve("ripple.amplitude", { { 1, 0 }, { WAVE, 0, "smooth" }, { BLAST, 0.45 }, { OVER, 0.15 } })
+    -- Les éclats de verre de l'explosion : ceux que le nom rassemblera.
+    room:add("SwarmNode", "glass", { mesh = "cube.mesh", layout = "cloud", count = 9000, size = 90, copy_size = 1.5, variety = 1, moves = "size", order = "random", material = "Matter/White Ceramic", color = { 0.7, 1, 0.8 }, second = { 0.2, 1, 0.5 }, gradient = "order", glow = 2, spin = 0.2, spin_offset = 4, position = { 0, 0, -30 } })
+    show:curve("glass.appeared", { { 1, 0, "step" }, { BLAST, 1, "step" } })
+    show:curve("glass.burst", { { 1, 0 }, { BLAST, 0, "ease_out" }, { OVER, 260 } })
+    room:add("LightNode", "blast", { light_type = "point", position = { 0, 0, 40 }, power = 0, diffuse = { 0.6, 1, 0.75 }, reach = 520 })
+    show:curve("blast.power", { { 1, 0, "step" }, { BLAST, 40, "ease_out" }, { OVER, 6 } })
+    -- Le bouquet : une gerbe sur chaque temps, de plus en plus près, aux couleurs du nom. tools/music frappe avec elles.
+    local ORANGE, CYAN, GOLD = { { 1, 0.6, 0.16 }, { 1, 0.3, 0.05 } }, { { 0.75, 1, 0.98 }, { 0.12, 0.85, 0.8 } }, { { 1, 0.95, 0.8 }, { 1, 0.75, 0.3 } }
+    for i, shower in ipairs({ { 52, -62, 26, -90, ORANGE }, { 53, 64, -14, -80, CYAN }, { 54, 26, 40, -70, GOLD }, { 54.5, -48, -30, -60, CYAN }, { 55, 0, 4, -50, ORANGE } }) do
+        local beat, x, y, z, colors = table.unpack(shower)
+        local id, first = "shower " .. i, at(beat)
+        room:add("SwarmNode", id, { mesh = "bead.mesh", layout = "sphere", count = 4200, size = 8, copy_size = 1.1, variety = 1, moves = "size", order = "random", material = "Matter/White Ceramic", color = colors[1], second = colors[2], gradient = "order", glow = 5, position = { x, y, z } })
+        show:curve(id .. ".appeared", { { 1, 0, "step" }, { first, 1, "step" } })
+        show:curve(id .. ".burst", { { 1, 0 }, { first, 0, "ease_out" }, { first + 1, 130 } })
+        show:curve(id .. ".position.y", { { 1, y }, { first, y, "ease_in" }, { first + 1, y - 34 } })
+        room:add("LightNode", id .. " light", { light_type = "point", position = { x, y, z + 30 }, power = 0, diffuse = colors[2], reach = 300 })
+        show:curve(id .. " light.power", { { 1, 0, "step" }, { first, 26, "ease_out" }, { first + 3 / 8, 0 } })
+    end
+    local function view(id, settings)
+        settings.kind, settings.avoid, settings.ease = settings.kind or "travel", false, settings.ease or "smooth"
+        room:add("ShotNode", id, settings)
+    end
+    view("back", { from = { 0, 0, 10.9 }, to = { 0, 0, 232 }, look = { 0, 0, 0 }, lens = 40, beats = 12 })
+    view("along", { from = { -128, -24, 66 }, to = { 4, 6, 44 }, look = { 10, 4, 0 }, lens = 46, beats = 10, blend = 4, ease = "even" })
+    show:curve("along.look.x", { { 1, -62 }, { at(11), -62, "smooth" }, { at(21), 36 } })      -- le regard suit la caméra : le mur remplit l'image
+    view("close", { from = { 40, 14, 84 }, to = { 64, 32, 42 }, look = { 64, 32, 0 }, lens = 44, beats = 7, blend = 3 })
+    view("under", { from = { 64, 20, 40 }, to = { -96, -78, 118 }, look = { 0, 4, 0 }, lens = 52, beats = 9, blend = 2, roll = 0 })
+    view("across", { kind = "orbit", radius = 214, angle = -52, turn = 52, height = -30, height_end = 6, look = { 0, 0, 0 }, lens = 42, beats = 12, blend = 4 })
+    view("through", { from = { 0, 0, 214 }, to = { 0, 0, 84 }, look = { 0, 0, -60 }, lens = 46, beats = 6.5, ease = "smooth", blend = 0.5, shake_size = 2.2 })
+    show:curve("through.shake", { { 1, 0, "step" }, { BLAST, 1, "step" }, { BLAST + 1 / 16, 0, "step" } })
+    show:section { "before", bars = WALL_BAR - 1, scene = "room" }
+    show:section { "wall", bars = NAME_BAR - WALL_BAR + 1, scene = "room", shots = { { "back" }, { "along", bar = 1 + 11 / 4 }, { "close", bar = 1 + 20 / 4 }, { "under", bar = 1 + 27 / 4 }, { "across", bar = 1 + 35 / 4 }, { "through", bar = 1 + 49.5 / 4 } } }
+    return show
+end
+
 --- Le nom : des milliers d'éclats se rassemblent, deviennent des lettres pleines, et le dernier coup les fait repartir.
 local function finale()
-    local FIRST, LAST_HIT = 87, 93
+    local FIRST, LAST_HIT = NAME_BAR, NAME_BAR + 6
     local show = Show.new("Revival", { music = MUSIC, bpm = BPM, look = { exposure = 1.1, bloom = 0.6, bloom_radius = 0.75, grade = "neutre", vignette = 0.4, grain = 0.1, contrast = 1.08 }, about = "The name of the trailer" })
     show:add("MusicNode", "music", { kick_fall = 0.2, snare_fall = 0.2 })
     local forge = show:scene("forge")
@@ -161,6 +449,14 @@ local function plan_shot(id, show, bar, bars, warm)
     table.insert(plan, { id = id, bar = bar, bars = bars, warm = warm })
 end
 for _, line in ipairs(SCENES) do plan_shot(line[1], scene(line)) end
+for rank, line in ipairs(EFFECTS) do plan_shot(line[1], effect(line, rank)) end
+plan_shot("trigger", trigger())
+plan_shot("matrix", matrix(), CODE_BAR, WALL_BAR - CODE_BAR, WARM)
+plan_shot("angles", matrix(true), 1, #LOOKS * ROUND, 0)
+-- Ce que `ecrans.py` range sur le mur : les vues du défilé, dans leur ordre, chacune avec son retard sur le premier écran, en tours.
+plan[#plan].views = {}
+for i, view in ipairs(PARADE) do plan[#plan].views[i] = { look = view[1] - 1, late = (view[2] - HERO.angle) / 360 % 1 } end
+plan_shot("wall", wall(), WALL_BAR, NAME_BAR - WALL_BAR, 1)
 plan_shot("revival", finale())
 local file = assert(io.open(FOLDER .. "/plan.json", "wb"))
 file:write(bbfx.json.encode(plan))

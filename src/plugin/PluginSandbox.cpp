@@ -1,4 +1,5 @@
 #include "plugin/PluginSandbox.h"
+#include "core/AnyCaseFolder.h"
 
 #include <algorithm>
 #include <array>
@@ -92,7 +93,7 @@ void PluginSandbox::ensureResourceGroup(const PluginInfo& info) {
         if (!rgm->resourceGroupExists(group)) rgm->createResourceGroup(group, /*inGlobalPool=*/false);
         const auto known = rgm->listResourceLocations(group);
         if (std::find(known->begin(), known->end(), folder) == known->end())
-            rgm->addResourceLocation(folder, "FileSystem", group, /*recursive=*/true);
+            rgm->addResourceLocation(folder, kResourceFolder, group, /*recursive=*/true);
         if (rgm->isResourceGroupInitialised(group)) return;
         rgm->initialiseResourceGroup(group);
         std::error_code ec;

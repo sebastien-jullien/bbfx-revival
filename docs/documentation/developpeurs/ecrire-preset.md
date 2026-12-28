@@ -2,6 +2,8 @@
 
 Les contenus livrés avec BBFx sont de courts fichiers Lua. Les tiens s'écrivent de la même façon, avec `lua/show.lua`.
 
+Cette page nomme les dossiers comme sous Windows. Sous Linux, `Documents\BBFx\presets` est `~/Documents/BBFx/presets`.
+
 ## Un effet
 
 Enregistre ce fichier sous `Documents\BBFx\presets\mon_essaim.lua` :

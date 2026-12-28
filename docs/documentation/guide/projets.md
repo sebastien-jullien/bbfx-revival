@@ -59,7 +59,7 @@ Un projet d'une version plus ancienne s'ouvre normalement et garde [son ancien r
 
 ## Annuler
 
-**Ctrl+Z** annule, **Ctrl+Y** rétablit, jusqu'à 100 actions. **View > Undo History** en montre la liste, la plus récente en haut. Un clic sur une action revient juste après elle.
+**Ctrl+Z** annule, **Ctrl+Y** rétablit, jusqu'à 100 actions. Pendant que tu écris dans un champ, ils reprennent ce que tu y as écrit ; sinon, ils agissent sur le projet. **View > Undo History** en montre la liste, la plus récente en haut. Un clic sur une action revient juste après elle.
 
 Les lignes grises, tout en haut, sont les actions annulées. Un clic sur l'une d'elles rétablit tout, jusqu'à elle comprise.
 

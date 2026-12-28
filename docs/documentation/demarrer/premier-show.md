@@ -45,7 +45,7 @@ Pour changer la durée d'une partie, tire son bord. Pour travailler un passage e
 ## 5. Joue avec les commandes
 
 1. Appuie sur **F5** : le mode Performance s'ouvre. Les commandes de la scène sont sur les faders.
-2. Pendant que ça joue, bouge **Energy** et **Deform**.
+2. Pendant que la musique joue, bouge **Energy** et **Deform**.
 3. Appuie de nouveau sur **F5** pour revenir.
 
 ![Les huit commandes de la scène, sur les faders.](../images/premier_show_performance.webp)

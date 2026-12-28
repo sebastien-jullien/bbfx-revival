@@ -686,6 +686,7 @@
   "perf_layout",
   "perf_report",
   "performance_mode",
+  "picture_size",
   "playhead",
   "plugin_disable",
   "plugin_enable",
@@ -796,6 +797,7 @@
   "shown_images",
   "shown_pins",
   "shown_place",
+  "soft_outputs",
   "spectrogram",
   "spout_disable",
   "spout_enable",
@@ -31034,5 +31036,5 @@
    "titre": "X-Ray Day"
   }
  ],
- "version": "3.6.1"
+ "version": "3.6.2"
 }

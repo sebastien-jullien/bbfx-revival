@@ -8,7 +8,7 @@ BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds 
 
 | Clé | Contenu |
 |---|---|
-| `version` | Version de BBFx qui a enregistré : `"3.6.1"`. |
+| `version` | Version de BBFx qui a enregistré : `"3.6.2"`. |
 | `created` | Date de création du fichier (heure UTC). **Save As...** vers un nouveau fichier en donne une nouvelle. |
 | `modified` | Date du dernier enregistrement (heure UTC). |
 | `graph` | Les nœuds et les liens. |
@@ -30,7 +30,7 @@ Un cube qui tourne d'un tour en quatre battements :
 
 ```json
 {
-  "version": "3.6.1",
+  "version": "3.6.2",
   "timeline": { "bpm": 120.0, "time_signature": "4/4" },
   "graph": {
     "nodes": [
@@ -194,7 +194,7 @@ Une zone de projection :
 
 ## Un projet d'une version plus ancienne
 
-BBFx 3.6.1 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
+BBFx 3.6.2 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
 
 Quelques corrections s'y voient pourtant :
 

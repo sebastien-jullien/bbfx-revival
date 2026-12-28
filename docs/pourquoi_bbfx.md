@@ -2,7 +2,7 @@
 
 *[English version below](#why-bbfx)*
 
-**BBFx fabrique des spectacles d'images en trois dimensions, calculés en direct et calés sur la musique.** Rien n'est filmé d'avance : chaque image est dessinée au moment où vous la voyez. Vous pouvez donc tout changer pendant que ça joue.
+**BBFx fabrique des spectacles d'images en trois dimensions, calculés en direct et calés sur la musique.** Rien n'est filmé d'avance : chaque image est dessinée au moment où vous la voyez. Vous pouvez donc tout changer pendant que la musique joue.
 
 ![Trois moments d'« Ignition »](pourquoi_images/ignition.jpg)
 
@@ -28,7 +28,7 @@ Chacun s'ouvre comme n'importe quel projet. Vous pouvez regarder comment il est 
 - **Vous mixez ou jouez en public.** Vous lancez des scènes à la mesure, au clavier, au contrôleur MIDI ou à la manette. BBFx suit votre musique, le micro ou l'horloge MIDI de votre table.
 - **Vous faites de la musique.** Glissez un morceau sur la fenêtre : BBFx en trouve le tempo et les parties, puis propose un spectacle entier. Vous le retouchez, et vous exportez un MP4.
 - **Vous projetez sur un décor ou une façade.** Jusqu'à huit sorties, chacune avec sa déformation et son fondu.
-- **Vous aimez fabriquer.** Tout se construit en reliant des blocs, sans programmer. Et si vous programmez, tout se commande aussi en Lua, pendant que ça joue.
+- **Vous aimez fabriquer.** Tout se construit en reliant des blocs, sans programmer. Et si vous programmez, tout se commande aussi en Lua, pendant que la musique joue.
 
 ## Ce qu'il fait de différent
 
@@ -52,7 +52,7 @@ Chacun s'ouvre comme n'importe quel projet. Vous pouvez regarder comment il est 
 
 - Il ne remplace pas un logiciel de montage vidéo : on n'y coupe pas des rushes.
 - Il ne lit que les vidéos Theora. Les MP4 et autres formats sont convertis à l'import, ce qui demande ffmpeg.
-- La version livrée est celle de Windows. Une carte graphique dédiée est conseillée ; les mesures sont dans le [journal des versions](../CHANGELOG.md).
+- BBFx est livré pour Windows et pour [Linux](documentation/demarrer/linux.md). Une carte graphique dédiée est conseillée ; les mesures sont dans le [journal des versions](../CHANGELOG.md).
 - NDI et le partage d'image avec d'autres logiciels ne sont pas inclus.
 
 ## D'où il vient
@@ -115,7 +115,7 @@ Each one opens like any other project. You can look at how it is made, change it
 
 - It does not replace a video editor: you do not cut rushes with it.
 - It only plays Theora videos. MP4 and other formats are converted on import, which needs ffmpeg.
-- The packaged version is for Windows. A dedicated graphics card is recommended; measurements are in the [changelog](../CHANGELOG.md).
+- BBFx is delivered for Windows and for Linux. A dedicated graphics card is recommended; measurements are in the [changelog](../CHANGELOG.md).
 - NDI and picture sharing with other programs are not included.
 
 ## Where it comes from

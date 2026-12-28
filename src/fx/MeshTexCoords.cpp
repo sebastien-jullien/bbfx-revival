@@ -39,13 +39,13 @@ namespace bbfx {
 
 // GL State Guard for readBuffer — saves/restores buffer bindings
 // that OGRE's GL3Plus readData() clobbers without restoring.
-static void* sGLBindBuffer = nullptr;
+static SDL_FunctionPointer sGLBindBuffer = nullptr;
 static void ensureGLGuard() {
     if (!sGLBindBuffer)
         sGLBindBuffer = SDL_GL_GetProcAddress("glBindBuffer");
 }
 // Load glGetIntegerv dynamically to avoid link error in headless mode
-static void* sGLGetIntegerv = nullptr;
+static SDL_FunctionPointer sGLGetIntegerv = nullptr;
 static void glGuardSave(GLint& copyRead, GLint& arrayBuf) {
     if (!sGLGetIntegerv) sGLGetIntegerv = SDL_GL_GetProcAddress("glGetIntegerv");
     if (!sGLGetIntegerv) return;

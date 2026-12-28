@@ -185,7 +185,7 @@ zoom : Agrandissement à chaque image : plus de 1 = vers l'extérieur.
 blend_mode : Mélange avec la trace : additive (les lumières s'ajoutent), screen (plus doux), max (la plus claire des deux).
 
 [AudioCaptureNode]
-Écoute l'entrée son choisie dans Windows, ou le morceau du projet, et la donne aux autres nœuds audio.
+Écoute l'entrée son choisie dans le système, ou le morceau du projet, et la donne aux autres nœuds audio.
 audio : Le son, à relier à l'entrée `audio` d'un autre nœud.
 samples_ready : Vaut 1 quand du son vient d'arriver.
 source : microphone (ce que l'ordinateur entend) ou music (le morceau du projet, tel qu'il joue).

@@ -209,12 +209,12 @@ local function broken_files()
 
     T.equal("PRJ-054 dossier absent : enregistrement en échec", dbg.save(T.tmp("dossier_absent") .. "/x.bbfx-project"), false)
     T.check("PRJ-055 dossier absent : échec affiché", dbg.toast_showing("Not saved"))
-    os.execute('attrib +R "' .. good:gsub("/", "\\") .. '"')
+    T.protect(good, true)
     local kept = T.tmp("temoin"); copy(good, kept)
     T.equal("PRJ-056 fichier protégé : enregistrement en échec", dbg.save(good), false)
     T.check("PRJ-057 fichier protégé : contenu intact", same_file(good, kept))
     T.check("PRJ-058 fichier protégé : projet encore à enregistrer", dbg.project_modified())
-    os.execute('attrib -R "' .. good:gsub("/", "\\") .. '"')
+    T.protect(good, false)
     os.remove(good); os.remove(bad); os.remove(kept)
 end
 
@@ -286,10 +286,10 @@ local function leftovers()
     end
     dirty()
     T.check("PRJ-070 le projet de contrôle remplit l'état", dbg.state_json("") ~= fresh)
-    local asked = os.clock()
+    local asked = dbg.steady()
     new()
     local beat = dbg.get("time", "beat")
-    local most = (os.clock() - asked) * 2 + 0.05   -- 120 battements par minute, depuis la demande
+    local most = (dbg.steady() - asked) * 2 + 0.05   -- 120 battements par minute, depuis la demande
     T.equal("PRJ-071 Nouveau : rien ne reste", dbg.state_json(""), fresh)
     T.equal("PRJ-072 Nouveau : historique d'annulation vide", dbg.undo_depth() + dbg.redo_depth(), 0)
     T.equal("PRJ-073 Nouveau : plus de nœuds", #T.nodes(), 0)

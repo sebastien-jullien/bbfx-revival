@@ -20,6 +20,14 @@ Depuis la racine du dépôt, le dossier `bbfx-revival` :
 
 La commande finit par un verdict et un rapport dans `build\tests\<date>`. Aucun son n'est joué, et tes fichiers ne sont pas touchés.
 
+Sous Linux, la commande est `bash bbfx-tests`. Les options s'y écrivent `--config Release`, `--only presets,ui`, `--build`, `--parallel 3`, `--limit 600` et `--out`. Si le gestionnaire de trousseau de GNOME est installé, la recette en ouvre un à elle, vide, pour essayer les secrets gardés.
+
+Un écran est nécessaire. Sans bureau, donne-lui un écran virtuel :
+
+```sh
+xvfb-run -a -s "-screen 0 1920x1080x24" bash bbfx-tests
+```
+
 ## Les étapes
 
 | Étape | Vérifie |
@@ -40,6 +48,7 @@ La commande finit par un verdict et un rapport dans `build\tests\<date>`. Aucun 
 | `remote`, `link` | Les commandes par le réseau ; deux BBFx qui jouent ensemble. |
 | `loading`, `arrivals`, `rate`, `speed`, `secondstart` | L'image ne s'arrête pas, sa cadence, le démarrage. Les trois dernières en Release seulement. |
 | `safety`, `files`, `projection` | Le code reçu et les plugins, les fichiers gardés, l'image des sorties. |
+| `picture`, `keyboard` | La taille de l'image projetée ; Ctrl+Z, qu'un champ ait le clavier ou non. |
 | `package`, `intact` | Le paquet livré (en Release seulement), et tes fichiers restés intacts. |
 
 ## Essayer sans risque

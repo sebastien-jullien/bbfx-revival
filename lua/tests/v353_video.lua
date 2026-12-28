@@ -183,7 +183,7 @@ return function()
     T.clear()
 
     -- ── Trois fichiers défectueux (OBJ-353-132) ──────────────────────────
-    local tmp = (os.getenv("TEMP") or os.getenv("TMP") or "."):gsub("[/\\]+$", "")
+    local tmp = (os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "."):gsub("[/\\]+$", "")
     local source = assert(io.open("resources/video/bombe.ogg", "rb"))
     local good = source:read("a")
     source:close()

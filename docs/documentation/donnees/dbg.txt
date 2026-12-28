@@ -125,6 +125,8 @@ view_rect | Rend les bords de l'image de la vue 3D dans la fenêtre.
 on_view | Rend l'endroit de la fenêtre où se voit un point de la scène.
 drop_place | Rend le point de la scène où tomberait un objet déposé à cet endroit de la fenêtre.
 render_size | Rend la taille de l'image calculée.
+picture_size | Choisit **Picture size** : `auto`, `window`, `720p`, `1080p`, `1440p` ou `4K`. Sans nom, rend le choix du moment.
+soft_outputs | Rend les sorties plus grandes que l'image qu'elles reçoivent, avec les deux tailles.
 image_stats | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée.
 image_change | Mesure la différence avec l'image de l'appel précédent.
 blank_pictures | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir.

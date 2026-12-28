@@ -80,14 +80,13 @@ bool UdpServer::start(int port) {
 void UdpServer::stop() {
     if (!mRunning) return;
     mRunning = false;
+    if (mListenThread.joinable()) mListenThread.join();     // il n'attend jamais ; fermer avant lui ferait lire un autre fichier
 
 #ifdef _WIN32
     closesocket(static_cast<SOCKET>(mSocket));
 #else
     close(mSocket);
 #endif
-
-    if (mListenThread.joinable()) mListenThread.join();
     std::cout << "[OSC] Stopped UDP listener" << std::endl;
 }
 

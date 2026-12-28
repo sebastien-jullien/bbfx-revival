@@ -3,6 +3,7 @@
 index.md
 [Démarrer]
 demarrer/installer.md
+demarrer/linux.md
 demarrer/galerie.md
 demarrer/premier-show.md
 demarrer/premier-visuel.md

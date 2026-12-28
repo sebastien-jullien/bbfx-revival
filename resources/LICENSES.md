@@ -22,7 +22,7 @@ Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
 | `sequences/*` | Picture sequences computed for the demos |
 | `mappings/*` | Gamepad profiles |
 | `models/gem.obj` | Test model |
-| `LICENSES.md` `icon.ico` | This list and the program icon |
+| `LICENSES.md` `icon.ico` `icon.png` | This list and the program icon |
 
 ## Poly Haven — CC0 1.0 (public domain)
 

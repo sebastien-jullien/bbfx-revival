@@ -35,7 +35,7 @@ Mesure le son : niveau général et huit bandes de fréquences. Un AudioCaptureN
 
 ## AudioCaptureNode
 
-Écoute l'entrée son choisie dans Windows, ou le morceau du projet, et la donne aux autres nœuds audio.
+Écoute l'entrée son choisie dans le système, ou le morceau du projet, et la donne aux autres nœuds audio.
 
 ### Entrées de AudioCaptureNode
 

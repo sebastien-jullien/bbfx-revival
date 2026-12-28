@@ -32,16 +32,34 @@ Song::PlayChord arpeggio(Song& song, Song::Play play, double step, double gate, 
     };
 }
 
+/// Le défilé des angles, dans la bande-annonce : (temps, durée) de chaque vue, de quatre temps à un huitième. `annonce.lua` compte
+/// les mêmes.
+static std::vector<std::pair<double, double>> parade_cuts() {
+    std::vector<std::pair<double, double>> cuts;
+    double beat = 0;
+    for (const auto& [held, times] : {std::pair{4.0, 2}, {2.0, 4}, {1.0, 8}, {0.5, 12}, {0.25, 16}, {0.125, 32}}) for (int i = 0; i < times; ++i, beat += held) cuts.emplace_back(beat, held);
+    return cuts;
+}
+
 // ── 1. Ignition — techno, fa mineur ──────────────────────────────────────────
-/// `drop` : mesures de chaque drop, par huit ; `calm` : celles de la descente. Au-delà de seize mesures, un drop reprend
-/// son souffle au milieu et gagne une voix.
+/// `drop` : mesures du premier drop, par huit ; `calm` : celles de la descente. Au-delà de seize mesures, c'est la version longue :
+/// un drop y reprend son souffle et gagne une voix, et le final s'ouvre sur l'arrêt, le défilé et le mur de la bande-annonce.
 static Song ignition(const char* id, const char* title, int drop, int calm) {
     Song s(id, title, 128, "F minor");
     const int brume = s.section("Brume", "intro", 8), eveil = s.section("Éveil", "build", 8), forge = s.section("Forge", "drop", drop);
-    const int survol = s.section("Survol", "break", calm), braise = s.section("Braise", "build", 8), final = s.section("Ignition", "drop", drop);
     const bool isLong = drop > 16;
-    const auto breath = [&](int bar) { return isLong && (bar == forge + 15 || bar == final + 15); };      // une mesure presque sans batterie
+    const int survol = s.section("Survol", "break", calm), braise = s.section("Braise", "build", 8), final = s.section("Ignition", "drop", isLong ? 40 : drop);
+    // La version longue : tout s'arrête, les angles défilent de plus en plus vite, le mur se découvre, puis tout repart sur le nom.
+    const int still = isLong ? s.section("Arrêt", "break", 2) : s.bars(), parade = isLong ? s.section("Défilé", "build", 10) : still;
+    const int wall = isLong ? s.section("Mur", "drop", 14) : still, again = isLong ? s.section("Le nom", "drop", 6) : still;
     const int end = s.bars();
+    const auto breath = [&](int bar) { return isLong && (bar == forge + 15 || bar == final + 15 || bar == final + 27 || bar == final + 35); };      // une mesure presque sans batterie
+    const std::vector<std::pair<int, int>> drops = isLong ? std::vector<std::pair<int, int>>{{final, still}, {again, end}} : std::vector<std::pair<int, int>>{{final, end}};
+    if (isLong) {
+        s.hush(still * 4, parade * 4, {"drums", "bass", "melody"});
+        s.hush(wall * 4 - 2, wall * 4, {"drums", "bass", "melody"});              // le souffle retenu : la première vue est revenue
+    }
+    const double blast = again * 4 - 6;                                           // le mur éclate six temps avant le nom
     s.room("drums", 0.9, 0.6, 6500, 0.004);
     s.room("melody", 2.6, 1.1, 5600, 0.02);
     s.room("pads", 5.5, 1.5, 4200, 0.03);
@@ -60,9 +78,12 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
             s.rhythm(b + 7, b + 8, breath(b + 7) ? "x..............." : "x...x...x..x..x.", "kick", hit(full));
         }
         s.rhythm(braise + 4, final - 1, "x...x...x...x...", "kick", hit(full));
-        for (int b = final; b < end; b += 8) {
-            s.rhythm(b, b + 7, "x...x...x...x...", "kick", hit(full));
-            s.rhythm(b + 7, b + 8, breath(b + 7) ? "x..............." : "x...x...x...x.x.", "kick", hit(full));
+        for (const auto& [from, to] : drops) for (int b = from; b < to; ++b)
+            s.rhythm(b, b + 1, breath(b) ? "x..............." : (b - from) % 8 == 7 ? "x...x...x...x.x." : "x...x...x...x...", "kick", hit(full));
+        if (isLong) {       // le mur : à demi-allure, puis de nouveau à chaque temps
+            s.rhythm(wall, wall + 7, "x.........x.....", "kick", hit(full));
+            s.rhythm(wall + 7, wall + 8, "x.........x.x.x.", "kick", hit(full));
+            s.rhythm(wall + 8, wall + 11, "x...x...x...x...", "kick", hit(full));
         }
         t.mix(-16.5);
     }
@@ -86,8 +107,12 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         s.rhythm(eveil + 4, forge - 2, "....x.......x...", "snare", hit);
         s.rhythm(forge, survol - 1, "....x.......x...", "snare", hit);
         s.rhythm(survol - 1, survol, "....x.......x-ox", "snare", hit);
-        s.rhythm(final, end - 1, "....x.......x...", "snare", hit);
-        s.rhythm(end - 1, end, "....x...........", "snare", hit);
+        for (const auto& [from, to] : drops) s.rhythm(from, to - 1, "....x.......x...", "snare", hit);
+        for (const auto& [from, to] : drops) s.rhythm(to - 1, to, "....x...........", "snare", hit);
+        if (isLong) {
+            s.rhythm(wall, wall + 8, "........x.......", "snare", hit);
+            s.rhythm(wall + 8, wall + 11, "....x.......x...", "snare", hit);
+        }
         t.mix(-22.0, 0.22);
     }
     {
@@ -95,9 +120,49 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         const Snare tight{225, 0.07, 0.09, 2600, 0.5, 0.9};
         roll(s, t, forge - 2, forge, "roll", tight);
         roll(s, t, final - 4, final, "roll", tight);
-        if (isLong) for (int b : {forge, final}) roll(s, t, b + 15, b + 16, "roll", tight);
+        if (isLong) for (int b : {forge + 15, final + 15, final + 27, final + 35}) roll(s, t, b, b + 1, "roll", tight);
         sweepFilter(t.audio, Kind::High, points({{(forge - 2) * 4, 200}, {forge * 4 - 0.1, 900}, {(final - 4) * 4, 200}, {final * 4 - 0.1, 1100}}, true), constant(0.1), 2, s.beatsPerSecond());
         t.mix(-24.0, 0.3);
+    }
+    if (isLong) {           // Le défilé, puis la vague : un coup à chaque changement de vue, lourds d'abord, puis de plus en plus serrés
+        auto t = s.track("drums");
+        const Kick heavy{150, 41, 0.040, 0.42, 0.35, 2.2};
+        const Drum low{98, 1.5, 0.03, 0.16, 0.12, 0.3};
+        const Snare tight{225, 0.07, 0.09, 2600, 0.5, 0.9};
+        for (const auto& [beat, held] : parade_cuts()) {
+            const double at = s.seconds(parade * 4 + beat), v = 0.35 + 0.65 * beat / 38;
+            if (held >= 0.5) heavy.hit(t.audio, at, 1.0 - 0.3 * beat / 30);
+            if (held < 1) low.hit(t.audio, at, v, beat * 2 - std::floor(beat * 2) < 0.25 ? -0.3 : 0.3);
+            tight.hit(t.audio, at, v * 0.7);
+            s.note("cut", parade * 4 + beat, v);
+        }
+        // La vague, jusqu'à l'explosion : un roulement qui se resserre et qui monte.
+        for (double beat = (wall + 11) * 4; beat < blast - 1e-6; beat += beat < blast - 4 ? 0.5 : beat < blast - 1.5 ? 0.25 : 0.125) {
+            const double v = 0.3 + 0.8 * (beat - (wall + 11) * 4) / 6;
+            low.hit(t.audio, s.seconds(beat), v);
+            tight.hit(t.audio, s.seconds(beat), v);
+            s.note("roll", beat, v);
+        }
+        t.mix(-18.5, 0.25);
+    }
+    if (isLong) {           // L'explosion : trois coups en un, le plus fort de tout le morceau
+        auto t = s.track("drums");
+        const Kick heavy{190, 34, 0.060, 1.1, 0.6, 2.8};
+        const Metal crash{2.2, 3600, 0.6, 0.9};
+        const Clap clap{0.4, 1100, 0.014};
+        for (double beat : {blast, blast + 0.5}) heavy.hit(t.audio, s.seconds(beat), beat > blast ? 0.6 : 1.0);
+        // Le bouquet : une gerbe sur chaque temps, jusqu'au nom. `annonce.lua` les tire aux mêmes temps.
+        const Metal shower{0.9, 5200, 0.6, 0.9};
+        for (const auto& [beat, v, pan] : {std::tuple{2.0, 0.55, -0.5}, {3.0, 0.6, 0.5}, {4.0, 0.7, 0.2}, {4.5, 0.6, -0.4}, {5.0, 0.8, 0.0}}) {
+            heavy.hit(t.audio, s.seconds(blast + beat), v * 0.8);
+            clap.hit(t.audio, s.seconds(blast + beat), v * 0.7);
+            shower.hit(t.audio, s.seconds(blast + beat), v, pan);
+        }
+        crash.hit(t.audio, s.seconds(blast), 0.9, -0.5);
+        crash.hit(t.audio, s.seconds(blast), 0.9, 0.5);
+        clap.hit(t.audio, s.seconds(blast), 1.0);
+        s.note("crash", blast, 1.0);
+        t.mix(-13.5, 0.35);
     }
     {
         auto t = s.track("drums");
@@ -106,10 +171,11 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         const auto tick = [&](double at, double v) { closed.hit(t.audio, at, v * (0.8 + 0.3 * random.unit()), random.bipolar() * 0.3); };
         s.rhythm(eveil, forge - 1, "..o...o...o...o.", "hat", tick);
         s.rhythm(forge, survol, "-.o--.o--.o--.oo", "hat", tick);
-        s.rhythm(final, end, "o-o-o-o-o-o-o-oo", "hat", tick);
+        for (const auto& [from, to] : drops) s.rhythm(from, to, "o-o-o-o-o-o-o-oo", "hat", tick);
+        if (isLong) s.rhythm(wall + 4, wall + 11, "..o...o...o...o.", "hat", tick);
         const auto splash = [&](double at, double v) { open.hit(t.audio, at, v, 0.1); };
         s.rhythm(forge + 4, survol, "..x...x...x...x.", "open_hat", splash);
-        s.rhythm(final, end, "..x...x...x...x.", "open_hat", splash);
+        for (const auto& [from, to] : drops) s.rhythm(from, to, "..x...x...x...x.", "open_hat", splash);
         equalize(t.audio, [] { Biquad b; b.highPass(6200); return b; }());
         t.mix(-27.0, 0.06);
     }
@@ -117,10 +183,12 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         auto t = s.track("drums");
         const Metal ride{0.34, 5200, 0.2, 1.7}, crash{1.3, 4200, 0.55, 0.9};
         s.rhythm(forge + 8, survol, "x...x...x...x...", "", [&](double at, double v) { ride.hit(t.audio, at, v * 0.55, 0.35); });
-        s.rhythm(final + 8, end, "x.o.x.o.x.o.x.o.", "", [&](double at, double v) { ride.hit(t.audio, at, v * 0.6, 0.35); });
+        for (const auto& [from, to] : drops) s.rhythm(from == final ? from + 8 : from, to, "x.o.x.o.x.o.x.o.", "", [&](double at, double v) { ride.hit(t.audio, at, v * 0.6, 0.35); });
         const auto open = [&](int b) { crash.hit(t.audio, s.seconds(b * 4), 1.0, -0.2); s.note("crash", b * 4, 1.0); };
         open(eveil);
-        for (int start : {forge, final}) for (int b = start; b < start + drop; b += 8) open(b);
+        for (int b = forge; b < survol; b += 8) open(b);
+        for (int b = final; b < still; b += 8) open(b);
+        if (isLong) for (int b : {final + 20, wall, wall + 4, wall + 8, again}) open(b);
         t.mix(-29.5, 0.2);
     }
     {
@@ -128,7 +196,7 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         const Drum low{98, 1.5, 0.03, 0.16, 0.12, 0.3}, high{174.6, 1.35, 0.02, 0.10, 0.15, 0.35};
         s.rhythm(eveil, survol, "...x..x....x..x.", "perc", [&](double at, double v) { high.hit(t.audio, at, v * 0.8, 0.4); });
         s.rhythm(forge, survol, "......o..o......", "perc", [&](double at, double v) { low.hit(t.audio, at, v, -0.4); });
-        s.rhythm(final, end, "...x..x...ox..x.", "perc", [&](double at, double v) { high.hit(t.audio, at, v * 0.8, 0.4); });
+        for (const auto& [from, to] : drops) s.rhythm(from, to, "...x..x...ox..x.", "perc", [&](double at, double v) { high.hit(t.audio, at, v * 0.8, 0.4); });
         echo(t.audio, s.seconds(0.75), 0.35, 0.22, 3500, true);
         t.mix(-29.0, 0.25);
     }
@@ -145,8 +213,8 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         s.melody(forge, forge + 8, rolling, 0.25, 0.8, solo(t, bass), "bass");
         s.melody(forge + 8, survol, rolling + " . F1 F1, F1' . F1 F1, C2 . Eb2 F1, F1' . Ab1 Bb1 C2", 0.25, 0.8, solo(t, bass), "bass");
         const char* roots[] = {"F1", "Db2", "Ab1", "Eb1"};
-        for (int b = final; b < end; ++b) {
-            const std::string r = roots[(b - final) / 2 % 4];
+        for (const auto& [from, to] : drops) for (int b = from; b < to; ++b) {
+            const std::string r = roots[(b - from) / 2 % 4];
             s.melody(b, b + 1, ". " + r + " " + r + ", " + r + "' . " + r + " " + r + ", " + r + " . " + r + " " + r + ", " + r + "' . " + r + " " + r + " " + r + "'", 0.25, 0.8, solo(t, bass), "bass");
         }
         sweepFilter(t.audio, Kind::Low, points({{eveil * 4, 220}, {forge * 4 - 4, 900}, {forge * 4, 1500}, {survol * 4, 2600}, {final * 4, 2000}, {end * 4, 3200}}, true), constant(0.15), 2, s.beatsPerSecond());
@@ -159,7 +227,8 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         Saws sub;
         sub.voices = 1; sub.pulse = 0; sub.cutoff = 95; sub.sub = 0; sub.resonance = 0.0; sub.amp = {0.01, 0.1, 1.0, 0.05};
         s.melody(forge, survol, "F1 - - - - - - - - - - - - - - -", 0.25, 0.98, solo(t, sub));
-        s.chords(final, end, "F1 | Db1 | Ab1 | Eb1", 2, together(t, sub, 1.0));
+        for (const auto& [from, to] : drops) s.chords(from, to, "F1 | Db1 | Ab1 | Eb1", 2, together(t, sub, 1.0));
+        if (isLong) s.chords(wall, wall + 11, "F1 | Db1 | Ab1 | Eb1", 2, together(t, sub, 1.0));
         duck(t.audio, kicks, 1.0, 0.26);
         width(t.audio, 0.0, 0);
         t.mix(-24.0);
@@ -173,7 +242,12 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         const std::string line = "F3 . F3, Ab3 . F3 C4' . F3, . Eb3 F3 . Ab3' . C4 F3 . F3, Bb3 . Ab3 F3' . C3, . Eb3 F3 . Eb4' . C4";
         s.melody(eveil + 4, forge - 1, line, 0.25, 0.7, solo(t, acid), "arp");
         s.melody(forge, survol, line, 0.25, 0.7, solo(t, acid), "arp");
-        const auto cut = points({{(eveil + 4) * 4, 260}, {forge * 4 - 4, 1500}, {forge * 4, 480}, {(forge + 8) * 4, 1900}, {(forge + 12) * 4, 1100}, {survol * 4, 4800}}, true);
+        if (isLong) {       // elle revient avec les effets, puis s'ouvre pendant le défilé
+            s.melody(final + 20, final + 28, line, 0.25, 0.7, solo(t, acid), "arp");
+            s.melody(parade + 4, wall, line, 0.25, 0.7, solo(t, acid), "arp");
+        }
+        const auto cut = isLong ? points({{(eveil + 4) * 4, 260}, {forge * 4 - 4, 1500}, {forge * 4, 480}, {(forge + 8) * 4, 1900}, {(forge + 12) * 4, 1100}, {survol * 4, 4800},
+                                          {(final + 20) * 4, 900}, {(final + 28) * 4, 4200}, {(parade + 4) * 4, 260}, {wall * 4 - 2, 5200}}, true) : points({{(eveil + 4) * 4, 260}, {forge * 4 - 4, 1500}, {forge * 4, 480}, {(forge + 8) * 4, 1900}, {(forge + 12) * 4, 1100}, {survol * 4, 4800}}, true);
         sweepFilter(t.audio, Kind::Low, [cut](double b) { return cut(b) * (1.0 + 0.5 * std::sin(2 * kPi * b / 1.5)); }, constant(0.82), 4, s.beatsPerSecond());
         drive(t.audio, 2.6, 0.8, 0.05);
         echo(t.audio, s.seconds(0.75), 0.42, 0.28, 3200, true);
@@ -200,10 +274,12 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         auto t = s.track("melody");
         Saws lead;
         lead.voices = 9; lead.detune = 0.24; lead.spread = 0.9; lead.amp = {0.006, 0.3, 0.8, 0.22}; lead.cutoff = 5200; lead.opening = 0.8; lead.filter = {0.004, 0.25, 0.2, 0.2}; lead.vibrato = 0.10; lead.glide = 0.06;
-        s.melody(final, end, theme, 0.5, 0.96, solo(t, lead), "lead");
+        // La version longue laisse la place à la ligne acide pendant les effets ; le mur reprend le thème, lié, avant le nom.
+        const std::vector<std::pair<int, int>> sung = isLong ? std::vector<std::pair<int, int>>{{final, final + 20}, {final + 28, still - 4}, {wall, wall + 11}, {again, end}} : drops;
+        for (const auto& [from, to] : sung) s.melody(from, to, theme, 0.5, 0.96, solo(t, lead), "lead");
         Saws octave = lead;
         octave.voices = 5; octave.cutoff = 3200;
-        s.melody(final + 8, end, theme, 0.5, 0.96, [&](double at, double held, double midi, double v, double before) { octave.play(t.audio, at, held, midi - 12, v * 0.7, 0.0, before > 0 ? before - 12 : -1); });
+        for (const auto& [from, to] : sung) s.melody(from == final ? from + 8 : from, to, theme, 0.5, 0.96, [&](double at, double held, double midi, double v, double before) { octave.play(t.audio, at, held, midi - 12, v * 0.7, 0.0, before > 0 ? before - 12 : -1); });
         equalize(t.audio, [] { Biquad b; b.highPass(260); return b; }());
         echo(t.audio, s.seconds(0.75), 0.36, 0.24, 5200, true);
         duck(t.audio, kicks, 0.42, 0.22);
@@ -217,7 +293,7 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         if (isLong) s.melody(forge + 16, survol, theme, 0.5, 0.5, solo(t, bell), "lead");
         s.melody(survol, braise + 4, theme, 0.5, 0.5, solo(t, bell), "lead");
         s.chords(braise, final - 1, rising, 2, arpeggio(s, solo(t, bell), 0.25, 0.6, 1));
-        if (isLong) s.chords(final + 16, end, rising, 2, arpeggio(s, solo(t, bell), 0.25, 0.6, 1));
+        if (isLong) for (const auto& [from, to] : {std::pair{final + 16, still}, {wall, wall + 11}, {again, end}}) s.chords(from, to, rising, 2, arpeggio(s, solo(t, bell), 0.25, 0.6, 1));
         echo(t.audio, s.seconds(0.75), 0.5, 0.4, 5000, true);
         t.mix(-23.0, 0.5);
     }
@@ -229,8 +305,10 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         pad.voices = 7; pad.detune = 0.2; pad.amp = {0.9, 1.0, 0.9, 1.4}; pad.cutoff = 5200; pad.vibrato = 0.0;
         const std::string wide = "F3 Ab3 C4 G4 | Db3 F3 Ab3 Eb4 | Ab3 C4 Eb4 Bb4 | Eb3 G3 Bb3 F4";
         s.chords(survol, final - 1, wide, 2, together(t, pad, 0.7));
-        s.chords(final, end, wide, 2, together(t, pad, 0.7));
-        sweepFilter(t.audio, Kind::Low, points({{survol * 4, 380}, {braise * 4, 1500}, {final * 4 - 4, 6500}, {final * 4, 2600}, {end * 4, 4200}}, true), constant(0.25), 4, s.beatsPerSecond());
+        for (const auto& [from, to] : drops) s.chords(from, to, wide, 2, together(t, pad, 0.7));
+        if (isLong) for (const auto& [from, to] : {std::pair{still, wall}, {wall, again}}) s.chords(from, to, wide, 2, together(t, pad, 0.7));
+        sweepFilter(t.audio, Kind::Low, isLong ? points({{survol * 4, 380}, {braise * 4, 1500}, {final * 4 - 4, 6500}, {final * 4, 2600}, {still * 4, 4200}, {parade * 4, 320}, {wall * 4 - 2, 5200}, {wall * 4, 4200}, {end * 4, 4200}}, true)
+                                               : points({{survol * 4, 380}, {braise * 4, 1500}, {final * 4 - 4, 6500}, {final * 4, 2600}, {end * 4, 4200}}, true), constant(0.25), 4, s.beatsPerSecond());
         equalize(t.audio, [] { Biquad b; b.highPass(150); return b; }());
         duck(t.audio, kicks, 0.65, 0.28);
         t.mix(-23.5, 0.3);
@@ -252,6 +330,8 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         iron.ratio = 1.414; iron.index = 4.5; iron.indexDecay = 0.8; iron.ratio2 = 3.73; iron.index2 = 1.2; iron.index2Decay = 0.3; iron.amp = {0.002, 2.2, 0.0, 1.0};
         s.melody(brume, eveil, ". . F2 . . . . Ab2, . . . C3, . . . . . . F2 . . . Eb3, . . . . . . Gb2 . .", 1.0, 1.0, solo(t, iron, 0.2), "metal");
         s.melody(survol, braise, ". . . . F2, . . . . . . . C3, . . .", 1.0, 1.0, solo(t, iron, -0.3), "metal");
+        if (isLong) for (const auto& [beat, note, pan] : {std::tuple{0.0, "F2", 0.0}, {3.0, "C3", 0.4}, {4.5, "Gb3", -0.4}, {8.0, "F2", 0.0}, {12.0, "Ab2", 0.4}, {16.0, "C3", -0.4}})
+            iron.play(t.audio, s.seconds(still * 4 + beat), 2.0, parseNote(note), 1.0, pan);
         t.mix(-28.0, 0.9);
     }
     {
@@ -259,6 +339,7 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         const Impact boom{58, 2.6, 0.5};
         for (int b : {eveil, forge, survol, final}) boom.hit(t.audio, s.seconds(b * 4), 1.0);
         boom.hit(t.audio, s.seconds(end * 4), 1.0);
+        if (isLong) for (double beat : {still * 4.0, parade * 4.0, wall * 4.0, blast, blast + 0.5, again * 4.0}) boom.hit(t.audio, s.seconds(beat), 1.0);
         t.mix(-26.0, 0.3);
     }
     {
@@ -267,6 +348,13 @@ static Song ignition(const char* id, const char* title, int drop, int calm) {
         up.play(t.audio, s.seconds((eveil + 4) * 4), s.seconds(16), 1.0);
         up.play(t.audio, s.seconds(braise * 4), s.seconds(32), 1.0);
         for (int b : {forge, survol, final}) down.play(t.audio, s.seconds(b * 4), s.seconds(12), 0.7);
+        if (isLong) {
+            down.play(t.audio, s.seconds(still * 4), s.seconds(6), 1.0);
+            up.play(t.audio, s.seconds(parade * 4 + 8), s.seconds(30), 1.2);
+            up.play(t.audio, s.seconds((wall + 8) * 4), s.seconds(blast - (wall + 8) * 4), 1.2);
+            down.play(t.audio, s.seconds(blast), s.seconds(5), 1.2);
+            up.play(t.audio, s.seconds(blast + 3), s.seconds(3), 1.0);
+        }
         wind.play(t.audio, 0.0, s.seconds(32), 0.35);
         wind.play(t.audio, s.seconds(survol * 4), s.seconds(32), 0.3);
         t.mix(-27.5, 0.4);

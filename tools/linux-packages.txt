@@ -1,0 +1,18 @@
+# Ce que BBFx demande au système pour se compiler sous Debian 13 ou Ubuntu 24.04. Tout le reste vient de vcpkg.
+#   sudo apt install $(sed -e 's/#.*//' tools/linux-packages.txt)
+
+# Outils
+build-essential gcc-14 g++-14 cmake ninja-build git curl zip unzip tar pkg-config python3 python3-venv perl
+autoconf automake autoconf-archive libtool libltdl-dev bison flex nasm
+
+# Fenêtres et OpenGL
+libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxfixes-dev libxss-dev libxtst-dev
+libxaw7-dev libxt-dev libxinerama-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev
+libgl-dev libegl-dev libgbm-dev libdrm-dev libudev-dev
+
+# Son, saisie et bureau
+libasound2-dev libpulse-dev libdbus-1-dev libibus-1.0-dev
+
+# Essais : un écran virtuel, le rendu par le processeur, un trousseau et de quoi faire un ZIP
+xvfb xauth libgl1-mesa-dri
+dbus-daemon gnome-keyring libsecret-1-0 zip

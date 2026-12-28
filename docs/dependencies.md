@@ -4,7 +4,7 @@
 
 ---
 
-## Les dépendances d'aujourd'hui (3.6.1)
+## Les dépendances d'aujourd'hui (3.6.2)
 
 Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé depuis 2006 ; leurs versions sont celles de leur époque.
 
@@ -12,7 +12,10 @@ Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé
 
 `vcpkg.json` les demande, et sa ligne `builtin-baseline` fige leur version. La première configuration les compile.
 
-Une seule recette vient du dépôt, dans `vcpkg-ports/kubazip` : l'auteur de cette bibliothèque, dont assimp a besoin, a réécrit l'historique de son dépôt, et l'empreinte connue de vcpkg ne correspond plus à l'archive en ligne. Les fichiers sont les mêmes. `vcpkg-configuration.json` indique ce dossier ; les deux se retirent quand `builtin-baseline` passe à une version de vcpkg plus récente.
+Deux recettes viennent du dépôt, dans `vcpkg-ports`, que `vcpkg-configuration.json` indique :
+
+- `kubazip`, dont assimp a besoin : son auteur a réécrit l'historique de son dépôt, et l'empreinte connue de vcpkg ne correspond plus à l'archive en ligne. Les fichiers sont les mêmes. À retirer quand `builtin-baseline` passe à une version de vcpkg plus récente.
+- `sol2`, avec une correction pour Linux (`one-name-per-lambda.diff`). Avec g++, sol2 donnait le même nom à toutes les fonctions anonymes de même signature : Lua rendait les données de l'une avec la méthode de l'autre, et BBFx s'arrêtait. À retirer quand sol2 porte cette correction.
 
 | Bibliothèque | Version | Emploi |
 |---|---|---|
@@ -47,9 +50,10 @@ Chacune est figée à une révision dans `CMakeLists.txt`.
 
 ### Le système et les autres programmes
 
-- **Compilation** : Windows 10 ou 11, outils C++ de Visual Studio 2019 ou 2022, CMake 3.25 ou plus.
+- **Compilation** : sous Windows 10 ou 11, outils C++ de Visual Studio 2019 ou 2022 ; sous Linux (Debian 13, Ubuntu 24.04), GCC 14 et les paquets de `tools/linux-packages.txt`. CMake 3.25 ou plus.
 - **Windows** : DPAPI (`crypt32`) pour le jeton GitHub, `dbghelp` pour l'état gardé après un arrêt brutal.
-- **`ffmpeg.exe`**, dans le PATH, facultatif : export MP4, import de vidéos, `bbfx.media`. Sans lui, un export laisse ses images et son fichier son.
+- **Linux** : X11 et GLX pour les fenêtres et le dessin (XWayland sous Wayland), ALSA pour le MIDI. Facultatifs : `libsecret` et un trousseau de bureau pour le jeton GitHub et les ordinateurs associés, `zenity` ou un portail de bureau pour choisir un fichier. Le triplet de vcpkg est `x64-linux-bbfx`, dans `vcpkg-triplets`.
+- **ffmpeg**, dans le PATH, facultatif : export MP4, import de vidéos, `bbfx.media`. Sans lui, un export laisse ses images et son fichier son.
 - **Python 3**, facultatif : seulement pour refaire des contenus ou le site de la documentation (`tools`, `docs/documentation/outils`).
 
 ### Facultatives, absentes de la version livrée
@@ -848,3 +852,12 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **Système** : `dbghelp` écrit l'état du programme après un arrêt brutal.
 - **Livraison** : les licences de toutes les bibliothèques sont copiées dans `licenses`, à côté du programme.
 - **CMake** : `tools/find-cmake.ps1` prend celui du PC s'il convient ; le lanceur et la recette l'emploient.
+
+---
+
+## Stack v3.6.2
+
+- **Aucune bibliothèque ajoutée ni retirée.** Sous Linux, SDL3 est compilé avec ALSA et D-Bus, et rtmidi avec ALSA.
+- **sol2** : corrigé pour g++ dans `vcpkg-ports/sol2` (`one-name-per-lambda.diff`). À garder tant que sol2 ne l'a pas.
+- **Linux** : GCC 14, les paquets de `tools/linux-packages.txt` et le triplet `x64-linux-bbfx`. Les bibliothèques sont partagées et partent avec le programme, dans `lib`.
+- **Système, sous Linux** : `libsecret`, chargée au moment de s'en servir ; `xdg-mime`, pour ouvrir les projets et les liens ; `zenity` ou un portail de bureau, pour choisir un fichier.

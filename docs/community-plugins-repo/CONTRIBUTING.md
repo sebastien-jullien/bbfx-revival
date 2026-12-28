@@ -3,7 +3,7 @@
 Welcome! To contribute a plugin:
 
 1. Write it, or let BBFx Studio write one from your work with **File → Export Plugin**. It
-   arrives in `Documents\BBFx\plugins\<id>\`.
+   arrives in `Documents\BBFx\plugins\<id>\` (`~/Documents/BBFx/plugins/<id>/` on Linux).
 2. Try it in BBFx: **Plugins → Manage...** shows its state and its errors.
 3. Fork this repository, put the folder under `plugins/<id>/`, commit, and open a pull
    request.
@@ -38,7 +38,7 @@ Bad :
 
 ## Optional files
 
-- `plugins/<id>/thumbnail.png` — 256×256 picture. BBFx 3.6.1 does not show it; it
+- `plugins/<id>/thumbnail.png` — 256×256 picture. BBFx 3.6.2 does not show it; it
   helps the readers of this repository.
 - `plugins/<id>/shaders/*.frag` — shaders you reference from your
   materials.

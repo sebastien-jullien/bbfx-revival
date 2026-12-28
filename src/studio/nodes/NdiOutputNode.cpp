@@ -1,6 +1,7 @@
 #include "NdiOutputNode.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Engine.h"
+#include "../../core/Gl.h"
 #include <OgreRenderTexture.h>
 #include <iostream>
 #include <vector>
@@ -203,6 +204,7 @@ void NdiOutputNode::update() {
     }
 
     if (!sNdiGLLoaded || !mPBO[0]) return;
+#endif
 
     // L'image envoyée est celle que montre le Studio.
     if (const auto* engine = Engine::instance()) {
@@ -210,16 +212,13 @@ void NdiOutputNode::update() {
             unsigned int fboId = 0;
             picture->getCustomAttribute("GL_FBOID", &fboId);
             if (fboId) {
-                // Bind the read framebuffer
-                typedef void (APIENTRY* PFNGLBINDFRAMEBUFFERPROC)(GLenum, GLuint);
-                static PFNGLBINDFRAMEBUFFERPROC sBindFB = nullptr;
-                if (!sBindFB)
-                    sBindFB = reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(
-                        wglGetProcAddress("glBindFramebuffer"));
-                if (sBindFB) sBindFB(0x8CA8 /*GL_READ_FRAMEBUFFER*/, fboId);
+                gl::load();
+                gl::BindFramebuffer(GL_READ_FRAMEBUFFER, fboId);
             }
         }
     }
+
+#ifdef _WIN32
 
     if (sendThisFrame) {
         // Map PBO from previous frame (mPBOIdx ^ 1) to get pixels — SAUF tant que

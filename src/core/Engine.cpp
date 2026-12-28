@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "AnyCaseFolder.h"
 #include "Gl.h"
 #include "Meter.h"
 #include "ShaderCache.h"
@@ -21,7 +22,9 @@
 #include <OgreRTShaderSystem.h>
 #include <OgreShaderExHardwareSkinning.h>
 #include <OgreMaterialManager.h>
+#include <OgreMath.h>
 #include <OgreTechnique.h>
+#include <csignal>
 #include <vector>
 #include <filesystem>
 #include <iostream>
@@ -87,9 +90,22 @@ public:
     }
 };
 
+/// Hasard d'OGRE, dont les particules tirent leur place et leur vitesse : la suite que donne rand() sous Windows, partout.
+/// Une même scène exportée sous Linux y fait donc la même image, et les anciens projets gardent la leur. Comme là-bas,
+/// chaque fil a la sienne : un autre fil qui tire un nombre ne décale pas celle des particules.
+thread_local unsigned int tChance = 1;
+struct SameChance : Ogre::Math::RandomValueProvider {
+    float getRandomUnit() override {
+        tChance = tChance * 214013u + 2531011u;
+        return static_cast<float>((tChance >> 16) & 0x7fffu) / 32767.0f;
+    }
+} sChance;
+
 } // anon namespace
 
 namespace bbfx {
+
+void Engine::restartChance() { tChance = 1; }
 
 Engine* Engine::sInstance = nullptr;
 std::string Engine::sRendererOverride;
@@ -105,16 +121,32 @@ Engine::Engine(sol::state& lua, SDL_WindowFlags extraWindowFlags, bool deferOgre
     assert(!sInstance);
     sInstance = this;
 
+#ifdef BBFX_LINUX
+    // Écrire à un poste ou à un ffmpeg déjà parti rend une erreur ; sans cette ligne, Linux arrêterait BBFx.
+    std::signal(SIGPIPE, SIG_IGN);
+    // Sous Wayland, passer par XWayland : lui seul laisse placer les fenêtres de sortie sur leur écran.
+    // SDL_VIDEO_DRIVER, si elle est définie, l'emporte.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "x11");
+#endif
+
     // SDL3 init
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMEPAD)) {
+#ifdef BBFX_LINUX
+        throw Exception(string("BBFx needs an X11 screen (XWayland under Wayland): ") + SDL_GetError());
+#else
         throw Exception(string("SDL_Init failed: ") + SDL_GetError());
+#endif
     }
 
     SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | extraWindowFlags;
+#ifdef BBFX_LINUX
+    if (flags & SDL_WINDOW_OPENGL) askForOpenGL();      // X11 donne à la fenêtre, dès sa création, le format du dessin
+#endif
     mWindow = SDL_CreateWindow("BBFx", 800, 600, flags);
     if (!mWindow) {
+        const string why = SDL_GetError();         // SDL_Quit l'efface
         SDL_Quit();
-        throw Exception(string("SDL_CreateWindow failed: ") + SDL_GetError());
+        throw Exception("SDL_CreateWindow failed: " + why);
     }
 
     if (!deferOgreInit) {
@@ -122,9 +154,24 @@ Engine::Engine(sol::state& lua, SDL_WindowFlags extraWindowFlags, bool deferOgre
     }
 }
 
+void Engine::askForOpenGL() {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+    SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+    SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+    SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+#ifdef BBFX_LINUX
+    // SDL le demande d'office, et refuse sinon un écran qui ne l'offre pas (machine virtuelle, bureau à distance). BBFx ne s'en sert pas.
+    SDL_GL_SetAttribute(SDL_GL_FRAMEBUFFER_SRGB_CAPABLE, 0);
+#endif
+    if (std::getenv("BBFX_GL_DEBUG")) SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+}
+
 // ── Phase 2: OGRE init ────────────────────────────────────────────────────────
 void Engine::initOGRE(bool externalGLContext) {
     mRoot = new Ogre::Root("", "", (UserPaths::settingsDir() / "bbfx.log").string());
+    Ogre::Math::SetRandomValueProvider(&sChance);
     loadOgrePlugins();
 
     // If --d3d11 was requested at runtime but D3D11 plugin wasn't compiled in,
@@ -139,7 +186,7 @@ void Engine::initOGRE(bool externalGLContext) {
     // Renderer selection:
     //  1. If --d3d11 was passed (sRendererOverride set), use that.
     //  2. For external GL context (Studio), use GL3Plus.
-    //  3. For headless, use platform default (GL3Plus on Windows, Vulkan on Linux).
+    //  3. For headless, use platform default.
     Ogre::RenderSystem* rs = nullptr;
     if (!sRendererOverride.empty()) {
         rs = mRoot->getRenderSystemByName(sRendererOverride);
@@ -228,11 +275,17 @@ Engine* Engine::instance() {
 
 void Engine::loadOgrePlugins() {
     for (const auto& plugin : std::vector<std::string>(BBFX_OGRE_PLUGINS)) {
+#ifdef BBFX_LINUX
+        // Le système ne cherche une bibliothèque à côté du programme que si on lui donne son chemin.
+        mRoot->loadPlugin((UserPaths::programDir() / "lib" / plugin).string());
+#else
         mRoot->loadPlugin(plugin);
+#endif
     }
 }
 
 void Engine::loadResources() {
+    useAnyCaseFolders();
     auto exeDir = std::filesystem::current_path();
     auto projectRoot = UserPaths::sourceDir();
     auto configPath = !projectRoot.empty()
@@ -253,7 +306,7 @@ void Engine::loadResources() {
                 }
             }
             Ogre::ResourceGroupManager::getSingleton().addResourceLocation(
-                resourcePath.string(), setting.first, sec.first);
+                resourcePath.string(), setting.first == "FileSystem" ? kResourceFolder : setting.first, sec.first);
         }
     }
 
@@ -267,7 +320,7 @@ void Engine::loadResources() {
         if (!cacheRoot.empty() && std::filesystem::exists(cacheRoot)) {
             try {
                 Ogre::ResourceGroupManager::getSingleton().addResourceLocation(
-                    cacheRoot, "FileSystem", "AssetCache", /*recursive=*/true);
+                    cacheRoot, kResourceFolder, "AssetCache", /*recursive=*/true);
             } catch (const Ogre::Exception& e) {
                 // Non-fatal — cache may be empty/uninitialized on first run.
                 std::cerr << "[Engine] AssetCache addResourceLocation skipped: "
@@ -287,6 +340,10 @@ void Engine::watchDrawing(Ogre::SceneManager& scene) {
 }
 
 void Engine::fillWindowParams(Ogre::NameValuePairList& params, bool externalGLContext) {
+#ifdef BBFX_LINUX
+    // Avec un numéro de fenêtre, OGRE en poserait une autre par-dessus celle du Studio.
+    if (!externalGLContext)
+#endif
     params["externalWindowHandle"] = getNativeWindowHandle(mWindow);
     if (externalGLContext) {
         // Tell OGRE to use the currently bound GL context (created by SDL3)

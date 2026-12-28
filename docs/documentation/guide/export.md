@@ -41,6 +41,12 @@ La vidéo MP4 demande ffmpeg, un programme gratuit. S'il manque, la fenêtre te 
 winget install ffmpeg
 ```
 
+Sous Linux :
+
+```sh
+sudo apt install ffmpeg
+```
+
 Relance ensuite BBFx.
 
 ## Avec des images PNG

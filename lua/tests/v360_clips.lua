@@ -55,7 +55,7 @@ end
 local function film(name, what, seconds, options)
     local path = T.tmp(name)
     os.remove(path)
-    os.execute(string.format('""%s" -y -v error -f lavfi -i "%s" -t %g %s "%s""', FFMPEG, what, seconds, options or "", path))
+    T.shell(string.format('"%s" -y -v error -f lavfi -i "%s" -t %g %s "%s"', FFMPEG, what, seconds, options or "", path))
     return path
 end
 
@@ -263,7 +263,7 @@ return T.parts({
         for _, kind in ipairs({ { "mp4", "-pix_fmt yuv420p" }, { "mov", "-pix_fmt yuv420p" }, { "webm", "-c:v libvpx -b:v 1M -c:a libvorbis" } }) do
             local path = T.tmp("depose." .. kind[1])
             os.remove(path)
-            os.execute(string.format('""%s" -y -v error -f lavfi -i "testsrc2=s=640x360:r=25" -f lavfi -i "sine=f=440" -t 2 %s "%s""', FFMPEG, kind[2], path))
+            T.shell(string.format('"%s" -y -v error -f lavfi -i "testsrc2=s=640x360:r=25" -f lavfi -i "sine=f=440" -t 2 %s "%s"', FFMPEG, kind[2], path))
             local source = io.open(path, "rb")
             T.check("CLP-067 la vidéo d'essai " .. kind[1]:upper() .. " est faite", source and source:seek("end") > 1000)
             if source then source:close() end

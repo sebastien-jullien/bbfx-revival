@@ -14,7 +14,8 @@ T.run({ { "un show s'ouvre", function()
     T.check("STA-001 le show est ouvert", #T.nodes() > 10, #T.nodes())
     -- BBFX_TURN : « premier » démarrage avec ces réglages, ou un des suivants.
     local turn = os.getenv("BBFX_TURN")
-    if turn == "premier" then T.check("STA-002 rien n'est gardé d'avant", dbg.programs_recalled() == 0, dbg.programs_recalled())
+    if turn and not dbg.programs_recalled() then print("  NON JUGÉ: STA-002 ce pilote ne sait pas garder un programme assemblé")
+    elseif turn == "premier" then T.check("STA-002 rien n'est gardé d'avant", dbg.programs_recalled() == 0, dbg.programs_recalled())
     elseif turn then T.check("STA-002 les programmes gardés sont repris", dbg.programs_recalled() > 0, dbg.programs_recalled()) end
     print("[Start] programs " .. programs .. " -> " .. dbg.programs_created())
 end } })

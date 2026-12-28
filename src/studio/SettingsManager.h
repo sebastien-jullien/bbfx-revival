@@ -10,6 +10,7 @@ struct Settings {
     float defaultBPM = 120.0f;
     float viewportScale = 1.0f;                // taille du rendu par rapport à la fenêtre
     bool adaptiveScale = false;                // baisse cette taille quand la carte graphique ne suit plus
+    std::string pictureSize = "auto";          // taille de l'image calculée (PictureSize::kChoices)
     int fontSize = 14;
     std::string lastProjectPath;
     std::vector<std::string> recentProjects;

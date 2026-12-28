@@ -3,6 +3,7 @@
 
 #include "Synth.h"
 
+#include <algorithm>
 #include <map>
 #include <string>
 
@@ -62,7 +63,10 @@ public:
     /// Accords séparés par « | », un par `barsEach` mesures ; répétés de `from` à `to`.
     using PlayChord = std::function<void(double seconds, double held, const std::vector<double>& notes, int index)>;
     void chords(int from, int to, const std::string& progression, double barsEach, const PlayChord& play);
-    void note(const std::string& name, double beat, double velocity) { mScore[name].emplace_back(beat, velocity); }
+    void note(const std::string& name, double beat, double velocity) { if (!hushed(beat)) mScore[name].emplace_back(beat, velocity); }
+    /// Un arrêt, à demander avant d'écrire : entre ces battements, les pistes nommées se taisent d'un coup et rien ne va dans la
+    /// partition ; leur salle résonne encore.
+    void hush(double from, double to, std::vector<std::string> stems) { mHushes.push_back({from, to, std::move(stems)}); }
     /// Instants d'une famille de coups, en secondes.
     std::vector<double> times(const std::string& name) const;
 
@@ -74,11 +78,14 @@ public:
 
 private:
     struct Section { std::string name, kind; int start, bars; };
+    struct Hush { double from, to; std::vector<std::string> stems; };
+    bool hushed(double beat) const { return std::any_of(mHushes.begin(), mHushes.end(), [beat](const Hush& h) { return beat > h.from - 1e-6 && beat < h.to - 1e-6; }); }
     struct Room { double seconds = 1.6, size = 1.0, damp = 5200, preDelay = 0.012; };
     std::string mId, mTitle, mKey;
     double mBpm;
     int mBars = 0;
     std::vector<Section> mSections;
+    std::vector<Hush> mHushes;
     std::map<std::string, std::vector<std::pair<double, double>>> mScore;   // famille → (battement, force)
     std::map<std::string, Stereo> mStems, mSends;
     std::map<std::string, Room> mRooms;

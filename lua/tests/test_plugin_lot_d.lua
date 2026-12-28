@@ -25,12 +25,11 @@ local function check(id, name, cond, extra)
 end
 
 -- Prepare a source plugin dir under %TEMP%.
+local folders = dofile "lua/tests/folders.lua"
 local tmp = (os.getenv("TEMP") or os.getenv("TMP") or "/tmp"):gsub("[/\\]+$", "")
 local src = tmp .. "/bbfx_lotd_src"
-os.execute('rmdir /S /Q "' .. src:gsub("/", "\\") .. '" 2>NUL')
-os.execute('rm -rf "' .. src .. '" 2>/dev/null')
-os.execute('mkdir "' .. src:gsub("/", "\\") .. '" 2>NUL')
-os.execute('mkdir -p "' .. src .. '" 2>/dev/null')
+folders.remove(src)
+folders.make(src)
 
 local function writeFile(p, c)
     local f = io.open(p, "w"); if not f then error("cannot write " .. p) end
@@ -111,8 +110,7 @@ check("D-008", "second install without uninstall is rejected",
 bbfx.plugin.uninstall("bbfx-lotd.demo")
 
 -- ── Cleanup ───────────────────────────────────────────────────────────────
-os.execute('rmdir /S /Q "' .. src:gsub("/", "\\") .. '" 2>NUL')
-os.execute('rm -rf "' .. src .. '" 2>/dev/null')
+folders.remove(src)
 bbfx.plugin.scan()
 
 print("\n--------------------------------------------------------------")

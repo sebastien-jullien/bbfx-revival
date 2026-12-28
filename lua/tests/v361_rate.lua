@@ -1,4 +1,4 @@
--- v361_rate.lua — la cadence, contrôlée à chaque recette : avec des sorties ouvertes, puis dans chaque show.
+-- v361_rate.lua — la cadence, contrôlée à chaque recette : avec des sorties ouvertes, dans chaque show, dans chaque démo.
 -- À passer seule, en Release. BBFX_RATE : fichier où noter les mesures.
 
 local T = require "tests.harness"
@@ -68,6 +68,26 @@ for rank, key in ipairs({ "ignition", "cathedrale", "neon", "xray", "nuee", "org
         end
         note(string.format("%s : calcul %.2f ms, carte %.2f ms au plus fort", key, cpu, gpu))
         T.timed(string.format("CAD-%03d %s tient en 16 ms", 10 + rank, key), math.max(cpu, gpu) <= 16, string.format("%.2f et %.2f ms", cpu, gpu))
+    end }
+end
+
+-- Les dix démos de File > Technical Examples, jugées comme les shows (OBJ-362-301).
+for rank, key in ipairs({ "demo_studio_base", "demo_mesh_morph", "demo_particle_garden", "demo_texture_set", "demo_video_wall",
+                          "demo_audio_reactive", "demo_shader_lab", "demo_vj_full", "demo_projection_mapping", "demo_anim_joystick" }) do
+    parts[#parts + 1] = { "Démo " .. key, function()
+        dbg.new() T.wait(10)
+        dbg.setting("adaptiveScale", 0)
+        dbg.open_demo(key) T.wait(12)
+        T.wait_until(function() return not dbg.waiting() end, 1200)
+        T.wait(60)
+        local cpu, gpu = 0, 0
+        for _ = 1, 3 do
+            local _, report = pace(180)
+            cpu, gpu = math.max(cpu, report.cpu.median), math.max(gpu, report.gpu.median)
+            T.wait(60)
+        end
+        note(string.format("%s : calcul %.2f ms, carte %.2f ms au plus fort", key, cpu, gpu))
+        T.timed(string.format("CAD-%03d %s tient en 16 ms", 30 + rank, key), math.max(cpu, gpu) <= 16, string.format("%.2f et %.2f ms", cpu, gpu))
     end }
 end
 

@@ -7,7 +7,8 @@ namespace bbfx {
 /// Ce que le système ouvre avec BBFx : les liens `bbfx://` et les fichiers `.bbfx-project`.
 ///
 /// Écrit par l'installeur, ou sur demande depuis les réglages. Jamais en silence au lancement
-/// (OBJ-353-722). Windows seulement, pour l'utilisateur courant (HKCU\Software\Classes).
+/// (OBJ-353-722), et pour l'utilisateur courant seulement : HKCU\Software\Classes sous Windows, le dossier
+/// `~/.local/share` sous Linux.
 class DeepLinkRegistry {
 public:
     /// Ouvre désormais liens et projets avec ce programme. Rend false en cas d'échec.

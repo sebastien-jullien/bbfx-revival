@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoveringPart.h"
+#include "PictureSize.h"
 #include "WarpProfile.h"
 #include "BlendProfile.h"
 #include "GridWarpProfile.h"
@@ -133,6 +134,8 @@ public:
     struct Input { int slot; bool escape; float x, y; };
     std::vector<Input> takeInput() { return std::exchange(mInput, {}); }
     void noteInput(void* window, bool escape, int x, int y);
+    /// La fenêtre d'une sortie vient d'être fermée par le bureau : la sortie est masquée.
+    void noteClosed(const SDL_Window* window);
 
     /// Auto-blend suggestion result.
     struct BlendSuggestion {
@@ -148,6 +151,11 @@ public:
     /// Partie de l'image que cette sortie montre, origine en haut à gauche : sa zone, ou l'image entière
     /// sans la déformer.
     CoveringPart shownPart(const OutputSlot& slot) const;
+    /// Taille de la plus grande sortie qui montre l'image commune ; zéro sans sortie.
+    PictureSize largestOutput() const;
+    /// Sortie plus fine que l'image qu'elle reçoit : elle l'agrandit, donc l'adoucit (OBJ-362-103).
+    struct SoftOutput { int id; PictureSize picture, output; };
+    std::vector<SoftOutput> softOutputs() const;
     /// L'image que cette sortie projette, en rouge, vert, bleu, du haut vers le bas.
     std::vector<unsigned char> readOutput(int id, int& width, int& height);
 

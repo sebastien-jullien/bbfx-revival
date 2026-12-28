@@ -1,6 +1,6 @@
 # Tous les nœuds
 
-BBFx 3.6.1 contient **78 types de nœuds**, rangés en 15 catégories. Ce sont les mêmes catégories que dans le menu **Create Node** du Node Editor.
+BBFx 3.6.2 contient **78 types de nœuds**, rangés en 15 catégories. Ce sont les mêmes catégories que dans le menu **Create Node** du Node Editor.
 
 Dans les tableaux de ces pages :
 
@@ -141,7 +141,7 @@ Catégorie **Audio** du menu. [Voir la page](noeuds-audio.md).
 | Nœud | Rôle |
 |---|---|
 | [AudioAnalyzerNode](noeuds-audio.md#audioanalyzernode) | Mesure le son : niveau général et huit bandes de fréquences. Un AudioCaptureNode est ajouté d'office s'il n'y en a pas. |
-| [AudioCaptureNode](noeuds-audio.md#audiocapturenode) | Écoute l'entrée son choisie dans Windows, ou le morceau du projet, et la donne aux autres nœuds audio. |
+| [AudioCaptureNode](noeuds-audio.md#audiocapturenode) | Écoute l'entrée son choisie dans le système, ou le morceau du projet, et la donne aux autres nœuds audio. |
 | [BandSplitNode](noeuds-audio.md#bandsplitnode) | Résume les huit bandes de l'analyseur en trois niveaux adoucis : graves, médiums, aigus. L'analyseur est ajouté et branché d'office. |
 | [BeatDetectorNode](noeuds-audio.md#beatdetectornode) | Repère les battements dans le son et mesure le tempo. Un analyseur et une capture sont ajoutés d'office. |
 | [MusicNode](noeuds-audio.md#musicnode) | Le morceau du projet, en nombres : ses coups, ses niveaux, ses sections. Voir [relier la musique au graphe](../guide/musique.md#relier-la-musique-au-graphe). |
