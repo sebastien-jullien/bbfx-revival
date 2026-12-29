@@ -17,6 +17,8 @@
 #          link (deux BBFx qui jouent le même show), secondstart (Release : programmes graphiques gardés), speed (Release : temps par image, démarrage, mémoire graphique).
 # Ajoutées par la 3.6.1 : safety (code Lua et plugins), files (projets, copies, arrêts), projection (image des sorties),
 #          arrivals (ce qu'on ajoute n'arrête pas l'image, premier démarrage), rate (Release : cadence des shows, et avec zéro, une et deux sorties).
+# Ajoutées par la 3.7.0 : texts (traductions, glossaire), language (deux langues), ui-fr, shortcuts-fr et studio-fr (les mêmes suites en français),
+#          assistant (les 44 outils), answers et answers-fr (l'assistant, avec de faux programmes et un faux service), bridge (le pont, seul puis devant un vrai BBFx).
 #
 # Aucun son, et rien n'est écrit dans « Documents\BBFx » ni dans « AppData\BBFx » : chaque Studio
 # lancé reçoit son propre dossier de réglages. Journaux et rapport : build\tests\<date>.
@@ -27,7 +29,7 @@ param(
     [string[]]$Only = @(),
     [switch]$Build,
     [int]$Parallel = 3,
-    [int]$Limit = 600,         # durée maximale d'une suite, en secondes
+    [int]$Limit = 2400,        # durée maximale d'une suite, en secondes : « matrix » en prend 1 500 en Debug
     [string]$BuildDir = "",    # dossier de compilation commun, à la place de build\windows-*
     [string]$OutDir = ""
 )
@@ -39,8 +41,10 @@ $Suites  = "audio", "video", "types", "presets", "projects", "contents", "tempo"
 $Suites36 = "music", "score", "scene", "export", "light", "many", "clips", "pack", "matrix", "gallery", "remote", "clock", "take", "loading", "speed"
 $Suites361 = "safety", "files", "projection", "arrivals", "rate", "repaired"
 $Suites362 = "picture", "keyboard"
+$Suites370 = "language", "assistant", "answers"
+$French  = "ui", "shortcuts", "studio", "answers"       # rejouées avec l'interface en français, sous le nom « ui-fr »
 $Alone   = @("scene", "clips", "video", "clock", "speed", "arrivals", "rate")       # ces suites mesurent des durées : rien d'autre ne tourne en même temps
-$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + @("link", "secondstart", "nomic", "startup", "port", "package", "intact")
+$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + $Suites370 + @($French | ForEach-Object { "$_-fr" }) + @("texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact")
 $Only    = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 foreach ($name in $Only) {
     if ($Stages -notcontains $name) { Write-Host "Étape inconnue : $name. Étapes : $($Stages -join ', ')"; exit 1 }
@@ -79,7 +83,7 @@ function Start-Run($cfg, $name, $exe, $arguments, $environment = @{}, $userDir =
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     if (-not $userDir) { $userDir = Join-Path $folder "user" }
-    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; TEMP = $folder; TMP = $folder }
+    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; BBFX_LANGUAGE = "en"; TEMP = $folder; TMP = $folder }
     # Chaque essai a son port de commande : ni un Studio ouvert ni un autre essai ne le gênent. L'étape « port » contrôle le vrai.
     $script:lastPort = 33300 + ($script:lastPort + 1) % 200
     $values.BBFX_COMMAND_PORT = if ($name -eq "port") { 33195 } else { $script:lastPort }
@@ -203,6 +207,25 @@ function Invoke-Link($cfg, $studio) {
         if (-not @($end.Lines | Where-Object { $_ -match "=== Results:" })) { $failures += "$($run.Name) : pas de résultat" }
     }
     Add-Result $cfg "link" ($failures.Count -eq 0) "$passed PASS, $($failures.Count) FAIL" $failures $watch.Elapsed.TotalSeconds
+}
+
+# ── Le pont des programmes d'IA : seul, puis devant un vrai BBFx ouvert à eux ──
+function Invoke-Bridge($cfg, $studio) {
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $bridge = Join-Path (Split-Path $studio) "bbfx-mcp.exe"
+    $test = Join-Path $Project "tests\mcp_bridge.py"
+    $docs = Join-Path $Project "docs\documentation"
+    $lines = @(& python -B $test $bridge $docs | ForEach-Object { "$_" })
+    $meet = Join-Path $OutDir "$cfg\bridge\meet_$(Get-Date -Format HHmmss)"
+    New-Item -ItemType Directory -Force $meet | Out-Null
+    $run = Start-Run $cfg "bridge" $studio "lua/tests/v370_bridge.lua" @{ BBFX_MEET = ($meet -replace "\\", "/") }
+    $lines += @(& python -B $test $bridge $docs --live $meet | ForEach-Object { "$_" })
+    $end = Wait-Run $run 90
+    Set-Content -LiteralPath (Join-Path (Split-Path $run.Log) "checks.log") -Value $lines -Encoding UTF8
+    $failures = @($lines | Where-Object { $_ -match "^\s*FAIL" } | ForEach-Object { $_.Trim() }) + @(Get-Failures $end)
+    $lines += @($end.Lines)
+    if (@($lines | Where-Object { $_ -match "=== Results:" }).Count -ne 3) { $failures += "un des trois passages n'a pas rendu de résultat" }
+    Add-Result $cfg "bridge" ($failures.Count -eq 0) "$(@($lines | Where-Object { $_ -match '^\s*PASS' }).Count) PASS, $($failures.Count) FAIL" $failures $watch.Elapsed.TotalSeconds
 }
 
 # ── Moteur sans interface : le graphe, vingt lancements de la démo vidéo, les exemples du README ──
@@ -342,7 +365,7 @@ if ($Build) {
             try { & $CMake --preset ("windows-" + $cfg.ToLower()) } finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { Write-Host "Configuration en échec."; exit 1 }
         }
-        & $CMake --build $binary --config $cfg --target bbfx-studio bbfx test_runner -- -v:minimal -nologo
+        & $CMake --build $binary --config $cfg --target bbfx-studio bbfx bbfx-mcp bbfx-fake-claude bbfx-fake-codex test_runner -- -v:minimal -nologo
         if ($LASTEXITCODE -ne 0) { Write-Host "Compilation $cfg en échec."; exit 1 }
     }
 }
@@ -367,17 +390,37 @@ foreach ($cfg in $Configs) {
     if (Test-Wanted "demos") { Invoke-Demos $cfg (Join-Path $bin "bbfx.exe") }
 
     # Les suites sont indépendantes : quelques-unes à la fois. Celles qui mesurent des durées passent seules, à la fin.
-    $waiting = New-Object System.Collections.Queue
-    if (Test-Wanted "autotest") { $waiting.Enqueue(@("autotest", "lua/dbg_autotest.lua", @{})) }
-    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
+    # Une suite et sa reprise en français ne tournent jamais ensemble : elles se servent des mêmes ports (un seul BBFx mène un spectacle par PC).
+    $waiting = New-Object System.Collections.Generic.List[object]
+    if (Test-Wanted "autotest") { $waiting.Add(@("autotest", "lua/dbg_autotest.lua", @{})) }
+    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 + $Suites370 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
         if ($suite -in "speed", "rate" -and $cfg -eq "Debug") { continue }        # une version Debug est lente par nature
-        $runner = if ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
-        if (Test-Wanted $suite) { $waiting.Enqueue(@($suite, $runner, @{ BBFX_TESTS = $suite })) }
+        $runner = if ($Suites370 -contains $suite) { "lua/tests/run_v370.lua" } elseif ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
+        if (Test-Wanted $suite) { $waiting.Add(@($suite, $runner, @{ BBFX_TESTS = $suite })) }
+        if ($French -contains $suite -and (Test-Wanted "$suite-fr")) { $waiting.Add(@("$suite-fr", $runner, @{ BBFX_TESTS = $suite; BBFX_LANGUAGE = "fr" })) }
     }
+    # La suite « answers » a de faux programmes et un faux service en ligne : un service par passage, chacun relit ce que le sien a reçu.
+    $services = @()
+    $port = Get-Random -Minimum 34000 -Maximum 34900
     $running = @()
     while ($waiting.Count -or $running.Count) {
-        while ($waiting.Count -and $running.Count -lt $(if ($Alone -contains $waiting.Peek()[0]) { 1 } else { $Parallel })) {
-            $next = $waiting.Dequeue()
+        while ($true) {
+            $busy = @($running | ForEach-Object { $_.Name -replace "-fr$", "" })
+            $place = 0
+            while ($place -lt $waiting.Count -and $busy -contains ($waiting[$place][0] -replace "-fr$", "")) { $place++ }
+            if ($place -ge $waiting.Count -or $running.Count -ge $(if ($Alone -contains $waiting[$place][0]) { 1 } else { $Parallel })) { break }
+            $next = $waiting[$place]
+            $waiting.RemoveAt($place)
+            if ($next[0] -like "answers*") {
+                if (@("claude", "codex" | Where-Object { -not (Test-Path (Join-Path $bin "bbfx-fake-$_.exe")) }).Count) {
+                    Add-Result $cfg $next[0] $false "faux programmes absents" @("compiler les cibles bbfx-fake-claude et bbfx-fake-codex, ou relancer avec -Build")
+                    continue
+                }
+                $port++
+                $play, $requests = "json", "requests.json" | ForEach-Object { Join-Path $OutDir "$cfg\$($next[0]).$_" }
+                $services += Start-Process python -ArgumentList "-B", "`"$(Join-Path $Project 'tests\fake_service.py')`"", $port, "`"$requests`"" -PassThru -WindowStyle Hidden
+                $next[2] += @{ BBFX_FAKE_FOLDER = $bin -replace "\\", "/"; BBFX_FAKE_SERVICE = "$port"; BBFX_FAKE_REQUESTS = $requests -replace "\\", "/"; BBFX_FAKE_AGENT = $play -replace "\\", "/" }
+            }
             $running += Start-Run $cfg $next[0] $studio $next[1] $next[2]
         }
         Start-Sleep -Milliseconds 300
@@ -385,7 +428,9 @@ foreach ($cfg in $Configs) {
         foreach ($run in $done) { Complete-Run $run $Limit }
         $running = @($running | Where-Object { $done -notcontains $_ })
     }
+    foreach ($service in $services) { Stop-Process -Id $service.Id -ErrorAction SilentlyContinue }
     if (Test-Wanted "link") { Invoke-Link $cfg $studio }
+    if (Test-Wanted "bridge") { Invoke-Bridge $cfg $studio }
     if ($cfg -eq "Release" -and (Test-Wanted "secondstart")) { Invoke-SecondStart $cfg (Split-Path $bin) }
     if (Test-Wanted "nomic") {
         $run = Start-Run $cfg "nomic" $studio "lua/tests/run_v353.lua" @{ BBFX_TESTS = "nomic"; SDL_AUDIO_DRIVER = "aucun" }
@@ -396,6 +441,12 @@ foreach ($cfg in $Configs) {
     if (Test-Wanted "startup") { Invoke-Startup $cfg $studio }
     if (Test-Wanted "port") { Invoke-Port $cfg $studio }
     if (Test-Wanted "package") { Invoke-Package $cfg (Split-Path $bin) }
+}
+
+if (Test-Wanted "texts") {
+    $found = @(& python -B (Join-Path $Project "tools\lang\check.py") | ForEach-Object { "$_" })
+    $ok = $LASTEXITCODE -eq 0
+    Add-Result "—" "texts" $ok "textes de l'interface dans les deux langues" $(if (-not $ok) { $found })
 }
 
 if (Test-Wanted "intact") {

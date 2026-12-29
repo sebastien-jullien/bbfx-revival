@@ -1,4 +1,6 @@
 #include "SurfaceEditorPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 #include "PerformanceModePanel.h"
 #include "../FileDialogs.h"
 #include "../SurfaceMap.h"
@@ -65,7 +67,7 @@ SurfaceEditorPanel::~SurfaceEditorPanel() {
 #  define GL_CLAMP_TO_EDGE 0x812F
 #endif
 
-constexpr const char* kAssignFirst = "(assign the zone to an output to see these)";
+constexpr const char* kAssignFirst = trLater("(assign the zone to an output to see these)");
 
 // ── Background texture loading ────────────────────────────────────────────────
 
@@ -101,7 +103,7 @@ void SurfaceEditorPanel::endGesture(const Zone& zone) {
         if (auto* z = map->getZone(wanted.id)) std::tie(z->name, z->x, z->y, z->width, z->height, z->customCamera, z->camera)
             = std::tie(wanted.name, wanted.x, wanted.y, wanted.width, wanted.height, wanted.customCamera, wanted.camera);
     };
-    CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit zone '" + zone.name + "'",
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Edit zone '{}'", zone.name),
         [put, after = zone] { put(after); }, [put, before = mBefore] { put(before); }));
 }
 
@@ -113,10 +115,10 @@ void SurfaceEditorPanel::fieldGesture(const Zone& before, const Zone& zone) {
 // ── Main render ───────────────────────────────────────────────────────────────
 
 void SurfaceEditorPanel::render(StudioEngine* engine) {
-    ImGui::Begin("Surface Editor");
+    ImGui::Begin(trLabel("Surface Editor"));
 
     if (!mSurfaceMap) {
-        ImGui::TextDisabled("No SurfaceMap available.");
+        ImGui::TextDisabled(tr("No SurfaceMap available."));
         ImGui::End();
         return;
     }
@@ -140,7 +142,7 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
     // Split: canvas on left, properties on right.
     float availW = ImGui::GetContentRegionAvail().x;
     // La colonne des réglages garde sa place même vide : le plan ne bouge pas sous la souris quand une zone est choisie.
-    const float propW = ImGui::CalcTextSize(kAssignFirst).x + 8.f;
+    const float propW = ImGui::CalcTextSize(tr(kAssignFirst)).x + 8.f;
     const float canvW = std::max(availW - propW - 8.f, 160.f);
     float canvH  = std::max(200.f, ImGui::GetContentRegionAvail().y - 30.f);
 
@@ -151,12 +153,12 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
     ImGui::SetCursorScreenPos({canvasPos.x + canvW + 8.f, canvasPos.y});
     ImGui::BeginGroup();
     if (mSelectedZoneId >= 0) renderProperties(engine);
-    else ImGui::TextDisabled("%s", mSurfaceMap->size() > 0 ? "Click a zone to set it" : "Add a zone to begin");
+    else ImGui::TextDisabled("%s", mSurfaceMap->size() > 0 ? tr("Click a zone to set it") : tr("Add a zone to begin"));
     ImGui::EndGroup();
 
     // Dimensions label.
     ImGui::SetCursorScreenPos({canvasPos.x, canvasPos.y + canvH + 4.f});
-    ImGui::TextDisabled("Canvas: %.1fm x %.1fm | Zones: %d",
+    ImGui::TextDisabled(tr("Canvas: %.1fm x %.1fm | Zones: %d"),
                         mSurfaceMap->canvasWidth, mSurfaceMap->canvasHeight,
                         mSurfaceMap->size());
     if (mOutputManager) mGesture.end(*mOutputManager);
@@ -167,83 +169,81 @@ void SurfaceEditorPanel::render(StudioEngine* engine) {
 // ── Toolbar ───────────────────────────────────────────────────────────────────
 
 void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
-    if (ImGui::Button("Add Zone")) {
+    if (ImGui::Button(trLabel("Add Zone"))) {
         float cx = 0.25f + (mSurfaceMap->size() % 4) * 0.05f;
         float cy = 0.25f;
         mSelectedZoneId = mSurfaceMap->addZone("", cx, cy, 0.4f, 0.4f);
-        ToastSystem::instance().toast("Zone added");
+        ToastSystem::instance().toast(tr("Zone added"));
     }
     ImGui::SameLine();
 
     if (mSelectedZoneId >= 0) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.1f, 0.1f, 1.f));
-        if (ImGui::Button("Remove Zone")) {
+        if (ImGui::Button(trLabel("Remove Zone"))) {
             removeSelectedZone();
         }
         ImGui::PopStyleColor();
         ImGui::SameLine();
     }
 
-    if (ImGui::Button("Reset All")) {
+    if (ImGui::Button(trLabel("Reset All"))) {
         ImGui::OpenPopup("ConfirmResetAll");
     }
     if (ImGui::BeginPopup("ConfirmResetAll")) {
-        ImGui::Text("Remove ALL zones?");
-        if (ImGui::Button("Yes")) {
+        ImGui::Text(tr("Remove ALL zones?"));
+        if (ImGui::Button(trLabel("Yes"))) {
             if (mOutputManager) for (const auto& zone : mSurfaceMap->getAllZones()) mOutputManager->assignZone(zone.id, -1);
             mSurfaceMap->clear();
-            mSelectedZoneId = -1; ToastSystem::instance().toast("All zones cleared"); ImGui::CloseCurrentPopup(); }
+            mSelectedZoneId = -1; ToastSystem::instance().toast(tr("All zones cleared")); ImGui::CloseCurrentPopup(); }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(trLabel("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 
-    ImGui::SameLine();
+    sameLineIfFits(tr("Capture Scene"));
 
     // Capture Scene button (v3.4 Lot O)
-    if (ImGui::Button("Capture Scene")) {
+    if (ImGui::Button(trLabel("Capture Scene"))) {
         ImGui::OpenPopup("CaptureScenePopup");
     }
     if (ImGui::BeginPopup("CaptureScenePopup")) {
         if (mPerfPanel && mSurfaceMap) {
             const auto chords = chordNames ? chordNames() : std::vector<std::string>();
             if (chords.empty()) {
-                ImGui::TextDisabled("No chords - create chords in Timeline first");
+                ImGui::TextDisabled(tr("No chords - create chords in Timeline first"));
             } else {
                 for (const auto& name : chords) {
                     bool hasScene = mPerfPanel->hasChordZoneSnapshot(name);
-                    char label[128];
-                    snprintf(label, sizeof(label), "%s%s", name.c_str(), hasScene ? " (has scene)" : "");
-                    if (ImGui::MenuItem(label)) {
+                    const auto shown = Language::instance().partName(name);
+                    if (ImGui::MenuItem(((hasScene ? trWith("{} (has scene)", shown) : shown) + "###" + name).c_str())) {
                         Ogre::Camera* cam = nullptr;
                         if (engine)
                             cam = engine->getShownCamera();
                         mPerfPanel->captureChordZoneSnapshot(name, *mSurfaceMap, cam);
-                        ToastSystem::instance().toast("Scene captured for chord '" + name + "' (" +
-                            std::to_string(mSurfaceMap->size()) + " zones)");
+                        ToastSystem::instance().toast(trWith("Scene captured for chord '{}' ({} zones)", shown, mSurfaceMap->size()));
                     }
                 }
             }
         } else {
-            ImGui::TextDisabled("Performance mode not available");
+            ImGui::TextDisabled(tr("Performance mode not available"));
         }
         ImGui::EndPopup();
     }
 
-    ImGui::SameLine();
+    sameLineIfFits(tr("Import Background"));
 
-    if (ImGui::Button("Import Background")) {
-        const auto picture = openFileDialog(nullptr, "Images (*.png;*.jpg)\0*.png;*.jpg\0All Files\0*.*\0", "Select Background Image");
+    if (ImGui::Button(trLabel("Import Background"))) {
+        const auto picture = openFileDialog(nullptr, "Images (*.png;*.jpg)\0*.png;*.jpg\0All Files\0*.*\0", tr("Select Background Image"));
         if (!picture.empty()) {
             mSurfaceMap->backgroundImagePath = picture;
             mLoadedBgPath.clear(); // Force reload
             mBgTexture = 0;
         }
     }
-    ImGui::SameLine();
 
     if (!mSurfaceMap->backgroundImagePath.empty()) {
-        if (ImGui::Button("Clear Background")) {
+        sameLineIfFits(tr("Clear Background"));
+        if (ImGui::Button(trLabel("Clear Background"))) {
             mSurfaceMap->backgroundImagePath.clear();
             mBgTexture = 0;
             mLoadedBgPath.clear();
@@ -251,10 +251,11 @@ void SurfaceEditorPanel::renderToolbar(StudioEngine* engine) {
     }
 
     // Canvas size controls.
-    ImGui::SameLine();
+    const auto& style = ImGui::GetStyle();
+    sameLineIfFits(ImGui::CalcTextSize("| x").x + ImGui::CalcTextSize(tr("Canvas:")).x + 120.0f + 4.0f * style.ItemSpacing.x);
     ImGui::TextDisabled("|");
     ImGui::SameLine();
-    ImGui::TextDisabled("Canvas:");
+    ImGui::TextDisabled(tr("Canvas:"));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(60.f);
     ImGui::DragFloat("##cw", &mSurfaceMap->canvasWidth, 0.1f, 0.5f, 100.f, "%.1fm");
@@ -348,7 +349,7 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
         // Output assignment.
         if (z.outputSlotId >= 0) {
             char outLabel[32];
-            snprintf(outLabel, sizeof(outLabel), "-> Out %d", z.outputSlotId);
+            snprintf(outLabel, sizeof(outLabel), tr("-> Out %d"), z.outputSlotId);
             dl->AddText({cx - ImGui::CalcTextSize(outLabel).x * 0.5f, cy + 4.f},
                         IM_COL32(200, 230, 255, 200), outLabel);
         }
@@ -395,9 +396,9 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
     if (ImGui::BeginPopup("ZoneCtxMenu")) {
         auto* zone = mSurfaceMap->getZone(mSelectedZoneId);
         if (zone) {
-            ImGui::TextDisabled("Zone: %s", zone->name.c_str());
+            ImGui::TextDisabled(tr("Zone: %s"), zone->name.c_str());
             ImGui::Separator();
-            if (ImGui::MenuItem("Delete")) {
+            if (ImGui::MenuItem(trLabel("Delete"))) {
                 removeSelectedZone();
             }
         }
@@ -405,12 +406,12 @@ void SurfaceEditorPanel::renderCanvas(ImVec2 canvasPos, ImVec2 canvasSize) {
     }
 
     if (ImGui::BeginPopup("CanvasCtxMenu")) {
-        if (ImGui::MenuItem("Add Zone Here")) {
+        if (ImGui::MenuItem(trLabel("Add Zone Here"))) {
             float w = 0.3f, h = 0.3f;
             float x = std::clamp(normPos.x - w * 0.5f, 0.f, 1.f - w);
             float y = std::clamp(normPos.y - h * 0.5f, 0.f, 1.f - h);
             mSelectedZoneId = mSurfaceMap->addZone("", x, y, w, h);
-            ToastSystem::instance().toast("Zone added");
+            ToastSystem::instance().toast(tr("Zone added"));
         }
         ImGui::EndPopup();
     }
@@ -538,7 +539,7 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
     if (!zone) return;
 
     ImGui::PushID(mSelectedZoneId);
-    ImGui::TextDisabled("Zone Properties");
+    ImGui::TextDisabled(tr("Zone Properties"));
     ImGui::Separator();
     const Zone before = *zone;      // telle qu'elle était au début de cette image
 
@@ -547,7 +548,7 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
     std::strncpy(nameBuf, zone->name.c_str(), sizeof(nameBuf) - 1);
     nameBuf[sizeof(nameBuf) - 1] = '\0';
     ImGui::SetNextItemWidth(208.f);
-    if (ImGui::InputText("Name", nameBuf, sizeof(nameBuf))) zone->name = nameBuf;
+    if (ImGui::InputText(trLabel("Name"), nameBuf, sizeof(nameBuf))) zone->name = nameBuf;
     fieldGesture(before, *zone);
 
     // Position.
@@ -573,13 +574,13 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
     ImGui::Separator();
 
     // Output slot assignment.
-    ImGui::TextDisabled("Output:");
-    if (ImGui::Button("None##out") && mOutputManager) mOutputManager->assignZone(zone->id, -1);
+    ImGui::TextDisabled(tr("Output:"));
+    if (ImGui::Button(trLabel("None##out")) && mOutputManager) mOutputManager->assignZone(zone->id, -1);
     if (mOutputManager) {
         for (const auto& slot : mOutputManager->getAllSlots()) {
             ImGui::SameLine();
             char label[32];
-            snprintf(label, sizeof(label), "Out %d##outbtn", slot.id);
+            snprintf(label, sizeof(label), "%s##outbtn", trWith("Out {}", slot.id).c_str());
             bool selected = (zone->outputSlotId == slot.id);
             if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.2f, 0.5f, 0.9f, 1.f));
             if (ImGui::Button(label)) mOutputManager->assignZone(zone->id, slot.id);
@@ -590,28 +591,28 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
     ImGui::Separator();
 
     // Camera section.
-    ImGui::TextDisabled("Camera:");
+    ImGui::TextDisabled(tr("Camera:"));
     const auto* sceneView = engine ? engine->getShownCamera() : nullptr;
-    if (ImGui::Checkbox("Custom Camera", &zone->customCamera) && zone->customCamera && !zone->camera)
+    if (ImGui::Checkbox(trLabel("Custom Camera"), &zone->customCamera) && zone->customCamera && !zone->camera)
         zone->camera = sceneView ? ZoneCamera::of(*sceneView) : ZoneCamera{};
     fieldGesture(before, *zone);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The output of this zone shows the scene from its own point of view,\ninstead of its part of the common image");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("The output of this zone shows the scene from its own point of view,\ninstead of its part of the common image"));
     if (zone->customCamera && zone->camera) {
         auto& camera = *zone->camera;
         ImGui::SetNextItemWidth(200.f);
-        ImGui::DragFloat3("Position##zcam", camera.position, 0.5f);
+        ImGui::DragFloat3(trLabel("Position##zcam"), camera.position, 0.5f);
         fieldGesture(before, *zone);
         ImGui::SetNextItemWidth(96.f);
-        ImGui::DragFloat("Turn##zcam", &camera.yaw, 0.5f, -180.f, 180.f, "%.1f deg");
+        ImGui::DragFloat(trLabel("Turn##zcam"), &camera.yaw, 0.5f, -180.f, 180.f, "%.1f deg");
         fieldGesture(before, *zone);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(96.f);
-        ImGui::DragFloat("Tilt##zcam", &camera.pitch, 0.5f, -89.f, 89.f, "%.1f deg");
+        ImGui::DragFloat(trLabel("Tilt##zcam"), &camera.pitch, 0.5f, -89.f, 89.f, "%.1f deg");
         fieldGesture(before, *zone);
         ImGui::SetNextItemWidth(96.f);
-        ImGui::DragFloat("Lens##zcam", &camera.fov, 0.5f, 5.f, 170.f, "%.1f deg");
+        ImGui::DragFloat(trLabel("Lens##zcam"), &camera.fov, 0.5f, 5.f, 170.f, "%.1f deg");
         fieldGesture(before, *zone);
-        if (sceneView && ImGui::Button("Take the view of the scene")) {
+        if (sceneView && ImGui::Button(trLabel("Take the view of the scene"))) {
             beginGesture(before);
             camera = ZoneCamera::of(*sceneView);
             endGesture(*zone);
@@ -627,44 +628,44 @@ void SurfaceEditorPanel::renderProperties(StudioEngine* engine) {
 void SurfaceEditorPanel::renderZoneProjection(Zone& zone) {
     if (!mOutputManager) return;
     const auto* slot = mOutputManager->getSlot(zone.outputSlotId);
-    if (!slot) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "%s", kAssignFirst);
+    if (!slot) ImGui::TextColored(ImVec4(0.9f, 0.7f, 0.2f, 1.0f), "%s", tr(kAssignFirst));
 
     // Un réglage encore neutre part de celui de la sortie : cocher la case ne fait rien sauter à l'écran.
-    ImGui::TextDisabled("Per-Zone Warp:");
+    ImGui::TextDisabled(tr("Per-Zone Warp:"));
     bool warp = zone.warpEnabled;
     WarpProfile shape = zone.warpProfile;
-    bool changed = ImGui::Checkbox("Enable##zonewarp", &warp);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Replaces the warp of the output, which comes back when you untick it");
+    bool changed = ImGui::Checkbox(trLabel("Enable##zonewarp"), &warp);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Replaces the warp of the output, which comes back when you untick it"));
     if (changed && warp && slot && shape.isIdentity()) shape = slot->warpProfile;
     if (warp) {
         ImGui::SameLine();
-        if (ImGui::Button("Reset##zwreset")) { shape.reset(); changed = true; }
-        static constexpr const char* kCorners[4] = {"Top left", "Top right", "Bottom left", "Bottom right"};
+        if (ImGui::Button(trLabel("Reset##zwreset"))) { shape.reset(); changed = true; }
+        static constexpr const char* kCorners[4] = {trLater("Top left"), trLater("Top right"), trLater("Bottom left"), trLater("Bottom right")};
         for (int i = 0; i < 4; ++i) {
             ImGui::SetNextItemWidth(160.0f);
-            changed |= ImGui::DragFloat2(kCorners[i], &shape.corners[i * 2], 0.002f, -0.5f, 1.5f, "%.3f");
+            changed |= ImGui::DragFloat2(trLabel(kCorners[i]), &shape.corners[i * 2], 0.002f, -0.5f, 1.5f, "%.3f");
         }
     }
     if (changed) mOutputManager->setZoneWarp(zone, warp, shape);
 
-    ImGui::TextDisabled("Per-Zone Blend:");
+    ImGui::TextDisabled(tr("Per-Zone Blend:"));
     bool blend = zone.blendEnabled;
     BlendProfile edges = zone.blendProfile;
-    changed = ImGui::Checkbox("Enable##zoneblend", &blend);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Replaces the edge blend of the output, which comes back when you untick it");
+    changed = ImGui::Checkbox(trLabel("Enable##zoneblend"), &blend);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Replaces the edge blend of the output, which comes back when you untick it"));
     if (changed && blend && slot && !edges.isActive()) edges = slot->blendProfile;
     if (blend) {
         ImGui::SameLine();
-        if (ImGui::Button("Reset##zbreset")) { edges.reset(); changed = true; }
+        if (ImGui::Button(trLabel("Reset##zbreset"))) { edges.reset(); changed = true; }
         const auto side = [&](const char* label, float& value, float lo, float hi) {
             ImGui::SetNextItemWidth(160.0f);
             changed |= ImGui::SliderFloat(label, &value, lo, hi, "%.3f");
         };
-        side("Left##zb", edges.left, 0.0f, 0.5f);
-        side("Right##zb", edges.right, 0.0f, 0.5f);
-        side("Top##zb", edges.top, 0.0f, 0.5f);
-        side("Bottom##zb", edges.bottom, 0.0f, 0.5f);
-        side("Gamma##zb", edges.gamma, 1.0f, 3.0f);
+        side(trLabel("Left##zb"), edges.left, 0.0f, 0.5f);
+        side(trLabel("Right##zb"), edges.right, 0.0f, 0.5f);
+        side(trLabel("Top##zb"), edges.top, 0.0f, 0.5f);
+        side(trLabel("Bottom##zb"), edges.bottom, 0.0f, 0.5f);
+        side(trLabel("Gamma##zb"), edges.gamma, 1.0f, 3.0f);
     }
     if (changed) mOutputManager->setZoneBlend(zone, blend, edges);
 }
@@ -673,7 +674,7 @@ void SurfaceEditorPanel::removeSelectedZone() {
     if (mOutputManager) mOutputManager->removeZone(mSelectedZoneId);
     else mSurfaceMap->removeZone(mSelectedZoneId);
     mSelectedZoneId = -1;
-    ToastSystem::instance().toast("Zone removed");
+    ToastSystem::instance().toast(tr("Zone removed"));
 }
 
 } // namespace bbfx

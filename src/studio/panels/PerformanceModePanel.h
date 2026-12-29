@@ -31,7 +31,8 @@ class PerformanceModePanel {
 public:
     explicit PerformanceModePanel(sol::state& lua);
 
-    void render(StudioEngine* engine);
+    /// `beside` : largeur laissée libre à droite, pour une fenêtre posée à côté.
+    void render(StudioEngine* engine, float beside = 0.0f);
     /// Coin en bas à droite de l'image du spectacle.
     ImVec2 getViewCorner() const { return mViewCorner; }
 
@@ -316,6 +317,8 @@ public:
     void fireWheel(int index);
     /// Noms d'accord connus : ceux des pads, de la timeline et des clichés.
     std::vector<std::string> knownChords() const;
+    /// Accord que désigne un nom écrit à la main : « Refrain » est l'accord « Chorus », sauf si un accord s'appelle vraiment « Refrain ».
+    std::string chordCalled(const std::string& typed) const;
     std::function<std::vector<std::string>()> onListChords;     ///< accords de la timeline
     /// Mémorise l'état de la scène sur le côté A ou B du fondu.
     void captureCrossfade(bool sideB);

@@ -1,10 +1,10 @@
 
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.6.2
+> **Manual version:** v3.7.0
 > **Product:** `bbfx-studio.exe`, or `bbfx-studio` on Linux
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
-> **Language:** English
+> **Language:** English. The names are those of the English interface; the [complete documentation](documentation/index.md) has those of the French one
 
 This manual describes **every visible and interactive feature** of BBFx Studio: interface, panels, menus, shortcuts, nodes, and workflows. It does not cover the code: see [architecture.md](architecture.md), and [plugin-authoring-guide.md](plugin-authoring-guide.md) to write plugins.
 
@@ -25,6 +25,16 @@ BBFx runs on Debian 13, Ubuntu 24.04 and later. Everything in this manual applie
 | **Performance Meter** shows the memory of the graphics card | It does not |
 
 On a Wayland desktop BBFx goes through XWayland, which lets it place an output on the right projector.
+
+---
+
+## What's new in v3.7.0 "Internationalization & AI Assistant"
+
+- **The interface is in French and in English.** BBFx starts in the language of the computer; **Language**, in the settings, changes it at once. Projects and scripts keep the technical names, the same in both languages. The searches understand both.
+- **Assistant** (**Ctrl+I**, [chapter 27](#27-the-assistant)): ask in your own words, it answers and works inside BBFx, with your Claude Code or Codex subscription, or with an API key. Off until you turn it on.
+- **Other AI programs** of this computer can get the same tools, through `bbfx-mcp`.
+- **Help → Documentation** opens the complete documentation (in French) inside BBFx, with a search.
+- The settings of image effects have readable names.
 
 ---
 
@@ -140,6 +150,7 @@ BBFx Studio v3.5.1 filled the Studio with content. Counts and names below are th
 24. [Takes and video export](#24-takes-and-video-export)
 25. [Several PCs, one show](#25-several-pcs-one-show)
 26. [Speed](#26-speed)
+27. [The assistant](#27-the-assistant)
 
 **Appendices:**
 
@@ -234,7 +245,7 @@ bbfx-studio.exe lua/dbg_autotest.lua
 
 The Studio layout consists of three horizontal regions:
 
-1. **Menu bar** (top): File, Edit, View, Connect, Stage, Plugins, Help.
+1. **Menu bar** (top): File, Edit, View, Connect, Stage, Plugins, Help. **Assistant**, at the end, opens the assistant.
 2. **Main workspace** (dockspace): holds every resizable panel (Viewport, Node Editor, Inspector, Timeline, etc.).
 3. **Status bar** (bottom): real-time indicators (images per second, size of the graph, sound, outputs, network, plugins, MIDI).
 
@@ -268,7 +279,7 @@ Left to right:
 | `MIDI: 1 dev, 4 bind` | Devices connected and bindings. `MIDI: Off`: no device |
 | `[SCN]` | Blue when a chord has recalled a scene of projection zones |
 | `*` (yellow) | The project has unsaved changes |
-| `v3.6.2` | Version of BBFx |
+| `v3.7.0` | Version of BBFx |
 
 ### 2.4 Tooltips and contextual help
 
@@ -387,12 +398,14 @@ The last line is a reminder: drop a `.zip` on the window to install a plugin.
 | **About BBFx Studio** | F1 | Shows the *About* dialog: version, subtitle, authors |
 | **Keyboard Shortcuts** | — | Opens the table of shortcuts, detailed in [Appendix B](#appendix-b--all-keyboard-shortcuts) |
 | **Guided Tour** | — | Your first show in six steps, from the track to the video file |
+| **Documentation** | — | The complete documentation, in French, inside BBFx, with a search |
 
 ### 3.8 Settings dialog
 
-Opened via **File → Settings...** or **Ctrl+,**. Global parameters:
+Opened via **File → Settings...** or **Ctrl+,**. Two tabs: **General**, below, and **Assistant** ([chapter 27](#27-the-assistant)).
 
 **General**
+- **Language** — **Same as this PC**, English or Français. Changes at once, without a restart.
 - **Auto-save interval (sec)** — 30 to 600 s. Autosave writes a backup file regularly for crash recovery.
 - **Font size** — 10 to 24 px.
 
@@ -1548,7 +1561,7 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 **Goal**: turn a cube once over 4 beats.
 
 1. In the **Asset Browser**, category **Meshes**, double-click `cube_1m.mesh`. The cube arrives at the center of the scene.
-2. Add a lamp: in the **Node Editor** (**F7**), **right-click → Scene → LightNode**. In the Inspector, under **Input Ports**, write 60 for `position.x`, 80 for `position.y` and 120 for `position.z`.
+2. Add a lamp: in the **Node Editor** (**F7**), **right-click → Scene → LightNode**. It arrives at the upper right, in front of the object, and lights the center of the scene.
 3. Open the **Timeline** (**F4**) and click **+Lane**.
 4. **Right-click the name** of the lane → **Assign Port ▶**, the cube, then `rotation.y`. A rotation counts in degrees.
 5. **Double-click** the lane at the start of bar 1, then at the start of bar 2: two keyframes appear.
@@ -1923,7 +1936,7 @@ A **StepSequencerNode** holds eight tracks of 16 or 32 steps and eight patterns,
 |---|---|
 | **Light** | Exposure, auto exposure, glow, glow threshold, glow size |
 | **Colors** | Mood and its amount, color table and its amount, temperature, tint, contrast, saturation |
-| **Finish** | Smooth edges, grain, vignette, aberration, contact shade and its size |
+| **Finishing** | Smooth edges, grain, vignette, aberration, contact shade and its size |
 
 **Moods**: Cold night, Dawn, Black gold, Neon, Cathedral, Steel, Ember, Deep sea, Old film, Black and white, Acid, Powder pink.
 
@@ -2051,6 +2064,60 @@ At 60 images per second, a picture has 16.7 ms. When it takes longer:
 3. Close the panels you do not use, or go to **Performance Mode** (**F5**).
 
 Models, materials, pictures and videos load in the background: what was on screen stays until the new one is ready.
+
+---
+
+## 27. The assistant
+
+The assistant knows BBFx. It answers your questions, searches the library, builds and sets a scene with you, and finds why something does not work. It works in BBFx itself: you see the picture change.
+
+### 27.1 Turning it on
+
+The assistant is not inside BBFx: it goes through a program you already have, with your subscription.
+
+1. Open **File → Settings...**, tab **Assistant**.
+2. In **Who answers**, choose **Codex**, **Claude Code** or **Online service** (section 27.5).
+3. Press **Check**. BBFx looks for the program, for its connection, then asks it one real question.
+4. When everything is green, **Use the assistant** is ticked. Press **Save**.
+
+If the program is not connected, open a terminal: `claude`, then `/login`; or `codex login`.
+
+### 27.2 Talking to it
+
+**Ctrl+I**, **View → Assistant**, or **Assistant** at the end of the menu bar. **Enter** sends, **Shift+Enter** starts a new line. It knows which project is open, which panel you look at and which nodes are selected: "this one" is the selected node.
+
+A quiet line says what it does while it answers; click it for the detail. **Stop** interrupts. A question written while it answers waits for its turn.
+
+**Conversations** keeps the earlier ones: they go on where they were, even after a restart. A right click renames, pins, saves as text or deletes one.
+
+### 27.3 Going back, and agreeing
+
+**Undo this answer** puts the project back as it was before the answer; so does **Ctrl+Z**. One answer is one step of the undo history.
+
+What cannot be undone, or shows outside, asks first, on a card written by BBFx: opening a project, a template or a show; saving, exporting; opening, changing or closing an output; running Lua code, shown in full. In **Performance Mode**, everything that changes the picture asks too, unless you untick it in the settings. Without an answer, a card is refused after ten minutes.
+
+It can never delete a file, install or remove a plugin, publish anything, open the remote access, or change its own settings.
+
+### 27.4 What leaves your computer
+
+What you write goes to the maker of the program that answers, with the names in your project, and a picture of the image when the assistant looks at it. Your files, videos, music and keys stay on your computer. Claude Code and Codex are started without their own tools: they cannot read your files, run a command or go on the Internet.
+
+### 27.5 With an API key
+
+**Online service** works with any service compatible with the OpenAI API, or with a model that runs on your computer. Fill in **Address**, **API key** and **Model**, then **Check**. With a key, the service bills each answer.
+
+| Service | Address |
+|---|---|
+| OpenAI | `https://api.openai.com/v1` |
+| OpenRouter | `https://openrouter.ai/api/v1` |
+| LM Studio, on this PC | `http://localhost:1234/v1` |
+| Ollama, on this PC | `http://localhost:11434/v1` |
+
+The model must be able to use tools. The key is encrypted by the system and never shown.
+
+### 27.6 From another AI program
+
+**Let the AI programs of this PC use BBFx**, in the same tab, gives the same 44 tools to a program that speaks MCP, with the same cards. **Copy the MCP configuration** copies what it needs. No other computer can enter. **Stage → Network** shows what these programs asked for.
 
 ---
 
@@ -2249,6 +2316,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+E** | Export a video or images |
 | **Ctrl+Shift+H** | Gallery |
 | **Ctrl+,** | Settings |
+| **Ctrl+I** | Assistant |
 | **Ctrl+Z** | Undo |
 | **Ctrl+Y** | Redo |
 | **Ctrl+D** | Duplicate selection |
@@ -3052,7 +3120,7 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.6.2** (**Help → About**)
+- Check you are in version **3.7.0** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 

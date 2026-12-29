@@ -1,4 +1,5 @@
 #include "Matter.h"
+#include "../../core/Language.h"
 
 #include <OgreMaterialManager.h>
 #include <OgrePass.h>
@@ -12,31 +13,31 @@ namespace bbfx::matter {
 
 const std::vector<Setting>& settings() {
     static const std::vector<Setting> all = {
-        {"metal", "Metal", 0.0f, 0.0f, 1.0f, "0: stone, plastic, glass. 1: bare metal"},
-        {"roughness", "Roughness", 0.5f, 0.0f, 1.0f, "0: mirror. 1: chalk"},
-        {"relief", "Relief", 1.0f, 0.0f, 3.0f, "How deep the bumps look"},
-        {"glow", "Glow", 0.0f, 0.0f, 30.0f, "Light given off", 3},
-        {"varnish", "Varnish", 0.0f, 0.0f, 1.0f, "A clear coat on top"},
-        {"film", "Film", 0.0f, 0.0f, 1.0f, "Colors that slide with the angle, like oil or soap"},
-        {"glass", "Glass", 0.0f, 0.0f, 1.0f, "Shows the surroundings through the object"},
-        {"opacity", "Opacity", 1.0f, 0.0f, 1.0f, "Shows the scene through the object", 3, "color"},
-        {"grain", "Pattern size", 10.0f, 0.5f, 60.0f, "Size of the veins, plates or cracks", -1, "matterSize"},
-        {"tile_x", "Tiles across", 1.0f, 0.1f, 20.0f, "Repeats of the pictures", 0, "tiles"},
-        {"tile_y", "Tiles up", 1.0f, 0.1f, 20.0f, "Repeats of the pictures", 1, "tiles"},
+        {"metal", trLater("Metal"), 0.0f, 0.0f, 1.0f, trLater("0: stone, plastic, glass. 1: bare metal")},
+        {"roughness", trLater("Roughness"), 0.5f, 0.0f, 1.0f, trLater("0: mirror. 1: chalk")},
+        {"relief", trLater("Relief"), 1.0f, 0.0f, 3.0f, trLater("How deep the bumps look")},
+        {"glow", trLater("Glow"), 0.0f, 0.0f, 30.0f, trLater("Light given off"), 3},
+        {"varnish", trLater("Varnish"), 0.0f, 0.0f, 1.0f, trLater("A clear coat on top")},
+        {"film", trLater("Film"), 0.0f, 0.0f, 1.0f, trLater("Colors that slide with the angle, like oil or soap")},
+        {"glass", trLater("Glass"), 0.0f, 0.0f, 1.0f, trLater("Shows the surroundings through the object")},
+        {"opacity", trLater("Opacity"), 1.0f, 0.0f, 1.0f, trLater("Shows the scene through the object"), 3, "color"},
+        {"grain", trLater("Pattern size"), 10.0f, 0.5f, 60.0f, trLater("Size of the veins, plates or cracks"), -1, "matterSize"},
+        {"tile_x", trLater("Tiles across"), 1.0f, 0.1f, 20.0f, trLater("Repeats of the pictures"), 0, "tiles"},
+        {"tile_y", trLater("Tiles up"), 1.0f, 0.1f, 20.0f, trLater("Repeats of the pictures"), 1, "tiles"},
     };
     return all;
 }
 
 const std::vector<Picture>& pictures() {
     static const std::vector<Picture> all = {
-        {"color_picture", "Color picture", 0}, {"relief_picture", "Relief picture", 1},
-        {"parts_picture", "Parts picture", 2}, {"glow_picture", "Glow picture", 3}};
+        {"color_picture", trLater("Color picture"), 0}, {"relief_picture", trLater("Relief picture"), 1},
+        {"parts_picture", trLater("Parts picture"), 2}, {"glow_picture", trLater("Glow picture"), 3}};
     return all;
 }
 
 const std::vector<const char*>& patterns() {
-    static const std::vector<const char*> all = {"Plain", "Worn", "Brushed", "Marble", "Rock", "Carbon", "Wet floor", "Plates",
-                                                 "Embers", "Circuits", "Hammered", "Lit bands", "Frost", "City windows"};
+    static const std::vector<const char*> all = {trLater("Plain"), trLater("Worn"), trLater("Brushed"), trLater("Marble"), trLater("Rock"), trLater("Carbon"), trLater("Wet floor"), trLater("Plates"),
+                                                 trLater("Embers"), trLater("Circuits"), trLater("Hammered"), trLater("Lit bands"), trLater("Frost"), trLater("City windows")};
     return all;
 }
 

@@ -1,4 +1,5 @@
 #include "plugin/PluginManager.h"
+#include "../core/Language.h"
 
 #include <algorithm>
 #include <fstream>
@@ -35,13 +36,13 @@ namespace bbfx {
 
 const char* toString(PluginState s) {
     switch (s) {
-        case PluginState::DISCOVERED: return "DISCOVERED";
-        case PluginState::VALIDATED:  return "VALIDATED";
-        case PluginState::LOADED:     return "LOADED";
-        case PluginState::ENABLED:    return "ENABLED";
-        case PluginState::DISABLED:   return "DISABLED";
-        case PluginState::UNLOADED:   return "UNLOADED";
-        case PluginState::FAILED:     return "FAILED";
+        case PluginState::DISCOVERED: return trLater("DISCOVERED");
+        case PluginState::VALIDATED:  return trLater("VALIDATED");
+        case PluginState::LOADED:     return trLater("LOADED");
+        case PluginState::ENABLED:    return trLater("ENABLED");
+        case PluginState::DISABLED:   return trLater("DISABLED");
+        case PluginState::UNLOADED:   return trLater("UNLOADED");
+        case PluginState::FAILED:     return trLater("FAILED");
     }
     return "?";
 }
@@ -155,7 +156,7 @@ bool PluginManager::refresh(PluginInfo& info) {
     tearDownRegistrations(info);
     auto fresh = readPlugin(info.directoryPath, info.isBuiltin);
     if (!fresh || fresh->id != info.id) {
-        info.lastError = "its folder or its manifest can no longer be read";
+        info.lastError = tr("its folder or its manifest can no longer be read");
         info.state = PluginState::FAILED;
         return false;
     }
@@ -206,7 +207,8 @@ void PluginManager::tearDownRegistrations(PluginInfo& info, const std::string& r
     // Remove every NodeTypeRegistry entry that was contributed by this plugin
     // before the sandbox is destroyed — otherwise the factory would still
     // hold a sol::function pointing at a dead environment.
-    PluginNode::stop(info.id, reason);
+    PluginNode::stop(info.id, reason.empty() ? std::string(tr("its plugin is disabled")) : reason);
+    Language::instance().remove("plugin " + info.id);
     NodeTypeRegistry::instance().unregisterByPlugin(info.id);
     InspectorWidgetRegistry::instance().unregisterByPlugin(info.id);
     if (mReleasePanels) mReleasePanels(info.id);
@@ -236,13 +238,13 @@ bool PluginManager::fail(PluginInfo& info, const std::string& error, const char*
     info.state = PluginState::FAILED;
     std::cerr << "[PluginManager] " << info.id << ": " << error << std::endl;
     PluginErrorLog::instance().push(info.id, PluginErrorLog::Severity::Error, error, where);
-    tearDownRegistrations(info, "its plugin has failed");
+    tearDownRegistrations(info, tr("its plugin has failed"));
     return false;
 }
 
 void PluginManager::processPending() {
     for (const auto& id : std::exchange(mPendingTearDown, {}))
-        if (auto* info = getPluginMutable(id)) tearDownRegistrations(*info, "its plugin has failed");
+        if (auto* info = getPluginMutable(id)) tearDownRegistrations(*info, tr("its plugin has failed"));
 }
 
 std::optional<sol::table> PluginManager::preset(const std::string& fullId) const {
@@ -317,7 +319,7 @@ bool PluginManager::load(const std::string& id) {
     if (info->state == PluginState::FAILED) {
         std::cerr << "[PluginManager] " << id << " load aborted: "
                   << info->lastError << std::endl;
-        tearDownRegistrations(*info, "its plugin has failed");
+        tearDownRegistrations(*info, tr("its plugin has failed"));
         return false;
     }
 
@@ -349,10 +351,11 @@ bool PluginManager::enable(const std::string& id, bool restored) {
     }
     // Une règle du bac à sable enfreinte par onEnable l'a déjà arrêté.
     if (info->state == PluginState::FAILED) {
-        tearDownRegistrations(*info, "its plugin has failed");
+        tearDownRegistrations(*info, tr("its plugin has failed"));
         return false;
     }
     info->state = PluginState::ENABLED;
+    Language::instance().add("plugin " + id, info->directoryPath / "lang");     // un fichier par langue, comme resources/lang
     info->lastUsedAt = std::chrono::system_clock::now();
     persistEnabled(id, true);
     std::cout << "[PluginManager] " << id << " ENABLED" << std::endl;
@@ -364,8 +367,8 @@ bool PluginManager::startNeeded(PluginInfo& info) {
     if (info.manifest.dependencies.empty() || !mStarting.insert(info.id).second) return true;
     std::string why;
     for (const auto& id : info.manifest.dependencies) {
-        if (!getPlugin(id)) why = "it needs the plugin " + id + ", which is not installed";
-        else if (!enable(id, /*restored=*/true)) why = "it needs the plugin " + id + ", which does not start";
+        if (!getPlugin(id)) why = trWith("it needs the plugin {}, which is not installed", id);
+        else if (!enable(id, /*restored=*/true)) why = trWith("it needs the plugin {}, which does not start", id);
         if (!why.empty()) break;
     }
     mStarting.erase(info.id);
@@ -492,7 +495,7 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
 
     std::error_code ec;
     if (!std::filesystem::exists(src, ec)) {
-        setErr("source does not exist: " + src.string());
+        setErr(trWith("source does not exist: {}", src.string()));
         return {};
     }
 
@@ -505,7 +508,7 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
         return id;
     }
     if (!std::filesystem::is_directory(src, ec)) {
-        setErr("source is neither a directory nor a file: " + src.string());
+        setErr(trWith("source is neither a directory nor a file: {}", src.string()));
         return {};
     }
 
@@ -514,7 +517,7 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
     if (!res.ok) {
         std::string joined;
         for (const auto& e : res.errors) { if (!joined.empty()) joined += "; "; joined += e; }
-        setErr("source plugin is invalid: " + joined);
+        setErr(trWith("source plugin is invalid: {}", joined));
         return {};
     }
 
@@ -524,15 +527,14 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
     std::string err;
     auto manifestOpt = PluginManifest::fromJson(j, err);
     if (!manifestOpt) {
-        setErr("manifest parse error: " + err);
+        setErr(trWith("manifest parse error: {}", err));
         return {};
     }
     const std::string id = manifestOpt->id;
 
     std::filesystem::path dest = getUserPluginsDir() / id;
     if (std::filesystem::exists(dest, ec)) {
-        setErr("destination already exists: " + dest.string() +
-               " (uninstall first if you want to replace)");
+        setErr(trWith("destination already exists: {} (uninstall first if you want to replace)", dest.string()));
         return {};
     }
 
@@ -543,7 +545,7 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
             std::filesystem::copy_options::recursive |
             std::filesystem::copy_options::copy_symlinks);
     } catch (const std::exception& e) {
-        setErr(std::string("copy failed: ") + e.what());
+        setErr(trWith("copy failed: {}", e.what()));
         std::filesystem::remove_all(dest, ec);
         return {};
     }
@@ -564,7 +566,7 @@ std::string PluginManager::installFromZip(const std::filesystem::path& zipPath,
     std::error_code ec;
     if (!std::filesystem::exists(zipPath, ec) ||
         !std::filesystem::is_regular_file(zipPath, ec)) {
-        setErr("zip not found: " + zipPath.string());
+        setErr(trWith("zip not found: {}", zipPath.string()));
         return {};
     }
 
@@ -583,7 +585,7 @@ std::string PluginManager::installFromZip(const std::filesystem::path& zipPath,
     bool zok = ZipExtractor::extract(zipPath, tempDir, zopts, zErr);
     if (!zok) {
         fs::remove_all(tempDir, ec);
-        setErr("zip extract failed: " + zErr);
+        setErr(trWith("zip extract failed: {}", zErr));
         return {};
     }
 
@@ -601,7 +603,7 @@ std::string PluginManager::installFromZip(const std::filesystem::path& zipPath,
             pluginRoot = children[0];
         } else {
             fs::remove_all(tempDir, ec);
-            setErr("zip does not contain a manifest.json at the root (or one level deep)");
+            setErr(tr("zip does not contain a manifest.json at the root (or one level deep)"));
             return {};
         }
     }
@@ -698,7 +700,7 @@ void PluginManager::onSandboxViolation(const std::string& id, const std::string&
     // Do not call onDisable here — a misbehaving plugin's own handler
     // cannot be trusted. Ses nœuds s'arrêtent tout de suite ; le reste de ce qu'il a inscrit
     // part entre deux images, car il peut être en train de se dessiner ou de calculer.
-    PluginNode::stop(id, "its plugin has failed");
+    PluginNode::stop(id, tr("its plugin has failed"));
     if (isRunning(*info)) mPendingTearDown.push_back(id);
     info->state = PluginState::FAILED;
 }

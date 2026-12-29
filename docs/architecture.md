@@ -1,12 +1,12 @@
 # Architecture de BBFx
 
-> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.6.2. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
+> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.7.0. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
 
 ---
 
 ## Table des matieres
 
-**[BBFx aujourd'hui (3.6.2)](#bbfx-aujourdhui-362)** — par où commencer
+**[BBFx aujourd'hui (3.7.0)](#bbfx-aujourdhui-370)** — par où commencer
 
 **Architecture originale (2006)**
 1. [Vue d'ensemble](#1-vue-densemble)
@@ -39,7 +39,7 @@
 24. [BBFx Studio Content (v3.2)](#24-bbfx-studio-content-v32)
 25. [BBFx Studio Interactive Viewport (v3.2.1)](#25-bbfx-studio-interactive-viewport-v321)
 
-**Sections compactes (v3.2.2 → v3.6.2)**
+**Sections compactes (v3.2.2 → v3.7.0)**
 - [v3.2.2 — Multi-Object Scene](#v322--multi-object-scene)
 - [v3.2.3 — Timeline Automation](#v323--timeline-automation)
 - [v3.2.4 — Asset Pipeline & Visual Application](#v324--asset-pipeline--visual-application)
@@ -52,10 +52,11 @@
 - [v3.6.0 — Showtime](#v360--showtime)
 - [v3.6.1 — Corrective](#v361--corrective)
 - [v3.6.2 — Linux](#v362--linux)
+- [v3.7.0 — Internationalization & AI Assistant](#v370--internationalization--ai-assistant)
 
 ---
 
-## BBFx aujourd'hui (3.6.2)
+## BBFx aujourd'hui (3.7.0)
 
 Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa construction, version par version : leurs nombres et leurs noms sont ceux de leur époque. **Quand deux chapitres se contredisent, le plus récent a raison.** La page [L'architecture](documentation/developpeurs/architecture.md) de la documentation donne la version courte, avec les règles à suivre pour écrire du code.
 
@@ -78,7 +79,7 @@ Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa constr
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-Trois cibles de compilation : `bbfx-core`, la bibliothèque commune ; `bbfx`, le moteur seul, qui joue un script ; `bbfx-studio`, l'application. `test_runner` passe les essais du moteur.
+Trois cibles principales : `bbfx-core`, la bibliothèque commune ; `bbfx`, le moteur seul, qui joue un script ; `bbfx-studio`, l'application. S'y ajoute `bbfx-mcp`, le petit programme qui relie BBFx à un programme d'IA. `test_runner` passe les essais du moteur.
 
 ### Les dossiers
 
@@ -93,9 +94,11 @@ Trois cibles de compilation : `bbfx-core`, la bibliothèque commune ; `bbfx`, le
 | `src/timing`, `src/record`, `src/procedural` | Tempo et timelines Lua ; prises et vidéo exportée ; bruits, formes, volumes, L-systèmes |
 | `src/plugin` | Lecture, bac à sable, installation, publication, liens `bbfx://` |
 | `src/bindings` | Ce que Lua voit du C++ |
+| `src/mcp` | `Bridge` : le protocole MCP, sur l'entrée et la sortie standard |
 | `src/studio` | L'application : `StudioApp`, un sujet par fichier (`StudioApp.cpp` boucle et raccourcis, `StudioProject.cpp` projets, `StudioNodeTypes.cpp` types de nœuds, `StudioDialogs.cpp` fenêtres, `StudioTests.cpp` essais d'interface), `Debugger` (commandes `dbg`) et `Autotest` (`dbg.test()`), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort` |
 | `src/studio/panels`, `dialogs`, `gallery`, `viewport` | Les fenêtres, la galerie et la vue 3D |
 | `src/studio/nodes`, `commands`, `project` | Nœuds du Studio, gestes annulables, projets et export |
+| `src/studio/assistant` | L'assistant : outils, boucle locale, programmes et service qui répondent, cartes, conversations |
 | `src/studio/render` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Fonts`, `Shapes`, `FirstStart` |
 | `lua` | Contenus, `show.lua` (écriture courte), essais (`lua/tests`) |
 | `resources`, `data` | Modèles, matières, shaders, pack ; mappings MIDI |
@@ -126,6 +129,8 @@ La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, pu
 | Plusieurs effets sur un objet | `Covering`, `SceneObjectNode::dress` | [3.6.1](#v361--corrective) |
 | Chargements sans arrêt de l'image | `Preload`, `gl::Sending`, `ShapeRecipe` | [3.6.1](#v361--corrective) |
 | Taille de l'image projetée | `PictureSize`, `OutputManager::largestOutput` | [3.6.2](#v362--linux) |
+| Langues | `Language` (`tr`, `trLabel`, `nodeName`, `portName`) | [3.7.0](#v370--internationalization--ai-assistant) |
+| Assistant, boucle locale, MCP | `Tools`, `Channel`, `Provider`, `Assistant`, `Bridge` | [3.7.0](#v370--internationalization--ai-assistant) |
 | Windows et Linux | `Secret`, `CrashDump`, `DeepLinkRegistry`, `AnyCaseFolder`, `entriesOf` | [3.6.2](#v362--linux) |
 
 ### Noms remplacés
@@ -2487,3 +2492,46 @@ Ce chapitre s'ajoute à celui de la 3.6.1, qui reste valable.
 - `--target package` fait un `.tar.gz` d'un seul dossier, avec ses bibliothèques dans `lib` et leurs licences dans `licenses`.
 - `bbfx-tests` lance sous Linux `tests/linux_recipe.py`, qui lit la liste des suites dans `bbfx-tests.ps1` : les deux recettes ne peuvent pas s'écarter.
 - L'intégration continue compile et essaie les deux systèmes. Sous Linux, avec GCC 14.
+
+---
+
+## v3.7.0 — Internationalization & AI Assistant
+
+Ce chapitre s'ajoute à ceux de la 3.6.1 et de la 3.6.2, qui restent valables.
+
+### Les langues
+- **`Language`** (`src/core/Language.h`) lit `resources/lang/<code>.json`. L'anglais est écrit dans le code ; un texte sans traduction reste en anglais.
+- `tr("…")` rend un texte, `trWith` y place des valeurs, `trCounted` choisit entre un et plusieurs, `trLater` marque un texte traduit plus loin.
+- `trLabel("Save")` rend `Enregistrer###Save` : l'identifiant ImGui reste anglais. La disposition des panneaux, les essais et l'assistant retrouvent donc un élément dans toutes les langues.
+- `nodeName`, `portName` et `choiceName` donnent le nom affiché d'un nœud, d'une entrée ou d'un choix. Le nom technique reste seul dans les projets, Lua, OSC et la console. Une suite d'entrées (`ch1`, `ch2`…) se nomme d'après la première.
+- `partName`, `partLabel` et `partCalled` font de même pour les parties d'un morceau.
+- `tools/lang/check.py` relève un texte sans traduction, une traduction sans texte, un `%d` perdu, un mot hors du glossaire, un nœud ou un réglage sans nom. L'étape `texts` de la recette le lance.
+
+### Les outils
+- **`Catalogue`** contient les 44 outils : nom, aide, valeurs acceptées. C'est la seule liste : le pont la déclare, un service en ligne la reçoit, `Tools` la vérifie à chaque appel.
+- **`Tools`** les exécute dans le fil de l'image, entre deux images. Un outil répond tout de suite, sur plusieurs images (une photo, une analyse), ou par une carte (`Cards`).
+- Ce qui change le projet passe par `CommandManager`. Les gestes d'une réponse sont réunis en un seul, qui porte son titre ; un geste de l'utilisateur au même moment garde le sien.
+- **`Photographer`** réduit l'image sur la carte graphique, la relit trois images plus tard et l'écrit dans un autre fil. Il la mesure aussi : clarté, couleurs, image noire, image figée.
+- **`Pointer`** montre un bouton : il le cherche parmi les éléments relevés par ImGui Test Engine, le fait venir à l'écran et l'entoure.
+- **`SceneCode`** : une scène écrite avec `lua/show.lua` s'exécute dans un Lua à part, qui ne sait que calculer. Il rend une liste de nœuds et de liens, que BBFx crée lui-même.
+- Un refus porte un code (`closed`, `invalid`, `refused`, `expired`, `limit`, `busy`) et une phrase qui dit quoi faire. Une réponse longue est coupée, et le dit.
+
+### La boucle locale et le pont
+- **`Channel`** écoute sur `127.0.0.1`, sur un port libre, avec une clé tirée au hasard à chaque ouverture. Adresse et clé sont dans `assistant\canal.json`, lisible par le seul compte de l'utilisateur et effacé à la fermeture. Rien n'est ouvert tant que l'assistant et les autres programmes d'IA sont éteints.
+- **`bbfx-mcp`** (`src/mcp`) parle MCP sur l'entrée et la sortie standard, versions 2024-11-05 à 2025-11-25. Il ne contient que le catalogue et la documentation : BBFx fermé, il répond encore à `doc_search` et `doc_read`.
+- Le port 33195 est un autre chemin : il exécute du Lua, et garde ses propres règles.
+
+### Ceux qui répondent
+- **`Programs`** cherche Claude Code et Codex, et écrit leur ligne de commande : seulement nos outils, aucun des leurs. Pour Codex, les fonctions à couper sont lues dans la liste qu'il donne lui-même ; si elle ne se reconnaît pas, il n'est pas lancé. Les clés d'API présentes dans l'environnement sont retirées.
+- **`ChildProgram`** lance sans fenêtre, à priorité basse, dans un groupe que le système arrête avec BBFx.
+- **`Service`** parle à un service compatible avec l'API d'OpenAI. Il tient lui-même l'échange : question, outils, réponses, suite. `HttpStream` lit la réponse ligne par ligne et ne suit aucun renvoi. La clé passe par `secret::lock`.
+- **`Assistant`** mène une réponse à la fois, sans jamais attendre dans le fil de l'image : durée, nombre d'outils, silence, abonnement épuisé. **`Conversations`** garde chaque conversation dans un fichier.
+- Le guide donné au modèle est `resources/assistant/guide.md`.
+
+### Interface
+- Panneaux **Assistant** et **Documentation** ; `MarkdownRenderer` les dessine tous les deux. La fenêtre des réglages a deux onglets.
+- En mode Performance, l'image se rétrécit pour laisser sa place à l'assistant ; les sorties ne changent pas.
+
+### Essais
+- Étapes `language`, `texts`, `assistant`, `answers` et `bridge`, et quatre étapes repassées en français. `tests/fake_agent.cpp` joue Claude Code et Codex, `tests/fake_service.py` joue un service : rien ne part sur Internet.
+- `lua/tests/assistant_eval.lua` pose les demandes types à un vrai modèle. Il se lance à la main : il consomme l'abonnement.

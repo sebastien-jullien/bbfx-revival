@@ -1,4 +1,5 @@
 #include "ProjectSerializer.h"
+#include "../../core/Language.h"
 
 #include "NodeState.h"
 #include "../NodeTypeRegistry.h"
@@ -61,7 +62,7 @@ void section(const std::string& name, Read&& read) {
 const json& expect(const json& object, const char* key, json::value_t type) {
     const json& value = member(object, key);
     if (!value.is_null() && value.type() != type)
-        invalid(key, type == json::value_t::array ? "a list is expected" : "an object is expected");
+        invalid(key, type == json::value_t::array ? tr("a list is expected") : tr("an object is expected"));
     return value;
 }
 
@@ -142,7 +143,7 @@ PortRef::Exists portsOf(const json& nodes) {
 } // namespace
 
 void ProjectSerializer::checkGraph(json& graph, std::vector<NodePosition>& positions) {
-    if (!graph.is_object()) invalid("graph", "an object with nodes and links is expected");
+    if (!graph.is_object()) invalid("graph", tr("an object with nodes and links is expected"));
     expect(graph, "nodes", json::value_t::array);
     expect(graph, "links", json::value_t::array);
     if (!graph.contains("nodes") || graph["nodes"].is_null()) graph["nodes"] = json::array();
@@ -150,11 +151,11 @@ void ProjectSerializer::checkGraph(json& graph, std::vector<NodePosition>& posit
 
     for (std::size_t i = 0; i < graph["nodes"].size(); ++i) {
         auto& node = graph["nodes"][i];
-        section("node " + std::to_string(i + 1), [&] {
-            if (!node.is_object()) throw std::runtime_error("an object is expected");
+        section(trWith("node {}", i + 1), [&] {
+            if (!node.is_object()) throw std::runtime_error(tr("an object is expected"));
             const auto id = node.at("id").get<std::string>();
             const auto type = node.at("type").get<std::string>();
-            if (id.empty() || type.empty()) throw std::runtime_error("empty name or type");
+            if (id.empty() || type.empty()) throw std::runtime_error(tr("empty name or type"));
             expect(node, "ports", json::value_t::object);
             expect(node, "params", json::value_t::object);
             expect(node, "inputNames", json::value_t::array);
@@ -213,7 +214,7 @@ void readPerformance(const json& perf, const PortRef::Exists& exists, ProjectSer
 bool ProjectSerializer::read(const std::string& path, Document& document) {
     try {
         std::ifstream file(path, std::ios::binary);
-        if (!file) throw std::runtime_error(std::filesystem::exists(path) ? "the file cannot be opened" : "the file does not exist");
+        if (!file) throw std::runtime_error(std::filesystem::exists(path) ? tr("the file cannot be opened") : tr("the file does not exist"));
         return read(json::parse(file), document);
     } catch (const std::exception& e) {
         mLastError = e.what();
@@ -226,11 +227,11 @@ bool ProjectSerializer::read(json given, Document& document) {
         document = {};
         auto& root = document.root;
         root = std::move(given);
-        if (!root.is_object()) throw std::runtime_error("this is not a BBFx project");
+        if (!root.is_object()) throw std::runtime_error(tr("this is not a BBFx project"));
         auto& state = document.state;
         document.version = root.value("version", "3.0");
 
-        if (!root["graph"].is_object()) invalid("graph", "this is not a BBFx project");
+        if (!root["graph"].is_object()) invalid("graph", tr("this is not a BBFx project"));
         checkGraph(root["graph"], state.nodePositions);
         if (isOlder(document.version, "3.5.3"))
             section("graph", [&] {
@@ -313,12 +314,12 @@ std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& gra
             }
             std::string problem;
             const auto* node = restoreNode(saved, id, lua, problem);
-            if (actual.count(id)) problem = "this name appears twice in the file";
+            if (actual.count(id)) problem = tr("this name appears twice in the file");
             else actual[id] = node->getName();
-            if (!problem.empty()) addProblem("Node '" + id + "': " + problem);
-            else if (!node->getErrorText().empty()) addProblem("Node '" + id + "': " + node->getErrorText());
+            if (!problem.empty()) addProblem(trWith("Node '{}': {}", id, problem));
+            else if (!node->getErrorText().empty()) addProblem(trWith("Node '{}': {}", id, node->getErrorText()));
             if (saved.value("scripted", false))
-                addProblem("Node '" + id + "': its code belongs to the script that created it, the project does not have it");
+                addProblem(trWith("Node '{}': its code belongs to the script that created it, the project does not have it", id));
         }
     }
     const auto name = [&](const json& link, const char* key) {
@@ -331,7 +332,7 @@ std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& gra
         if (isRuntimeNode(from) || isRuntimeNode(to)) continue;
         const auto fromPort = link["from_port"].get<std::string>(), toPort = link["to_port"].get<std::string>();
         if (!restoreLink(name(link, "from_node"), fromPort, name(link, "to_node"), toPort))
-            addProblem("Link '" + from + "." + fromPort + "' to '" + to + "." + toPort + "': one of the ports no longer exists");
+            addProblem(trWith("Link '{}.{}' to '{}.{}': one of the ports no longer exists", from, fromPort, to, toPort));
     }
     // Un objet nomme celui qui le porte : si ce dernier a changé de nom, le réglage suit.
     for (const auto& [id, given] : actual) {
@@ -348,7 +349,7 @@ void ProjectSerializer::build(Document& document, sol::state& lua) {
     auto* animator = Animator::instance();
     if (!animator) return;
     if (isOlder(BBFX_VERSION_STRING, document.version.c_str()))
-        addProblem("Saved by BBFx " + document.version + ", newer than this one (" BBFX_VERSION_STRING ").");
+        addProblem(trWith("Saved by BBFx {}, newer than this one ({}).", document.version, BBFX_VERSION_STRING));
 
     const auto actual = buildGraph(document.root["graph"], lua);
     std::erase_if(document.state.nodePositions, [&](NodePosition& p) {
@@ -542,18 +543,18 @@ bool ProjectSerializer::save(const std::string& path, const ProjectState& state,
     namespace fs = std::filesystem;
     const std::string temporary = path + ".tmp";
     try {
-        if (!Animator::instance()) throw std::runtime_error("the graph is not ready");
+        if (!Animator::instance()) throw std::runtime_error(tr("the graph is not ready"));
         json j = buildDocument(state);
         // Un nouveau fichier est un nouveau projet, même né d'un autre.
         if (kind == SaveKind::Project && !fs::exists(path)) j["created"] = j["modified"];
         {
             std::ofstream file(temporary, std::ios::binary);
             if (!file) throw std::runtime_error(fs::is_directory(fs::absolute(path).parent_path())
-                                                    ? "the folder cannot be written to" : "the folder does not exist");
+                                                    ? tr("the folder cannot be written to") : tr("the folder does not exist"));
             // Un texte mal codé (fichier d'un autre système) ne doit pas empêcher d'enregistrer.
             file << j.dump(2, ' ', false, json::error_handler_t::replace);
             file.flush();
-            if (!file) throw std::runtime_error("the file could not be written entirely (disk full?)");
+            if (!file) throw std::runtime_error(tr("the file could not be written entirely (disk full?)"));
         }
         if (kind == SaveKind::Project && fs::exists(path)) {
             // Le fichier en place peut ne pas être un projet lisible : il est alors remplacé.

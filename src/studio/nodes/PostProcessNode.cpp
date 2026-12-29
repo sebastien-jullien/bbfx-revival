@@ -1,4 +1,5 @@
 #include "PostProcessNode.h"
+#include "../../core/Language.h"
 #include "../../core/Animator.h"
 
 #include <algorithm>
@@ -53,7 +54,7 @@ void PostProcessNode::chooseEffect() {
     mStack->removeEffect(mEffectName);
     mMaterial = material;
     const bool known = mStack->addEffect(mEffectName, material);
-    setErrorText(known ? "" : "Unknown effect: " + name);
+    setErrorText(known ? "" : trWith("Unknown effect: {}", name));
 
     const auto previous = std::exchange(mSettings, known ? PostProcessStack::settings(material) : std::map<std::string, float>{});
     for (const auto& [setting, value] : previous)

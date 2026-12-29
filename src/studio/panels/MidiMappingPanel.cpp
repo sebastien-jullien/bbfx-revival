@@ -1,4 +1,7 @@
 #include "MidiMappingPanel.h"
+#include "PanelText.h"
+#include "../ShownNames.h"
+#include "../../core/Language.h"
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiLearnManager.h"
 #include <imgui.h>
@@ -10,11 +13,11 @@
 namespace bbfx {
 
 void MidiMappingPanel::render() {
-    ImGui::Begin("MIDI Mapping");
+    ImGui::Begin(trLabel("MIDI Mapping"));
 
     auto* mgr = MidiDeviceManager::instance();
     if (!mgr) {
-        ImGui::TextDisabled("MIDI not available");
+        ImGui::TextDisabled(tr("MIDI not available"));
         ImGui::End();
         return;
     }
@@ -25,10 +28,10 @@ void MidiMappingPanel::render() {
     // Learn status
     if (mlm.isLearning()) {
         auto& t = mlm.getLearnTarget();
-        ImGui::TextColored({1.0f, 0.0f, 1.0f, 1.0f}, "LEARNING: waiting for MIDI input -> %s",
+        ImGui::TextColored({1.0f, 0.0f, 1.0f, 1.0f}, tr("LEARNING: waiting for MIDI input -> %s"),
                            t.type.c_str());
         ImGui::SameLine();
-        if (ImGui::SmallButton("Cancel")) mlm.cancelLearn();
+        if (ImGui::SmallButton(trLabel("Cancel"))) mlm.cancelLearn();
     } else {
         ImGui::SetNextItemWidth(80);
         ImGui::InputInt("##number", &mNumber);
@@ -37,31 +40,31 @@ void MidiMappingPanel::render() {
         MidiLearnTarget target;
         target.index = mNumber - 1;
         ImGui::BeginDisabled(mNumber > 8);
-        if (ImGui::SmallButton("Learn Fader")) {
+        if (ImGui::SmallButton(trLabel("Learn Fader"))) {
             target.type = "fader";
             mlm.startLearn(target);
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::SmallButton("Learn Trigger")) {
+        if (ImGui::SmallButton(trLabel("Learn Trigger"))) {
             target.type = "trigger";
             mlm.startLearn(target);
         }
-        ImGui::TextDisabled("For a node input: right-click it in the Node Editor or the Inspector.");
+        quietText(tr("For a node input: right-click it in the Node Editor or the Inspector."));
     }
 
     ImGui::Separator();
-    ImGui::Text("Bindings: %d", static_cast<int>(bindings.size()));
+    ImGui::Text(tr("Bindings: %d"), static_cast<int>(bindings.size()));
 
     // Binding table
     if (ImGui::BeginTable("##bindings", 7,
             ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_Resizable | ImGuiTableFlags_ScrollY)) {
-        ImGui::TableSetupColumn("Type");
-        ImGui::TableSetupColumn("CC/Note");
-        ImGui::TableSetupColumn("Ch");
-        ImGui::TableSetupColumn("Target");
-        ImGui::TableSetupColumn("Min");
-        ImGui::TableSetupColumn("Max");
+        ImGui::TableSetupColumn(trLabel("Type"));
+        ImGui::TableSetupColumn(trLabel("CC/Note"));
+        ImGui::TableSetupColumn(trLabel("Ch"));
+        ImGui::TableSetupColumn(trLabel("Target"));
+        ImGui::TableSetupColumn(trLabel("Min"));
+        ImGui::TableSetupColumn(trLabel("Max"));
         ImGui::TableSetupColumn("##del", ImGuiTableColumnFlags_WidthFixed, 30);
         ImGui::TableHeadersRow();
 
@@ -83,18 +86,20 @@ void MidiMappingPanel::render() {
 
             // Channel
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(b.channel > 0 ? std::to_string(b.channel).c_str() : "any");
+            ImGui::TextUnformatted(b.channel > 0 ? std::to_string(b.channel).c_str() : tr("any"));
 
             // Target
             ImGui::TableNextColumn();
             if (b.target.type == "fader") {
-                ImGui::Text("Fader %d", b.target.index + 1);
+                ImGui::Text(tr("Fader %d"), b.target.index + 1);
             } else if (b.target.type == "trigger") {
-                ImGui::Text("Trigger %d", b.target.index + 1);
+                ImGui::Text(tr("Trigger %d"), b.target.index + 1);
             } else if (b.target.type == "port") {
-                ImGui::Text("%s.%s", b.target.nodeName.c_str(), b.target.portName.c_str());
+                const auto whole = b.target.nodeName + " / " + shownPort(b.target.nodeName, b.target.portName);
+                ImGui::TextUnformatted(fitText(whole, ImGui::GetContentRegionAvail().x).c_str());
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s\n%s", whole.c_str(), b.target.portName.c_str());
             } else {
-                ImGui::Text("%s on/off", b.target.nodeName.c_str());
+                ImGui::Text(tr("%s on/off"), b.target.nodeName.c_str());
             }
 
             // Valeurs aux deux bouts de la course ; un fader ou un pad garde les siennes.
@@ -119,18 +124,18 @@ void MidiMappingPanel::render() {
     }
 
     ImGui::Separator();
-    if (ImGui::Button("Clear All Bindings")) {
+    if (ImGui::Button(trLabel("Clear All Bindings"))) {
         ImGui::OpenPopup("ConfirmClearMidi");
     }
-    if (ImGui::BeginPopupModal("ConfirmClearMidi", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Clear all MIDI bindings? This cannot be undone.");
+    if (ImGui::BeginPopupModal(trLabel("ConfirmClearMidi"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text(tr("Clear all MIDI bindings? This cannot be undone."));
         ImGui::Spacing();
-        if (ImGui::Button("Yes", {80, 0})) {
+        if (wideButton(trLabel("Yes"), 80.0f)) {
             mlm.clearBindings();   // C5 — API de teardown propre (annule learn + vide)
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("No", {80, 0})) {
+        if (wideButton(trLabel("No"), 80.0f)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

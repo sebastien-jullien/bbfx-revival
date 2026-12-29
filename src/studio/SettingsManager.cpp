@@ -18,6 +18,29 @@ static std::string getDefaultPath() {
     return (UserPaths::settingsDir() / "settings.json").string();
 }
 
+static void readAssistant(const json& from, AssistantSettings& to) {
+    to.enabled = from.value("enabled", to.enabled);
+    to.otherPrograms = from.value("otherPrograms", to.otherPrograms);
+    to.asksWhilePlaying = from.value("asksWhilePlaying", to.asksWhilePlaying);
+    to.warned = from.value("warned", to.warned);
+    to.minutes = from.value("minutes", to.minutes);
+    to.calls = from.value("calls", to.calls);
+    to.provider = from.value("provider", to.provider);
+    to.address = from.value("address", to.address);
+    to.key = from.value("key", to.key);
+    to.choices.clear();
+    const auto choices = from.value("choices", json::object());         // nommé : `items` ne garde qu'une adresse
+    for (const auto& [name, one] : choices.items())
+        to.choices[name] = {one.value("program", ""), one.value("model", ""), one.value("effort", ""), one.value("checked", false)};
+}
+
+static json written(const AssistantSettings& from) {
+    json choices = json::object();
+    for (const auto& [name, one] : from.choices) choices[name] = {{"program", one.program}, {"model", one.model}, {"effort", one.effort}, {"checked", one.checked}};
+    return {{"enabled", from.enabled}, {"otherPrograms", from.otherPrograms}, {"asksWhilePlaying", from.asksWhilePlaying}, {"warned", from.warned},
+            {"minutes", from.minutes}, {"calls", from.calls}, {"provider", from.provider}, {"address", from.address}, {"key", from.key}, {"choices", choices}};
+}
+
 void SettingsManager::load(const std::string& path) {
     mPath = path.empty() ? getDefaultPath() : path;
     if (!std::filesystem::exists(mPath)) return;
@@ -30,6 +53,7 @@ void SettingsManager::load(const std::string& path) {
         mSettings.adaptiveScale = j.value("adaptiveScale", mSettings.adaptiveScale);
         mSettings.pictureSize = j.value("pictureSize", mSettings.pictureSize);
         if (j.contains("fontSize"))         mSettings.fontSize = j["fontSize"];
+        mSettings.language = j.value("language", mSettings.language);
         if (j.contains("lastProjectPath"))  mSettings.lastProjectPath = j["lastProjectPath"];
         if (j.contains("recentProjects")) {
             mSettings.recentProjects.clear();
@@ -56,6 +80,7 @@ void SettingsManager::load(const std::string& path) {
         if (j.contains("windowY"))      mSettings.windowY = j["windowY"];
         if (j.contains("windowWidth"))  mSettings.windowWidth = j["windowWidth"];
         if (j.contains("windowHeight")) mSettings.windowHeight = j["windowHeight"];
+        if (j.contains("assistant")) readAssistant(j["assistant"], mSettings.assistant);
         if (j.contains("githubToken")) mSettings.githubToken = j["githubToken"];
         if (j.contains("githubLogin")) mSettings.githubLogin = j["githubLogin"];
     } catch (const std::exception& e) {
@@ -73,6 +98,7 @@ void SettingsManager::save() const {
         j["adaptiveScale"] = mSettings.adaptiveScale;
         j["pictureSize"] = mSettings.pictureSize;
         j["fontSize"] = mSettings.fontSize;
+        j["language"] = mSettings.language;
         j["lastProjectPath"] = mSettings.lastProjectPath;
         j["recentProjects"] = mSettings.recentProjects;
         j["enabledPlugins"] = mSettings.enabledPlugins;
@@ -93,6 +119,7 @@ void SettingsManager::save() const {
         j["windowY"]      = mSettings.windowY;
         j["windowWidth"]  = mSettings.windowWidth;
         j["windowHeight"] = mSettings.windowHeight;
+        j["assistant"] = written(mSettings.assistant);
         j["githubToken"]       = mSettings.githubToken;
         j["githubLogin"]       = mSettings.githubLogin;
         const std::string text = j.dump(2, ' ', false, json::error_handler_t::replace);

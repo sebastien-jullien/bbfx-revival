@@ -1,4 +1,5 @@
 #include "TakesMenu.h"
+#include "../../core/Language.h"
 #include "../OpenExternal.h"
 #include "../Takes.h"
 #include "../../core/UserPaths.h"
@@ -35,23 +36,23 @@ void TakesMenu::refresh() {
 void TakesMenu::render() {
     if (mTakes.isPlaying()) {
         const int at = static_cast<int>(mTakes.getTime()), all = static_cast<int>(mTakes.getTake().seconds());
-        ImGui::TextColored({0.45f, 0.8f, 1.0f, 1.0f}, "Take %d:%02d / %d:%02d", at / 60, at % 60, all / 60, all % 60);
+        ImGui::TextColored({0.45f, 0.8f, 1.0f, 1.0f}, tr("Take %d:%02d / %d:%02d"), at / 60, at % 60, all / 60, all % 60);
         ImGui::SameLine();
-        if (ImGui::SmallButton("Stop take")) mTakes.stop();
+        if (ImGui::SmallButton(trLabel("Stop take"))) mTakes.stop();
         return;
     }
-    if (ImGui::Button("Takes")) {
+    if (ImGui::Button(trLabel("Takes"))) {
         refresh();
         ImGui::OpenPopup("##takes");
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("What you played with REC: play it again, make a video of it, or turn it into tracks");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("What you played with REC: play it again, make a video of it, or turn it into tracks"));
     ImGui::SetNextWindowSizeConstraints({420, 0}, {640, 420});
     if (!ImGui::BeginPopup("##takes")) return;
-    if (mEntries.empty()) ImGui::TextDisabled("Nothing recorded yet: press REC, play, press REC again.");
+    if (mEntries.empty()) ImGui::TextDisabled(tr("Nothing recorded yet: press REC, play, press REC again."));
     if (!mEntries.empty() && ImGui::BeginTable("##list", 3, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg, {0, std::min(360.0f, 30.0f * static_cast<float>(mEntries.size()) + 6.0f)})) {
-        ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthStretch);
-        ImGui::TableSetupColumn("about", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableSetupColumn("do", ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(trLabel("name"), ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableSetupColumn(trLabel("about"), ImGuiTableColumnFlags_WidthFixed);
+        ImGui::TableSetupColumn(trLabel("do"), ImGuiTableColumnFlags_WidthFixed);
         for (const auto& entry : mEntries) {
             ImGui::PushID(entry.file.c_str());
             ImGui::TableNextRow();
@@ -61,23 +62,23 @@ void TakesMenu::render() {
             ImGui::TextDisabled("%s", entry.about.c_str());
             ImGui::TableNextColumn();
             const auto action = [&](const char* label, const char* help, const std::function<void(const std::string&)>& run) {
-                if (ImGui::SmallButton(label) && run) {
+                if (ImGui::SmallButton(trLabel(label)) && run) {
                     run(entry.file);
                     ImGui::CloseCurrentPopup();
                 }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(help));
                 ImGui::SameLine();
             };
-            action("Play", "Play it again, exactly as it was", onPlay);
-            action("Video", "Make a video of it, with the music", onVideo);
-            action("Tracks", "Turn it into tracks of the timeline, to correct them", onTracks);
+            action(trLater("Play"), trLater("Play it again, exactly as it was"), onPlay);
+            action(trLater("Video"), trLater("Make a video of it, with the music"), onVideo);
+            action(trLater("Tracks"), trLater("Turn it into tracks of the timeline, to correct them"), onTracks);
             ImGui::NewLine();
             ImGui::PopID();
         }
         ImGui::EndTable();
     }
     ImGui::Separator();
-    if (ImGui::SmallButton("Open folder")) openFolder(UserPaths::documentsDir("recordings").string());
+    if (ImGui::SmallButton(trLabel("Open folder"))) openFolder(UserPaths::documentsDir("recordings").string());
     ImGui::EndPopup();
 }
 

@@ -36,6 +36,7 @@ protected:
     string mFullName;
     Ogre::Real mValue = 0.0f;
     Ogre::Real mStart = 0.0f;
+    Ogre::Real mPassed = 0.0f;  ///< valeur déjà donnée au réglage du même nom (AnimationNode::settingsFollow)
     bool mMultiLink = false;
     bool mLinkOnly = false;
     bool mInput = false;        ///< entrée du nœud : un changement le réveille

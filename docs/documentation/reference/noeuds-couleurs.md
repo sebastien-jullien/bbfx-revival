@@ -1,40 +1,40 @@
 # Nœuds : les couleurs
 
-Catégorie **Color** du menu **Create Node**. [Retour à tous les nœuds](noeuds.md).
+Catégorie **Couleur** du menu **Créer un nœud**. [Retour à tous les nœuds](noeuds.md).
 
-Dans cette page : [PaletteNode](#palettenode).
+Dans cette page : [Palette](#palette-palettenode).
 
-## PaletteNode
+## Palette (PaletteNode)
 
 Trois couleurs accordées, tirées de quatre palettes. Voir [des couleurs qui vont ensemble](../guide/rendu.md#des-couleurs-qui-vont-ensemble).
 
-### Entrées de PaletteNode
+### Entrées du nœud Palette
 
-| Entrée | Valeur d'office | Plage proposée | Rôle |
-|---|---|---|---|
-| `place` | `0` | `0` à `1` | Passe d'une palette à la suivante, de 0 à 1. |
-| `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
-
-### Sorties de PaletteNode
-
-| Sortie | Rôle |
-|---|---|
-| `accent.b` | Bleu de la couleur qui tranche. |
-| `accent.g` | Vert de la couleur qui tranche. |
-| `accent.r` | Rouge de la couleur qui tranche. |
-| `deep.b` | Bleu de la couleur sombre, pour les fonds. |
-| `deep.g` | Vert de la couleur sombre, pour les fonds. |
-| `deep.r` | Rouge de la couleur sombre, pour les fonds. |
-| `main.b` | Bleu de la couleur principale. |
-| `main.g` | Vert de la couleur principale. |
-| `main.r` | Rouge de la couleur principale. |
-
-### Réglages de PaletteNode
-
-| Réglage | À l'écran | Genre | Valeur d'office | Rôle |
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| `place` | Place | nombre de `0` à `1` | `0` | Passe d'une palette à la suivante, de 0 à 1. |
-| `first_set` | Set 1 | choix : `ice`, `ember`, `neon`, `gold`, `violet`, `acid`, `sunset`, `ocean`, `rose`, `blood`, `forest`, `aurora`, `copper`, `candy`, `steel`, `white` | `ice` | Première palette. |
-| `second_set` | Set 2 | choix : `ice`, `ember`, `neon`, `gold`, `violet`, `acid`, `sunset`, `ocean`, `rose`, `blood`, `forest`, `aurora`, `copper`, `candy`, `steel`, `white` | `ember` | Deuxième palette. |
-| `third_set` | Set 3 | choix : `ice`, `ember`, `neon`, `gold`, `violet`, `acid`, `sunset`, `ocean`, `rose`, `blood`, `forest`, `aurora`, `copper`, `candy`, `steel`, `white` | `neon` | Troisième palette. |
-| `fourth_set` | Set 4 | choix : `ice`, `ember`, `neon`, `gold`, `violet`, `acid`, `sunset`, `ocean`, `rose`, `blood`, `forest`, `aurora`, `copper`, `candy`, `steel`, `white` | `gold` | Quatrième palette. |
+| Place | `place` | `0` | `0` à `1` | Passe d'une palette à la suivante, de 0 à 1. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Palette
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Couleur d'accent : bleu | `accent.b` | Bleu de la couleur qui tranche. |
+| Couleur d'accent : vert | `accent.g` | Vert de la couleur qui tranche. |
+| Couleur d'accent : rouge | `accent.r` | Rouge de la couleur qui tranche. |
+| Couleur sombre : bleu | `deep.b` | Bleu de la couleur sombre, pour les fonds. |
+| Couleur sombre : vert | `deep.g` | Vert de la couleur sombre, pour les fonds. |
+| Couleur sombre : rouge | `deep.r` | Rouge de la couleur sombre, pour les fonds. |
+| Couleur principale : bleu | `main.b` | Bleu de la couleur principale. |
+| Couleur principale : vert | `main.g` | Vert de la couleur principale. |
+| Couleur principale : rouge | `main.r` | Rouge de la couleur principale. |
+
+### Réglages du nœud Palette
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Place | `place` | nombre de `0` à `1` | `0` | Passe d'une palette à la suivante, de 0 à 1. |
+| Premier jeu | `first_set` | choix : Glace (`ice`), Braise (`ember`), Néon (`neon`), Or (`gold`), Violet (`violet`), Acide (`acid`), Coucher de soleil (`sunset`), Océan (`ocean`), Rose (`rose`), Sang (`blood`), Forêt (`forest`), Aurore (`aurora`), Cuivre (`copper`), Bonbon (`candy`), Acier (`steel`), Blanc (`white`) | Glace | Première palette. |
+| Deuxième jeu | `second_set` | choix : Glace (`ice`), Braise (`ember`), Néon (`neon`), Or (`gold`), Violet (`violet`), Acide (`acid`), Coucher de soleil (`sunset`), Océan (`ocean`), Rose (`rose`), Sang (`blood`), Forêt (`forest`), Aurore (`aurora`), Cuivre (`copper`), Bonbon (`candy`), Acier (`steel`), Blanc (`white`) | Braise | Deuxième palette. |
+| Troisième jeu | `third_set` | choix : Glace (`ice`), Braise (`ember`), Néon (`neon`), Or (`gold`), Violet (`violet`), Acide (`acid`), Coucher de soleil (`sunset`), Océan (`ocean`), Rose (`rose`), Sang (`blood`), Forêt (`forest`), Aurore (`aurora`), Cuivre (`copper`), Bonbon (`candy`), Acier (`steel`), Blanc (`white`) | Néon | Troisième palette. |
+| Quatrième jeu | `fourth_set` | choix : Glace (`ice`), Braise (`ember`), Néon (`neon`), Or (`gold`), Violet (`violet`), Acide (`acid`), Coucher de soleil (`sunset`), Océan (`ocean`), Rose (`rose`), Sang (`blood`), Forêt (`forest`), Aurore (`aurora`), Cuivre (`copper`), Bonbon (`candy`), Acier (`steel`), Blanc (`white`) | Or | Quatrième palette. |

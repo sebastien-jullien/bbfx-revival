@@ -173,25 +173,26 @@ static std::vector<std::string> scanLuaDir(const std::string& dir) {
 namespace {
 const std::string kDeliveredPresets = "lua/presets", kDeliveredScenes = "lua/scenes";      // effets et scènes jouables
 std::string savedPresets() { return UserPaths::documentsDir("presets").string(); }
+std::string writtenScenes() { return UserPaths::documentsDir("scenes").string(); }        // voir SceneCode
 /// Un preset personnel qui porte le nom d'un livré se demande par ce nom-là : ni l'un ni l'autre n'est caché.
 const std::string kMine = " (mine)";
 } // namespace
 
 const std::vector<std::string>& ResourceEnumerator::listPresets() {
     static std::vector<std::string> sPresets;
-    static std::array<std::filesystem::file_time_type, 3> scanned;
+    static std::array<std::filesystem::file_time_type, 4> scanned;
     std::error_code ec;
     const std::array changed{std::filesystem::last_write_time(kDeliveredPresets, ec),
                              std::filesystem::last_write_time(kDeliveredScenes, ec),
-                             std::filesystem::last_write_time(savedPresets(), ec)};
+                             std::filesystem::last_write_time(savedPresets(), ec),
+                             std::filesystem::last_write_time(writtenScenes(), ec)};
     if (sPresets.empty() || changed != scanned) {
         scanned = changed;
         sPresets = scanLuaDir(kDeliveredPresets);
         for (auto& name : scanLuaDir(kDeliveredScenes)) sPresets.push_back(std::move(name));
         std::sort(sPresets.begin(), sPresets.end());
-        const auto delivered = sPresets;
-        for (const auto& name : scanLuaDir(savedPresets()))
-            sPresets.push_back(std::binary_search(delivered.begin(), delivered.end(), name) ? name + kMine : name);
+        for (const auto& folder : {savedPresets(), writtenScenes()})
+            for (const auto& name : scanLuaDir(folder)) sPresets.push_back(nameOfPreset(folder + "/" + name + ".lua"));
         std::sort(sPresets.begin(), sPresets.end());
         sPresets.erase(std::unique(sPresets.begin(), sPresets.end()), sPresets.end());
     }
@@ -201,12 +202,22 @@ const std::vector<std::string>& ResourceEnumerator::listPresets() {
 std::string ResourceEnumerator::presetFile(const std::string& name) {
     // Un nom, jamais un chemin : il arrive aussi du réseau (OSC) et des projets.
     if (name.empty() || name.find_first_of("/\\:") != std::string::npos) return {};
-    std::error_code ec;
-    for (const auto& folder : {kDeliveredPresets, kDeliveredScenes})
-        if (const std::string file = folder + "/" + name + ".lua"; std::filesystem::exists(file, ec)) return file;
-    const std::string mine = savedPresetFile(name);
-    if (name.ends_with(kMine) && !std::filesystem::exists(mine, ec)) return savedPresetFile(name.substr(0, name.size() - kMine.size()));
-    return mine;
+    const auto in = [](std::initializer_list<std::string> folders, const std::string& wanted) -> std::string {
+        std::error_code ec;
+        for (const auto& folder : folders)
+            if (std::string file = folder + "/" + wanted + ".lua"; std::filesystem::exists(file, ec)) return file;
+        return {};
+    };
+    if (auto file = in({kDeliveredPresets, kDeliveredScenes, savedPresets(), writtenScenes()}, name); !file.empty()) return file;
+    if (name.ends_with(kMine))
+        if (auto file = in({savedPresets(), writtenScenes()}, name.substr(0, name.size() - kMine.size())); !file.empty()) return file;
+    return savedPresetFile(name);
+}
+
+std::string ResourceEnumerator::nameOfPreset(const std::string& file) {
+    const std::filesystem::path path(file);
+    const auto name = path.stem().string();
+    return std::filesystem::path(presetFile(name)) == path ? name : name + kMine;
 }
 
 std::string ResourceEnumerator::savedPresetFile(const std::string& name) {

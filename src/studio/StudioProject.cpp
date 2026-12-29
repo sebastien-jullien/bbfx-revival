@@ -1,5 +1,7 @@
 // StudioProject.cpp — projets : enregistrer, ouvrir, sauvegarde automatique, projet modifié
 #include "LearnBindingManager.h"
+#include "panels/PanelText.h"
+#include "../core/Language.h"
 #include "StudioApp.h"
 #include "commands/GraphCommands.h"
 #include "commands/NodeCommands.h"
@@ -140,6 +142,7 @@ void StudioApp::setPerformanceMode(bool on) {
     if (on && !mPerformanceModePanel->isLive()) mPerformanceModePanel->captureRest();
     mRestRevision = CommandManager::instance().revision();   // les gestes du spectacle ne comptent pas
     mPerformanceMode = on;
+    mShowAssistantLive = false;                 // fermé d'office : le spectacle a toute la place
     if (on) return;
     // Les zones déplacées par les scènes jouées ne sont pas une modification du projet.
     const std::size_t before = mStageHash, after = documentMark().stage;
@@ -186,7 +189,7 @@ void StudioApp::panic(bool all) {
     mSharedShow->tellPanic(all);
     mTakes->notePanic(all);
     auto run = [this, all] {
-        const std::string title = all ? "PANIC ALL" : "PANIC";
+        const std::string title = tr(all ? "PANIC ALL" : "PANIC");
         auto command = mPerformanceModePanel->panicCommand(title);
         if (all) {
             auto before = std::make_shared<OutputManager::Projection>();
@@ -217,7 +220,7 @@ void StudioApp::panic(bool all) {
         const auto settle = [this] { mChordFade.stop(); mKeepRest = true; };
         command->add(std::make_unique<LambdaCommand>(title, settle, settle));
         CommandManager::instance().execute(std::move(command));
-        ToastSystem::instance().toast(title + " - Ctrl+Z to undo");
+        ToastSystem::instance().toast(trWith("{} - Ctrl+Z to undo", title));
         std::cout << "[" << title << "] scene at rest" << std::endl;
     };
     // Des nœuds partent : jamais pendant le dessin de l'interface.
@@ -293,7 +296,7 @@ void StudioApp::followDetectedTempo() {
 bool StudioApp::openSceneScript(const std::string& path, const std::string& title) {
     auto loaded = mLua.safe_script_file(path, sol::script_pass_on_error);
     if (!loaded.valid() || loaded.get_type() != sol::type::table) {
-        reportUnopened(title, loaded.valid() ? "the file does not return a table" : luaErrorText(loaded));
+        reportUnopened(title, loaded.valid() ? tr("the file does not return a table") : luaErrorText(loaded));
         return false;
     }
     return openSceneTable(loaded.get<sol::table>(), path, title);
@@ -301,7 +304,7 @@ bool StudioApp::openSceneScript(const std::string& path, const std::string& titl
 
 void StudioApp::reportUnopened(const std::string& title, const std::string& why) {
     std::cerr << "[Studio] Cannot open " << title << ": " << why << std::endl;
-    ToastSystem::instance().toast("Cannot open " + title + ": " + why, ToastSeverity::Error, 8.0f);
+    ToastSystem::instance().toast(trWith("Cannot open {}: {}", title, why), ToastSeverity::Error, 8.0f);
 }
 
 bool StudioApp::openSceneTable(const sol::table& scene, const std::string& path, const std::string& title) {
@@ -483,7 +486,7 @@ void StudioApp::applyState(const ProjectSerializer::ProjectState& state) {
     if (state.musicJson.is_object()) restore("music", [&] {
         Music::instance().fromJson(state.musicJson);
         if (const auto& path = Music::instance().getPath(); !std::filesystem::is_regular_file(path))
-            throw std::runtime_error("the track is missing: " + path);
+            throw std::runtime_error(trWith("the track is missing: {}", path));
     });
     if (state.renderJson.is_object()) restore("render", [&] {
         mEngine->setHdr(state.renderJson.value("pipeline", "classic") == "hdr");
@@ -529,7 +532,7 @@ bool StudioApp::openDocument(const std::string& path) {
     ProjectSerializer::Document document;
     if (!mSerializer.read(path, document)) {
         std::cerr << "[Studio] Load failed: " << path << ": " << mSerializer.getLastError() << std::endl;
-        ToastSystem::instance().toast("Cannot open " + path + ": " + mSerializer.getLastError(), ToastSeverity::Error, 8.0f);
+        ToastSystem::instance().toast(trWith("Cannot open {}: {}", path, mSerializer.getLastError()), ToastSeverity::Error, 8.0f);
         return false;
     }
     placeDocument(document, path);
@@ -544,7 +547,7 @@ void StudioApp::placeDocument(ProjectSerializer::Document& document, const std::
     // Avant les nœuds, qui peuvent porter une matière créée pour ce projet.
     if (const auto materials = document.state.extraJson.find("materials"); materials != document.state.extraJson.end()) {
         try { MaterialEdits::instance().fromJson(*materials); }
-        catch (const std::exception& e) { mSerializer.addProblem(std::string("materials: ") + e.what()); }
+        catch (const std::exception& e) { mSerializer.addProblem(trWith("materials: {}", e.what())); }
     }
     mSerializer.build(document, mLua);
     applyState(document.state);
@@ -575,7 +578,9 @@ void StudioApp::askAboutCode() {
     std::cout << "[Studio] " << held.size() << " node(s) hold Lua code never allowed on this PC: it does not run" << std::endl;
     // Pendant un spectacle, une question cacherait l'image de commande : un message suffit.
     if (mPerformanceMode)
-        ToastSystem::instance().toast(std::to_string(held.size()) + " Lua node(s) do not run: their code was never allowed on this PC. Leave Performance mode and select them to allow it",
+        ToastSystem::instance().toast(trCounted(static_cast<long long>(held.size()),
+            "%d Lua node does not run: its code was never allowed on this PC. Leave Performance mode and select it to allow it",
+            "%d Lua nodes do not run: their code was never allowed on this PC. Leave Performance mode and select them to allow it"),
                                       ToastSeverity::Warning, 8.0f);
     else mShowCodeDialog = true;
 }
@@ -586,29 +591,29 @@ void StudioApp::allowCode() {
 }
 
 void StudioApp::renderCodeDialog() {
-    static const char* const kTitle = "Lua Code in This Project";
+    static const char* const kTitle = trLater("Lua Code in This Project");
     if (std::exchange(mShowCodeDialog, false)) ImGui::OpenPopup(kTitle);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-    mAskingCode = ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize);
+    mAskingCode = ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (!mAskingCode) return;
     const auto held = heldCode();
     if (held.empty()) ImGui::CloseCurrentPopup();   // autre projet ouvert entre-temps
-    ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "This project contains Lua code that was never allowed on this PC.");
+    ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, tr("This project contains Lua code that was never allowed on this PC."));
     ImGui::Spacing();
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
-    ImGui::TextUnformatted("Such code can read, change and delete your files. Allow it only if you know who made this project. "
-                           "Until then these nodes do nothing, and the rest of the project works.");
+    ImGui::TextUnformatted(tr("Such code can read, change and delete your files. Allow it only if you know who made this project. "
+                           "Until then these nodes do nothing, and the rest of the project works."));
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
     for (std::size_t i = 0; i < held.size() && i < 8; ++i) ImGui::BulletText("%s", held[i]->getName().c_str());
-    if (held.size() > 8) ImGui::TextDisabled("and %d more", static_cast<int>(held.size()) - 8);
+    if (held.size() > 8) ImGui::TextDisabled(tr("and %d more"), static_cast<int>(held.size()) - 8);
     ImGui::Spacing();
-    ImGui::TextDisabled("Select a node to read its code in the Inspector.");
+    ImGui::TextDisabled(tr("Select a node to read its code in the Inspector."));
     ImGui::Separator();
-    if (ImGui::Button("Keep it off")) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(trLabel("Keep it off"))) ImGui::CloseCurrentPopup();
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
-    if (ImGui::Button("Allow this code")) {
+    if (ImGui::Button(trLabel("Allow this code"))) {
         mBetweenFrames.push_back([this] { allowCode(); });
         ImGui::CloseCurrentPopup();
     }
@@ -619,7 +624,7 @@ bool StudioApp::saveProject(const std::string& path) {
     if (path.empty()) return false;
     if (!mSerializer.save(path, captureState())) {
         std::cerr << "[Studio] Save failed: " << path << ": " << mSerializer.getLastError() << std::endl;
-        ToastSystem::instance().toast("Not saved: " + path + ": " + mSerializer.getLastError(), ToastSeverity::Error, 8.0f);
+        ToastSystem::instance().toast(trWith("Not saved: {}: {}", path, mSerializer.getLastError()), ToastSeverity::Error, 8.0f);
         return false;
     }
     mProjectPath = path;
@@ -649,8 +654,8 @@ std::string StudioApp::chooseFile(bool save) {
         return path;
     }
     static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0All Files\0*.*\0";
-    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Project");
-    return saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Project As",
+    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, tr("Open BBFx Project"));
+    return saveFileDialog(mEngine->getSDLWindow(), filter, tr("Save BBFx Project As"),
                           mProjectPath.empty() ? "project.bbfx-project" : mProjectPath.c_str());
 }
 
@@ -670,8 +675,8 @@ std::string StudioApp::chooseSetFile(bool save) {
         return path;
     }
     static const char* filter = "BBFx Set (*.bbfx-set)\0*.bbfx-set\0All Files\0*.*\0";
-    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, "Open BBFx Set");
-    return saveFileDialog(mEngine->getSDLWindow(), filter, "Save BBFx Set As", (UserPaths::documentsDir("sets") / "set.bbfx-set").string().c_str());
+    if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, tr("Open BBFx Set"));
+    return saveFileDialog(mEngine->getSDLWindow(), filter, tr("Save BBFx Set As"), (UserPaths::documentsDir("sets") / "set.bbfx-set").string().c_str());
 }
 
 void StudioApp::openSegment(const SetEditorPanel::Segment& segment) {
@@ -710,7 +715,7 @@ void StudioApp::rememberProject(const std::string& path) {
 
 void StudioApp::updateTitle() {
     std::string title = "BBFx Studio v" + std::string(BBFX_VERSION_STRING) + " - ";
-    title += !mProjectPath.empty() ? mProjectPath : !mSceneTitle.empty() ? mSceneTitle : "Untitled";
+    title += !mProjectPath.empty() ? mProjectPath : !mSceneTitle.empty() ? mSceneTitle : tr("Untitled");
     if (mModified) title += " *";
     if (title == mWindowTitle) return;
     mWindowTitle = title;
@@ -778,7 +783,7 @@ void StudioApp::followProjectState() {
         const auto& known = mSerializer.problems();
         for (const auto& name : animator->getRegisteredNodeNames()) {
             const auto* node = animator->getRegisteredNode(name);
-            const auto start = "Node '" + name + "': ";
+            const auto start = trWith("Node '{}': {}", name, "");
             for (const auto& missing : missingResources(*node)) mSerializer.addProblem(start + missing);
             const auto error = node->getErrorText();
             if (!error.empty() && std::none_of(known.begin(), known.end(), [&](const auto& p) { return p.rfind(start, 0) == 0; }))
@@ -786,7 +791,7 @@ void StudioApp::followProjectState() {
         }
         if (!known.empty()) {
             mShowLoadReport = true;
-            ToastSystem::instance().toast(std::to_string(known.size()) + " element(s) could not be restored", ToastSeverity::Warning, 6.0f);
+            ToastSystem::instance().toast(trCounted(static_cast<long long>(known.size()), "%d item could not be restored", "%d items could not be restored"), ToastSeverity::Warning, 6.0f);
         }
         markSaved();
         mPerformanceModePanel->captureRest();
@@ -810,20 +815,20 @@ void StudioApp::leaveProject(std::function<void()> next) {
 
 void StudioApp::renderLeaveDialog() {
     if (!mAfterLeave) return;
-    static constexpr const char* kTitle = "Unsaved changes";
+    static constexpr const char* kTitle = trLater("Unsaved changes");
     if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::Text("Save the changes made to this project?");
-    ImGui::TextDisabled("%s", mProjectPath.empty() ? "(never saved)" : mProjectPath.c_str());
+    if (!ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::Text(tr("Save the changes made to this project?"));
+    ImGui::TextDisabled("%s", mProjectPath.empty() ? tr("(never saved)") : mProjectPath.c_str());
     ImGui::Spacing();
     auto answer = std::exchange(mLeaveAnswer, LeaveAnswer::None);
-    if (ImGui::Button("Save", {130, 0})) answer = LeaveAnswer::Save;
+    if (wideButton(trLabel("Save"), 130.0f)) answer = LeaveAnswer::Save;
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
-    if (ImGui::Button("Don't save", {130, 0})) answer = LeaveAnswer::Discard;
+    if (wideButton(trLabel("Don't save"), 130.0f)) answer = LeaveAnswer::Discard;
     ImGui::SameLine();
-    if (ImGui::Button("Cancel", {130, 0})) answer = LeaveAnswer::Cancel;
+    if (wideButton(trLabel("Cancel"), 130.0f)) answer = LeaveAnswer::Cancel;
     if (answer != LeaveAnswer::None) {
         const auto next = std::exchange(mAfterLeave, nullptr);
         ImGui::CloseCurrentPopup();
@@ -837,9 +842,9 @@ void StudioApp::renderLoadReport() {
     if (!mShowLoadReport) return;
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({640, 280}, ImGuiCond_Appearing);
-    if (ImGui::Begin("Loading report", &mShowLoadReport, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::TextWrapped("These elements could not be restored. The rest of the project is loaded, and saving keeps "
-                           "their settings and links.");
+    if (ImGui::Begin(trLabel("Loading report"), &mShowLoadReport, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::TextWrapped(tr("These elements could not be restored. The rest of the project is loaded, and saving keeps "
+                           "their settings and links."));
         ImGui::Separator();
         if (ImGui::BeginChild("##problems", {0, -ImGui::GetFrameHeightWithSpacing()}))
             for (const auto& problem : mSerializer.problems()) {
@@ -847,19 +852,19 @@ void StudioApp::renderLoadReport() {
                 ImGui::TextWrapped("%s", problem.c_str());
             }
         ImGui::EndChild();
-        if (ImGui::Button("Close", {120, 0})) mShowLoadReport = false;
+        if (wideButton(trLabel("Close"), 120.0f)) mShowLoadReport = false;
         auto& music = Music::instance();
         if (!music.getPath().empty() && !music.isLoading() && !music.isReady()) {
             ImGui::SameLine();
-            if (ImGui::Button("Find the track..."))
-                if (const auto path = pickFile(AudioClip::kFileFilter, "Find the track"); !path.empty()) {
+            if (ImGui::Button(trLabel("Find the track...")))
+                if (const auto path = pickFile(AudioClip::kFileFilter, tr("Find the track")); !path.empty()) {
                     // Même place dans le projet : retard, volume et grille corrigée restent.
                     auto j = music.toJson();
                     const std::string expected = j.value("sha256", "");
                     j["path"] = path;
                     music.fromJson(j);
                     if (!expected.empty() && Sha256::hashFile(path) != expected)
-                        ToastSystem::instance().toast("This is not the same recording: check that the grid still fits.", ToastSeverity::Warning, 8.0f);
+                        ToastSystem::instance().toast(tr("This is not the same recording: check that the grid still fits."), ToastSeverity::Warning, 8.0f);
                     CommandManager::instance().touch();
                 }
         }
@@ -928,7 +933,7 @@ void StudioApp::autoSaveNow() {
     }
     if (!mSerializer.save(path, captureState(), ProjectSerializer::SaveKind::Autosave)) {
         std::cerr << "[Studio] Auto-save failed: " << path << ": " << mSerializer.getLastError() << std::endl;
-        ToastSystem::instance().toast("Auto-save failed: " + mSerializer.getLastError(), ToastSeverity::Warning, 6.0f);
+        ToastSystem::instance().toast(trWith("Auto-save failed: {}", mSerializer.getLastError()), ToastSeverity::Warning, 6.0f);
         return;
     }
     mAutosavedMark = mark;

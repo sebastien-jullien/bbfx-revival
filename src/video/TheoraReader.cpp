@@ -1,4 +1,5 @@
 #include "TheoraReader.h"
+#include "../core/Language.h"
 #include <cstring>
 #include <filesystem>
 #include <iostream>
@@ -35,18 +36,18 @@ void TheoraReader::readHeaders() {
         try {
             readPacket(packet);
         } catch (const OggEOF&) {
-            throw OggException(getFileSize() == 0 ? "The file is empty: " + getFilename()
-                                                  : "Not a Theora video, or a truncated one: " + getFilename());
+            throw OggException(getFileSize() == 0 ? trWith("The file is empty: {}", getFilename())
+                                                  : trWith("Not a Theora video, or a truncated one: {}", getFilename()));
         }
         const int ret = th_decode_headerin(&mInfo, &mComment, &mSetup, &packet);
-        if (ret < 0) throw OggException("Not a Theora video, or a damaged one: " + getFilename());
+        if (ret < 0) throw OggException(trWith("Not a Theora video, or a damaged one: {}", getFilename()));
         if (ret > 0) ++headers;
     }
     resetDecoder();
-    if (!mDecoder) throw OggException("Unsupported or damaged Theora video: " + getFilename());
+    if (!mDecoder) throw OggException(trWith("Unsupported or damaged Theora video: {}", getFilename()));
     mDataStartOffset = consumedOffset();
     requireSeekMap();
-    if (mSeekMap.empty()) throw OggException("No readable frame in this video: " + getFilename());
+    if (mSeekMap.empty()) throw OggException(trWith("No readable frame in this video: {}", getFilename()));
 }
 
 bool TheoraReader::readFrame(th_ycbcr_buffer ycbcr) {

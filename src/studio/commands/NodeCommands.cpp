@@ -1,4 +1,5 @@
 #include "NodeCommands.h"
+#include "../../core/Language.h"
 #include "../NodeTypeRegistry.h"
 #include "../panels/NodeEditorPanel.h"
 #include "../nodes/SceneNode.h"
@@ -8,8 +9,11 @@
 #include "../../core/Stage.h"
 #include <algorithm>
 #include <iostream>
+#include <map>
 
 namespace bbfx {
+
+using nlohmann::json;
 
 // Deferred deletion queue
 std::vector<std::string> gPendingDeletes;
@@ -114,8 +118,21 @@ void CreateNodeCommand::undo() {
     mCreated = false;
 }
 
+std::unique_ptr<CreateNodeCommand> addNode(const std::string& type, const std::string& name, sol::state& lua, json saved) {
+    static const std::map<std::string, json> places = {{"LightNode", {{"position", {60, 80, 120}}, {"direction", {-0.6, -0.8, -1.2}}}}};
+    if (const auto it = places.find(type); it != places.end()) {
+        const auto given = saved.is_object() ? saved.value("settings", json::object()) : json::object();
+        // Une place choisie par l'appelant est la sienne : la direction qui vise le centre n'irait plus avec.
+        const bool placed = given.contains("position") || (given.contains("position.x") && given.contains("position.y") && given.contains("position.z"));
+        if (!placed)
+            for (const auto& [setting, value] : it->second.items())
+                if (!given.contains(setting)) saved["settings"][setting] = value;
+    }
+    return std::make_unique<CreateNodeCommand>(type, name, lua, std::move(saved));
+}
+
 std::string CreateNodeCommand::description() const {
-    return "Create " + mTypeName + " '" + mNodeName + "'";
+    return trWith("Create {} '{}'", Language::instance().nodeName(mTypeName), mNodeName);
 }
 
 // ── DeleteNodeCommand ────────────────────────────────────────────────────────
@@ -182,15 +199,16 @@ void DeleteNodeCommand::undo() {
 }
 
 std::string DeleteNodeCommand::description() const {
-    return "Delete '" + mNodeName + "'";
+    return trWith("Delete '{}'", mNodeName);
 }
 
 // ── Gestes sur plusieurs nœuds ───────────────────────────────────────────────
 
 namespace {
 
-std::string titleOf(const char* verb, const std::vector<std::string>& names) {
-    return names.size() == 1 ? verb + (" '" + names[0] + "'") : verb + (" " + std::to_string(names.size()) + " nodes");
+/// Un titre pour un nœud, qui reçoit son nom, et un pour plusieurs, qui reçoit leur nombre.
+std::string titleOf(const char* one, const char* many, const std::vector<std::string>& names) {
+    return names.size() == 1 ? trWith(one, names[0]) : trWith(many, names.size());
 }
 
 /// Nœuds inscrits parmi ces noms, sans l'horloge.
@@ -219,7 +237,7 @@ std::vector<std::string> withSceneMembers(const std::vector<std::string>& names)
 void deleteNodes(const std::vector<std::string>& names, sol::state& lua) {
     const auto targets = ordinaryNodes(withSceneMembers(names));
     if (targets.empty()) return;
-    auto compound = std::make_unique<CompoundCommand>(titleOf("Delete", targets));
+    auto compound = std::make_unique<CompoundCommand>(titleOf("Delete '{}'", "Delete {} nodes", targets));
     for (const auto& name : targets) compound->add(std::make_unique<DeleteNodeCommand>(name, lua));
     CommandManager::instance().execute(std::move(compound));
 }
@@ -233,7 +251,7 @@ std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vecto
     const auto taken = [&](const std::string& name) {
         return std::any_of(copies.begin(), copies.end(), [&](const auto& c) { return c.second == name; });
     };
-    auto compound = std::make_unique<CompoundCommand>(titleOf("Duplicate", sources));
+    auto compound = std::make_unique<CompoundCommand>(titleOf("Duplicate '{}'", "Duplicate {} nodes", sources));
     for (const auto& name : sources) {
         auto* node = animator->getRegisteredNode(name);
         std::string copy = animator->uniqueNodeName(name + "_copy");
@@ -259,14 +277,14 @@ void toggleNodesVisible(const std::vector<std::string>& names) {
     const auto targets = ordinaryNodes(names);
     if (targets.empty()) return;
     const bool show = !Animator::instance()->getRegisteredNode(targets[0])->isUserVisible();
-    auto compound = std::make_unique<CompoundCommand>(titleOf(show ? "Show" : "Hide", targets));
+    auto compound = std::make_unique<CompoundCommand>(show ? titleOf("Show '{}'", "Show {} nodes", targets) : titleOf("Hide '{}'", "Hide {} nodes", targets));
     for (const auto& name : targets) {
         const auto set = [name](bool visible) {
             return [name, visible] {
                 if (auto* node = Animator::instance()->getRegisteredNode(name)) node->setUserVisible(visible);
             };
         };
-        compound->add(std::make_unique<LambdaCommand>(show ? "Show" : "Hide", set(show),
+        compound->add(std::make_unique<LambdaCommand>(show ? tr("Show") : tr("Hide"), set(show),
                                                       set(Animator::instance()->getRegisteredNode(name)->isUserVisible())));
     }
     CommandManager::instance().execute(std::move(compound));

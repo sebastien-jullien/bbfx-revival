@@ -1,4 +1,6 @@
 #include "GamepadPanel.h"
+#include "../assistant/Pointer.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <array>
@@ -26,12 +28,22 @@ constexpr float  kDeadzone         = 0.15f;
 const char* buttonName(int b) {
     static const char* kNames[] = {
         "A", "B", "X", "Y",
-        "Back", "Guide", "Start",
+        trLater("Back"), "Guide", "Start",
         "L3", "R3", "L1", "R1",
-        "Up", "Down", "Left", "Right",
+        trLater("Up"), trLater("Down"), trLater("Left"), trLater("Right"),
     };
-    if (b >= 0 && b < IM_ARRAYSIZE(kNames)) return kNames[b];
+    if (b >= 0 && b < IM_ARRAYSIZE(kNames)) return tr(kNames[b]);
     return "?";
+}
+
+const char* powerText(GamepadManager::PowerState state) {
+    switch (state) {
+        case GamepadManager::PowerState::OnBattery: return tr("on battery");
+        case GamepadManager::PowerState::NoBattery: return tr("no battery");
+        case GamepadManager::PowerState::Charging:  return tr("charging");
+        case GamepadManager::PowerState::Charged:   return tr("charged");
+        default:                                    return tr("battery level unknown");
+    }
 }
 
 ImU32 batteryColor(int pct) {
@@ -148,7 +160,7 @@ void GamepadPanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 720, 600 }, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Gamepad##gp_panel", open)) {
+    if (!ImGui::Begin(trLabel("Gamepad##gp_panel"), open)) {
         ImGui::End();
         return;
     }
@@ -156,7 +168,7 @@ void GamepadPanel::render(bool* open) {
     GamepadManager& g = gp();
     int count = g.getCount();
     if (count == 0) {
-        ImGui::TextDisabled("No gamepad detected. Plug in a controller and try again.");
+        ImGui::TextDisabled(tr("No gamepad detected. Plug in a controller and try again."));
         ImGui::End();
         return;
     }
@@ -176,7 +188,7 @@ void GamepadPanel::render(bool* open) {
         ptrs.reserve(names.size());
         for (auto& n : names) ptrs.push_back(n.c_str());
         ImGui::SetNextItemWidth(320);
-        ImGui::Combo("Gamepad", &mIndex, ptrs.data(), static_cast<int>(ptrs.size()));
+        ImGui::Combo(trLabel("Gamepad"), &mIndex, ptrs.data(), static_cast<int>(ptrs.size()));
     }
 
     renderHeader(g);
@@ -199,32 +211,32 @@ void GamepadPanel::render(bool* open) {
 }
 
 void GamepadPanel::renderHeader(GamepadManager& g) {
-    auto type = g.getType(mIndex);
-    ImGui::Text("%s  -  %s", g.getName(mIndex).c_str(),
-                GamepadManager::typeName(type));
+    const auto type = g.getType(mIndex);
+    ImGui::Text("%s  -  %s", g.getName(mIndex).c_str(), type == GamepadManager::Type::Generic ? tr("Generic") : GamepadManager::typeName(type));
 
-    // Battery bar
-    int pct = g.getBatteryPercent(mIndex);
-    auto state = g.getBatteryState(mIndex);
-    ImGui::SameLine(ImGui::GetContentRegionAvail().x - 220);
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    ImVec2 p = ImGui::GetCursorScreenPos();
-    float barW = 160.0f, barH = 18.0f;
-    dl->AddRect(p, { p.x + barW, p.y + barH }, IM_COL32(120,120,120,255), 2.0f, 0, 1.0f);
-    if (pct >= 0) {
-        float w = (barW - 4) * (pct / 100.0f);
-        dl->AddRectFilled({ p.x + 2, p.y + 2 }, { p.x + 2 + w, p.y + barH - 2 },
-                          batteryColor(pct), 1.0f);
+    // La batterie, au bout de la ligne : la barre n'est là que si la manette dit où elle en est.
+    const int charge = g.getBatteryPercent(mIndex);
+    std::string said = powerText(g.getBatteryState(mIndex));
+    if (charge >= 0) said = std::to_string(charge) + "%  " + said;
+    const ImVec2 bar{charge >= 0 ? 120.0f : 0.0f, ImGui::GetTextLineHeight()};
+    const float gap = charge >= 0 ? ImGui::GetStyle().ItemSpacing.x : 0.0f;
+    ImGui::SameLine();
+    const float place = ImGui::GetContentRegionMax().x - bar.x - gap - ImGui::CalcTextSize(said.c_str()).x;
+    if (place > ImGui::GetCursorPosX()) ImGui::SetCursorPosX(place);
+    else ImGui::NewLine();
+    if (charge >= 0) {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        auto* drawn = ImGui::GetWindowDrawList();
+        drawn->AddRect(at, {at.x + bar.x, at.y + bar.y}, IM_COL32(120, 120, 120, 255), 2.0f, 0, 1.0f);
+        drawn->AddRectFilled({at.x + 2, at.y + 2}, {at.x + 2 + (bar.x - 4) * static_cast<float>(charge) / 100.0f, at.y + bar.y - 2}, batteryColor(charge), 1.0f);
+        ImGui::Dummy(bar);
+        ImGui::SameLine();
     }
-    char buf[64];
-    if (pct < 0) std::snprintf(buf, sizeof(buf), "  ?  (%s)", GamepadManager::powerStateName(state));
-    else         std::snprintf(buf, sizeof(buf), " %d%%  (%s)", pct, GamepadManager::powerStateName(state));
-    ImGui::SetCursorScreenPos({ p.x + barW + 4, p.y });
-    ImGui::Text("%s", buf);
+    ImGui::TextUnformatted(said.c_str());
 }
 
 void GamepadPanel::renderSticks(GamepadManager& g) {
-    ImGui::Text("Sticks");
+    ImGui::Text(tr("Sticks"));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
     float radius = 60.0f;
@@ -237,14 +249,14 @@ void GamepadPanel::renderSticks(GamepadManager& g) {
 
     ImVec2 cL{ p.x + radius + 10,                  p.y + radius + 18 };
     ImVec2 cR{ p.x + radius * 3 + spacing + 10,    p.y + radius + 18 };
-    drawStick(dl, cL, radius, lx, ly, "Left");
-    drawStick(dl, cR, radius, rx, ry, "Right");
+    drawStick(dl, cL, radius, lx, ly, tr("Left"));
+    drawStick(dl, cR, radius, rx, ry, tr("Right"));
 
     ImGui::Dummy({ radius * 4 + spacing + 20, radius * 2 + 26 });
 }
 
 void GamepadPanel::renderTriggers(GamepadManager& g) {
-    ImGui::Text("Triggers");
+    ImGui::Text(tr("Triggers"));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImVec2 p = ImGui::GetCursorScreenPos();
 
@@ -258,7 +270,7 @@ void GamepadPanel::renderTriggers(GamepadManager& g) {
 }
 
 void GamepadPanel::renderButtons(GamepadManager& g) {
-    ImGui::Text("Buttons");
+    ImGui::Text(tr("Buttons"));
     ImVec2 cellSz{ 56.0f, 24.0f };
     int cols = 5;
     for (int i = 0; i < kStickButtonCount; ++i) {
@@ -276,9 +288,9 @@ void GamepadPanel::renderButtons(GamepadManager& g) {
 }
 
 void GamepadPanel::renderGyroSphere(GamepadManager& g, double dt) {
-    ImGui::Text("Gyroscope");
+    ImGui::Text(tr("Gyroscope"));
     if (!g.hasGyro(mIndex)) {
-        ImGui::TextDisabled("  (this controller has no gyro sensor)");
+        ImGui::TextDisabled(tr("  (this controller has no gyro sensor)"));
         return;
     }
     float gx, gy, gz;
@@ -303,20 +315,20 @@ void GamepadPanel::renderGyroSphere(GamepadManager& g, double dt) {
     ImGui::Dummy({ size + 20, size + 20 });
     ImGui::SameLine();
     ImGui::BeginGroup();
-    ImGui::Text("Live (deg/s)");
+    ImGui::Text(tr("Live (deg/s)"));
     ImGui::Text("  X: %+6.1f", gx);
     ImGui::Text("  Y: %+6.1f", gy);
     ImGui::Text("  Z: %+6.1f", gz);
-    if (ImGui::SmallButton("Reset rotation")) {
+    if (ImGui::SmallButton(trLabel("Reset rotation"))) {
         mGyroAccumX = mGyroAccumY = mGyroAccumZ = 0.0f;
     }
     ImGui::EndGroup();
 }
 
 void GamepadPanel::renderTouchpad(GamepadManager& g) {
-    ImGui::Text("Touchpad");
+    ImGui::Text(tr("Touchpad"));
     if (!g.hasTouchpad(mIndex)) {
-        ImGui::TextDisabled("  (no touchpad on this controller)");
+        ImGui::TextDisabled(tr("  (no touchpad on this controller)"));
         return;
     }
     GamepadManager::TouchFinger f[2];
@@ -344,16 +356,16 @@ void GamepadPanel::renderTouchpad(GamepadManager& g) {
 }
 
 void GamepadPanel::renderLED(GamepadManager& g, double now) {
-    ImGui::Text("Light bar (LED)");
+    ImGui::Text(tr("Light bar (LED)"));
     if (!g.hasLED(mIndex)) {
-        ImGui::TextDisabled("  (no addressable LED on this controller)");
+        ImGui::TextDisabled(tr("  (no addressable LED on this controller)"));
         return;
     }
     ImGui::PushID("led");
     ImGui::SetNextItemWidth(200);
     ImGui::ColorEdit3("##ledColor", mLedRgb);
     ImGui::SameLine();
-    if (ImGui::Button("Apply")) {
+    if (ImGui::Button(trLabel("Apply"))) {
         g.setLED(mIndex,
                   (uint8_t)std::round(mLedRgb[0] * 255.0f),
                   (uint8_t)std::round(mLedRgb[1] * 255.0f),
@@ -377,21 +389,21 @@ void GamepadPanel::renderLED(GamepadManager& g, double now) {
 }
 
 void GamepadPanel::renderTestButtons(GamepadManager& g, double now) {
-    ImGui::Text("Tests");
-    if (ImGui::Button("Rumble test")) {
+    ImGui::Text(tr("Tests"));
+    if (ImGui::Button(trLabel("Rumble test"))) {
         g.rumble(mIndex, 0.5f, 0.8f, 500);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Trigger rumble test")) {
+    if (ImGui::Button(trLabel("Trigger rumble test"))) {
         g.rumbleTriggers(mIndex, 0.7f, 0.7f, 500);
     }
     ImGui::SameLine();
-    if (ImGui::Button("LED cycle 3s")) {
+    if (ImGui::Button(trLabel("LED cycle 3s"))) {
         mLedCycling    = true;
         mLedCycleStart = now;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Stop rumble")) {
+    if (ImGui::Button(trLabel("Stop rumble"))) {
         g.stopRumble(mIndex);
     }
 }
@@ -404,9 +416,9 @@ struct ShippedPreset {
     const char* path;
 };
 const ShippedPreset kShippedPresets[] = {
-    { "PS5 DualSense - VJ default", "resources/mappings/ps5_vj_default.bbfx-gamepad-mapping" },
-    { "Xbox - DJ setup",            "resources/mappings/xbox_dj_setup.bbfx-gamepad-mapping"  },
-    { "Switch Pro - Performance",   "resources/mappings/switchpro_performance.bbfx-gamepad-mapping" },
+    { trLater("PS5 DualSense - VJ default"), "resources/mappings/ps5_vj_default.bbfx-gamepad-mapping" },
+    { trLater("Xbox - DJ setup"),          "resources/mappings/xbox_dj_setup.bbfx-gamepad-mapping"  },
+    { trLater("Switch Pro - Performance"),   "resources/mappings/switchpro_performance.bbfx-gamepad-mapping" },
 };
 } // namespace
 
@@ -414,7 +426,7 @@ void GamepadPanel::applyProfile(const std::string& path) {
     GamepadMappingProfile profile;
     std::string error;
     if (!profile.loadFromFile(path, error)) {
-        ToastSystem::instance().toast("Mapping load failed: " + error, ToastSeverity::Error, 5.0f);
+        ToastSystem::instance().toast(trWith("Mapping load failed: {}", error), ToastSeverity::Error, 5.0f);
         return;
     }
     // Les liaisons du profil prennent la place de celles de la manette ; MIDI et clavier restent.
@@ -437,27 +449,28 @@ void GamepadPanel::applyProfile(const std::string& path) {
         ++applied;
         if (binding.target.node != LearnBindingManager::kPerformance && !findInput(binding.target)) ++missing;
     }
-    std::string said = "Applied mapping: " + profile.name + " (" + std::to_string(applied) + " bindings";
-    if (missing) said += ", " + std::to_string(missing) + " waiting for nodes that this project does not have: see the Learn panel";
-    ToastSystem::instance().toast(said + ")", missing ? ToastSeverity::Warning : ToastSeverity::Info, missing ? 8.0f : 4.0f);
+    const auto said = missing ? trWith("Applied mapping: {} ({} bindings, {} waiting for nodes that this project does not have: see the Learn panel)", profile.name, applied, missing)
+                              : trWith("Applied mapping: {} ({} bindings)", profile.name, applied);
+    ToastSystem::instance().toast(said, missing ? ToastSeverity::Warning : ToastSeverity::Info, missing ? 8.0f : 4.0f);
 }
 
 void GamepadPanel::renderPresets() {
     static int sSelected = 0;
     std::vector<const char*> items;
-    for (auto& p : kShippedPresets) items.push_back(p.label);
+    for (auto& p : kShippedPresets) items.push_back(tr(p.label));
     ImGui::Spacing();
-    ImGui::TextDisabled("Mapping preset");
+    ImGui::TextDisabled(tr("Mapping preset"));
     ImGui::SetNextItemWidth(260);
+    assistant::nameItem("##gp_preset", {"Mapping preset", kShippedPresets[sSelected].label});
     ImGui::Combo("##gp_preset", &sSelected, items.data(), static_cast<int>(items.size()));
     ImGui::SameLine();
-    if (ImGui::Button("Apply preset")) applyProfile(kShippedPresets[sSelected].path);
+    if (ImGui::Button(trLabel("Apply preset"))) applyProfile(kShippedPresets[sSelected].path);
 }
 
 void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
-    ImGui::Text("Calibration");
+    ImGui::Text(tr("Calibration"));
     if (!g.hasGyro(mIndex)) {
-        ImGui::TextDisabled("  (no gyro to calibrate)");
+        ImGui::TextDisabled(tr("  (no gyro to calibrate)"));
         return;
     }
     if (mCalibrating) {
@@ -465,27 +478,27 @@ void GamepadPanel::renderCalibration(GamepadManager& g, double now) {
         if (remain <= 0.0) {
             g.calibrateGyro(mIndex);
             mCalibrating = false;
-            ToastSystem::instance().toast("Gyro calibrated", ToastSeverity::Info, 3.0f);
+            ToastSystem::instance().toast(tr("Gyro calibrated"), ToastSeverity::Info, 3.0f);
         } else {
-            ImGui::Text("Keep the controller flat and still. Capturing in %.1fs...", remain);
+            ImGui::Text(tr("Keep the controller flat and still. Capturing in %.1fs..."), remain);
             float f = 1.0f - static_cast<float>(remain / 3.0);
             ImGui::ProgressBar(f, { 240, 0 });
-            if (ImGui::SmallButton("Cancel")) mCalibrating = false;
+            if (ImGui::SmallButton(trLabel("Cancel"))) mCalibrating = false;
         }
     } else {
-        if (ImGui::Button("Calibrate gyro")) {
+        if (ImGui::Button(trLabel("Calibrate gyro"))) {
             mCalibrating   = true;
             mCalibStartSec = now;
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("Pose the controller flat -> press.");
+        ImGui::TextDisabled(tr("Pose the controller flat -> press."));
     }
 }
 
 void GamepadPanel::renderNames(GamepadManager& g) {
     if (const auto* control = mListener.moved(g, mIndex)) mLastMoved = control->name;
-    ImGui::Text("Last control moved: %s", mLastMoved.empty() ? "-" : mLastMoved.c_str());
-    ImGui::TextWrapped("To bind a control, open the Learn panel (Ctrl+Shift+L) or press G in the Effect Rack (F9).");
+    ImGui::Text(tr("Last control moved: %s"), mLastMoved.empty() ? "-" : mLastMoved.c_str());
+    ImGui::TextWrapped(tr("To bind a control, open the Learn panel (Ctrl+Shift+L) or press G in the Effect Rack (F9)."));
 }
 
 } // namespace bbfx

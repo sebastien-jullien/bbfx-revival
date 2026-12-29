@@ -17,7 +17,11 @@ public:
     void open();
     /// Pour exporter une prise.
     void open(std::shared_ptr<const Take> take);
+    /// Montre l'avancement d'un export lancé ailleurs.
+    void follow() { mOpen = mStarted = true; }
     void render(StudioEngine& engine);
+    /// Battement où finit le show : sa partition, ou son morceau s'il est plus long. Zéro sans l'un ni l'autre.
+    static double showEnd();
 
 private:
     enum class Part { Playhead, Whole, Section, Bars, Take };

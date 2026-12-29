@@ -4,7 +4,7 @@ BBFx est livré avec **120 shaders**, dans `resources/shaders`. Les images les m
 
 ## Les shaders de couleur
 
-Ils peignent la surface d'un objet. À utiliser avec la Shader Gallery ou un ShaderFxNode.
+Ils peignent la surface d'un objet. À utiliser avec la galerie de shaders ou un nœud Shader.
 
 | Image | Shader | Description |
 |---|---|---|
@@ -50,7 +50,7 @@ Ils déplacent les points d'un objet. Avec leurs valeurs de départ, on ne voit 
 
 ## Les shaders d'effets d'image
 
-Ils sont faits pour toute l'image : passe par le PostProcessNode, comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir.
+Ils sont faits pour toute l'image : passe par le nœud Effet d'image (shader), comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir.
 
 | Image | Shader | Description |
 |---|---|---|

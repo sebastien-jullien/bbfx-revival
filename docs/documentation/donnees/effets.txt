@@ -8,7 +8,7 @@ ColorLUT | Étalonnage des couleurs. | temperature=Froid ou chaud ; tint=Vert ou
 Comic | Une page de bande dessinée : quelques couleurs franches, une trame de points et un trait noir autour des formes. | dot_size=Taille des points ; angle=Inclinaison de la trame, en degrés ; levels=Nombre de tons ; ink=Force du trait noir ; paper=Papier clair à la place des zones sombres
 CrossHatch | Hachures noires sur fond clair, comme à la plume. | line_density=Nombre de traits ; threshold=Clarté sous laquelle on hachure
 DOF | Net à une distance, flou devant et derrière, comme avec un appareil photo. | focus=Distance nette : 0 à l'objectif, 0,5 à 200 unités, 1 à l'horizon ; range=Écart à partir duquel le flou est complet, sur la même échelle ; blur_amount=Force du flou
-EdgeBlend | Bords fondus vers le noir, pour raccorder deux projecteurs. Préfère le réglage de l'Output Manager. Ne change rien tant que ses largeurs valent 0 ; ici, 0,25 à gauche et à droite. | blend_left=Largeur à gauche ; blend_right=Largeur à droite ; blend_top=Largeur en haut ; blend_bottom=Largeur en bas ; blend_gamma=Courbe du fondu
+EdgeBlend | Bords fondus vers le noir, pour raccorder deux projecteurs. Préfère le réglage de la fenêtre Sorties. Ne change rien tant que ses largeurs valent 0 ; ici, 0,25 à gauche et à droite. | blend_left=Largeur à gauche ; blend_right=Largeur à droite ; blend_top=Largeur en haut ; blend_bottom=Largeur en bas ; blend_gamma=Courbe du fondu
 EdgeDetect | Ne garde que les contours. | 
 Embossed | Relief gris, comme une gravure. | 
 FeedbackZoom | L'image précédente revient, zoomée et tournée. | decay=Vitesse à laquelle la traînée s'efface ; zoom=Zoom à chaque image ; rotation=Rotation à chaque image
@@ -27,7 +27,7 @@ OilPaint | Peinture à l'huile. | radius=Taille des touches (plus grand, plus le
 OldTV | Vieille télévision. | interference=Parasites ; distortionFreq=Nombre de vagues, de haut en bas ; distortionScale=Tremblement des lignes ; distortionRoll=Vitesse des vagues ; frameLimit=Clarté du bord ; à 0, le bord est noir ; frameSharpness=Netteté du bord
 Pixelate | Gros pixels. | pixel_size=Taille des pixels
 Posterize | Peu de couleurs, comme une affiche. | levels=Nombre de niveaux par couleur
-QuadWarp | Déplace les quatre coins de l'image. Préfère le réglage de l'Output Manager. Ne change rien tant que les coins sont à leur place ; ici, deux coins sont déplacés. | tl_x=Coin haut gauche, horizontal ; tl_y=Coin haut gauche, vertical ; tr_x=Coin haut droit, horizontal ; tr_y=Coin haut droit, vertical ; bl_x=Coin bas gauche, horizontal ; bl_y=Coin bas gauche, vertical ; br_x=Coin bas droit, horizontal ; br_y=Coin bas droit, vertical
+QuadWarp | Déplace les quatre coins de l'image. Préfère le réglage de la fenêtre Sorties. Ne change rien tant que les coins sont à leur place ; ici, deux coins sont déplacés. | tl_x=Coin haut gauche, horizontal ; tl_y=Coin haut gauche, vertical ; tr_x=Coin haut droit, horizontal ; tr_y=Coin haut droit, vertical ; bl_x=Coin bas gauche, horizontal ; bl_y=Coin bas gauche, vertical ; br_x=Coin bas droit, horizontal ; br_y=Coin bas droit, vertical
 RadialBlur | Flou qui part d'un point. | center_x=Point de départ, horizontal ; center_y=Point de départ, vertical ; intensity=Force ; samples=Qualité (plus haut, plus lent)
 VHS | Cassette vidéo usée. | tracking=Décalage des lignes ; noise_amount=Parasites ; color_bleed=Bavure des couleurs ; scanline=Lignes de balayage
 Vignette | Bords assombris. | strength=Force

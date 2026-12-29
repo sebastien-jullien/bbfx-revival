@@ -1,4 +1,6 @@
 #include "PluginErrorsPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 
 #include <chrono>
 #include <cstring>
@@ -37,26 +39,26 @@ void PluginErrorsPanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 680, 400 }, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Plugin Errors##pmgr_err", open)) {
+    if (!ImGui::Begin(trLabel("Plugin Errors##pmgr_err"), open)) {
         ImGui::End();
         return;
     }
 
     // Toolbar
-    static const char* kSeverityLabels[] = { "All", "Warning+", "Error only" };
+    const char* kSeverityLabels[] = { trLabel("All"), trLabel("Warning+"), trLabel("Error only") };
     ImGui::SetNextItemWidth(140.0f);
-    ImGui::Combo("Severity", &mSeverityFilter, kSeverityLabels,
+    ImGui::Combo(trLabel("Severity"), &mSeverityFilter, kSeverityLabels,
                   IM_ARRAYSIZE(kSeverityLabels));
     ImGui::SameLine();
     ImGui::SetNextItemWidth(220.0f);
-    ImGui::InputTextWithHint("##pluginFilter", "Plugin id filter",
+    ImGui::InputTextWithHint("##pluginFilter", tr("Plugin id filter"),
                               mPluginIdFilter, sizeof(mPluginIdFilter));
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Acknowledge all")) {
+    sameLineIfFits(trLabel("Acknowledge all"));
+    if (ImGui::SmallButton(trLabel("Acknowledge all"))) {
         PluginErrorLog::instance().acknowledgeAll();
     }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Clear")) {
+    sameLineIfFits(trLabel("Clear"));
+    if (ImGui::SmallButton(trLabel("Clear"))) {
         PluginErrorLog::instance().clear();
     }
 
@@ -68,7 +70,7 @@ void PluginErrorsPanel::render(bool* open) {
 
     auto entries = PluginErrorLog::instance().snapshot(mPluginIdFilter, minSev);
     if (entries.empty()) {
-        ImGui::TextDisabled("(no plugin errors logged)");
+        ImGui::TextDisabled(tr("(no plugin errors logged)"));
     }
 
     // Render newest first
@@ -89,7 +91,7 @@ void PluginErrorsPanel::render(bool* open) {
         const auto* pinfo = PluginManager::instance().getPlugin(it->pluginId);
         if (pinfo && pinfo->state == PluginState::FAILED) {
             ImGui::SameLine();
-            if (ImGui::SmallButton("Re-enable")) {
+            if (ImGui::SmallButton(trLabel("Re-enable"))) {
                 // Re-enable means retry load + enable. We clear the lastError
                 // so the next success is a clean state.
                 auto* mut = PluginManager::instance().getPluginMutable(it->pluginId);
@@ -99,10 +101,10 @@ void PluginErrorsPanel::render(bool* open) {
                 // through unload first.
                 PluginManager::instance().unload(it->pluginId);
                 if (PluginManager::instance().enable(it->pluginId)) {
-                    ToastSystem::instance().toast("Re-enabled " + it->pluginId,
+                    ToastSystem::instance().toast(trWith("Re-enabled {}", it->pluginId),
                                                     ToastSeverity::Info, 3.0f);
                 } else {
-                    ToastSystem::instance().toast("Re-enable failed for " + it->pluginId,
+                    ToastSystem::instance().toast(trWith("Re-enable failed for {}", it->pluginId),
                                                     ToastSeverity::Error, 4.0f);
                 }
             }

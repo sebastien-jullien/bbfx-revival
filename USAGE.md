@@ -1,4 +1,4 @@
-# BBFx — Usage (v3.6.2)
+# BBFx — Usage (v3.7.0)
 
 Options, variables, folders and everyday commands, on one page. To learn BBFx, start with the
 [user manual](docs/user_manual.md); in French, with [your first show](docs/premier_show.md) and the
@@ -88,6 +88,7 @@ On Linux, `Documents\BBFx` is the folder `BBFx` of your documents, and `%APPDATA
 | `exports`, `recordings`, `screenshots` | Videos and pictures, takes, captures |
 | `videos` | Your videos, once converted |
 | `plugins` | Installed plugins |
+| `Assistant` | Conversations saved as text |
 | `autosave` | The safety copy of a project never saved. Those of the others are next to them, ending in `.autosave` |
 
 | In `%APPDATA%\BBFx` | Content |
@@ -96,6 +97,7 @@ On Linux, `Documents\BBFx` is the folder `BBFx` of your documents, and `%APPDATA
 | `session.json` | What is needed to resume after a crash |
 | `known_code.txt` | The Lua code of projects you have accepted |
 | `music` | Tempo and sections found in your tracks |
+| `assistant` | Conversations with the assistant, and its working files |
 | `bbfx.log`, `crashes` | To join to a problem report |
 
 The `.bbfx` folder of your user folder keeps the history of the console and [shared files](#shared-files). Nothing
@@ -110,6 +112,7 @@ is written in the folder of the program.
 | `BBFX_USER_DIR=D:\try` | Moves all the folders above elsewhere: yours stay untouched |
 | `SDL_AUDIO_DRIVER=dummy` | No sound, played or heard. A show still follows its track |
 | `BBFX_MIDI=off` | No MIDI |
+| `BBFX_LANGUAGE=en` | The language of the interface, for this launch: `en` or `fr` |
 | `BBFX_COMMAND_PORT=33196` | Another command port, to run two BBFx at once |
 | `BBFX_NO_GPU_SIM=1` | Computes the particles of `GpuParticleNode` on the processor, to compare |
 | `BBFX_GL_DEBUG=1` | Writes in the log what the graphics driver refuses |
@@ -134,6 +137,7 @@ BBFX_USER_DIR=~/try bash bbfx-studio             # Linux: for this launch only
 | **Ctrl+N / O / S / E** | New, open, save, export |
 | **Ctrl+Z / Y** | Undo, redo |
 | **Ctrl+,** | Settings |
+| **Ctrl+I** | Assistant |
 | **F2** … **F9** | Console, Inspector, Timeline, Performance Mode, Presets, Node Editor, Scene Hierarchy, Effect Rack |
 | **F11** | Output full screen |
 | **Space** | Play or pause |
@@ -182,7 +186,7 @@ The `dbg` commands do everything the interface does. They answer in the terminal
 `dbg.create` acts between two frames. `dbg.link`, `dbg.set` and `dbg.set_param` wait for a node that was just
 created; `dbg.get` does not.
 
-All 518 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
+All 574 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
 [bbfx reference](docs/documentation/reference/api-lua.md) (both in French).
 
 ---

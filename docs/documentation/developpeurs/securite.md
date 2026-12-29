@@ -20,11 +20,11 @@ Un plugin travaille dans un espace fermé. Il ne peut pas :
 
 BBFx lui donne une liste écrite de fonctions. Tout ce qui n'y est pas n'existe pas pour lui.
 
-Un essai de sortie de son espace l'arrête : il passe à l'état `FAILED`, et l'erreur s'affiche dans **Plugins > Errors**.
+Un essai de sortie de son espace l'arrête : il passe à l'état `FAILED`, et l'erreur s'affiche dans **Plugins > Erreurs**.
 
 ## Les droits
 
-Le plugin déclare ce dont il a besoin dans `permissions`. BBFx te montre cette liste et attend ton accord avant d'installer, que le plugin vienne d'un `.zip` ou du Community Browser.
+Le plugin déclare ce dont il a besoin dans `permissions`. BBFx te montre cette liste et attend ton accord avant d'installer, que le plugin vienne d'un `.zip` ou de la fenêtre Plugins en ligne.
 
 | Droit | Donne |
 |---|---|
@@ -53,7 +53,7 @@ Sans rien demander, un plugin peut calculer, dessiner, suivre le tempo, lire les
 
 ## Les téléchargements
 
-Un plugin du Community Browser n'est installé que si son adresse est en `https` et si le catalogue donne son empreinte (SHA-256). BBFx compare le fichier reçu à cette empreinte, et le refuse s'il est différent.
+Un plugin de la fenêtre Plugins en ligne n'est installé que si son adresse est en `https` et si le catalogue donne son empreinte (SHA-256). BBFx compare le fichier reçu à cette empreinte, et le refuse s'il est différent.
 
 Une adresse `bbfx://` venue du web demande ton accord avant d'allumer quoi que ce soit.
 
@@ -68,7 +68,16 @@ N'installe que des plugins dont tu connais l'origine.
 
 ## La commande locale
 
-Le port 33195 laisse un outil du **même ordinateur** commander BBFx. Il se coupe dans **File > Settings...**, **Local command port**.
+Le port 33195 laisse un outil du **même ordinateur** commander BBFx. Il se coupe dans **Fichier > Réglages...**, **Port de commandes local**.
+
+## L'assistant
+
+- Claude Code et Codex sont lancés sans leurs propres outils : pas de fichier, pas de commande, pas d'Internet. BBFx refuse une version qui ne permet pas de les couper.
+- Les clés d'API présentes sur l'ordinateur ne leur sont pas transmises : c'est ton abonnement qui répond, jamais une clé facturée à ton insu.
+- Aucun outil n'exécute du Lua reçu sans ton accord, n'efface un fichier, n'installe un plugin ou ne touche aux clés.
+- Un texte venu d'un projet, d'un plugin ou d'un fichier est donné au modèle comme une donnée, jamais comme un ordre. Et ce qui ne s'annule pas te demande toujours ton accord : c'est BBFx qui écrit la carte.
+- La liaison locale ne répond qu'à cet ordinateur, avec une clé tirée au hasard à chaque ouverture. Elle est fermée tant que l'assistant et les autres programmes d'IA sont éteints.
+- La clé d'API d'un service est chiffrée par le système, et n'apparaît jamais dans le journal.
 
 ## Un autre ordinateur
 

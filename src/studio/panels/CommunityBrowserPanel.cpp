@@ -1,4 +1,7 @@
 #include "CommunityBrowserPanel.h"
+#include "../assistant/Pointer.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -22,8 +25,8 @@ namespace bbfx {
 namespace {
 
 const char* kSortLabels[] = {
-    "Trending", "Most Installed", "Recently Updated",
-    "Top Rated", "New", "Name"
+    trLater("Trending"), trLater("Most Installed"), trLater("Recently Updated"),
+    trLater("Top Rated"), trLater("New"), trLater("Name")
 };
 
 const char* kLicenseOptions[] = {
@@ -31,16 +34,16 @@ const char* kLicenseOptions[] = {
 };
 
 const char* kCategoryOptions[] = {
-    "Geometry", "Color", "PostProcess", "Particle", "Camera",
-    "Audio", "Scene", "Gamepad", "Custom",
-    "OutputTemplate", "ScenePreset"
+    trLater("Geometry"), trLater("Color"), trLater("PostProcess"), trLater("Particle"), trLater("Camera"),
+    trLater("Audio"), trLater("Scene"), trLater("Gamepad"), trLater("Custom"),
+    trLater("OutputTemplate"), trLater("ScenePreset")
 };
 
 std::string formatInstalls(int n) {
     char buf[32];
-    if (n < 1000)           std::snprintf(buf, sizeof(buf), "%d installs", n);
-    else if (n < 1'000'000) std::snprintf(buf, sizeof(buf), "%.1fk installs", n / 1000.0);
-    else                    std::snprintf(buf, sizeof(buf), "%.1fM installs", n / 1'000'000.0);
+    if (n < 1000)           std::snprintf(buf, sizeof(buf), tr("%d installs"), n);
+    else if (n < 1'000'000) std::snprintf(buf, sizeof(buf), tr("%.1fk installs"), n / 1000.0);
+    else                    std::snprintf(buf, sizeof(buf), tr("%.1fM installs"), n / 1'000'000.0);
     return buf;
 }
 
@@ -62,7 +65,7 @@ void CommunityBrowserPanel::focusOnEntry(const std::string& id) {
     if (CommunityIndex::instance().findById(id)) {
         mSelectedId = id;
     } else {
-        ToastSystem::instance().toast("Plugin '" + id + "' not in community index",
+        ToastSystem::instance().toast(trWith("Plugin '{}' not in community index", id),
                                       ToastSeverity::Warning, 4.0f);
         mSelectedId.clear();
     }
@@ -74,13 +77,13 @@ void CommunityBrowserPanel::ensureLoaded() {
 
     if (mLoading) return;
     mLoading = true;
-    ToastSystem::instance().toast("Loading community index...",
+    ToastSystem::instance().toast(tr("Loading community index..."),
                                     ToastSeverity::Info, 2.0f);
     CommunityIndex::instance().loadOrRefresh([this](bool ok) {
         mLoading = false;
         if (!ok) {
             ToastSystem::instance().toast(
-                "Community index load failed: " + CommunityIndex::instance().lastError(),
+                trWith("Community index load failed: {}", CommunityIndex::instance().lastError()),
                 ToastSeverity::Error, 6.0f);
             return;
         }
@@ -100,8 +103,7 @@ void CommunityBrowserPanel::ensureLoaded() {
         mAllAuthors.assign(auths.begin(), auths.end());
 
         ToastSystem::instance().toast(
-            "Community index loaded (" +
-            std::to_string(CommunityIndex::instance().size()) + " plugins)",
+            trWith("Community index loaded ({} plugins)", CommunityIndex::instance().size()),
             ToastSeverity::Info, 3.0f);
     });
 }
@@ -110,7 +112,7 @@ void CommunityBrowserPanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 1100, 620 }, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Community Browser##v35", open)) {
+    if (!ImGui::Begin(trLabel("Community Browser##v35"), open)) {
         ImGui::End();
         return;
     }
@@ -118,7 +120,7 @@ void CommunityBrowserPanel::render(bool* open) {
     ensureLoaded();
 
     // Layout: sidebar | grid | details (collapsible)
-    const float sidebarW = 240.0f;
+    const float sidebarW = std::max(240.0f, wideEnough(trLabel("Author / Rating / Version"), 0.0f) + 2.0f * ImGui::GetTreeNodeToLabelSpacing() + ImGui::GetStyle().ScrollbarSize);
     const float detailsW = 380.0f;
     const float spacing  = 8.0f;
     const float available = ImGui::GetContentRegionAvail().x;
@@ -142,27 +144,28 @@ void CommunityBrowserPanel::render(bool* open) {
 }
 
 void CommunityBrowserPanel::renderSidebar() {
-    ImGui::TextDisabled("Search & Filters");
+    ImGui::TextDisabled(tr("Search & Filters"));
     ImGui::Separator();
 
     char buf[256];
     std::snprintf(buf, sizeof(buf), "%s", mSearch.c_str());
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::InputTextWithHint("##cb_search", "Search...", buf, sizeof(buf))) {
+    if (ImGui::InputTextWithHint("##cb_search", tr("Search..."), buf, sizeof(buf))) {
         mSearch = buf;
     }
 
     // Sort
     ImGui::SetNextItemWidth(-1);
-    ImGui::Combo("##cb_sort", &mSortMode, kSortLabels, IM_ARRAYSIZE(kSortLabels));
+    assistant::nameItem("##cb_sort", {kSortLabels[mSortMode]});
+    ImGui::Combo("##cb_sort", &mSortMode, [](void* labels, int i) { return tr(static_cast<const char**>(labels)[i]); }, kSortLabels, IM_ARRAYSIZE(kSortLabels));
 
-    ImGui::Checkbox("Featured only", &mShowFeaturedOnly);
+    ImGui::Checkbox(trLabel("Featured only"), &mShowFeaturedOnly);
 
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader("Categories", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader(trLabel("Categories"), ImGuiTreeNodeFlags_DefaultOpen)) {
         for (const auto* c : kCategoryOptions) {
             bool on = std::find(mCategories.begin(), mCategories.end(), c) != mCategories.end();
-            if (ImGui::Checkbox(c, &on)) {
+            if (ImGui::Checkbox(trLabel(c), &on)) {
                 if (on) mCategories.push_back(c);
                 else    mCategories.erase(std::remove(mCategories.begin(),
                                                       mCategories.end(), c),
@@ -171,7 +174,7 @@ void CommunityBrowserPanel::renderSidebar() {
         }
     }
 
-    if (ImGui::CollapsingHeader("License")) {
+    if (ImGui::CollapsingHeader(trLabel("License"))) {
         for (const auto* l : kLicenseOptions) {
             bool on = std::find(mLicenses.begin(), mLicenses.end(), l) != mLicenses.end();
             if (ImGui::Checkbox(l, &on)) {
@@ -183,36 +186,37 @@ void CommunityBrowserPanel::renderSidebar() {
         }
     }
 
-    if (ImGui::CollapsingHeader("Author / Rating / Version")) {
+    if (ImGui::CollapsingHeader(trLabel("Author / Rating / Version"))) {
         char authBuf[128];
         std::snprintf(authBuf, sizeof(authBuf), "%s", mAuthor.c_str());
         ImGui::SetNextItemWidth(-1);
-        if (ImGui::InputTextWithHint("##cb_author", "Author (contains)",
+        if (ImGui::InputTextWithHint("##cb_author", tr("Author (contains)"),
                                      authBuf, sizeof(authBuf))) {
             mAuthor = authBuf;
         }
         ImGui::SetNextItemWidth(-1);
         ImGui::SliderFloat("##cb_minrating", &mMinRating, 0.0f, 5.0f,
-                            "Min rating: %.1f");
+                            tr("Min rating: %.1f"));
         static const char* kVers[] = { "any", "3.5", "3.6", "3.7", "4.0" };
         int vi = 0;
         for (int i = 0; i < IM_ARRAYSIZE(kVers); ++i)
             if (mMinBbfxVersion == kVers[i]) { vi = i; break; }
         ImGui::SetNextItemWidth(-1);
+        assistant::nameItem("##cb_minver", {kVers[vi]});
         if (ImGui::Combo("##cb_minver", &vi, kVers, IM_ARRAYSIZE(kVers))) {
             mMinBbfxVersion = (vi == 0) ? "" : kVers[vi];
         }
     }
 
     ImGui::Spacing();
-    if (ImGui::Button("Refresh", {-1, 0})) mRefreshPending = true;
-    ImGui::TextDisabled("%zu plugins in index",
+    if (ImGui::Button(trLabel("Refresh"), {-1, 0})) mRefreshPending = true;
+    ImGui::TextDisabled(tr("%zu plugins in index"),
                          CommunityIndex::instance().size());
 }
 
 void CommunityBrowserPanel::renderGrid() {
     if (!CommunityIndex::instance().isLoaded()) {
-        ImGui::TextDisabled("Community index is loading or could not be fetched.");
+        quietText(tr("Community index is loading or could not be fetched."));
         if (!CommunityIndex::instance().lastError().empty()) {
             ImGui::TextColored({1.0f, 0.5f, 0.5f, 1.0f}, "%s",
                                 CommunityIndex::instance().lastError().c_str());
@@ -241,7 +245,7 @@ void CommunityBrowserPanel::renderGrid() {
         std::vector<const CommunityIndexEntry*> featured;
         for (const auto* e : entries) if (e->featured) featured.push_back(e);
         if (!featured.empty()) {
-            ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, "* Featured");
+            ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, tr("* Featured"));
             ImGui::Separator();
             for (const auto* e : featured) renderCard(*e);
             ImGui::Spacing();
@@ -251,7 +255,7 @@ void CommunityBrowserPanel::renderGrid() {
     }
 
     if (entries.empty()) {
-        ImGui::TextDisabled("(no plugins match the current filters)");
+        quietText(tr("(no plugins match the current filters)"));
         return;
     }
     for (const auto* e : entries) renderCard(*e);
@@ -284,11 +288,11 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
     ImGui::TextDisabled("v%s", e.version.c_str());
     if (e.featured) {
         ImGui::SameLine();
-        ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, "[Featured]");
+        ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, tr("[Featured]"));
     }
 
     ImGui::SetCursorScreenPos({p0.x + 8, p0.y + 24});
-    ImGui::TextDisabled("by %s", e.author.c_str());
+    ImGui::TextDisabled(tr("by %s"), e.author.c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("(%s)", e.category.c_str());
 
@@ -304,7 +308,7 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
     // Quick install icon on the right (small ▼ — plain text "Install")
     float btnW = 80.0f;
     ImGui::SetCursorScreenPos({p1.x - btnW - 6, p0.y + 24});
-    if (ImGui::SmallButton(("Install##" + e.id).c_str())) {
+    if (ImGui::SmallButton(trLabel("Install##" + e.id).c_str())) {
         startInstall(e);
     }
 
@@ -314,14 +318,14 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
 
 void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     if (mSelectedId.empty()) {
-        ImGui::TextDisabled("Select a plugin on the left to see its details.");
+        quietText(tr("Select a plugin on the left to see its details."));
         ImGui::Spacing();
-        ImGui::TextDisabled("Tip: Double-click a card to install it directly.");
+        quietText(tr("Tip: Double-click a card to install it directly."));
         return;
     }
     const auto* e = CommunityIndex::instance().findById(mSelectedId);
     if (!e) {
-        ImGui::TextDisabled("(selection out of sync - pick another plugin)");
+        quietText(tr("(selection out of sync - pick another plugin)"));
         return;
     }
 
@@ -332,26 +336,26 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     ImGui::TextDisabled("v%s", e->version.c_str());
     if (e->featured) {
         ImGui::SameLine();
-        ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, "[Featured]");
+        ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, tr("[Featured]"));
     }
 
     // Author name is clickable (Lot I): forwards to the AuthorProfilePanel
     // via the mOnOpenAuthor hook wired by StudioApp.
     if (mOnOpenAuthor) {
-        ImGui::TextDisabled("by");
+        ImGui::TextDisabled(tr("by"));
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.75f, 1.0f, 1.0f));
         ImGui::TextUnformatted(e->author.c_str());
         ImGui::PopStyleColor();
         if (ImGui::IsItemClicked()) mOnOpenAuthor(e->author);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show all plugins from %s",
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Show all plugins from %s"),
                                                        e->author.c_str());
         ImGui::SameLine();
         ImGui::TextDisabled("-  %s  -  %s",
                              e->license.c_str(),
                              e->category.c_str());
     } else {
-        ImGui::TextDisabled("by %s  -  %s  -  %s",
+        ImGui::TextDisabled(tr("by %s  -  %s  -  %s"),
                              e->author.c_str(),
                              e->license.c_str(),
                              e->category.c_str());
@@ -382,9 +386,9 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
         ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, "%s", starsString(displayRating).c_str());
         ImGui::SameLine();
         if (e->liveRatingValid) {
-            ImGui::TextDisabled("(%d live)", displayCount);
+            ImGui::TextDisabled(tr("(%d live)"), displayCount);
         } else {
-            ImGui::TextDisabled("(%d ratings)", displayCount);
+            ImGui::TextDisabled(tr("(%d ratings)"), displayCount);
         }
         ImGui::SameLine();
     }
@@ -397,7 +401,7 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
 
     if (!e->permissions.empty()) {
         ImGui::Spacing();
-        ImGui::TextDisabled("Permissions:");
+        ImGui::TextDisabled(tr("Permissions:"));
         for (auto p : e->permissions) {
             const auto& d = describePermission(p);
             ImGui::BulletText("%s  %s", d.icon, d.label);
@@ -407,18 +411,18 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
         }
     } else {
         ImGui::Spacing();
-        ImGui::TextDisabled("No special permissions requested.");
+        quietText(tr("No special permissions requested."));
     }
 
     ImGui::Spacing();
     ImGui::Separator();
 
     // Action buttons
-    if (ImGui::Button("Install", {140, 0})) startInstall(*e);
+    if (wideButton(trLabel("Install"), 140.0f)) startInstall(*e);
     ImGui::SameLine();
-    if (ImGui::Button("Homepage", {120, 0})) openLink(e->homepage);
+    if (wideButton(trLabel("Homepage"), 120.0f)) openLink(e->homepage);
     ImGui::SameLine();
-    if (ImGui::Button("Report", {80, 0})) {
+    if (wideButton(trLabel("Report"), 80.0f)) {
         std::string reportUrl = e->homepage;
         if (reportUrl.empty()) reportUrl = "https://github.com/bonneballefx/bbfx-community-plugins/issues";
         openLink(reportUrl);
@@ -426,10 +430,10 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
 
     ImGui::Spacing();
     if (ImGui::BeginTabBar("##cb_details_tabs")) {
-        if (ImGui::BeginTabItem("README")) {
+        if (ImGui::BeginTabItem(trLabel("README"))) {
             auto it = mReadmeByEntry.find(e->id);
             if (it == mReadmeByEntry.end()) {
-                ImGui::TextDisabled("Loading README...");
+                ImGui::TextDisabled(tr("Loading README..."));
                 if (!e->readmeUrl.empty()) {
                     std::string id = e->id;
                     std::string url = e->readmeUrl;
@@ -437,30 +441,30 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
                         if (r.status == 200 && r.error.empty()) {
                             mReadmeByEntry[id] = r.body;
                         } else {
-                            mReadmeByEntry[id] = "(README fetch failed: " + r.error + ")";
+                            mReadmeByEntry[id] = trWith("(README fetch failed: {})", r.error);
                         }
                     });
                     mReadmeByEntry[e->id] = "";   // placeholder so we don't re-fetch
                 } else {
-                    mReadmeByEntry[e->id] = "(no README URL provided by index entry)";
+                    mReadmeByEntry[e->id] = tr("(no README URL provided by index entry)");
                 }
             } else {
                 if (it->second.empty()) {
-                    ImGui::TextDisabled("Loading...");
+                    ImGui::TextDisabled(tr("Loading..."));
                 } else {
                     MarkdownRenderer::draw(it->second);
                 }
             }
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Details")) {
-            ImGui::BulletText("id: %s", e->id.c_str());
-            ImGui::BulletText("size: %llu bytes", static_cast<unsigned long long>(e->size));
-            ImGui::BulletText("sha256: %s", e->sha256.empty() ? "(not set)" : e->sha256.c_str());
-            ImGui::BulletText("updated: %s", e->updatedAt.c_str());
-            ImGui::BulletText("bbfx_version: %s", e->bbfxVersion.c_str());
+        if (ImGui::BeginTabItem(trLabel("Details"))) {
+            ImGui::BulletText(tr("id: %s"), e->id.c_str());
+            ImGui::BulletText(tr("size: %llu bytes"), static_cast<unsigned long long>(e->size));
+            ImGui::BulletText(tr("sha256: %s"), e->sha256.empty() ? tr("(not set)") : e->sha256.c_str());
+            ImGui::BulletText(tr("updated: %s"), e->updatedAt.c_str());
+            ImGui::BulletText(tr("bbfx_version: %s"), e->bbfxVersion.c_str());
             if (!e->tags.empty()) {
-                ImGui::BulletText("tags:");
+                ImGui::BulletText(tr("tags:"));
                 for (const auto& t : e->tags) { ImGui::SameLine(); ImGui::TextDisabled("[%s]", t.c_str()); }
             }
             ImGui::EndTabItem();

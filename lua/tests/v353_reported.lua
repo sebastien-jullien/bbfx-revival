@@ -244,6 +244,23 @@ local function contents()
     T.equal("RAP-063 une démo", first("demo mesh morph"), "Open demo_mesh_morph")
     dbg.palette_run("node lightnode"); T.wait(6)
     T.equal("RAP-064 et lance ce qu'elle trouve", #T.nodes(), 1)
+    local lamp = T.nodes()[1]
+    local function spot(name) return string.format("%g %g %g", dbg.get(name, "position.x"), dbg.get(name, "position.y"), dbg.get(name, "position.z")) end
+    T.equal("RAP-203 une lampe ajoutée arrive devant l'objet", spot(lamp), "60 80 120")
+    dbg.undo() T.wait(4) dbg.redo() T.wait(4)
+    T.equal("RAP-203 et y revient après Ctrl+Z puis Ctrl+Y", spot(lamp), "60 80 120")
+    -- Quelle que soit sa sorte, elle éclaire l'objet posé au centre.
+    dbg.create("SceneObjectNode", "tete") T.wait(3) dbg.set_param("tete", "mesh_file", "ogrehead.mesh") T.wait(10) T.ready()
+    dbg.set(lamp, "enabled", 0) T.wait(8)
+    local dark = dbg.image_stats().mean
+    dbg.set(lamp, "enabled", 1)
+    for _, kind in ipairs { "point", "spot", "directional" } do
+        dbg.set_param(lamp, "light_type", kind) T.wait(8)
+        T.check("RAP-204 elle éclaire l'objet : " .. kind, dbg.image_stats().mean > dark + 3, dark .. " puis " .. dbg.image_stats().mean)
+    end
+    dbg.create("LightNode", "ecrite") T.wait(4)
+    T.equal("RAP-205 un script garde la place d'office", spot("ecrite"), "0 10 0")
+    reset()
     dbg.palette_run("add perlin_pulse"); T.wait(10)
     T.check("RAP-065 un preset aussi", #T.nodes() > 1, #T.nodes())
     for _, name in ipairs(dbg.visible_nodes()) do T.check("RAP-066 " .. name .. " n'est pas un nœud interne", not name:match("^shell/")) end
@@ -351,6 +368,15 @@ local function shown_and_hidden()
     local unticked = seen()
     dbg.set_param("boite", "visible", "true"); T.wait(4)
     T.check("RAP-092 la case de l'Inspecteur aussi", unticked < 0.3 and seen() > 1, string.format("%.1f puis %.1f", unticked, seen()))
+    -- La case dit toujours ce que l'on voit ; lien retiré, elle reprend ce qui était coché.
+    dbg.set("boite", "visible", 0); T.wait(4)
+    T.check("RAP-200 la case suit l'entrée", dbg.get_param("boite", "visible") == false)
+    dbg.set("boite", "visible", 1); T.wait(4)
+    create("MathNode", "coupe"); T.wait(3)
+    dbg.link("coupe", "out", "boite", "visible"); T.wait(4)
+    T.check("RAP-201 et le lien", dbg.get_param("boite", "visible") == false and seen() < 0.3, seen())
+    dbg.unlink("coupe", "out", "boite", "visible"); T.wait(4)
+    T.check("RAP-202 lien retiré, la case et l'objet reviennent", dbg.get_param("boite", "visible") == true and seen() > 1, seen())
     dbg.keyframe("boite", "visible", 0, 0); T.wait(3)
     dbg.seek(0); T.wait(6)
     T.check("RAP-093 une piste de la Timeline le cache", seen() < 0.3, seen())

@@ -1,4 +1,5 @@
 #include "TextureBlendNode.h"
+#include "../core/Language.h"
 #include "../core/Animator.h"
 #include "../core/DebugLog.h"
 #include <utility>
@@ -262,7 +263,7 @@ void TextureBlendNode::update() {
     const auto setLayer = [this](unsigned short layer, const std::string& texture) {
         const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
                            Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(texture);
-        mMissing[layer] = found ? "" : "texture not found: " + texture;
+        mMissing[layer] = found ? "" : trWith("texture not found: {}", texture);
         setErrorText(mMissing[0] + (mMissing[0].empty() ? "" : " ") + mMissing[1] + (mMissing[1].empty() ? "" : " ") + mMissing[2]);
         if (!found) return;   // la couche garde son image
         onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(layer)->setTextureName(texture); });

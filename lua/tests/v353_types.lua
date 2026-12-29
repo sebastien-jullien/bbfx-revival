@@ -75,6 +75,29 @@ return function()
     for _, t in ipairs(types) do
         T.equal("TYP-002 " .. t .. " porte son type", dbg.node_type(node[t]), RENAMED[t] or t)
     end
+    -- Une valeur donnée à une entrée (fader, pad, Timeline, lien) se lit sur le réglage du même nom.
+    local given, late = {}, {}
+    for _, t in ipairs(types) do
+        local state = dbg.node_state(node[t])
+        for _, p in ipairs(state and dbg.param_defs(node[t]) or {}) do
+            if state.inputs[p.name] and not p.read_only and (p.type == "float" or p.type == "int" or p.type == "bool") then
+                local v = p.min + (p.max - p.min) * 0.375
+                if p.type == "int" then v = math.floor(v) elseif p.type == "bool" then v = p.value == "true" and 0 or 1 end
+                dbg.set(node[t], p.name, v)
+                given[#given + 1] = { t, p.name, p.type == "bool" and v == 1 or p.type ~= "bool" and v, state.inputs[p.name] }
+            end
+        end
+    end
+    T.wait(3)
+    for _, one in ipairs(given) do
+        local shown = dbg.get_param(node[one[1]], one[2])
+        if shown ~= one[3] and not (type(shown) == "number" and type(one[3]) == "number" and math.abs(shown - one[3]) < 1e-3 * math.max(1, math.abs(one[3]))) then
+            late[#late + 1] = one[1] .. "." .. one[2] .. " = " .. tostring(shown) .. " au lieu de " .. tostring(one[3])
+        end
+    end
+    for _, one in ipairs(given) do dbg.set(node[one[1]], one[2], one[4]) end
+    T.wait(3)
+    T.check("TYP-003 le réglage montré suit son entrée, pour " .. #given .. " réglages", #given > 40 and #late == 0, table.concat(late, " ; "))
     -- Régler puis relier : une source sur une entrée, une sortie vers un témoin.
     for i, t in ipairs(types) do
         local n = node[t]

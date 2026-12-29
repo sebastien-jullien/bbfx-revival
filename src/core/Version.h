@@ -16,11 +16,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 #define BBFX_VERSION_MAJOR 3
-#define BBFX_VERSION_MINOR 6
-#define BBFX_VERSION_PATCH 2
+#define BBFX_VERSION_MINOR 7
+#define BBFX_VERSION_PATCH 0
 
-#define BBFX_VERSION_STRING "3.6.2"
-#define BBFX_VERSION_NAME   "Showtime"
+#define BBFX_VERSION_STRING "3.7.0"
+#define BBFX_VERSION_NAME   ""            // vide : la version n'a pas de nom, « À propos » montre le numéro seul
 
 #ifndef RC_INVOKED   // aussi lu par src/bbfx.rc
 namespace bbfx {

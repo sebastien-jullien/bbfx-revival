@@ -37,6 +37,7 @@ public:
     void setProgress(std::string what, float part) { mProgress = std::move(what); mPart = part; }
 
     const Contents& getContents() const { return mContents; }
+    Contents& getContents() { return mContents; }
     const Previews& getPreviews() const { return mPreviews; }
     Actions actions;
     bool openAtStart = true;            ///< réglage montré en bas de la colonne
@@ -53,6 +54,7 @@ private:
     Previews mPreviews;
     Page mPage = Page::Shows;
     bool mShown = false;
+    int mAboutLines = 2;                // lignes de description d'une fiche
     std::string mFamily;                // famille d'effets montrée ; vide : toutes
     std::string mSearch;
     std::string mProgress;

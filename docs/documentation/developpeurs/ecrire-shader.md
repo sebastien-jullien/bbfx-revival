@@ -44,7 +44,7 @@ Un shader livré avec BBFx va dans `resources/shaders`. Un shader à toi va dans
 dbg.plugin_new_wizard("mon-nom.anneaux", "shader")
 ```
 
-2. Allume le plugin dans **Plugins > Manage...**, puis double-clique sur son preset `my-shader`, dans le groupe **Plugins** du panneau **Presets**.
+2. Allume le plugin dans **Plugins > Gérer...**, puis double-clique sur son preset `my-shader`, dans le groupe **Plugins** du panneau **Presets**.
 3. Modifie `my_shader.frag` dans le dossier du plugin.
 4. Pour voir le changement, supprime les nœuds du preset, puis ajoute-le de nouveau : un shader est lu à la création de son nœud.
 

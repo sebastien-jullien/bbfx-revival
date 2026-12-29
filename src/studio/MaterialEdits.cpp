@@ -1,4 +1,5 @@
 #include "MaterialEdits.h"
+#include "../core/Language.h"
 #include "ResourceEnumerator.h"
 #include "render/Matter.h"
 #include "../core/LiveMaterial.h"
@@ -157,7 +158,7 @@ void MaterialEdits::fromJson(const nlohmann::json& saved) {
             create(name, from.empty() || findMaterial(from) || !entry.contains("physical") ? from : kPhysical);
         }
         auto look = read(name);
-        if (!look) throw std::runtime_error("material not found: " + name);
+        if (!look) throw std::runtime_error(trWith("material not found: {}", name));
         look->diffuse = colourFrom(entry, "diffuse", look->diffuse);
         look->specular = colourFrom(entry, "specular", look->specular);
         look->ambient = colourFrom(entry, "ambient", look->ambient);

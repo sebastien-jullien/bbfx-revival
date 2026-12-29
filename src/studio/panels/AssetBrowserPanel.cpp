@@ -1,4 +1,6 @@
 #include "AssetBrowserPanel.h"
+#include "../assistant/Pointer.h"
+#include "../../core/Language.h"
 #include "PanelText.h"
 #include "../../core/FolderOrder.h"
 #include "../../core/UserPaths.h"
@@ -17,14 +19,6 @@
 namespace bbfx {
 
 // ── Helpers ──────────────────────────────────────────────────────────────
-
-static bool containsCI(const std::string& haystack, const std::string& needle) {
-    if (needle.empty()) return true;
-    auto it = std::search(haystack.begin(), haystack.end(),
-                          needle.begin(), needle.end(),
-                          [](char a, char b) { return std::tolower(a) == std::tolower(b); });
-    return it != haystack.end();
-}
 
 // ── Construction ─────────────────────────────────────────────────────────
 
@@ -78,9 +72,9 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listMeshes()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Mesh";
-        a.description = "3D mesh resource";
-        a.tags = {"geometry", "mesh"};
+        a.type = trLater("Mesh");
+        a.description = trLater("3D mesh resource");
+        a.tags = {trLater("geometry"), trLater("mesh")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -88,9 +82,9 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listTextures()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Texture";
-        a.description = "Texture image";
-        a.tags = {"texture", "image"};
+        a.type = trLater("Texture");
+        a.description = trLater("Texture image");
+        a.tags = {trLater("texture"), trLater("image")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -98,9 +92,9 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listMaterials()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Material";
-        a.description = "OGRE material";
-        a.tags = {"material"};
+        a.type = trLater("Material");
+        a.description = trLater("OGRE material");
+        a.tags = {trLater("material")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -108,9 +102,9 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listShaders()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Shader";
-        a.description = "GLSL shader";
-        a.tags = {"shader", "gpu"};
+        a.type = trLater("Shader");
+        a.description = trLater("GLSL shader");
+        a.tags = {trLater("shader"), trLater("gpu")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -118,9 +112,9 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listParticleTemplates()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Particle";
-        a.description = "Particle system template";
-        a.tags = {"particle", "fx"};
+        a.type = trLater("Particle");
+        a.description = trLater("Particle system template");
+        a.tags = {trLater("particle"), trLater("fx")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -128,27 +122,27 @@ void AssetBrowserPanel::refreshAssets() {
     for (auto& name : ResourceEnumerator::listCompositors()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Effect";
-        a.description = "Post-process compositor effect";
-        a.tags = {"effect", "compositor", "postprocess"};
+        a.type = trLater("Effect");
+        a.description = trLater("Post-process compositor effect");
+        a.tags = {trLater("effect"), trLater("compositor"), trLater("postprocess")};
         mAllAssets.push_back(std::move(a));
     }
 
     for (const auto& path : VideoImport::list()) {
         AssetInfo a;
         a.name = path;
-        a.type = "Video";
-        a.description = "Video";
-        a.tags = {"video"};
+        a.type = trLater("Video");
+        a.description = trLater("Video");
+        a.tags = {trLater("video")};
         mAllAssets.push_back(std::move(a));
     }
 
     for (const auto& name : ResourceEnumerator::listPresets()) {
         AssetInfo a;
         a.name = name;
-        a.type = "Preset";
-        a.description = "Lua preset graph";
-        a.tags = {"preset"};
+        a.type = trLater("Preset");
+        a.description = trLater("Lua preset graph");
+        a.tags = {trLater("preset")};
         mAllAssets.push_back(std::move(a));
     }
 
@@ -163,9 +157,9 @@ void AssetBrowserPanel::refreshAssets() {
                 if (name.empty() || name[0] == '_') continue;
                 AssetInfo a;
                 a.name = name;
-                a.type = "Template";
-                a.description = "Project template";
-                a.tags = {"template"};
+                a.type = trLater("Template");
+                a.description = trLater("Project template");
+                a.tags = {trLater("template")};
                 mAllAssets.push_back(std::move(a));
             }
         }
@@ -219,12 +213,9 @@ void AssetBrowserPanel::applyFilters() {
 
         // Search filter (name, description, tags)
         if (!search.empty()) {
-            bool match = containsCI(a.name, search) || containsCI(a.description, search);
-            if (!match) {
-                for (auto& t : a.tags) {
-                    if (containsCI(t, search)) { match = true; break; }
-                }
-            }
+            const auto& language = Language::instance();
+            const bool match = containsText(language.searchable({a.name, a.description, a.type}), search)
+                || std::any_of(a.tags.begin(), a.tags.end(), [&](const std::string& tag) { return containsText(language.searchable({tag}), search); });
             if (!match) continue;
         }
 
@@ -262,7 +253,7 @@ void AssetBrowserPanel::render() {
     mNeedsFilter = false;
 
     ImGui::SetNextWindowSizeConstraints({400, 300}, {2000, 1500});
-    if (!ImGui::Begin("Asset Browser")) {
+    if (!ImGui::Begin(trLabel("Asset Browser"))) {
         ImGui::End();
         return;
     }
@@ -281,7 +272,7 @@ void AssetBrowserPanel::render() {
     ImGui::BeginChild("##ABMain", {0, 0});
     renderToolbar();
     if (auto& videos = VideoImport::instance(); videos.isBusy())
-        ImGui::ProgressBar(videos.getProgress(), {-1.0f, 0.0f}, ("Converting " + videos.getCurrent()).c_str());
+        ImGui::ProgressBar(videos.getProgress(), {-1.0f, 0.0f}, trWith("Converting {}", videos.getCurrent()).c_str());
     ImGui::Separator();
     if (mGridView)
         renderGrid();
@@ -295,26 +286,26 @@ void AssetBrowserPanel::render() {
 // ── Sidebar ──────────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::renderSidebar() {
-    ImGui::TextUnformatted("Categories");
+    ImGui::TextUnformatted(tr("Categories"));
     ImGui::Separator();
 
     struct CatEntry { Category cat; const char* label; };
     static const CatEntry categories[] = {
-        {Category::All,       "All"},
-        {Category::Meshes,    "Meshes"},
-        {Category::Textures,  "Textures"},
-        {Category::Materials, "Materials"},
-        {Category::Shaders,   "Shaders"},
-        {Category::Particles, "Particles"},
-        {Category::Effects,   "Effects"},
-        {Category::Videos,    "Videos"},
-        {Category::Presets,   "Presets"},
-        {Category::Templates, "Templates"},
+        {Category::All,       trLater("All")},
+        {Category::Meshes,    trLater("Meshes")},
+        {Category::Textures,  trLater("Textures")},
+        {Category::Materials, trLater("Materials")},
+        {Category::Shaders,   trLater("Shaders")},
+        {Category::Particles, trLater("Particles")},
+        {Category::Effects,   trLater("Effects")},
+        {Category::Videos,    trLater("Videos")},
+        {Category::Presets,   trLater("Presets")},
+        {Category::Templates, trLater("Templates")},
     };
 
     for (auto& [cat, label] : categories) {
         char buf[128];
-        std::snprintf(buf, sizeof(buf), "%s (%d)", label, countByCategory(cat));
+        std::snprintf(buf, sizeof(buf), "%s (%d)###%s", tr(label), countByCategory(cat), label);
         bool selected = (mSelectedCategory == cat);
         if (ImGui::Selectable(buf, selected)) {
             mSelectedCategory = cat;
@@ -324,12 +315,12 @@ void AssetBrowserPanel::renderSidebar() {
 
     ImGui::Spacing();
     ImGui::Separator();
-    ImGui::TextUnformatted("Tags");
+    ImGui::TextUnformatted(tr("Tags"));
     ImGui::Separator();
 
     for (auto& tag : mAllTags) {
         bool active = mActiveTags.count(tag) > 0;
-        if (ImGui::Selectable(tag.c_str(), active)) {
+        if (ImGui::Selectable(trLabel(tag).c_str(), active)) {
             if (active)
                 mActiveTags.erase(tag);
             else
@@ -340,7 +331,7 @@ void AssetBrowserPanel::renderSidebar() {
 
     if (!mActiveTags.empty()) {
         ImGui::Spacing();
-        if (ImGui::SmallButton("Clear Tags")) {
+        if (ImGui::SmallButton(trLabel("Clear Tags"))) {
             mActiveTags.clear();
             applyFilters();
         }
@@ -380,7 +371,7 @@ void AssetBrowserPanel::renderHeritageSection() {
     }
 
     char hdr[128];
-    std::snprintf(hdr, sizeof(hdr), "Heritage Pack (%zu)", mHeritageHere);
+    std::snprintf(hdr, sizeof(hdr), tr("Heritage Pack (%zu)"), mHeritageHere);
     mHeritageVisible = true;
 
     if (!ImGui::CollapsingHeader(hdr, ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -389,6 +380,7 @@ void AssetBrowserPanel::renderHeritageSection() {
 
     // Filter combo
     static const char* kCats[] = {"all", "organic", "cosmic", "geometric", "mask", "gray_pair", "video"};
+    assistant::nameItem("##heritage_cat", {mHeritageCategoryFilter});
     if (ImGui::BeginCombo("##heritage_cat", mHeritageCategoryFilter)) {
         for (auto* c : kCats) {
             bool sel = std::strcmp(c, mHeritageCategoryFilter) == 0;
@@ -417,7 +409,7 @@ void AssetBrowserPanel::renderHeritageSection() {
                     ImGui::SetDragDropPayload("HERITAGE_TEXTURE",
                                               e->name.c_str(),
                                               e->name.size() + 1);
-                    ImGui::Text("Heritage: %s", e->name.c_str());
+                    ImGui::Text(tr("Heritage: %s"), e->name.c_str());
                     ImGui::EndDragDropSource();
                 }
 
@@ -426,13 +418,13 @@ void AssetBrowserPanel::renderHeritageSection() {
                     ImGui::BeginTooltip();
                     ImGui::Text("%s", e->name.c_str());
                     if (!e->license.empty()) {
-                        ImGui::TextDisabled("license: %s", e->license.c_str());
+                        ImGui::TextDisabled(tr("license: %s"), e->license.c_str());
                     }
                     if (!e->author.empty()) {
-                        ImGui::TextDisabled("author : %s", e->author.c_str());
+                        ImGui::TextDisabled(tr("author : %s"), e->author.c_str());
                     }
                     if (e->size_bytes > 0) {
-                        ImGui::TextDisabled("size   : %.1f KB",
+                        ImGui::TextDisabled(tr("size   : %.1f KB"),
                                             (double)e->size_bytes / 1024.0);
                     }
                     if (mThumbCache && !e->filename.empty()) {
@@ -457,23 +449,24 @@ void AssetBrowserPanel::renderHeritageSection() {
 // ── Toolbar ──────────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::renderToolbar() {
-    // Search bar
-    ImGui::SetNextItemWidth(-120.0f);
-    if (ImGui::InputTextWithHint("##ABSearch", "Search assets...", mSearchBuf, sizeof(mSearchBuf))) {
+    // La recherche laisse leur place aux deux boutons.
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SetNextItemWidth(-(wideEnough(trLabel("List"), wideEnough(trLabel("Grid"), 0.0f)) + wideEnough(trLabel("Refresh"), 0.0f) + 2.0f * spacing));
+    if (ImGui::InputTextWithHint("##ABSearch", tr("Search assets..."), mSearchBuf, sizeof(mSearchBuf))) {
         applyFilters();
     }
 
     ImGui::SameLine();
 
     // Grid/List toggle
-    if (ImGui::Button(mGridView ? "List" : "Grid")) {
+    if (ImGui::Button(mGridView ? trLabel("List") : trLabel("Grid"))) {
         mGridView = !mGridView;
     }
 
     ImGui::SameLine();
 
     // Refresh
-    if (ImGui::Button("Refresh")) {
+    if (ImGui::Button(trLabel("Refresh"))) {
         ResourceEnumerator::invalidateCache();
         mNeedsRefresh = true;
     }
@@ -499,7 +492,7 @@ void AssetBrowserPanel::renderRows(int columns, const std::function<void(const A
     if (favorites > 0) {
         rows(0, favorites);
         ImGui::Separator();
-        ImGui::TextDisabled("All Assets");
+        ImGui::TextDisabled(tr("All Assets"));
         ImGui::Separator();
     }
     rows(favorites, all - favorites);
@@ -543,9 +536,11 @@ void AssetBrowserPanel::renderGrid() {
                 ImGui::GetWindowDrawList()->AddRectFilled(pos, {pos.x + thumbSize, pos.y + thumbSize},
                     ImGui::ColorConvertFloat4ToU32(col), 4.0f);
                 // Type label centered in the rect
-                const char* typeShort = a->type.c_str();
+                const char* typeShort = tr(a->type.c_str());
                 ImVec2 textSize = ImGui::CalcTextSize(typeShort);
-                ImGui::GetWindowDrawList()->AddText(
+                const float smaller = std::min(1.0f, (thumbSize - 4.0f) / textSize.x);       // un nom long s'écrit plus petit
+                textSize = {textSize.x * smaller, textSize.y * smaller};
+                ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), ImGui::GetFontSize() * smaller,
                     {pos.x + (thumbSize - textSize.x) * 0.5f, pos.y + (thumbSize - textSize.y) * 0.5f},
                     IM_COL32(255, 255, 255, 200), typeShort);
                 ImGui::Dummy({thumbSize, thumbSize});
@@ -598,7 +593,7 @@ void AssetBrowserPanel::renderList() {
         // Row: [type] name - description
         char rowText[512];
         std::snprintf(rowText, sizeof(rowText), "[%s] %s - %s%s",
-                      a->type.c_str(), a->label().c_str(), a->description.c_str(),
+                      tr(a->type.c_str()), a->label().c_str(), tr(a->description.c_str()),
                       fav ? " *" : "");
 
         ImGui::Selectable(rowText, false, ImGuiSelectableFlags_AllowDoubleClick);
@@ -628,21 +623,21 @@ void AssetBrowserPanel::renderList() {
 
 void AssetBrowserPanel::renderTooltip(const AssetInfo& a) {
     ImGui::BeginTooltip();
-    ImGui::Text("Name: %s", a.name.c_str());
-    ImGui::Text("Type: %s", a.type.c_str());
-    ImGui::Text("Description: %s", a.description.c_str());
+    ImGui::Text(tr("Name: %s"), a.name.c_str());
+    ImGui::Text(tr("Type: %s"), tr(a.type.c_str()));
+    ImGui::Text(tr("Description: %s"), tr(a.description.c_str()));
 
     if (a.vertexCount > 0)
-        ImGui::Text("Vertices: %d | Triangles: %d", a.vertexCount, a.triangleCount);
+        ImGui::Text(tr("Vertices: %d | Triangles: %d"), a.vertexCount, a.triangleCount);
     if (a.nodeCount > 0)
-        ImGui::Text("Nodes in graph: %d", a.nodeCount);
+        ImGui::Text(tr("Nodes in graph: %d"), a.nodeCount);
 
     if (!a.tags.empty()) {
-        ImGui::Text("Tags:");
+        ImGui::Text(tr("Tags:"));
         ImGui::SameLine();
         for (size_t i = 0; i < a.tags.size(); ++i) {
             if (i > 0) ImGui::SameLine();
-            ImGui::TextColored({0.6f, 0.8f, 1.0f, 1.0f}, "%s", a.tags[i].c_str());
+            ImGui::TextColored({0.6f, 0.8f, 1.0f, 1.0f}, "%s", tr(a.tags[i].c_str()));
         }
     }
     ImGui::EndTooltip();
@@ -651,14 +646,14 @@ void AssetBrowserPanel::renderTooltip(const AssetInfo& a) {
 // ── Context menu ─────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::renderContextMenu(const AssetInfo& a) {
-    if (mDropCallback && ImGui::MenuItem(a.type == "Template" ? "Open" : "Add to Scene")) mDropCallback(a.type, a.name);
-    if (a.type == "Material" && mEditMaterial && ImGui::MenuItem("Edit Material")) mEditMaterial(a.name);
+    if (mDropCallback && ImGui::MenuItem(a.type == "Template" ? trLabel("Open") : trLabel("Add to Scene"))) mDropCallback(a.type, a.name);
+    if (a.type == "Material" && mEditMaterial && ImGui::MenuItem(trLabel("Edit Material"))) mEditMaterial(a.name);
     if (isFavorite(a)) {
-        if (ImGui::MenuItem("Remove from Favorites")) {
+        if (ImGui::MenuItem(trLabel("Remove from Favorites"))) {
             const_cast<AssetBrowserPanel*>(this)->toggleFavorite(a);
         }
     } else {
-        if (ImGui::MenuItem("Add to Favorites")) {
+        if (ImGui::MenuItem(trLabel("Add to Favorites"))) {
             const_cast<AssetBrowserPanel*>(this)->toggleFavorite(a);
         }
     }

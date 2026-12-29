@@ -168,3 +168,18 @@ pavucontrol
 glxinfo
 mesa-utils
 utils
+Top
+Se faire aider
+openrouter
+Canal 10
+Canal 12
+Retirer de « … »
+Sortie 0
+Abonnement (Claude Code, Codex)
+Accord demandé par l'assistant
+Bords fondus (edge blending)
+Caler sur le tempo (quantize)
+Instantanés (snapshots)
+Noms techniques
+Traduire BBFx
+Deux langues

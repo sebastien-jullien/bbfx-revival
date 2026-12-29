@@ -16,8 +16,10 @@ public:
     static const std::vector<std::string>& listCompositors();
     static const std::vector<std::string>& listShaders();
     static const std::vector<std::string>& listPresets();
-    /// Fichier d'un preset : livré (`lua/presets`), sinon enregistré par l'utilisateur.
+    /// Fichier d'un preset : livré (`lua/presets`, `lua/scenes`), sinon enregistré ou écrit par l'utilisateur.
     static std::string presetFile(const std::string& name);
+    /// Le nom sous lequel ce fichier de l'utilisateur se demande.
+    static std::string nameOfPreset(const std::string& file);
     /// Où enregistrer un preset : `Documents\BBFx\presets`.
     static std::string savedPresetFile(const std::string& name);
     static const std::vector<std::string>& listTemplates();

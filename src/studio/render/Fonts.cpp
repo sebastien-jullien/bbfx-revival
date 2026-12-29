@@ -1,4 +1,5 @@
 #include "Fonts.h"
+#include "../../core/Language.h"
 
 #include <OgreResourceGroupManager.h>
 #include <OgreDataStream.h>
@@ -22,7 +23,7 @@ namespace bbfx {
 
 Font::Font(const std::string& file, std::vector<unsigned char> data) : mData(std::move(data)), mInfo(std::make_unique<stbtt_fontinfo>()) {
     const int offset = mData.size() > 12 ? stbtt_GetFontOffsetForIndex(mData.data(), 0) : -1;
-    if (offset < 0 || !stbtt_InitFont(mInfo.get(), mData.data(), offset)) throw std::runtime_error("\"" + file + "\" is not a font BBFx can read");
+    if (offset < 0 || !stbtt_InitFont(mInfo.get(), mData.data(), offset)) throw std::runtime_error(trWith("\"{}\" is not a font BBFx can read", file));
     // Hauteur d'une majuscule ; à défaut, sept dixièmes du corps.
     int x0, y0, x1, y1;
     const bool capital = stbtt_GetCodepointBox(mInfo.get(), 'H', &x0, &y0, &x1, &y1) && y1 > 0;
@@ -38,7 +39,7 @@ std::shared_ptr<const Font> Font::get(const std::string& file) {
     const std::filesystem::path path(std::u8string(file.begin(), file.end()));
     if (path.has_parent_path()) {
         std::ifstream in(path, std::ios::binary);
-        if (!in) throw std::runtime_error("cannot open the font \"" + file + "\"");
+        if (!in) throw std::runtime_error(trWith("cannot open the font \"{}\"", file));
         data.assign(std::istreambuf_iterator<char>(in), {});
     } else {
         auto& groups = Ogre::ResourceGroupManager::getSingleton();
@@ -46,7 +47,7 @@ std::shared_ptr<const Font> Font::get(const std::string& file) {
         if (!groups.resourceExistsInAnyGroup(name))         // « Anton » suffit pour Anton-Regular.ttf
             for (const auto& known : library())
                 if (!file.empty() && known.compare(0, file.size(), file) == 0 && (known[file.size()] == '.' || known[file.size()] == '-')) { name = known; break; }
-        if (!groups.resourceExistsInAnyGroup(name)) throw std::runtime_error("no font is called \"" + file + "\"");
+        if (!groups.resourceExistsInAnyGroup(name)) throw std::runtime_error(trWith("no font is called \"{}\"", file));
         const auto stream = groups.openResource(name, groups.findGroupContainingResource(name));
         data.resize(stream->size());
         stream->read(data.data(), data.size());

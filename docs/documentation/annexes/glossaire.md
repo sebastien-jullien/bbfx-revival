@@ -46,7 +46,7 @@
 | **Repère** (cue) | Un signet dans la timeline. |
 | **Scène** (scene) | Un monde à part : ses objets, ses lumières, sa caméra. |
 | **Section** | Une partie du morceau dans la partition : couplet, montée, refrain. |
-| **Segment** | Une étape du Set Editor. |
+| **Segment** | Une étape du panneau Set. |
 | **Set** | L'enchaînement des projets d'un spectacle. |
 | **Shader** | Un petit programme qui tourne sur la carte graphique. |
 | **Sortie** (output) | Une fenêtre pour un projecteur. Aussi : une valeur donnée par un nœud. |

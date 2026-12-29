@@ -2,7 +2,7 @@
 
 ## Reçus
 
-BBFx écoute dès qu'un [OscInputNode](noeuds-entrees.md#oscinputnode) existe. Port d'office : 9000 (UDP).
+BBFx écoute dès qu'un [OscInputNode](noeuds-entrees.md#entrée-osc-oscinputnode) existe. Port d'office : 9000 (UDP).
 
 | Adresse | Valeur | Effet |
 |---|---|---|
@@ -32,7 +32,7 @@ Tout message accepté, commandes comprises, donne ses valeurs aux sorties `value
 
 ## Envoyés
 
-[OscOutputNode](noeuds-envois.md#oscoutputnode) envoie `value1` à `value8` ensemble à l'adresse choisie, port 9001 d'office, dès que l'une d'elles change.
+[OscOutputNode](noeuds-envois.md#sortie-osc-oscoutputnode) envoie `value1` à `value8` ensemble à l'adresse choisie, port 9001 d'office, dès que l'une d'elles change.
 
 ## Depuis un script
 

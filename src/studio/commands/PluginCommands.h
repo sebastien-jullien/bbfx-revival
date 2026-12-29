@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "../../core/Language.h"
 #include "CommandManager.h"
 
 namespace bbfx {
@@ -19,7 +20,7 @@ public:
     explicit PluginEnableCommand(std::string id) : mId(std::move(id)) {}
     void execute() override;
     void undo() override;
-    std::string description() const override { return "Enable plugin " + mId; }
+    std::string description() const override { return trWith("Enable plugin {}", mId); }
 private:
     std::string mId;
     std::vector<std::string> mStarted;   // lui, et ceux dont il a besoin
@@ -30,7 +31,7 @@ public:
     explicit PluginDisableCommand(std::string id) : mId(std::move(id)) {}
     void execute() override;
     void undo() override;
-    std::string description() const override { return "Disable plugin " + mId; }
+    std::string description() const override { return trWith("Disable plugin {}", mId); }
 private:
     std::string mId;
     std::vector<std::string> mStopped;   // lui, et ceux qui en ont besoin

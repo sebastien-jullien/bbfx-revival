@@ -185,6 +185,8 @@ public:
     /// Position voulue d'un nœud : celle en attente si elle existe, sinon celle de l'éditeur.
     /// Rend false si le nœud est inconnu.
     bool wantedPosition(const std::string& name, float& x, float& y) const;
+    /// Taille d'un nœud tel qu'il est dessiné ; faux s'il ne l'a pas encore été.
+    bool shownSize(const std::string& name, float& width, float& height) const;
 private:
 
     ax::NodeEditor::EditorContext* mEditorContext = nullptr;
@@ -199,6 +201,12 @@ private:
         std::vector<ax::NodeEditor::PinId> outputPins;
         std::vector<std::string> inputNames;
         std::vector<std::string> outputNames;
+        // Les mêmes noms tels qu'on les lit, refaits quand la langue change.
+        std::string typeShown;
+        std::vector<std::string> inputShown, outputShown;
+        unsigned language = 0;
+
+        void readNames();
     };
     void syncPins(const AnimationNode& node, NodeData& shown);
 

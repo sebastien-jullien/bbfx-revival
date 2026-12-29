@@ -1,4 +1,5 @@
 #include "VideoEncoder.h"
+#include "../core/Language.h"
 #include "../core/ChildProcess.h"
 #include "../core/UserPaths.h"
 
@@ -54,7 +55,7 @@ std::string VideoEncoder::findFFmpeg() {
 void VideoEncoder::start(const std::string& target, const Format& format) {
     cancel();
     const std::string program = findFFmpeg();
-    if (program.empty()) throw std::runtime_error("ffmpeg is not installed on this PC");
+    if (program.empty()) throw std::runtime_error(tr("ffmpeg is not installed on this PC"));
     mTarget = target;
     mPart = target + ".part.mp4";
     mLog = target + ".log";
@@ -75,7 +76,7 @@ void VideoEncoder::start(const std::string& target, const Format& format) {
     for (const auto& arg : args) line += (line.empty() ? "\"" : " \"") + arg + "\"";
     SECURITY_ATTRIBUTES inherit{sizeof(inherit), nullptr, TRUE};
     HANDLE readEnd = nullptr, writeEnd = nullptr;
-    if (!CreatePipe(&readEnd, &writeEnd, &inherit, 1 << 22)) throw std::runtime_error("no pipe to ffmpeg");
+    if (!CreatePipe(&readEnd, &writeEnd, &inherit, 1 << 22)) throw std::runtime_error(tr("no pipe to ffmpeg"));
     SetHandleInformation(writeEnd, HANDLE_FLAG_INHERIT, 0);
     HANDLE log = CreateFileA(mLog.c_str(), GENERIC_WRITE, FILE_SHARE_READ, &inherit, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     STARTUPINFOA startup{};
@@ -89,16 +90,16 @@ void VideoEncoder::start(const std::string& target, const Format& format) {
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
     if (!started) {
         CloseHandle(writeEnd);
-        throw std::runtime_error("ffmpeg cannot be started");
+        throw std::runtime_error(tr("ffmpeg cannot be started"));
     }
     CloseHandle(process.hThread);
     mProcess = reinterpret_cast<std::uintptr_t>(process.hProcess);
     mPipe = reinterpret_cast<std::uintptr_t>(writeEnd);
 #else
     int ends[2];
-    if (pipe(ends) != 0) throw std::runtime_error("no pipe to ffmpeg");
+    if (pipe(ends) != 0) throw std::runtime_error(tr("no pipe to ffmpeg"));
     const pid_t child = fork();
-    if (child < 0) { ::close(ends[0]); ::close(ends[1]); throw std::runtime_error("ffmpeg cannot be started"); }
+    if (child < 0) { ::close(ends[0]); ::close(ends[1]); throw std::runtime_error(tr("ffmpeg cannot be started")); }
     if (child == 0) {
         dup2(ends[0], STDIN_FILENO);
         ::close(ends[0]); ::close(ends[1]);
@@ -210,7 +211,7 @@ void VideoEncoder::finish() {
     }
     fs::remove(mLog, ec);
     fs::rename(mPart, mTarget, ec);
-    if (ec) throw std::runtime_error("the video is ready but could not be named: " + mPart);
+    if (ec) throw std::runtime_error(trWith("the video is ready but could not be named: {}", mPart));
 }
 
 void VideoEncoder::cancel() {

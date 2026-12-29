@@ -1,4 +1,5 @@
 #include "ScriptPanelRegistry.h"
+#include "../core/Language.h"
 
 #include <algorithm>
 #include <iostream>
@@ -59,7 +60,7 @@ void ScriptPanelRegistry::drawAll() {
             std::string error;
             if (!result.valid()) error = result.get<sol::error>().what();
             if (!error.empty()) {
-                ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, "Panel callback error:");
+                ImGui::TextColored({1.0f, 0.3f, 0.3f, 1.0f}, tr("Panel callback error:"));
                 ImGui::TextWrapped("%s", error.c_str());
             }
             if (error != e.lastError) {

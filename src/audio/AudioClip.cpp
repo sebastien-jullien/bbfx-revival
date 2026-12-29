@@ -1,4 +1,5 @@
 #include "AudioClip.h"
+#include "../core/Language.h"
 
 #include <algorithm>
 #include <cctype>
@@ -35,7 +36,7 @@ std::vector<unsigned char> readFile(const std::string& path) {
     std::ifstream file(place, std::ios::binary | std::ios::ate);
     // Linux ouvre un dossier comme un fichier, et lui donne une taille immense.
     std::error_code ec;
-    if (!file || !std::filesystem::is_regular_file(place, ec)) throw std::runtime_error("cannot open " + path);
+    if (!file || !std::filesystem::is_regular_file(place, ec)) throw std::runtime_error(trWith("cannot open {}", path));
     std::vector<unsigned char> bytes(static_cast<std::size_t>(file.tellg()));
     file.seekg(0);
     file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
@@ -61,7 +62,7 @@ void toStereo(AudioClip& clip, const std::int16_t* source, std::int64_t frames, 
 template <class Free>
 void take(AudioClip& clip, std::int16_t* data, std::int64_t frames, unsigned channels, unsigned rate, Free release) {
     const std::unique_ptr<std::int16_t, Free> owned(data, release);
-    if (!data || frames <= 0 || channels == 0 || rate == 0) throw std::runtime_error("no sound could be read");
+    if (!data || frames <= 0 || channels == 0 || rate == 0) throw std::runtime_error(tr("no sound could be read"));
     clip.sampleRate = static_cast<int>(rate);
     toStereo(clip, data, frames, channels);
 }
@@ -96,7 +97,7 @@ AudioClip AudioClip::read(const std::string& path) {
             auto* data = drmp3_open_memory_and_read_pcm_frames_s16(bytes.data(), bytes.size(), &config, &frames, nullptr);
             take(clip, data, static_cast<std::int64_t>(frames), config.channels, config.sampleRate, [](std::int16_t* p) { drmp3_free(p, nullptr); });
         } else {
-            throw std::runtime_error("unknown sound format (WAV, FLAC, MP3 and Ogg Vorbis are read)");
+            throw std::runtime_error(tr("unknown sound format (WAV, FLAC, MP3 and Ogg Vorbis are read)"));
         }
     } catch (const std::exception& e) {
         throw std::runtime_error(path + ": " + e.what());
@@ -154,7 +155,7 @@ void AudioClip::writeWav(const std::string& target, const std::vector<std::pair<
     put(static_cast<std::uint32_t>(sampleRate), 4); put(static_cast<std::uint32_t>(sampleRate) * 4, 4); put(4, 2); put(16, 2);
     file << "data"; put(size, 4);
     file.write(reinterpret_cast<const char*>(part.data()), size);
-    if (!file) throw std::runtime_error("cannot write " + target);
+    if (!file) throw std::runtime_error(trWith("cannot write {}", target));
 }
 
 } // namespace bbfx

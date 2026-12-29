@@ -14,13 +14,13 @@ Depuis la racine du dépôt, le dossier `bbfx-revival` :
 | `-Only presets,ui` | Quelques étapes. |
 | `-Build` | Compile d'abord tout ce que les essais demandent. À mettre la première fois. |
 | `-Parallel 3` | Nombre d'étapes à la fois. |
-| `-Limit 600` | Durée maximale d'une étape, en secondes. |
+| `-Limit 2400` | Durée maximale d'une étape, en secondes : 2 400 d'office. La plus longue, `matrix`, en prend environ 1 500 en Debug. |
 | `-BuildDir` | Autre dossier de compilation : celui qui contient `Debug` et `Release`. |
 | `-OutDir` | Autre dossier du rapport. |
 
 La commande finit par un verdict et un rapport dans `build\tests\<date>`. Aucun son n'est joué, et tes fichiers ne sont pas touchés.
 
-Sous Linux, la commande est `bash bbfx-tests`. Les options s'y écrivent `--config Release`, `--only presets,ui`, `--build`, `--parallel 3`, `--limit 600` et `--out`. Si le gestionnaire de trousseau de GNOME est installé, la recette en ouvre un à elle, vide, pour essayer les secrets gardés.
+Sous Linux, la commande est `bash bbfx-tests`. Les options s'y écrivent `--config Release`, `--only presets,ui`, `--build`, `--parallel 3`, `--limit 2400` et `--out`. Si le gestionnaire de trousseau de GNOME est installé, la recette en ouvre un à elle, vide, pour essayer les secrets gardés.
 
 Un écran est nécessaire. Sans bureau, donne-lui un écran virtuel :
 
@@ -47,9 +47,15 @@ xvfb-run -a -s "-screen 0 1920x1080x24" bash bbfx-tests
 | `pack`, `matrix`, `gallery` | Les contenus livrés, leurs licences, la galerie. |
 | `remote`, `link` | Les commandes par le réseau ; deux BBFx qui jouent ensemble. |
 | `loading`, `arrivals`, `rate`, `speed`, `secondstart` | L'image ne s'arrête pas, sa cadence, le démarrage. Les trois dernières en Release seulement. |
+| `language`, `texts` | Les deux langues à l'écran ; aucun texte oublié, aucun mot hors du glossaire. |
+| `ui-fr`, `studio-fr`, `shortcuts-fr` | L'interface, les panneaux et les touches, en français. |
+| `assistant`, `answers`, `answers-fr` | Les 44 outils de l'assistant ; ses réponses, avec un faux programme et un faux service. |
+| `bridge` | Le pont `bbfx-mcp`, et ce qu'un autre programme peut ou ne peut pas demander. |
 | `safety`, `files`, `projection` | Le code reçu et les plugins, les fichiers gardés, l'image des sorties. |
 | `picture`, `keyboard` | La taille de l'image projetée ; Ctrl+Z, qu'un champ ait le clavier ou non. |
 | `package`, `intact` | Le paquet livré (en Release seulement), et tes fichiers restés intacts. |
+
+Aucune étape ne parle à un vrai modèle : rien n'est envoyé sur Internet, et ton abonnement n'est pas touché. Les demandes types, avec un vrai modèle, sont dans `lua/tests/assistant_eval.lua`, à lancer à la main.
 
 ## Essayer sans risque
 
@@ -144,4 +150,4 @@ T.run({
 
 ## Les suites livrées
 
-Elles sont dans `lua/tests` : `v353_*.lua`, `v360_*.lua` et `v361_*.lua`. Lance-les par leur étape, par exemple `.\bbfx-tests -Only audio` : ouvertes directement, la plupart ne font rien. Les [commandes `dbg`](../reference/dbg.md) pilotent le Studio comme le ferait une main.
+Elles sont dans `lua/tests` : `v353_*.lua`, `v360_*.lua`, `v361_*.lua`, `v362_*.lua` et `v370_*.lua`. Lance-les par leur étape, par exemple `.\bbfx-tests -Only audio` : ouvertes directement, la plupart ne font rien. Les [commandes `dbg`](../reference/dbg.md) pilotent le Studio comme le ferait une main.

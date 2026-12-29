@@ -1,4 +1,5 @@
 #include "SwarmNode.h"
+#include "../../core/Language.h"
 #include "../../core/LeftRunning.h"
 #include "../../core/Meter.h"
 #include "../../core/Preload.h"
@@ -289,7 +290,7 @@ void SwarmNode::takeMesh(const std::string& name) {
         mMesh = meshes.load(name, Ogre::RGN_AUTODETECT);
         setErrorText("");
     } catch (const std::exception&) {
-        setErrorText("cannot open the model \"" + name + "\"");
+        setErrorText(trWith("cannot open the model \"{}\"", name));
         if (!mMesh) mMesh = meshes.load("cube.mesh", Ogre::RGN_AUTODETECT);
     }
     ensureTexCoords(*mMesh);

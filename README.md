@@ -1,4 +1,4 @@
-# BBFx — v3.6.2
+# BBFx — v3.7.0
 
 **A real-time 3D engine and studio for VJs**: music-driven shows, live scenes, video on 3D objects, projection on several screens. Written in modern C++20 on OGRE 14, scriptable in Lua. It is the revival of the 2006 BBFx (BonneBalle Effects).
 
@@ -26,7 +26,10 @@ The Gallery opens first. Click a show to play it full screen with its music, **H
 | **Many** | 20,000 copies of a model, 500,000 particles, 3D text, ribbons, sculpted living shapes |
 | **Video** | Any file ffmpeg reads, on any object, cut on the beat; several 1080p clips at once |
 | **Output** | MP4 with its sound, up to 4K; up to 8 screens with warp and edge blending |
+| **Assistant** | Ask in your own words: it builds, sets, searches and explains, inside BBFx, with your Claude Code or Codex subscription, or an API key. Optional |
 | **Control** | MIDI, MIDI clock, gamepads, OSC, Art-Net; two or more BBFx played together over the network |
+
+The interface is in **French and in English**: it takes the language of your computer, and changes in the settings.
 
 Start with [your first show in twenty minutes](docs/premier_show.md) (in French). Why BBFx exists, and for whom: [Why BBFx](docs/pourquoi_bbfx.md#why-bbfx). The illustrated catalogue of everything delivered is `docs/catalogue/index.html`, to open in a browser.
 
@@ -97,7 +100,8 @@ Projects, takes, exports and plugins are in `Documents\BBFx`; settings and the l
 - **Playing live** — sets, takes that record your gestures and play them again, a remote control from another PC with a password, and up to four BBFx that follow yours.
 - **Projection** — zones, corners, grid and soft edges for each output, a test card, and a calibration step by step.
 - **Plugins** — Lua and GLSL, in a closed space: each one gets only what its permissions name, and you see them before installing.
-- **Lua everywhere** — a live console, 518 `dbg` commands that drive the Studio like a hand, and a short way to write effects, scenes and shows (`lua/show.lua`).
+- **An assistant** — it sees the project and the picture, and works with the same commands as you: 44 tools, one answer undone in one step, and a card to accept before anything that cannot be undone. `bbfx-mcp` gives the same tools to any AI program on this computer that speaks MCP. Both are off until you turn them on.
+- **Lua everywhere** — a live console, 574 `dbg` commands that drive the Studio like a hand, and a short way to write effects, scenes and shows (`lua/show.lua`).
 
 ---
 
@@ -116,8 +120,10 @@ C++
   ├── input, midi, osc
   ├── network     local command port, remote access with a password (Door, Secret), show between PCs (ShowLink, LinkClock), Art-Net, HTTP
   ├── media, procedural, record, timing
+  ├── mcp         bbfx-mcp, the small program between BBFx and an AI program
   ├── plugin      manifest, permissions, closed space, hot reload, community
   └── studio      the interface: panels, commands (undo), projects, outputs and mapping, gallery
+        ├── assistant the tools, the programs that answer, the cards, the conversations
         └── render    HdrChain (image), StageLight (lights and shadows), Matter (materials), fonts, shapes
     |
 OGRE 14.5 · SDL3 · Dear ImGui · ogre-lua
@@ -138,6 +144,9 @@ OGRE 14.5 · SDL3 · Dear ImGui · ogre-lua
 | `src/studio/nodes/`, `panels/`, `viewport/`, `commands/`, `dialogs/`, `gallery/` | The nodes of the Studio, its panels, the 3D view, undo, dialogs, the gallery and its guide |
 | `src/studio/render/` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Shapes`, `Fonts`, `AdaptiveScale`, `FirstStart` |
 | `src/studio/project/` | `ProjectSerializer`, `ShowExporter`, `ExportDialog` |
+| `src/studio/assistant/` | `Tools` and `Catalogue` (the 44 tools), `Channel` (local loop), `Provider`, `Programs`, `Service`, `Assistant`, `Conversations`, `Cards`, `Photographer` |
+| `src/mcp/` | `Bridge`: MCP on standard input and output |
+| `resources/lang/`, `tools/lang/` | The translations; the glossary and the checks |
 
 | In Lua | Content |
 |--------|-------------|
@@ -280,6 +289,9 @@ On Linux: `bash bbfx-tests`, with `--build` and `--only presets,ui`.
 | `music`, `score`, `scene`, `export`, `light`, `many`, `clips`, `pack`, `matrix`, `gallery`, `remote`, `clock`, `take`, `loading`, `speed` | `lua/tests/v360_*.lua`: what 3.6.0 added, and the license of every delivered file (`pack`) |
 | `safety`, `files`, `projection`, `arrivals`, `rate`, `repaired` | `lua/tests/v361_*.lua`: Lua code and plugins, saved files, projected picture, nothing stops the picture, frame rate with outputs, defects repaired |
 | `picture`, `keyboard` | `lua/tests/v362_*.lua`: size of the projected picture, Ctrl+Z everywhere |
+| `language`, `texts` | Both languages on screen; no text left out, no word outside the glossary |
+| `assistant`, `answers`, `bridge` | The 44 tools; the answers, with a stand-in program and a stand-in service; `bbfx-mcp` |
+| `ui-fr`, `studio-fr`, `shortcuts-fr`, `answers-fr` | The same stages as their namesakes, in French |
 | `link` | Two BBFx playing the same show |
 | `ui` | Real clicks and keys, through the ImGui Test Engine |
 | `startup`, `secondstart`, `port`, `package`, `intact` | Crash and recovery, speed of the second start, local command port, delivered folder on its own, user files untouched |
@@ -322,6 +334,7 @@ BBFx was written in 2006 by Sébastien JULLIEN and Thomas LEFORT as a real-time 
 | 3.6 "Showtime" | Music, score, scenes, a new picture, and eight complete shows |
 | 3.6.1 | Corrections |
 | 3.6.2 | Corrections, and BBFx on Linux |
+| 3.7 "Internationalization & AI Assistant" | French and English, and an assistant that works inside BBFx |
 
 ---
 

@@ -1,4 +1,5 @@
 #include "NdiOutputNode.h"
+#include "../../core/Language.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Engine.h"
 #include "../../core/Gl.h"
@@ -107,7 +108,7 @@ NdiOutputNode::NdiOutputNode(const std::string& name) : AnimationNode(name) {
         std::cerr << "[NDI] NDIlib_initialize() failed" << std::endl;
     }
 #else
-    setErrorText("NDI output is not included in this version of BBFx: nothing is sent");
+    setErrorText(tr("NDI output is not included in this version of BBFx: nothing is sent"));
 #endif
 }
 

@@ -1,5 +1,5 @@
 # Sorte | nom | ce qu'on voit. Sortes : physique, objet et ciel (montrés en images), modele (faites pour un objet précis, sans texte).
-# Les autres matières proposées par l'Inspector se rangent toutes seules dans « Les autres ».
+# Les autres matières proposées par l'Inspecteur se rangent toutes seules dans « Les autres ».
 physique | Matter/Armor Plates | Plaques d'acier rivetées.
 physique | Matter/Beetle | Carapace verte aux reflets changeants.
 physique | Matter/Black Marble | Marbre noir veiné d'or.

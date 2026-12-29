@@ -50,6 +50,8 @@
 
 **v3.6.2** brings BBFx to Linux (Debian 13, Ubuntu 24.04 and later): same program, same shows, same project files. It also corrects: the picture sent to the projectors has its own size, whatever the window; Ctrl+Z always answers; the sound of an exported MP4 keeps its loud hits as they are.
 
+**v3.7.0 "Internationalization & AI Assistant"** speaks French and English, and holds an assistant: it answers, builds and repairs inside BBFx, with a Claude Code or Codex subscription, or with an API key. `bbfx-mcp` gives the same tools to other AI programs on this computer.
+
 ## In detail
 
 ### The engine, before the Studio (v2.0 to v2.9)

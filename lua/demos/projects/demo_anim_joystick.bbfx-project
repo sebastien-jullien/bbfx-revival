@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-27T10:30:55Z",
+  "created": "2026-12-28T07:52:10Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -134,7 +134,7 @@
           "target_entity": "ninja"
         },
         "ports": {
-          "dt": 0.01822729967534542,
+          "dt": 0.02302820049226284,
           "enabled": 1.0,
           "entity": 0.0,
           "play": 1.0,
@@ -191,7 +191,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.01822729967534542,
+          "dt": 0.02302820049226284,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -530,7 +530,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-27T10:30:55Z",
+  "modified": "2026-12-28T07:52:10Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -690,5 +690,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.2"
+  "version": "3.7.0"
 }

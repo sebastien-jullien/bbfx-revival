@@ -1,5 +1,8 @@
 #include "PerformanceModePanel.h"
+#include "../../core/Language.h"
 #include "PanelText.h"
+#include "../ShownNames.h"
+#include <format>
 #include "../ResourceEnumerator.h"
 #include "../Debugger.h"
 #include "../PresetLoader.h"
@@ -53,11 +56,11 @@ static std::string autoLabel(const std::string& action) {
     std::string prefix = action.substr(0, cp);
     std::string target = action.substr(cp + 1);
     if (prefix == "enable") {
-        std::string l = "En " + target;
+        std::string l = trWith("En {}", target);
         return l.size() > 10 ? l.substr(0, 9) + "." : l;
     }
     if (prefix == "disable") {
-        std::string l = "Di " + target;
+        std::string l = trWith("Di {}", target);
         return l.size() > 10 ? l.substr(0, 9) + "." : l;
     }
     if (prefix == "chord") return target.size() > 10 ? target.substr(0, 9) + "." : target;
@@ -180,7 +183,17 @@ void PerformanceModePanel::reset() {
     mCrossfadeActive = mAutoFading = false;
 }
 
-static constexpr float kLevelStep = 34.0f;   // écart entre deux barres de niveau, nom compris
+static const char* const kBandNames[5] = {trLater("Sub"), trLater("Low"), trLater("Mid"), trLater("High"), trLater("Air")};
+/// Écart entre deux barres de niveau, nom compris.
+static float levelStep() {
+    float widest = 28.0f;
+    for (const char* name : kBandNames) widest = std::max(widest, ImGui::CalcTextSize(tr(name)).x);
+    return widest + 6.0f;
+}
+// Le tempo en grand, à droite des niveaux : son début et sa fin dans la vue.
+static float tempoStart() { return 10.0f + 5 * levelStep() + 20.0f; }
+static std::string shownTempo() { return std::format("{:.0f} BPM", RootTimeNode::instance() ? RootTimeNode::instance()->getBPM() : 0.0f); }
+static float tempoEnd() { return tempoStart() + ImGui::GetFont()->CalcTextSizeA(36.0f, FLT_MAX, 0.0f, shownTempo().c_str()).x; }
 
 /// Largeur d'une des quatre colonnes de pads et de faders.
 static float cellWidth() {
@@ -255,20 +268,20 @@ void PerformanceModePanel::update(float beat) {
     advanceCrossfade();
 }
 
-void PerformanceModePanel::render(StudioEngine* engine) {
+void PerformanceModePanel::render(StudioEngine* engine, float beside) {
     mLayout.clear();
     // Fill the entire screen with the OGRE viewport
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(vp->WorkSize);
+    ImGui::SetNextWindowSize({vp->WorkSize.x - beside, vp->WorkSize.y});
     ImGui::SetNextWindowBgAlpha(0.0f);
     ImGui::Begin("##PerfMode", nullptr,
         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav);
 
-    // OGRE render occupies 80% of width
+    // L'image prend quatre cinquièmes de la largeur ; la colonne garde de quoi lire ses boutons.
     ImVec2 avail = ImGui::GetContentRegionAvail();
-    float viewW = avail.x * 0.80f;
+    float viewW = avail.x - std::clamp(avail.x * 0.20f, std::min(ImGui::GetFontSize() * 20.0f, avail.x * 0.4f), avail.x * 0.4f);
     float viewH = avail.y;
 
     // L'image vient d'être calculée, effets compris, au début de cette image du programme.
@@ -293,7 +306,7 @@ void PerformanceModePanel::render(StudioEngine* engine) {
     renderCrossfader();
     ImGui::Separator();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled("1 to 9, then the row below: pads. Left, Right: choose a fader. Up, Down: move it. Tab: next pads. Space: pause.");
+    ImGui::TextDisabled(tr("1 to 9, then the row below: pads. Left, Right: choose a fader. Up, Down: move it. Tab: next pads. Space: pause."));
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
 
@@ -306,7 +319,8 @@ void PerformanceModePanel::render(StudioEngine* engine) {
     renderPresetWheel();
 
     // Bas de la vue : niveaux à gauche, tempo, PANIC au centre.
-    ImGui::SetCursorPos({viewW / 2 - 60, viewH - 50});
+    // Vue étroite : le bouton passe après le tempo, qui se lit toujours.
+    ImGui::SetCursorPos({std::max(viewW / 2 - 60, tempoEnd() + 12.0f), viewH - 50});
     renderPanicButton();
     noteItem("panic");
 
@@ -358,7 +372,7 @@ void PerformanceModePanel::renderTriggerGrid() {
     if (mTriggerPages.empty()) return;
 
     // Page indicator
-    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "TRIGGER  Page %d/%d",
+    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, tr("TRIGGER  Page %d/%d"),
                        mCurrentTriggerPage + 1, static_cast<int>(mTriggerPages.size()));
     ImGui::SameLine();
     if (ImGui::SmallButton("+##addPage")) {
@@ -367,12 +381,12 @@ void PerformanceModePanel::renderTriggerGrid() {
 
     // Le calage n'a de sens que si le projet a des scènes.
     if (!Animator::instance()->nodesOf<SceneNode>().empty()) {
-        static constexpr std::pair<const char*, int> kGrids[] = {{"now", 0}, {"on the beat", 1}, {"on the bar", 4}, {"every 4 bars", 16}};
+        static constexpr std::pair<const char*, int> kGrids[] = {{trLater("now"), 0}, {trLater("on the beat"), 1}, {trLater("on the bar"), 4}, {trLater("every 4 bars"), 16}};
         const auto* chosen = std::find_if(std::begin(kGrids), std::end(kGrids), [&](const auto& g) { return g.second == mSceneGrid; });
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::BeginCombo("##sceneGrid", chosen == std::end(kGrids) ? "scenes" : ("Scenes: " + std::string(chosen->first)).c_str())) {
+        if (ImGui::BeginCombo("##sceneGrid", chosen == std::end(kGrids) ? tr("scenes") : trWith("Scenes: {}", tr(chosen->first)).c_str())) {
             for (const auto& [label, beats] : kGrids)
-                if (ImGui::Selectable(label, beats == mSceneGrid)) mSceneGrid = beats;
+                if (ImGui::Selectable(trLabel(label), beats == mSceneGrid)) mSceneGrid = beats;
             ImGui::EndCombo();
         }
         noteItem("scene_grid");
@@ -437,7 +451,7 @@ void PerformanceModePanel::renderTriggerGrid() {
             }
         }
 
-        std::string lbl = fitText(trig.label, cell - 6.0f) + "##tg" + std::to_string(i);
+        std::string lbl = fitText(Language::instance().partName(trig.label), cell - 6.0f) + "###tg" + std::to_string(i);
         ImGui::Button(lbl.c_str(), {cell, 48});
         noteItem("pad");
         // Tooltip with full action description
@@ -473,9 +487,9 @@ void PerformanceModePanel::renderTriggerGrid() {
             ImGui::OpenPopup(ctxTrig.c_str());
         }
         if (ImGui::BeginPopup(ctxTrig.c_str())) {
-            ImGui::TextDisabled("Assign Action");
+            ImGui::TextDisabled(tr("Assign Action"));
             if (animator) {
-                if (ImGui::BeginMenu("Enable Node")) {
+                if (ImGui::BeginMenu(trLabel("Enable Node"))) {
                     for (auto& name : animator->getVisibleNodeNames()) {
                         if (ImGui::MenuItem(name.c_str())) {
                             trig.action = "enable:" + name;
@@ -484,7 +498,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     }
                     ImGui::EndMenu();
                 }
-                if (ImGui::BeginMenu("Disable Node")) {
+                if (ImGui::BeginMenu(trLabel("Disable Node"))) {
                     for (auto& name : animator->getVisibleNodeNames()) {
                         if (ImGui::MenuItem(name.c_str())) {
                             trig.action = "disable:" + name;
@@ -494,7 +508,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     ImGui::EndMenu();
                 }
                 // Toggle Compositor sub-menu
-                if (ImGui::BeginMenu("Toggle Compositor")) {
+                if (ImGui::BeginMenu(trLabel("Toggle Compositor"))) {
                     for (auto& name : animator->getVisibleNodeNames()) {
                         auto* node = animator->getRegisteredNode(name);
                         if (dynamic_cast<PostProcessNode*>(node)) {
@@ -506,7 +520,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                     }
                     ImGui::EndMenu();
                 }
-                if (ImGui::BeginMenu("Go to Scene")) {
+                if (ImGui::BeginMenu(trLabel("Go to Scene"))) {
                     bool any = false;
                     for (const auto& name : animator->getVisibleNodeNames()) {
                         if (!SceneNode::find(name)) continue;
@@ -516,29 +530,28 @@ void PerformanceModePanel::renderTriggerGrid() {
                             trig.label = name;
                         }
                     }
-                    if (!any) ImGui::TextDisabled("(this project has no scene)");
+                    if (!any) ImGui::TextDisabled(tr("(this project has no scene)"));
                     ImGui::EndMenu();
                 }
-                if (ImGui::BeginMenu("Go to Section")) {
+                if (ImGui::BeginMenu(trLabel("Go to Section"))) {
                     for (const auto& section : Score::instance().sections)
-                        if (ImGui::MenuItem(section.name.c_str())) {
+                        if (ImGui::MenuItem(Language::instance().partLabel(section.name).c_str())) {
                             trig.action = "section:" + section.name;
                             trig.label = section.name;
                         }
-                    if (Score::instance().sections.empty()) ImGui::TextDisabled("(the score is empty)");
+                    if (Score::instance().sections.empty()) ImGui::TextDisabled(tr("(the score is empty)"));
                     ImGui::EndMenu();
                 }
                 // Set Param sub-menu
-                if (ImGui::BeginMenu("Set Param")) {
+                if (ImGui::BeginMenu(trLabel("Set Param"))) {
                     for (auto& nodeName : animator->getVisibleNodeNames()) {
                         auto* node = animator->getRegisteredNode(nodeName);
                         if (!node) continue;
                         if (ImGui::BeginMenu(nodeName.c_str())) {
                             for (auto& [portName, port] : node->getInputs()) {
                                 ImGui::PushID((nodeName + "." + portName).c_str());
-                                char portLabel[64];
-                                snprintf(portLabel, sizeof(portLabel), "%s = %.2f", portName.c_str(), port->getValue());
-                                if (ImGui::BeginMenu(portLabel)) {
+                                const auto shown = Language::instance().portName(node->getTypeName(), portName);
+                                if (ImGui::BeginMenu(std::format("{} = {:.2f}###{}", shown, port->getValue(), portName).c_str())) {
                                     // Use per-port static map to retain user edits across frames
                                     static PortValues editValues;
                                     // Safety cap: clear stale entries if map grows too large
@@ -548,8 +561,8 @@ void PerformanceModePanel::renderTriggerGrid() {
                                         editValues[key] = port->getValue();
                                     }
                                     ImGui::SetNextItemWidth(100);
-                                    ImGui::InputFloat("Value", &editValues[key]);
-                                    if (ImGui::Button("Assign")) {
+                                    ImGui::InputFloat(trLabel("Value"), &editValues[key]);
+                                    if (ImGui::Button(trLabel("Assign"))) {
                                         char valBuf[32];
                                         snprintf(valBuf, sizeof(valBuf), "%.4g", editValues[key]);
                                         trig.action = "set_param:" + nodeName + "." + portName + "=" + valBuf;
@@ -558,7 +571,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                                         ImGui::CloseCurrentPopup();
                                     }
                                     ImGui::SameLine();
-                                    if (ImGui::Button("Reset")) {
+                                    if (ImGui::Button(trLabel("Reset"))) {
                                         editValues[key] = port->getValue();
                                     }
                                     ImGui::EndMenu();
@@ -573,7 +586,7 @@ void PerformanceModePanel::renderTriggerGrid() {
             }
             chordMenu(trig);
             // Load Preset sub-menu
-            if (ImGui::BeginMenu("Load Preset")) {
+            if (ImGui::BeginMenu(trLabel("Load Preset"))) {
                 for (const auto& name : ResourceEnumerator::listPresets()) {
                     if (ImGui::MenuItem(name.c_str())) {
                         trig.action = "preset:" + name;
@@ -585,8 +598,8 @@ void PerformanceModePanel::renderTriggerGrid() {
             ImGui::Separator();
 
             // Macro editor (v3.2.5)
-            if (ImGui::BeginMenu("Edit Macro")) {
-                ImGui::TextDisabled("Actions sequence (one per line):");
+            if (ImGui::BeginMenu(trLabel("Edit Macro"))) {
+                ImGui::TextDisabled(tr("Actions sequence (one per line):"));
                 for (int mi = 0; mi < static_cast<int>(trig.macroActions.size()); ++mi) {
                     ImGui::PushID(mi);
                     char buf[128] = {};
@@ -602,11 +615,11 @@ void PerformanceModePanel::renderTriggerGrid() {
                     }
                     ImGui::PopID();
                 }
-                if (ImGui::SmallButton("+ Add Action")) {
+                if (ImGui::SmallButton(trLabel("+ Add Action"))) {
                     trig.macroActions.push_back("enable:");
                 }
                 ImGui::Separator();
-                ImGui::TextDisabled("Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:");
+                ImGui::TextDisabled(tr("Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:"));
                 if (!trig.macroActions.empty()) {
                     trig.label = "M:" + std::to_string(trig.macroActions.size());
                 }
@@ -618,23 +631,23 @@ void PerformanceModePanel::renderTriggerGrid() {
                 std::string chordName = trig.action.substr(6);
                 ImGui::Separator();
                 if (hasChordSnapshot(chordName)) {
-                    ImGui::TextDisabled("Snapshot: captured");
-                    if (ImGui::MenuItem("Clear Snapshot")) {
+                    ImGui::TextDisabled(tr("Snapshot: captured"));
+                    if (ImGui::MenuItem(trLabel("Clear Snapshot"))) {
                         removeChordSnapshot(chordName);
                     }
                 } else {
-                    if (ImGui::MenuItem("Capture Current as Snapshot")) {
+                    if (ImGui::MenuItem(trLabel("Capture Current as Snapshot"))) {
                         captureChordSnapshot(chordName);
                     }
                 }
                 // Zone snapshot (Scene) capture/clear (v3.4 Lot O)
                 if (hasChordZoneSnapshot(chordName)) {
-                    ImGui::TextDisabled("Scene: captured (%d zones)", mChordZoneSnapshots[chordName].zoneCount());
-                    if (ImGui::MenuItem("Clear Scene")) {
+                    ImGui::TextDisabled(tr("Scene: captured (%d zones)"), mChordZoneSnapshots[chordName].zoneCount());
+                    if (ImGui::MenuItem(trLabel("Clear Scene"))) {
                         removeChordZoneSnapshot(chordName);
                     }
                 } else {
-                    if (ImGui::MenuItem("Capture Scene")) {
+                    if (ImGui::MenuItem(trLabel("Capture Scene"))) {
                         if (mCurrentEngine && mCurrentEngine->getOutputManager() &&
                             mCurrentEngine->getOutputManager()->getSurfaceMap()) {
                             Ogre::Camera* cam = mCurrentEngine->getShownCamera();
@@ -651,19 +664,19 @@ void PerformanceModePanel::renderTriggerGrid() {
                 auto& mlm = MidiLearnManager::instance();
                 const auto target = midiTarget("trigger", i);
                 if (mlm.isLearning(target)) {
-                    if (ImGui::MenuItem("Cancel MIDI Learn")) mlm.cancelLearn();
-                } else if (ImGui::MenuItem("MIDI Learn")) {
+                    if (ImGui::MenuItem(trLabel("Cancel MIDI Learn"))) mlm.cancelLearn();
+                } else if (ImGui::MenuItem(trLabel("MIDI Learn"))) {
                     mlm.startLearn(target);
                 }
                 if (const auto source = midiSource(target); !source.empty()) {
-                    ImGui::TextDisabled("MIDI: %s", source.c_str());
-                    if (ImGui::MenuItem("Clear MIDI")) mlm.removeBindings(target);
+                    ImGui::TextDisabled(tr("MIDI: %s"), source.c_str());
+                    if (ImGui::MenuItem(trLabel("Clear MIDI"))) mlm.removeBindings(target);
                 }
             }
             ImGui::Separator();
-            ImGui::SliderFloat("Hue", &trig.hue, 0.0f, 1.0f);
-            ImGui::Checkbox("Momentary", &trig.momentary);
-            if (ImGui::MenuItem("Clear")) {
+            ImGui::SliderFloat(trLabel("Hue"), &trig.hue, 0.0f, 1.0f);
+            ImGui::Checkbox(trLabel("Momentary"), &trig.momentary);
+            if (ImGui::MenuItem(trLabel("Clear"))) {
                 trig.action.clear();
                 trig.macroActions.clear();
                 trig.label = "+";
@@ -675,10 +688,10 @@ void PerformanceModePanel::renderTriggerGrid() {
 }
 
 void PerformanceModePanel::renderFaders() {
-    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "FADERS");
+    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, tr("FADERS"));
     ImGui::SameLine();
-    if (ImGui::SmallButton("Auto-assign")) autoAssignAllFaders();
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Give the free faders to the scene's main settings");
+    if (ImGui::SmallButton(trLabel("Auto-assign"))) autoAssignAllFaders();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Give the free faders to the scene's main settings"));
 
     auto* animator = Animator::instance();
     const float cell = cellWidth();
@@ -712,17 +725,17 @@ void PerformanceModePanel::renderFaders() {
             if (midiLearning) ImGui::PopStyleColor();
             if (ImGui::IsItemHovered()) {
                 const auto source = midiSource(target);
-                ImGui::SetTooltip("%s", source.empty() ? "MIDI Learn" : ("MIDI " + source).c_str());
+                ImGui::SetTooltip("%s", source.empty() ? tr("MIDI Learn") : ("MIDI " + source).c_str());
             }
             noteItem("fader");
         }
         // Nœud, puis entrée ; les noms entiers au survol.
         const bool assigned = !slot.portName.empty();
-        ImGui::TextDisabled("%s", !assigned ? "---" : fitText(slot.lent.empty() ? slot.nodeName : slot.lent, cell).c_str());
+        ImGui::TextDisabled("%s", !assigned ? "---" : fitText(slot.lent.empty() ? slot.nodeName : Language::instance().knobName(slot.portName, slot.lent), cell).c_str());
         noteItem("fader");
-        if (assigned && ImGui::IsItemHovered()) ImGui::SetTooltip("%s / %s", slot.nodeName.c_str(), slot.portName.c_str());
+        if (assigned && ImGui::IsItemHovered()) ImGui::SetTooltip("%s / %s", slot.nodeName.c_str(), shownPort(slot.nodeName, slot.portName).c_str());
         ImGui::TextColored(assigned ? ImVec4(0.2f, 0.8f, 0.2f, 1.0f) : ImVec4(0.5f, 0.5f, 0.5f, 1.0f), "%s",
-                           assigned && slot.lent.empty() ? fitText(slot.portName, cell).c_str() : "");
+                           assigned && slot.lent.empty() ? fitText(shownPort(slot.nodeName, slot.portName), cell).c_str() : "");
         noteItem("fader");
         ImGui::EndGroup();
 
@@ -732,7 +745,7 @@ void PerformanceModePanel::renderFaders() {
             ImGui::OpenPopup(ctxId.c_str());
         }
         if (ImGui::BeginPopup(ctxId.c_str())) {
-            if (animator && ImGui::BeginMenu("Quick Assign")) {
+            if (animator && ImGui::BeginMenu(trLabel("Quick Assign"))) {
                 for (const auto& nodeName : animator->getVisibleNodeNames()) {
                     for (const auto& input : mainInputs(*animator->getRegisteredNode(nodeName))) {
                         char menuLabel[160];
@@ -744,14 +757,14 @@ void PerformanceModePanel::renderFaders() {
                 ImGui::EndMenu();
             }
             ImGui::Separator();
-            ImGui::TextDisabled("Assign Port");
+            ImGui::TextDisabled(tr("Assign Port"));
             if (animator) {
                 for (auto& name : animator->getVisibleNodeNames()) {
                     auto* node = animator->getRegisteredNode(name);
                     if (!node) continue;
                     if (ImGui::BeginMenu(name.c_str())) {
                         for (auto& [portName, port] : node->getInputs()) {
-                            if (ImGui::MenuItem(portName.c_str())) {
+                            if (ImGui::MenuItem((Language::instance().portName(node->getTypeName(), portName) + "###" + portName).c_str())) {
                                 assign(slot, name, faderInput(*node, portName, port->getValue()));
                             }
                         }
@@ -760,7 +773,7 @@ void PerformanceModePanel::renderFaders() {
                 }
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Clear")) {
+            if (ImGui::MenuItem(trLabel("Clear"))) {
                 slot = {};
             }
             ImGui::EndPopup();
@@ -787,9 +800,9 @@ void PerformanceModePanel::renderVUMeters() {
         ImVec2 pos2 = ImGui::GetWindowPos();
         ImVec2 sz2  = ImGui::GetWindowSize();
         draw->AddText({pos2.x + 10.0f, pos2.y + sz2.y - 80.0f},
-                      IM_COL32(120, 120, 120, 200), "No Audio");
-        note("no audio", {pos2.x + 10.0f, pos2.y + sz2.y - 80.0f},
-             {pos2.x + 10.0f + ImGui::CalcTextSize("No Audio").x, pos2.y + sz2.y - 80.0f + ImGui::GetTextLineHeight()});
+                      IM_COL32(120, 120, 120, 200), tr("No Audio"));
+        note(tr("no audio"), {pos2.x + 10.0f, pos2.y + sz2.y - 80.0f},
+             {pos2.x + 10.0f + ImGui::CalcTextSize(tr("No Audio")).x, pos2.y + sz2.y - 80.0f + ImGui::GetTextLineHeight()});
     }
 
     // VU meters shown as colored bars in the bottom-left of the viewport window
@@ -804,7 +817,6 @@ void PerformanceModePanel::renderVUMeters() {
         IM_COL32(255,200,0,200),   // High: yellow
         IM_COL32(200,200,200,200), // Air: white
     };
-    static const char* labels[5] = {"Sub","Low","Mid","High","Air"};
 
     // Distribute 8 bands into 5 VU groups
     float vuBands[5] = {0};
@@ -816,15 +828,15 @@ void PerformanceModePanel::renderVUMeters() {
         vuBands[4] = mBands[2] * 0.5f;  // Air (high freq tail)
     }
 
-    const float barW = 24.0f, maxH = 45.0f, step = kLevelStep;
+    const float barW = 24.0f, maxH = 45.0f, step = levelStep();
     float x0 = pos.x + 10.0f;
     float yBase = pos.y + sz.y - 20.0f;
 
     for (int b = 0; b < 5; ++b) {
         const float h = std::min(1.0f, vuBands[b]) * maxH, x = x0 + b * step;
         draw->AddRectFilled({x, yBase - h}, {x + barW, yBase}, cols[b], 2.0f);
-        draw->AddText({x, yBase + 2}, IM_COL32(180,180,180,200), labels[b]);
-        note("level", {x, yBase + 2}, {x + ImGui::CalcTextSize(labels[b]).x, yBase + 2 + ImGui::GetTextLineHeight()});
+        draw->AddText({x, yBase + 2}, IM_COL32(180,180,180,200), tr(kBandNames[b]));
+        note(tr("level"), {x, yBase + 2}, {x + ImGui::CalcTextSize(tr(kBandNames[b])).x, yBase + 2 + ImGui::GetTextLineHeight()});
     }
 }
 
@@ -834,14 +846,13 @@ void PerformanceModePanel::renderBPMOverlay() {
     ImVec2 sz  = ImGui::GetWindowSize();
     ImDrawList* draw = ImGui::GetWindowDrawList();
 
-    char bpmStr[32];
-    snprintf(bpmStr, sizeof(bpmStr), "%.0f BPM",
-             RootTimeNode::instance() ? RootTimeNode::instance()->getBPM() : 0.0f);
+    const std::string shown = shownTempo();
+    const char* bpmStr = shown.c_str();
 
     // Large text: use two passes (shadow then text) for readability
-    const ImVec2 textPos = {pos.x + 10.0f + 5 * kLevelStep + 20.0f, pos.y + sz.y - 50.0f};
+    const ImVec2 textPos = {pos.x + tempoStart(), pos.y + sz.y - 50.0f};
     const ImVec2 size = ImGui::GetFont()->CalcTextSizeA(36.0f, FLT_MAX, 0.0f, bpmStr);
-    note("bpm", textPos, {textPos.x + size.x, textPos.y + size.y});
+    note(tr("bpm"), textPos, {textPos.x + size.x, textPos.y + size.y});
     draw->AddText(ImGui::GetFont(), 36.0f,
                   {textPos.x + 2, textPos.y + 2},
                   IM_COL32(0, 0, 0, 180), bpmStr);
@@ -942,7 +953,7 @@ void PerformanceModePanel::renderPanicButton() {
     ImGui::PushStyleColor(ImGuiCol_ButtonHovered, {1.0f, 0.0f, 0.0f, 1.0f});
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,  {1.0f, 0.3f, 0.3f, 1.0f});
 
-    if (ImGui::Button("PANIC", {120, 36}) && mPanicFn) mPanicFn();
+    if (wideButton(trLabel("PANIC"), 120.0f, 36.0f) && mPanicFn) mPanicFn();
 
     ImGui::PopStyleColor(3);
 }
@@ -993,7 +1004,7 @@ void PerformanceModePanel::captureCrossfade(bool sideB) {
     auto& side = mSides[sideB];
     if (side.preset) Debugger::queuePresetUnload(side.preset);
     side = {};
-    side.name = "Current";
+    side.name = trLater("Current");
     captureSide(side, mSides[!sideB]);
 }
 
@@ -1161,6 +1172,7 @@ int PerformanceModePanel::executeTriggerAction(const std::string& action) {
     std::string target = action.substr(colonPos + 1);
 
     if (prefix == "chord") {
+        target = chordCalled(target);       // une macro peut employer le nom lu à l'écran
         try {
             sol::object obj = mLua["ChordSystem"];
             if (obj.valid()) {
@@ -1382,15 +1394,21 @@ std::vector<std::string> PerformanceModePanel::knownChords() const {
     return {names.begin(), names.end()};
 }
 
+std::string PerformanceModePanel::chordCalled(const std::string& typed) const {
+    const auto listed = onListChords ? onListChords() : std::vector<std::string>();
+    const bool known = mChordSnapshots.count(typed) || mChordZoneSnapshots.count(typed) || std::find(listed.begin(), listed.end(), typed) != listed.end();
+    return known ? typed : Language::instance().partCalled(typed);
+}
+
 void PerformanceModePanel::chordMenu(TriggerSlot& trig) {
-    if (!ImGui::BeginMenu("Chord")) return;
+    if (!ImGui::BeginMenu(trLabel("Chord"))) return;
     static char name[64] = "";
     std::string chosen;
     ImGui::SetNextItemWidth(160.0f);
-    if (ImGui::InputTextWithHint("##newChord", "New chord, then Enter", name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue)) chosen = name;
+    if (ImGui::InputTextWithHint("##newChord", tr("New chord, then Enter"), name, sizeof(name), ImGuiInputTextFlags_EnterReturnsTrue)) chosen = chordCalled(name);
     ImGui::Separator();
     for (const auto& known : knownChords())
-        if (ImGui::MenuItem(known.c_str())) chosen = known;
+        if (ImGui::MenuItem(Language::instance().partLabel(known).c_str())) chosen = known;
     if (!chosen.empty()) {
         trig.action = "chord:" + chosen;
         trig.label = chosen;
@@ -1401,7 +1419,7 @@ void PerformanceModePanel::chordMenu(TriggerSlot& trig) {
 }
 
 void PerformanceModePanel::renderCrossfader() {
-    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "CROSSFADER");
+    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, tr("CROSSFADER"));
 
     float availW = ImGui::GetContentRegionAvail().x;
     if (availW < 80) availW = 80;
@@ -1410,17 +1428,18 @@ void PerformanceModePanel::renderCrossfader() {
 
     // Enable toggle + labels row
     if (ImGui::Checkbox("##cfActive", &mCrossfadeActive)) mAppliedPos = -1.0f;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Enable crossfader");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Enable crossfader"));
     ImGui::SameLine();
 
     // A label (blue, clickable)
     ImGui::TextColored({0.3f, 0.5f, 1.0f, 1.0f}, "A");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Right-click to assign A\n%s", mSides[0].name.c_str());
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Right-click to assign A\n%s"), tr(mSides[0].name).c_str());
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("AssignA");
     ImGui::SameLine();
 
-    // Slider (full width)
-    ImGui::SetNextItemWidth(availW - 100);
+    // Le curseur prend ce que laissent les deux lettres et le bouton.
+    const float letters = ImGui::CalcTextSize("B").x + ImGui::CalcTextSize(trLabel("Auto"), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f;
+    ImGui::SetNextItemWidth(std::max(40.0f, ImGui::GetContentRegionAvail().x - letters));
     char percent[16];
     std::snprintf(percent, sizeof(percent), "%.0f%%%%", mCrossfadePos * 100.0f);
     if (ImGui::SliderFloat("##crossfade", &mCrossfadePos, 0.0f, 1.0f, percent)) mAutoFading = false;
@@ -1429,21 +1448,21 @@ void PerformanceModePanel::renderCrossfader() {
 
     // B label (orange, clickable)
     ImGui::TextColored({1.0f, 0.5f, 0.2f, 1.0f}, "B");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Right-click to assign B\n%s", mSides[1].name.c_str());
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Right-click to assign B\n%s"), tr(mSides[1].name).c_str());
     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) ImGui::OpenPopup("AssignB");
     ImGui::SameLine();
 
     // Auto button
-    if (ImGui::SmallButton("Auto")) {
+    if (ImGui::SmallButton(trLabel("Auto"))) {
         if (!mSides[0].empty() && !mSides[1].empty()) startAutoCrossfade(mAutoDurationBeats);
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Auto-crossfade over %.0f beats", mAutoDurationBeats);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Auto-crossfade over %.0f beats"), mAutoDurationBeats);
 
     const auto assignPopup = [this](const char* popupId, bool sideB) {
         if (!ImGui::BeginPopup(popupId)) return;
-        if (ImGui::MenuItem("Capture Current")) captureCrossfade(sideB);
+        if (ImGui::MenuItem(trLabel("Capture Current"))) captureCrossfade(sideB);
         ImGui::Separator();
-        if (ImGui::BeginMenu("Presets")) {
+        if (ImGui::BeginMenu(trLabel("Presets"))) {
             for (const auto& name : ResourceEnumerator::listPresets())
                 if (ImGui::MenuItem(name.c_str())) loadPresetOnSide(sideB, name);
             ImGui::EndMenu();
@@ -1455,10 +1474,10 @@ void PerformanceModePanel::renderCrossfader() {
 
     // Snapshot names below slider
     const float half = std::floor(availW * 0.5f);
-    ImGui::TextColored({0.3f, 0.5f, 1.0f, 0.8f}, "%s", fitText("A: " + mSides[0].name, half - 6.0f).c_str());
+    ImGui::TextColored({0.3f, 0.5f, 1.0f, 0.8f}, "%s", fitText("A: " + tr(mSides[0].name), half - 6.0f).c_str());
     noteItem("side");
     ImGui::SameLine(half);
-    ImGui::TextColored({1.0f, 0.5f, 0.2f, 0.8f}, "%s", fitText("B: " + mSides[1].name, half - 6.0f).c_str());
+    ImGui::TextColored({1.0f, 0.5f, 0.2f, 0.8f}, "%s", fitText("B: " + tr(mSides[1].name), half - 6.0f).c_str());
     noteItem("side");
 
     ImGui::PopStyleVar();

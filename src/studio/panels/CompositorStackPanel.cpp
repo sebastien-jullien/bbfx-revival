@@ -1,4 +1,5 @@
 #include "CompositorStackPanel.h"
+#include "../../core/Language.h"
 
 #include "../../core/Animator.h"
 #include "../commands/CommandManager.h"
@@ -48,7 +49,7 @@ void CompositorStackPanel::move(const std::string& name, int rank) {
     if (from == names.end()) return;
     names.erase(from);
     names.insert(names.begin() + std::clamp(rank, 0, static_cast<int>(names.size())), name);
-    auto command = std::make_unique<CompoundCommand>("Reorder effects");
+    auto command = std::make_unique<CompoundCommand>(tr("Reorder effects"));
     for (std::size_t i = 0; i < names.size(); ++i) {
         ParamValueSnapshot before, after;
         before.type = after.type = ParamType::INT;
@@ -67,7 +68,7 @@ void CompositorStackPanel::solo(const std::string& name) {
             mBeforeSolo.emplace_back(other, effectNode(mAnimator, other)->isEnabled());
             wanted.emplace_back(other, other == name);
         }
-    auto command = std::make_unique<CompoundCommand>("Solo " + name);
+    auto command = std::make_unique<CompoundCommand>(trWith("Solo {}", name));
     for (const auto& [other, on] : wanted)
         if (auto* node = effectNode(mAnimator, other); node && node->isEnabled() != on)
             command->add(std::make_unique<SetEnabledCommand>(other, !on, on));
@@ -75,10 +76,10 @@ void CompositorStackPanel::solo(const std::string& name) {
 }
 
 void CompositorStackPanel::render() {
-    ImGui::Begin("Compositor Stack");
+    ImGui::Begin(trLabel("Compositor Stack"));
     const auto names = getStackOrder();
-    if (names.empty()) ImGui::TextDisabled("No effect in the scene");
-    else ImGui::TextDisabled("Effect Chain (%zu)", names.size());
+    if (names.empty()) ImGui::TextDisabled(tr("No effect in the scene"));
+    else ImGui::TextDisabled(tr("Effect Chain (%zu)"), names.size());
 
     for (int i = 0; i < static_cast<int>(names.size()); ++i) {
         const auto& name = names[static_cast<std::size_t>(i)];
@@ -86,12 +87,13 @@ void CompositorStackPanel::render() {
         if (!node) continue;
         const std::string effect = node->getParamSpec()->getParam("compositor")->stringVal;
         const bool enabled = node->isEnabled();
+        const auto& language = Language::instance();
         ImGui::PushID(name.c_str());
 
         ImGui::Button("::", {20, 0});
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
             ImGui::SetDragDropPayload("COMP_REORDER", name.c_str(), name.size() + 1);
-            ImGui::Text("Move: %s", effect.c_str());
+            ImGui::Text(tr("Move: %s"), language.choiceName("PostProcessNode", effect).c_str());
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget()) {
@@ -106,23 +108,27 @@ void CompositorStackPanel::render() {
             if (ImGui::GetIO().KeyShift) solo(name);
             else CommandManager::instance().execute(std::make_unique<SetEnabledCommand>(name, enabled, !enabled));
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click: on or off\nShift+click: only this effect");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Click: on or off\nShift+click: only this effect"));
         ImGui::SameLine();
-        ImGui::Text("%s", effect.c_str());
+        ImGui::Text("%s", language.choiceName("PostProcessNode", effect).c_str());
         if (!enabled) ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", name.c_str());
 
         ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 20);
         const bool removed = ImGui::SmallButton("X##del");
 
+        // Un curseur laisse sa place au nom le plus long.
+        float widest = 0.0f;
+        for (const auto& [setting, value] : node->getSettings())
+            widest = std::max(widest, ImGui::CalcTextSize(language.portName("PostProcessNode", setting).c_str()).x + ImGui::GetStyle().ItemInnerSpacing.x);
         if (enabled)
             for (const auto& [setting, value] : node->getSettings()) {
                 auto* port = node->getInputs().at(setting);
                 const float before = port->getValue();
                 float now = before;
                 const auto [low, high] = node->inputRange(setting);
-                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.6f);
-                if (ImGui::SliderFloat(setting.c_str(), &now, low, high, "%.3g")) port->setValue(now);
+                ImGui::SetNextItemWidth(std::max(0.3f * ImGui::GetContentRegionAvail().x, std::min(0.6f * ImGui::GetContentRegionAvail().x, ImGui::GetContentRegionAvail().x - widest)));
+                if (ImGui::SliderFloat((language.portName("PostProcessNode", setting) + "###" + setting).c_str(), &now, low, high, "%.3g")) port->setValue(now);
                 if (ImGui::IsItemActivated()) mEditedFrom = before;
                 if (ImGui::IsItemDeactivatedAfterEdit() && now != mEditedFrom)
                     CommandManager::instance().execute(std::make_unique<EditPortValueCommand>(name, setting, mEditedFrom, now));
@@ -135,7 +141,7 @@ void CompositorStackPanel::render() {
         }
     }
 
-    ImGui::TextDisabled("Drop an effect here to add it");
+    ImGui::TextDisabled(tr("Drop an effect here to add it"));
     if (ImGui::BeginDragDropTargetCustom(ImGui::GetCurrentWindow()->InnerRect, ImGui::GetID("##drop"))) {
         if (const auto* payload = ImGui::AcceptDragDropPayload("COMPOSITOR_NAME"))
             mCreateFn(static_cast<const char*>(payload->Data));

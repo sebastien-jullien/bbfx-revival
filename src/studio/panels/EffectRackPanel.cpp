@@ -1,4 +1,6 @@
 #include "EffectRackPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../input/InputManager.h"
@@ -17,18 +19,18 @@ namespace bbfx {
 // ── Render ───────────────────────────────────────────────────────────────────
 
 void EffectRackPanel::render() {
-    ImGui::Begin("Effect Rack");
+    ImGui::Begin(trLabel("Effect Rack"));
 
     auto* animator = Animator::instance();
     if (!animator) {
-        ImGui::TextDisabled("No animator");
+        ImGui::TextDisabled(tr("No animator"));
         ImGui::End();
         return;
     }
 
     const auto names = animator->getVisibleNodeNames();
     if (names.empty()) {
-        ImGui::TextDisabled("No nodes in graph");
+        ImGui::TextDisabled(tr("No nodes in graph"));
         ImGui::End();
         return;
     }
@@ -36,20 +38,20 @@ void EffectRackPanel::render() {
     // Keyboard learn status banner
     if (!mKeyLearnNodeName.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.f, 1.f, 1.f));
-        ImGui::Text("KEY LEARN: press a key for '%s'...", mKeyLearnNodeName.c_str());
+        ImGui::Text(tr("KEY LEARN: press a key for '%s'..."), mKeyLearnNodeName.c_str());
         ImGui::PopStyleColor();
         ImGui::SameLine();
-        if (ImGui::SmallButton("Cancel##keylearn")) mKeyLearnNodeName.clear();
+        if (ImGui::SmallButton(trLabel("Cancel##keylearn"))) mKeyLearnNodeName.clear();
         ImGui::Separator();
     }
 
     // Gamepad learn status banner
     if (!mGamepadLearnNodeName.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.f, 0.8f, 0.2f, 1.f));
-        ImGui::Text("GAMEPAD LEARN: press a button for '%s'...", mGamepadLearnNodeName.c_str());
+        ImGui::Text(tr("GAMEPAD LEARN: press a button for '%s'..."), mGamepadLearnNodeName.c_str());
         ImGui::PopStyleColor();
         ImGui::SameLine();
-        if (ImGui::SmallButton("Cancel##glearn")) mGamepadLearnNodeName.clear();
+        if (ImGui::SmallButton(trLabel("Cancel##glearn"))) mGamepadLearnNodeName.clear();
         ImGui::Separator();
     }
 
@@ -81,7 +83,10 @@ void EffectRackPanel::render() {
         if (!enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.f));
         ImGui::Text("%s", name.c_str());
         ImGui::SameLine();
-        ImGui::TextDisabled("(%s)", node->getTypeName().c_str());
+        // Le type se raccourcit s'il le faut : les trois boutons qui suivent restent toujours atteignables.
+        const float buttons = 3.0f * (ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.x + 2.0f * ImGui::GetStyle().FramePadding.x);
+        ImGui::TextDisabled("%s", fitText("(" + Language::instance().nodeName(node->getTypeName()) + ")", std::max(ImGui::GetContentRegionAvail().x - buttons, 0.0f)).c_str());
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", node->getTypeName().c_str());
         if (!enabled) ImGui::PopStyleColor();
 
         // ── MIDI Learn button ────────────────────────────────────────────
@@ -115,8 +120,8 @@ void EffectRackPanel::render() {
                 t.nodeName = name;
                 mlm.startLearn(t);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI: %s %d turns this effect on, then off (click to re-learn)",
-                midiBinding->midiType == "cc" ? "CC" : "Note", midiBinding->number);
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("MIDI: %s %d turns this effect on, then off (click to re-learn)"),
+                midiBinding->midiType == "cc" ? tr("CC") : tr("Note"), midiBinding->number);
         } else {
             if (ImGui::SmallButton("M##midi")) {
                 MidiLearnTarget t;
@@ -124,7 +129,7 @@ void EffectRackPanel::render() {
                 t.nodeName = name;
                 mlm.startLearn(t);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("MIDI Learn: the next button or note you press turns this effect on, then off");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("MIDI Learn: the next button or note you press turns this effect on, then off"));
         }
 
         // ── Gamepad Learn button ─────────────────────────────────────────
@@ -144,12 +149,12 @@ void EffectRackPanel::render() {
                 // Re-learn
                 learnGamepad(name);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Gamepad: %s (click to re-learn)", gpIt->second.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad: %s (click to re-learn)"), gpIt->second.c_str());
         } else {
             if (ImGui::SmallButton("G##gp")) {
                 learnGamepad(name);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Gamepad Learn");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad Learn"));
         }
 
         // ── Keyboard Learn button ────────────────────────────────────────
@@ -170,17 +175,17 @@ void EffectRackPanel::render() {
             }
             if (ImGui::IsItemHovered()) {
                 if (isConflictingKey(keyIt->second)) {
-                    ImGui::SetTooltip("Key: %s (WARNING: may conflict with global shortcut)\nClick to re-learn",
+                    ImGui::SetTooltip(tr("Key: %s (WARNING: may conflict with global shortcut)\nClick to re-learn"),
                         sdlKeyName(keyIt->second));
                 } else {
-                    ImGui::SetTooltip("Key: %s (click to re-learn)", sdlKeyName(keyIt->second));
+                    ImGui::SetTooltip(tr("Key: %s (click to re-learn)"), sdlKeyName(keyIt->second));
                 }
             }
         } else {
             if (ImGui::SmallButton("K##key")) {
                 mKeyLearnNodeName = name;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Keyboard Learn");
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Keyboard Learn"));
         }
 
         ImGui::PopID();

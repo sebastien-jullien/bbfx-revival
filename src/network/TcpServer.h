@@ -48,6 +48,7 @@ public:
     static constexpr const char* ALL_INTERFACES = "0.0.0.0";
     static constexpr std::size_t MAX_LINE = 64 * 1024;
 
+    /// Port 0 : le système en choisit un de libre, que donne `port()` une fois le serveur démarré.
     explicit TcpServer(int port, int maxClients = 2, const std::string& bindAddress = LOCAL_ONLY);
     ~TcpServer();
 
@@ -66,6 +67,7 @@ public:
     void reportVisits(bool on) { mReportVisits = on; }
 
     bool isRunning() const { return mRunning.load(); }
+    int port() const { return mPort; }
     int clientCount() const { return mClientCount.load(); }
 
 private:

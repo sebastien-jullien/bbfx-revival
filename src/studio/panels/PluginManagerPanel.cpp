@@ -1,4 +1,6 @@
 #include "PluginManagerPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <cctype>
@@ -46,10 +48,10 @@ uint64_t dirSize(const std::filesystem::path& p) {
 
 std::string humanSize(uint64_t bytes) {
     char buf[32];
-    if (bytes < 1024)            std::snprintf(buf, sizeof(buf), "%llu B",  static_cast<unsigned long long>(bytes));
-    else if (bytes < 1024*1024)  std::snprintf(buf, sizeof(buf), "%.1f KB", bytes / 1024.0);
-    else if (bytes < 1024ull*1024*1024) std::snprintf(buf, sizeof(buf), "%.1f MB", bytes / (1024.0 * 1024));
-    else std::snprintf(buf, sizeof(buf), "%.2f GB", bytes / (1024.0 * 1024 * 1024));
+    if (bytes < 1024)            std::snprintf(buf, sizeof(buf), tr("%llu B"),  static_cast<unsigned long long>(bytes));
+    else if (bytes < 1024*1024)  std::snprintf(buf, sizeof(buf), tr("%.1f KB"), bytes / 1024.0);
+    else if (bytes < 1024ull*1024*1024) std::snprintf(buf, sizeof(buf), tr("%.1f MB"), bytes / (1024.0 * 1024));
+    else std::snprintf(buf, sizeof(buf), tr("%.2f GB"), bytes / (1024.0 * 1024 * 1024));
     return buf;
 }
 
@@ -99,18 +101,18 @@ void PluginManagerPanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 720, 480 }, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Plugin Manager##v35", open)) {
+    if (!ImGui::Begin(trLabel("Plugin Manager##v35"), open)) {
         ImGui::End();
         return;
     }
 
     if (ImGui::BeginTabBar("##pmgrTabs")) {
-        if (ImGui::BeginTabItem("Installed")) {
+        if (ImGui::BeginTabItem(trLabel("Installed"))) {
             mActiveTab = 0;
             renderInstalledTab();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Community")) {
+        if (ImGui::BeginTabItem(trLabel("Community"))) {
             mActiveTab = 1;
             renderCommunityTab();
             ImGui::EndTabItem();
@@ -126,19 +128,19 @@ void PluginManagerPanel::renderInstalledTab() {
     auto ids = pm.listPlugins();
 
     // ── Toolbar : search + sort + bulk actions ────────────────────────────
-    ImGui::SetNextItemWidth(260.0f);
-    ImGui::InputTextWithHint("##pmgr_search", "Search (name/id/tags)",
+    ImGui::SetNextItemWidth(wideEnough(tr("Search (name/id/tags)"), 260.0f));
+    ImGui::InputTextWithHint("##pmgr_search", tr("Search (name/id/tags)"),
                              mSearchBuf, sizeof(mSearchBuf));
     ImGui::SameLine();
-    ImGui::Checkbox("regex", &mUseRegex);
-    ImGui::SameLine();
+    ImGui::Checkbox(trLabel("regex"), &mUseRegex);
+    sameLineIfFits(140.0f + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(tr("Sort")).x);
 
-    static const char* kSortLabels[] = { "Name", "Installed", "Last used", "Size" };
+    const char* kSortLabels[] = { trLabel("Name"), trLabel("Installed"), trLabel("Last used"), trLabel("Size") };
     ImGui::SetNextItemWidth(140.0f);
-    ImGui::Combo("Sort", &mSortMode, kSortLabels, IM_ARRAYSIZE(kSortLabels));
+    ImGui::Combo(trLabel("Sort"), &mSortMode, kSortLabels, IM_ARRAYSIZE(kSortLabels));
 
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Enable all")) {
+    sameLineIfFits(wideEnough(tr("Enable all"), 0.0f) + wideEnough(tr("Disable all"), 0.0f) + ImGui::GetStyle().ItemSpacing.x);
+    if (ImGui::SmallButton(trLabel("Enable all"))) {
         for (const auto& id : ids) {
             const auto* p = pm.getPlugin(id);
             if (p && p->state != PluginState::ENABLED && !p->isBuiltin) {
@@ -146,10 +148,10 @@ void PluginManagerPanel::renderInstalledTab() {
                     std::make_unique<PluginEnableCommand>(id));
             }
         }
-        ToastSystem::instance().toast("Enabled all plugins", ToastSeverity::Info, 2.5f);
+        ToastSystem::instance().toast(tr("Enabled all plugins"), ToastSeverity::Info, 2.5f);
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Disable all")) {
+    if (ImGui::SmallButton(trLabel("Disable all"))) {
         for (const auto& id : ids) {
             const auto* p = pm.getPlugin(id);
             if (p && p->state == PluginState::ENABLED) {
@@ -157,7 +159,7 @@ void PluginManagerPanel::renderInstalledTab() {
                     std::make_unique<PluginDisableCommand>(id));
             }
         }
-        ToastSystem::instance().toast("Disabled all plugins", ToastSeverity::Info, 2.5f);
+        ToastSystem::instance().toast(tr("Disabled all plugins"), ToastSeverity::Info, 2.5f);
     }
 
     ImGui::Separator();
@@ -194,7 +196,7 @@ void PluginManagerPanel::renderInstalledTab() {
     std::sort(rows.begin(), rows.end(), cmp);
 
     if (rows.empty()) {
-        ImGui::TextDisabled("No plugins match the current filter.");
+        ImGui::TextDisabled(tr("No plugins match the current filter."));
     }
 
     // ── Rows ──────────────────────────────────────────────────────────────
@@ -219,14 +221,14 @@ void PluginManagerPanel::renderInstalledTab() {
         ImGui::SameLine();
 
         // Name + version + state badge.
-        ImGui::TextColored(badgeColor(p->state), "%s", toString(p->state));
+        ImGui::TextColored(badgeColor(p->state), "%s", tr(toString(p->state)));
         ImGui::SameLine();
         ImGui::Text("%s", p->manifest.name.c_str());
         ImGui::SameLine();
         ImGui::TextDisabled("v%s", p->manifest.version.c_str());
         if (p->isBuiltin) {
             ImGui::SameLine();
-            ImGui::TextColored({0.55f, 0.75f, 1.0f, 1.0f}, "[builtin]");
+            ImGui::TextColored({0.55f, 0.75f, 1.0f, 1.0f}, tr("[builtin]"));
         }
         ImGui::SameLine(0.0f, 20.0f);
         ImGui::TextDisabled("%s", humanSize(row.sizeBytes).c_str());
@@ -234,7 +236,7 @@ void PluginManagerPanel::renderInstalledTab() {
         // Error badge + tooltip
         if (!p->lastError.empty()) {
             ImGui::SameLine();
-            ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, "[error]");
+            ImGui::TextColored({1.0f, 0.4f, 0.4f, 1.0f}, tr("[error]"));
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", p->lastError.c_str());
         }
 
@@ -242,16 +244,16 @@ void PluginManagerPanel::renderInstalledTab() {
         ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 28.0f);
         if (ImGui::SmallButton("...")) ImGui::OpenPopup("action_menu");
         if (ImGui::BeginPopup("action_menu")) {
-            if (ImGui::MenuItem("Open folder")) {
+            if (ImGui::MenuItem(trLabel("Open folder"))) {
                 openFolder(p->directoryPath);
             }
             if (!p->manifest.homepage.empty()) {
-                if (ImGui::MenuItem("Homepage")) openLink(p->manifest.homepage);
+                if (ImGui::MenuItem(trLabel("Homepage"))) openLink(p->manifest.homepage);
             }
             // Relit le plugin sur le disque ; un plugin actif, ou arrêté par une erreur, repart.
-            if (ImGui::MenuItem("Reload")) PluginManager::instance().reload(p->id);
+            if (ImGui::MenuItem(trLabel("Reload"))) PluginManager::instance().reload(p->id);
             ImGui::Separator();
-            if (ImGui::MenuItem("Uninstall...", nullptr, false, !p->isBuiltin)) {
+            if (ImGui::MenuItem(trLabel("Uninstall..."), nullptr, false, !p->isBuiltin)) {
                 PluginInstall::askRemoval(p->id);
             }
             ImGui::EndPopup();
@@ -259,16 +261,16 @@ void PluginManagerPanel::renderInstalledTab() {
 
         if (!p->manifest.dependencies.empty()) {
             std::string needs;
-            for (const auto& id : p->manifest.dependencies) needs += (needs.empty() ? "Needs: " : ", ") + id;
+            for (const auto& id : p->manifest.dependencies) needs += (needs.empty() ? "" : ", ") + id;
             ImGui::Indent(28.0f);
-            ImGui::TextDisabled("%s", needs.c_str());
+            ImGui::TextDisabled(tr("Needs: %s"), needs.c_str());
             ImGui::Unindent(28.0f);
         }
 
         // Description row
         if (!p->manifest.description.empty()) {
             ImGui::Indent(28.0f);
-            ImGui::TextDisabled("%s", p->manifest.description.c_str());
+            quietText(tr(p->manifest.description.c_str()));
             ImGui::Unindent(28.0f);
         }
 
@@ -278,23 +280,30 @@ void PluginManagerPanel::renderInstalledTab() {
     ImGui::EndChild();
 
     ImGui::Separator();
-    ImGui::TextDisabled("%zu plugins - %s total on disk",
+    ImGui::TextDisabled(tr("%zu plugins - %s total on disk"),
                         rows.size(), humanSize(totalSize).c_str());
+    const char* const hint = tr("Ctrl+Shift+X to toggle this panel");
+    const char* const bar = "  |  ";
     ImGui::SameLine();
-    ImGui::TextDisabled("  |  Ctrl+Shift+X to toggle this panel");
+    if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(hint).x + ImGui::CalcTextSize(bar).x) ImGui::NewLine();
+    else {
+        ImGui::TextDisabled("%s", bar);
+        ImGui::SameLine(0.0f, 0.0f);
+    }
+    ImGui::TextDisabled("%s", hint);
 }
 
 void PluginManagerPanel::renderCommunityTab() {
     ImGui::TextWrapped(
-        "Use the dedicated Community Browser for browsing and installing community plugins.");
+        tr("Use the dedicated Community Browser for browsing and installing community plugins."));
     ImGui::Spacing();
-    if (ImGui::Button("Open Community Browser")) {
+    if (ImGui::Button(trLabel("Open Community Browser"))) {
         if (mOpenCommunityBrowser) mOpenCommunityBrowser();
     }
     ImGui::Spacing();
-    ImGui::TextDisabled("You can also install plugins by:");
-    ImGui::Bullet(); ImGui::Text("Dropping a .zip onto the Studio window");
-    ImGui::Bullet(); ImGui::Text("Calling bbfx.plugin.install(path) from the Console");
+    ImGui::TextDisabled(tr("You can also install plugins by:"));
+    ImGui::Bullet(); ImGui::Text(tr("Dropping a .zip onto the Studio window"));
+    ImGui::Bullet(); ImGui::Text(tr("Calling bbfx.plugin.install(path) from the Console"));
 }
 
 } // namespace bbfx

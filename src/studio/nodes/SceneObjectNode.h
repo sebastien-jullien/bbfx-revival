@@ -107,6 +107,8 @@ private:
     bool mVisibleSetting = true;    // réglage « visible » déjà passé à l'entrée du même nom
     bool mLinkedSclX = false, mLinkedSclY = false, mLinkedSclZ = false;
     bool mLinkedVis  = false;
+    bool mTicked     = true;        // case « visible » telle qu'elle est sans lien
+    unsigned long mGraphSeen = ~0ul;        // changements du graphe déjà regardés pour ce lien
     bool mFxHidden = false; // FX clone replaces this entity visually
     int mEntityVersion = 0; // bumped on entity (re)creation
     int mLinkRefreshCounter = 0; // refresh link cache every N frames

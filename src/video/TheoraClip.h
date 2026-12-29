@@ -3,6 +3,7 @@
 #include "TheoraBlitter.h"
 #include "TheoraReader.h"
 #include <array>
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <memory>
@@ -80,6 +81,8 @@ public:
 
     /// Pendant un export, chaque image affichée attend l'image vidéo qui lui revient.
     static void setSynchronous(bool on) { sSynchronous = on; }
+    /// Essais : la prochaine image demandée met ce temps de plus à venir.
+    static void slowNext(int milliseconds) { sSlow = milliseconds; }
 
 private:
     /// Demande faite au fil de décodage. `jump` change à chaque saut : une image demandée avant
@@ -131,6 +134,7 @@ private:
     VideoPlanes mPlanes;
     std::array<float, 3> mMean{};
     static bool sSynchronous;
+    static std::atomic<int> sSlow;
 
     // Partagé avec le fil de décodage
     mutable std::mutex mMutex;

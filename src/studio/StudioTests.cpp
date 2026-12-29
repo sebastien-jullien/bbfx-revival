@@ -1,4 +1,5 @@
 // StudioTests.cpp — essais de l'interface par de vrais clics et de vraies touches (ImGui Test Engine)
+#include "../core/Language.h"
 #include "LearnBindingManager.h"
 #include "StudioApp.h"
 #include "commands/LinkCommands.h"
@@ -22,6 +23,7 @@
 #include "nodes/ShotNode.h"
 #include "nodes/SwarmNode.h"
 #include "nodes/TextNode.h"
+#include "panels/AssistantPanel.h"
 #include "panels/CommandPalette.h"
 #include "panels/EffectRackPanel.h"
 #include "panels/LearnPanel.h"
@@ -33,6 +35,7 @@
 #include "TestHooks.h"
 #include "ToastSystem.h"
 #include "ZoneSnapshot.h"
+#include "assistant/Assistant.h"
 #include "../audio/AudioCapture.h"
 #include "../audio/Music.h"
 #include "../core/Animator.h"
@@ -326,7 +329,7 @@ void StudioApp::registerTests() {
         ctx->WindowFocus("//Node Editor");
         ctx->WindowFocus("//Asset Browser");
         ctx->Yield(3);
-        ctx->ItemClick(("//Asset Browser/**/Templates (" + std::to_string(ResourceEnumerator::listTemplates().size()) + ")").c_str());
+        ctx->ItemClick("//Asset Browser/**/Templates");
         const ImGuiWindow* cards = ctx->WindowInfo("//Asset Browser/##ABMain/##ABGridScroll").Window;
         IM_CHECK_SILENT(cards != nullptr);
         ctx->MouseMoveToPos({cards->InnerRect.Min.x + 30, cards->InnerRect.Min.y + 30});
@@ -373,6 +376,48 @@ void StudioApp::registerTests() {
         undo();
         IM_CHECK(Animator::instance()->getRegisteredNode("typed_ui") == nullptr);
     };
+
+    // U-371 : une lampe ajoutée par l'ajout rapide ou par le menu du graphe arrive devant l'objet, pas dedans
+    ImGuiTest* t_lamp = IM_REGISTER_TEST(mTestEngine, "ui_panels", "U-371 Add a light in front of the object");
+    t_lamp->UserData = this;
+    t_lamp->TestFunc = [](ImGuiTestContext* ctx) {
+        auto* app = appOf(ctx);
+        auto* animator = Animator::instance();
+        const auto added = [&](auto gesture) {
+            const auto before = animator->getRegisteredNodeNames();
+            gesture();
+            ctx->Yield(4);
+            for (const auto& name : animator->getRegisteredNodeNames())
+                if (!std::binary_search(before.begin(), before.end(), name)) return animator->getRegisteredNode(name);
+            return static_cast<AnimationNode*>(nullptr);
+        };
+        const auto inFront = [](AnimationNode* node) {
+            const auto at = [&](const char* port) { return node->getInputs().at(port)->getValue(); };
+            return node->getTypeName() == "LightNode" && at("position.x") == 60.0f && at("position.y") == 80.0f && at("position.z") == 120.0f && at("direction.z") < 0.0f;
+        };
+        const auto undo = [&] { app->mBetweenFrames.push_back([] { CommandManager::instance().undo(); }); ctx->Yield(4); };
+        ctx->WindowFocus("//Node Editor");
+        auto* quick = added([&] {
+            app->mNodeEditorPanel->openQuickAdd();
+            ctx->Yield(3);
+            ctx->KeyCharsReplaceEnter("LightNode");
+        });
+        IM_CHECK_SILENT(quick != nullptr);
+        IM_CHECK(inFront(quick));
+        undo();
+        auto* chosen = added([&] {
+            const auto area = ctx->GetWindowByRef("//Node Editor")->InnerRect;
+            ctx->MouseMoveToPos({area.Max.x - 40.0f, area.Max.y - 40.0f});      // le fond, loin des nœuds
+            ctx->MouseClick(1);
+            ctx->Yield(3);
+            ctx->SetRef("//$FOCUSED");
+            ctx->MenuClick("Scene/###LightNode");
+        });
+        IM_CHECK_SILENT(chosen != nullptr);
+        IM_CHECK(inFront(chosen));
+        undo();
+    };
+    t_lamp->TeardownFunc = [](ImGuiTestContext* ctx) { ctx->PopupCloseAll(); };
 
     // U-238 : choisir une zone ne la déplace pas ; la déplacer s'annule ; ses réglages tiennent dans la fenêtre
     ImGuiTest* t_zone = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-238 Click, move and undo a zone");
@@ -440,8 +485,10 @@ void StudioApp::registerTests() {
             app->setPerformanceMode(false);
         });
         ctx->Yield(6);
-        IM_CHECK_STR_EQ(chosen.action.c_str(), "chord:Refrain");
-        IM_CHECK_STR_EQ(chosen.label.c_str(), "Refrain");
+        // En français, « Refrain » est le nom à l'écran de l'accord « Chorus ».
+        const auto wanted = Language::instance().partCalled("Refrain");
+        IM_CHECK_STR_EQ(chosen.action.c_str(), ("chord:" + wanted).c_str());
+        IM_CHECK_STR_EQ(chosen.label.c_str(), wanted.c_str());
     };
 
     // U-239 : le code Lua d'un projet inconnu ne s'exécute qu'après un accord
@@ -499,7 +546,8 @@ void StudioApp::registerTests() {
             app->mShowSettings = true;
             ctx->Yield(3);
             ctx->SetRef("Settings");
-            ctx->ItemClick("Local command port (33195)");
+            ctx->ItemClick("**/General");
+            ctx->ItemClick("**/Local command port (33195)");
             ctx->ItemClick("Save");
             ctx->Yield(2);
         };
@@ -764,6 +812,8 @@ void StudioApp::registerTests() {
     // U-203 : la fenêtre réseau s'ouvre par le menu et par son raccourci
     ImGuiTest* t_netPanel = IM_REGISTER_TEST(mTestEngine, "ui_stage", "U-203 Network window");
     t_netPanel->UserData = this;
+    // Raté, l'essai referme quand même son panneau : il couvrirait la Timeline des essais suivants.
+    t_netPanel->TeardownFunc = [](ImGuiTestContext* ctx) { appOf(ctx)->mShowNetworkPanel = false; };
     t_netPanel->TestFunc = [](ImGuiTestContext* ctx) {
         auto* app = appOf(ctx);
         ctx->SetRef("##DockSpace");
@@ -773,6 +823,7 @@ void StudioApp::registerTests() {
         ctx->SetRef("Network");
         ctx->ItemClick("Lead the show");
         ctx->Yield(3);
+        IM_CHECK_STR_EQ(app->mSharedShow->getLink().getError().c_str(), "");       // dit pourquoi, si le port est pris
         IM_CHECK(app->mSharedShow->getLink().getRole() == ShowLink::Role::Leader);
         ctx->ItemClick("Stop leading");
         ctx->Yield(3);
@@ -807,7 +858,7 @@ void StudioApp::registerTests() {
         ctx->SetRef("##DockSpace");
         ctx->MenuClick("Stage/PANIC ALL");
         ctx->Yield(2);
-        IM_CHECK(ToastSystem::instance().isShowing("PANIC ALL"));
+        IM_CHECK(ToastSystem::instance().isShowing(tr("PANIC ALL")));
         IM_CHECK_EQ(dmx->getInputs().at("ch1")->getValue(), 0.0f);
         if (slot) IM_CHECK(slot->warpProfile.isIdentity());
         gPendingDeletes.push_back("ui_panic_dmx");
@@ -819,8 +870,8 @@ void StudioApp::registerTests() {
     t_statusOutputs->UserData = this;
     t_statusOutputs->TestFunc = [](ImGuiTestContext* ctx) {
         const int count = appOf(ctx)->mEngine->getOutputManager()->count();
-        const std::string text = statusBar(ctx);
-        IM_CHECK(text.find("Out: " + std::to_string(count)) != std::string::npos);
+        const std::string text = statusBar(ctx), wanted = tr("Out: %d");
+        IM_CHECK(text.find(wanted.substr(0, wanted.find('%')) + std::to_string(count)) != std::string::npos);
     };
 
     // U-208: Ctrl+Shift+O opens Output Manager
@@ -1072,7 +1123,7 @@ void StudioApp::registerTests() {
         script(ctx, "bbfx.deeplink.dispatch('bbfx://run/essais.lien/Absent')");
         ctx->ItemClick("//Deep-link Confirmation/Run");
         ctx->Yield(4);
-        IM_CHECK(ToastSystem::instance().isShowing("has no node named Absent"));
+        IM_CHECK(ToastSystem::instance().isShowing(trWith("{} has no node named {}", "essais.lien", "Absent")));
         onStudio(ctx, [] { CommandManager::instance().undo(); PluginManager::instance().uninstall("essais.lien"); });
         IM_CHECK(Animator::instance()->getRegisteredNode("Lien") == nullptr);
     };
@@ -1175,8 +1226,15 @@ void StudioApp::registerTests() {
         ctx->WindowFocus("//Timeline");
         const auto* canvas = ctx->GetWindowByRef("//Timeline");
         ctx->MouseMoveToPos({canvas->InnerRect.Min.x + 300.0f, canvas->InnerRect.Min.y + 0.5f * canvas->InnerRect.GetHeight()});
+        const auto* pointed = ctx->UiContext->HoveredWindow;
+        if (!pointed || pointed->RootWindow != canvas->RootWindow) IM_ERRORF("the mouse is over '%s', not over the Timeline", pointed ? pointed->Name : "nothing");
         for (int i = 0; i < 40; ++i) ctx->MouseWheelY(-1.0f);
         ctx->Yield(2);
+        // Sans cela, l'essai chercherait sans fin une partie qui n'est pas dessinée.
+        if (!app->mTimelinePanel->showsBeat(sections[1].start(), canvas->InnerRect.GetWidth() - 200.0f))
+            IM_ERRORF("the whole show is not on the Timeline: section 1 starts at %.0f, view %.0f wide, mouse over '%s'",
+                      sections[1].start(), canvas->InnerRect.GetWidth(), ctx->UiContext->HoveredWindow ? ctx->UiContext->HoveredWindow->Name : "nothing");
+        if (ctx->IsError()) return;
         const auto give = [&](int index, const char* scene) {
             ctx->ItemClick(("//Timeline/**/$$" + std::to_string(index) + "/body").c_str(), 1);
             ctx->Yield(2);
@@ -1301,8 +1359,9 @@ void StudioApp::registerTests() {
             app->mShowSettings = true;
             ctx->Yield(3);
             ctx->SetRef("Settings");
-            ctx->ItemInputValue("Font size", font);
-            ctx->ItemInputValue("Render scale", scale);
+            ctx->ItemClick("**/General");
+            ctx->ItemInputValue("**/Font size", font);
+            ctx->ItemInputValue("**/Render scale", scale);
             ctx->ItemClick("Save");
             ctx->Yield(4);
         };
@@ -1314,6 +1373,53 @@ void StudioApp::registerTests() {
         IM_CHECK_EQ(app->mEngine->getRenderWidth(), width / 2);
         IM_CHECK(ImGui::GetStyle().FontSizeBase > text);
         choose(before.fontSize, before.viewportScale);
+    };
+
+    // U-370 : l'assistant avec de vraies touches et de vrais clics ; ses réponses sont écrites d'avance
+    ImGuiTest* t_assistant = IM_REGISTER_TEST(mTestEngine, "ui_assistant", "U-370 Ask, undo, refuse and follow a link");
+    t_assistant->UserData = this;
+    t_assistant->TestFunc = [](ImGuiTestContext* ctx) {
+        using assistant::TrialStep;
+        using Kind = TrialStep::Kind;
+        auto* app = appOf(ctx);
+        auto& helper = *app->mAssistant;
+        const bool shown = app->mShowAssistant, history = app->mShowUndoHistory;
+        const auto made = [](const char* name) { return Animator::instance()->getRegisteredNode(name) != nullptr; };
+        const auto until = [&](auto met) { for (int i = 0; i < 600 && !met(); ++i) ctx->Yield(); return met(); };
+        app->mShowUndoHistory = false;
+        app->mBetweenFrames.push_back([&helper] {
+            helper.startNew();
+            helper.trial.push_back({{Kind::Tool, "build", {{"nodes", {{{"name", "ui_made"}, {"type", "MathNode"}}}}}, 0}, {Kind::Say, "Done. See the [Undo History](panel:Undo%20History).", {}, 0}});
+            helper.trial.push_back({{Kind::Tool, "write_script", {{"node", "ui_code"}, {"code", "node:getOutput('out'):setValue(1)"}, {"about", "Gives 1"}}, 0}, {Kind::Say, "Fine.", {}, 0}});
+            helper.trial.push_back({{Kind::Say, "Last one.", {}, 0}});       // la case de question reste là tant qu'il en reste
+        });
+        ctx->Yield(3);
+        if (!shown) {
+            ctx->SetRef("##DockSpace");
+            ctx->MenuClick("View/Assistant");
+        }
+        IM_CHECK(until([&] { return ctx->ItemExists("//Assistant/##question"); }));
+        ctx->ItemInput("//Assistant/##question");
+        ctx->KeyCharsReplaceEnter("Make a node");
+        IM_CHECK(until([&] { return made("ui_made") && !helper.isAnswering(); }));
+        IM_CHECK_STR_EQ(helper.conversation().messages.front().text().c_str(), "Make a node");
+        // Le lien porte le nom de l'écran ; chacun de ses mots se clique, ici le dernier.
+        const std::string link = tr("Undo History");
+        ctx->ItemClick(("//Assistant/**/" + link.substr(link.rfind(' ') + 1)).c_str());
+        IM_CHECK(until([&] { return app->mShowUndoHistory; }));
+        ctx->ItemClick("//Assistant/**/Undo this answer");
+        IM_CHECK(until([&] { return !made("ui_made"); }));
+        ctx->ItemClick("//Assistant/##question");
+        ctx->KeyCharsReplace("Write some code");
+        ctx->ItemClick("//Assistant/Send");
+        IM_CHECK(until([&] { return ctx->ItemExists("//Assistant/**/Refuse"); }));
+        ctx->ItemClick("//Assistant/**/Refuse");
+        IM_CHECK(until([&] { return !helper.isAnswering(); }));
+        IM_CHECK(!made("ui_code"));
+        app->mBetweenFrames.push_back([&helper] { helper.trial.clear(); helper.startNew(); });
+        app->mShowAssistant = shown;
+        app->mShowUndoHistory = history;
+        ctx->Yield(3);
     };
 
     // U-301 : taille de l'image choisie dans l'Output Manager, gardée d'une ouverture à l'autre

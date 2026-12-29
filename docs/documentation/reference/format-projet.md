@@ -2,14 +2,16 @@
 
 Un fichier `.bbfx-project` est un texte JSON. Tu peux le lire et le comparer avec n'importe quel éditeur. Travaille sur une copie si tu le modifies à la main.
 
+Il est le même dans toutes les langues : les nœuds, les entrées et les réglages y sont sous leur [nom technique](noeuds.md).
+
 BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds et les accords. Ailleurs (pistes, liens, pads, sorties, liaisons), elles sont perdues à l'enregistrement.
 
 ## Les grandes parties
 
 | Clé | Contenu |
 |---|---|
-| `version` | Version de BBFx qui a enregistré : `"3.6.2"`. |
-| `created` | Date de création du fichier (heure UTC). **Save As...** vers un nouveau fichier en donne une nouvelle. |
+| `version` | Version de BBFx qui a enregistré : `"3.7.0"`. |
+| `created` | Date de création du fichier (heure UTC). **Enregistrer sous...** vers un nouveau fichier en donne une nouvelle. |
 | `modified` | Date du dernier enregistrement (heure UTC). |
 | `graph` | Les nœuds et les liens. |
 | `music` | Le morceau. |
@@ -22,7 +24,7 @@ BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds 
 | `midi_mappings` | Les liaisons MIDI. |
 | `outputs` | Les sorties. |
 | `media` | Les fichiers cités par les nœuds : `videos` et `shaders`. Une liste pour t'y retrouver : BBFx lit les `params` des nœuds. |
-| `extra` | La caméra, l'Effect Rack, le Learn Panel, les groupes du graphe, les zones de projection et les matières. |
+| `extra` | La caméra, le Rack d'effets, le panneau Liaisons, les groupes du graphe, les zones de projection et les matières. |
 
 ## Un exemple complet
 
@@ -30,7 +32,7 @@ Un cube qui tourne d'un tour en quatre battements :
 
 ```json
 {
-  "version": "3.6.2",
+  "version": "3.7.0",
   "timeline": { "bpm": 120.0, "time_signature": "4/4" },
   "graph": {
     "nodes": [
@@ -71,8 +73,8 @@ Chaque élément de `nodes` :
 |---|---|
 | `id` | Nom du nœud, unique. |
 | `type` | [Type du nœud](noeuds.md). |
-| `position` | Place dans le Node Editor : `x`, `y`. |
-| `params` | Réglages de l'Inspector. |
+| `position` | Place dans le Graphe : `x`, `y`. |
+| `params` | Réglages de l'Inspecteur. |
 | `ports` | Valeurs des entrées. |
 | `inputNames`, `outputNames` | Noms des entrées et des sorties. |
 | `source` | Script d'un `LuaAnimationNode`. |
@@ -172,10 +174,10 @@ Les actions s'écrivent comme dans [les macros](../guide/performance.md#écrire-
 |---|---|
 | `camera` | `centerX`, `centerY`, `centerZ`, `distance`, `pitch`, `yaw`. |
 | `effectRack` | Touches et boutons de manette. |
-| `learnBindings` | Liaisons du Learn Panel. |
+| `learnBindings` | Liaisons du panneau Liaisons. |
 | `nodeEditor` | Nœuds repliés, commentaires et groupes. |
 | `surfaceMap` | `canvasWidth`, `canvasHeight`, `backgroundImage`, et `zones`, décrites ci-dessous. |
-| `materials` | Les matières créées ou changées dans le Material Editor : `name`, `created`, `from` (son point de départ) et ses réglages. Ceux d'une matière physique sont dans `physical`. |
+| `materials` | Les matières créées ou changées dans l'Éditeur de matières : `name`, `created`, `from` (son point de départ) et ses réglages. Ceux d'une matière physique sont dans `physical`. |
 | `assetManifest` | Les fichiers partagés ajoutés avec [`bbfx.assets`](api-lua.md#assets). |
 | `clock` | Qui donne le tempo. |
 | `network` | `sharedFaders` : les faders [partagés](../guide/plusieurs-pc.md), de 1 à 8. |
@@ -194,7 +196,7 @@ Une zone de projection :
 
 ## Un projet d'une version plus ancienne
 
-BBFx 3.6.2 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
+BBFx 3.7.0 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
 
 Quelques corrections s'y voient pourtant :
 

@@ -225,10 +225,13 @@ function T.protect(path, on)
         or "attrib " .. (on and "+R " or "-R ") .. '"' .. path:gsub("/", "\\") .. '"')
 end
 
---- Lance un second Studio, avec ses propres réglages, et attend sa fin.
-function T.other_studio(folder, script, log)
-    if T.linux then return T.shell('BBFX_USER_DIR="' .. folder .. '" ./bbfx-studio "' .. script .. '" > "' .. log .. '" 2>&1') end
-    return T.shell('set "BBFX_USER_DIR=' .. folder:gsub("/", "\\") .. '" && .\\bbfx-studio.exe "' .. script .. '" > "' .. log:gsub("/", "\\") .. '" 2>&1')
+--- Lance un second Studio, avec ses propres réglages, et attend sa fin. `more` : d'autres variables à lui donner.
+function T.other_studio(folder, script, log, more)
+    local given, slash = "", function(path) return T.linux and path or (path:gsub("/", "\\")) end
+    local values = { BBFX_USER_DIR = slash(folder) }
+    for name, value in pairs(more or {}) do values[name] = value end
+    for name, value in pairs(values) do given = given .. (T.linux and name .. '="' .. value .. '" ' or 'set "' .. name .. '=' .. value .. '" && ') end
+    return T.shell(given .. (T.linux and './bbfx-studio "' or '.\\bbfx-studio.exe "') .. script .. '" > "' .. slash(log) .. '" 2>&1')
 end
 
 --- Enregistre la scène, repart de zéro puis la rouvre.

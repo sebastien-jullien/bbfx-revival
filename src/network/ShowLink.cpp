@@ -1,4 +1,5 @@
 #include "ShowLink.h"
+#include "../core/Language.h"
 #include "Secret.h"
 #include "../core/Version.h"
 
@@ -68,7 +69,7 @@ bool ShowLink::lead() {
     });
     if (!openPorts()) {
         stop();
-        fail("Another program on this PC already uses the ports of a shared show.");
+        fail(tr("Another program on this PC already uses the ports of a shared show."));
         return false;
     }
     mRole = Role::Leader;
@@ -100,7 +101,7 @@ std::vector<ShowLink::Guest> ShowLink::getGuests() const {
 }
 
 void ShowLink::dismiss(int client) {
-    refuse(client, "The leader closed this connection.");
+    refuse(client, {{"why", "closed"}, {"refused", "The leader closed this connection."}});
 }
 
 void ShowLink::say(int client, const nlohmann::json& line) {
@@ -108,9 +109,18 @@ void ShowLink::say(int client, const nlohmann::json& line) {
     if (!wrapped.empty()) mServer->send(client, wrapped);
 }
 
-void ShowLink::refuse(int client, const std::string& why) {
-    say(client, {{"refused", why}});
+void ShowLink::refuse(int client, const nlohmann::json& why) {
+    say(client, why);
     mServer->disconnect(client);
+}
+
+std::string ShowLink::refusalText(const nlohmann::json& line) const {
+    // Le PC qui mène dit la raison ; celui qui la reçoit l'écrit dans sa langue.
+    const auto why = line.value("why", std::string());
+    if (why == "closed") return tr("The leader closed this connection.");
+    if (why == "version") return trWith("This PC runs BBFx {}, the show runs {}. Install the same version on both.", mVersion, line.value("show", std::string("?")));
+    if (why == "full") return trWith("This show already has {} followers.", line.value("most", kMostGuests));
+    return line["refused"].is_string() ? line["refused"].get<std::string>() : tr("Refused.");
 }
 
 void ShowLink::tell(const nlohmann::json& order) {
@@ -140,7 +150,7 @@ void ShowLink::pollLeader() {
             mDoor->leave(message.clientId);
             mClockServer.removeKey(message.clientId);
             if (const auto it = mGuests.find(message.clientId); it != mGuests.end()) {
-                news(it->second.name + " left the show");
+                news(trWith("{} left the show", it->second.name));
                 mGuests.erase(it);
             }
             continue;
@@ -148,7 +158,7 @@ void ShowLink::pollLeader() {
         const auto reading = message.kind == TcpServer::Kind::Arrived ? mDoor->arrive(message.clientId, message.address)
                                                                      : mDoor->read(message.clientId, message.text);
         if (!reading.answer.empty()) mServer->send(message.clientId, reading.answer);
-        if (!reading.why.empty()) news(message.address + " was refused: " + reading.why);
+        if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, reading.why));
         if (reading.close) mServer->disconnect(message.clientId);
         if (!reading.text) continue;
         const auto line = nlohmann::json::parse(*reading.text, nullptr, false);
@@ -163,7 +173,8 @@ void ShowLink::pollLeader() {
 void ShowLink::hear(int client, const nlohmann::json& line) {
     if (const auto hello = line.find("hello"); hello != line.end() && hello->is_object()) {
         const std::string name = hello->value("name", "BBFx"), version = hello->value("version", ""), id = hello->value("id", "");
-        if (version != mVersion) return refuse(client, "This PC runs BBFx " + version + ", the show runs " + mVersion + ". Install the same version on both.");
+        if (version != mVersion) return refuse(client, {{"why", "version"}, {"show", mVersion},
+                {"refused", "This PC runs BBFx " + version + ", the show runs " + mVersion + ". Install the same version on both."}});
         // Un retour après une coupure remplace l'ancienne connexion, que le réseau n'a pas encore fermée.
         for (auto it = mGuests.begin(); it != mGuests.end();) {
             if (it->second.id != id) { ++it; continue; }
@@ -171,7 +182,7 @@ void ShowLink::hear(int client, const nlohmann::json& line) {
             mServer->disconnect(it->first);
             it = mGuests.erase(it);
         }
-        if (static_cast<int>(mGuests.size()) >= kMostGuests) return refuse(client, "This show already has " + std::to_string(kMostGuests) + " followers.");
+        if (static_cast<int>(mGuests.size()) >= kMostGuests) return refuse(client, {{"why", "full"}, {"most", kMostGuests}, {"refused", "This show already has " + std::to_string(kMostGuests) + " followers."}});
         const auto& guest = mDoor->getGuests().at(client);
         const std::string key = mDoor->sessionKey(client);
         if (guest.who == "code" && !id.empty()) {
@@ -184,7 +195,7 @@ void ShowLink::hear(int client, const nlohmann::json& line) {
         say(client, clockLine());
         if (onWelcome)
             for (const auto& order : onWelcome()) say(client, order);
-        news(name + " joined the show");
+        news(trWith("{} joined the show", name));
         return;
     }
     if (const auto state = line.find("state"); state != line.end() && state->is_object())
@@ -227,28 +238,28 @@ void ShowLink::pollFollower() {
             continue;
         }
         if (event.kind == LineClient::Kind::Lost) {
-            if (std::exchange(mLinked, false)) news("Connection lost. The show goes on, BBFx keeps trying to join again.");
+            if (std::exchange(mLinked, false)) news(tr("Connection lost. The show goes on, BBFx keeps trying to join again."));
             mStep = Step::Greeting;
             continue;
         }
         if (mStep == Step::Greeting) {
             const auto greeting = Visitor::parse(event.text);
-            if (!greeting) return give(event.text.rfind("NO ", 0) == 0 ? "Refused: " + event.text.substr(3) + "." : "This address does not lead a BBFx show.");
-            if (greeting->version != mVersion) return give("This PC runs BBFx " + mVersion + ", the show runs " + greeting->version + ". Install the same version on both.");
+            if (!greeting) return give(event.text.rfind("NO ", 0) == 0 ? trWith("Refused: {}.", event.text.substr(3)) : tr("This address does not lead a BBFx show."));
+            if (greeting->version != mVersion) return give(trWith("This PC runs BBFx {}, the show runs {}. Install the same version on both.", mVersion, greeting->version));
             mLeaderId = greeting->identity;
             // Après une première entrée, la clé échangée suffit : le code peut avoir changé.
             const auto known = mLeaders.find(mLeaderId);
             mByCode = known == mLeaders.end() || (!mTypedCode.empty() && !mWasLinked);
-            if (mByCode && mTypedCode.empty()) return give("Type the code shown on the PC that leads.");
+            if (mByCode && mTypedCode.empty()) return give(tr("Type the code shown on the PC that leads."));
             mClient.send(mByCode ? mVisitor.answer(*greeting, "code", mTypedCode, false) : mVisitor.answer(*greeting, mIdentity, known->second.root, true));
             mStep = Step::Key;
         } else if (mStep == Step::Key) {
             if (!mVisitor.settle(event.text)) {
                 const std::string why = mVisitor.getRefusal();
-                if (mByCode) return give(why == "wrong key" ? "Wrong code." : "Refused: " + why + ".");
+                if (mByCode) return give(why == "wrong key" ? tr("Wrong code.") : trWith("Refused: {}.", why));
                 mLeaders.erase(mLeaderId);
                 if (onFriends) onFriends();
-                return give("The leader no longer knows this PC. Type its code.");
+                return give(tr("The leader no longer knows this PC. Type its code."));
             }
             say({{"hello", {{"name", mName}, {"version", mVersion}, {"id", mIdentity}}}});
             mStep = Step::Hello;
@@ -259,7 +270,7 @@ void ShowLink::pollFollower() {
                 mClient.drop();
                 break;
             }
-            if (line.contains("refused")) return give(line["refused"].is_string() ? line["refused"].get<std::string>() : "Refused.");
+            if (line.contains("refused")) return give(refusalText(line));
             if (const auto welcome = line.find("welcome"); welcome != line.end() && welcome->is_object()) {
                 mLeaderName = welcome->value("name", "BBFx");
                 const std::string key = mVisitor.lines().getKey();
@@ -271,7 +282,7 @@ void ShowLink::pollFollower() {
                 mStep = Step::In;
                 mLinked = mWasLinked = true;
                 mSearch.stop();
-                news("Following " + mLeaderName);
+                news(trWith("Following {}", mLeaderName));
             } else if (const auto clock = line.find("clock"); clock != line.end() && clock->is_object()) {
                 mHeard = Told{clock->value("beat", 0.0), clock->value("at", 0.0), clock->value("bpm", 0.0), clock->value("playing", false),
                               {clock->value("section", ""), clock->value("start", 0.0)}};

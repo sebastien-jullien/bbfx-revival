@@ -1,4 +1,5 @@
 #include "FileDialogs.h"
+#include "../core/Language.h"
 
 #include <cstring>
 
@@ -20,12 +21,28 @@
 namespace bbfx {
 
 #ifdef _WIN32
+namespace {
+/// Les noms des filtres « nom\0*.a\0 », dans la langue choisie.
+std::string shownFilter(const char* pairs) {
+    std::string out;
+    for (const char* at = pairs; at && *at;) {
+        const std::string name = at;
+        at += name.size() + 1;
+        const std::string masks = at;
+        at += masks.size() + 1;
+        out += tr(name) + '\0' + masks + '\0';
+    }
+    return out + '\0';
+}
+} // namespace
+
 std::string openFileDialog(SDL_Window*, const char* filter, const char* title) {
     char filename[MAX_PATH] = {};
+    const std::string filters = shownFilter(filter);
     OPENFILENAMEA ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = nullptr; // modal to desktop
-    ofn.lpstrFilter = filter;
+    ofn.lpstrFilter = filters.c_str();
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = title;
@@ -37,10 +54,11 @@ std::string openFileDialog(SDL_Window*, const char* filter, const char* title) {
 std::string saveFileDialog(SDL_Window*, const char* filter, const char* title, const char* defaultName) {
     char filename[MAX_PATH] = {};
     if (defaultName) std::strncpy(filename, defaultName, MAX_PATH - 1);
+    const std::string filters = shownFilter(filter);
     OPENFILENAMEA ofn = {};
     ofn.lStructSize = sizeof(ofn);
     ofn.hwndOwner = nullptr;
-    ofn.lpstrFilter = filter;
+    ofn.lpstrFilter = filters.c_str();
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
     ofn.lpstrTitle = title;
@@ -81,7 +99,7 @@ struct Filters {
             at += masks.size() + 1;
             for (std::size_t star; (star = masks.find("*.")) != std::string::npos;) masks.erase(star, 2);
             if (extension.empty() && masks != "*") extension = "." + masks.substr(0, masks.find(';'));
-            texts.push_back(name);
+            texts.push_back(tr(name));
             texts.push_back(masks.find('*') == std::string::npos ? masks : "*");
         }
         for (std::size_t i = 0; i + 1 < texts.size(); i += 2) list.push_back({texts[i].c_str(), texts[i + 1].c_str()});
@@ -120,12 +138,12 @@ std::string ask(SDL_FileDialogType type, SDL_Window* owner, const Filters& filte
 
 /// Vrai si l'on accepte de remplacer ce fichier.
 bool mayReplace(SDL_Window* owner, const std::string& path) {
-    const std::string text = path.substr(path.find_last_of('/') + 1) + " already exists. Replace it?";
+    const std::string text = trWith("{} already exists. Replace it?", path.substr(path.find_last_of('/') + 1));
     const SDL_MessageBoxButtonData buttons[] = {
-        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, "Cancel"},
-        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, "Replace"},
+        {SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, tr("Cancel")},
+        {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 1, tr("Replace")},
     };
-    const SDL_MessageBoxData question = {SDL_MESSAGEBOX_WARNING, owner, "Replace the file", text.c_str(), 2, buttons, nullptr};
+    const SDL_MessageBoxData question = {SDL_MESSAGEBOX_WARNING, owner, tr("Replace the file"), text.c_str(), 2, buttons, nullptr};
     int answer = 0;
     return SDL_ShowMessageBox(&question, &answer) && answer == 1;
 }

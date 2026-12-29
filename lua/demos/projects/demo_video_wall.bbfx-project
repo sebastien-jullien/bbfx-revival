@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-27T10:30:59Z",
+  "created": "2026-12-28T07:52:12Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -226,7 +226,7 @@
         },
         "ports": {
           "beats": 0.0,
-          "dt": 0.01321330014616251,
+          "dt": 0.016609400510787964,
           "enabled": 1.0,
           "jump": 0.0,
           "jump_to": 0.0,
@@ -598,7 +598,7 @@
     ]
   },
   "midi_mappings": [],
-  "modified": "2026-12-27T10:30:59Z",
+  "modified": "2026-12-28T07:52:12Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -758,5 +758,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.2"
+  "version": "3.7.0"
 }

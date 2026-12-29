@@ -16,7 +16,7 @@ namespace bbfx::gl {
 
 #define BBFX_GL_CALLS(X) \
     X(ACTIVETEXTURE, ActiveTexture) X(ATTACHSHADER, AttachShader) X(BINDBUFFER, BindBuffer) X(BINDBUFFERBASE, BindBufferBase) \
-    X(BINDFRAMEBUFFER, BindFramebuffer) X(BINDSAMPLER, BindSampler) X(BINDVERTEXARRAY, BindVertexArray) \
+    X(BINDFRAMEBUFFER, BindFramebuffer) X(BINDSAMPLER, BindSampler) X(BINDVERTEXARRAY, BindVertexArray) X(BLITFRAMEBUFFER, BlitFramebuffer) \
     X(BUFFERDATA, BufferData) X(CHECKFRAMEBUFFERSTATUS, CheckFramebufferStatus) \
     X(CLEARBUFFERFV, ClearBufferfv) X(COMPILESHADER, CompileShader) X(COMPRESSEDTEXIMAGE2D, CompressedTexImage2D) \
     X(CREATEPROGRAM, CreateProgram) X(CREATESHADER, CreateShader) X(DELETEBUFFERS, DeleteBuffers) \

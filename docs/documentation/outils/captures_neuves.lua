@@ -5,11 +5,13 @@ local T = require "tests.harness"
 local OUT, ONLY = os.getenv("BBFX_DOC_SHOTS") or ".", os.getenv("BBFX_DOC_SCENE")
 local PACK, list = "resources/pack/", {}
 local function shot(name) dbg.toast_clear() T.wait(3) dbg.window_shot(OUT .. "/" .. name .. ".png") T.wait(5) end
+-- La place d'une fenêtre, d'après son titre anglais : images.py recadre d'après elle.
+local function frame(picture, title) local x, y, w, h = dbg.panel_rect(title) T.check("la fenêtre « " .. title .. " » est là", w > 0) local f = io.open(OUT .. "/cadres.txt", "a") f:write(("%s %d %d %d %d\n"):format(picture, x, y, w, h)) f:close() end
 local function image(name) T.ready(4) dbg.screenshot(OUT .. "/" .. name .. ".png") T.wait(6) end
 local function away() dbg.mouse(1300, 985, false) T.wait(6) end
 local function set(name, params, ports) for k, v in pairs(params or {}) do dbg.set_param(name, k, tostring(v)) end for k, v in pairs(ports or {}) do dbg.set(name, k, v) end end
 local function add(kind, name, params, ports) dbg.create(kind, name) T.wait_until(function() return T.exists(name) end, 90) T.wait(3) set(name, params, ports) T.wait(4) end
-local function panel(name, picture, frames) dbg.show_panel(name, true) T.wait(frames or 30) dbg.focus_panel(name) T.wait(10) away() shot(picture) print("PLACE", picture, dbg.panel_rect(name)) dbg.show_panel(name, false) T.wait(6) end
+local function panel(name, picture, frames) dbg.show_panel(name, true) T.wait(frames or 30) dbg.focus_panel(name) T.wait(10) away() shot(picture) frame(picture, name) dbg.show_panel(name, false) T.wait(6) end
 local function scene(name, fn)
     if ONLY and not ("," .. ONLY .. ","):find("," .. name .. ",", 1, true) then return end
     list[#list + 1] = { name, function() dbg.window_size(1600, 1000) dbg.performance_mode(false) dbg.new() T.wait(10) away() fn() dbg.performance_mode(false) dbg.new() T.wait(8) end }
@@ -22,7 +24,7 @@ local function look(object, distance, height, angle) add("ShotNode", "plan", { k
 scene("galerie", function()
     dbg.gallery_open(true) T.wait_until(function() return dbg.gallery_state().read end, 900) T.wait(120) away()
     for i, n in ipairs({ "galerie_shows", "galerie_scenes", "galerie_effets", "galerie_exemples", "galerie_musique" }) do dbg.gallery_page(i) T.wait(60) shot(n) end
-    dbg.gallery_page(1) T.wait(20) dbg.gallery_tour() T.wait(60) shot("visite_guidee") dbg.press("Escape") T.wait(10)
+    dbg.gallery_page(1) T.wait(20) dbg.gallery_tour() T.wait(60) shot("visite_guidee") dbg.gallery_tour(false) T.wait(10)
 end)
 scene("musique", function()
     dbg.music_load(PACK .. "music/neon.ogg") T.wait_until(function() return dbg.music_info().analyzed end, 3600) dbg.music_play() dbg.timeline_paused(false) T.wait(200) panel("Music", "p_music", 40)
@@ -66,6 +68,6 @@ scene("reseau", function() dbg.link_name("Regie") dbg.link_lead() T.wait(40) pan
 scene("mesure", function() dbg.preset("laser_fan") T.ready(60) panel("Performance Meter", "p_performance_meter", 200) end)
 scene("code", function()
     local file = T.tmp("recu.bbfx-project") dbg.create("LuaAnimationNode", "code") T.wait(5) dbg.save(file) local f = io.open(file, "rb") local text = f:read("a") f:close()
-    text = text:gsub('"id"%s*:%s*"code"', function(id) return id .. ', "source": ' .. bbfx.json.encode("-- " .. os.time()) end) f = io.open(file, "wb") f:write(text) f:close() dbg.new() T.wait(6) dbg.load(file) T.wait(20) away() shot("dialogue_code") dbg.press("Escape") T.wait(6) os.remove(file)
+    text = text:gsub('"id"%s*:%s*"code"', function(id) return id .. ', "source": ' .. bbfx.json.encode("-- " .. os.time()) end) f = io.open(file, "wb") f:write(text) f:close() dbg.new() T.wait(6) dbg.load(file) T.wait(20) away() shot("dialogue_code") frame("dialogue_code", "Lua Code in This Project") dbg.press("Escape") T.wait(6) os.remove(file)
 end)
 T.run(list)

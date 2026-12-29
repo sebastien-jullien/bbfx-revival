@@ -31,6 +31,7 @@ public:
     std::string description() const override { return mDesc; }
 private:
     std::string mDesc;
+protected:
     std::vector<std::unique_ptr<Command>> mCommands;
 };
 
@@ -47,9 +48,37 @@ private:
     std::function<void()> mDoFn, mUndoFn;
 };
 
+/// Les gestes d'une même réponse de l'assistant : une seule entrée de l'historique, qui grandit avec eux.
+class GroupCommand : public CompoundCommand {
+public:
+    GroupCommand(std::string key, const std::string& title) : CompoundCommand(title), mKey(std::move(key)) {}
+    void execute() override;
+    void undo() override;
+    const std::string& key() const { return mKey; }
+private:
+    std::string mKey;
+};
+
 class CommandManager {
 public:
     static CommandManager& instance();
+
+    /// Tant qu'il vit, les commandes se rangent dans l'entrée de ce groupe. Un geste venu d'ailleurs entre-temps
+    /// la ferme : la suite ouvre une seconde entrée, au-dessus du geste.
+    class Grouping {
+    public:
+        Grouping(std::string key, std::string title);
+        ~Grouping();
+        Grouping(const Grouping&) = delete;
+        Grouping& operator=(const Grouping&) = delete;
+    private:
+        std::string mKeyBefore, mTitleBefore;
+    };
+    /// Où est ce groupe : absent, tout en haut de l'historique, ou sous des gestes venus après lui.
+    enum class Place { Nowhere, Top, Below };
+    Place placeOf(const std::string& key) const;
+    /// Annule ce groupe s'il est tout en haut, et rien d'autre. Rend faux sinon.
+    bool undoGroup(const std::string& key);
 
     /// Repère de l'état du document : change à chaque commande et revient à sa valeur quand on
     /// annule jusque-là.
@@ -59,6 +88,8 @@ public:
     };
 
     void execute(std::unique_ptr<Command> cmd);
+    /// Range une commande déjà exécutée.
+    void keep(std::unique_ptr<Command> cmd);
     void undo();
     void redo();
     /// Retire la dernière commande, comme si elle n'avait pas eu lieu. Sans effet si `before` n'est pas l'état juste avant elle.
@@ -77,6 +108,7 @@ public:
 
 private:
     CommandManager() = default;
+    std::string mGroupKey, mGroupTitle;     // vide : pas de groupe ouvert
     std::deque<std::unique_ptr<Command>> mUndoStack;
     std::deque<std::unique_ptr<Command>> mRedoStack;
     std::uint64_t mNextSerial = 0;

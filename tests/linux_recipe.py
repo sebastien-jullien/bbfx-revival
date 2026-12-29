@@ -34,12 +34,13 @@ def lists():
     text = (PROJECT / "bbfx-tests.ps1").read_text(encoding="utf-8-sig")
     named = lambda name: re.findall(r'"(\w+)"', re.search(r"^\$" + name + r"\s*=\s*(.*)$", text, re.M).group(1).split("#")[0])
     return {"lua/tests/run_v353.lua": named("Suites"), "lua/tests/run_v360.lua": named("Suites36"),
-            "lua/tests/run_v361.lua": named("Suites361"), "lua/tests/run_v362.lua": named("Suites362")}, named("Alone")
+            "lua/tests/run_v361.lua": named("Suites361"), "lua/tests/run_v362.lua": named("Suites362"),
+            "lua/tests/run_v370.lua": named("Suites370")}, named("Alone"), named("French")
 
 
-RUNNERS, ALONE = lists()
+RUNNERS, ALONE, FRENCH = lists()
 SUITES = [name for names in RUNNERS.values() for name in names]
-STAGES = ["regression", "engine", "demos", "autotest"] + SUITES + ["link", "secondstart", "nomic", "startup", "port", "package", "intact"]
+STAGES = ["regression", "engine", "demos", "autotest"] + SUITES + [f"{name}-fr" for name in FRENCH] + ["texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact"]
 UNTIMED = {"speed", "rate"}         # une version Debug est lente par nature
 
 
@@ -55,7 +56,7 @@ class Run:
         self.log = self.folder / "output.log"
         Run.ports = (Run.ports + 1) % 200
         values = dict(os.environ, BBFX_USER_DIR=str(user or self.folder / "user"), BBFX_REPO=str(PROJECT), SDL_AUDIO_DRIVER="dummy",
-                      BBFX_MIDI="off", TEMP=str(self.folder), TMP=str(self.folder), TMPDIR=str(self.folder),
+                      BBFX_MIDI="off", BBFX_LANGUAGE="en", TEMP=str(self.folder), TMP=str(self.folder), TMPDIR=str(self.folder),
                       BBFX_COMMAND_PORT=str(33195 if name == "port" else 33300 + Run.ports))
         values.update(environment or {})
         self.start = time.monotonic()
@@ -193,6 +194,24 @@ class Recipe:
         self.add(config, "link", f"{passed} PASS, {len(failures)} FAIL", failures, time.monotonic() - began)
 
     # ── Moteur sans interface : le graphe, vingt lancements de la démo vidéo, les exemples du README ──
+    def bridge(self, config, studio):
+        """Le pont des programmes d'IA : seul, puis devant un vrai BBFx ouvert à eux."""
+        began, lines = time.monotonic(), []
+        meet = self.out / config / "bridge" / f"meet_{time.time_ns()}"
+        meet.mkdir(parents=True)
+        test = [sys.executable, "-B", PROJECT / "tests/mcp_bridge.py", studio.parent / "bbfx-mcp", PROJECT / "docs/documentation"]
+        lines += subprocess.run(test, capture_output=True, text=True).stdout.splitlines()
+        run = Run(self, config, "bridge", [studio, "lua/tests/v370_bridge.lua"], {"BBFX_MEET": str(meet)})
+        lines += subprocess.run([*test, "--live", meet], capture_output=True, text=True).stdout.splitlines()
+        run.wait(90)
+        (run.folder / "checks.log").write_text("\n".join(lines), encoding="utf-8")
+        failures = [line.strip() for line in lines if line.strip().startswith("FAIL")] + run.failures
+        lines += run.lines
+        if sum("=== Results:" in line for line in lines) != 3:
+            failures.append("un des trois passages n'a pas rendu de résultat")
+        passed = sum(line.strip().startswith("PASS") for line in lines)
+        self.add(config, "bridge", f"{passed} PASS, {len(failures)} FAIL", failures, time.monotonic() - began)
+
     def engine(self, config, engine):
         began, passed, failures = time.monotonic(), 0, []
         folder = self.out / config / "engine"
@@ -329,15 +348,35 @@ class Recipe:
         for name in [name for name in SUITES if name not in ALONE] + ALONE:
             if self.wanted(name) and not (config == "Debug" and name in UNTIMED):
                 waiting.append((name, runner[name], {"BBFX_TESTS": name}))
+            if name in FRENCH and self.wanted(f"{name}-fr"):
+                waiting.append((f"{name}-fr", runner[name], {"BBFX_TESTS": name, "BBFX_LANGUAGE": "fr"}))
+        # La suite « answers » a de faux programmes et un faux service en ligne : un service par passage, chacun relit ce que le sien a reçu.
+        services, port = [], 34000 + os.getpid() % 900
         running = []
         while waiting or running:
-            while waiting and len(running) < (1 if waiting[0][0] in ALONE else self.options.parallel):
-                name, script, values = waiting.pop(0)
+            while True:
+                # Une suite et sa reprise en français ne tournent jamais ensemble : un seul BBFx mène un spectacle par PC.
+                busy = {run.name.removesuffix("-fr") for run in running}
+                place = next((i for i, one in enumerate(waiting) if one[0].removesuffix("-fr") not in busy), None)
+                if place is None or len(running) >= (1 if waiting[place][0] in ALONE else self.options.parallel):
+                    break
+                name, script, values = waiting.pop(place)
+                if name.startswith("answers"):
+                    if not (studio.parent / "bbfx-fake-claude").exists() or not (studio.parent / "bbfx-fake-codex").exists():
+                        self.add(config, name, "faux programmes absents", ["compiler les cibles bbfx-fake-claude et bbfx-fake-codex, ou relancer avec --build"], 0)
+                        continue
+                    port, requests = port + 1, self.out / config / f"{name}.requests.json"
+                    services.append(subprocess.Popen([sys.executable, "-B", PROJECT / "tests/fake_service.py", str(port), requests]))
+                    values = {**values, "BBFX_FAKE_FOLDER": str(studio.parent), "BBFX_FAKE_SERVICE": str(port), "BBFX_FAKE_REQUESTS": str(requests),
+                              "BBFX_FAKE_AGENT": str(self.out / config / f"{name}.json")}
                 running.append(Run(self, config, name, [studio, script], values))
             time.sleep(0.3)
             for run in [run for run in running if run.process.poll() is not None or run.seconds() > self.options.limit]:
                 self.finish(run)
                 running.remove(run)
+        for service in services:
+            service.terminate()
+            service.wait()
 
     def configuration(self, config):
         binary = PROJECT / "build" / f"linux-{config.lower()}"
@@ -348,7 +387,7 @@ class Recipe:
                 environment = dict(os.environ)
                 environment.setdefault("VCPKG_ROOT", str(pathlib.Path.home() / "vcpkg"))
                 subprocess.run(["cmake", "--preset", f"linux-{config.lower()}"], cwd=PROJECT, env=environment, check=True)
-            subprocess.run(["cmake", "--build", binary, "--target", "bbfx-studio", "bbfx", "test_runner"], check=True)
+            subprocess.run(["cmake", "--build", binary, "--target", "bbfx-studio", "bbfx", "bbfx-mcp", "bbfx-fake-claude", "bbfx-fake-codex", "test_runner"], check=True)
         if not studio.exists():
             return self.add(config, "studio", f"absent : {studio}", ["compiler d'abord : ./bbfx-tests --build"], 0)
         if self.wanted("regression"):
@@ -364,6 +403,8 @@ class Recipe:
         self.suites(config, studio)
         if self.wanted("link"):
             self.link(config, studio)
+        if self.wanted("bridge"):
+            self.bridge(config, studio)
         if config == "Release" and self.wanted("secondstart"):
             self.second_start(config, binary)
         if self.wanted("nomic"):
@@ -386,6 +427,9 @@ class Recipe:
         for config in configs:
             (self.out / config).mkdir(parents=True, exist_ok=True)
             self.configuration(config)
+        if self.wanted("texts"):
+            checked = subprocess.run([sys.executable, "-B", str(PROJECT / "tools/lang/check.py")], capture_output=True, text=True)
+            self.add("—", "texts", "textes de l'interface dans les deux langues", checked.stdout.splitlines() if checked.returncode else [], 0)
         if self.wanted("intact"):
             changes = sorted({line.split("|")[0] for line in before ^ self.user_state()})
             changes += [str(path) for config in configs for path in (PROJECT / "build" / f"linux-{config.lower()}").rglob("*.bbfx_lock")]
@@ -434,7 +478,7 @@ if __name__ == "__main__":
     parser.add_argument("--only", "-o", action="append", default=[], help="étapes voulues, séparées par des virgules")
     parser.add_argument("--build", "-b", action="store_true", help="compile avant")
     parser.add_argument("--parallel", type=int, default=3, help="suites lancées en même temps")
-    parser.add_argument("--limit", type=int, default=600, help="durée maximale d'une suite, en secondes")
+    parser.add_argument("--limit", type=int, default=2400, help="durée maximale d'une suite, en secondes")
     parser.add_argument("--out", help="dossier des journaux et du rapport")
     options = parser.parse_args()
     ended = own_vault()

@@ -1,6 +1,8 @@
 #include "PresetLoader.h"
+#include "../core/Language.h"
 #include "nodes/SceneNode.h"
 #include "ResourceEnumerator.h"
+#include "SceneCode.h"
 #include "../bindings/LuaJson.h"
 #include "ToastSystem.h"
 #include "../plugin/PluginManager.h"
@@ -162,24 +164,15 @@ std::optional<sol::table> findPreset(sol::state& lua, const std::string& name, s
     if (auto provided = PluginManager::instance().preset(name)) return provided;
     const std::string path = ResourceEnumerator::presetFile(name);
     if (path.empty()) {
-        error = "a preset is asked by its name, not by a path";
+        error = tr("a preset is asked by its name, not by a path");
         return std::nullopt;
     }
     std::error_code ec;
     if (!std::filesystem::exists(path, ec)) {
-        error = "file not found: " + path;
+        error = trWith("file not found: {}", path);
         return std::nullopt;
     }
-    auto result = lua.safe_script_file(path, sol::script_pass_on_error);
-    if (!result.valid()) {
-        error = result.get<sol::error>().what();
-        return std::nullopt;
-    }
-    if (result.get_type() != sol::type::table) {
-        error = "the file does not return a table";
-        return std::nullopt;
-    }
-    return result.get<sol::table>();
+    return SceneCode::open(lua, path, error);
 }
 
 /// Traduit le preset en liste de nœuds et de liens.
@@ -200,12 +193,12 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
             return false;
         }
         if (br.get_type() != sol::type::table) {
-            error = "build() does not return a table";
+            error = tr("build() does not return a table");
             return false;
         }
         built = br;
     } else if (sol::object(preset["nodes"]).get_type() != sol::type::table) {
-        error = "no build() function and no nodes list";
+        error = tr("no build() function and no nodes list");
         return false;
     }
 
@@ -215,7 +208,7 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
         node.state = luaToJson(state);
         node.type = node.state.is_object() ? node.state.value("type", std::string()) : std::string();
         if (node.type.empty()) {
-            error = "node without a type";
+            error = tr("a node has no type");
             return false;
         }
         graph.nodes.push_back(std::move(node));
@@ -363,8 +356,9 @@ bool PresetLoader::load(int id, sol::state& lua) {
         return false;
     }
 
-    // Un preset livré ou enregistré ici est déjà un programme de confiance. Celui d'un plugin ne l'est pas : son code attend un accord.
-    if (!PluginManager::instance().preset(inst.presetName))
+    // Un preset livré ou enregistré ici est déjà un programme de confiance. Celui d'un plugin, ou d'une scène écrite
+    // en Lua, ne l'est pas : son code attend un accord.
+    if (!PluginManager::instance().preset(inst.presetName) && !SceneCode::isWritten(ResourceEnumerator::presetFile(inst.presetName)))
         for (const auto& node : graph.nodes)
             for (const auto* from : {&node.state, &node.creation})
                 if (from->is_object() && from->contains("source") && (*from)["source"].is_string())
@@ -372,7 +366,7 @@ bool PresetLoader::load(int id, sol::state& lua) {
 
     // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul.
     inst.prefix = freePrefix(*animator, inst.presetName.substr(inst.presetName.rfind('.') + 1), graph);
-    auto compound = std::make_unique<CompoundCommand>("Preset '" + inst.prefix + "'");
+    auto compound = std::make_unique<CompoundCommand>(trWith("Preset '{}'", inst.prefix));
     // Un preset qui apporte ses scènes dit où va chaque nœud ; les autres vont dans la scène à l'image.
     const bool ownScenes = std::any_of(graph.nodes.begin(), graph.nodes.end(), [](const PresetNode& n) { return n.type == "SceneNode"; });
     for (auto& n : graph.nodes) {
@@ -386,7 +380,7 @@ bool PresetLoader::load(int id, sol::state& lua) {
         if (graph.nodes[i].values.empty()) continue;
         const std::string name = inst.nodes[i];
         const PresetValues values = graph.nodes[i].values;
-        compound->add(std::make_unique<LambdaCommand>("Preset settings",
+        compound->add(std::make_unique<LambdaCommand>(tr("Preset settings"),
             [id, name, values]() {
                 auto* a = Animator::instance();
                 auto* node = a ? a->getRegisteredNode(name) : nullptr;
@@ -395,7 +389,7 @@ bool PresetLoader::load(int id, sol::state& lua) {
                 const auto inst = sInstances.find(id);
                 if (inst == sInstances.end() || inst->second.state != State::Pending) return;
                 for (const auto& setting : unknown)
-                    inst->second.problems.push_back("node '" + name + "' has no setting '" + setting + "'");
+                    inst->second.problems.push_back(trWith("node '{}' has no setting '{}'", name, setting));
             }, nullptr));
     }
     // Un lien peut partir de l'horloge de BBFx, qui n'appartient à aucun preset.
@@ -422,7 +416,7 @@ bool PresetLoader::load(int id, sol::state& lua) {
         }
     }
     const std::vector<std::string> nodes = inst.nodes;
-    compound->add(std::make_unique<LambdaCommand>("Preset copy",
+    compound->add(std::make_unique<LambdaCommand>(tr("Preset copy"),
         [id, nodes]() { setOwners(id, nodes, true); },
         [id, nodes]() { setOwners(id, nodes, false); }));
 
@@ -436,13 +430,13 @@ bool PresetLoader::load(int id, sol::state& lua) {
         const std::string from = realName(lk.from), to = realName(lk.to);
         if (std::none_of(links.begin(), links.end(), [&](const auto& l) {
                 return l.fromNode == from && l.fromPort == lk.fromPort && l.toNode == to && l.toPort == lk.toPort; }))
-            inst.problems.push_back("link " + from + "." + lk.fromPort + " -> " + to + "." + lk.toPort + " not created");
+            inst.problems.push_back(trWith("link {}.{} -> {}.{} not created", from, lk.fromPort, to, lk.toPort));
     }
     std::vector<std::string> missing;
     for (const auto& n : inst.nodes)
         if (!animator->getRegisteredNode(n)) missing.push_back(n);
     inst.state = missing.size() == inst.nodes.size() ? State::Failed : State::Loaded;
-    for (const auto& n : missing) inst.problems.push_back("node '" + n + "' not created");
+    for (const auto& n : missing) inst.problems.push_back(trWith("node '{}' not created", n));
     for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
         const auto* node = graph.nodes[i].state.is_object() ? animator->getRegisteredNode(inst.nodes[i]) : nullptr;
         if (node && !node->getErrorText().empty()) inst.problems.push_back("node '" + inst.nodes[i] + "': " + node->getErrorText());
@@ -450,9 +444,9 @@ bool PresetLoader::load(int id, sol::state& lua) {
     for (const auto& problem : inst.problems)
         std::cerr << "[Preset] '" << inst.prefix << "': " << problem << std::endl;
     if (!inst.problems.empty())
-        ToastSystem::instance().toast("Preset " + inst.presetName + ": " + inst.problems.front(), ToastSeverity::Warning, 6.0f);
+        ToastSystem::instance().toast(trWith("Preset {}: {}", inst.presetName, inst.problems.front()), ToastSeverity::Warning, 6.0f);
     if (waiting && inst.problems.empty())
-        ToastSystem::instance().toast("Preset " + inst.presetName + " needs an object: link one to its 'entity' input", ToastSeverity::Info, 6.0f);
+        ToastSystem::instance().toast(trWith("Preset {} needs an object: link one to its 'entity' input", inst.presetName), ToastSeverity::Info, 6.0f);
     // Une scène de la bibliothèque passe à l'image dès qu'elle est prête.
     for (const auto& n : inst.nodes)
         if (const auto* scene = SceneNode::find(n)) { scene->show(); break; }
@@ -498,8 +492,8 @@ std::vector<std::string> presentNodes(int id) {
 std::unique_ptr<Command> PresetLoader::unloadCommand(int id, sol::state& lua) {
     const auto present = presentNodes(id);
     if (present.empty()) return nullptr;
-    auto compound = std::make_unique<CompoundCommand>("Remove preset '" + find(id)->prefix + "'");
-    compound->add(std::make_unique<LambdaCommand>("Preset copy",
+    auto compound = std::make_unique<CompoundCommand>(trWith("Remove preset '{}'", find(id)->prefix));
+    compound->add(std::make_unique<LambdaCommand>(tr("Preset copy"),
         [id, present]() { setOwners(id, present, false); },
         [id, present]() { setOwners(id, present, true); }));
     for (const auto& n : present) compound->add(std::make_unique<DeleteNodeCommand>(n, lua));

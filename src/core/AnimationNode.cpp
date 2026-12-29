@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string_view>
 #include "Animator.h"
 #include "Engine.h"
 #include "Stage.h"
@@ -47,7 +48,10 @@ void AnimationNode::syncEnabledFromPort() {
 
 void AnimationNode::tick() {
     try {
-        if (mTouched) syncEnabledFromPort();
+        if (mTouched) {
+            syncEnabledFromPort();
+            settingsFollow();
+        }
         if (!mEnabled) { mStill = 0; return; }
         if (mGiven) return;
         const bool touched = std::exchange(mTouched, false);
@@ -107,7 +111,10 @@ void AnimationNode::showTargets(const std::vector<std::string>& names) {
 
 void AnimationNode::portsFollow(const ParamDef& param) {
     const auto put = [&](const string& name, float value) {
-        if (const auto it = mInputs.find(name); it != mInputs.end()) it->second->setValue(value);
+        if (const auto it = mInputs.find(name); it != mInputs.end()) {
+            it->second->setValue(value);
+            it->second->mPassed = value;        // un lien qui remet sa valeur la rendra au réglage
+        }
     };
     switch (param.type) {
         case ParamType::FLOAT: put(param.name, param.floatVal); break;
@@ -121,6 +128,26 @@ void AnimationNode::portsFollow(const ParamDef& param) {
             break;
         }
         default: break;
+    }
+}
+
+void AnimationNode::settingsFollow() {
+    if (!mParamSpec) return;
+    for (const auto& [name, port] : mInputs) {
+        const float value = port->mValue;
+        if (value == port->mPassed) continue;
+        port->mPassed = value;
+        if (auto* param = mParamSpec->getParam(name)) {
+            if (param->readOnly) continue;
+            if (param->type == ParamType::FLOAT) param->floatVal = value;
+            else if (param->type == ParamType::INT) param->intVal = static_cast<int>(std::clamp(value, -1e9f, 1e9f));
+            else if (param->type == ParamType::BOOL) param->boolVal = value >= 0.5f;
+        } else if (name.size() > 2 && name[name.size() - 2] == '.') {
+            auto* whole = mParamSpec->getParam(name.substr(0, name.size() - 2));
+            if (!whole || whole->readOnly) continue;
+            if (const auto part = std::string_view("rgb").find(name.back()); whole->type == ParamType::COLOR && part != std::string_view::npos) whole->colorVal[part] = value;
+            if (const auto part = std::string_view("xyz").find(name.back()); whole->type == ParamType::VEC3 && part != std::string_view::npos) whole->vec3Val[part] = value;
+        }
     }
 }
 

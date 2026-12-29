@@ -1,4 +1,4 @@
-# Les outils de BBFx (v3.6.2)
+# Les outils de BBFx (v3.7.0)
 
 Ce dossier fabrique les contenus livrés et sert au développement. Rien n'en est nécessaire pour utiliser BBFx.
 
@@ -55,6 +55,23 @@ python tools\asset_pipeline.py run-all --lot E       # n'envoie rien et n'écrit
 - Les étapes se suivent dans `tools/.pipeline/`, qui n'est pas versionné non plus.
 - Les listes de départ sont dans [`seeds/`](seeds/README.md).
 - `manifest` **remplace** la liste livrée du même nom.
+
+## Les langues : `lang/`
+
+Les textes sont dans `resources/lang/fr.json`, un fichier par langue ; `glossary.txt` dit le mot retenu pour chaque terme.
+
+| Fichier | Effet |
+|---|---|
+| `check.py` | Compare les textes du programme à leurs traductions : textes sans traduction, traductions inutiles, emplacements `%` et `{}` différents, mots contraires au glossaire. Rend 1 s'il reste quelque chose. `--missing` écrit les textes à traduire |
+| `glossary.txt` | Le glossaire : le terme anglais, le mot français, les mots à ne pas employer |
+| `helps.py` | Reprend dans `fr.json` les aides des nœuds écrites dans la documentation ; à relancer quand une aide change |
+| `contents.lua`, `read_contents.lua`, `contents.json` | Relèvent les textes des effets, des scènes et des shows livrés, pour que `check.py` les contrôle aussi |
+
+```powershell
+python -B tools\lang\check.py
+```
+
+Ajouter une langue : [traduire BBFx](../docs/documentation/guide/langue.md#traduire-bbfx-dans-une-autre-langue).
 
 ## Les petits outils
 

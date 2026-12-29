@@ -1,4 +1,5 @@
 #include "CommandPalette.h"
+#include "../../core/Language.h"
 #include "PanelText.h"
 
 #include <algorithm>
@@ -22,11 +23,11 @@ CommandPalette::CommandPalette() {
     // "Toggle Plugin Manager / Community Browser / Plugin Errors" enregistrées
     // par StudioApp::registerCommand. Supprimées : la fonctionnalité existe via
     // les commandes Toggle. On ne garde ici que les commandes réellement câblées.
-    mStaticCommands.push_back({"Refresh Community Index",
-                               "Re-fetch the GitHub index.json",
+    mStaticCommands.push_back({trLater("Refresh Community Index"),
+                               trLater("Re-fetch the GitHub index.json"),
                                []() {
         CommunityIndex::instance().refresh([](bool) {});
-        ToastSystem::instance().toast("Refreshing community index...",
+        ToastSystem::instance().toast(tr("Refreshing community index..."),
                                         ToastSeverity::Info, 2.0f);
     }});
 }
@@ -57,10 +58,12 @@ std::vector<const CommandPalette::Command*> CommandPalette::find(const std::stri
     for (const auto* list : {&mStaticCommands, &mDynamicCommands})
         for (const auto& command : *list)
             if (std::all_of(words.begin(), words.end(), [&](const auto& word) {
-                    return containsText(command.label, word) || containsText(command.detail, word); }))
+                    return containsText(command.label, word) || containsText(command.text(), word) || containsText(command.detail, word); }))
                 found.push_back(&command);
     return found;
 }
+
+std::string CommandPalette::Command::text() const { return shown.empty() ? tr(label) : shown; }
 
 void CommandPalette::rebuildDynamicCommands() {
     mDynamicCommands.clear();
@@ -75,22 +78,25 @@ void CommandPalette::rebuildDynamicCommands() {
         if (p->state != PluginState::ENABLED) {
             mDynamicCommands.push_back({
                 "Enable " + name,
-                std::string(toString(p->state)) + " -> ENABLED",
-                [id]() { PluginManager::instance().enable(id); }
+                std::string(tr(toString(p->state))) + " -> " + tr("ENABLED"),
+                [id]() { PluginManager::instance().enable(id); },
+                trWith("Enable {}", name)
             });
         } else {
             mDynamicCommands.push_back({
                 "Disable " + name,
-                "ENABLED -> DISABLED",
-                [id]() { PluginManager::instance().disable(id); }
+                std::string(tr("ENABLED")) + " -> " + tr("DISABLED"),
+                [id]() { PluginManager::instance().disable(id); },
+                trWith("Disable {}", name)
             });
         }
 
         if (!p->isBuiltin) {
             mDynamicCommands.push_back({
                 "Uninstall " + name + "...",
-                "Remove plugin from disk",
-                [id] { PluginInstall::askRemoval(id); }
+                tr("Remove plugin from disk"),
+                [id] { PluginInstall::askRemoval(id); },
+                trWith("Uninstall {}...", name)
             });
         }
     }
@@ -100,14 +106,15 @@ void CommandPalette::rebuildDynamicCommands() {
         mDynamicCommands.push_back({
             "Install " + e.name + "  (" + e.id + ")",
             e.description,
-            [e] { PluginInstall::fromCatalog(e); }
+            [e] { PluginInstall::fromCatalog(e); },
+            trWith("Install {}  ({})", e.name, e.id)
         });
     }
 }
 
 void CommandPalette::draw() {
     if (!mOpen) return;
-    static const char* kTitle = "Command Palette##bbfx_palette";
+    static const char* kTitle = trLater("Command Palette##bbfx_palette");
     if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
 
     // Big central modal.
@@ -116,7 +123,7 @@ void CommandPalette::draw() {
                               vp->WorkPos.y + vp->WorkSize.y * 0.35f},
                              ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::SetNextWindowSize({ 640, 400 }, ImGuiCond_Always);
-    if (ImGui::BeginPopupModal(kTitle, &mOpen,
+    if (ImGui::BeginPopupModal(trLabel(kTitle), &mOpen,
             ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoTitleBar)) {
 
@@ -124,7 +131,7 @@ void CommandPalette::draw() {
 
         ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1);
-        ImGui::InputTextWithHint("##cp_search", "> Type a command",
+        ImGui::InputTextWithHint("##cp_search", tr("> Type a command"),
                                  mSearch, sizeof(mSearch));
         const int before = mSelected;
         if (ImGui::IsItemEdited()) mSelected = 0;
@@ -139,7 +146,7 @@ void CommandPalette::draw() {
                 const auto* c = visible[i];
                 bool sel = (i == mSelected);
                 if (sel && mSelected != before) ImGui::SetScrollHereY();
-                if (ImGui::Selectable((c->label + "##" + std::to_string(i)).c_str(), sel,
+                if (ImGui::Selectable((c->text() + "###" + c->label + "##" + std::to_string(i)).c_str(), sel,
                                        ImGuiSelectableFlags_AllowDoubleClick)) {
                     mSelected = i;
                     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -149,8 +156,8 @@ void CommandPalette::draw() {
                     }
                 }
                 if (!c->detail.empty()) {
-                    ImGui::SameLine(360.0f);
-                    ImGui::TextDisabled("%s", c->detail.c_str());
+                    sameLineAt(360.0f);
+                    ImGui::TextDisabled("%s", trKeys(tr(c->detail).c_str()));
                 }
             }
         }
@@ -158,7 +165,7 @@ void CommandPalette::draw() {
 
         // Status row
         ImGui::Separator();
-        ImGui::TextDisabled("%zu / %zu commands visible - Enter to run, Esc to close",
+        ImGui::TextDisabled(tr("%zu / %zu commands visible - Enter to run, Esc to close"),
                              visible.size(),
                              mStaticCommands.size() + mDynamicCommands.size());
 

@@ -385,6 +385,36 @@
   "artnet_send",
   "asking_about_code",
   "asking_to_leave",
+  "assistant",
+  "assistant.ask",
+  "assistant.catalogue",
+  "assistant.check",
+  "assistant.configuration",
+  "assistant.continue_with",
+  "assistant.decode",
+  "assistant.encode",
+  "assistant.forget_check",
+  "assistant.has_page",
+  "assistant.is_shown",
+  "assistant.list",
+  "assistant.models",
+  "assistant.new",
+  "assistant.open",
+  "assistant.pin",
+  "assistant.play",
+  "assistant.remove",
+  "assistant.rename",
+  "assistant.safe_address",
+  "assistant.save",
+  "assistant.settings",
+  "assistant.settings_file",
+  "assistant.show",
+  "assistant.show_list",
+  "assistant.show_settings",
+  "assistant.state",
+  "assistant.stop",
+  "assistant.undo",
+  "assistant.write",
   "attach_to_camera",
   "audio_feed",
   "audio_received",
@@ -401,7 +431,12 @@
   "camera_orbit",
   "camera_state",
   "capture_graph",
+  "card_answer",
+  "card_patience",
+  "cards",
+  "channel",
   "check_graph",
+  "choice_name",
   "choose_file",
   "chord_active",
   "chord_has_scene",
@@ -460,6 +495,7 @@
   "fb_save_test",
   "ffmpeg",
   "file_dialogs",
+  "find_types",
   "focus_panel",
   "forget_errors",
   "fps",
@@ -474,6 +510,7 @@
   "gallery_describe",
   "gallery_escape",
   "gallery_explain",
+  "gallery_find",
   "gallery_open",
   "gallery_page",
   "gallery_play",
@@ -535,6 +572,10 @@
   "lane_range",
   "lane_value",
   "lanes",
+  "language",
+  "language_folder",
+  "language_for",
+  "languages",
   "layout_nodes",
   "learn_clear",
   "learn_pending",
@@ -613,6 +654,7 @@
   "midi_send",
   "midi_send_cc",
   "midi_sent",
+  "missing_glyphs",
   "mode",
   "models_import",
   "modified_by",
@@ -633,7 +675,9 @@
   "ndi_status",
   "new",
   "node_error",
+  "node_name",
   "node_pos",
+  "node_rect",
   "node_state",
   "node_type",
   "node_visible",
@@ -678,6 +722,7 @@
   "palette_run",
   "panel_rect",
   "panel_visible",
+  "panels",
   "panic_all",
   "param_defs",
   "particles",
@@ -706,6 +751,8 @@
   "plugin_user_dir",
   "plugin_validate",
   "popup_open",
+  "port_help",
+  "port_name",
   "postprocess_add",
   "postprocess_clear",
   "postprocess_enable",
@@ -748,6 +795,7 @@
   "resources",
   "rtt_test",
   "run_ui_tests",
+  "same_id",
   "save",
   "scene_add",
   "scene_apply",
@@ -824,6 +872,13 @@
   "timeline_view",
   "toast_clear",
   "toast_showing",
+  "tool",
+  "tool_drop",
+  "tool_reply",
+  "tool_waits_for_card",
+  "tr",
+  "tr_keys",
+  "tr_label",
   "trace",
   "transform",
   "trigger_active",
@@ -848,6 +903,7 @@
   "ungroup",
   "unlink",
   "unload_preset",
+  "untranslated",
   "update_cost",
   "update_count",
   "user_dir_overridden",
@@ -914,7 +970,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0164749008,
+      "dt": 0.0175426994,
       "enabled": 1,
       "entity": 0,
       "play": 1,
@@ -935,7 +991,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0164749008,
+      "dt": 0.0175426994,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -1135,7 +1191,7 @@
     {
      "inputs": {
       "audio": 0,
-      "dt": 0.0161006004,
+      "dt": 0.0169652998,
       "enabled": 1,
       "sensitivity": 0.5
      },
@@ -1258,7 +1314,7 @@
      "inputs": {
       "density": 5,
       "displacement": 0.25,
-      "dt": 0.0161006004,
+      "dt": 0.0169652998,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1
@@ -1294,7 +1350,7 @@
     },
     {
      "inputs": {
-      "audio": 0,
+      "audio": 1,
       "enabled": 1,
       "time_offset": 0
      },
@@ -1362,7 +1418,7 @@
       "position.z": -50,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.22518921,
+      "rotation.y": 1.19103801,
       "rotation.z": 0,
       "scale.x": 0.5,
       "scale.y": 0.5,
@@ -1391,7 +1447,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0165832005,
+      "dt": 0.0168663003,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -1459,7 +1515,7 @@
     },
     {
      "inputs": {
-      "a": 0.225189164,
+      "a": 0.191037998,
       "b": 180,
       "enabled": 1,
       "operation": 2,
@@ -1476,7 +1532,7 @@
       "brightness": 1.20000005,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 40.53405,
+      "hue_shift": 34.3868408,
       "saturation": 1
      },
      "name": "hue_knot",
@@ -1495,7 +1551,7 @@
       "position.z": -50,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.22518921,
+      "rotation.y": 1.19103801,
       "rotation.z": 0,
       "scale.x": 0.444660544,
       "scale.y": 0.444660544,
@@ -1587,7 +1643,7 @@
      "inputs": {
       "density": 6,
       "displacement": 0.349999994,
-      "dt": 0.0165832005,
+      "dt": 0.0168663003,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.33000004
@@ -1600,7 +1656,7 @@
      "inputs": {
       "amplitude": 8,
       "axis": 1,
-      "dt": 0.0165832005,
+      "dt": 0.0168663003,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.119999997,
@@ -1651,7 +1707,7 @@
     {
      "inputs": {
       "audio": 0,
-      "dt": 0.0167284999,
+      "dt": 0.0170345008,
       "enabled": 1,
       "sensitivity": 0.5
      },
@@ -1680,9 +1736,9 @@
     },
     {
      "inputs": {
-      "beat": 1.34156847,
-      "beatFrac": 0.34156841,
-      "dt": 0.0167284999,
+      "beat": 1.35116184,
+      "beatFrac": 0.351161808,
+      "dt": 0.0170345008,
       "enabled": 1
      },
      "name": "burst",
@@ -1701,7 +1757,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0167284999,
+      "dt": 0.0170345008,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -1762,8 +1818,8 @@
      "inputs": {
       "color.a": -1,
       "color.b": -1,
-      "color.g": 1.34156847,
-      "color.r": 0.34156841,
+      "color.g": 1.35116184,
+      "color.r": 0.351161808,
       "emission_rate": 120,
       "enabled": 1,
       "entity": 0,
@@ -1803,7 +1859,7 @@
     {
      "inputs": {
       "color.a": -1,
-      "color.b": 0.34156841,
+      "color.b": 0.351161808,
       "color.g": -1,
       "color.r": -1,
       "emission_rate": 120,
@@ -1829,7 +1885,7 @@
      "inputs": {
       "curve": 0,
       "enabled": 1,
-      "in": 0.34156841,
+      "in": 0.351161808,
       "in_max": 1,
       "in_min": 0,
       "out_max": 40,
@@ -1880,8 +1936,8 @@
       "color.a": -1,
       "color.b": -1,
       "color.g": -1,
-      "color.r": 0.34156841,
-      "emission_rate": 171.68631,
+      "color.r": 0.351161808,
+      "emission_rate": 169.767639,
       "enabled": 1,
       "entity": 0,
       "lifetime": -1,
@@ -1904,9 +1960,9 @@
      "inputs": {
       "color.a": -1,
       "color.b": -1,
-      "color.g": 1.34156847,
+      "color.g": 1.35116184,
       "color.r": -1,
-      "emission_rate": 171.68631,
+      "emission_rate": 169.767639,
       "enabled": 1,
       "entity": 0,
       "lifetime": -1,
@@ -1928,10 +1984,10 @@
     {
      "inputs": {
       "color.a": -1,
-      "color.b": 1.34156847,
+      "color.b": 1.35116184,
       "color.g": -1,
       "color.r": -1,
-      "emission_rate": 171.68631,
+      "emission_rate": 169.767639,
       "enabled": 1,
       "entity": 0,
       "lifetime": -1,
@@ -1983,7 +2039,7 @@
       "position.z": 0,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.26595283,
+      "rotation.y": 1.25517583,
       "rotation.z": 0,
       "scale.x": 0.0599999987,
       "scale.y": 0.0599999987,
@@ -2316,7 +2372,7 @@
       "brightness": 1.20000005,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 47.8715019,
+      "hue_shift": 45.9316444,
       "saturation": 1
      },
      "name": "hue",
@@ -2325,7 +2381,7 @@
     },
     {
      "inputs": {
-      "a": 0.265952796,
+      "a": 0.255175799,
       "b": 180,
       "enabled": 1,
       "operation": 2,
@@ -2374,7 +2430,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.200000003,
-      "dt": 0.0171419997,
+      "dt": 0.0160214994,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1
@@ -2421,7 +2477,7 @@
       "crane_speed": 0.400000006,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169083998,
+      "dt": 0.0181664005,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -2465,7 +2521,7 @@
       "position.z": -90,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.11029983,
+      "rotation.y": 1.05430269,
       "rotation.z": 0,
       "scale.x": 0.300000012,
       "scale.y": 0.300000012,
@@ -2523,7 +2579,7 @@
     },
     {
      "inputs": {
-      "a": 0.110299833,
+      "a": 0.0543026701,
       "b": 180,
       "enabled": 1,
       "operation": 2,
@@ -2540,7 +2596,7 @@
       "brightness": 1.20000005,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 19.8539696,
+      "hue_shift": 9.77448082,
       "saturation": 1
      },
      "name": "hue_knot",
@@ -2552,7 +2608,7 @@
       "brightness": 1.29999995,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 19.8539696,
+      "hue_shift": 9.77448082,
       "saturation": 1
      },
      "name": "hue_sphere",
@@ -2571,7 +2627,7 @@
       "position.z": -30,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.11029983,
+      "rotation.y": 1.05430269,
       "rotation.z": 0,
       "scale.x": 0.300000012,
       "scale.y": 0.300000012,
@@ -2663,7 +2719,7 @@
      "inputs": {
       "density": 3,
       "displacement": 0.200000003,
-      "dt": 0.0169083998,
+      "dt": 0.0181664005,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.800000012
@@ -2676,7 +2732,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.300000012,
-      "dt": 0.0169083998,
+      "dt": 0.0181664005,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -2723,7 +2779,7 @@
      "inputs": {
       "amplitude": 4,
       "axis": 1,
-      "dt": 0.0169083998,
+      "dt": 0.0181664005,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.200000003,
@@ -2739,7 +2795,7 @@
      "inputs": {
       "amplitude": 10,
       "axis": 1,
-      "dt": 0.0169083998,
+      "dt": 0.0181664005,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.0799999982,
@@ -2790,9 +2846,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 1.29842377,
-      "beatFrac": 0.298423797,
-      "dt": 0.0168603007,
+      "beat": 1.26426661,
+      "beatFrac": 0.26426658,
+      "dt": 0.0176474992,
       "enabled": 1
      },
      "name": "beat_enable",
@@ -2809,7 +2865,7 @@
       "brightness": 2.34299994,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 57.7881203,
+      "hue_shift": 57.2031898,
       "saturation": 0.551999986
      },
      "name": "color",
@@ -2852,7 +2908,7 @@
     },
     {
      "inputs": {
-      "a": 0.963135362,
+      "a": 0.953386486,
       "b": 60,
       "enabled": 1,
       "operation": 2,
@@ -2866,7 +2922,7 @@
     },
     {
      "inputs": {
-      "a": 1.29842377,
+      "a": 1.26426661,
       "b": 0,
       "enabled": 1,
       "operation": 12,
@@ -2882,7 +2938,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.150000006,
-      "dt": 0.0168603007,
+      "dt": 0.0176474992,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -2893,10 +2949,10 @@
     },
     {
      "inputs": {
-      "color.a": 1.29842377,
-      "color.b": 0.298423797,
-      "color.g": 0.649211884,
-      "color.r": 0.0168603007,
+      "color.a": 1.26426661,
+      "color.b": 0.26426658,
+      "color.g": 0.632133305,
+      "color.r": 0.0176474992,
       "emission_rate": -1,
       "enabled": 0,
       "entity": 0,
@@ -2928,7 +2984,7 @@
       "position.z": 0,
       "projector": 0,
       "rotation.x": 0,
-      "rotation.y": 1.29842377,
+      "rotation.y": 1.26426661,
       "rotation.z": 0,
       "scale.x": 1,
       "scale.y": 1,
@@ -2985,11 +3041,11 @@
     },
     {
      "inputs": {
-      "color.a": 1.29842377,
+      "color.a": 1.26426661,
       "color.b": -1,
-      "color.g": 0.649211884,
+      "color.g": 0.632133305,
       "color.r": -1,
-      "emission_rate": 38.0630493,
+      "emission_rate": 39.4293365,
       "enabled": 1,
       "entity": 0,
       "lifetime": -1,
@@ -3012,7 +3068,7 @@
      "inputs": {
       "curve": 0,
       "enabled": 1,
-      "in": 0.298423797,
+      "in": 0.26426658,
       "in_max": 1,
       "in_min": 0,
       "out_max": 10,
@@ -3095,7 +3151,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0167896003,
+      "dt": 0.0166893005,
       "enabled": 1,
       "factor": -0.699999988,
       "mask_offset_u": 0,
@@ -3237,7 +3293,7 @@
     },
     {
      "inputs": {
-      "dt": 0.0167896003,
+      "dt": 0.0166893005,
       "enabled": 1,
       "goto_index": -1,
       "next": 0,
@@ -3283,7 +3339,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0166036002,
+      "dt": 0.0171328001,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -3524,9 +3580,9 @@
     },
     {
      "inputs": {
-      "beat": 1.29606795,
-      "beatFrac": 0.296068013,
-      "dt": 0.0168791991,
+      "beat": 1.34568179,
+      "beatFrac": 0.345681787,
+      "dt": 0.0168276001,
       "enabled": 1
      },
      "name": "beat_trig",
@@ -3540,7 +3596,7 @@
     },
     {
      "inputs": {
-      "dt": 0.0168791991,
+      "dt": 0.0168276001,
       "enabled": 1,
       "factor": 1,
       "mask_offset_u": 0,
@@ -3611,7 +3667,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0168791991,
+      "dt": 0.0168276001,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -3646,7 +3702,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0168791991,
+      "dt": 0.0168276001,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -3710,8 +3766,8 @@
     },
     {
      "inputs": {
-      "beat": 1.29606795,
-      "dt": 0.0168791991,
+      "beat": 1.34568179,
+      "dt": 0.0168276001,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -3731,10 +3787,10 @@
     {
      "inputs": {
       "color.a": -1,
-      "color.b": 0.296068013,
+      "color.b": 0.345681787,
       "color.g": -1,
       "color.r": -1,
-      "emission_rate": 186.707764,
+      "emission_rate": 177.777283,
       "enabled": 1,
       "entity": 0,
       "lifetime": -1,
@@ -3757,7 +3813,7 @@
      "inputs": {
       "curve": 0,
       "enabled": 1,
-      "in": 0.296068013,
+      "in": 0.345681787,
       "in_max": 1,
       "in_min": 0,
       "out_max": 60,
@@ -3819,7 +3875,7 @@
       "brightness": 1.29999995,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 53.292244,
+      "hue_shift": 62.2227211,
       "saturation": 1.10000002
      },
      "name": "hue",
@@ -3828,7 +3884,7 @@
     },
     {
      "inputs": {
-      "a": 0.296068013,
+      "a": 0.345681787,
       "b": 180,
       "enabled": 1,
       "operation": 2,
@@ -3944,7 +4000,7 @@
      "inputs": {
       "density": 5,
       "displacement": 0.300000012,
-      "dt": 0.0168791991,
+      "dt": 0.0168276001,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.33000004
@@ -3972,7 +4028,7 @@
      "inputs": {
       "amplitude": 8,
       "axis": 1,
-      "dt": 0.0168791991,
+      "dt": 0.0168276001,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.119999997,
@@ -5940,7 +5996,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166027993,
+      "dt": 0.0400809012,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -5977,7 +6033,7 @@
       "brightness": 1,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 11.3839922,
+      "hue_shift": 16.0784149,
       "saturation": 1
      },
      "name": "color",
@@ -5986,7 +6042,7 @@
     },
     {
      "inputs": {
-      "a": 0.632444024,
+      "a": 0.89324522,
       "b": 18,
       "enabled": 1,
       "operation": 2,
@@ -6069,7 +6125,7 @@
      "inputs": {
       "density": 8,
       "displacement": 0.150000006,
-      "dt": 0.0166027993,
+      "dt": 0.0400809012,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 5.55999994
@@ -6113,7 +6169,7 @@
     {
      "inputs": {
       "audio": 0,
-      "dt": 0.0163950995,
+      "dt": 0.0166752003,
       "enabled": 1,
       "sensitivity": 0.5
      },
@@ -6128,7 +6184,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0163950995,
+      "dt": 0.0166752003,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -6295,7 +6351,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.0500000007,
-      "dt": 0.0163950995,
+      "dt": 0.0166752003,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.75
@@ -6330,7 +6386,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166203994,
+      "dt": 0.0158015005,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -6470,7 +6526,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.300000012,
-      "dt": 0.0166203994,
+      "dt": 0.0158015005,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -6505,7 +6561,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0167130996,
+      "dt": 0.0179740004,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -6620,7 +6676,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.300000012,
-      "dt": 0.0167130996,
+      "dt": 0.0179740004,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -6655,7 +6711,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0174477994,
+      "dt": 0.0156023996,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -6809,7 +6865,7 @@
      "inputs": {
       "density": 2,
       "displacement": 0.349999994,
-      "dt": 0.0174477994,
+      "dt": 0.0156023996,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.560000002
@@ -6846,7 +6902,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169521999,
+      "dt": 0.0158437006,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -6961,7 +7017,7 @@
      "inputs": {
       "density": 3.20000005,
       "displacement": 0.5,
-      "dt": 0.0169521999,
+      "dt": 0.0158437006,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -7042,7 +7098,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169433001,
+      "dt": 0.0172665995,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -7215,7 +7271,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.300000012,
-      "dt": 0.0169433001,
+      "dt": 0.0172665995,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -7252,7 +7308,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166513007,
+      "dt": 0.0137468996,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -7367,7 +7423,7 @@
      "inputs": {
       "density": 5.32999992,
       "displacement": 0.200000003,
-      "dt": 0.0166513007,
+      "dt": 0.0137468996,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -7417,7 +7473,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0164305009,
+      "dt": 0.0180383995,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -7532,7 +7588,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.25,
-      "dt": 0.0164305009,
+      "dt": 0.0180383995,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -7566,7 +7622,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0165765006,
+      "dt": 0.0199667998,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -7756,7 +7812,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0167376995,
+      "dt": 0.0152919004,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -7826,7 +7882,7 @@
      "inputs": {
       "complexity": 3,
       "displacement": 0,
-      "dt": 0.0167376995,
+      "dt": 0.0152919004,
       "enabled": 1,
       "entity": 0,
       "frequency": 0,
@@ -7867,7 +7923,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169501007,
+      "dt": 0.0189277995,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -8050,7 +8106,7 @@
      "inputs": {
       "density": 2.67000008,
       "displacement": 0.400000006,
-      "dt": 0.0169501007,
+      "dt": 0.0189277995,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.829999983
@@ -8086,9 +8142,9 @@
     {
      "inputs": {
       "amplitude": 0.5,
-      "beatFrac": 0.262203395,
+      "beatFrac": 0.290535808,
       "beat_sync": 0,
-      "dt": 0.0169252995,
+      "dt": 0.0163751002,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.125,
@@ -8103,10 +8159,10 @@
     {
      "inputs": {
       "auto_crossfade_bpm": 0,
-      "beta": 0.737808824,
+      "beta": 0.742687583,
       "clip_a": 1,
       "clip_b": 1,
-      "dt": 0.0169252995,
+      "dt": 0.0163751002,
       "enabled": 1
      },
      "name": "mix",
@@ -8134,7 +8190,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0169252995,
+      "dt": 0.0163751002,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -8174,7 +8230,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0169252995,
+      "dt": 0.0163751002,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -8257,7 +8313,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0159913003,
+      "dt": 0.0164423008,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -8292,7 +8348,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0159913003,
+      "dt": 0.0164423008,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -8332,7 +8388,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0159913003,
+      "dt": 0.0164423008,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -8481,7 +8537,7 @@
       "beta": 0,
       "clip_a": 1,
       "clip_b": 1,
-      "dt": 0.0159913003,
+      "dt": 0.0164423008,
       "enabled": 1
      },
      "name": "xfade",
@@ -8529,7 +8585,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0168196,
+      "dt": 0.0163148008,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -8565,7 +8621,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.150000006,
-      "dt": 0.0168196,
+      "dt": 0.0163148008,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -8662,7 +8718,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0168196,
+      "dt": 0.0163148008,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -8730,7 +8786,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0164273996,
+      "dt": 0.0161140002,
       "enabled": 1,
       "factor": 1,
       "mask_offset_u": 0,
@@ -8788,7 +8844,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0164273996,
+      "dt": 0.0161140002,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -8823,7 +8879,7 @@
     {
      "inputs": {
       "beat": 0,
-      "dt": 0.0164273996,
+      "dt": 0.0161140002,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -8843,7 +8899,7 @@
     {
      "inputs": {
       "beat": 0,
-      "dt": 0.0164273996,
+      "dt": 0.0161140002,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -8990,7 +9046,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0167546999
+     "value": 0.0183588993
     },
     {
      "link": false,
@@ -9277,7 +9333,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0168821998
+     "value": 0.0162693001
     },
     {
      "link": false,
@@ -10577,7 +10633,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0168631002
+     "value": 0.0161867999
     },
     {
      "link": false,
@@ -10638,7 +10694,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0168543998
+     "value": 0.0163761005
     },
     {
      "link": false,
@@ -10831,7 +10887,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0167116001
+     "value": 0.0169184003
     },
     {
      "link": false,
@@ -11305,7 +11361,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0166423991
+     "value": 0.0172550008
     },
     {
      "link": false,
@@ -11578,7 +11634,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0167938992
+     "value": 0.0172068998
     },
     {
      "link": false,
@@ -11776,7 +11832,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0165180005
+     "value": 0.0125976996
     },
     {
      "link": false,
@@ -12450,7 +12506,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0167458002
+     "value": 0.0358017012
     },
     {
      "link": false,
@@ -12615,7 +12671,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0166548993
+     "value": 0.0362583995
     },
     {
      "link": false,
@@ -13149,7 +13205,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0157980006
+     "value": 0.0428733006
     },
     {
      "link": false,
@@ -14821,7 +14877,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0165916998
+     "value": 0.0137056997
     },
     {
      "link": false,
@@ -15132,7 +15188,6 @@
     },
     {
      "choices": [],
-     "label": "Metal",
      "max": 1,
      "min": 0,
      "name": "metal",
@@ -15142,7 +15197,6 @@
     },
     {
      "choices": [],
-     "label": "Roughness",
      "max": 1,
      "min": 0,
      "name": "roughness",
@@ -15152,7 +15206,6 @@
     },
     {
      "choices": [],
-     "label": "Relief",
      "max": 3,
      "min": 0,
      "name": "relief",
@@ -15162,7 +15215,6 @@
     },
     {
      "choices": [],
-     "label": "Glow",
      "max": 30,
      "min": 0,
      "name": "glow",
@@ -15172,7 +15224,6 @@
     },
     {
      "choices": [],
-     "label": "Varnish",
      "max": 1,
      "min": 0,
      "name": "varnish",
@@ -15182,7 +15233,6 @@
     },
     {
      "choices": [],
-     "label": "Film",
      "max": 1,
      "min": 0,
      "name": "film",
@@ -15192,7 +15242,6 @@
     },
     {
      "choices": [],
-     "label": "Glass",
      "max": 1,
      "min": 0,
      "name": "glass",
@@ -15202,7 +15251,6 @@
     },
     {
      "choices": [],
-     "label": "Opacity",
      "max": 1,
      "min": 0,
      "name": "opacity",
@@ -15212,7 +15260,6 @@
     },
     {
      "choices": [],
-     "label": "Pattern size",
      "max": 60,
      "min": 0.5,
      "name": "grain",
@@ -15222,7 +15269,6 @@
     },
     {
      "choices": [],
-     "label": "Tiles across",
      "max": 20,
      "min": 0.100000001,
      "name": "tile_x",
@@ -15232,7 +15278,6 @@
     },
     {
      "choices": [],
-     "label": "Tiles up",
      "max": 20,
      "min": 0.100000001,
      "name": "tile_y",
@@ -15252,7 +15297,6 @@
     },
     {
      "choices": [],
-     "label": "Color picture",
      "max": 1,
      "min": 0,
      "name": "color_picture",
@@ -15262,7 +15306,6 @@
     },
     {
      "choices": [],
-     "label": "Relief picture",
      "max": 1,
      "min": 0,
      "name": "relief_picture",
@@ -15272,7 +15315,6 @@
     },
     {
      "choices": [],
-     "label": "Parts picture",
      "max": 1,
      "min": 0,
      "name": "parts_picture",
@@ -15282,7 +15324,6 @@
     },
     {
      "choices": [],
-     "label": "Glow picture",
      "max": 1,
      "min": 0,
      "name": "glow_picture",
@@ -15309,7 +15350,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0163048003
+     "value": 0.0169050992
     },
     {
      "link": false,
@@ -18203,7 +18244,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0166596007
+     "value": 0.0170547999
     },
     {
      "link": false,
@@ -18403,7 +18444,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0169229992
+     "value": 0.0170291997
     },
     {
      "link": false,
@@ -18520,24 +18561,24 @@
    "inputs": [
     {
      "link": false,
-     "max": 70.7793961,
+     "max": 47.296463,
      "min": 0,
      "name": "beat",
-     "value": 35.389698
+     "value": 23.6482315
     },
     {
      "link": false,
-     "max": 1,
+     "max": 1.29646373,
      "min": 0,
      "name": "beatFrac",
-     "value": 0.38969624
+     "value": 0.648231864
     },
     {
      "link": false,
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0165791009
+     "value": 0.0160402004
     },
     {
      "link": false,
@@ -18693,7 +18734,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0167698003
+     "value": 0.0159775
     },
     {
      "link": false,
@@ -18744,7 +18785,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0164704993
+     "value": 0.01688
     },
     {
      "link": false,
@@ -18800,10 +18841,10 @@
     },
     {
      "link": false,
-     "max": 1.18310761,
+     "max": 1.69654334,
      "min": 0,
      "name": "beatFrac",
-     "value": 0.591553807
+     "value": 0.848271668
     },
     {
      "link": false,
@@ -18817,7 +18858,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0165688992
+     "value": 0.0159907006
     },
     {
      "link": false,
@@ -18889,7 +18930,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0162492003
+     "value": 0.0160633009
     },
     {
      "link": false,
@@ -19225,7 +19266,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0170009993
+     "value": 0.0166174993
     },
     {
      "link": false,
@@ -19508,7 +19549,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0158587005
+     "value": 0.0140917003
     },
     {
      "link": false,
@@ -19854,7 +19895,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0174058992
+     "value": 0.0177890006
     },
     {
      "link": false,
@@ -19907,7 +19948,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0164375007
+     "value": 0.0165500995
     },
     {
      "link": false,
@@ -20072,7 +20113,7 @@
      "max": 1,
      "min": 0,
      "name": "dt",
-     "value": 0.0176676996
+     "value": 0.0167442001
     },
     {
      "link": false,
@@ -20260,7 +20301,7 @@
       "amount": 60,
       "bass": 0,
       "complexity": 3,
-      "dt": 0.0316152982,
+      "dt": 0.0259885993,
       "enabled": 1,
       "entity": 0,
       "high": 0,
@@ -20383,7 +20424,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0167746991,
+      "dt": 0.0243836995,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -20446,7 +20487,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166858006,
+      "dt": 0.0249570999,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -20549,7 +20590,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.200000003,
-      "dt": 0.0166858006,
+      "dt": 0.0249570999,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -20640,7 +20681,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0191845,
+      "dt": 0.0317301005,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -20755,7 +20796,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.300000012,
-      "dt": 0.0191845,
+      "dt": 0.0317301005,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -20865,7 +20906,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0230769999,
+      "dt": 0.0162432995,
       "enabled": 1,
       "entity": 0,
       "scale": 20,
@@ -21021,7 +21062,7 @@
       "brightness": 1,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 1.19048405,
+      "hue_shift": 1.20730686,
       "saturation": 1
      },
      "name": "color_shift_color",
@@ -21031,9 +21072,9 @@
     {
      "inputs": {
       "amplitude": 180,
-      "beatFrac": 0.408795565,
+      "beatFrac": 0.206150025,
       "beat_sync": 0,
-      "dt": 0.0164160002,
+      "dt": 0.0171638001,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.100000001,
@@ -21123,9 +21164,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 3.74409962,
-      "beatFrac": 0.744099557,
-      "dt": 0.0166094005,
+      "beat": 4.53952408,
+      "beatFrac": 0.539524019,
+      "dt": 0.0180393998,
       "enabled": 1
      },
      "name": "cube_transform_beat",
@@ -21144,7 +21185,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166094005,
+      "dt": 0.0180393998,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -21276,7 +21317,7 @@
      "inputs": {
       "density": 2.67000008,
       "displacement": 0,
-      "dt": 0.0166094005,
+      "dt": 0.0180393998,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -21313,7 +21354,7 @@
      "inputs": {
       "block_size": 16,
       "displacement": 0.100000001,
-      "dt": 0.0162784997,
+      "dt": 0.0163912997,
       "enabled": 1,
       "entity": 0,
       "intensity": 0.5,
@@ -21459,7 +21500,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 3,
-      "dt": 0.0165819991,
+      "dt": 0.0164986998,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -21521,9 +21562,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 4.57701588,
-      "beatFrac": 0.577015758,
-      "dt": 0.0160636995,
+      "beat": 5.37079144,
+      "beatFrac": 0.370791227,
+      "dt": 0.0160422008,
       "enabled": 1
      },
      "name": "elastic_bounce_beat",
@@ -21539,7 +21580,7 @@
      "inputs": {
       "density": 1,
       "displacement": 0,
-      "dt": 0.0160636995,
+      "dt": 0.0160422008,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 2.67000008
@@ -21702,7 +21743,7 @@
     {
      "inputs": {
       "complexity": 3,
-      "dt": 0.0290156007,
+      "dt": 0.0163665991,
       "enabled": 1,
       "entity": 0,
       "intensity": 40,
@@ -21791,7 +21832,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.067440398,
+      "dt": 0.0670671016,
       "enabled": 1,
       "factor": 1,
       "mask_offset_u": 0,
@@ -21849,7 +21890,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.067440398,
+      "dt": 0.0670671016,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -21884,7 +21925,7 @@
     {
      "inputs": {
       "beat": 0,
-      "dt": 0.067440398,
+      "dt": 0.0670671016,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -21904,7 +21945,7 @@
     {
      "inputs": {
       "beat": 0,
-      "dt": 0.067440398,
+      "dt": 0.0670671016,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -22055,7 +22096,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0438625999,
+      "dt": 0.0165523998,
       "enabled": 1,
       "entity": 0,
       "octaves": 4,
@@ -22152,7 +22193,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0244332999,
+      "dt": 0.0155464998,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -22480,7 +22521,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0164477993,
+      "dt": 0.0164835993,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -22583,7 +22624,7 @@
      "inputs": {
       "density": 8,
       "displacement": 0.100000001,
-      "dt": 0.0164477993,
+      "dt": 0.0164835993,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 3.32999992
@@ -22621,9 +22662,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 6.37986755,
-      "beatFrac": 0.379867524,
-      "dt": 0.0171384998,
+      "beat": 7.14299488,
+      "beatFrac": 0.142995015,
+      "dt": 0.0153695997,
       "enabled": 1
      },
      "name": "flash_strobe_beat",
@@ -22712,7 +22753,7 @@
     {
      "inputs": {
       "complexity": 3,
-      "dt": 0.0198784992,
+      "dt": 0.0145225003,
       "enabled": 1,
       "entity": 0,
       "flatness": 0.699999988,
@@ -22793,7 +22834,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0685412958,
+      "dt": 0.0180194993,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -22920,7 +22961,7 @@
     {
      "inputs": {
       "displacement": 0,
-      "dt": 0.0685412958,
+      "dt": 0.0180194993,
       "enabled": 1,
       "entity": 0,
       "frequency": 0,
@@ -22963,7 +23004,7 @@
     {
      "inputs": {
       "detail": 3,
-      "dt": 0.0415919013,
+      "dt": 0.0168891996,
       "enabled": 1,
       "entity": 0,
       "intensity": 1,
@@ -23041,7 +23082,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0173678007,
+      "dt": 0.0163901001,
       "enabled": 1,
       "fly_speed": 6,
       "fov": 60,
@@ -23139,14 +23180,14 @@
       "center_y": 0.109999999,
       "color_speed": 3,
       "displacement": 0,
-      "dt": 0.0411335006,
+      "dt": 0.0123618003,
       "enabled": 1,
       "entity": 0,
       "frequency": 0,
       "max_iter": 120,
       "speed": 0,
       "time": 0,
-      "zoom": 10.1655273
+      "zoom": 10.094265
      },
      "name": "fractal_explorer_shader",
      "params": {
@@ -23158,9 +23199,9 @@
     {
      "inputs": {
       "amplitude": 9,
-      "beatFrac": 0.398504943,
+      "beatFrac": 0.974102795,
       "beat_sync": 0,
-      "dt": 0.0411335006,
+      "dt": 0.0123618003,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.0500000007,
@@ -23219,7 +23260,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0446332991,
+      "dt": 0.0172089003,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -23383,7 +23424,7 @@
      "inputs": {
       "bass": 0,
       "drift": 0.400000006,
-      "dt": 0.0446332991,
+      "dt": 0.0172089003,
       "enabled": 1,
       "entity": 0,
       "high": 0,
@@ -23471,7 +23512,7 @@
      "inputs": {
       "density": 1,
       "displacement": 0.5,
-      "dt": 0.0167632997,
+      "dt": 0.0163343996,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 3.32999992
@@ -23546,7 +23587,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0161809996,
+      "dt": 0.0171031002,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -23649,7 +23690,7 @@
      "inputs": {
       "density": 2.67000008,
       "displacement": 0.400000006,
-      "dt": 0.0161809996,
+      "dt": 0.0171031002,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -23717,7 +23758,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166843999,
+      "dt": 0.0162969995,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -23875,7 +23916,7 @@
     {
      "inputs": {
       "block_size": 8,
-      "dt": 0.0172990002,
+      "dt": 0.0161061995,
       "enabled": 1,
       "entity": 0,
       "intensity": 0.5,
@@ -23951,7 +23992,7 @@
     {
      "inputs": {
       "complexity": 3,
-      "dt": 0.0164854005,
+      "dt": 0.0174947996,
       "enabled": 1,
       "entity": 0,
       "scale": 5,
@@ -24058,7 +24099,7 @@
     {
      "inputs": {
       "curl": 2,
-      "dt": 0.0166728999,
+      "dt": 0.0172814,
       "enabled": 1,
       "entity": 0,
       "scale": 3,
@@ -24130,7 +24171,7 @@
     {
      "inputs": {
       "color_shift": 0,
-      "dt": 0.0163915008,
+      "dt": 0.0167487003,
       "enabled": 1,
       "entity": 0,
       "gap": 0.0500000007,
@@ -24207,7 +24248,7 @@
       "brightness": 1,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 1.19334602,
+      "hue_shift": 1.18874884,
       "saturation": 1
      },
      "name": "hue_cycle_color",
@@ -24217,9 +24258,9 @@
     {
      "inputs": {
       "amplitude": 180,
-      "beatFrac": 0.249330938,
+      "beatFrac": 0.805490434,
       "beat_sync": 0,
-      "dt": 0.0164521001,
+      "dt": 0.0168408006,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.100000001,
@@ -24261,9 +24302,9 @@
     {
      "inputs": {
       "amplitude": 20,
-      "beatFrac": 0.416172147,
+      "beatFrac": 0.972316206,
       "beat_sync": 0,
-      "dt": 0.0168216005,
+      "dt": 0.0164432991,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.25,
@@ -24277,9 +24318,9 @@
     },
     {
      "inputs": {
-      "amount": 21.0585728,
+      "amount": 21.0466404,
       "complexity": 3,
-      "dt": 0.0168216005,
+      "dt": 0.0164432991,
       "enabled": 1,
       "entity": 0,
       "scale": 1,
@@ -24399,7 +24440,7 @@
       "color_speed": 1,
       "cx": -0.699999988,
       "cy": 0.270000011,
-      "dt": 0.0186778996,
+      "dt": 0.0154801002,
       "enabled": 1,
       "entity": 0,
       "max_iter": 100,
@@ -24480,7 +24521,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166666005,
+      "dt": 0.0158884991,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -24595,7 +24636,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.150000006,
-      "dt": 0.0166666005,
+      "dt": 0.0158884991,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 2.07999992
@@ -24640,7 +24681,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166232008,
+      "dt": 0.0158695001,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -24677,7 +24718,7 @@
       "brightness": 1,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 0.601514995,
+      "hue_shift": 0.573557436,
       "saturation": 1
      },
      "name": "landscape_deform_color",
@@ -24755,7 +24796,7 @@
      "inputs": {
       "bass": 0,
       "drift": 0.400000006,
-      "dt": 0.0166232008,
+      "dt": 0.0158695001,
       "enabled": 1,
       "entity": 0,
       "high": 0,
@@ -24773,9 +24814,9 @@
     {
      "inputs": {
       "amplitude": 180,
-      "beatFrac": 0.0824035332,
+      "beatFrac": 0.63893801,
       "beat_sync": 0,
-      "dt": 0.0166232008,
+      "dt": 0.0158695001,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.0500000007,
@@ -24905,7 +24946,7 @@
       "center_x": -0.5,
       "center_y": 0,
       "color_speed": 3,
-      "dt": 0.0222705007,
+      "dt": 0.0161489993,
       "enabled": 1,
       "entity": 0,
       "max_iter": 50,
@@ -24984,7 +25025,7 @@
       "brightness": 1,
       "enabled": 1,
       "entity": 0,
-      "hue_shift": 4.9016304,
+      "hue_shift": 4.86406088,
       "saturation": 1.20000005
      },
      "name": "material_cycle_color",
@@ -24994,9 +25035,9 @@
     {
      "inputs": {
       "amplitude": 180,
-      "beatFrac": 0.751941144,
+      "beatFrac": 0.30722183,
       "beat_sync": 0,
-      "dt": 0.0171683002,
+      "dt": 0.0170173999,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.400000006,
@@ -25114,7 +25155,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0164660998,
+      "dt": 0.0169063006,
       "enabled": 1,
       "entity": 0,
       "frequency1": 30,
@@ -25191,9 +25232,9 @@
     {
      "inputs": {
       "amplitude": 0.5,
-      "beatFrac": 0.418299943,
+      "beatFrac": 0.974469006,
       "beat_sync": 0,
-      "dt": 0.0168104004,
+      "dt": 0.0172132999,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.100000001,
@@ -25209,7 +25250,7 @@
      "inputs": {
       "contrast": 0,
       "enabled": 1,
-      "lut_intensity": 0.510473847,
+      "lut_intensity": 0.510685205,
       "saturation": -1,
       "temperature": 0,
       "tint": 0
@@ -25248,7 +25289,7 @@
     {
      "inputs": {
       "decay": 0.850000024,
-      "dt": 0.0248579998,
+      "dt": 0.0146866003,
       "enabled": 1,
       "entity": 0,
       "time": 0,
@@ -25327,7 +25368,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0169651005,
+      "dt": 0.0178830009,
       "enabled": 1,
       "goto_index": -1,
       "next_preset": 0,
@@ -25344,7 +25385,7 @@
     },
     {
      "inputs": {
-      "dt": 0.0169651005,
+      "dt": 0.0178830009,
       "enabled": 1,
       "factor": 1,
       "mask_offset_u": 0,
@@ -25402,7 +25443,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169651005,
+      "dt": 0.0178830009,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -25509,7 +25550,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0167349,
+      "dt": 0.0171197001,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -25658,7 +25699,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.150000006,
-      "dt": 0.0167349,
+      "dt": 0.0171197001,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 3.32999992
@@ -25811,7 +25852,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166643001,
+      "dt": 0.0168095008,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -26038,7 +26079,7 @@
      "inputs": {
       "density": 3,
       "displacement": 0.200000003,
-      "dt": 0.0164669994,
+      "dt": 0.0151052,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.670000017
@@ -26109,7 +26150,7 @@
      "inputs": {
       "density": 1,
       "displacement": 0.5,
-      "dt": 0.0169418007,
+      "dt": 0.00883239973,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 3.32999992
@@ -26180,7 +26221,7 @@
      "inputs": {
       "density": 6,
       "displacement": 0.300000012,
-      "dt": 0.0164838992,
+      "dt": 0.018592,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 2.67000008
@@ -26252,7 +26293,7 @@
       "complexity": 3,
       "density": 90,
       "displacement": 30,
-      "dt": 0.0267897993,
+      "dt": 0.0145688001,
       "enabled": 1,
       "entity": 0,
       "scale": 1,
@@ -26328,7 +26369,7 @@
      "inputs": {
       "density": 3,
       "displacement": 0.200000003,
-      "dt": 0.0165860001,
+      "dt": 0.0176049005,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 0.670000017
@@ -26400,7 +26441,7 @@
      "inputs": {
       "density": 1,
       "displacement": 0.5,
-      "dt": 0.0169693008,
+      "dt": 0.0150835002,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 3.32999992
@@ -26471,7 +26512,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.150000006,
-      "dt": 0.0161626004,
+      "dt": 0.0179685,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -26539,7 +26580,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0170323998,
+      "dt": 0.0174562,
       "enabled": 1,
       "entity": 0,
       "intensity": 1,
@@ -26697,7 +26738,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0163765997,
+      "dt": 0.0164094009,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -26864,9 +26905,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 14.9220657,
-      "beatFrac": 0.922065556,
-      "dt": 0.0174813997,
+      "beat": 15.4870262,
+      "beatFrac": 0.487026632,
+      "dt": 0.0189101007,
       "enabled": 1
      },
      "name": "shake_beat_beat",
@@ -26885,7 +26926,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0174813997,
+      "dt": 0.0189101007,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -27083,9 +27124,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 15.5894194,
-      "beatFrac": 0.589419305,
-      "dt": 0.0169593003,
+      "beat": 16.1785278,
+      "beatFrac": 0.178527445,
+      "dt": 0.0160211995,
       "enabled": 1
      },
      "name": "spark_burst_beat",
@@ -27206,7 +27247,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0155849997,
+      "dt": 0.0131865004,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -27326,7 +27367,7 @@
      "inputs": {
       "density": 4,
       "displacement": 0.0299999993,
-      "dt": 0.0155849997,
+      "dt": 0.0131865004,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 1.66999996
@@ -27379,7 +27420,7 @@
     {
      "inputs": {
       "complexity": 3,
-      "dt": 0.0210811999,
+      "dt": 0.0166849997,
       "enabled": 1,
       "entity": 0,
       "scale": 1,
@@ -27537,7 +27578,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0169612002,
+      "dt": 0.0130658001,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -27670,7 +27711,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0169411991,
+      "dt": 0.0297299996,
       "enabled": 1,
       "entity": 0,
       "morph": 0.5,
@@ -27758,7 +27799,7 @@
     {
      "inputs": {
       "beat": 0,
-      "dt": 0.0169658009,
+      "dt": 0.0162179004,
       "enabled": 1,
       "goto_index": -1,
       "index": 0,
@@ -27874,7 +27915,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0174899995,
+      "dt": 0.0139420005,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -27909,7 +27950,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0174899995,
+      "dt": 0.0139420005,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -28054,7 +28095,7 @@
    "nodes": [
     {
      "inputs": {
-      "dt": 0.0175653994,
+      "dt": 0.0151719004,
       "enabled": 1,
       "entity": 0,
       "radius": 3,
@@ -28132,9 +28173,9 @@
    "nodes": [
     {
      "inputs": {
-      "beat": 17.2578487,
-      "beatFrac": 0.257848114,
-      "dt": 0.0159520004,
+      "beat": 17.9130497,
+      "beatFrac": 0.913050413,
+      "dt": 0.0161156002,
       "enabled": 1
      },
      "name": "tunnel_party_beat",
@@ -28153,7 +28194,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0159520004,
+      "dt": 0.0161156002,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -28272,7 +28313,7 @@
      "inputs": {
       "density": 6,
       "displacement": 0.300000012,
-      "dt": 0.0168332998,
+      "dt": 0.0123456996,
       "enabled": 1,
       "entity": 0,
       "timeDensity": 2.67000008
@@ -28370,7 +28411,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0166589003,
+      "dt": 0.0876569971,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -28405,7 +28446,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0166589003,
+      "dt": 0.0876569971,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -28472,7 +28513,7 @@
     },
     {
      "inputs": {
-      "a": 0.00652331999,
+      "a": 0.0209943801,
       "b": 0,
       "enabled": 1,
       "operation": 0,
@@ -28502,9 +28543,9 @@
     {
      "inputs": {
       "clip": 1,
-      "dt": 0.0166589003,
+      "dt": 0.0876569971,
       "enabled": 1,
-      "playhead": 0.00652331999
+      "playhead": 0.0209943801
      },
      "name": "video_scrub_loop_slicer",
      "params": {
@@ -28518,9 +28559,9 @@
     {
      "inputs": {
       "amplitude": 0.5,
-      "beatFrac": 0.589741945,
+      "beatFrac": 0.391007036,
       "beat_sync": 0,
-      "dt": 0.0166589003,
+      "dt": 0.0876569971,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.100000001,
@@ -28585,7 +28626,7 @@
     },
     {
      "inputs": {
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1,
       "goto_index": -1,
       "next_preset": 0,
@@ -28602,7 +28643,7 @@
     },
     {
      "inputs": {
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1,
       "factor": 1,
       "mask_offset_u": 0,
@@ -28673,7 +28714,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -28708,7 +28749,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -28748,7 +28789,7 @@
     {
      "inputs": {
       "beats": 0,
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1,
       "jump": 0,
       "jump_to": 0,
@@ -28969,7 +29010,7 @@
       "beta": 0,
       "clip_a": 1,
       "clip_b": 1,
-      "dt": 0.0447549,
+      "dt": 0.0250853002,
       "enabled": 1
      },
      "name": "vj_complete_show_xfade",
@@ -29008,7 +29049,7 @@
      "inputs": {
       "amplitude": 12,
       "complexity": 3,
-      "dt": 0.0183141995,
+      "dt": 0.0170198008,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.0799999982,
@@ -29085,7 +29126,7 @@
      "inputs": {
       "amplitude": 6,
       "axis": 1,
-      "dt": 0.0169245005,
+      "dt": 0.0181892999,
       "enabled": 1,
       "entity": 0,
       "frequency": 0.119999997,
@@ -29167,7 +29208,7 @@
     {
      "inputs": {
       "amplitude": 0.0599999987,
-      "dt": 0.0166555997,
+      "dt": 0.0129092,
       "enabled": 1,
       "entity": 0,
       "frequency": 4,
@@ -29275,7 +29316,7 @@
       "crane_speed": 0.600000024,
       "damping": 0.00999999978,
       "dolly_speed": 4,
-      "dt": 0.0168651007,
+      "dt": 0.0160873998,
       "enabled": 1,
       "fly_speed": 10,
       "fov": 45,
@@ -29356,7 +29397,7 @@
      "inputs": {
       "amount": 0.349999994,
       "bass": 0,
-      "dt": 0.0168651007,
+      "dt": 0.0160873998,
       "enabled": 1,
       "entity": 0,
       "high": 0,
@@ -31036,5 +31077,5 @@
    "titre": "X-Ray Day"
   }
  ],
- "version": "3.6.2"
+ "version": "3.7.0"
 }

@@ -38,7 +38,7 @@ Elles se placent après `bbfx-studio.exe` (sous Linux, `./bbfx-studio`), ou apr�
 | `--uninstall <id>` | Retire un plugin, puis quitte. |
 | `--validate-plugin <dossier>` | Contrôle un plugin, puis quitte. |
 | `--list-plugins` | Liste les plugins, puis quitte. |
-| `--export-plugin <dossier>` | Ne fait rien. Pour faire un plugin, ouvre BBFx et prends **File > Export Plugin**. |
+| `--export-plugin <dossier>` | Ne fait rien. Pour faire un plugin, ouvre BBFx et prends **Fichier > Exporter en plugin**. |
 | `--deep-link <adresse>` | Suit une adresse `bbfx://`. |
 | `--build` | Avec le raccourci seulement : compile, puis lance la nouvelle version. |
 
@@ -75,13 +75,24 @@ Sous Linux : `./bbfx lua/demos/demo_geosphere.lua`.
 
 Les autres [scripts de démonstration](demos.md#les-scripts-de-démonstration) se lancent de la même façon.
 
+## Le pont vers un programme d'IA
+
+`bbfx-mcp` est à côté de `bbfx-studio`. Un programme d'IA le lance lui-même : tu n'as pas à le faire. **Copier la configuration MCP**, dans les réglages, écrit la bonne ligne. Voir [se servir de BBFx depuis un autre programme d'IA](../guide/assistant-mcp.md).
+
+| Option | Effet |
+|---|---|
+| `--channel <canal.json>` | Où trouver BBFx, quand il est ouvert. |
+| `--docs <dossier>` | La documentation, lisible même quand BBFx est fermé. |
+
+Il faut les deux.
+
 ## Les adresses bbfx://
 
 Une page web peut demander à BBFx d'agir :
 
 | Adresse | Effet |
 |---|---|
-| `bbfx://install/<id>` | Montre un plugin dans le Community Browser. |
+| `bbfx://install/<id>` | Montre un plugin dans la fenêtre Plugins en ligne. |
 | `bbfx://enable/<id>` | Allume un plugin, après ton accord. |
 | `bbfx://disable/<id>` | L'éteint. |
 | `bbfx://run/<id>/<nœud>` | Allume le plugin, après ton accord, et ajoute ce nœud à la scène. |

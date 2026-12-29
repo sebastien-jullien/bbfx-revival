@@ -21,6 +21,8 @@ modele.loader.exec_module(fabrique)
 
 R = json.loads((DOC / "donnees" / "reference.json").read_text(encoding="utf-8"))
 SOURCES = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else None
+sys.path.insert(0, str(ICI))
+import langue
 erreurs, bilan = [], []
 
 
@@ -88,7 +90,7 @@ bilan.append(f"site : {len(html)} pages, {suivis} liens suivis" if html else "si
 
 # ── Contenu complet, compté contre ce que dit le programme ───────────────────
 noeuds = "\n".join(t for p, t in pages.items() if p.startswith("reference/noeuds-"))
-parties = dict(re.findall(r"^## (\S+)\n(.*?)(?=^## |\Z)", noeuds, re.S | re.M))
+parties = dict(re.findall(r"^## [^\n]*\((\w+)\)\n(.*?)(?=^## |\Z)", noeuds, re.S | re.M))
 compter("nœuds", [n["type"] for n in R["noeuds"]], lambda t: t in parties)
 nom = lambda x: x if isinstance(x, str) else x["name"]
 for genre, cle in (("entrées", "inputs"), ("sorties", "outputs"), ("réglages", "params")):
@@ -106,7 +108,7 @@ compter("objets 3D", R["objets"], lambda n: n in pages["reference/ressources.md"
 # ── Contre les sources ───────────────────────────────────────────────────────
 if SOURCES:
     app = (SOURCES / "src/studio/StudioApp.cpp").read_text(encoding="utf-8", errors="replace")
-    libelles = sorted(set(re.findall(r'(?:MenuItem|BeginMenu)\("([^"#]+)"', app)))
+    libelles = sorted({langue.texte(l) for l in re.findall(r'(?:MenuItem|BeginMenu)\((?:trLabel\()?"([^"#]+)"', app)})
     CACHES = set()                    # libellés écrits dans le code mais jamais montrés
     compter("lignes de menu", [l for l in libelles if l not in CACHES],
             lambda n: f"**{n}**" in pages["reference/menus.md"] or f"## {n}\n" in pages["reference/menus.md"])
@@ -118,7 +120,7 @@ if SOURCES:
         codes |= {(fonction, c) for c in re.findall(r"SDLK_(\w+)", corps)}
     colonne = [m for m in re.findall(r"^\| ([^|]+) \|", pages["reference/raccourcis.md"], re.M)]
     seul = lambda c: re.compile(r"(?<!\w)" + re.escape(TOUCHES.get(c, c)) + r"(?!\w)")
-    compter("touches du programme", sorted(codes - CACHES), lambda f: any(("Ctrl+Shift" in t if f[0] == "panelShortcut" else True) and seul(f[1]).search(t) for t in colonne))
+    compter("touches du programme", sorted(codes - CACHES), lambda f: any(("Ctrl+Maj" in t if f[0] == "panelShortcut" else True) and seul(f[1]).search(t) for t in colonne))
     fichiers = lambda dossier, *suffixes: [f.name for f in (SOURCES / "resources" / dossier).rglob("*") if f.suffix in suffixes]
     compter("fichiers de shaders", fichiers("shaders", ".vert", ".frag", ".geom", ".comp"), lambda n: n in pages["reference/shaders.md"])
     compter("fichiers d'objets", fichiers("models", ".mesh"), lambda n: n in pages["reference/ressources.md"])
@@ -137,6 +139,11 @@ if SOURCES:
     code = "\n".join(f.read_text(encoding="utf-8", errors="replace") for f in arbre if f.suffix in TEXTES) + json.dumps(R, ensure_ascii=False)
     noms = {n for f in arbre + list(ICI.iterdir()) for n in (f.name, f.stem, *f.relative_to(f.anchor).parts)}
     sans_numero = lambda m: re.sub(r"\d+", "#", m)
+    montres = langue.montres()                  # ce que l'interface dit en français
+    egal = lambda t: t.replace("\u00a0", " ").replace("\u202f", " ")
+    code = egal(code + "\n" + "\n".join(montres))
+    # Un libellé anglais qui a une traduction n'est plus à l'écran : la page doit donner le nom français.
+    anglais = {a.rstrip(".: ") for a, f in langue.MOTS["texts"].items() if a != f} - {egal(m).rstrip(".: ") for m in montres}
     mots = {sans_numero(m) for m in re.findall(r"[A-Za-z_]\w*", code)} | {sans_numero(m) for n in noms for m in re.findall(r"[A-Za-z_]\w*", n)}
     admis = set((DOC / "donnees" / "hors_programme.txt").read_text(encoding="utf-8").splitlines())
     gras, termes, inconnus = 0, 0, {}
@@ -145,6 +152,9 @@ if SOURCES:
         for groupe in re.findall(r"\*\*([^*\n]+)\*\*", simple):
             for libelle in (x.strip().strip("`").rstrip(".: ") for x in groupe.split(" > ")):
                 gras += 1
+                libelle = egal(libelle)
+                if re.match(r"(Ctrl|Maj|Alt)\+", libelle): continue             # une touche
+                if libelle in anglais and libelle not in admis: erreurs.append(f"{page} : libellé resté en anglais : {libelle}")
                 if libelle and libelle not in code and libelle not in admis and not re.match(r"\d+ \w", libelle): inconnus.setdefault(libelle, page)
         for terme in re.findall(r"`([^`\n]+)`", simple):
             nu = re.sub(r"<[^>]*>|\([^)]*\)|\[[^\]]*\]|\w*[^\x00-\x7f]+\w*", " ", terme)
@@ -155,8 +165,11 @@ if SOURCES:
     erreurs.extend(f"{page} : absent du programme : {mot}" for mot, page in inconnus.items())
 
 # ── Écriture ─────────────────────────────────────────────────────────────────
-INTERDITS = re.compile(r"\b(cl" r"aude|anth" r"ropic|op" r"us|son" r"net|hai" r"ku|co-autho" r"red|généré a" r"vec|assisté p" r"ar)\b", re.I)
-livres = [p for p in DOC.rglob("*") if p.suffix in (".md", ".txt", ".py", ".lua", ".html", ".css", ".js", ".json", ".ps1", ".ini")]
+# Claude Code et Codex se nomment comme programmes dont l'assistant se sert ; jamais comme auteurs.
+INTERDITS = re.compile(r"(?<![`/\"])\b(cl" r"aude(?! Code\b|\.ai\b|`)|anth" r"ropic|op" r"us|son" r"net|hai" r"ku|co-autho" r"red|généré a" r"vec|assisté p" r"ar)\b", re.I)
+# Le site est fait des pages, relues ici ; leurs `mots en code` y perdent leurs accents graves.
+livres = [p for p in DOC.rglob("*") if "site" not in p.relative_to(DOC).parts[:1]
+          and p.suffix in (".md", ".txt", ".py", ".lua", ".html", ".css", ".js", ".json", ".ps1", ".ini")]
 for f in livres:
     for m in INTERDITS.finditer(f.read_text(encoding="utf-8", errors="replace")):
         erreurs.append(f"{f.relative_to(DOC)} : mot interdit : {m[0]}")

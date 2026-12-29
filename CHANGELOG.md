@@ -2,6 +2,44 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.7.0] - 2026-12-29 — Internationalization & AI Assistant
+
+BBFx in French and in English, and an assistant that works inside it.
+
+### Two languages
+- **The whole interface is in French and in English**: menus, panels, messages, help texts, names of the nodes, of their inputs and of their settings. BBFx starts in the language of the computer; **Settings > Language** changes it at once, without a restart.
+- Projects, Lua scripts, OSC addresses and the console keep the technical names: a project made in one language opens unchanged in the other. The technical name shows when the mouse rests on a name in the Inspector.
+- Searches understand both languages. The names of the keys follow the language too.
+- A language is one file, `resources/lang/<code>.json`. A plugin can bring its own translations. `tools/lang` holds the glossary and the checks.
+- The font now has the letters it was missing (œ, Œ, Ÿ).
+
+### The assistant
+- **A new panel, Assistant (Ctrl+I)**: ask in your own words, it answers and works in BBFx. It reads the project, looks at the picture and measures it, searches the library, builds and sets nodes, scenes, scores and automation, and finds why something does not work.
+- **It uses the subscription you already have**, through Claude Code or Codex installed on this computer. Both are started without their own tools: no file, no command, no Internet. A third choice is an API key, for any service compatible with the OpenAI API, or a model on this computer (LM Studio, Ollama).
+- **One answer is one step of the undo history.** **Undo this answer** puts the project back as it was.
+- **What cannot be undone asks first**, on a card written by BBFx: opening or saving a file, making a video, changing an output, running Lua code. In Performance mode, everything that changes the picture asks too; this can be turned off.
+- Deleting a file, installing a plugin, publishing, remote access and keys stay out of its reach.
+- Conversations are kept, can be searched, renamed, pinned, saved as text, and go on after a restart.
+- Off by default. Without it, BBFx opens no more connection than before.
+
+### BBFx from another AI program
+- **`bbfx-mcp`** gives the same 44 tools to any program on this computer that speaks MCP. Off by default; **Settings > Assistant > Copy the MCP configuration** writes what the other program needs. No other computer can enter.
+- **Stage > Network** shows what these programs asked for.
+
+### Help
+- **Help > Documentation** opens the whole documentation inside BBFx, in French, with a search. The assistant opens it at the right page.
+- The documentation shows the French interface, with the technical name of every node, input and setting beside it.
+
+### Corrections
+- The names of a song's parts (Verse, Chorus…) are written the same way in every panel, in the language of the interface. Chords and sections are found by either name.
+- The settings of image effects have readable names instead of the names of their shader variables.
+- **A light you add lights the object.** It arrived inside the object at the center of the scene and lit almost nothing. It now arrives at the upper right, in front of it, aimed at the center, whether you add it or the assistant does. Existing projects, ready-made contents and scripts do not change.
+- **A setting shows the value in use.** When a fader, a pad, the Timeline or a link moved an input, the setting of the same name kept its old value in the Inspector and in the saved project. The **Visible** box of an object says what is seen, and returns to your choice when its link is removed.
+- On a very busy PC, an export gave up on a video picture that took more than five seconds to come, and the video then stayed one picture late until the end. The export now waits for it.
+
+### Tests
+- New stages: `language`, `texts`, `assistant`, `answers`, `bridge`, and the interface, the panels and the shortcuts once more in French. The assistant is tested with a stand-in program and a stand-in service: nothing goes to the Internet.
+
 ## [3.6.2] - 2026-12-28 — Linux
 
 Corrections, and BBFx on a second system.

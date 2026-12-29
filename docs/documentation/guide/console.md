@@ -12,8 +12,8 @@ La **console** (F2) commande BBFx en Lua, un langage simple. Elle sert à régle
 | Entrée | Lance la ligne. Pour voir une valeur, commence par `return` : `return dbg.fps()`. |
 | **Tab** | Complète une commande, ou, entre guillemets, un nom de nœud, de type ou de preset. S'il y a plusieurs choix, en donne la liste. |
 | Flèches haut et bas | Rappelle les lignes précédentes. |
-| **Multi-line** | Écrit plusieurs lignes : Entrée passe à la ligne, **Maj+Entrée** ou **Execute** lance le tout. |
-| **Copy All**, **Clear** | Copie ou efface le texte. |
+| **Plusieurs lignes** | Écrit plusieurs lignes : Entrée passe à la ligne, **Maj+Entrée** ou **Exécuter** lance le tout. |
+| **Tout copier**, **Effacer** | Copie ou efface le texte. |
 
 ## Premiers mots
 
@@ -45,7 +45,7 @@ dbg.set("vague", "frequency", 0.5)
 dbg.set("vague", "amplitude", 20)   -- 20 unités vers le haut et vers le bas
 ```
 
-`dbg.link` et `dbg.set` attendent le nœud que tu viens de créer : avec **Multi-line**, tu peux tout lancer d'un coup. `dbg.get` et `ports` ne l'attendent pas : lance-les ensuite.
+`dbg.link` et `dbg.set` attendent le nœud que tu viens de créer : avec **Plusieurs lignes**, tu peux tout lancer d'un coup. `dbg.get` et `ports` ne l'attendent pas : lance-les ensuite.
 
 ## Lancer un script
 

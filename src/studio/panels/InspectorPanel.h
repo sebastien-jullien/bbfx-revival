@@ -88,7 +88,7 @@ public:
     auto& getFxStackOrder() { return mFxStackOrder; }
     std::function<void(const std::string&)> mDeleteFn;
     std::function<std::string(const char*)> mChooseFileFn;
-    void fileField(const std::string& id, const ParamDef& param);
+    void fileField(const std::string& id, const ParamDef& param, const std::string& tip);
     std::string mTypedFile, mTypedFileId;   // chemin en cours de saisie, et son champ
 };
 

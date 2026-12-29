@@ -1,4 +1,5 @@
 #include "MidiActivityPanel.h"
+#include "../../core/Language.h"
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiMessage.h"
 #include <imgui.h>
@@ -31,11 +32,11 @@ std::string MidiActivityPanel::typeName(uint8_t type) {
 }
 
 void MidiActivityPanel::render() {
-    ImGui::Begin("MIDI Activity");
+    ImGui::Begin(trLabel("MIDI Activity"));
 
     auto* mgr = MidiDeviceManager::instance();
     if (!mgr) {
-        ImGui::TextDisabled("MIDI not available");
+        ImGui::TextDisabled(tr("MIDI not available"));
         ImGui::End();
         return;
     }
@@ -81,24 +82,24 @@ void MidiActivityPanel::render() {
     }
 
     // Stats
-    ImGui::Text("Messages: %d | Rate: %.0f/s", mMessageCount, mMessagesPerSecond);
+    ImGui::Text(tr("Messages: %d | Rate: %.0f/s"), mMessageCount, mMessagesPerSecond);
     ImGui::SameLine();
-    if (ImGui::SmallButton("Clear")) { mLog.clear(); mMessageCount = 0; }
+    if (ImGui::SmallButton(trLabel("Clear"))) { mLog.clear(); mMessageCount = 0; }
 
     // Filters
     ImGui::SetNextItemWidth(100);
-    ImGui::InputInt("Ch Filter", &mFilterChannel);
+    ImGui::InputInt(trLabel("Ch Filter"), &mFilterChannel);
     if (mFilterChannel < 0) mFilterChannel = 0;
     if (mFilterChannel > 16) mFilterChannel = 16;
     ImGui::SameLine();
     ImGui::SetNextItemWidth(100);
-    ImGui::InputInt("Dev Filter", &mFilterDevice);
+    ImGui::InputInt(trLabel("Dev Filter"), &mFilterDevice);
     if (mFilterDevice < -1) mFilterDevice = -1;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("-1 = all devices");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("-1 = all devices"));
 
     // N11 — case Auto-scroll (avant : `mAutoScroll` hardcodé true, sans contrôle UI).
     ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &mAutoScroll);
+    ImGui::Checkbox(trLabel("Auto-scroll"), &mAutoScroll);
 
     ImGui::Separator();
 

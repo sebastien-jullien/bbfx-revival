@@ -4,23 +4,23 @@ Trois façons, de la plus simple à la plus puissante :
 
 | Façon | Quand |
 |---|---|
-| **LuaAnimationNode** | Un petit calcul, dans un seul projet. |
+| **Code Lua** | Un petit calcul, dans un seul projet. |
 | **[Un plugin](ecrire-plugin.md)** | Un nœud à réutiliser et à partager. |
 | **C++** | Un nœud livré avec BBFx, ou qui demande de la vitesse. |
 
 ## Dans le Studio, en Lua
 
-Crée un `LuaAnimationNode`. Il reçoit une valeur dans `in` et rend la sienne dans `out`. L'Inspector montre son script. Pour plusieurs valeurs en entrée, écris plutôt un [plugin](ecrire-plugin.md).
+Crée un nœud **Code Lua** (`LuaAnimationNode`). Il reçoit une valeur dans `in` et rend la sienne dans `out`. L'Inspecteur montre son script. Pour plusieurs valeurs en entrée, écris plutôt un [plugin](ecrire-plugin.md).
 
-![Un LuaAnimationNode. Le script s'écrit dans Lua Source.](../images/inspector_script.webp)
-*Un LuaAnimationNode. Le script s'écrit dans Lua Source.*
+![Un nœud Code Lua. Le script s'écrit dans l'Inspecteur.](../images/inspector_script.webp)
+*Un nœud Code Lua. Le script s'écrit dans l'Inspecteur.*
 
 ```lua
 local x = node:getInput("in"):getValue()
 node:getOutput("out"):setValue(math.sin(x) * 10)
 ```
 
-`node` est le nœud lui-même. **Apply** met le script en marche. Le script est gardé dans le projet.
+`node` est le nœud lui-même. **Appliquer** met le script en marche. Le script est gardé dans le projet.
 
 ## En C++
 
@@ -89,7 +89,7 @@ reg.registerType({"TriggerNode", "Signal", {0.0f, 0.5f, 1.0f, 1.0f},
     }});
 ```
 
-Ajoute `#include "nodes/TriggerNode.h"` en haut de `StudioApp.cpp` et le fichier `.cpp` à `CMakeLists.txt`, puis compile. Le nœud apparaît dans le menu **Create Node**, catégorie **Signal**.
+Ajoute `#include "nodes/TriggerNode.h"` en haut de `StudioNodeTypes.cpp` et le fichier `.cpp` à `CMakeLists.txt`, puis compile. Le nœud apparaît dans le menu **Créer un nœud**, catégorie **Signaux**.
 
 > Cet extrait est raccourci : le vrai fichier a aussi le réglage `mode` et la sortie `gate`.
 
@@ -99,16 +99,16 @@ Ajoute `#include "nodes/TriggerNode.h"` en haut de `StudioApp.cpp` et le fichier
 
 | Champ | Effet |
 |---|---|
-| `label` | Nom affiché. |
+| `label` | Nom affiché, en anglais. |
 | `tooltip` | Aide au survol. |
 | `floatVal`, `intVal`, `boolVal`, `colorVal`, `vec3Val`, `stringVal` | Valeur d'office, selon le genre. `stringVal` sert à tous les autres : `STRING`, `ENUM`, `MESH`, `TEXTURE`… |
 | `minVal`, `maxVal` | Bornes du curseur : 0 et 1 si tu ne dis rien. |
 | `choices` | Choix d'un `ENUM`. |
 | `readOnly` | Affiché, mais pas modifiable. |
-| `creationOnly` | Choisi à la création du nœud. Ajoute `readOnly`, sinon l'Inspector le laisse modifier. |
+| `creationOnly` | Choisi à la création du nœud. Ajoute `readOnly`, sinon l'Inspecteur le laisse modifier. |
 | `fileFilter` | Sorte de fichiers proposée. |
 
-Un réglage ne se relie pas. Pour piloter un `FLOAT` ou un `INT` depuis le graphe, la timeline ou le MIDI, ajoute une entrée du même nom et lis-la dans `update()` : le curseur de l'Inspector l'écrit aussi.
+Un réglage ne se relie pas. Pour piloter un `FLOAT` ou un `INT` depuis le graphe, la timeline ou le MIDI, ajoute une entrée du même nom et lis-la dans `update()` : le curseur de l'Inspecteur l'écrit aussi.
 
 ## Agir sur un objet
 
@@ -127,4 +127,5 @@ Regarde `TextureNode` pour un exemple complet, avec la remise en place quand le 
 - Une vitesse se multiplie par `dt`.
 - Le nœud se remet en ordre quand on l'éteint (redéfinis `setEnabled`, en appelant d'abord celle d'`AnimationNode`) et quand on le supprime (redéfinis `cleanup`).
 - Un essai le couvre dans `lua/tests`.
+- Son nom, ses entrées, ses réglages et leurs aides sont traduits dans `resources/lang/fr.json`. `python tools/lang/check.py` dit ce qui manque.
 - Ses textes sont ajoutés à [cette documentation](documentation.md).

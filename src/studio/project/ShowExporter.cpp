@@ -1,4 +1,5 @@
 #include "ShowExporter.h"
+#include "../../core/Language.h"
 #include "../StudioEngine.h"
 #include "../../audio/Music.h"
 #include "../../core/PrimitiveNodes.h"
@@ -39,20 +40,20 @@ bool ShowExporter::start(StudioEngine& engine, const Job& job) {
     if (mJob.take) mJob.from = mJob.take->beat;
     const double beatsPerFrame = (mJob.take && !Music::instance().isReady() ? mJob.take->bpm : time->getBPM()) / 60.0 / mJob.fps;
     mTotal = static_cast<int>(std::lround(mJob.take ? mJob.take->seconds() * mJob.fps : (mJob.to - mJob.from) / beatsPerFrame));
-    if (mTotal < 1) return mError = "There is nothing to export: the end comes before the start.", false;
+    if (mTotal < 1) return mError = tr("There is nothing to export: the end comes before the start."), false;
 
     const fs::path target = mJob.target;
     std::error_code ec;
-    if (mJob.target.empty()) return mError = "Choose where to save it.", false;
+    if (mJob.target.empty()) return mError = tr("Choose where to save it."), false;
     if (mJob.video) {
         if (VideoEncoder::findFFmpeg().empty())
-            return mError = "Making a video needs ffmpeg, which is not installed on this PC. Export images and sound instead, or install ffmpeg (ffmpeg.org).", false;
-        if (fs::exists(target, ec)) return mError = "This file already exists: choose another name.", false;
+            return mError = tr("Making a video needs ffmpeg, which is not installed on this PC. Export images and sound instead, or install ffmpeg (ffmpeg.org)."), false;
+        if (fs::exists(target, ec)) return mError = tr("This file already exists: choose another name."), false;
         if (target.has_parent_path()) fs::create_directories(target.parent_path(), ec);
     } else {
         fs::create_directories(target, ec);
-        if (ec || !fs::is_directory(target, ec)) return mError = "This folder cannot be created.", false;
-        if (fs::exists(target / "frame_000001.png", ec)) return mError = "This folder already holds an export: choose another one.", false;
+        if (ec || !fs::is_directory(target, ec)) return mError = tr("This folder cannot be created."), false;
+        if (fs::exists(target / "frame_000001.png", ec)) return mError = tr("This folder already holds an export: choose another one."), false;
     }
 
     try {
@@ -66,7 +67,7 @@ bool ShowExporter::start(StudioEngine& engine, const Job& job) {
     } catch (const std::exception& e) {
         if (!mSound.empty()) fs::remove(mSound, ec);
         mSound.clear();
-        mError = std::string("The export cannot start: ") + e.what();
+        mError = trWith("The export cannot start: {}", e.what());
         return false;
     }
 
@@ -109,7 +110,7 @@ void ShowExporter::captureFrame(StudioEngine& engine) {
         write(engine, std::move(image));
         if (++mWritten >= mTotal) finish(engine);
     } catch (const std::exception& e) {
-        mError = "Image " + std::to_string(mWritten + 1) + " could not be saved: " + e.what();
+        mError = trWith("Image {} could not be saved: {}", mWritten + 1, e.what());
         std::cerr << "[Export] " << mError << std::endl;
         stop(engine);
     }
@@ -130,7 +131,7 @@ void ShowExporter::finish(StudioEngine& engine) {
     try {
         mEncoder.finish();
     } catch (const std::exception& e) {
-        mError = std::string("The video could not be finished: ") + e.what();
+        mError = trWith("The video could not be finished: {}", e.what());
         std::cerr << "[Export] " << mError << std::endl;
     }
     close(engine);

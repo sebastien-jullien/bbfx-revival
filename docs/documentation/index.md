@@ -2,7 +2,7 @@
 
 BBFx fabrique des shows d'images en 3D sur ta musique. Donne-lui un morceau : il en trouve le tempo et les parties, et peut écrire un show complet pour lui. Ou construis le tien, scène par scène, puis joue-le en direct ou fais-en une vidéo.
 
-Cette documentation décrit la version **3.6.2**.
+Cette documentation décrit la version **3.7.0**.
 
 ![BBFx Studio, avec l'exemple demo_vj_full ouvert.](images/interface_complete.webp)
 *BBFx Studio, avec l'exemple demo_vj_full ouvert.*
@@ -17,6 +17,7 @@ Cette documentation décrit la version **3.6.2**.
 | comprendre les nœuds en quelques minutes | [Ton premier visuel](demarrer/premier-visuel.md) |
 | savoir à quoi sert chaque partie de la fenêtre | [Le tour de l'interface](demarrer/tour-interface.md) |
 | préparer un concert | [Jouer en concert](guide/performance.md) |
+| demander de l'aide, ou faire faire | [L'assistant](guide/assistant.md) |
 | résoudre un problème | [Dépannage](annexes/depannage.md) |
 
 ## Le guide, tâche par tâche
@@ -24,9 +25,10 @@ Cette documentation décrit la version **3.6.2**.
 - **Construire l'image** : [le graphe de nœuds](guide/graphe.md), [la vue 3D](guide/vue-3d.md), [les objets 3D](guide/objets-3d.md), [les matières et les textures](guide/matieres-textures.md), [les lumières](guide/lumieres.md), [l'image](guide/rendu.md), [les essaims, textes et formes](guide/essaims-formes.md), [les shaders](guide/shaders.md), [les particules](guide/particules.md), [la vidéo](guide/video.md), [les effets d'image](guide/effets-image.md), [les caméras](guide/cameras.md).
 - **La faire bouger** : [la musique](guide/musique.md), [les scènes et la partition](guide/scenes-partition.md), [la timeline](guide/timeline.md), [écouter une entrée son](guide/son-tempo.md), [les presets et les modèles](guide/presets-modeles.md).
 - **La garder** : [les projets](guide/projets.md), [l'export en vidéo](guide/export.md), [garder une image fluide](guide/vitesse.md).
-- **La jouer** : [le mode Performance](guide/performance.md), [les prises](guide/prises.md), [le Set Editor](guide/set-editor.md), [les sorties et le mapping](guide/sorties-mapping.md).
+- **La jouer** : [le mode Performance](guide/performance.md), [les prises](guide/prises.md), [le panneau Set](guide/set-editor.md), [les sorties et le mapping](guide/sorties-mapping.md).
 - **La piloter** : [le MIDI](guide/midi.md), [l'OSC](guide/osc.md), [les manettes](guide/manettes.md), [le DMX](guide/dmx.md), [plusieurs ordinateurs](guide/plusieurs-pc.md).
-- **Aller plus loin** : [les plugins](guide/plugins.md), [la console](guide/console.md).
+- **Se faire aider** : [l'assistant](guide/assistant.md), [sa clé d'API](guide/assistant-cle.md), [un autre programme d'IA](guide/assistant-mcp.md).
+- **Aller plus loin** : [la langue](guide/langue.md), [les plugins](guide/plugins.md), [la console](guide/console.md).
 
 ## Les références
 
@@ -42,8 +44,8 @@ Tout ce que contient le programme, sans exception : [les nœuds](reference/noeud
 
 ## Comment lire ces pages
 
-- Les mots **en gras** sont ceux de l'écran, tels quels : le programme est en anglais.
+- Les mots **en gras** sont ceux de l'écran, tels quels, quand le programme est en français. Pour le passer d'une langue à l'autre : [la langue](guide/langue.md).
 - `Ce style` désigne un nom exact : un nœud, une entrée, un fichier, une commande.
-- **File > Open...** veut dire : ouvre le menu **File**, puis choisis **Open...**.
+- **Fichier > Ouvrir...** veut dire : ouvre le menu **Fichier**, puis choisis **Ouvrir...**.
 
 Auteur : Sébastien JULLIEN.

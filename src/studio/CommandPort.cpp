@@ -1,4 +1,5 @@
 #include "CommandPort.h"
+#include "../core/Language.h"
 #include "../core/Version.h"
 
 #include <cstdlib>
@@ -85,7 +86,7 @@ void CommandPort::poll() {
         if (message.kind == TcpServer::Kind::Left) {
             if (mDoor) {
                 const auto guest = mDoor->getGuests().find(client);
-                if (guest != mDoor->getGuests().end() && guest->second.inside) news(message.address + " disconnected");
+                if (guest != mDoor->getGuests().end() && guest->second.inside) news(trWith("{} disconnected", message.address));
                 mDoor->leave(client);
             }
             mLocal.erase(client);
@@ -106,8 +107,8 @@ void CommandPort::poll() {
             if (!mDoor) continue;
             const auto reading = message.kind == TcpServer::Kind::Arrived ? mDoor->arrive(client, message.address) : mDoor->read(client, text);
             if (!reading.answer.empty()) mServer->send(client, reading.answer);
-            if (!reading.why.empty()) news(message.address + " was refused: " + reading.why);
-            if (reading.entered) news(message.address + " can send commands");
+            if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, reading.why));
+            if (reading.entered) news(trWith("{} can send commands", message.address));
             if (reading.close) mServer->disconnect(client);
             if (!reading.text) continue;
             text = *reading.text;

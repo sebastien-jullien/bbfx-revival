@@ -1,4 +1,5 @@
 #include "TheoraWriter.h"
+#include "../core/Language.h"
 
 #include <theora/theoraenc.h>
 
@@ -23,7 +24,7 @@ struct TheoraWriter::State {
             file.write(reinterpret_cast<const char*>(page.header), page.header_len);
             file.write(reinterpret_cast<const char*>(page.body), page.body_len);
         }
-        if (!file) throw std::runtime_error("the disk refuses the video (full, or read-only)");
+        if (!file) throw std::runtime_error(tr("the disk refuses the video (full, or read-only)"));
     }
     void packets(bool last) {
         ogg_packet packet;
@@ -43,7 +44,7 @@ TheoraWriter::TheoraWriter(const std::string& path, const Shape& shape) : mState
     s.width = shape.width;
     s.height = shape.height;
     s.file.open(path, std::ios::binary);
-    if (!s.file) throw std::runtime_error("cannot write " + path);
+    if (!s.file) throw std::runtime_error(trWith("cannot write {}", path));
     ogg_stream_init(&s.stream, 1);
 
     th_info info;
@@ -60,7 +61,7 @@ TheoraWriter::TheoraWriter(const std::string& path, const Shape& shape) : mState
     info.quality = std::clamp(shape.quality, 0, 63);
     for (info.keyframe_granule_shift = 0; 1 << info.keyframe_granule_shift < shape.keyEvery;) ++info.keyframe_granule_shift;
     s.encoder = th_encode_alloc(&info);
-    if (!s.encoder) throw std::runtime_error("this size of picture cannot be encoded");
+    if (!s.encoder) throw std::runtime_error(tr("this size of picture cannot be encoded"));
     auto every = static_cast<ogg_uint32_t>(std::max(shape.keyEvery, 1));
     th_encode_ctl(s.encoder, TH_ENCCTL_SET_KEYFRAME_FREQUENCY_FORCE, &every, sizeof(every));
     for (int i = 0; i < 3; ++i) {
@@ -98,7 +99,7 @@ void TheoraWriter::write(const std::uint8_t* planes) {
         planes += static_cast<std::size_t>(width) * height;
         image[i] = {s.across[i], s.down[i], s.across[i], s.planes[i].data()};
     }
-    if (th_encode_ycbcr_in(s.encoder, image) != 0) throw std::runtime_error("a picture cannot be encoded");
+    if (th_encode_ycbcr_in(s.encoder, image) != 0) throw std::runtime_error(tr("a picture cannot be encoded"));
     s.waiting = true;
 }
 
@@ -108,7 +109,7 @@ void TheoraWriter::finish() {
     s.waiting = false;
     s.pages(true);
     s.file.close();
-    if (!s.file) throw std::runtime_error("the disk refuses the video (full, or read-only)");
+    if (!s.file) throw std::runtime_error(tr("the disk refuses the video (full, or read-only)"));
 }
 
 } // namespace bbfx

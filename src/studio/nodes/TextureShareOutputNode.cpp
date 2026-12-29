@@ -1,4 +1,5 @@
 #include "TextureShareOutputNode.h"
+#include "../../core/Language.h"
 #include "../../core/AnimationPort.h"
 #include "../StudioEngine.h"
 #include <iostream>
@@ -52,7 +53,7 @@ void TextureShareOutputNode::update() {
         if (mSender) {
             mSender->setName(srcName);
             bool ok = mSender->init(w, h);
-            setErrorText(ok ? "" : "Texture sharing is not included in this version of BBFx: nothing is sent");
+            setErrorText(ok ? "" : tr("Texture sharing is not included in this version of BBFx: nothing is sent"));
             mWasEnabled = ok;
         }
     } else if (!shouldEnable && mWasEnabled) {

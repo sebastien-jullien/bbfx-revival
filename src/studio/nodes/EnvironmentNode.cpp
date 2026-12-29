@@ -1,4 +1,5 @@
 #include "EnvironmentNode.h"
+#include "../../core/Language.h"
 #include "../../core/Meter.h"
 #include "../render/Matter.h"
 #include "../render/StageLight.h"
@@ -134,7 +135,7 @@ void EnvironmentNode::updateFloor() {
             mFloor->setMaterial(mFloorMaterial);
         }
         if (before) materials.remove(before);
-        setErrorText(source || chosen == "none" ? "" : "floor material not found: " + chosen);
+        setErrorText(source || chosen == "none" ? "" : trWith("floor material not found: {}", chosen));
     }
     if (!mFloorMaterial) return;
     const float size = std::max(valueOf(*this, "floor_size"), 1.0f);

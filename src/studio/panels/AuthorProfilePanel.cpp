@@ -1,4 +1,6 @@
 #include "AuthorProfilePanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -30,17 +32,18 @@ void AuthorProfilePanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 520, 420 }, ImGuiCond_FirstUseEver);
-    std::string title = "Author - " + (mAuthor.empty() ? std::string("(none)")
-                                                       : mAuthor) + "##bbfx_author";
+    // L'identité de la fenêtre reste celle du titre anglais.
+    const std::string who = mAuthor.empty() ? "(none)" : mAuthor;
+    const std::string title = trWith("Author - {}", mAuthor.empty() ? tr("(none)") : mAuthor.c_str()) + "###Author - " + who + "##bbfx_author";
     if (!ImGui::Begin(title.c_str(), open)) {
         ImGui::End();
         return;
     }
 
     if (mAuthor.empty()) {
-        ImGui::TextDisabled("No author selected.");
-        ImGui::TextDisabled("Click an author name in the Community Browser to "
-                             "see their other plugins.");
+        ImGui::TextDisabled(tr("No author selected."));
+        quietText(tr("Click an author name in the Community Browser to "
+                     "see their other plugins."));
         ImGui::End();
         return;
     }
@@ -65,14 +68,14 @@ void AuthorProfilePanel::render(bool* open) {
         // If we ever stash it alongside the entries we pick it up here.
     }
 
-    ImGui::TextDisabled("%zu plugins  |  %s installs  |  avg rating %.1f",
+    ImGui::TextDisabled(tr("%zu plugins  |  %s installs  |  avg rating %.1f"),
                          mine.size(),
                          formatInstalls(totalInstalls).c_str(),
                          ratingN > 0 ? (ratingAcc / ratingN) : 0.0);
 
     // Offer a GitHub search for "<author> bbfx" as a best-effort profile.
     ImGui::Spacing();
-    if (ImGui::Button("Search GitHub for this author")) {
+    if (ImGui::Button(trLabel("Search GitHub for this author"))) {
         std::string q = "https://github.com/search?q=" + mAuthor + "+bbfx&type=users";
         openLink(q);
     }
@@ -80,7 +83,7 @@ void AuthorProfilePanel::render(bool* open) {
     ImGui::Separator();
 
     if (mine.empty()) {
-        ImGui::TextDisabled("(no plugins from %s in the index yet)", mAuthor.c_str());
+        ImGui::TextDisabled(tr("(no plugins from %s in the index yet)"), mAuthor.c_str());
     } else {
         ImGui::BeginChild("##authorPlugins", { 0, 0 });
         for (const auto* e : mine) {
@@ -89,7 +92,7 @@ void AuthorProfilePanel::render(bool* open) {
                 if (mOnSelect) mOnSelect(e->id);
             }
             ImGui::Indent();
-            ImGui::TextDisabled("%s  -  %s  -  %s installs",
+            ImGui::TextDisabled(tr("%s  -  %s  -  %s installs"),
                                  e->category.c_str(),
                                  e->license.c_str(),
                                  formatInstalls(e->installs).c_str());

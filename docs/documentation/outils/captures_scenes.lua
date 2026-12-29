@@ -6,7 +6,21 @@ local T = require "tests.harness"
 local OUT, TOOLS = os.getenv("BBFX_DOC_SHOTS") or ".", os.getenv("BBFX_DOC_TOOLS") or "."
 local ONLY = os.getenv("BBFX_DOC_SCENE")
 
-local function shot(name) dbg.window_shot(OUT .. "/" .. name .. ".png") T.wait(3) end
+-- Avec le titre anglais d'une fenêtre, sa place est notée dans cadres.txt : images.py recadre d'après elle, dans toutes les langues.
+-- Un panneau dont la fenêtre porte un autre nom que le menu.
+local TITLES = { ["Learn Panel"] = "Learn Bindings", ["Plugin Manager"] = "Plugin Manager##v35", ["Community Browser"] = "Community Browser##v35",
+    ["Plugin Errors"] = "Plugin Errors##pmgr_err", Gamepad = "Gamepad##gp_panel", About = "About BBFx Studio", Shortcuts = "Keyboard Shortcuts" }
+local function shot(name, title)
+    dbg.window_shot(OUT .. "/" .. name .. ".png") T.wait(3)
+    if not title then return end
+    local x, y, w, h = dbg.panel_rect(TITLES[title] or title)
+    T.check("la fenêtre « " .. title .. " » est là", w > 0)
+    local f = io.open(OUT .. "/cadres.txt", "a") f:write(("%s %d %d %d %d\n"):format(name, x, y, w, h)) f:close()
+end
+--- La place et la direction d'une lampe ajoutée à la main : un script garde celles d'office.
+local function comme_ajoutee(set, lampe)
+    for axe, place in pairs({ x = 60, y = 80, z = 120 }) do set(lampe, "position." .. axe, place) set(lampe, "direction." .. axe, -place / 100) end
+end
 local function hover(x, y) dbg.mouse(x, y, false) T.wait(6) end
 local function click(x, y) dbg.mouse(x, y, false) T.wait(3) dbg.mouse(x, y, true) T.wait(2) dbg.mouse(x, y, false) T.wait(5) end
 local function double(x, y)
@@ -58,9 +72,19 @@ end
 
 function S.menus()
     dbg.open_demo("demo_mesh_morph") T.wait(50) dbg.toast_clear()
-    for i, m in ipairs({ { "file", 28 }, { "edit", 75 }, { "view", 124 }, { "connect", 183 }, { "stage", 248 }, { "plugins", 312 }, { "help", 371 } }) do
-        click(m[2], 10) shot("menu_" .. m[1])
-        if m[1] == "file" then hover(60, 101) T.wait(20) shot("menu_file_modeles") hover(60, 141) T.wait(20) shot("menu_file_demos") close() end   -- un sous-menu demande un Échap de plus
+    -- Le menu ouvert, avec un peu de ce qui l'entoure : sa place dépend de la langue.
+    local function menu(name, submenu)
+        local x, y, w, h = dbg.panel_rect("###Menu_00")
+        T.check("le menu est ouvert : " .. name, h > 20)
+        if submenu then local a, b, c, d = dbg.panel_rect("###Menu_01") w, h = a + c - x, math.max(y + h, b + d) - y end
+        shot(name) x = math.max(0, x - 60)
+        local f = io.open(OUT .. "/cadres.txt", "a") f:write(("%s %d 0 %d %d\n"):format(name, x, w + 120, y + h + 20)) f:close()
+    end
+    local x = 8.0      -- chaque titre : son texte, puis l'espace entre deux
+    for _, m in ipairs({ { "file", "File" }, { "edit", "Edit" }, { "view", "View" }, { "connect", "Connect" }, { "stage", "Stage" }, { "plugins", "Plugins" }, { "help", "Help" } }) do
+        local wide = utf8.len(dbg.tr(m[2])) * 8 + 16
+        click(x + wide / 2, 10) menu("menu_" .. m[1]) x = x + wide
+        if m[1] == "file" then hover(60, 101) T.wait(20) menu("menu_file_modeles", true) hover(60, 141) T.wait(20) menu("menu_file_demos", true) close() end   -- un sous-menu demande un Échap de plus
         close()
     end
 end
@@ -71,7 +95,7 @@ function S.graphe()
     right(850, 640) shot("graphe_creer_noeud")
     for i, y in ipairs({ 660, 700, 740 }) do hover(900, y) T.wait(12) shot("graphe_creer_noeud_" .. i) end
     close()
-    double(850, 640) T.wait(8) type_text("math") shot("graphe_recherche") close()
+    double(850, 640) T.wait(8) type_text("calcul") shot("graphe_recherche") close()
     dbg.comment("geosphere", "La boule du refrain") dbg.select_nodes("geosphere", "perlin") T.wait(4)
     dbg.group("Boule") T.wait(20) shot("graphe_groupe_commentaire")
 end
@@ -98,7 +122,7 @@ function S.viewport()
     fresh()
     dbg.create("SceneObjectNode", "ogre") dbg.create("LightNode", "lampe") T.wait(6)
     dbg.set_param("ogre", "mesh_file", "ogrehead.mesh") dbg.set_param("ogre", "material", "")
-    dbg.set("lampe", "position.x", 60) dbg.set("lampe", "position.y", 80) dbg.set("lampe", "position.z", 120) T.wait(10)
+    comme_ajoutee(dbg.set, "lampe") T.wait(10)
     dbg.select("ogre") T.wait(6) hover(492, 300)
     shot("viewport_deplacer")
     dbg.focus_panel("Viewport") dbg.press("E") T.wait(8) shot("viewport_tourner")
@@ -125,11 +149,11 @@ end
 function S.manette()
     fresh() dbg.create("SceneObjectNode", "cube") T.wait(8)
     dbg.gamepad_plug(true) T.wait(30) dbg.gamepad_count(true)
-    dbg.show_panel("Gamepad", true) T.wait(14) dbg.gamepad_move("leftStickX", 0.6) dbg.gamepad_move("buttonA", 1) T.wait(10) shot("p_gamepad")
+    dbg.show_panel("Gamepad", true) T.wait(14) dbg.gamepad_move("leftStickX", 0.6) dbg.gamepad_move("buttonA", 1) T.wait(10) shot("p_gamepad", "Gamepad")
     dbg.gamepad_move("leftStickX", 0) dbg.gamepad_move("buttonA", 0) dbg.show_panel("Gamepad", false) T.wait(6)
     dbg.learn_start("cube", "rotation.y") T.wait(4) dbg.gamepad_move("leftStickX", 1) T.wait(8)
     T.check("le stick commande la rotation", dbg.get("cube", "rotation.y") > 0.9, dbg.get("cube", "rotation.y"))
-    dbg.show_panel("Learn Panel", true) T.wait(14) shot("p_learn_manette") dbg.show_panel("Learn Panel", false) dbg.gamepad_plug(false) T.wait(6)
+    dbg.show_panel("Learn Panel", true) T.wait(14) shot("p_learn_manette", "Learn Panel") dbg.show_panel("Learn Panel", false) dbg.gamepad_plug(false) T.wait(6)
 end
 
 function S.timeline()
@@ -176,7 +200,7 @@ end
 
 -- Ouvre un panneau flottant, le photographie, le referme.
 local function panel(name, file, wait)
-    dbg.show_panel(name, true) T.wait(wait or 14) shot(file)
+    dbg.show_panel(name, true) T.wait(wait or 14) shot(file, name)
 end
 local function hide(name) dbg.show_panel(name, false) T.wait(3) end
 
@@ -188,7 +212,7 @@ function S.sorties()
     dbg.zone_assign(0, a) dbg.zone_assign(1, b) T.wait(4)
     panel("Output Manager", "p_output_manager", 20) hide("Output Manager")
     dbg.show_panel("Surface Editor", true) T.wait(14)
-    click(490, 470) hover(1300, 985) shot("p_surface_editor") hide("Surface Editor")   -- une zone choisie, ses réglages à droite
+    click(490, 470) hover(1300, 985) shot("p_surface_editor", "Surface Editor") hide("Surface Editor")   -- une zone choisie, ses réglages à droite
     panel("Master View", "p_master_view", 20) hide("Master View")
     dbg.output_remove(a) dbg.output_remove(b) T.wait(6)
 end
@@ -200,7 +224,7 @@ function S.midi()
     panel("MIDI Activity", "p_midi_activity_vide", 4)
     for i = 0, 10 do dbg.midi_in(0, 0.05, 0xB0, 21 + i % 3, 10 * i) T.wait(1) end
     dbg.midi_in(0, 0.05, 0x90, 36, 110) dbg.midi_in(0, 0.05, 0x80, 36, 0) T.wait(6)
-    shot("p_midi_activity") hide("MIDI Activity")
+    shot("p_midi_activity", "MIDI Activity") hide("MIDI Activity")
     dbg.midi_learn_fader(0) T.wait(2) dbg.midi_in(0, 0.05, 0xB0, 21, 64) T.wait(4)
     dbg.midi_learn_trigger(0) T.wait(2) dbg.midi_in(0, 0.05, 0x90, 36, 100) T.wait(4)
     dbg.midi_learn_port("perlin", "displacement") T.wait(2) dbg.midi_in(0, 0.05, 0xB0, 22, 64) T.wait(4)
@@ -226,8 +250,8 @@ function S.set_editor()
     dbg.set_list('{"version":1,"segments":[{"name":"Ouverture","source":"","duration_bars":8,"bpm":120,"transition":"fade_in","transition_beats":4,"notes":"Lumières basses"},' ..
         '{"name":"Refrain","source":"","duration_bars":16,"bpm":128,"transition":"crossfade","transition_beats":8,"notes":"Boule au centre"},' ..
         '{"name":"Final","source":"","duration_bars":8,"bpm":128,"transition":"fade_out","transition_beats":8,"notes":""}]}') T.wait(6)
-    panel("Set Editor", "p_set_editor") click(560, 372) T.wait(4) shot("p_set_editor_segment")
-    dbg.set_play() T.wait(40) shot("p_set_editor_lecture") dbg.set_stop() hide("Set Editor")
+    panel("Set Editor", "p_set_editor") click(560, 372) T.wait(4) shot("p_set_editor_segment", "Set Editor")
+    dbg.set_play() T.wait(40) shot("p_set_editor_lecture", "Set Editor") dbg.set_stop() hide("Set Editor")
 end
 
 function S.outils()
@@ -253,19 +277,19 @@ end
 function S.dialogues()
     dbg.open_demo("demo_mesh_morph") T.wait(40) dbg.toast_clear()
     dbg.ui_set("geosphere", "position.y", 10) T.wait(4)
-    dbg.request("new") T.wait(10) shot("dialogue_non_enregistre") dbg.answer_leave("cancel") T.wait(6)
-    click(28, 10) click(60, 235) T.wait(10) shot("dialogue_export") close()
-        dbg.press("P", "ctrl shift") release() T.wait(8) shot("palette_commandes") close()
+    dbg.request("new") T.wait(10) shot("dialogue_non_enregistre", "Unsaved changes") dbg.answer_leave("cancel") T.wait(6)
+    click(28, 10) click(60, 235) T.wait(10) shot("dialogue_export", "Export") close()
+        dbg.press("P", "ctrl shift") release() T.wait(8) shot("palette_commandes", "Command Palette##bbfx_palette") close()
 end
 
 -- Le pas à pas « premier visuel », dans l'ordre où la page le raconte.
 function S.premier()
     fresh() T.wait(150) shot("premier_1_vide")
-    double(1010, 680) T.wait(8) type_text("scene") shot("premier_2_recherche") close()
+    double(1010, 680) T.wait(8) type_text("objet") shot("premier_2_recherche") close()
     dbg.create("SceneObjectNode", "ogre") T.wait(8) dbg.select("ogre") T.wait(6)
     click(1495, 105) T.wait(10) shot("premier_3_maillage") close()
     dbg.ui_param("ogre", "mesh_file", "ogrehead.mesh") dbg.ui_param("ogre", "material", "") T.wait(16)
-    dbg.create("LightNode", "lampe") T.wait(6) dbg.ui_set("lampe", "position.x", 60) dbg.ui_set("lampe", "position.y", 80) dbg.ui_set("lampe", "position.z", 120) T.wait(10)
+    dbg.create("LightNode", "lampe") T.wait(6) comme_ajoutee(dbg.ui_set, "lampe") T.wait(10)
     pose({ time = { 0, 0 }, lampe = { 0, 240 }, ogre = { 280, 0 } })
     dbg.select("lampe") T.wait(6) shot("premier_3_lampe") dbg.clear_selection() T.wait(3)
     dbg.select("ogre") T.wait(6) shot("premier_4_objet")
@@ -281,11 +305,28 @@ function S.creation()
     right(960, 420) hover(1000, 681) T.wait(20) shot("graphe_creer_scene") close()
 end
 
+-- L'assistant, avec une réponse écrite d'avance : aucun abonnement n'est consommé.
+function S.assistant()
+    local A = dbg.assistant
+    fresh() dbg.create("SceneObjectNode", "cristal") T.wait(6) dbg.set_param("cristal", "mesh_file", "crystal.mesh") dbg.set_param("cristal", "material", "Matter/Chrome")
+    dbg.create("LightNode", "lampe") T.wait(6) comme_ajoutee(dbg.set, "lampe") dbg.select("cristal") T.wait(20)
+    A.settings { enabled = true, provider = "claude", choice = "claude", checked = true, warned = true } A.new() A.show(true) T.wait(20)
+    A.play { { tool = "node", args = { node = "cristal" } }, { say = "Je relie un oscillateur à sa rotation." },
+        { tool = "build", args = { nodes = { { name = "vague", type = "LFONode" } }, links = { { from = "vague.out", to = "cristal.rotation.y" } } } }, { tool = "picture", args = {} },
+        { say = "C'est fait : le cristal **tourne** au rythme du nœud [vague](node:vague).\n\n- Sa vitesse se règle sur **Fréquence**, dans l'[Inspecteur](panel:Inspector).\n- Pour l'arrêter, éteins le nœud avec **Allumé**.\n\nPour aller plus loin : [les liens](page:guide/graphe)." } }
+    A.ask("Fais tourner le cristal, et dis-moi où régler sa vitesse.") T.wait(4)
+    T.check("la réponse est finie", T.wait_until(function() return not A.state().answering end, 900))
+    dbg.toast_clear() hover(1300, 985) T.wait(20) shot("p_assistant", "Assistant")
+    A.show(false) A.show_settings() T.wait(40) hover(1300, 985) shot("p_settings_assistant", "Settings") close()
+    for _, one in ipairs(A.list()) do A.remove(one.id) end
+    A.settings { enabled = false, provider = "", choice = "claude", checked = false, warned = false }
+end
+
 function S.console()
     fresh() dbg.create("SceneObjectNode", "cube") dbg.create("LightNode", "lampe") dbg.create("CameraNode", "camera") T.wait(20) dbg.toast_clear()
     dbg.show_panel("Console", true) T.wait(12)
     click(700, 692) type_text("graph()") dbg.press("Return") T.wait(8) click(700, 692) type_text("return dbg.fps()") dbg.press("Return") T.wait(10)
-    shot("p_console") dbg.show_panel("Console", false)
+    shot("p_console", "Console") dbg.show_panel("Console", false)
 end
 
 function S.fondu()
@@ -334,7 +375,7 @@ return {
     print("PLUGINS", bbfx.plugin.info("mon-nom.essai").state, bbfx.plugin.info("mon-nom.anneaux").state)
     dbg.create("mon-nom.essai.my-fx", "double") T.wait(8) dbg.set("double", "in", 3) dbg.set("double", "gain", 2) T.wait(6)
     T.check("le nœud du plugin calcule 3 x 2", math.abs(dbg.get("double", "out") - 6) < 0.001)
-    dbg.load_preset("mon-nom.anneaux.my-shader") T.wait(30) dbg.show_panel("Plugin Manager", true) T.wait(10) shot("dev_plugin")
+    dbg.load_preset("mon-nom.anneaux.my-shader") T.wait(30) dbg.show_panel("Plugin Manager", true) T.wait(10) shot("dev_plugin", "Plugin Manager")
     dbg.show_panel("Plugin Manager", false)
     for _, id in ipairs({ "mon-nom.essai", "mon-nom.anneaux" }) do bbfx.plugin.disable(id) end
 end
@@ -360,7 +401,7 @@ S.dev_elements = function()
             ui.endTabBar()
         end
     end)
-    T.wait(4) dbg.show_panel("Mon panneau", true) T.wait(12) shot("dev_elements")
+    T.wait(4) dbg.show_panel("Mon panneau", true) T.wait(12) shot("dev_elements", "Mon panneau")
     ui.unregisterPanel("Mon panneau")
     ui.registerInspectorWidget("decay", function(_, _, v) vu = vu + 1 return ui.sliderFloat("decay à moi", v, 0, 1) end)
     dbg.create("TextureFeedbackNode", "trace") T.wait(6) dbg.select("trace") T.wait(10)
@@ -371,7 +412,7 @@ end
 S.ciels = function()
     fresh()
     dbg.create_with_param("SceneObjectNode", "ogre", "mesh_file", "ogrehead.mesh") dbg.create("LightNode", "lampe") T.wait(6)
-    dbg.ui_set("lampe", "position.x", 60) dbg.ui_set("lampe", "position.y", 80) dbg.ui_set("lampe", "position.z", 120) T.wait(6)
+    comme_ajoutee(dbg.ui_set, "lampe") T.wait(6)
     for _, genre in ipairs({ "color", "gradient", "skybox" }) do
         dbg.create_with_param("SkyboxNode", "ciel", "sky_type", genre) T.wait(4)
         dbg.set_param("ciel", "bg_color", "0.2,0.6,1") T.wait(8) dbg.screenshot(OUT .. "/ciel_" .. genre .. ".png") T.wait(4)

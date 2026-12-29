@@ -1,93 +1,93 @@
 # Nœuds : les calculs
 
-Catégorie **Math** du menu **Create Node**. [Retour à tous les nœuds](noeuds.md).
+Catégorie **Calcul** du menu **Créer un nœud**. [Retour à tous les nœuds](noeuds.md).
 
-Dans cette page : [MapperNode](#mappernode), [MathNode](#mathnode), [MixerNode](#mixernode).
+Dans cette page : [Calcul](#calcul-mathnode), [Conversion de plage](#conversion-de-plage-mappernode), [Mélangeur](#mélangeur-mixernode).
 
-## MapperNode
-
-Change une plage de valeurs en une autre : 0..1 en 20..60, par exemple.
-
-### Entrées de MapperNode
-
-| Entrée | Valeur d'office | Plage proposée | Rôle |
-|---|---|---|---|
-| `curve` | `0` | `0` à `1` | Courbe : linear (droite), smooth (douce aux deux bouts), exponential (lente puis rapide), logarithmic (rapide puis lente). L'entrée du même nom reçoit le numéro du choix, de 0 à 3. |
-| `in` | `0` | `0` à `1` | Valeur reçue. |
-| `in_max` | `1` | `0` à `2` | Fin de la plage reçue. |
-| `in_min` | `0` | `0` à `1` | Début de la plage reçue. |
-| `out_max` | `1` | `0` à `2` | Fin de la plage rendue. |
-| `out_min` | `0` | `0` à `1` | Début de la plage rendue. |
-| `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
-
-### Sorties de MapperNode
-
-| Sortie | Rôle |
-|---|---|
-| `out` | Valeur changée d'échelle. |
-
-### Réglages de MapperNode
-
-| Réglage | À l'écran | Genre | Valeur d'office | Rôle |
-|---|---|---|---|---|
-| `curve` | Curve | choix : `linear`, `smooth`, `exponential`, `logarithmic` | `linear` | Courbe : linear (droite), smooth (douce aux deux bouts), exponential (lente puis rapide), logarithmic (rapide puis lente). L'entrée du même nom reçoit le numéro du choix, de 0 à 3. |
-| `clamp` | Clamp | case | coché | Garde le résultat dans la plage rendue. |
-
-## MathNode
+## Calcul (MathNode)
 
 Une opération entre deux ou trois valeurs.
 
 > **Astuce.** `multiply` avec `b` fixe sert à changer d'échelle ; `noise` donne un mouvement irrégulier.
 
-### Entrées de MathNode
+### Entrées du nœud Calcul
 
-| Entrée | Valeur d'office | Plage proposée | Rôle |
-|---|---|---|---|
-| `a` | `0` | `0` à `1` | Première valeur. |
-| `b` | `0` | `0` à `1` | Deuxième valeur. |
-| `operation` | `0` | `0` à `1` | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
-| `t` | `0` | `0` à `1` | Troisième valeur : dosage de lerp et smoothstep, borne haute de clamp. |
-| `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
-
-### Sorties de MathNode
-
-| Sortie | Rôle |
-|---|---|
-| `out` | Résultat. |
-
-### Réglages de MathNode
-
-| Réglage | À l'écran | Genre | Valeur d'office | Rôle |
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| `operation` | Operation | choix : `add`, `subtract`, `multiply`, `divide`, `modulo`, `power`, `min`, `max`, `abs`, `clamp`, `lerp`, `smoothstep`, `sin`, `cos`, `noise` | `add` | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
+| A | `a` | `0` | `0` à `1` | Première valeur. |
+| B | `b` | `0` | `0` à `1` | Deuxième valeur. |
+| Opération | `operation` | `0` | `0` à `1` | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
+| Dosage | `t` | `0` | `0` à `1` | Troisième valeur : dosage de lerp et smoothstep, borne haute de clamp. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
-## MixerNode
+### Sorties du nœud Calcul
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Sortie | `out` | Résultat. |
+
+### Réglages du nœud Calcul
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Opération | `operation` | choix : Addition (`add`), Soustraction (`subtract`), Multiplication (`multiply`), Division (`divide`), Modulo (`modulo`), Puissance (`power`), Minimum (`min`), Maximum (`max`), Valeur absolue (`abs`), Borner (`clamp`), Mélange (`lerp`), Mélange doux (`smoothstep`), Sinus (`sin`), Cosinus (`cos`), Bruit (`noise`) | Addition | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
+
+## Conversion de plage (MapperNode)
+
+Change une plage de valeurs en une autre : 0..1 en 20..60, par exemple.
+
+### Entrées du nœud Conversion de plage
+
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
+|---|---|---|---|---|
+| Courbe | `curve` | `0` | `0` à `1` | Courbe : linear (droite), smooth (douce aux deux bouts), exponential (lente puis rapide), logarithmic (rapide puis lente). L'entrée du même nom reçoit le numéro du choix, de 0 à 3. |
+| Entrée | `in` | `0` | `0` à `1` | Valeur reçue. |
+| Entrée : maximum | `in_max` | `1` | `0` à `2` | Fin de la plage reçue. |
+| Entrée : minimum | `in_min` | `0` | `0` à `1` | Début de la plage reçue. |
+| Sortie : maximum | `out_max` | `1` | `0` à `2` | Fin de la plage rendue. |
+| Sortie : minimum | `out_min` | `0` | `0` à `1` | Début de la plage rendue. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Conversion de plage
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Sortie | `out` | Valeur changée d'échelle. |
+
+### Réglages du nœud Conversion de plage
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Courbe | `curve` | choix : Linéaire (`linear`), Douce (`smooth`), Exponentielle (`exponential`), Logarithmique (`logarithmic`) | Linéaire | Courbe : linear (droite), smooth (douce aux deux bouts), exponential (lente puis rapide), logarithmic (rapide puis lente). L'entrée du même nom reçoit le numéro du choix, de 0 à 3. |
+| Borner | `clamp` | case | coché | Garde le résultat dans la plage rendue. |
+
+## Mélangeur (MixerNode)
 
 Réunit quatre valeurs en une.
 
-### Entrées de MixerNode
+### Entrées du nœud Mélangeur
 
-| Entrée | Valeur d'office | Plage proposée | Rôle |
-|---|---|---|---|
-| `in_1` | `0` | `0` à `1` | Valeur 1. |
-| `in_2` | `0` | `0` à `1` | Valeur 2. |
-| `in_3` | `0` | `0` à `1` | Valeur 3. |
-| `in_4` | `0` | `0` à `1` | Valeur 4. |
-| `mode` | `0` | `0` à `1` | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |
-| `w_1` | `1` | `0` à `2` | Poids de la valeur 1, pour weighted. |
-| `w_2` | `1` | `0` à `2` | Poids de la valeur 2, pour weighted. |
-| `w_3` | `1` | `0` à `2` | Poids de la valeur 3, pour weighted. |
-| `w_4` | `1` | `0` à `2` | Poids de la valeur 4, pour weighted. |
-| `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
-
-### Sorties de MixerNode
-
-| Sortie | Rôle |
-|---|---|
-| `out` | Résultat. |
-
-### Réglages de MixerNode
-
-| Réglage | À l'écran | Genre | Valeur d'office | Rôle |
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| `mode` | Mode | choix : `average`, `max`, `min`, `sum`, `weighted` | `average` | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |
+| Entrée 1 | `in_1` | `0` | `0` à `1` | Valeur 1. |
+| Entrée 2 | `in_2` | `0` | `0` à `1` | Valeur 2. |
+| Entrée 3 | `in_3` | `0` | `0` à `1` | Valeur 3. |
+| Entrée 4 | `in_4` | `0` | `0` à `1` | Valeur 4. |
+| Mode | `mode` | `0` | `0` à `1` | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |
+| Poids 1 | `w_1` | `1` | `0` à `2` | Poids de la valeur 1, pour weighted. |
+| Poids 2 | `w_2` | `1` | `0` à `2` | Poids de la valeur 2, pour weighted. |
+| Poids 3 | `w_3` | `1` | `0` à `2` | Poids de la valeur 3, pour weighted. |
+| Poids 4 | `w_4` | `1` | `0` à `2` | Poids de la valeur 4, pour weighted. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Mélangeur
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Sortie | `out` | Résultat. |
+
+### Réglages du nœud Mélangeur
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Mode | `mode` | choix : Moyenne (`average`), Maximum (`max`), Minimum (`min`), Somme (`sum`), Somme pondérée (`weighted`) | Moyenne | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |

@@ -1,4 +1,5 @@
 #include "ControlsNode.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <cctype>
@@ -22,10 +23,10 @@ std::vector<ControlsNode::Knob> ControlsNode::read(const std::string& knobs) {
         std::string id;
         for (const char c : label) id += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '_';
         if (std::any_of(list.begin(), list.end(), [&](const Knob& k) { return k.id == id; }) || id == "enabled" || id == "knobs")
-            throw std::runtime_error("the control \"" + label + "\" cannot be named twice, or like a setting every node has");
+            throw std::runtime_error(trWith("the control \"{}\" cannot be named twice, or like a setting every node has", label));
         list.push_back({id, label, equal == std::string::npos ? 0.5f : std::clamp(std::stof(part.substr(equal + 1)), 0.0f, 1.0f)});
     }
-    if (list.size() > kMost) throw std::runtime_error("at most " + std::to_string(kMost) + " controls");
+    if (list.size() > kMost) throw std::runtime_error(trWith("at most {} controls", kMost));
     return list;
 }
 

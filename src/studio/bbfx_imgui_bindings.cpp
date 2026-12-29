@@ -1,4 +1,5 @@
 #include "bbfx_imgui_bindings.h"
+#include "../core/Language.h"
 
 #include <cstdint>
 #include <iostream>
@@ -222,7 +223,7 @@ void registerImguiBindings(sol::state& lua) {
         const auto id = pictureOf(name, known);
         if (id) ImGui::Image(id, ImVec2(w, h));
         else if (known) ImGui::Dummy(ImVec2(w, h));
-        else ImGui::TextDisabled("<texture '%s' not found>", name.c_str());
+        else ImGui::TextDisabled(tr("<texture '%s' not found>"), name.c_str());
         return id != ImTextureID{};
     };
     ui["plotLines"] = [](const std::string& label, sol::table values,

@@ -65,15 +65,15 @@ try {
   controle("mots surlignés, accents compris", await js(`[...document.querySelectorAll("#resultats mark")].some(m => m.textContent.toLowerCase() === "kaléido")`));
   await touche("ArrowDown"); await touche("Escape");
   controle("Échap ferme la recherche", await js(`document.querySelector("#resultats").hidden`));
-  const attendus = { "midi learn": /guide\/midi/, "MidiInputNode": /noeuds-entrees\.html#midiinputnode/, "échap": /raccourcis/, "ECHAP": /raccourcis/, "perlin_pulse": /presets/, "art net": /dmx|artnet/, "fondu": /performance/,
-                     "ou sont mes fichiers": /reglages-fichiers/, "timeline": /timeline\.html/, "mettre en pause": /timeline|raccourcis/, "comment enregistrer une vidéo": /export|video/, "caméra qui tourne": /camera|presets/, "dmx": /guide\/dmx/, "node": /./, "ShaderFxNode": /#shaderfxnode/, "plugin droits": /securite|plugins/, "export ffmpeg": /export/, "œufs": null, "zzzz": null };
+  const attendus = { "midi learn": /guide\/midi/, "MidiInputNode": /noeuds-entrees\.html#.*midiinputnode/, "échap": /raccourcis/, "ECHAP": /raccourcis/, "perlin_pulse": /presets/, "art net": /dmx|artnet/, "fondu": /performance/,
+                     "ou sont mes fichiers": /reglages-fichiers/, "timeline": /timeline\.html/, "mettre en pause": /timeline|raccourcis/, "comment enregistrer une vidéo": /export|video/, "caméra qui tourne": /camera|presets/, "dmx": /guide\/dmx/, "node": /./, "ShaderFxNode": /#.*shaderfxnode/, "plugin droits": /securite|plugins/, "export ffmpeg": /export/, "œufs": null, "zzzz": null };
   for (const [mots, modele] of Object.entries(attendus)) {
     const premier = await js(`(() => { const c = document.querySelector("#recherche"); c.value = ${JSON.stringify(mots)}; c.dispatchEvent(new Event("input")); return [...document.querySelectorAll("#resultats a")].slice(0, 4).map(a => a.getAttribute("href")); })()`);
     controle(`recherche « ${mots} »`, modele ? premier.some(u => modele.test(u)) : !premier.length, "-> " + (premier.join("  ") || "rien"));
   }
   await js(`(() => { const c = document.querySelector("#recherche"); c.value = "LightNode"; c.focus(); c.dispatchEvent(new Event("input")); })()`);
   const suite = new Promise(r => { charge = r; }); await touche("Enter"); await suite; await pause(200);
-  controle("Entrée ouvre le résultat", (await js("location.href")).endsWith("reference/noeuds-scene.html#lightnode"), await js("location.hash + ' à ' + Math.round(document.getElementById('lightnode').getBoundingClientRect().top) + ' points du haut'"));
+  controle("Entrée ouvre le résultat", (await js("location.href")).match(/reference\/noeuds-scene\.html#.*lightnode$/) !== null, await js("location.hash + ' à ' + Math.round(document.getElementById(decodeURIComponent(location.hash.slice(1))).getBoundingClientRect().top) + ' points du haut'"));
   await photo("noeud_ouvert");
 
   // 3. Thème, gardé d'une page à l'autre.

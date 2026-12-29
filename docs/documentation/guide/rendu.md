@@ -4,12 +4,12 @@ Avec le rendu à grande dynamique, les lumières fortes débordent en halo, les 
 
 ## Choisir le rendu
 
-Ouvre **Connect > Look**. **Image** propose :
+Ouvre **Connecter > Look**. **Image** propose :
 
 | Choix | Pour |
 |---|---|
-| **High dynamic range** | Les nouveaux projets : halo, ambiances, ombres douces, brume. |
-| **Classic (3.5)** | Garder l'image exacte d'un projet d'avant. |
+| **HDR** | Les nouveaux projets : halo, ambiances, ombres douces, brume. |
+| **Classique (3.5)** | Garder l'image exacte d'un projet d'avant. |
 
 ![Le panneau Look.](../images/p_look.webp)
 *Le panneau Look.*
@@ -20,71 +20,71 @@ Le panneau **Look** agit sur toute l'image.
 
 | Réglage | Effet |
 |---|---|
-| **Exposure** | Éclaircit ou assombrit. |
-| **Auto exposure** | Suit la luminosité de la scène, comme l'œil. |
-| **Glow**, **Glow threshold**, **Glow size** | Le halo autour des parties claires : sa force, à partir de quelle clarté, sa largeur. |
-| **Mood**, **Mood amount** | Une ambiance de couleurs, et sa force. |
-| **Temperature**, **Tint** | Du froid au chaud, du vert au magenta. |
-| **Contrast**, **Saturation** | L'écart entre clair et sombre, la vivacité des couleurs. À 0, **Saturation** donne du noir et blanc. |
-| **Smooth edges** | Adoucit les contours en escalier. |
-| **Grain**, **Vignette**, **Aberration** | Le grain du film, les coins sombres, les franges de couleur sur les bords. |
-| **Contact shade**, **Shade size** | L'ombre dans les creux et là où deux objets se touchent. |
+| **Exposition** | Éclaircit ou assombrit. |
+| **Exposition automatique** | Suit la luminosité de la scène, comme l'œil. |
+| **Halo**, **Seuil du halo**, **Taille du halo** | Le halo autour des parties claires : sa force, à partir de quelle clarté, sa largeur. |
+| **Ambiance**, **Intensité de l'ambiance** | Une ambiance de couleurs, et sa force. |
+| **Température**, **Teinte** | Du froid au chaud, du vert au magenta. |
+| **Contraste**, **Saturation** | L'écart entre clair et sombre, la vivacité des couleurs. À 0, **Saturation** donne du noir et blanc. |
+| **Bords lissés** | Adoucit les contours en escalier. |
+| **Grain**, **Vignettage**, **Aberration** | Le grain du film, les coins sombres, les franges de couleur sur les bords. |
+| **Ombre de contact**, **Taille de l'ombre** | L'ombre dans les creux et là où deux objets se touchent. |
 
-Les douze ambiances : **Cold night**, **Dawn**, **Black gold**, **Neon**, **Cathedral**, **Steel**, **Ember**, **Deep sea**, **Old film**, **Black and white**, **Acid**, **Powder pink**.
+Les douze ambiances : **Nuit froide**, **Aube**, **Or noir**, **Néon**, **Cathédrale**, **Acier**, **Braise**, **Abysses**, **Vieux film**, **Noir et blanc**, **Acide**, **Rose poudré**.
 
-![Le même buste sans ambiance, puis avec Black gold, Neon et Old film.](../images/ambiances.webp)
-*Le même buste sans ambiance, puis avec Black gold, Neon et Old film.*
+![Le même buste sans ambiance, puis avec Or noir, Néon et Vieux film.](../images/ambiances.webp)
+*Le même buste sans ambiance, puis avec Or noir, Néon et Vieux film.*
 
-Un clic droit sur un réglage lui rend sa valeur de départ. **Reset everything** les remet tous.
+Un clic droit sur un réglage lui rend sa valeur de départ. **Tout remettre d'origine** les remet tous.
 
-**Color table** applique une table de couleurs faite dans un logiciel d'étalonnage : un fichier `.cube`, ou une image en bande. Range le fichier dans un dossier du projet, écris son nom, puis valide avec **Entrée**. **Table amount** règle sa force.
+**Table de couleurs** applique une table de couleurs faite dans un logiciel d'étalonnage : un fichier `.cube`, ou une image en bande. Range le fichier dans un dossier du projet, écris son nom, puis valide avec **Entrée**. **Intensité de la table** règle sa force.
 
-Pour animer ces réglages, ou donner son propre ton à une scène, ajoute l'effet d'image `Look` avec un [PostProcessNode](effets-image.md). Une scène qui a le sien ne suit plus le panneau.
+Pour animer ces réglages, ou donner son propre ton à une scène, ajoute l'effet d'image **Look** avec un nœud [Effet d'image (shader)](effets-image.md). Une scène qui a le sien ne suit plus le panneau.
 
 ## Éclairer avec un lieu
 
-Un `EnvironmentNode` entoure la scène d'un lieu : il l'éclaire et se reflète dans les métaux.
+Un nœud **Lieu** entoure la scène d'un lieu : il l'éclaire et se reflète dans les métaux.
 
 | Réglage | Effet |
 |---|---|
-| **Surroundings** | Le lieu, à choisir parmi douze. Quatre studios : `studio_softbox`, `studio_neon`, `studio_rim`, `studio_dusk`. Huit vrais lieux : ciel en feu, ville la nuit, désert, église, nuit sans lune, deux studios photo, Venise au couchant. |
-| **Strength** | La force de sa lumière. |
+| **Alentours** | Le lieu, à choisir parmi douze. Quatre studios : **Studio, boîte à lumière**, **Studio, néons**, **Studio, contre-jour**, **Studio, crépuscule**. Huit vrais lieux : ciel en feu, ville la nuit, désert, église, nuit sans lune, deux studios photo, Venise au couchant. |
+| **Force** | La force de sa lumière. |
 | **Rotation** | Le fait tourner. |
-| **Ambient** | Une lumière égale, ajoutée partout. |
-| **Background**, **Background blur** | Montre le lieu derrière la scène, plus ou moins flou. À 0, il reste caché. |
+| **Lumière ambiante** | Une lumière égale, ajoutée partout. |
+| **Fond**, **Flou du fond** | Montre le lieu derrière la scène, plus ou moins flou. À 0, il reste caché. |
 
-> Sans `EnvironmentNode`, un studio neutre éclaire déjà les [matières physiques](matieres-textures.md) : fort si la scène n'a aucune lampe, faible si elle en a. Il ne se règle pas. Ajoute un `EnvironmentNode` pour choisir le lieu, ses reflets et sa force.
+> Sans **Lieu**, un studio neutre éclaire déjà les [matières physiques](matieres-textures.md) : fort si la scène n'a aucune lampe, faible si elle en a. Il ne se règle pas. Ajoute un nœud **Lieu** pour choisir le lieu, ses reflets et sa force.
 
 ### Un sol
 
-Le même nœud pose un sol. **Floor** choisit sa matière : `Black Mirror` pour un miroir noir, `Wet Asphalt` pour une rue mouillée.
+Le même nœud pose un sol. **Sol** choisit sa matière : `Black Mirror` pour un miroir noir, `Wet Asphalt` pour une rue mouillée.
 
 ![Un sol Black Mirror.](../images/sol_miroir.webp)
 *Un sol Black Mirror.*
 
 | Réglage | Effet |
 |---|---|
-| **Floor height**, **Floor size** | Sa hauteur, et jusqu'où il va avant de se fondre dans le noir. |
-| **Floor mirror** | Combien la scène s'y reflète. |
-| **Floor gloss** | De mat, à 0, à parfaitement lisse, à 2. |
-| **Floor relief** | La force de ses bosses. |
+| **Hauteur du sol**, **Taille du sol** | Sa hauteur, et jusqu'où il va avant de se fondre dans le noir. |
+| **Reflet du sol** | Combien la scène s'y reflète. |
+| **Brillant du sol** | De mat, à 0, à parfaitement lisse, à 2. |
+| **Relief du sol** | La force de ses bosses. |
 
 ## La brume
 
-Un `FogNode` met de l'air dans l'image. **Type** choisit comment la brume épaissit avec la distance ; `none` l'arrête, mais garde les réglages ci-dessous.
+Un nœud **Brume** met de l'air dans l'image. **Sorte de brume** choisit comment la brume épaissit avec la distance ; **Aucune** l'arrête, mais garde les réglages ci-dessous.
 
 | Réglage | Effet |
 |---|---|
-| **Density** | L'épaisseur, pour `exp` et `exp2`. |
-| **Start**, **End** | Où la brume commence et finit, pour `linear`. |
-| **Ground mist**, **Mist height** | Une nappe au sol, et sa hauteur. |
-| **Patches**, **Drift** | D'une couche régulière à des lambeaux, et leur vitesse. |
-| **Dust** | Combien les faisceaux de lumière se voient dans l'air. |
+| **Densité** | L'épaisseur, pour **Exponentielle** et **Exponentielle forte**. |
+| **Début**, **Fin** | Où la brume commence et finit, pour **Linéaire**. |
+| **Nappe au sol**, **Hauteur de la nappe** | Une nappe au sol, et sa hauteur. |
+| **Volutes**, **Dérive** | D'une couche régulière à des lambeaux, et leur vitesse. |
+| **Poussière** | Combien les faisceaux de lumière se voient dans l'air. |
 
-**Ground mist** et **Dust** ne se voient qu'avec le rendu à grande dynamique.
+**Nappe au sol** et **Poussière** ne se voient qu'avec le rendu à grande dynamique.
 
 ## Des couleurs qui vont ensemble
 
-Un `PaletteNode` donne trois couleurs accordées : `main`, la principale ; `accent`, qui tranche ; `deep`, très sombre, pour les fonds. Relie-les aux lampes, aux matières et aux particules.
+Un nœud **Palette** donne trois couleurs accordées : **Couleur principale** ; **Couleur d'accent**, qui tranche ; **Couleur sombre**, pour les fonds. Relie-les aux lampes, aux matières et aux particules.
 
-**Set 1** à **Set 4** choisissent quatre palettes parmi seize. **Place** passe de l'une à l'autre : tout ce qui est relié change de couleur en même temps. Relie-la à un curseur, ou à une courbe de la timeline.
+**Premier jeu** à **Quatrième jeu** choisissent quatre palettes parmi seize. **Place** passe de l'une à l'autre : tout ce qui est relié change de couleur en même temps. Relie-la à un curseur, ou à une courbe de la timeline.

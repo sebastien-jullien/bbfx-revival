@@ -1,4 +1,4 @@
-# BBFx v3.6.2 Plugin API reference
+# BBFx v3.7.0 Plugin API reference
 
 > **Audience** : plugin authors. Everything described here can be called from
 > a plugin's `init.lua` once the corresponding permission is granted. BBFx gives
@@ -604,6 +604,8 @@ valid is never put in place.
 - `bbfx.ui.image` shows a picture that nothing had loaded yet.
 - 3.6.2 adds no function. Plugins run on Linux too: write the names of your files with their exact
   capital letters and `/` between folders. `bbfx.fs.readFile` refuses a folder on both systems.
+- 3.7.0 adds no function. A plugin can bring its translations: see
+  [Translating a plugin](plugin-authoring-guide.md#translating-a-plugin).
 
 ## Best practices
 

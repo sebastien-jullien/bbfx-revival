@@ -459,6 +459,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* c = getClipPtr(nodeName);
         return c ? c->getDecodedCount() : -1;
     };
+    /// La prochaine image vidéo met `seconds` de plus à venir, comme sur un PC surchargé.
+    dbg["video_slow"] = [](double seconds) { TheoraClip::slowNext(static_cast<int>(seconds * 1000.0)); };
     dbg["video_is_reversed"] = [getClipPtr](const std::string& nodeName) -> bool {
         auto* c = getClipPtr(nodeName);
         return c ? c->isReversed() : false;

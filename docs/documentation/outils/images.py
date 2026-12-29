@@ -36,6 +36,7 @@ SCENES = {
     "p_midi_activity": "620:420:490:290", "p_midi_mapping": "680:420:460:290", "p_learn_panel": "900:490:60:60", "p_effect_rack": "480:544:560:220",
     "p_osc_browser": "560:240:520:310", "p_set_editor_segment": "620:460:490:270", "p_set_editor_lecture": "620:460:490:270",
     "p_compositor_stack": "420:280:590:290", "p_undo_history": "360:240:620:290", "p_scene_hierarchy": "340:260:630:260", "p_shader_gallery": "470:340:565:330",
+    "p_assistant": None, "p_settings_assistant": None,
     "p_plugin_manager": "720:480:60:60", "p_console": "760:420:420:290",
     "asset_browser": BAS, "asset_browser_2": BAS, "asset_browser_3": BAS,
     "dialogue_non_enregistre": "440:120:580:440", "dialogue_export": "522:448:539:275,drawbox=x=11:y=368:w=337:h=17:color=0x363636:t=fill", "palette_commandes": "680:420:460:150",
@@ -51,9 +52,28 @@ SCENES = {
 }
 # Vues de la scène seule : réduites, sans découpe.
 SEULES = ("rampe", "sol_miroir", "essaim", "galaxie", "titre", "rubans", "sculpture", "deforme", "mon_essaim", "ma_grotte")
-PANNEAUX = {"00_accueil": ("interface_origine", None), "p_settings": ("p_settings", "920:566:340:216,drawbox=x=310:y=478:w=604:h=18:color=0x242424:t=fill"), "p_shortcuts": ("p_shortcuts", "616:994:492:3"),
+PANNEAUX = {"00_accueil": ("interface_origine", None), "p_settings": ("p_settings", "920:566:340:216"), "p_shortcuts": ("p_shortcuts", "616:994:492:3"),
             "p_about": ("p_about", "345:142:627:429"), "p_community_browser": ("p_community_browser", "1100:620:60:60"),
             "p_plugin_errors": ("p_plugin_errors", "680:400:60:60")}
+
+
+def cadres(dossier):
+    """La place des fenêtres, telle que les scripts l'ont notée : la dernière prise l'emporte."""
+    notes = BRUT / dossier / "cadres.txt"
+    places = {}
+    for ligne in notes.read_text(encoding="utf-8").splitlines() if notes.exists() else []:
+        nom, x, y, w, h = ligne.split(" ")
+        x, y = max(0, int(x)), max(0, int(y))
+        if int(w) > 0:
+            places[nom] = f"{min(int(w), 1600 - x)}:{min(int(h), 1000 - y)}:{x}:{y}"
+    return places
+
+
+def suivie(nom, zone):
+    """La place notée remplace la découpe écrite ici ; ce qui suit la découpe (un chemin masqué) reste."""
+    if nom not in suivis:
+        return zone
+    return suivis[nom] + (zone[zone.index(","):] if zone and "," in zone else "")
 
 
 def convertir(source, cible, filtre, qualite):
@@ -74,11 +94,15 @@ def matieres(sorte):
 SHADERS = [l.split(" | ") for l in (SORTIE.parent / "donnees/shaders.txt").read_text(encoding="utf-8").splitlines() if " | " in l and l[0] != "#"]
 SORTES = {"matieres": matieres("objet"), "ciels": matieres("ciel"), "shaders": {n for n, genre, _ in SHADERS if genre != "rendu"}}
 travaux = []
+suivis = cadres("scenes")
 for nom, zone in SCENES.items():
+    zone = suivie(nom, zone)
     travaux.append((BRUT / "scenes" / f"{nom}.png", SORTIE / f"{nom}.webp", f"crop={zone}" if zone else None, 90))
 for nom in SEULES:
     travaux.append((BRUT / "scenes" / f"{nom}.png", SORTIE / f"{nom}.webp", "scale=960:-2", 88))
+suivis = cadres("panneaux")
 for nom, (cible, zone) in PANNEAUX.items():
+    zone = suivie(nom, zone)
     travaux.append((BRUT / "panneaux" / f"{nom}.png", SORTIE / f"{cible}.webp", f"crop={zone}" if zone else None, 90))
 for dossier, cible in (("v_presets", "presets"), ("v_templates", "modeles"), ("v_demos", "demos"), ("v_effets", "effets"), ("v_shaders", "shaders"), ("v_objets", "objets"), ("v_particules", "particules"),
                        ("v_matieres", "matieres"), ("v_ciels", "ciels")):

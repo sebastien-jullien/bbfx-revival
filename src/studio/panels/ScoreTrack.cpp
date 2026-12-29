@@ -1,4 +1,5 @@
 #include "ScoreTrack.h"
+#include "../../core/Language.h"
 
 #include "../ToastSystem.h"
 #include "../commands/CommandManager.h"
@@ -35,9 +36,9 @@ void ScoreTrack::edit(const std::string& title, const std::function<void(Score&)
 }
 
 void ScoreTrack::append() {
-    edit("Add a section", [](Score& score) {
+    edit(tr("Add a section"), [](Score& score) {
         ScoreSection section;
-        section.name = "Section " + std::to_string(score.sections.size() + 1);
+        section.name = trWith("Section {}", score.sections.size() + 1);
         if (!score.sections.empty()) section.bar = score.sections.back().bar + score.sections.back().bars;
         section.hue = std::fmod(static_cast<float>(score.sections.size()) * 0.17f + 0.55f, 1.0f);
         score.insert(std::move(section));
@@ -72,17 +73,17 @@ void ScoreTrack::render(const View& view) {
     auto* draw = ImGui::GetWindowDrawList();
     const ImU32 label = IM_COL32(150, 150, 150, 220);
     if (!Music::instance().getPath().empty()) {
-        draw->AddText({view.pos.x - view.header + 4.0f, top + 9.0f}, label, "Track");
+        draw->AddText({view.pos.x - view.header + 4.0f, top + 9.0f}, label, tr("Track"));
         draw->PushClipRect({view.pos.x, top}, {view.pos.x + view.width, top + kTrackHeight}, true);
         drawTrack(view, top);
         draw->PopClipRect();
         top += kTrackHeight;
     }
     mTop = top;
-    draw->AddText({view.pos.x - view.header + 4.0f, top + 8.0f}, label, "Sections");
+    draw->AddText({view.pos.x - view.header + 4.0f, top + 8.0f}, label, tr("Sections"));
     ImGui::SetCursorScreenPos({view.pos.x - 24.0f, top + 5.0f});
     if (ImGui::SmallButton("+##section")) append();
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add a section after the last one");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Add a section after the last one"));
     ImGui::PushClipRect({view.pos.x, top}, {view.pos.x + view.width, top + kSectionHeight}, true);
     drawSections(view, top);
     ImGui::PopClipRect();
@@ -100,7 +101,7 @@ void ScoreTrack::drawTrack(const View& view, float top) const {
     if (!music.isReady()) {
         const bool lost = !music.isLoading();
         draw->AddText({view.pos.x + 6.0f, top + 9.0f}, lost ? IM_COL32(255, 110, 90, 255) : IM_COL32(200, 200, 200, 255),
-                      lost ? ("Missing: " + music.getPath()).c_str() : "Loading...");
+                      lost ? trWith("Missing: {}", music.getPath()).c_str() : tr("Loading..."));
         return;
     }
     // Grave, médium et aigu superposés, du plus large au plus fin.
@@ -124,7 +125,7 @@ void ScoreTrack::drawTrack(const View& view, float top) const {
     }
     if (!music.isAnalyzed()) {
         char text[48];
-        std::snprintf(text, sizeof(text), "Listening to the track... %d%%", static_cast<int>(music.getProgress() * 100.0f));
+        std::snprintf(text, sizeof(text), tr("Listening to the track... %d%%"), static_cast<int>(music.getProgress() * 100.0f));
         draw->AddText({view.pos.x + 6.0f, top + 9.0f}, IM_COL32(230, 230, 230, 255), text);
     }
 }
@@ -139,7 +140,7 @@ void ScoreTrack::drawSections(const View& view, float top) {
     const double now = RootTimeNode::instance() ? RootTimeNode::instance()->getExactBeat() : 0.0;
     const int playing = score.sectionAt(now);
     if (score.sections.empty())
-        draw->AddText({view.pos.x + 6.0f, top + 8.0f}, IM_COL32(130, 130, 130, 220), "No section yet: press +, or double-click here.");
+        draw->AddText({view.pos.x + 6.0f, top + 8.0f}, IM_COL32(130, 130, 130, 220), tr("No section yet: press +, or double-click here."));
 
     bool overSection = false;
     for (int i = 0; i < static_cast<int>(score.sections.size()); ++i) {
@@ -151,7 +152,7 @@ void ScoreTrack::drawSections(const View& view, float top) {
         draw->AddRectFilled({x0 + 1, top}, {x1 - 1, bottom}, tint(s.hue, 0.65f, i == playing ? 0.75f : 0.45f, 230), 3.0f);
         draw->AddRect({x0 + 1, top}, {x1 - 1, bottom}, blink ? IM_COL32(255, 230, 60, 255) : i == mSelected ? IM_COL32(255, 255, 255, 230) : IM_COL32(255, 255, 255, 70), 3.0f, 0, blink ? 2.5f : 1.0f);
         draw->PushClipRect({x0, top}, {x1 - 4, bottom}, true);
-        draw->AddText({x0 + 6, top + 1}, IM_COL32(255, 255, 255, 240), s.name.c_str());
+        draw->AddText({x0 + 6, top + 1}, IM_COL32(255, 255, 255, 240), Language::instance().partName(s.name).c_str());
         if (!s.scene.empty()) {
             const bool known = SceneNode::find(s.scene) != nullptr;
             const std::string text = s.transition == "cut" ? s.scene : s.scene + "  (" + s.transition + ")";
@@ -177,12 +178,12 @@ void ScoreTrack::drawSections(const View& view, float top) {
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) jumpTo(s.name);
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                 mSelected = i;
-                std::snprintf(mName, sizeof(mName), "%s", s.name.c_str());
+                std::snprintf(mName, sizeof(mName), "%s", Language::instance().partName(s.name).c_str());
                 ImGui::OpenPopup("SectionMenu");
             }
             if (part == Drag::Part::Whole && ImGui::IsItemHovered() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
-                ImGui::SetTooltip("%s: bars %d to %d\nDouble-click: go there at the end of the bar. Right-click: scene, shots, patterns.",
-                                  s.name.c_str(), s.bar + 1, s.bar + s.bars);
+                ImGui::SetTooltip(tr("%s: bars %d to %d\nDouble-click: go there at the end of the bar. Right-click: scene, shots, patterns."),
+                                  Language::instance().partName(s.name).c_str(), s.bar + 1, s.bar + s.bars);
         };
         // Les bords d'abord : ils passent devant le corps.
         grab("left", x0, x0 + kEdge, Drag::Part::Left);
@@ -219,8 +220,8 @@ void ScoreTrack::drawSections(const View& view, float top) {
             score = moved;
         } else {
             score = mDrag->before;
-            const std::string name = from.name;
-            edit(mDrag->part == Drag::Part::Whole ? "Move " + name : "Resize " + name, [&](Score& s) { s = moved; });
+            const std::string name = from.name, shown = Language::instance().partName(name);
+            edit(mDrag->part == Drag::Part::Whole ? trWith("Move {}", shown) : trWith("Resize {}", shown), [&](Score& s) { s = moved; });
             mSelected = score.find(name);
             mDrag.reset();
         }
@@ -230,9 +231,9 @@ void ScoreTrack::drawSections(const View& view, float top) {
     const ImVec2 mouse = ImGui::GetMousePos();
     if (!overSection && !mDrag && ImGui::IsWindowHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
         mouse.y >= top && mouse.y < bottom && mouse.x >= view.pos.x && mouse.x < view.pos.x + view.width)
-        edit("Add a section", [&](Score& s) {
+        edit(tr("Add a section"), [&](Score& s) {
             ScoreSection section;
-            section.name = "Section " + std::to_string(s.sections.size() + 1);
+            section.name = trWith("Section {}", s.sections.size() + 1);
             section.bar = static_cast<int>(view.beat(mouse.x) / Score::kBeatsPerBar);
             section.bars = 4;
             section.hue = std::fmod(static_cast<float>(s.sections.size()) * 0.17f + 0.55f, 1.0f);
@@ -259,36 +260,36 @@ void ScoreTrack::menu() {
     const int index = mSelected;
     if (index < 0 || index >= static_cast<int>(score.sections.size())) { ImGui::EndPopup(); return; }
     const ScoreSection s = score.sections[index];
-    const auto change = [&](const std::string& title, const std::function<void(ScoreSection&)>& what) {
-        edit(title + " " + s.name, [&](Score& all) { what(all.sections[index]); });
+    const auto change = [&](const char* title, const std::function<void(ScoreSection&)>& what) {
+        edit(trWith(title, Language::instance().partName(s.name)), [&](Score& all) { what(all.sections[index]); });
     };
 
     ImGui::SetNextItemWidth(200.0f);
-    if (ImGui::InputText("Name", mName, sizeof(mName), ImGuiInputTextFlags_EnterReturnsTrue) && mName[0]) {
-        edit("Rename " + s.name, [&](Score& all) { all.rename(index, mName); });
+    if (ImGui::InputText(trLabel("Name"), mName, sizeof(mName), ImGuiInputTextFlags_EnterReturnsTrue) && mName[0]) {
+        edit(trWith("Rename {}", Language::instance().partName(s.name)), [&](Score& all) { all.rename(index, Language::instance().partCalled(mName)); });
         ImGui::CloseCurrentPopup();
     }
     static float hue = 0.0f;
     if (ImGui::IsWindowAppearing()) hue = s.hue;
     ImGui::SetNextItemWidth(200.0f);
     ImGui::PushStyleColor(ImGuiCol_SliderGrab, tint(hue, 0.7f, 0.9f, 255));
-    ImGui::SliderFloat("Color", &hue, 0.0f, 1.0f, "");
+    ImGui::SliderFloat(trLabel("Color"), &hue, 0.0f, 1.0f, "");
     ImGui::PopStyleColor();
-    if (ImGui::IsItemDeactivatedAfterEdit()) change("Color of", [](ScoreSection& all) { all.hue = hue; });
+    if (ImGui::IsItemDeactivatedAfterEdit()) change(trLater("Color of {}"), [](ScoreSection& all) { all.hue = hue; });
 
-    ImGui::SeparatorText("On screen");
+    ImGui::SeparatorText(tr("On screen"));
     ImGui::SetNextItemWidth(200.0f);
-    if (ImGui::BeginCombo("Scene", s.scene.empty() ? "(the one before goes on)" : s.scene.c_str())) {
-        if (ImGui::Selectable("(the one before goes on)", s.scene.empty())) change("Scene of", [](ScoreSection& all) { all.scene.clear(); });
+    if (ImGui::BeginCombo(trLabel("Scene"), s.scene.empty() ? tr("(the one before goes on)") : s.scene.c_str())) {
+        if (ImGui::Selectable(trLabel("(the one before goes on)"), s.scene.empty())) change(trLater("Scene of {}"), [](ScoreSection& all) { all.scene.clear(); });
         for (const auto& name : Animator::instance()->getRegisteredNodeNames())
-            if (SceneNode::find(name) && ImGui::Selectable(name.c_str(), name == s.scene)) change("Scene of", [&](ScoreSection& all) { all.scene = name; });
+            if (SceneNode::find(name) && ImGui::Selectable(name.c_str(), name == s.scene)) change(trLater("Scene of {}"), [&](ScoreSection& all) { all.scene = name; });
         ImGui::EndCombo();
     }
     if (!s.scene.empty()) {
         ImGui::SetNextItemWidth(200.0f);
-        if (ImGui::BeginCombo("Transition", s.transition.c_str())) {
+        if (ImGui::BeginCombo(trLabel("Transition"), Language::instance().choiceName("Score", s.transition).c_str())) {
             for (const auto& kind : transitionNames())
-                if (ImGui::Selectable(kind.c_str(), kind == s.transition)) change("Transition of", [&](ScoreSection& all) {
+                if (ImGui::Selectable(Language::instance().choiceLabel("Score", kind).c_str(), kind == s.transition)) change(trLater("Transition of {}"), [&](ScoreSection& all) {
                     all.transition = kind;
                     if (kind != "cut" && all.transitionBeats <= 0.0) all.transitionBeats = Score::kBeatsPerBar;
                 });
@@ -298,17 +299,17 @@ void ScoreTrack::menu() {
             static float beats = 0.0f;
             if (!ImGui::IsAnyItemActive()) beats = static_cast<float>(s.transitionBeats);
             ImGui::SetNextItemWidth(200.0f);
-            ImGui::SliderFloat("Beats", &beats, 0.0f, 32.0f, "%.1f");
-            if (ImGui::IsItemDeactivatedAfterEdit()) change("Transition of", [](ScoreSection& all) { all.transitionBeats = std::round(beats * 2.0f) / 2.0f; });
+            ImGui::SliderFloat(trLabel("Beats"), &beats, 0.0f, 32.0f, "%.1f");
+            if (ImGui::IsItemDeactivatedAfterEdit()) change(trLater("Transition of {}"), [](ScoreSection& all) { all.transitionBeats = std::round(beats * 2.0f) / 2.0f; });
         }
     }
 
-    ImGui::SeparatorText("Shots and animations");
+    ImGui::SeparatorText(tr("Shots and animations"));
     for (int k = 0; k < static_cast<int>(s.shots.size()); ++k) {
         ImGui::PushID(k);
-        ImGui::Text("Bar %.4g: %s", s.shots[k].beat / Score::kBeatsPerBar + 1.0, s.shots[k].node.c_str());
+        ImGui::Text(tr("Bar %.4g: %s"), s.shots[k].beat / Score::kBeatsPerBar + 1.0, s.shots[k].node.c_str());
         ImGui::SameLine();
-        if (ImGui::SmallButton("Remove")) change("Shots of", [&](ScoreSection& all) { all.shots.erase(all.shots.begin() + k); });
+        if (ImGui::SmallButton(trLabel("Remove"))) change(trLater("Shots of {}"), [&](ScoreSection& all) { all.shots.erase(all.shots.begin() + k); });
         ImGui::PopID();
     }
     static int atBar = 1;
@@ -316,43 +317,43 @@ void ScoreTrack::menu() {
     if (ImGui::InputInt("##atBar", &atBar)) atBar = std::clamp(atBar, 1, s.bars);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(200.0f);
-    if (ImGui::BeginCombo("Add at this bar", "Choose...")) {
+    if (ImGui::BeginCombo(trLabel("Add at this bar"), tr("Choose..."))) {
         const auto names = launchable();
         for (const auto& name : names)
-            if (ImGui::Selectable(name.c_str())) change("Shots of", [&](ScoreSection& all) {
+            if (ImGui::Selectable(name.c_str())) change(trLater("Shots of {}"), [&](ScoreSection& all) {
                 all.shots.push_back({name, static_cast<double>((std::min(atBar, all.bars) - 1) * Score::kBeatsPerBar)});
                 std::stable_sort(all.shots.begin(), all.shots.end(), [](const auto& a, const auto& b) { return a.beat < b.beat; });
             });
-        if (names.empty()) ImGui::TextDisabled("Nothing to launch: add a shot or an animation node");
+        if (names.empty()) ImGui::TextDisabled(tr("Nothing to launch: add a shot or an animation node"));
         ImGui::EndCombo();
     }
 
     std::vector<std::string> sequencers;
     for (const auto& name : Animator::instance()->getRegisteredNodeNames())
         if (dynamic_cast<StepSequencerNode*>(Animator::instance()->getRegisteredNode(name))) sequencers.push_back(name);
-    if (!sequencers.empty()) ImGui::SeparatorText("Patterns");
+    if (!sequencers.empty()) ImGui::SeparatorText(tr("Patterns"));
     for (const auto& name : sequencers) {
         const auto it = std::find_if(s.patterns.begin(), s.patterns.end(), [&](const auto& p) { return p.node == name; });
         ImGui::SetNextItemWidth(200.0f);
-        if (!ImGui::BeginCombo(name.c_str(), it == s.patterns.end() ? "(unchanged)" : it->pattern.c_str())) continue;
+        if (!ImGui::BeginCombo(name.c_str(), it == s.patterns.end() ? tr("(unchanged)") : it->pattern.c_str())) continue;
         const auto choose = [&](const std::string& pattern) {
-            change("Patterns of", [&](ScoreSection& all) {
+            change(trLater("Patterns of {}"), [&](ScoreSection& all) {
                 std::erase_if(all.patterns, [&](const auto& p) { return p.node == name; });
                 if (!pattern.empty()) all.patterns.push_back({name, pattern});
             });
         };
-        if (ImGui::Selectable("(unchanged)", it == s.patterns.end())) choose("");
+        if (ImGui::Selectable(trLabel("(unchanged)"), it == s.patterns.end())) choose("");
         for (const auto& pattern : StepSequencerNode::patternNames())
             if (ImGui::Selectable(pattern.c_str(), it != s.patterns.end() && it->pattern == pattern)) choose(pattern);
         ImGui::EndCombo();
     }
 
     ImGui::Separator();
-    if (ImGui::MenuItem("Go there at the end of the bar")) jumpTo(s.name);
-    if (ImGui::MenuItem("Loop this section") && onLoop) onLoop(s.start(), s.start() + s.length());
-    if (ImGui::MenuItem("Duplicate")) edit("Duplicate " + s.name, [&](Score& all) { all.duplicate(index); });
-    if (ImGui::MenuItem("Delete")) {
-        edit("Delete " + s.name, [&](Score& all) { all.erase(index); });
+    if (ImGui::MenuItem(trLabel("Go there at the end of the bar"))) jumpTo(s.name);
+    if (ImGui::MenuItem(trLabel("Loop this section")) && onLoop) onLoop(s.start(), s.start() + s.length());
+    if (ImGui::MenuItem(trLabel("Duplicate"))) edit(trWith("Duplicate {}", Language::instance().partName(s.name)), [&](Score& all) { all.duplicate(index); });
+    if (ImGui::MenuItem(trLabel("Delete"))) {
+        edit(trWith("Delete {}", Language::instance().partName(s.name)), [&](Score& all) { all.erase(index); });
         mSelected = -1;
     }
     ImGui::EndPopup();

@@ -1,9 +1,16 @@
 #include "TestHooks.h"
+#include "NodeTypeRegistry.h"
+#include "panels/PanelText.h"
+#include "../core/Language.h"
 
 #include "Debugger.h"
 #include "PresetLoader.h"
 #include "StudioApp.h"
+#include "SettingsManager.h"
 #include "SurfaceMap.h"
+#include "AssistantHooks.h"
+#include "assistant/Channel.h"
+#include "assistant/Tools.h"
 #include "OpenExternal.h"
 #include "StudioEngine.h"
 #include "LearnBindingManager.h"
@@ -740,6 +747,62 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
                                            "output", lua.create_table_with(1, soft.output.width, 2, soft.output.height)));
         return list;
     };
+    // Langue de l'interface. Sans nom, rend celle en place ; avec un nom, y passe.
+    dbg["language"] = [](sol::optional<std::string> code) {
+        auto& language = Language::instance();
+        if (code && !language.use(*code)) throw std::runtime_error("no language '" + *code + "'");
+        return language.code();
+    };
+    dbg["languages"] = [] {
+        std::vector<std::string> names;
+        for (const auto& c : Language::instance().choices()) names.push_back(c.code + " " + c.name);
+        return sol::as_table(names);
+    };
+    // Ce que choisirait un système qui demande ces langues, dans l'ordre : dbg.language_for("de-DE,fr-FR").
+    dbg["language_for"] = [](const std::string& wanted) {
+        std::vector<std::string> list;
+        std::stringstream in(wanted);
+        for (std::string one; std::getline(in, one, ',');) list.push_back(one);
+        return Language::instance().pick(list);
+    };
+    dbg["language_folder"] = [](const std::string& folder) { Language::instance().find(folder); };
+    dbg["tr"] = [](const std::string& english) { return tr(english); };
+    dbg["tr_label"] = [](const std::string& english) { return trLabel(english); };
+    dbg["tr_keys"] = [](const std::string& keys) { return std::string(trKeys(keys.c_str())); };
+    // Un libellé traduit garde-t-il son identité ?
+    dbg["same_id"] = [](const std::string& english) {
+        return ImHashStr(english.c_str()) == ImHashStr(trLabel(english).c_str()) && ImHashStr(english.c_str()) == ImHashStr(trLabel(english.c_str()));
+    };
+    // Nom affiché d'une sorte de nœud, d'une entrée, d'un choix ; et ce que trouve la recherche d'un nœud.
+    dbg["node_name"] = [](const std::string& type) { return Language::instance().nodeName(type); };
+    dbg["port_name"] = [](const std::string& type, const std::string& port) { return Language::instance().portName(type, port); };
+    dbg["choice_name"] = [](const std::string& type, const std::string& value) { return Language::instance().choiceName(type, value); };
+    dbg["port_help"] = [](const std::string& type, const std::string& port) { return Language::instance().portHelp(type, port, ""); };
+    dbg["find_types"] = [](const std::string& text) {
+        std::vector<std::string> found;
+        for (const auto& [category, types] : NodeTypeRegistry::instance().getByCategory())
+            for (const auto* one : types) if (containsText(Language::instance().searchable({one->typeName}), text)) found.push_back(one->typeName);
+        return sol::as_table(found);
+    };
+    // Textes affichés sans traduction : `true` commence le relevé, sans argument le rend.
+    dbg["untranslated"] = [](const sol::optional<bool>& watch) {
+        auto& language = Language::instance();
+        const auto found = language.missing();
+        if (watch) language.watchMissing(*watch);
+        return sol::as_table(found);
+    };
+    // Caractères d'un texte absents de la police.
+    dbg["missing_glyphs"] = [](const std::string& text) {
+        std::string missing;
+        ImFontBaked* font = ImGui::GetIO().Fonts->Fonts.front()->GetFontBaked(14.0f);
+        for (const char* c = text.c_str(); *c;) {
+            unsigned int code = 0;
+            const int size = ImTextCharFromUtf8(&code, c, nullptr);
+            if (code >= 32 && !font->FindGlyphNoFallback(static_cast<ImWchar>(code))) missing.append(c, size);
+            c += size;
+        }
+        return missing;
+    };
     dbg["user_folder"] = [](const std::string& name) { return UserPaths::documentsDir(name).generic_string(); };
     dbg["setting"] = [app](const std::string& name, float value) {
         auto settings = SettingsManager::instance().get();
@@ -799,6 +862,11 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         return panel ? std::make_tuple(panel->Pos.x, panel->Pos.y, panel->Size.x, panel->Size.y) : std::make_tuple(0.0f, 0.0f, 0.0f, 0.0f);
     };
     dbg["show_panel"] = [app](const std::string& name, bool on) { return app->showPanel(name, on); };
+    dbg["panels"] = [app] {
+        std::vector<std::string> names;
+        for (const auto& [name, shown] : app->panelSwitches()) names.push_back(name);
+        return sol::as_table(names);
+    };
     dbg["panel_visible"] = [](const std::string& name) {
         const auto* panel = ImGui::FindWindowByName(name.c_str());
         return panel != nullptr && panel->WasActive;
@@ -858,6 +926,59 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         if (on) app->showPerformanceMode(*on);
         return app->isPerformanceMode();
     };
+
+    // ── Outils de l'assistant ──────────────────────────────────────────
+    // Un outil demandé comme le ferait un programme d'IA, par les mêmes contrôles. Rend son numéro.
+    struct Asked {
+        std::shared_ptr<bool> dropped = std::make_shared<bool>(false);
+        std::optional<assistant::Reply> reply;
+        bool card = false;
+    };
+    static std::vector<std::shared_ptr<Asked>> sAsked;
+    dbg["tool"] = [app](const std::string& name, sol::object args, sol::optional<std::string> conversation, sol::optional<std::string> client) {
+        const auto asked = std::make_shared<Asked>();
+        assistant::Call call;
+        call.name = name;
+        call.args = args.get_type() == sol::type::table ? luaToJson(args) : nlohmann::json::object();
+        if (call.args.empty()) call.args = nlohmann::json::object();
+        call.conversation = conversation.value_or("");
+        call.client = client.value_or("test");
+        call.answer = [asked](assistant::Reply reply) { asked->reply = std::move(reply); };
+        call.waiting = [asked] { asked->card = true; };
+        call.dropped = asked->dropped;
+        app->getChannel().submit(std::move(call));
+        sAsked.push_back(asked);
+        return sAsked.size();
+    };
+    // Sa réponse ; rien tant qu'elle n'est pas venue.
+    dbg["tool_reply"] = [](std::size_t number, sol::this_state lua) -> std::optional<sol::table> {
+        const auto& asked = *sAsked.at(number - 1);
+        if (!asked.reply) return std::nullopt;
+        sol::table out(lua, sol::create);
+        out["ok"] = asked.reply->ok;
+        out["text"] = asked.reply->text;
+        out["code"] = asked.reply->code;
+        out["picture"] = asked.reply->picture;
+        out["said"] = asked.reply->said;
+        return out;
+    };
+    dbg["tool_waits_for_card"] = [](std::size_t number) { return sAsked.at(number - 1)->card; };
+    dbg["tool_drop"] = [](std::size_t number) { *sAsked.at(number - 1)->dropped = true; };
+    dbg["cards"] = [app](sol::this_state lua) {
+        sol::table out(lua, sol::create);
+        for (const auto* card : app->getTools().cards().list())
+            out.add(sol::state_view(lua).create_table_with("id", card->id, "title", card->title, "lines", sol::as_table(card->lines), "note", card->note, "code", card->code,
+                                                           "accept", card->accept, "client", card->client, "conversation", card->conversation, "left", app->getTools().cards().timeLeft(card->id)));
+        return out;
+    };
+    dbg["card_answer"] = [app](int id, bool accepted) { app->getTools().cards().answer(id, accepted ? assistant::Answer::Accepted : assistant::Answer::Refused); };
+    dbg["card_patience"] = [app](int seconds) { app->getTools().cards().patience = std::chrono::seconds(seconds); };
+    dbg["channel"] = [app](sol::this_state lua) {
+        const auto& channel = app->getChannel();
+        return sol::state_view(lua).create_table_with("open", channel.isOpen(), "port", channel.port(), "key", channel.key(), "file", channel.file().string(),
+                                                      "pictures", channel.pictures().string(), "journal", channel.journalFile().string(), "visitors", channel.visitors());
+    };
+    installAssistantHooks(dbg, app);
 
     // Image de la fenêtre entière, panneaux compris, prise à la prochaine image dessinée.
     dbg["window_shot"] = [](const std::string& path) { sWindowShot = path; };
@@ -1423,6 +1544,12 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         for (auto& [key, value] : names) list.push_back(value.as<std::string>());
         editor->autoLayoutNodes(list);
         return true;
+    };
+    dbg["node_rect"] = [app](const std::string& name, sol::this_state lua) -> std::optional<sol::table> {
+        float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        const auto* editor = app->getNodeEditorPanel();
+        if (!editor->wantedPosition(name, x, y) || !editor->shownSize(name, w, h)) return std::nullopt;
+        return sol::state_view(lua).create_table_with("x", x, "y", y, "w", w, "h", h);
     };
     dbg["node_pos"] = [app](const std::string& name) -> std::tuple<bool, float, float> {
         if (auto* editor = app ? app->getNodeEditorPanel() : nullptr)

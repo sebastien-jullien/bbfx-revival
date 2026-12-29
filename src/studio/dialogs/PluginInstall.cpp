@@ -1,4 +1,6 @@
 #include "PluginInstall.h"
+#include "../panels/PanelText.h"
+#include "../../core/Language.h"
 
 #include "PermissionPromptDialog.h"
 #include "../ToastSystem.h"
@@ -47,19 +49,19 @@ std::string sRemoving;   // plugin dont on demande s'il faut l'effacer
 
 std::string refusal(const CommunityIndexEntry& entry) {
     const auto& url = entry.downloadUrl;
-    if (url.empty()) return "it gives no address to download it";
+    if (url.empty()) return tr("it gives no address to download it");
     const auto starts = [&url](const char* with) { return url.rfind(with, 0) == 0; };
     // Ce même PC ne passe par aucun réseau : c'est ainsi qu'un auteur essaie son catalogue.
-    if (!starts("https://") && !starts("http://127.0.0.1:")) return "its address is not secure (https is required)";
+    if (!starts("https://") && !starts("http://127.0.0.1:")) return tr("its address is not secure (https is required)");
     const bool print = entry.sha256.size() == 64
         && std::all_of(entry.sha256.begin(), entry.sha256.end(), [](unsigned char c) { return std::isxdigit(c) != 0; });
-    if (!print) return "it gives no SHA-256 to compare the file with";
+    if (!print) return tr("it gives no SHA-256 to compare the file with");
     return {};
 }
 
 void fromCatalog(const CommunityIndexEntry& entry) {
-    if (const auto why = refusal(entry); !why.empty()) return say("Not installed: " + entry.name + ": " + why, ToastSeverity::Error);
-    say("Downloading " + entry.name + "...", ToastSeverity::Info);
+    if (const auto why = refusal(entry); !why.empty()) return say(trWith("Not installed: {}: {}", entry.name, why), ToastSeverity::Error);
+    say(trWith("Downloading {}...", entry.name), ToastSeverity::Info);
     HttpDownloadRequest request;
     request.url = entry.downloadUrl;
     request.destPath = freshPath("bbfx_download_", ".zip").string();
@@ -67,7 +69,7 @@ void fromCatalog(const CommunityIndexEntry& entry) {
     request.timeoutSeconds = 300;
     request.onComplete = [name = entry.name](bool ok, const std::string& path, const std::string& error) {
         if (ok) fromZip(path);
-        else say("Install failed: " + name + ": " + error, ToastSeverity::Error);
+        else say(trWith("Install failed: {}: {}", name, error), ToastSeverity::Error);
         std::error_code ec;
         fs::remove(path, ec);
     };
@@ -82,18 +84,18 @@ void fromZip(const fs::path& zip) {
     };
     const auto fail = [&cleanup](const std::string& why) {
         cleanup();
-        say("Install failed: " + why, ToastSeverity::Error);
+        say(trWith("Install failed: {}", why), ToastSeverity::Error);
     };
 
     std::string error;
     if (!ZipExtractor::extract(zip, folder, ZipExtractor::Options{}, error)) return fail(error);
     const fs::path root = pluginRoot(folder);
-    if (root.empty()) return fail("manifest.json not found in zip");
+    if (root.empty()) return fail(tr("manifest.json not found in zip"));
 
     std::ifstream file(root / "manifest.json");
     const auto document = nlohmann::json::parse(file, nullptr, false);
     file.close();
-    if (document.is_discarded()) return fail("manifest.json cannot be read");
+    if (document.is_discarded()) return fail(tr("manifest.json cannot be read"));
     const auto manifest = PluginManifest::fromJson(document, error);
     if (!manifest) return fail(error);
 
@@ -102,12 +104,12 @@ void fromZip(const fs::path& zip) {
             std::string why;
             const auto id = PluginManager::instance().installFromPath(root, &why);
             cleanup();
-            if (id.empty()) say("Install failed: " + why, ToastSeverity::Error);
-            else say("Installed '" + id + "'", ToastSeverity::Info);
+            if (id.empty()) say(trWith("Install failed: {}", why), ToastSeverity::Error);
+            else say(trWith("Installed '{}'", id), ToastSeverity::Info);
         },
         [cleanup] {
             cleanup();
-            say("Install cancelled", ToastSeverity::Info);
+            say(tr("Install cancelled"), ToastSeverity::Info);
         });
 }
 
@@ -120,21 +122,21 @@ void drawQuestion() {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     if (!ImGui::BeginPopupModal(kTitle, nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     auto& plugins = PluginManager::instance();
-    ImGui::Text("Remove \"%s\" from this PC?", sRemoving.c_str());
-    ImGui::TextDisabled("Its folder is deleted, with everything in it.");
+    ImGui::Text(tr("Remove \"%s\" from this PC?"), sRemoving.c_str());
+    ImGui::TextDisabled(tr("Its folder is deleted, with everything in it."));
     std::string stopped;
     for (const auto& id : plugins.runningUsersOf(sRemoving)) stopped += (stopped.empty() ? "" : ", ") + id;
-    if (!stopped.empty()) ImGui::TextDisabled("These plugins need it and stop: %s", stopped.c_str());
+    if (!stopped.empty()) ImGui::TextDisabled(tr("These plugins need it and stop: %s"), stopped.c_str());
     ImGui::Separator();
-    const bool cancel = ImGui::Button("Cancel", {120, 0});
+    const bool cancel = wideButton(trLabel("Cancel"), 120.0f);
     ImGui::SetItemDefaultFocus();
     ImGui::SameLine();
-    const bool remove = ImGui::Button("Remove", {120, 0});
+    const bool remove = wideButton(trLabel("Remove"), 120.0f);
     if (cancel || remove) {
         const auto id = std::exchange(sRemoving, {});
         ImGui::CloseCurrentPopup();
-        if (remove && plugins.uninstall(id)) say("Removed '" + id + "'", ToastSeverity::Info);
-        else if (remove) say("'" + id + "' could not be removed", ToastSeverity::Error);
+        if (remove && plugins.uninstall(id)) say(trWith("Removed '{}'", id), ToastSeverity::Info);
+        else if (remove) say(trWith("'{}' could not be removed", id), ToastSeverity::Error);
     }
     ImGui::EndPopup();
 }

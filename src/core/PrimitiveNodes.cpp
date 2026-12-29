@@ -1,4 +1,5 @@
 #include "PrimitiveNodes.h"
+#include "Language.h"
 #include "Animator.h"
 #include "KnownCode.h"
 #include "../studio/nodes/SceneObjectNode.h"
@@ -29,7 +30,7 @@ void LuaAnimationNode::holdSource(const std::string& body) {
     mSource = body;
     mHeld = true;
     mUpdateHook = sol::function();
-    setErrorText("Its Lua code was never allowed on this PC and does not run: allow it in the Inspector");
+    setErrorText(tr("Its Lua code was never allowed on this PC and does not run: allow it in the Inspector"));
 }
 
 bool LuaAnimationNode::setSource(sol::state_view lua, const std::string& body) {

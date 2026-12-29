@@ -28,6 +28,9 @@
 #include "panels/MasterViewPanel.h"
 #include "panels/AssetBrowserPanel.h"
 #include "panels/CommandPalette.h"
+#include "panels/DocumentationPanel.h"
+#include "panels/AssistantPanel.h"
+#include "panels/AssistantSetUp.h"
 #include "ShaderPreviewRenderer.h"
 #include "WarpWizard.h"
 #include "SurfaceMap.h"
@@ -58,6 +61,11 @@
 #include <chrono>
 #include <functional>
 
+namespace bbfx::assistant {
+class Channel;
+class Tools;
+}
+
 namespace bbfx {
 
 /// Top-level application class for BBFx Studio.
@@ -82,6 +90,7 @@ public:
     StudioEngine* getEngine() { return mEngine.get(); }
     /// Applique tout de suite les réglages qui viennent d'être enregistrés.
     void applySettings();
+    void applyLanguage();
     /// Ferme le Studio à la fin de l'image, avec ce code de sortie.
     void requestQuit(int exitCode = 0) { mRunning = false; mExitCode = exitCode; }
     /// Code rendu si le Studio s'arrête avant un `requestQuit` (essai interrompu).
@@ -109,8 +118,14 @@ public:
     /// à l'objet visé, à l'image suivante ; une seule annulation. `then` reçoit le nom du nœud créé.
     void addContent(const std::string& type, const std::string& value, const std::string& object = "",
                     std::function<void(const std::string&)> then = {});
+    /// Le même geste, tout de suite ; à appeler entre deux images. Rend le nom du nœud, ou rien.
+    std::string addContentNow(const std::string& type, const std::string& value, const std::string& object = "");
     /// Ouvre ou ferme un panneau par son nom du menu (tests). Faux si ce nom est inconnu.
     bool showPanel(const std::string& name, bool on);
+    /// Chaque panneau et ce qui l'ouvre, sous son nom anglais.
+    std::map<std::string, bool*> panelSwitches();
+    /// Tout ce que la palette de commandes propose, hors plugins.
+    void listCommands(std::vector<CommandPalette::Command>& list);
     PerformanceModePanel* getPerformanceModePanel() { return mPerformanceModePanel.get(); }
     /// Enregistre le projet sous ce nom. Rend false, après l'avoir affiché, en cas d'échec.
     bool saveProject(const std::string& path);
@@ -140,6 +155,8 @@ public:
     void requestTemplate(const std::string& name) { leaveProject([this, name] { openTemplate(name); }); }
     void requestDemo(const std::string& name)    { leaveProject([this, name] { openDemo(name); }); }
     void requestExit()                           { leaveProject([this] { mRunning = false; }); }
+    /// Fait `next` une fois réglé le sort d'un projet modifié.
+    void leaveProject(std::function<void()> next);
     /// Ctrl+S : demande un nom si le projet n'en a pas. Rend false s'il n'est pas enregistré.
     bool saveCurrent();
     bool saveAs();
@@ -222,7 +239,21 @@ public:
     /// Le contenu donné au lancement se joue dès l'ouverture, en mode Performance.
     void playAtStart() { mPlayAtStart = true; }
     ShowExporter& getExporter() { return mExporter; }
+    ExportDialog& getExportDialog() { return mExportDialog; }
     ShowRoom& getShowRoom() { return mShowRoom; }
+    DocumentationPanel& getDocumentationPanel() { return mDocumentationPanel; }
+    assistant::Channel& getChannel() { return *mChannel; }
+    assistant::Tools& getTools() { return *mTools; }
+    assistant::Assistant& getAssistant() { return *mAssistant; }
+    AssistantPanel& getAssistantPanel() { return *mAssistantPanel; }
+    AssistantSetUp& getAssistantSetUp() { return *mAssistantSetUp; }
+    /// Ouvre ou ferme l'assistant ; en mode Performance, à côté de l'image.
+    void showAssistant(bool on);
+    bool isAssistantShown() const { return mPerformanceMode ? mShowAssistantLive : mShowAssistant; }
+    /// Le dernier panneau où l'utilisateur a cliqué ou écrit, l'assistant mis à part.
+    const std::string& getActivePanel() const { return mActivePanel; }
+    void applyChannel();
+    /// Ouvre ou ferme la boucle locale, selon les réglages.
     /// La galerie accueille l'utilisateur, si le réglage le veut et si rien d'autre n'est demandé au lancement.
     void showcaseAtStart() { mShowcaseAtStart = true; }
     /// Suit un lien bbfx:// donné au lancement ; la galerie reste fermée, elle couvrirait ce qu'il montre.
@@ -263,8 +294,6 @@ private:
     /// Panneaux du menu View, puis ceux des autres menus.
     static const std::vector<PanelSwitch>& viewPanels();
     static const std::vector<PanelSwitch>& toolPanels();
-    /// Tout ce que la palette de commandes propose, hors plugins.
-    void listCommands(std::vector<CommandPalette::Command>& list);
     void renderPanels();
     /// Début d'image : messages MIDI et manette vers les réglages qu'ils commandent.
     void updateControllers();
@@ -292,7 +321,6 @@ private:
     void placeDocument(ProjectSerializer::Document& document, const std::string& path);
     ProjectSerializer::ProjectState captureState();
     void applyState(const ProjectSerializer::ProjectState& state);
-    void leaveProject(std::function<void()> next);
     void renderLeaveDialog();
     void renderLoadReport();
     void setPerformanceMode(bool on);
@@ -426,10 +454,21 @@ private:
     MusicPanel mMusicPanel;
     ShowRoom mShowRoom{*this, mLua};
     LookPanel mLookPanel;
+    DocumentationPanel mDocumentationPanel;
+    std::unique_ptr<assistant::Channel> mChannel;         // boucle locale : fermée tant que rien ne la demande
+    std::unique_ptr<assistant::Tools> mTools;
+    std::unique_ptr<assistant::Assistant> mAssistant;
+    std::unique_ptr<AssistantPanel> mAssistantPanel;
+    std::unique_ptr<AssistantSetUp> mAssistantSetUp;
+    bool mShowAssistant = false, mShowAssistantLive = false;
+    bool mSettingsAtAssistant = false;                      // la fenêtre Settings s'ouvre sur ses réglages
+    std::string mActivePanel;
+    void followActivePanel();
     MeterPanel mMeterPanel;
     bool mShowMusic = false;
     bool mShowLook = false;
     bool mShowMeter = false;
+    bool mShowDocumentation = false;
     std::unique_ptr<MidiMappingPanel>      mMidiMappingPanel;
     std::unique_ptr<EffectRackPanel> mEffectRackPanel;
     std::unique_ptr<OutputManagerPanel>    mOutputManagerPanel;

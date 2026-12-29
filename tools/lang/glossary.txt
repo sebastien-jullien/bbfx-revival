@@ -1,0 +1,147 @@
+# Glossaire de l'interface : terme anglais | en français | note
+# Première forme : celle à employer. Les autres, après « / », sont admises selon la phrase.
+# « = » : le terme anglais est celui qu'on dit en français, il reste.
+# tools/lang/check.py refuse une traduction qui emploie un autre mot.
+
+[Le graphe]
+node | nœud / graphe | « Node Editor » : le panneau « Graphe »
+link | lien / reli / liaison / lier / attach | un fil entre deux nœuds ; « to link » : relier
+unlink | délier / détache | retirer le lien
+input | entrée / message / micro | jamais « input »
+output | sortie |
+port | = / entrée / sortie | une entrée ou une sortie ; « port » pour le MIDI, l'OSC et le réseau
+graph | graphe |
+subgraph | graphe / sous-graphe |
+preset | = / mapping | un morceau de graphe prêt à l'emploi
+template | modèle | un petit projet pour commencer ; jamais pour un objet 3D
+group | groupe / regroup / grouper |
+wire | fil / reli / branche / lien |
+
+[La scène et l'image]
+scene | scène | un monde à part : objets, lumières, caméra
+object | objet |
+mesh | maillage / objet / modèle / forme | la forme d'un objet 3D ; « maillage » dans les listes techniques
+material | matière | jamais « matériau »
+texture | = |
+shader | = |
+skybox | ciel |
+sky | ciel |
+fog | brume |
+haze | brume |
+light | lumière / éclair / clair / lumineu / allum / lampe |
+shadow | ombre |
+spot | = | un projecteur de la scène 3D ; « projecteur » est gardé pour l'appareil
+environment | lieu / environnement | un endroit entier qui éclaire et se reflète
+camera | caméra |
+shot | plan / prise de vue | la place de la caméra et son mouvement
+gizmo | = |
+viewport | vue 3D |
+overlay | plein écran / par-dessus / calque / repère | une image posée devant tout ; « repères » : les gizmos, contours et noms de la vue 3D
+billboard | = | une image qui fait toujours face à la caméra
+particle | particule |
+swarm | essaim |
+ribbon | ruban |
+glow | halo / lueur | « halo » : ce qui déborde à l'image ; « lueur » : la lumière qu'une matière émet
+bloom | halo |
+grain | = |
+look | = / apparen / regard / cherch | le ton de l'image : ambiance, courbe, grain
+mood | ambiance |
+exposure | exposition |
+blur | flou |
+frame | image | jamais « trame » ni « cadre » pour une image de l'animation
+FPS | = |
+render | rendu / calcul / dessin / dessine |
+effect | effet |
+compositor | effet / chaîne d'effets | un effet appliqué à toute l'image
+
+[La musique et le temps]
+track | morceau / piste / ligne | « morceau » pour la musique ; « piste » dans la timeline ; « ligne » dans le séquenceur
+kick | = | la grosse caisse ; on dit « kick » en musique électronique
+snare | = | la caisse claire
+hat | charley |
+beat | battement / temps |
+bar | mesure / barre |
+tempo | = |
+BPM | = / tempo |
+tap | = / frapp / tape / battre |
+section | = | une partie du morceau : couplet, montée, refrain
+score | partition |
+cue | repère / top | « repère » : un signet de la timeline ; « top » : une action lancée à l'heure
+timeline | = |
+keyframe | image clé / images clés |
+lane | piste | une ligne de la timeline
+chord | accord |
+take | prise / prend / sort / retir | tout ce qui a été joué pendant un enregistrement ; « to take » : prendre
+drop | = / dépos / pos / goutte / glisse | la chute du morceau ; « to drop » : déposer
+bass | grave / basse |
+treble | aigu |
+fade | fondu |
+crossfade | fondu |
+crossfader | = |
+loop | boucle |
+LFO | = |
+
+[Jouer]
+show | = / montre / affiche / spectacle / voir / en direct / indique | le spectacle livré avec BBFx ; « to show » : montrer, afficher
+Performance mode | mode Performance |
+fader | = |
+pad | = |
+trigger | pad / déclenche / gâchette | « pad » pour le bouton ; « gâchette » sur une manette
+macro | = |
+PANIC | = |
+PANIC ALL | = |
+snapshot | instantané |
+showcase | = |
+gallery | galerie |
+MIDI Learn | = |
+binding | liaison |
+mapping | = |
+gamepad | manette / = |
+stick | = |
+
+[Projeter]
+warp | = / déform | déformer l'image pour l'adapter à la surface
+blend | bords fondus / mélange / fondu / fond / blend | entre deux projecteurs : « bords fondus » ; entre deux images : « mélange »
+projector | projecteur |
+zone | = |
+slot | place / sortie / emplacement |
+universe | univers |
+channel | canal / canaux |
+monitor | écran |
+
+[Le reste]
+plugin | = |
+undo | annul / historique |
+redo | rétabl |
+settings | réglage |
+setting | réglage |
+enable | activ / allum |
+disable | désactiv / étein / éteint |
+speed | vitesse |
+strength | force |
+amount | intensité / quantité / force | « intensité » pour un curseur d'effet, jamais « dose »
+offset | décalage / décale |
+threshold | seuil |
+smoothing | lissage |
+seed | tirage | le nombre qui choisit une variante du hasard
+scale | taille / échelle | « taille » pour un objet
+
+[Mots à éviter]
+# « ! mot | à la place » : refusé partout.
+! matériau | matière
+! matériaux | matières
+! trame | image
+! mappage | mapping
+! préréglage | preset
+! échantillonneur | texture
+! clic-droit | clic droit
+! nœud de fin | sortie
+
+[Textes à part]
+# « = texte anglais » : la phrase dit autrement ce que le glossaire attend, parce que le menu ou la suite le dit déjà.
+= Subgraph as Plugin...
+= Scene Preset Plugin...
+= Output Template Plugin...
+= Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:
+= Checking, this takes a few seconds...
+= no build() function and no nodes list

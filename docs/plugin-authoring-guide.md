@@ -1,7 +1,7 @@
 # BBFx Plugin Authoring Guide
 
 > **Audience** : developers creating Lua+GLSL plugins for BBFx v3.5+.
-> **Status** : up to date with BBFx v3.6.2.
+> **Status** : up to date with BBFx v3.7.0.
 > **Reference** : every function is described in [`plugin-api.md`](plugin-api.md), the
 > closed space of plugins in [`sandbox-security.md`](sandbox-security.md).
 
@@ -26,6 +26,7 @@ my-plugin/
 ├── textures/              # PNG/JPG/... (optional)
 ├── materials/             # OGRE .material scripts (optional)
 ├── particles/             # OGRE .particle templates (optional)
+├── lang/                  # translations, one file per language (optional)
 ├── thumbnail.png          # 256x256 preview, used by browsers (optional)
 ├── screenshots/           # additional screenshots (optional)
 ├── CHANGELOG.md           # version history (optional)
@@ -89,7 +90,7 @@ validated at scan time. A missing file downgrades the plugin to `FAILED`.
 
 BBFx reports its current version through `bbfx.plugin.currentBBFxVersion()`,
 which is derived from the app's single source of truth `BBFX_VERSION_STRING`
-(returns `"3.6.2"` in v3.6.2, and tracks the app version on every release).
+(returns `"3.7.0"` in v3.7.0, and tracks the app version on every release).
 Your manifest's `bbfx_version` acts as a gate (the running app version is
 matched against the constraint; bare versions mean an exact `==` match) :
 
@@ -97,7 +98,7 @@ matched against the constraint; bare versions mean an exact `==` match) :
 |----------------|--------------------------|------------------|
 | `3.5.2`        | `3.5.2`                  | anything else    |
 | `==3.5.2`      | `3.5.2`                  | anything else    |
-| `>=3.5`        | `3.5.0`, `3.5.2`, `3.6.2`, `4.0.0`| `3.4.x` |
+| `>=3.5`        | `3.5.0`, `3.5.2`, `3.7.0`, `4.0.0`| `3.4.x` |
 | `^3.5.2`       | `3.5.2`, `3.5.9`, `3.6.0`| `4.0.0`, `3.5.1` |
 | `~3.5.2`       | `3.5.2`, `3.5.9`         | `3.6.0`, `4.0.0` |
 
@@ -201,3 +202,27 @@ Three plugins are shipped as examples, in `<exe>/lua/plugins/`:
 | `example.lsystem-tree` | publish a mesh and show it through `mesh_source`         |
 | `example.sdf-raymarch` | build a mesh from a distance field, ship a GLSL shader   |
 | `example.plasma-wave`  | follow the tempo and drive a shader setting              |
+
+---
+
+## Translating a plugin
+
+BBFx is in French and in English. Write your plugin in English, then add a `lang` folder with one
+file per language, named after its code (`lang/fr.json`):
+
+```json
+{
+  "texts": { "Petal count": "Nombre de pétales" },
+  "nodes": {
+    "MyFlower": {
+      "name": "Fleur",
+      "help": "Une fleur qui s'ouvre avec la musique.",
+      "names": { "petals": "Pétales" },
+      "helps": { "petals": "Nombre de pétales." }
+    }
+  }
+}
+```
+
+`nodes` names your node types, their ports and their settings; projects keep the technical names.
+Without this folder, your names show as you wrote them. The translations come and go with the plugin.

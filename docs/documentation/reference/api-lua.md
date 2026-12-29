@@ -1,6 +1,6 @@
 # L'API Lua bbfx
 
-Ces fonctions s'appellent depuis la [console](../guide/console.md), un script, un LuaAnimationNode ou un [plugin](../developpeurs/ecrire-plugin.md). Dans un plugin, certaines demandent un droit : voir [la sécurité des plugins](../developpeurs/securite.md).
+Ces fonctions s'appellent depuis la [console](../guide/console.md), un script, un nœud Code Lua ou un [plugin](../developpeurs/ecrire-plugin.md). Dans un plugin, certaines demandent un droit : voir [la sécurité des plugins](../developpeurs/securite.md).
 
 Dans cette page : [bbfx](#bbfx), [tempo](#tempo), [music](#music), [score](#score), [timeline](#timeline), [easing](#easing), [midi](#midi), [osc](#osc), [artnet](#artnet), [gamepad](#gamepad), [joystick](#joystick), [gamepadMapping](#gamepadmapping), [textureShare](#textureshare), [noise](#noise), [fractals](#fractals), [geometry](#geometry), [sdf](#sdf), [lsystem](#lsystem), [renderTexture](#rendertexture), [frameBuffer](#framebuffer), [compositor](#compositor), [media](#media), [images](#images), [sequences](#sequences), [models](#models), [scene](#scene), [output](#output), [assets](#assets), [fs](#fs), [json](#json), [http](#http), [websocket](#websocket), [plugin](#plugin), [authoring](#authoring), [hotreload](#hotreload), [community](#community), [ratings](#ratings), [github](#github), [deeplink](#deeplink), [ui](#ui), [types](#types).
 
@@ -325,7 +325,7 @@ Les suites d'images
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.sequences.loadGif(chemin)` | Charge un GIF animé. L'objet rendu a : setFPS, getFPS, setLoop, play, pause, stop, update(dt), release, getTextureName, frameCount, currentIndex, isPlaying. Un fichier qui ne se lit pas en entier donne 0 à `frameCount()`. |
+| `bbfx.sequences.loadGif(chemin)` | Charge un GIF animé. L'objet rendu a : setFPS, getFPS, setLoop, play, pause, stop, update(dt), release, getTextureName, frameCount, currentIndex, isPlaying. |
 | `bbfx.sequences.loadSequence(dossier, motif, début, fin)` | Charge une suite d'images numérotées, par exemple `loadSequence("dossier", "image_%04d.png", 1, 100)`. Rend le même objet. |
 
 ## models
@@ -531,7 +531,7 @@ Les panneaux des plugins. Ces fonctions s'appellent pendant le dessin d'un panne
 |---|---|
 | `bbfx.ui.registerPanel(titre, fonction)` | Ajoute un panneau. |
 | `bbfx.ui.unregisterPanel(titre)` | Retire un panneau. |
-| `bbfx.ui.registerInspectorWidget(réglage, fonction)` | Remplace le réglage de ce nom dans la partie **Parameters** de l'Inspector. La fonction reçoit le nœud, le réglage et la valeur ; elle rend vrai si la valeur change, puis la valeur. |
+| `bbfx.ui.registerInspectorWidget(réglage, fonction)` | Remplace le réglage de ce nom dans la partie **Réglages** de l'Inspecteur. La fonction reçoit le nœud, le réglage et la valeur ; elle rend vrai si la valeur change, puis la valeur. |
 | `bbfx.ui.text(texte)` | Texte. |
 | `bbfx.ui.textColored(r, v, b, a, texte)` | Texte en couleur. |
 | `bbfx.ui.textDisabled(texte)` | Texte gris. |
@@ -584,7 +584,7 @@ Les panneaux des plugins. Ces fonctions s'appellent pendant le dessin d'un panne
 
 ## types
 
-Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx`, le moteur seul.
+Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx.exe`.
 
 | Appel | Rôle |
 |---|---|

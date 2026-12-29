@@ -1,4 +1,5 @@
 #include "EditCommands.h"
+#include "../ShownNames.h"
 #include "../../core/Animator.h"
 #include "../../core/ParamSpec.h"
 #include "../../core/AnimationPort.h"
@@ -51,7 +52,7 @@ void EditParamCommand::apply(const ParamValueSnapshot& v) {
 void EditParamCommand::execute() { apply(mNew); }
 void EditParamCommand::undo()    { apply(mOld); }
 std::string EditParamCommand::description() const {
-    return "Edit " + mNodeName + "." + mParamName;
+    return trWith("Edit {}.{}", mNodeName, shownPort(mNodeName, mParamName));
 }
 
 // ── EditPortValueCommand ─────────────────────────────────────────────────────
@@ -78,7 +79,7 @@ void EditPortValueCommand::execute() { setPortValue(mNewValue); }
 void EditPortValueCommand::undo()    { setPortValue(mOldValue); }
 
 std::string EditPortValueCommand::description() const {
-    return "Edit " + mNodeName + "." + mPortName;
+    return trWith("Edit {}.{}", mNodeName, shownPort(mNodeName, mPortName));
 }
 
 // ── SetEnabledCommand ────────────────────────────────────────────────────────
@@ -102,7 +103,7 @@ void SetEnabledCommand::undo() {
 }
 
 std::string SetEnabledCommand::description() const {
-    return std::string(mNewEnabled ? "Enable" : "Disable") + " '" + mNodeName + "'";
+    return trWith(mNewEnabled ? "Enable '{}'" : "Disable '{}'", mNodeName);
 }
 
 // ── RenameNodeCommand ────────────────────────────────────────────────────────
@@ -119,7 +120,7 @@ void RenameNodeCommand::rename(const std::string& from, const std::string& to) {
 }
 
 std::string RenameNodeCommand::description() const {
-    return "Rename '" + mOldName + "' -> '" + mNewName + "'";
+    return trWith("Rename '{}' -> '{}'", mOldName, mNewName);
 }
 
 } // namespace bbfx

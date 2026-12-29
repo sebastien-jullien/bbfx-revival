@@ -47,7 +47,7 @@ public:
 std::unique_ptr<TextureShareSender> createTextureSender();
 
 /// Returns the platform-appropriate UI label for the texture sharing section.
-/// "Spout" on Windows (if available), "DMA-BUF" on Linux (if available), "Texture Sharing" otherwise.
+/// "Spout" on Windows (if available), "DMA-BUF" on Linux (if available), "Texture sharing" otherwise.
 const char* getTextureShareLabel();
 
 /// Returns true if a texture sharing backend is available at compile time.

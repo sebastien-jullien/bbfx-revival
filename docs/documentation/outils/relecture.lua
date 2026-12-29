@@ -113,7 +113,7 @@ page("guide/vue-3d", function()
     for _, k in ipairs({ "Keypad 1", "Keypad 3", "Keypad 7" }) do ok(k .. " change l'angle de vue", change(function() dbg.camera_orbit(0.6, 0.35) T.wait(4) dbg.image_change() dbg.press(k, "") end, 25) > 0.3) end
     dbg.ui_set("tete", "position.x", 150) dbg.select("tete") T.wait(4) dbg.mouse(500, 400, false) T.wait(2)
     ok("F cadre l'objet choisi", change(function() key("F") end, 30) > 1) dbg.ui_set("tete", "position.x", 0) key("Home") T.wait(20)
-    section("Choisir") dbg.clear_selection() T.wait(4) click(494, 360) same("un clic sur l'objet le choisit", dbg.selected(), "tete") click(230, 640) ok("un clic dans le vide ne choisit plus rien", (dbg.selected() or "") == "", dbg.selected())
+    section("Choisir") dbg.clear_selection() T.wait(4) click(494, 360) same("un clic sur l'objet le choisit", dbg.selected(), "tete") click(660, 640) ok("un clic dans le vide ne choisit plus rien", (dbg.selected() or "") == "", dbg.selected())
     section("Déplacer, tourner, agrandir")
     for _, g in ipairs({ { "translate", "position" }, { "rotate", "rotation" }, { "scale", "scale" } }) do
         dbg.select("tete") T.wait(4) ok("poignée " .. g[1] .. " : l'image change", change(function() dbg.handle_drag(g[1], 0, 60, 0) end, 10) > 0.2) dbg.undo() T.wait(5)
@@ -230,7 +230,7 @@ page("guide/timeline", function()
 end)
 
 page("guide/presets-modeles", function()
-    section("Partir d'un modèle") same("17 modèles", #dbg.list_files("lua/templates", ".lua"), 17) same("10 démos", #dbg.list_files("lua/demos/projects", "_builder.lua"), 10)
+    section("Partir d'un modèle") same("17 modèles", #dbg.list_files("lua/templates", ".lua"), 17) local demos = 0 for _, name in ipairs(dbg.list_files("lua/demos/projects", "_builder.lua")) do if name:match("^demo_") then demos = demos + 1 end end same("10 démos", demos, 10)
     node("MathNode", "travail") T.wait(20) dbg.request("template", "techno") T.wait(8) ok("BBFx propose d'abord d'enregistrer", dbg.asking_to_leave()) dbg.answer_leave("discard") T.wait(25) near("puis ouvre le modèle, à son tempo", dbg.tempo(), 135, 0.1)
     section("La roue") dbg.wheel_add("galaxy") T.wait(2) dbg.performance_mode(true) T.wait(8) local before = #T.nodes() dbg.wheel_fire(0) T.wait(12) ok("elle lance le preset", #T.nodes() > before) dbg.wheel_remove("galaxy")
 end)
@@ -292,7 +292,7 @@ page("guide/midi", function()
     same("trois mappings livrés", #dbg.list_files("data/mappings", ".bbfx-mapping"), 3)
     section("Dans le graphe") for _, k in ipairs({ "MidiInputNode", "MidiOutputNode" }) do node(k, "n_" .. k) ok(k .. " se crée", T.exists("n_" .. k)) end
     section("Brancher") fresh() dbg.midi_activity(true) local logged = dbg.midi_logged() dbg.midi_inject(1, 0x90, 60, 100) T.wait(6) ok("MIDI Activity montre ce qui arrive", dbg.midi_logged() > logged, dbg.midi_logged()) dbg.midi_activity(false)
-    section("Aller plus loin avec le Learn Panel") object("cube", "cube_1m.mesh") dbg.learn_start("cube", "position.y") T.wait(4) ok("Learn attend un geste", dbg.learn_pending()) dbg.midi_inject(1, 0xB0, 33, 0) T.wait(4) dbg.midi_inject(1, 0xB0, 33, 127) T.wait(6) ok("un bouton MIDI le satisfait", not dbg.learn_pending()) dbg.learn_clear() dbg.midi_clear_bindings()
+    section("Aller plus loin avec le panneau Liaisons") object("cube", "cube_1m.mesh") dbg.learn_start("cube", "position.y") T.wait(4) ok("Learn attend un geste", dbg.learn_pending()) dbg.midi_inject(1, 0xB0, 33, 0) T.wait(4) dbg.midi_inject(1, 0xB0, 33, 127) T.wait(6) ok("un bouton MIDI le satisfait", not dbg.learn_pending()) dbg.learn_clear() dbg.midi_clear_bindings()
 end)
 
 page("guide/osc", function()

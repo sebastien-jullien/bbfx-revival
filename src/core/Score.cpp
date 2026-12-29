@@ -1,4 +1,5 @@
 #include "Score.h"
+#include "Language.h"
 #include "../audio/Music.h"
 
 #include <nlohmann/json.hpp>
@@ -29,7 +30,9 @@ int Score::sectionAt(double beat) const {
 }
 
 int Score::find(const std::string& name) const {
-    const auto it = std::find_if(sections.begin(), sections.end(), [&](const auto& s) { return s.name == name; });
+    auto it = std::find_if(sections.begin(), sections.end(), [&](const auto& s) { return s.name == name; });
+    // Le nom lu à l'écran convient aussi : « Refrain » est la section « Chorus ».
+    if (it == sections.end()) it = std::find_if(sections.begin(), sections.end(), [called = Language::instance().partCalled(name)](const auto& s) { return s.name == called; });
     return it == sections.end() ? -1 : static_cast<int>(it - sections.begin());
 }
 

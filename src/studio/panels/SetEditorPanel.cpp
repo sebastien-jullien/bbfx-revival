@@ -1,4 +1,6 @@
 #include "SetEditorPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
@@ -15,15 +17,15 @@ namespace bbfx {
 namespace {
 
 constexpr const char* kTransitions[] = {"cut", "crossfade", "fade_in", "fade_out"};
-constexpr const char* kTransitionHelp =
+constexpr const char* kTransitionHelp = trLater(
     "How this segment gives way to the next one:\n"
     "cut: at once\ncrossfade: the last image melts into the next scene\n"
-    "fade_in: the next scene comes out of black\nfade_out: this scene goes to black";
+    "fade_in: the next scene comes out of black\nfade_out: this scene goes to black");
 
 bool inputText(const char* label, std::string& text) {
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer), "%s", text.c_str());
-    if (!ImGui::InputText(label, buffer, sizeof(buffer))) return false;
+    if (!ImGui::InputText(trLabel(label), buffer, sizeof(buffer))) return false;
     text = buffer;
     return true;
 }
@@ -126,40 +128,40 @@ void SetEditorPanel::update(double beats) {
 // ── Panneau ─────────────────────────────────────────────────────────────────
 
 void SetEditorPanel::render() {
-    ImGui::Begin("Set Editor");
-    ImGui::TextDisabled("VJ Set List");
+    ImGui::Begin(trLabel("Set Editor"));
+    ImGui::TextDisabled(tr("VJ Set List"));
 
-    if (ImGui::Button("+ Add Segment")) {
+    if (ImGui::Button(trLabel("+ Add Segment"))) {
         Segment segment;
-        segment.name = "Segment " + std::to_string(mSegments.size() + 1);
+        segment.name = trWith("Segment {}", mSegments.size() + 1);
         mSegments.push_back(segment);
     }
-    ImGui::SameLine();
+    sameLineIfFits(trLabel(mPlaying ? "Stop" : "Play Set"));
     if (!mPlaying) {
         ImGui::BeginDisabled(mSegments.empty());
-        if (ImGui::Button("Play Set")) start();
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Opens the projects one after the other. What you change while the set plays is not saved.");
+        if (ImGui::Button(trLabel("Play Set"))) start();
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Opens the projects one after the other. What you change while the set plays is not saved."));
         ImGui::EndDisabled();
-    } else if (ImGui::Button("Stop")) {
+    } else if (ImGui::Button(trLabel("Stop"))) {
         stop();
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Open...") && mHost.chooseSet)
+    sameLineIfFits(trLabel("Open..."));
+    if (ImGui::Button(trLabel("Open...")) && mHost.chooseSet)
         if (const auto path = mHost.chooseSet(false); !path.empty()) loadSet(path);
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("Save As..."));
     ImGui::BeginDisabled(mSegments.empty());
-    if (ImGui::Button("Save As...") && mHost.chooseSet)
+    if (ImGui::Button(trLabel("Save As...")) && mHost.chooseSet)
         if (const auto path = mHost.chooseSet(true); !path.empty()) saveSet(path);
     ImGui::EndDisabled();
 
     if (mPlaying && mCurrent < static_cast<int>(mSegments.size())) {
         const auto& segment = mSegments[static_cast<std::size_t>(mCurrent)];
         const bool ended = mLeavingTo == static_cast<int>(mSegments.size()) && mLeft >= std::max(1, segment.transitionBeats);
-        ImGui::TextColored({0, 1, 0, 1}, "%s: %s", ended ? "FINISHED" : "PLAYING", segment.name.c_str());
+        ImGui::TextColored({0, 1, 0, 1}, "%s: %s", ended ? tr("FINISHED") : tr("PLAYING"), segment.name.c_str());
         char overlay[64];
-        std::snprintf(overlay, sizeof(overlay), "Bar %d / %d", std::min(segment.durationBars, static_cast<int>(mElapsed / 4.0) + 1), segment.durationBars);
+        std::snprintf(overlay, sizeof(overlay), tr("Bar %d / %d"), std::min(segment.durationBars, static_cast<int>(mElapsed / 4.0) + 1), segment.durationBars);
         ImGui::ProgressBar(static_cast<float>(std::min(1.0, mElapsed / (segment.durationBars * 4.0))), {-1, 0}, overlay);
-        if (mLeavingTo >= 0 || mArrival > 0.0) ImGui::TextColored({1.0f, 0.6f, 0.0f, 1.0f}, "Transition");
+        if (mLeavingTo >= 0 || mArrival > 0.0) ImGui::TextColored({1.0f, 0.6f, 0.0f, 1.0f}, tr("Transition"));
     }
     ImGui::Separator();
 
@@ -171,9 +173,9 @@ void SetEditorPanel::render() {
 
     if (!mSegments.empty()) {
         ImGui::Separator();
-        if (ImGui::Button("<< Prev")) step(-1);
+        if (ImGui::Button(trLabel("<< Prev"))) step(-1);
         ImGui::SameLine();
-        if (ImGui::Button("Next >>")) step(+1);
+        if (ImGui::Button(trLabel("Next >>"))) step(+1);
     }
     ImGui::End();
     if (!ImGui::IsAnyItemActive()) keep();
@@ -198,23 +200,27 @@ void SetEditorPanel::renderSegment(int index) {
         }
     }
     if (open) {
-        inputText("Name", segment.name);
-        inputText("Project", segment.source);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Project to open. Empty: the current scene goes on.");
+        ImGui::PushItemWidth(-(ImGui::CalcTextSize(tr("Trans. beats")).x + ImGui::GetStyle().ItemInnerSpacing.x));     // la place du nom le plus long
+        inputText(trLater("Name"), segment.name);
+        inputText(trLater("Project"), segment.source);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Project to open. Empty: the current scene goes on."));
         ImGui::SameLine();
         if (ImGui::Button("...") && mHost.chooseProject)
             if (const auto path = mHost.chooseProject(); !path.empty()) segment.source = path;
-        ImGui::SliderInt("Duration (bars)", &segment.durationBars, 1, 128, "%d", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SliderFloat("BPM", &segment.bpm, 40, 200, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderInt(trLabel("Duration (bars)"), &segment.durationBars, 1, 128, "%d", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderFloat(trLabel("BPM"), &segment.bpm, 40, 200, "%.1f", ImGuiSliderFlags_AlwaysClamp);
         int kind = static_cast<int>(std::find(std::begin(kTransitions), std::end(kTransitions), segment.transition) - std::begin(kTransitions));
         if (kind == static_cast<int>(std::size(kTransitions))) kind = 0;
-        if (ImGui::Combo("Transition", &kind, kTransitions, static_cast<int>(std::size(kTransitions)))) segment.transition = kTransitions[kind];
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kTransitionHelp);
-        ImGui::SliderInt("Trans. beats", &segment.transitionBeats, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
+        std::string shown;
+        for (const char* one : kTransitions) shown += Language::instance().choiceName("Score", one) + '\0';
+        if (ImGui::Combo(trLabel("Transition"), &kind, shown.c_str())) segment.transition = kTransitions[kind];
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(kTransitionHelp));
+        ImGui::SliderInt(trLabel("Trans. beats"), &segment.transitionBeats, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
         char notes[512];
         std::snprintf(notes, sizeof(notes), "%s", segment.notes.c_str());
-        if (ImGui::InputTextMultiline("Notes", notes, sizeof(notes), {-1, 40})) segment.notes = notes;
-        if (ImGui::Button("Delete")) {
+        if (ImGui::InputTextMultiline(trLabel("Notes"), notes, sizeof(notes), {ImGui::CalcItemWidth(), 40})) segment.notes = notes;
+        ImGui::PopItemWidth();
+        if (ImGui::Button(trLabel("Delete"))) {
             if (mPlaying && index == mCurrent) stop();
             mSegments.erase(mSegments.begin() + index);
             if (mCurrent > index || mCurrent >= static_cast<int>(mSegments.size())) mCurrent = std::max(0, mCurrent - 1);

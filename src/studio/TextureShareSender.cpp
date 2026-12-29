@@ -1,4 +1,5 @@
 #include "TextureShareSender.h"
+#include "../core/Language.h"
 #include <iostream>
 
 // Include concrete backends based on compile flags.
@@ -54,7 +55,7 @@ const char* getTextureShareLabel() {
 #elif defined(BBFX_HAS_DMABUF)
     return "DMA-BUF";
 #else
-    return "Texture Sharing";
+    return tr("Texture sharing");
 #endif
 }
 

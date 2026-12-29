@@ -4,7 +4,7 @@
 
 ---
 
-## Les dépendances d'aujourd'hui (3.6.2)
+## Les dépendances d'aujourd'hui (3.7.0)
 
 Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé depuis 2006 ; leurs versions sont celles de leur époque.
 
@@ -852,6 +852,14 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **Système** : `dbghelp` écrit l'état du programme après un arrêt brutal.
 - **Livraison** : les licences de toutes les bibliothèques sont copiées dans `licenses`, à côté du programme.
 - **CMake** : `tools/find-cmake.ps1` prend celui du PC s'il convient ; le lanceur et la recette l'emploient.
+
+---
+
+## Stack v3.7.0
+
+- **Aucune bibliothèque ajoutée ni retirée.** L'assistant, le pont et le service en ligne se servent de `nlohmann-json` et de `libcurl`, déjà là. Le protocole MCP est écrit dans `src/mcp`, sans bibliothèque.
+- **Programmes extérieurs, facultatifs** : Claude Code ou Codex, installés par l'utilisateur. BBFx les cherche, ne les installe pas et ne les livre pas.
+- **Police de l'interface** : les lettres absentes de celle d'ImGui (œ, Œ, Ÿ) viennent de Space Grotesk, déjà dans le pack.
 
 ---
 

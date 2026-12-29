@@ -1,4 +1,5 @@
 #include "GraphCommands.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <iostream>
@@ -179,7 +180,7 @@ std::string makeScene(const std::vector<std::string>& nodes, const std::string& 
     const auto members = withTies(nodes);
     if (members.empty()) return {};
     const std::string scene = Animator::instance()->uniqueNodeName(name.empty() ? "Scene" : name);
-    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>("Make scene '" + scene + "'", members,
+    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>(trWith("Make scene '{}'", scene), members,
         [scene](json& graph) {
             setScene(graph, scene);
             // Au-dessus de ses nœuds.
@@ -205,7 +206,7 @@ void moveToScene(const std::vector<std::string>& nodes, const std::string& scene
     });
     if (members.empty()) return;
     CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>(
-        scene.empty() ? "Take out of the scene" : "Move to scene '" + scene + "'", members,
+        scene.empty() ? tr("Take out of the scene") : trWith("Move to scene '{}'", scene), members,
         [scene](json& graph) { setScene(graph, scene); }, lua));
 }
 
@@ -214,7 +215,7 @@ void dissolveScene(const std::string& scene, sol::state& lua) {
     const auto members = SceneNode::members(scene);
     std::set<std::string> names(members.begin(), members.end());
     names.insert(scene);
-    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>("Dissolve scene '" + scene + "'", names,
+    CommandManager::instance().execute(std::make_unique<RebuildNodesCommand>(trWith("Dissolve scene '{}'", scene), names,
         [scene](json& graph) {
             auto& nodes = graph["nodes"];
             nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [&](const json& n) { return n["id"] == scene; }), nodes.end());
@@ -233,13 +234,13 @@ json captureSceneFile(const std::string& scene) {
 
 std::string addSceneFile(const json& document, sol::state& lua, std::vector<std::string>* problems) {
     if (!document.is_object() || document.value("kind", std::string()) != "scene" || !document.contains("graph"))
-        throw std::runtime_error("this is not a BBFx scene");
+        throw std::runtime_error(tr("this is not a BBFx scene"));
     json graph = graphFromScript(document["graph"]);
     const auto name = document.value("name", std::string());
     const auto& nodes = graph["nodes"];
     if (std::none_of(nodes.begin(), nodes.end(), [&](const json& n) { return n["type"] == "SceneNode" && n["id"] == name; }))
-        throw std::runtime_error("this file has no scene in it");
-    auto command = std::make_unique<ApplyGraphCommand>("Add scene '" + name + "'", std::move(graph), true, lua);
+        throw std::runtime_error(tr("this file has no scene in it"));
+    auto command = std::make_unique<ApplyGraphCommand>(trWith("Add scene '{}'", name), std::move(graph), true, lua);
     auto* done = command.get();
     CommandManager::instance().execute(std::move(command));
     if (problems) *problems = done->problems();

@@ -230,6 +230,8 @@ endif()
 # ── Core library ─────────────────────────────────────────────────────────────
 add_library(bbfx-core
     src/core/Gl.cpp
+    src/core/Language.cpp
+    src/core/PlainText.cpp
     src/core/KeptGlState.cpp
     src/core/AnyCaseFolder.cpp
     src/core/MeshNormals.cpp
@@ -272,6 +274,7 @@ add_library(bbfx-core
     src/core/AssetManifest.cpp
     src/core/Sha256.cpp
     src/core/UserPaths.cpp
+    src/core/ChildProgram.cpp
     src/core/KnownCode.cpp
     src/core/CrashDump.cpp
     src/core/AutomationData.cpp
@@ -286,6 +289,7 @@ add_library(bbfx-core
     src/network/TcpServer.cpp
     src/network/Secret.cpp
     src/network/HttpClient.cpp
+    src/network/HttpStream.cpp
     src/network/WebSocketClient.cpp
     src/network/ZipExtractor.cpp
     # v3.5 Lot M — Art-Net listener singleton (UDP 6454). Core because the
@@ -461,6 +465,47 @@ if(MSVC)
 endif()
 target_link_libraries(bbfx PRIVATE bbfx-core)
 
+# ── Pont entre BBFx et un programme d'IA (MCP) ────────────────────────────────
+# Ni OGRE ni interface : un petit programme, qui ne parle qu'à BBFx, sur ce PC.
+add_executable(bbfx-mcp
+    $<$<BOOL:${MSVC}>:src/bbfx.manifest>
+    src/mcp/main.cpp
+    src/mcp/Bridge.cpp
+    src/network/LineClient.cpp
+    src/network/Secret.cpp
+    src/core/Sha256.cpp
+    src/core/PlainText.cpp
+    src/studio/assistant/Catalogue.cpp
+    src/studio/assistant/Documentation.cpp
+)
+target_link_libraries(bbfx-mcp PRIVATE nlohmann_json::nlohmann_json)
+if(WIN32)
+    target_link_libraries(bbfx-mcp PRIVATE ws2_32 crypt32 advapi32)
+else()
+    find_package(Threads REQUIRED)
+    target_link_libraries(bbfx-mcp PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+endif()
+
+# Un faux Claude Code et un faux Codex, pour la recette seulement : ni compilés d'office, ni livrés.
+foreach(_fake bbfx-fake-claude bbfx-fake-codex)
+    add_executable(${_fake} EXCLUDE_FROM_ALL
+        tests/fake_agent.cpp
+        src/mcp/Bridge.cpp
+        src/network/LineClient.cpp
+        src/network/Secret.cpp
+        src/core/Sha256.cpp
+        src/core/PlainText.cpp
+        src/studio/assistant/Catalogue.cpp
+        src/studio/assistant/Documentation.cpp
+    )
+    target_link_libraries(${_fake} PRIVATE nlohmann_json::nlohmann_json)
+    if(WIN32)
+        target_link_libraries(${_fake} PRIVATE ws2_32 crypt32 advapi32)
+    else()
+        target_link_libraries(${_fake} PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+    endif()
+endforeach()
+
 # ── Windows-specific link libraries ──────────────────────────────────────────
 if(WIN32)
     target_link_libraries(bbfx-core PUBLIC xinput winmm imm32 ws2_32 shell32 ole32 crypt32 dxgi dbghelp)
@@ -477,6 +522,23 @@ add_executable(bbfx-studio
     src/studio/StudioDialogs.cpp
     src/studio/StudioTests.cpp
     src/studio/FileDialogs.cpp
+    src/studio/assistant/Catalogue.cpp
+    src/studio/assistant/Cards.cpp
+    src/studio/assistant/Channel.cpp
+    src/studio/assistant/Photographer.cpp
+    src/studio/assistant/Pointer.cpp
+    src/studio/assistant/Tools.cpp
+    src/studio/assistant/ToolsSee.cpp
+    src/studio/assistant/ToolsFind.cpp
+    src/studio/assistant/ToolsBuild.cpp
+    src/studio/assistant/ToolsPlay.cpp
+    src/studio/assistant/ToolsFiles.cpp
+    src/studio/assistant/Documentation.cpp
+    src/studio/assistant/Provider.cpp
+    src/studio/assistant/Programs.cpp
+    src/studio/assistant/Service.cpp
+    src/studio/assistant/Conversations.cpp
+    src/studio/assistant/Assistant.cpp
     src/studio/StudioEngine.cpp
     # v3.5 Lot P — ImGui Lua bindings + script-panel registry
     src/studio/bbfx_imgui_bindings.cpp
@@ -507,7 +569,9 @@ add_executable(bbfx-studio
     src/studio/Debugger.cpp
     src/studio/Autotest.cpp
     src/studio/PresetLoader.cpp
+    src/studio/SceneCode.cpp
     src/studio/TestHooks.cpp
+    src/studio/AssistantHooks.cpp
     src/studio/LearnBindingManager.cpp
     # MeshGenerator.cpp moved to bbfx-core (v3.5 Lot R).
     # SceneObjectNode.cpp moved to bbfx-core above
@@ -568,6 +632,9 @@ add_executable(bbfx-studio
     src/studio/panels/MusicPanel.cpp
     src/studio/panels/MeterPanel.cpp
     src/studio/panels/LookPanel.cpp
+    src/studio/panels/DocumentationPanel.cpp
+    src/studio/panels/AssistantPanel.cpp
+    src/studio/panels/AssistantSetUp.cpp
     src/studio/nodes/MissingNode.cpp
     src/studio/commands/CommandManager.cpp
     src/studio/commands/NodeCommands.cpp
@@ -713,7 +780,7 @@ add_custom_target(bbfx-runtime-files
     COMMENT "Synchronisation des scripts et des ressources"
 )
 add_dependencies(bbfx bbfx-runtime-files)
-add_dependencies(bbfx-studio bbfx-runtime-files)
+add_dependencies(bbfx-studio bbfx-runtime-files bbfx-mcp)       # l'assistant du Studio passe par le pont
 
 # ── Avertissements ────────────────────────────────────────────────────────────
 # Le code de BBFx se compile au niveau 4 et un avertissement arrête la compilation.
@@ -725,7 +792,7 @@ if(MSVC AND MSVC_VERSION LESS 1930)
 endif()
 option(BBFX_WARNINGS_AS_ERRORS "Un avertissement arrête la compilation" ${_strict})
 if(MSVC)
-    foreach(_target bbfx-core bbfx bbfx-studio)
+    foreach(_target bbfx-core bbfx bbfx-studio bbfx-mcp)
         target_compile_definitions(${_target} PRIVATE _CRT_SECURE_NO_WARNINGS)   # fonctions C standard, gardées pour Linux
         target_compile_options(${_target} PRIVATE /W4 /external:anglebrackets /external:W0 $<$<BOOL:${BBFX_WARNINGS_AS_ERRORS}>:/WX>)
         target_include_directories(${_target} SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp ${imgui_node_editor_SOURCE_DIR})
@@ -756,13 +823,16 @@ if(WIN32)
     set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION ".")
     include(InstallRequiredSystemLibraries)   # le PC peut ne pas avoir les bibliothèques de Visual C++
 endif()
-install(TARGETS bbfx-studio bbfx RUNTIME DESTINATION "${BBFX_INSTALL_DIR}")
+install(TARGETS bbfx-studio bbfx bbfx-mcp RUNTIME DESTINATION "${BBFX_INSTALL_DIR}")
 foreach(_folder lua resources data)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_folder}" DESTINATION "${BBFX_INSTALL_DIR}"
         PATTERN "CVS" EXCLUDE PATTERN "tests" EXCLUDE PATTERN "dbg_autotest.lua" EXCLUDE
         # Copies de travail de la vidéo de démonstration : seules bombe.ogg et bombe_reverse.ogg servent.
         REGEX "/video/(bombe_(clean|intermediate|original|test|with|reverse_).*|.*\\.dll)$" EXCLUDE)
 endforeach()
+# La documentation en texte : l'assistant y cherche, même sans Internet.
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/docs/documentation" DESTINATION docs FILES_MATCHING PATTERN "*.md"
+    PATTERN "site" EXCLUDE PATTERN "outils" EXCLUDE PATTERN "images" EXCLUDE PATTERN "donnees" EXCLUDE PATTERN "_*" EXCLUDE)
 install(FILES resources.cfg LICENSE README.md CHANGELOG.md DESTINATION "${BBFX_INSTALL_DIR}")
 # Les licences des bibliothèques livrées avec le programme : la plupart demandent à l'accompagner.
 file(GLOB _licences "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
@@ -786,7 +856,7 @@ if(WIN32)
             list(APPEND _plugins \"\${_built}/\${_name}.dll\")
         endforeach()
         file(GET_RUNTIME_DEPENDENCIES
-            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\"
+            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\" \"$<TARGET_FILE:bbfx-mcp>\"
             MODULES \${_plugins}
             RESOLVED_DEPENDENCIES_VAR _found UNRESOLVED_DEPENDENCIES_VAR _missing
             DIRECTORIES \"\${_built}\"
@@ -807,7 +877,7 @@ else()
             list(APPEND _plugins \"${OGRE_PLUGIN_DIR}/\${_name}.so\")
         endforeach()
         file(GET_RUNTIME_DEPENDENCIES
-            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\"
+            EXECUTABLES \"$<TARGET_FILE:bbfx-studio>\" \"$<TARGET_FILE:bbfx>\" \"$<TARGET_FILE:bbfx-mcp>\"
             MODULES \${_plugins}
             RESOLVED_DEPENDENCIES_VAR _found UNRESOLVED_DEPENDENCIES_VAR _missing
             DIRECTORIES \"${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/lib\"

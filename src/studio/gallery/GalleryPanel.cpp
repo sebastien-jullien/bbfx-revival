@@ -1,8 +1,10 @@
 #include "GalleryPanel.h"
+#include "../../core/Language.h"
 
 #include "../panels/PanelText.h"
 #include "../../core/Version.h"
 
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
@@ -18,15 +20,15 @@ constexpr ImU32 kAccent = IM_COL32(0, 229, 229, 255);
 constexpr ImU32 kQuiet = IM_COL32(150, 156, 164, 255);
 
 /// Les familles d'effets, dans l'ordre du pack.
-constexpr std::array kFamilies = {"Swarms", "Particles", "Video", "Light", "Sculpted Shapes", "Ribbons and Text", "Deformations", "Picture"};
+constexpr std::array kFamilies = {trLater("Swarms"), trLater("Particles"), trLater("Video"), trLater("Light"), trLater("Sculpted Shapes"), trLater("Ribbons and Text"), trLater("Deformations"), trLater("Picture")};
 
 struct PageText { const char* name; const char* sentence; };
 constexpr std::array<PageText, 5> kPages = {{
-    {"Shows", "Complete shows, written to the beat. One click and the lights go down."},
-    {"Scenes", "Worlds to play on any music: the same eight faders command every one of them."},
-    {"Effects", "Ready to drop into your project. They follow the music at once, with a few big controls."},
-    {"Technical examples", "Small projects that each explain one part of BBFx, kept from the previous version."},
-    {"Your music", "Give BBFx a track: it listens to it, writes a show for it, and plays it."},
+    {trLater("Shows"), trLater("Complete shows, written to the beat. One click and the lights go down.")},
+    {trLater("Scenes"), trLater("Worlds to play on any music: the same eight faders command every one of them.")},
+    {trLater("Effects"), trLater("Ready to drop into your project. They follow the music at once, with a few big controls.")},
+    {trLater("Technical examples"), trLater("Small projects that each explain one part of BBFx, kept from the previous version.")},
+    {trLater("Your music"), trLater("Give BBFx a track: it listens to it, writes a show for it, and plays it.")},
 }};
 
 /// Texte sur plusieurs lignes, coupé après la dernière qui tient.
@@ -56,7 +58,7 @@ bool entry(const char* label, bool chosen) {
     const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
     if (chosen || hovered) draw->AddRectFilled(at, {at.x + width, at.y + height}, chosen ? IM_COL32(0, 90, 96, 160) : IM_COL32(255, 255, 255, 18), 5.0f);
     if (chosen) draw->AddRectFilled(at, {at.x + 3.0f, at.y + height}, kAccent, 2.0f);
-    draw->AddText({at.x + 14.0f, at.y + (height - ImGui::GetTextLineHeight()) * 0.5f}, ImGui::GetColorU32(ImGuiCol_Text, chosen || hovered ? 1.0f : 0.78f), label);
+    draw->AddText({at.x + 14.0f, at.y + (height - ImGui::GetTextLineHeight()) * 0.5f}, ImGui::GetColorU32(ImGuiCol_Text, chosen || hovered ? 1.0f : 0.78f), label, ImGui::FindRenderedTextEnd(label));
     return pressed;
 }
 
@@ -64,7 +66,8 @@ bool entry(const char* label, bool chosen) {
 
 void GalleryPanel::show(bool on) {
     mShown = on;
-    if (!on) mPreviews.clear();
+    if (on) mContents.refresh();
+    else mPreviews.clear();
 }
 
 void GalleryPanel::update(float dt) {
@@ -84,10 +87,10 @@ void GalleryPanel::render(const std::vector<std::string>& recent) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(0, 0, 0, 0));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {0.0f, 0.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::Begin("Gallery", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
+    ImGui::Begin(trLabel("Gallery"), nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar(2);
 
-    const float column = ImGui::GetFontSize() * 15.0f;
+    const float column = std::max(ImGui::GetFontSize() * 15.0f, wideEnough(tr("Go to the workspace"), 0.0f) + 28.0f);
     const ImVec2 corner = ImGui::GetWindowPos();
     ImGui::GetWindowDrawList()->AddRectFilled(corner, {corner.x + column, corner.y + view->WorkSize.y}, IM_COL32(20, 22, 26, 255));
 
@@ -102,10 +105,10 @@ void GalleryPanel::render(const std::vector<std::string>& recent) {
 
     const PageText& page = kPages[static_cast<int>(mPage)];
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 2.1f);
-    ImGui::TextUnformatted(page.name);
+    ImGui::TextUnformatted(tr(page.name));
     ImGui::PopFont();
     ImGui::PushStyleColor(ImGuiCol_Text, kQuiet);
-    ImGui::TextUnformatted(page.sentence);
+    ImGui::TextUnformatted(tr(page.sentence));
     ImGui::PopStyleColor();
     ImGui::Dummy({0.0f, 6.0f});
     switch (mPage) {
@@ -122,25 +125,25 @@ void GalleryPanel::render(const std::vector<std::string>& recent) {
 
 void GalleryPanel::renderColumn(const std::vector<std::string>& recent) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 2.6f);
-    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), "BBFx");
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(kAccent), tr("BBFx"));
     ImGui::PopFont();
     ImGui::TextDisabled("%s", BBFX_VERSION_STRING);
     ImGui::Dummy({0.0f, 10.0f});
 
     for (const Page page : {Page::Shows, Page::Scenes, Page::Effects, Page::Examples, Page::Music})
-        if (entry(kPages[static_cast<int>(page)].name, page == mPage)) mPage = page;
+        if (entry(trLabel(kPages[static_cast<int>(page)].name), page == mPage)) mPage = page;
     ImGui::Dummy({0.0f, 6.0f});
     ImGui::Separator();
     ImGui::Dummy({0.0f, 6.0f});
-    if (entry("Guided tour", false)) actions.tour();
-    ImGui::SetItemTooltip("Six steps, five minutes: your first show, from the track to the video file.");
-    if (entry("Showcase", false)) actions.showcase();
-    ImGui::SetItemTooltip("Every show, one after the other, without end. Esc comes back here.");
+    if (entry(trLabel("Guided tour"), false)) actions.tour();
+    ImGui::SetItemTooltip(tr("Six steps, five minutes: your first show, from the track to the video file."));
+    if (entry(trLabel("Showcase"), false)) actions.showcase();
+    ImGui::SetItemTooltip(tr("Every show, one after the other, without end. Esc comes back here."));
     ImGui::Dummy({0.0f, 6.0f});
     ImGui::Separator();
     ImGui::Dummy({0.0f, 6.0f});
-    if (entry("New project", false)) actions.newProject();
-    if (entry("Open a project...", false)) actions.openFile();
+    if (entry(trLabel("New project"), false)) actions.newProject();
+    if (entry(trLabel("Open a project..."), false)) actions.openFile();
     int shown = 0;
     for (const auto& path : recent) {
         if (++shown > 4) break;
@@ -154,9 +157,9 @@ void GalleryPanel::renderColumn(const std::vector<std::string>& recent) {
     const float foot = ImGui::GetFrameHeightWithSpacing() * 2.6f;
     const float left = ImGui::GetContentRegionAvail().y - foot;
     if (left > 0.0f) ImGui::Dummy({0.0f, left});
-    if (ImGui::Checkbox("Open at startup", &openAtStart)) onOpenAtStart(openAtStart);
-    if (ImGui::Button("Go to the workspace", {ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() * 1.25f})) actions.close();
-    ImGui::SetItemTooltip("Esc. The gallery is always in the File menu.");
+    if (ImGui::Checkbox(trLabel("Open at startup"), &openAtStart)) onOpenAtStart(openAtStart);
+    if (ImGui::Button(trLabel("Go to the workspace"), {ImGui::GetContentRegionAvail().x, ImGui::GetFrameHeight() * 1.25f})) actions.close();
+    ImGui::SetItemTooltip(tr("Esc. The gallery is always in the File menu."));
 }
 
 void GalleryPanel::renderCards(Content::Kind kind) {
@@ -168,17 +171,16 @@ void GalleryPanel::renderCards(Content::Kind kind) {
             if (chosen) ImGui::PopStyleColor();
             ImGui::SameLine();
         };
-        tab("All", "");
-        for (const char* family : kFamilies) tab(family, family);
+        tab(trLabel("All"), "");
+        for (const char* family : kFamilies) tab(trLabel(family), family);
         ImGui::SetNextItemWidth(std::max(120.0f, std::min(260.0f, ImGui::GetContentRegionAvail().x)));
-        ImGui::InputTextWithHint("##search", "Search", &mSearch);
+        ImGui::InputTextWithHint("##search", tr("Search"), &mSearch);
         ImGui::Dummy({0.0f, 4.0f});
     }
     auto list = mContents.of(kind);
     if (kind == Content::Kind::Effect) {
         std::erase_if(list, [this](const Content* one) {
-            return (!mFamily.empty() && one->family != mFamily)
-                || (!mSearch.empty() && !containsText(one->title, mSearch) && !containsText(one->about, mSearch));
+            return (!mFamily.empty() && one->family != mFamily) || !one->matches(mSearch);
         });
         std::stable_sort(list.begin(), list.end(), [](const Content* a, const Content* b) {
             const auto rank = [](const Content* one) { return std::find(kFamilies.begin(), kFamilies.end(), one->family) - kFamilies.begin(); };
@@ -191,19 +193,23 @@ void GalleryPanel::renderCards(Content::Kind kind) {
     const int columns = std::max(1, static_cast<int>((room + gap) / (wanted + gap)));
     const float width = std::floor((room - gap * (columns - 1)) / columns);
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
+    // Deux lignes de description, trois si l'une en a besoin : toutes les fiches ont la même hauteur.
+    mAboutLines = 2;
+    for (const Content* one : list)
+        if (ImGui::CalcTextSize(tr(one->about.c_str()), nullptr, false, width - 24.0f).y > ImGui::GetTextLineHeight() * 2.5f) mAboutLines = 3;
     int index = 0;
     for (const Content* one : list) {
         if (index++ % columns) ImGui::SameLine();
         renderCard(*one, width);
     }
     ImGui::PopStyleVar();
-    if (list.empty()) ImGui::TextDisabled(mContents.isRead() ? "Nothing matches." : "Reading...");
+    if (list.empty()) ImGui::TextDisabled(mContents.isRead() ? tr("Nothing matches.") : tr("Reading..."));
     ImGui::EndChild();
 }
 
 void GalleryPanel::renderCard(const Content& content, float width) {
     const float line = ImGui::GetTextLineHeight(), picture = std::floor(width / Previews::kRatio);
-    const float buttons = ImGui::GetFrameHeight(), foot = line * 2.4f + buttons + 24.0f;
+    const float buttons = ImGui::GetFrameHeight(), foot = line * 1.2f * static_cast<float>(mAboutLines) + buttons + 24.0f;
     const ImVec2 at = ImGui::GetCursorScreenPos(), end{at.x + width, at.y + picture + foot};
     ImGui::PushID(content.file.c_str());
     ImGui::BeginGroup();
@@ -239,29 +245,29 @@ void GalleryPanel::renderCard(const Content& content, float width) {
     ImGui::PushFont(nullptr, title);
     draw->AddText({at.x + 12.0f, at.y + picture - ImGui::GetTextLineHeight() - 6.0f}, IM_COL32_WHITE, fitText(content.title, width - 24.0f).c_str());
     ImGui::PopFont();
-    const std::string& facts = content.kind == Content::Kind::Effect ? content.family : content.facts;
+    const std::string facts = content.kind == Content::Kind::Effect ? tr(content.family) : content.facts();
     if (!facts.empty()) {
         const ImVec2 size = ImGui::CalcTextSize(facts.c_str());
         draw->AddRectFilled({end.x - size.x - 20.0f, at.y + 8.0f}, {end.x - 8.0f, at.y + 14.0f + size.y}, IM_COL32(0, 0, 0, 150), 4.0f);
         draw->AddText({end.x - size.x - 14.0f, at.y + 11.0f}, IM_COL32(230, 230, 230, 255), facts.c_str());
     }
-    wrapped(draw, {at.x + 12.0f, at.y + picture + 6.0f}, width - 24.0f, 2, kQuiet, content.error.empty() ? content.about : content.error);
+    wrapped(draw, {at.x + 12.0f, at.y + picture + 6.0f}, width - 24.0f, mAboutLines, kQuiet, content.error.empty() ? tr(content.about) : content.error);
 
     ImGui::SetCursorScreenPos({at.x + 12.0f, end.y - buttons - 10.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f, 0.0f});
     bool play = pressed && playable;
     if (playable) {
         ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
-        play |= ImGui::Button(content.kind == Content::Kind::Effect ? "Try" : "Play");
+        play |= ImGui::Button(content.kind == Content::Kind::Effect ? trLabel("Try") : trLabel("Play"));
         ImGui::PopStyleColor();
         ImGui::SameLine();
     }
     if (content.kind == Content::Kind::Show) {
-        if (ImGui::Button("How it's made")) actions.explain(content);
+        if (ImGui::Button(trLabel("How it's made"))) actions.explain(content);
     } else if (content.kind == Content::Kind::Example) {
-        if (ImGui::Button("Open") || pressed) actions.explain(content);
+        if (ImGui::Button(trLabel("Open")) || pressed) actions.explain(content);
     } else {
-        if (ImGui::Button("Add to my project")) actions.add(content);
+        if (ImGui::Button(trLabel("Add to my project"))) actions.add(content);
     }
     ImGui::PopStyleVar();
     if (play) actions.play(content);
@@ -281,16 +287,16 @@ void GalleryPanel::renderMusic() {
     ImGui::SetCursorScreenPos({at.x + 28.0f, at.y + 30.0f});
     ImGui::BeginGroup();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.45f);
-    ImGui::TextUnformatted(mProgress.empty() ? "Drop a track here" : mProgress.c_str());
+    ImGui::TextUnformatted(mProgress.empty() ? tr("Drop a track here") : mProgress.c_str());
     ImGui::PopFont();
     if (mProgress.empty()) {
-        ImGui::TextDisabled("WAV, MP3, OGG or FLAC. Nothing leaves this PC.");
+        ImGui::TextDisabled(tr("WAV, MP3, OGG or FLAC. Nothing leaves this PC."));
         ImGui::Dummy({0.0f, 16.0f});
         ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
-        if (ImGui::Button("Choose a track...", {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.chooseTrack();
+        if (ImGui::Button(trLabel("Choose a track..."), {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.chooseTrack();
         ImGui::PopStyleColor();
         ImGui::SameLine();
-        if (ImGui::Button("Play live, with the microphone", {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.listen();
+        if (ImGui::Button(trLabel("Play live, with the microphone"), {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.listen();
     } else {
         ImGui::Dummy({0.0f, 10.0f});
         ImGui::ProgressBar(mPart, {size.x - 56.0f, 8.0f}, "");
@@ -299,8 +305,8 @@ void GalleryPanel::renderMusic() {
     ImGui::SetCursorScreenPos({at.x, at.y + size.y + 20.0f});
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + size.x);
     ImGui::PushStyleColor(ImGuiCol_Text, kQuiet);
-    ImGui::TextUnformatted("The quiet parts get slow, deep scenes; the drops get the strongest ones. Everything stays editable: the sections, "
-                           "the scenes and the curves are in the project, as if you had written them.");
+    ImGui::TextUnformatted(tr("The quiet parts get slow, deep scenes; the drops get the strongest ones. Everything stays editable: the sections, "
+                           "the scenes and the curves are in the project, as if you had written them."));
     ImGui::PopStyleColor();
     ImGui::PopTextWrapPos();
 }

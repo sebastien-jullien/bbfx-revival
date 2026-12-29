@@ -1,26 +1,44 @@
 # Les réglages et les fichiers
 
-## La fenêtre Settings
+## La fenêtre Réglages
 
-**File > Settings...** (Ctrl+,). Tes choix s'appliquent quand tu cliques sur **Save** ; **Cancel** les abandonne.
+**Fichier > Réglages...** (Ctrl+,). Elle a deux onglets, **Général** et **Assistant**. Tes choix s'appliquent quand tu cliques sur **Enregistrer** ; **Annuler** les abandonne.
 
-![La fenêtre Settings.](../images/p_settings.webp)
-*La fenêtre Settings.*
+![La fenêtre Réglages.](../images/p_settings.webp)
+*La fenêtre Réglages.*
+
+### Général
 
 | Réglage | Plage | D'office | Effet |
 |---|---|---|---|
-| **Auto-save interval** | 30 à 600 s | 120 | Temps entre deux copies de secours. |
-| **Font size** | 10 à 24 | 14 | Taille du texte. |
-| **Render scale** | 0,25 à 2 | 1 | Finesse de l'image, dans la vue 3D comme sur les sorties. Plus bas : plus fluide, mais plus flou. Sans effet sur une [taille choisie](../guide/sorties-mapping.md#la-taille-de-limage) dans l'Output Manager. |
-| **Lower it when the graphics card falls behind** | oui ou non | non | Baisse la finesse toute seule quand la carte ne suit plus. L'export garde toujours sa taille. |
-| **Default texture lighting** | unlit, lit, emissive | lit | Éclairage des nouvelles textures. |
-| **Default BPM** | 60 à 240 | 120 | Tempo des nouveaux projets. |
-| **Output** | liste | Windows default, ou System default sous Linux | La sortie son du morceau. |
-| **Muted on this PC** | oui ou non | non | Coupe le son du morceau ; le show continue de le suivre. |
-| **Local command port (33195)** | oui ou non | oui | Laisse les outils de ce même ordinateur commander BBFx. |
-| **Other PCs...** | bouton | | Ouvre le panneau [Network](../guide/plusieurs-pc.md). |
-| **Community list cache (min)** | 0 à 1440 | 60 | Âge maximal de la liste des plugins en ligne. |
-| **Open them with this BBFx** | bouton | | Associe les fichiers `.bbfx-project` et les liens `bbfx://` à ce programme. |
+| **Langue** | Celle de ce PC, Français, English | Celle de ce PC | La langue de l'interface. Voir [la langue](../guide/langue.md). |
+| **Enregistrement automatique (s)** | 30 à 600 | 120 | Temps entre deux copies de secours. |
+| **Taille du texte** | 10 à 24 | 14 | Taille du texte. |
+| **Échelle du rendu** | 0,25 à 2 | 1 | Finesse de l'image, dans la vue 3D comme sur les sorties. Plus bas : plus fluide, mais plus flou. Sans effet sur une [taille choisie](../guide/sorties-mapping.md#la-taille-de-limage) dans la fenêtre Sorties. |
+| **La baisser quand la carte graphique ne suit plus** | oui ou non | non | Baisse la finesse toute seule quand la carte ne suit plus. L'export garde toujours sa taille. |
+| **Éclairage des textures d'office** | Sans lumière, Éclairée par la scène, Lumineuse | Éclairée par la scène | Éclairage des nouvelles textures. |
+| **BPM d'office** | 60 à 240 | 120 | Tempo des nouveaux projets. |
+| **Sortie** | liste | Celle de Windows, ou celle du système sous Linux | La sortie son du morceau. |
+| **Muet sur ce PC** | oui ou non | non | Coupe le son du morceau ; le show continue de le suivre. |
+| **Port de commandes local (33195)** | oui ou non | oui | Laisse les outils de ce même ordinateur commander BBFx. |
+| **Autres PC...** | bouton | | Ouvre le panneau [Réseau](../guide/plusieurs-pc.md). |
+| **Garder la liste en ligne (min)** | 0 à 1440 | 60 | Âge maximal de la liste des plugins en ligne. |
+| **Les ouvrir avec ce BBFx** | bouton | | Associe les fichiers `.bbfx-project` et les liens `bbfx://` à ce programme. |
+
+### Assistant
+
+| Réglage | Plage | D'office | Effet |
+|---|---|---|---|
+| **Utiliser l'assistant** | oui ou non | non | Allume [l'assistant](../guide/assistant.md). Il faut d'abord réussir **Vérifier**. |
+| **Qui répond** | Codex, Claude Code, Service en ligne | celui qui est installé | Le programme ou le service qui répond. |
+| **Modèle**, **Effort de réflexion** | liste | Celui d'office | Ce que propose ce programme. |
+| **Programme** | fichier | trouvé sur ce PC | Où il se trouve, si BBFx ne le trouve pas. |
+| **Adresse**, **Clé d'API**, **Modèle** | texte | | Pour un [service en ligne](../guide/assistant-cle.md). |
+| **Vérifier** | bouton | | Cherche le programme, vérifie sa connexion et lui pose une question. |
+| **Durée maximale d'une réponse (min)** | 1 à 60 | 10 | Au-delà, la réponse s'arrête. |
+| **Outils par réponse** | 5 à 200 | 60 | Combien de fois il peut regarder, chercher ou modifier. |
+| **En mode Performance, me demander avant de changer l'image** | oui ou non | oui | Une carte pour chaque geste qui se voit. |
+| **Autoriser les programmes d'IA de ce PC à se servir de BBFx** | oui ou non | non | [Un autre programme d'IA](../guide/assistant-mcp.md) reçoit les mêmes outils. |
 
 ## Où sont mes fichiers
 
@@ -38,6 +56,7 @@ Tes fichiers sont dans `Documents\BBFx`. Sous Linux, dans le dossier `BBFx` de t
 | `recordings` | Tes [prises](../guide/prises.md). |
 | `screenshots` | Les captures d'écran. |
 | `plugins` | Les plugins installés. |
+| `Assistant` | Les conversations enregistrées en texte. |
 | `autosave` | La copie de secours d'un projet jamais enregistré. Celle des autres est à côté du projet, avec la fin `.autosave`. |
 
 Les réglages du programme sont dans `%APPDATA%\BBFx`. Sous Linux, dans `~/.config/BBFx` :
@@ -50,6 +69,7 @@ Les réglages du programme sont dans `%APPDATA%\BBFx`. Sous Linux, dans `~/.conf
 | `set.json` | Le set en cours. |
 | `bbfx.log` | Le journal du moteur 3D, à joindre à un rapport de souci. Ajoutes-y le texte du terminal, la fenêtre noire ouverte avec BBFx : les erreurs des scripts s'y écrivent. |
 | `known_code.txt` | Les codes Lua que tu as [autorisés](../guide/projets.md#un-projet-reçu-de-quelquun-dautre). |
+| `assistant` | Tes [conversations](../guide/assistant.md#les-conversations) avec l'assistant, et ses fichiers de travail. |
 | `music` | Le tempo et les parties trouvés dans tes morceaux, pour ne pas les chercher deux fois. |
 | `crashes` | L'état du programme après un arrêt brutal, les cinq derniers. À joindre aussi à un rapport de souci. Ni tes projets ni tes réglages n'y sont. |
 
@@ -79,11 +99,12 @@ D'autres variables servent aux essais et à la recherche d'un défaut :
 |---|---|
 | `SDL_AUDIO_DRIVER=dummy` | Aucun son, ni joué ni écouté. Un show continue de suivre son morceau. |
 | `BBFX_MIDI=off` | Coupe le MIDI. |
+| `BBFX_LANGUAGE=en` | Ouvre BBFx dans cette langue, sans changer ton réglage. |
 | `BBFX_COMMAND_PORT=33196` | Change le port des commandes, pour lancer deux BBFx à la fois. |
-| `BBFX_NO_GPU_SIM=1` | Calcule les particules du `GpuParticleNode` avec le processeur, pour comparer. |
+| `BBFX_NO_GPU_SIM=1` | Calcule les particules du nœud Grains avec le processeur, pour comparer. |
 | `BBFX_GL_DEBUG=1` | Écrit dans le journal ce que le pilote graphique refuse. |
 | `BBFX_DEBUG_LOG=1` | Écrit plus de détails dans le terminal où BBFx a été lancé. |
-| `BBFX_DEV=1` | Ajoute **Test Engine UI** au menu View : la fenêtre des essais automatiques. |
+| `BBFX_DEV=1` | Ajoute **Test Engine UI** au menu Affichage : la fenêtre des essais automatiques. |
 
 ## Les sortes de fichiers
 

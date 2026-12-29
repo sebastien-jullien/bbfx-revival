@@ -1,4 +1,5 @@
 #include "Takes.h"
+#include "../core/Language.h"
 #include "ShowCamera.h"
 #include "nodes/ShotNode.h"
 #include "panels/PerformanceModePanel.h"
@@ -499,10 +500,10 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
     }
     std::stable_sort(tracks.events.begin(), tracks.events.end(), [](const TriggerEvent& a, const TriggerEvent& b) { return a.beat < b.beat; });
 
-    if (twice) tracks.notes.push_back("The take plays some bars more than once: the last time is kept.");
-    if (tempo) tracks.notes.push_back("Tempo changes are left out: tracks follow the tempo of the project.");
-    if (crossed) tracks.notes.push_back("The A/B fader becomes the settings it moved.");
-    for (const auto& node : missing) tracks.notes.push_back("\"" + node + "\" is not in this project.");
+    if (twice) tracks.notes.push_back(tr("The take plays some bars more than once: the last time is kept."));
+    if (tempo) tracks.notes.push_back(tr("Tempo changes are left out: tracks follow the tempo of the project."));
+    if (crossed) tracks.notes.push_back(tr("The A/B fader becomes the settings it moved."));
+    for (const auto& node : missing) tracks.notes.push_back(trWith("\"{}\" is not in this project.", node));
     return tracks;
 }
 

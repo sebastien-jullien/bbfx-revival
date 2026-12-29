@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/Language.h"
 
 #include <imgui.h>
 #include <string>
@@ -15,7 +16,10 @@ class TextureThumbnailCache;
 struct AssetInfo {
     std::string name;        // ce qui est donné au nœud : nom de ressource ou chemin
     std::string type;        // "Mesh", "Texture", "Material", "Shader", "Particle", "Effect", "Video", "Preset", "Template"
-    std::string label() const { return type == "Video" ? name.substr(name.rfind('/') + 1) : name; }
+    std::string label() const {
+        if (type == "Effect") return Language::instance().choiceName("PostProcessNode", name);
+        return type == "Video" ? name.substr(name.rfind('/') + 1) : name;
+    }
     std::string description;
     std::vector<std::string> tags;
     int vertexCount = 0;     // meshes only

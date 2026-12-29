@@ -1,4 +1,5 @@
 #include "Shapes.h"
+#include "../../core/Language.h"
 #include "Fonts.h"
 #include "../../fx/MeshTexCoords.h"
 
@@ -27,7 +28,7 @@ static Ogre::Vector3 even(int i) {
 
 /// Centre et ramène à une taille de 1 ; la place vue de face vient des points eux-mêmes.
 static void settle(ShapePoints& points) {
-    if (points.empty()) throw std::runtime_error("this shape is empty");
+    if (points.empty()) throw std::runtime_error(tr("this shape is empty"));
     Ogre::Vector3 low = points[0].at, high = low;
     for (const auto& p : points) { low.makeFloor(p.at); high.makeCeil(p.at); }
     const auto size = high - low, centre = (low + high) * 0.5f;
@@ -81,7 +82,7 @@ ShapeRecipe shapeOfMesh(const std::string& name, int count) {
     try {
         mesh = Ogre::MeshManager::getSingleton().load(name, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
     } catch (const std::exception&) {
-        throw std::runtime_error("cannot open the model \"" + name + "\"");
+        throw std::runtime_error(trWith("cannot open the model \"{}\"", name));
     }
     ensureTexCoords(*mesh);
     std::vector<Surface> surfaces;
@@ -135,7 +136,7 @@ static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surfa
             face.part = static_cast<int>(s);
             for (int k = 0; k < 3; ++k) {
                 const auto v = indexes[i + k];
-                if (v >= vertexCount) throw std::runtime_error("the model \"" + name + "\" is damaged");
+                if (v >= vertexCount) throw std::runtime_error(trWith("the model \"{}\" is damaged", name));
                 face.at[k] = Ogre::Vector3(&places[v * 3]);
                 face.uv[k] = coords.empty() ? Ogre::Vector2::ZERO : Ogre::Vector2(&coords[v * 2]);
             }
@@ -147,7 +148,7 @@ static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surfa
             upTo.push_back(area += size);
         }
     }
-    if (faces.empty()) throw std::runtime_error("the model \"" + name + "\" has no surface");
+    if (faces.empty()) throw std::runtime_error(trWith("the model \"{}\" has no surface", name));
 
     // Chaque face a sa propre suite de points : une seule suite pour toutes laisserait des trous dans les faces fines.
     std::vector<int> placed(faces.size(), 0);
@@ -198,7 +199,7 @@ static ShapePoints pointsOfText(const std::vector<Font::Letter>& letters, int co
         }
     }
     const auto whole = high - low;
-    if (faces.empty() || !(whole.x > 0.0f) || !(whole.y > 0.0f)) throw std::runtime_error("there is no text to draw");
+    if (faces.empty() || !(whole.x > 0.0f) || !(whole.y > 0.0f)) throw std::runtime_error(tr("there is no text to draw"));
     const float cell = std::max(whole.x / 4096.0f, whole.y / 1024.0f);
     const int wide = static_cast<int>(whole.x / cell) + 1, tall = static_cast<int>(whole.y / cell) + 1;
     std::vector<char> inside(static_cast<std::size_t>(wide) * tall, 0);
@@ -217,7 +218,7 @@ static ShapePoints pointsOfText(const std::vector<Font::Letter>& letters, int co
                 if (!here && u >= 0.0f && v >= 0.0f && w >= 0.0f) { here = 1; ++full; }
             }
     }
-    if (!full) throw std::runtime_error("there is no text to draw");
+    if (!full) throw std::runtime_error(tr("there is no text to draw"));
     ShapePoints points(static_cast<std::size_t>(count));
     for (int i = 0, tried = 0; i < count; ++tried) {
         const auto pick = even(tried);
@@ -234,7 +235,7 @@ static ShapePoints pointsOfPicture(const std::string& name, const Ogre::Image& i
 
 ShapeRecipe shapeOfPicture(const std::string& name, int count) {
     auto picture = openPicture(name);
-    if (!picture) throw std::runtime_error("no picture is called \"" + name + "\"");
+    if (!picture) throw std::runtime_error(trWith("no picture is called \"{}\"", name));
     return [name, picture = std::move(picture), count] { return pointsOfPicture(name, *picture.read(), count); };
 }
 
@@ -253,7 +254,7 @@ static ShapePoints pointsOfPicture(const std::string& name, const Ogre::Image& i
             places.emplace_back(x, y);
             upTo.push_back(light += level);
         }
-    if (places.empty()) throw std::runtime_error("the picture \"" + name + "\" is black");
+    if (places.empty()) throw std::runtime_error(trWith("the picture \"{}\" is black", name));
     ShapePoints points(static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i) {
         const auto pick = even(i);

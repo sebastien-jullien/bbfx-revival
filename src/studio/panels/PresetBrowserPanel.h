@@ -16,6 +16,8 @@ public:
     explicit PresetBrowserPanel(sol::state& lua) : mLua(lua) {}
 
     void render();
+    /// Ce preset a été réécrit : il sera relu.
+    void forget(const std::string& name) { mRead.erase(name); mSorted = false; }
 
     /// Tout est lu et rangé (les scripts se lisent quelques-uns par image).
     bool isSorted() const { return mSorted; }
@@ -41,6 +43,8 @@ private:
     using Tree = std::map<Group, std::map<std::string, std::vector<Preset>>>;
 
     void sort();
+    /// Ce preset répond à la recherche, dans la langue affichée ou en anglais.
+    bool matches(const std::string& family, const Preset& one) const;
     void renderFamily(const std::string& family, const std::vector<Preset>& presets);
     void renderPreset(const Preset& preset);
     void renderMenu(const std::string& key);

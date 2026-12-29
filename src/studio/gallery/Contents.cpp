@@ -1,6 +1,9 @@
 #include "Contents.h"
+#include "../panels/PanelText.h"
 
 #include "../ResourceEnumerator.h"
+#include "../SceneCode.h"
+#include "../../core/Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -66,26 +69,59 @@ void Contents::list() {
     for (const auto& name : scripts("lua/scenes")) add(Kind::Scene, name, "lua/scenes/" + name + ".lua");
     for (const auto& name : scripts("lua/presets")) add(Kind::Effect, name, "lua/presets/" + name + ".lua");
     for (const auto& name : ResourceEnumerator::listDemos()) add(Kind::Example, name, "lua/demos/projects/" + name + "_builder.lua");
+    listWritten();
+}
+
+Contents::Written Contents::written() {
+    Written found;
+    std::error_code ec;
+    for (const auto& name : SceneCode::list()) found.emplace_back(name, std::filesystem::last_write_time(SceneCode::file(name), ec));
+    return found;
+}
+
+void Contents::listWritten() {
+    mWritten = written();
+    for (const auto& [name, date] : mWritten) {
+        Content one;
+        one.kind = Content::Kind::Scene;
+        one.written = true;
+        one.file = SceneCode::file(name).string();
+        one.title = name;
+        one.key = ResourceEnumerator::nameOfPreset(one.file);
+        mAll.push_back(std::move(one));
+    }
+}
+
+void Contents::refresh() {
+    if (!mRead || written() == mWritten) return;
+    const auto isWritten = [](const Content& one) { return one.written; };
+    mNext -= static_cast<std::size_t>(std::count_if(mAll.begin(), mAll.begin() + static_cast<std::ptrdiff_t>(mNext), isWritten));
+    std::erase_if(mAll, isWritten);
+    listWritten();
+}
+
+std::string Content::facts() const {
+    if (bpm <= 0.0) return {};
+    const long tempo = std::lround(bpm);
+    return length.empty() ? trWith("{} BPM", tempo) : live ? trWith("{} BPM, {}, you play it", tempo, length) : trWith("{} BPM, {}", tempo, length);
+}
+
+bool Content::matches(const std::string& search) const {
+    return search.empty() || containsText(Language::instance().searchable({title, about, family, tags}), search);
 }
 
 void Contents::read(sol::state& lua, Content& content) {
-    auto result = lua.safe_script_file(content.file, sol::script_pass_on_error);
-    if (!result.valid() || result.get_type() != sol::type::table) {
-        content.error = "the file does not return a table";
-        if (!result.valid()) {
-            const sol::error error = result;
-            content.error = error.what();
-        }
-        return;
-    }
-    const sol::table found = result.get<sol::table>();
+    const auto read = SceneCode::open(lua, content.file, content.error);
+    if (!read) return;
+    const sol::table& found = *read;
     if (content.kind != Content::Kind::Show) {
         content.title = found.get_or<std::string>("name", content.key);
         content.about = found.get_or<std::string>("description", "");
         content.family = found.get_or<std::string>("category", "");
+        for (const auto& tag : strings(found["tags"])) content.tags += tag + ' ';
         // Les presets d'avant la 3.6 restent dans le navigateur de presets.
         if (content.kind == Content::Kind::Effect && found["nodes"].get_type() != sol::type::table) content.key.clear();
-        if (content.kind == Content::Kind::Example) content.facts = std::to_string(static_cast<int>(found.get_or("bpm", 120.0))) + " BPM";
+        if (content.kind == Content::Kind::Example) content.bpm = std::floor(found.get_or("bpm", 120.0));
         return;
     }
     content.title = found.get_or<std::string>("title", content.key);
@@ -101,9 +137,8 @@ void Contents::read(sol::state& lua, Content& content) {
         bars += section.get_or("bars", 0.0);
         if (i > 1 && !section.get_or<std::string>("scene", "").empty()) content.live = false;
     }
-    char facts[64];
-    std::snprintf(facts, sizeof facts, "%.0f BPM, %s%s", bpm, clock(bars * 240.0 / bpm).c_str(), content.live ? ", you play it" : "");
-    content.facts = facts;
+    content.bpm = bpm;
+    content.length = clock(bars * 240.0 / bpm);
 
     const sol::table extra = under(lua, found, "extra"), editor = under(lua, extra, "nodeEditor");
     const sol::table groups = under(lua, editor, "groups"), comments = under(lua, editor, "comments"), tries = under(lua, found, "tries");

@@ -2,7 +2,7 @@
 
 Au lancement, BBFx ouvre la galerie : huit shows complets, vingt scènes et quarante-huit effets, en images animées. C'est le chemin le plus court vers une image. Un clic la joue en plein écran.
 
-Pour y revenir : **File > Gallery...** ou **Ctrl+Shift+H**. Pour passer à l'espace de travail : **Go to the workspace**, ou **Échap**. Décoche **Open at startup** si tu préfères démarrer directement dans l'espace de travail.
+Pour y revenir : **Fichier > Galerie...** ou **Ctrl+Maj+H**. Pour passer à l'espace de travail : **Aller au plan de travail**, ou **Échap**. Décoche **Ouvrir au démarrage** si tu préfères démarrer directement dans l'espace de travail.
 
 ![La galerie, à la page Shows.](../images/galerie_shows.webp)
 *La galerie, à la page Shows.*
@@ -12,21 +12,21 @@ Pour y revenir : **File > Gallery...** ou **Ctrl+Shift+H**. Pour passer à l'esp
 | Page | Ce qu'elle contient |
 |---|---|
 | **Shows** | Huit shows écrits sur leur propre musique. |
-| **Scenes** | Vingt mondes à jouer sur n'importe quelle musique. |
-| **Effects** | Quarante-huit effets, rangés en huit familles. Le champ **Search** cherche dans leur nom et leur description. |
-| **Technical examples** | De petits projets, qui expliquent chacun une partie de BBFx. |
-| **Your music** | Un show écrit pour ton morceau. |
+| **Scènes** | Vingt mondes à jouer sur n'importe quelle musique. |
+| **Effets** | Quarante-huit effets, rangés en huit familles. Le champ **Chercher** cherche dans leur nom et leur description. |
+| **Exemples techniques** | De petits projets, qui expliquent chacun une partie de BBFx. |
+| **Ta musique** | Un show écrit pour ton morceau. |
 
 | Bouton | Ce qu'il fait |
 |---|---|
-| **Play** | Joue le show ou la scène en plein écran. Un clic sur l'image fait pareil. |
-| **Try** | Joue l'effet en plein écran, sur une musique. |
-| **How it's made** | Ouvre le vrai projet du show, avec un guide qui l'explique partie par partie. |
-| **Add to my project** | Ajoute la scène ou l'effet au projet ouvert. |
-| **Open** | Ouvre l'exemple technique. |
+| **Jouer** | Joue le show ou la scène en plein écran. Un clic sur l'image fait pareil. |
+| **Essayer** | Joue l'effet en plein écran, sur une musique. |
+| **Comment c'est fait** | Ouvre le vrai projet du show, avec un guide qui l'explique partie par partie. |
+| **Ajouter à mon projet** | Ajoute la scène ou l'effet au projet ouvert. |
+| **Ouvrir** | Ouvre l'exemple technique. |
 
-![La page Effects : chaque image bouge.](../images/galerie_effets.webp)
-*La page Effects : chaque image bouge.*
+![La page Effets : chaque image bouge.](../images/galerie_effets.webp)
+*La page Effets : chaque image bouge.*
 
 Pendant qu'un show joue :
 
@@ -49,28 +49,28 @@ Pendant qu'un show joue :
 | **Régie** | 126 | Huit scènes sur les pads, huit réglages sur les curseurs : c'est toi qui joues, sur n'importe quelle musique. |
 | **Façade** | 110, 2 min 02 | Un immeuble pour écran : ses arêtes s'allument, son mur s'écroule, chaque fenêtre joue un film. |
 
-Pour comprendre comment l'un d'eux est fait, clique sur **How it's made**. Tu ouvres une copie de travail : change tout ce que tu veux, l'original reste intact.
+Pour comprendre comment l'un d'eux est fait, clique sur **Comment c'est fait**. Tu ouvres une copie de travail : change tout ce que tu veux, l'original reste intact.
 
 **Showcase**, à gauche, enchaîne tous les shows sans fin : pour un hall, un stand, une salle d'attente. Les flèches gauche et droite changent de show.
 
 ## Un show pour ta musique
 
-1. Ouvre la page **Your music**.
-2. Dépose ton morceau sur la fenêtre, ou clique sur **Choose a track...**. BBFx lit les fichiers WAV, MP3, OGG et FLAC.
+1. Ouvre la page **Ta musique**.
+2. Dépose ton morceau sur la fenêtre, ou clique sur **Choisir un morceau...**. BBFx lit les fichiers WAV, MP3, OGG et FLAC.
 3. Attends la fin de l'écoute : BBFx cherche le tempo, la batterie et les parties du morceau.
 
-![La page Your music.](../images/galerie_musique.webp)
-*La page Your music.*
+![La page Ta musique.](../images/galerie_musique.webp)
+*La page Ta musique.*
 
 Le show démarre tout seul, en plein écran. Les passages calmes reçoivent des scènes lentes et profondes, les moments forts les scènes les plus puissantes. Rien ne quitte ton ordinateur.
 
 Le résultat est un projet ordinaire. Reviens à l'espace de travail pour changer ses sections, ses scènes et ses courbes, puis garde-le avec **Ctrl+S**.
 
-Pour jouer avec un DJ ou un groupe, choisis **Play live, with the microphone** : BBFx ouvre **Régie**, qui suit ce que le micro entend quand aucun morceau ne joue.
+Pour jouer avec un DJ ou un groupe, choisis **Jouer en direct, au micro** : BBFx ouvre **Régie**, qui suit ce que le micro entend quand aucun morceau ne joue.
 
 ## La visite guidée
 
-**Guided tour**, dans la galerie, ou **Help > Guided Tour** : six étapes, cinq minutes environ, du morceau au fichier vidéo.
+**Visite guidée**, dans la galerie, ou **Aide > Visite guidée** : six étapes, cinq minutes environ, du morceau au fichier vidéo.
 
 1. Choisir un morceau.
 2. Faire entrer une scène.
@@ -79,7 +79,7 @@ Pour jouer avec un DJ ou un groupe, choisis **Play live, with the microphone** :
 5. Écrire deux sections.
 6. En faire une vidéo.
 
-Une septième page conclut. La visite part d'un projet neuf. **Show me** ouvre le bon panneau, sans rien faire d'autre. Le bouton d'à côté, comme **Use one of ours** ou **Write them for me**, fait l'étape à ta place. Quand elle est faite, **Done** s'affiche et la visite passe seule à la suivante. **Skip** saute une étape.
+Une septième page conclut. La visite part d'un projet neuf. **Montre-moi** ouvre le bon panneau, sans rien faire d'autre. Le bouton d'à côté, comme **En prendre un des nôtres** ou **Les écrire pour moi**, fait l'étape à ta place. Quand elle est faite, **C'est fait** s'affiche et la visite passe seule à la suivante. **Passer** saute une étape.
 
 ![La visite guidée, à sa première étape.](../images/visite_guidee.webp)
 *La visite guidée, à sa première étape.*

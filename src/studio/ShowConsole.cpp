@@ -165,13 +165,24 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     dbg["gallery_play"] = [&app, content](const std::string& kind, const std::string& key) { app.getShowRoom().play(content(kind, key)); };
     dbg["gallery_describe"] = [&lua, content](const std::string& kind, const std::string& key) {
         const auto one = content(kind, key);
-        return lua.create_table_with("title", one.title, "about", one.about, "family", one.family, "facts", one.facts);
+        return lua.create_table_with("title", one.title, "about", one.about, "family", one.family, "facts", one.facts());
     };
     dbg["gallery_explain"] = [&app, content](const std::string& kind, const std::string& key) { app.getShowRoom().explain(content(kind, key)); };
     dbg["gallery_add"] = [&app, content](const std::string& kind, const std::string& key) { app.getShowRoom().add(content(kind, key)); };
     dbg["gallery_compose"] = [&app](const std::string& track) { app.getShowRoom().compose(track); };
     dbg["gallery_showcase"] = [&app] { app.getShowRoom().showcase(); };
-    dbg["gallery_tour"] = [&app] { app.getShowRoom().tour(); };
+    dbg["gallery_tour"] = [&app](sol::optional<bool> open) {
+        if (open.value_or(true)) app.getShowRoom().tour();
+        else app.getShowRoom().getGuide().close();
+    };
+    // Titres des contenus qui répondent à une recherche, dans l'une ou l'autre langue.
+    dbg["gallery_find"] = [&app](const std::string& text) {
+        std::vector<std::string> titles;
+        const auto& contents = app.getShowRoom().getGallery().getContents();
+        for (const auto kind : {Content::Kind::Show, Content::Kind::Scene, Content::Kind::Effect, Content::Kind::Example})
+            for (const auto* one : contents.of(kind)) if (one->matches(text)) titles.push_back(one->title);
+        return sol::as_table(titles);
+    };
     dbg["gallery_escape"] = [&app] { return app.getShowRoom().escape(); };
     dbg["gallery_controls"] = [&app] { app.getShowRoom().toggleControls(); };
     dbg["guide_turn"] = [&app](int pages) { app.getShowRoom().getGuide().turn(pages); };

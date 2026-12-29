@@ -25,7 +25,7 @@ reference = {"version": commandes["version"], "plugins": commandes["plugins"], "
              "noeuds": lire("types", "types"), "effets": lire("effects", "effects"), "presets": lire("presets", "presets"),
              "modeles": lire("templates", "templates"), "demos": lire("demos", "demos")}
 
-registre = (sources / "src/studio/StudioApp.cpp").read_text(encoding="utf-8")
+registre = (sources / "src/studio/StudioNodeTypes.cpp").read_text(encoding="utf-8")
 categories = dict(re.findall(r'registerType\(\{\s*"(\w+)",\s*"(\w+)"', registre))
 categories |= {nom: "Scene" for nom in re.findall(r'registerInScene\([^"]*"(\w+)"\)', registre)}
 CACHES = {"SceneNode": r"view", "StepSequencerNode": r"grid_[A-H]", "ShotNode": r"points", "MaterialNode": r"filled_from"}    # réglages que l'Inspector ne montre pas

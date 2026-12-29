@@ -1,0 +1,239 @@
+{
+ "language": "English",
+ "nodes": {
+  "AnimationStateNode": {
+   "help": "Plays an animation stored in a rigged 3D file (ninja.mesh, robot.mesh, fish.mesh)."
+  },
+  "AudioAnalyzerNode": {
+   "help": "Measures the sound: overall level and eight frequency bands. An AudioCaptureNode is added if there is none."
+  },
+  "AudioCaptureNode": {
+   "help": "Listens to the sound input chosen in the system, or to the track of the project, and gives it to the other audio nodes."
+  },
+  "BandSplitNode": {
+   "help": "Sums up the eight bands of the analyzer in three smoothed levels: low, mid, high. The analyzer is added and linked by itself."
+  },
+  "BeatDetectorNode": {
+   "help": "Finds the beats in the sound and measures the tempo. An analyzer and a capture are added by themselves."
+  },
+  "MusicNode": {
+   "help": "The track of the project as numbers: its hits, its levels, its sections."
+  },
+  "PaletteNode": {
+   "help": "Three matching colours, taken from four palettes."
+  },
+  "RootTimeNode": {
+   "help": "The clock of the project. There is only one, called time, and it cannot be removed. When a track plays it follows the track. It gives time and tempo to every other node."
+  },
+  "EnvironmentNode": {
+   "help": "A place around the scene: it lights it, shows in the reflections and can lay a floor."
+  },
+  "FogNode": {
+   "help": "Air in the picture: a fog that hides far objects, a mist on the floor, visible light beams."
+  },
+  "SkyboxNode": {
+   "help": "The background of the scene: a colour, a gradient or a full sky."
+  },
+  "ColorShiftNode": {
+   "help": "Changes the colour of every material of an object. The original colours come back when it is unlinked or switched off."
+  },
+  "DeformNode": {
+   "help": "Twists, slices, melts or shatters the linked object, with the music."
+  },
+  "GrayscaleNode": {
+   "help": "Makes a black and white copy of a picture or a video."
+  },
+  "NoiseTextureNode": {
+   "help": "Makes a noise texture, without any file."
+  },
+  "PerlinFxNode": {
+   "help": "Deforms a 3D object with Perlin noise: bumps, spikes, breathing. The signature effect of BBFx."
+  },
+  "ShaderFxNode": {
+   "help": "Applies a shader, built in or your own, to a 3D object. It goes over the material and pictures of the object. Each decimal setting of the shader becomes an input of the node."
+  },
+  "SpectrogramTextureNode": {
+   "help": "Draws the sound as a picture: frequencies one way, time the other. Without sound a test signal is shown. To see the track of the project, set the AudioCaptureNode to music."
+  },
+  "TextureBlendNode": {
+   "help": "Blends two textures A and B through a mask, each with its own scroll, rotation and size. The TextureFader of 2006."
+  },
+  "TextureBlitterNode": {
+   "help": "Fills a texture with a colour or a simple pattern. No other node can read it: it is only useful to Lua scripts."
+  },
+  "TextureFeedbackNode": {
+   "help": "Keeps the previous picture and draws it again zoomed, turned or shifted: trails and tunnels."
+  },
+  "WaveVertexShader": {
+   "help": "Makes the linked object ripple, like a flag or a fin. The wave runs along its X axis. One node can deform several objects."
+  },
+  "ArtnetInputNode": {
+   "help": "Receives DMX channels sent by a lighting desk over the network (Art-Net)."
+  },
+  "GamepadNode": {
+   "help": "Every control of a gamepad, as outputs. Buttons are 0 or 1, sticks go from -1 to 1, triggers from 0 to 1."
+  },
+  "JoystickRouterNode": {
+   "help": "Combines a button and an axis of a gamepad: the axis only passes when the button allows it."
+  },
+  "MidiInputNode": {
+   "help": "Receives the notes, knobs and tempo of a MIDI device."
+  },
+  "OscInputNode": {
+   "help": "Receives OSC messages: tablet, TouchOSC, other software."
+  },
+  "AccumulatorNode": {
+   "help": "Adds a value to a total at each frame. Used to count, or to move a value forward without end."
+  },
+  "LuaAnimationNode": {
+   "help": "A node whose calculation is written in Lua, in the Inspector. In a project received from someone else its code waits for your approval."
+  },
+  "SubgraphNode": {
+   "help": "A passing point: copies its input to its output. Keeps a graph readable or prepares a place to link."
+  },
+  "MapperNode": {
+   "help": "Turns a range of values into another: 0..1 into 20..60 for example."
+  },
+  "MathNode": {
+   "help": "An operation between two or three values."
+  },
+  "MixerNode": {
+   "help": "Joins four values into one."
+  },
+  "ArtnetOutputNode": {
+   "help": "Drives DMX fixtures over the network (Art-Net), at most 44 times per second."
+  },
+  "ArtnetVideoMapperNode": {
+   "help": "Sends a picture to a LED wall or strip over Art-Net. Each universe carries up to 170 RGB LEDs."
+  },
+  "MidiOutputNode": {
+   "help": "Sends notes, controllers or a clock to a MIDI device."
+  },
+  "NdiOutputNode": {
+   "help": "Meant to send the picture over the network with NDI. NDI is not included in BBFx: nothing is sent, and the node says so in the Inspector."
+  },
+  "OscOutputNode": {
+   "help": "Sends up to eight values over OSC, when they change."
+  },
+  "SpoutOutputNode": {
+   "help": "Meant to share the picture with other software of the same computer through Spout. Picture sharing is not included in BBFx: nothing is sent, and the node says so in the Inspector. Off by default."
+  },
+  "TextureShareOutputNode": {
+   "help": "Meant to share the picture with other software of the same computer. Picture sharing is not included in BBFx: nothing is sent. Off by default."
+  },
+  "CompositorNode": {
+   "help": "The former name of PostProcessNode, kept for existing projects. Same settings, same result."
+  },
+  "PostProcessNode": {
+   "help": "An effect applied to the whole picture: blur, kaleidoscope, old television… Its inputs change with the chosen effect."
+  },
+  "BillboardLayerNode": {
+   "help": "A flat panel in the 3D scene, which can keep facing the camera."
+  },
+  "CameraNode": {
+   "help": "An animated camera. It only acts when View > Use Editor Camera is unchecked."
+  },
+  "FullscreenOverlayNode": {
+   "help": "Shows a material, a texture or a video over the whole screen, on top of the 3D scene."
+  },
+  "GpuParticleNode": {
+   "help": "Up to 500,000 particles computed by the graphics card: smoke, sparks, a galaxy, or a shape that builds up and falls apart."
+  },
+  "LightNode": {
+   "help": "A lamp."
+  },
+  "LightRigNode": {
+   "help": "A row of up to sixteen spotlights that sweep and light up in turn."
+  },
+  "MaterialAnimNode": {
+   "help": "Scrolls, turns or resizes the texture of a material, on every 3D object that wears it. Also sets its transparency. The material gets its look back when the node is switched off or removed."
+  },
+  "MaterialBridgeNode": {
+   "help": "Links a node that makes a picture (video, blend, noise, spectrogram…) to a 3D object, a panel or a full screen picture."
+  },
+  "MaterialNode": {
+   "help": "Puts an existing material on a 3D object. When several textures or materials are linked to the same object, the last one linked wins."
+  },
+  "MultiTextureBankNode": {
+   "help": "Several banks of 1 to 4 textures, switched all at once. Each place has its output, to link to a node that takes a picture."
+  },
+  "ParticleNode": {
+   "help": "A small particle system: smoke, fire, snow, sparks… For large amounts use a GpuParticleNode. An input at -1 takes the value of the template."
+  },
+  "RibbonNode": {
+   "help": "Ribbons of light that follow a path, an object or particles."
+  },
+  "SceneNode": {
+   "help": "A scene: a world apart, with its objects, its lights and its camera."
+  },
+  "SceneObjectNode": {
+   "help": "A 3D object in the scene. Effects, textures and materials are linked to it, through its entity output."
+  },
+  "SculptNode": {
+   "help": "A computed shape that exists in no file: drops of metal, coral, fractal."
+  },
+  "ShotNode": {
+   "help": "A camera shot: a place, a movement and a length counted in beats."
+  },
+  "SwarmNode": {
+   "help": "Thousands of copies of the same object, laid out as a grid, a sphere, a tunnel or a word, moving with the music."
+  },
+  "TextNode": {
+   "help": "A title in solid letters, to light and animate."
+  },
+  "TextureCycleNode": {
+   "help": "A list of textures that moves on by hand, with the tempo or with the sound."
+  },
+  "TextureNode": {
+   "help": "Puts a texture on a 3D object. When several textures or materials are linked to the same object, the last one linked wins."
+  },
+  "TextureSetNode": {
+   "help": "Pairs of grey picture, colour picture and factor, made to feed a TextureBlendNode. Reproduces the flags of 2006."
+  },
+  "BeatTriggerNode": {
+   "help": "A pulse at each beat, or at a division of the tempo. Needs no sound: it follows the clock of the project."
+  },
+  "ControlsNode": {
+   "help": "The knobs of a scene or an effect, in one place. Each one comes out of an output with the same name."
+  },
+  "DelayNode": {
+   "help": "Gives back the value received a little later. Keeps at most 600 frames, about ten seconds at 60 frames per second."
+  },
+  "EnvelopeFollowerNode": {
+   "help": "Follows a signal with a soft rise and a soft fall."
+  },
+  "LFONode": {
+   "help": "A steady oscillation. The simplest way to animate an input."
+  },
+  "RampNode": {
+   "help": "Goes to a value at constant speed, instead of jumping to it."
+  },
+  "SplitterNode": {
+   "help": "Copies a value to several outputs."
+  },
+  "StepSequencerNode": {
+   "help": "A rhythm drawn step by step, on eight tracks."
+  },
+  "TriggerNode": {
+   "help": "Watches a value and reacts when it crosses a threshold."
+  },
+  "BlendNode": {
+   "help": "Sets the soft edges of an output from the graph, to join two projectors. Only acts when Enable Blend is checked for this output, in the Output Manager."
+  },
+  "WarpNode": {
+   "help": "Moves the four corners of an output from the graph, to animate a warp. 0 and 1 are the edges of the picture. Only acts when Enable Warp is checked for this output, in the Output Manager."
+  },
+  "TheoraClipNode": {
+   "help": "Plays a video (.ogv or .ogg) and makes a material out of it."
+  },
+  "VideoCrossfadeNode": {
+   "help": "Fades from one video to another. With a single video linked, it is used on both sides."
+  },
+  "VideoLibraryNode": {
+   "help": "A list of videos to switch live."
+  },
+  "VideoSlicerNode": {
+   "help": "Plays only a part of a video, or follows a position given by a gamepad or a fader (scratch)."
+  }
+ }
+}

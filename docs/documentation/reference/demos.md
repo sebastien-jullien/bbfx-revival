@@ -1,8 +1,8 @@
 # Les exemples techniques
 
-Les **10 exemples** du menu **File > Technical Examples** sont de petits projets, à ouvrir, à regarder et à modifier. Tes changements ne touchent pas l'exemple : enregistre-les sous un autre nom avec **Save As...**.
+Les **10 exemples** du menu **Fichier > Exemples techniques** sont de petits projets, à ouvrir, à regarder et à modifier. Tes changements ne touchent pas l'exemple : enregistre-les sous un autre nom avec **Enregistrer sous...**.
 
-`demo_anim_joystick`, `demo_mesh_morph`, `demo_particle_garden`, `demo_shader_lab` et `demo_vj_full` ont leur propre caméra. Pour voir par elle, comme sur les images de cette page, décoche **View > Use Editor Camera**.
+`demo_anim_joystick`, `demo_mesh_morph`, `demo_particle_garden`, `demo_shader_lab` et `demo_vj_full` ont leur propre caméra. Pour voir par elle, comme sur les images de cette page, décoche **Affichage > Caméra de l'éditeur**.
 
 ## demo_anim_joystick
 
@@ -12,7 +12,7 @@ Un ninja animé. Le stick gauche de la manette règle le sens et la vitesse de s
 
 **À regarder.** `stick_mul` et `speed_add` changent l'échelle du stick avant l'entrée `speed` d'`anim`.
 
-Tempo : 120 BPM. Nœuds : [AnimationStateNode](noeuds-animation.md#animationstatenode), [CameraNode](noeuds-scene.md#cameranode), [GamepadNode](noeuds-entrees.md#gamepadnode), [LightNode](noeuds-scene.md#lightnode) ×2, [MathNode](noeuds-calcul.md#mathnode) ×2, [SceneObjectNode](noeuds-scene.md#sceneobjectnode).
+Tempo : 120 BPM. Nœuds : [Animation d'un personnage](noeuds-animation.md#animation-dun-personnage-animationstatenode), [Caméra](noeuds-scene.md#caméra-cameranode), [Manette](noeuds-entrees.md#manette-gamepadnode), [Lumière](noeuds-scene.md#lumière-lightnode) ×2, [Calcul](noeuds-calcul.md#calcul-mathnode) ×2, [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode).
 
 ## demo_audio_reactive
 
@@ -22,7 +22,7 @@ Le son dessine un spectrogramme sur une boule, chaque battement lance des étinc
 
 **À regarder.** Demande une entrée son. Regarde `mic`, relié à `spectro` et à `beat_analyzer`. `strike`, un MapperNode, change chaque coup entendu en 1 500 étincelles par seconde.
 
-Tempo : 90 BPM. Nœuds : [AudioAnalyzerNode](noeuds-audio.md#audioanalyzernode), [AudioCaptureNode](noeuds-audio.md#audiocapturenode), [BeatDetectorNode](noeuds-audio.md#beatdetectornode), [ColorShiftNode](noeuds-effets.md#colorshiftnode), [LightNode](noeuds-scene.md#lightnode), [MapperNode](noeuds-calcul.md#mappernode), [MaterialBridgeNode](noeuds-scene.md#materialbridgenode), [ParticleNode](noeuds-scene.md#particlenode), [PerlinFxNode](noeuds-effets.md#perlinfxnode), [SceneObjectNode](noeuds-scene.md#sceneobjectnode), [SpectrogramTextureNode](noeuds-effets.md#spectrogramtexturenode).
+Tempo : 90 BPM. Nœuds : [Analyse du son](noeuds-audio.md#analyse-du-son-audioanalyzernode), [Entrée du son](noeuds-audio.md#entrée-du-son-audiocapturenode), [Détecteur de battements](noeuds-audio.md#détecteur-de-battements-beatdetectornode), [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode), [Lumière](noeuds-scene.md#lumière-lightnode), [Conversion de plage](noeuds-calcul.md#conversion-de-plage-mappernode), [Pose d'une matière](noeuds-scene.md#pose-dune-matière-materialbridgenode), [Particules](noeuds-scene.md#particules-particlenode), [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode), [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode), [Spectrogramme](noeuds-effets.md#spectrogramme-spectrogramtexturenode).
 
 ## demo_mesh_morph
 
@@ -32,7 +32,7 @@ Trois objets : une boule hérissée par un bruit de Perlin, un nœud chromé par
 
 **À regarder.** La bonne scène pour apprendre les déformations : `perlin` et `wave_knot`.
 
-Tempo : 110 BPM. Nœuds : [CameraNode](noeuds-scene.md#cameranode), [ColorShiftNode](noeuds-effets.md#colorshiftnode), [LightNode](noeuds-scene.md#lightnode) ×2, [MathNode](noeuds-calcul.md#mathnode), [PerlinFxNode](noeuds-effets.md#perlinfxnode), [SceneObjectNode](noeuds-scene.md#sceneobjectnode) ×3, [WaveVertexShader](noeuds-effets.md#wavevertexshader).
+Tempo : 110 BPM. Nœuds : [Caméra](noeuds-scene.md#caméra-cameranode), [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode), [Lumière](noeuds-scene.md#lumière-lightnode) ×2, [Calcul](noeuds-calcul.md#calcul-mathnode), [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode), [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) ×3, [Vague](noeuds-effets.md#vague-wavevertexshader).
 
 ## demo_particle_garden
 
@@ -42,7 +42,7 @@ Six systèmes de particules disposés en hexagone. Quatre suivent le tempo, deux
 
 **À regarder.** Deux MapperNode, `gusts` et `flames`, changent un signal de 0 à 1 en particules par seconde.
 
-Tempo : 128 BPM. Nœuds : [AudioAnalyzerNode](noeuds-audio.md#audioanalyzernode), [AudioCaptureNode](noeuds-audio.md#audiocapturenode), [BeatDetectorNode](noeuds-audio.md#beatdetectornode), [BeatTriggerNode](noeuds-signal.md#beattriggernode), [CameraNode](noeuds-scene.md#cameranode), [LightNode](noeuds-scene.md#lightnode), [MapperNode](noeuds-calcul.md#mappernode) ×2, [ParticleNode](noeuds-scene.md#particlenode) ×6.
+Tempo : 128 BPM. Nœuds : [Analyse du son](noeuds-audio.md#analyse-du-son-audioanalyzernode), [Entrée du son](noeuds-audio.md#entrée-du-son-audiocapturenode), [Détecteur de battements](noeuds-audio.md#détecteur-de-battements-beatdetectornode), [Déclencheur au battement](noeuds-signal.md#déclencheur-au-battement-beattriggernode), [Caméra](noeuds-scene.md#caméra-cameranode), [Lumière](noeuds-scene.md#lumière-lightnode), [Conversion de plage](noeuds-calcul.md#conversion-de-plage-mappernode) ×2, [Particules](noeuds-scene.md#particules-particlenode) ×6.
 
 ## demo_projection_mapping
 
@@ -50,9 +50,9 @@ Tempo : 128 BPM. Nœuds : [AudioAnalyzerNode](noeuds-audio.md#audioanalyzernode)
 
 Neuf cubes et un objet central, faits pour régler plusieurs sorties et leurs déformations.
 
-**À regarder.** À ouvrir avec l'Output Manager et le Surface Editor.
+**À regarder.** À ouvrir avec la fenêtre Sorties et la fenêtre Zones de projection.
 
-Tempo : 120 BPM. Nœuds : [ColorShiftNode](noeuds-effets.md#colorshiftnode), [LightNode](noeuds-scene.md#lightnode), [MathNode](noeuds-calcul.md#mathnode), [PerlinFxNode](noeuds-effets.md#perlinfxnode), [SceneObjectNode](noeuds-scene.md#sceneobjectnode) ×10.
+Tempo : 120 BPM. Nœuds : [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode), [Lumière](noeuds-scene.md#lumière-lightnode), [Calcul](noeuds-calcul.md#calcul-mathnode), [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode), [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) ×10.
 
 ## demo_shader_lab
 
@@ -62,7 +62,7 @@ Quatre objets déformés et colorés, caméra de grue.
 
 **À regarder.** Une même oscillation, `hue_anim`, pilote deux couleurs.
 
-Tempo : 100 BPM. Nœuds : [CameraNode](noeuds-scene.md#cameranode), [ColorShiftNode](noeuds-effets.md#colorshiftnode) ×2, [LightNode](noeuds-scene.md#lightnode) ×2, [MathNode](noeuds-calcul.md#mathnode), [PerlinFxNode](noeuds-effets.md#perlinfxnode) ×2, [SceneObjectNode](noeuds-scene.md#sceneobjectnode) ×4, [WaveVertexShader](noeuds-effets.md#wavevertexshader) ×2.
+Tempo : 100 BPM. Nœuds : [Caméra](noeuds-scene.md#caméra-cameranode), [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode) ×2, [Lumière](noeuds-scene.md#lumière-lightnode) ×2, [Calcul](noeuds-calcul.md#calcul-mathnode), [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode) ×2, [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) ×4, [Vague](noeuds-effets.md#vague-wavevertexshader) ×2.
 
 ## demo_studio_base
 
@@ -72,7 +72,7 @@ La scène de départ de BBFx avant la 3.6.0 : une tête d'ogre qui tourne et cha
 
 **À regarder.** Deux MathNode, `osc_sin` et `osc_scale`, forment un oscillateur : il règle la couleur de la tête.
 
-Tempo : 120 BPM. Nœuds : [BeatTriggerNode](noeuds-signal.md#beattriggernode), [ColorShiftNode](noeuds-effets.md#colorshiftnode), [LightNode](noeuds-scene.md#lightnode), [MapperNode](noeuds-calcul.md#mappernode), [MathNode](noeuds-calcul.md#mathnode) ×2, [ParticleNode](noeuds-scene.md#particlenode) ×2, [PerlinFxNode](noeuds-effets.md#perlinfxnode), [SceneObjectNode](noeuds-scene.md#sceneobjectnode) ×2, [TextureNode](noeuds-scene.md#texturenode) ×3.
+Tempo : 120 BPM. Nœuds : [Déclencheur au battement](noeuds-signal.md#déclencheur-au-battement-beattriggernode), [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode), [Lumière](noeuds-scene.md#lumière-lightnode), [Conversion de plage](noeuds-calcul.md#conversion-de-plage-mappernode), [Calcul](noeuds-calcul.md#calcul-mathnode) ×2, [Particules](noeuds-scene.md#particules-particlenode) ×2, [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode), [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) ×2, [Texture](noeuds-scene.md#texture-texturenode) ×3.
 
 ## demo_texture_set
 
@@ -82,7 +82,7 @@ Les Fanions de 2006 : couples de textures en plein écran, commandés à la mane
 
 **À regarder.** `tset` nourrit `blend`, qui nourrit `overlay`.
 
-Tempo : 144 BPM. Nœuds : [FullscreenOverlayNode](noeuds-scene.md#fullscreenoverlaynode), [GamepadNode](noeuds-entrees.md#gamepadnode), [JoystickRouterNode](noeuds-entrees.md#joystickrouternode) ×4, [MathNode](noeuds-calcul.md#mathnode), [TextureBlendNode](noeuds-effets.md#textureblendnode), [TextureSetNode](noeuds-scene.md#texturesetnode).
+Tempo : 144 BPM. Nœuds : [Image plein écran](noeuds-scene.md#image-plein-écran-fullscreenoverlaynode), [Manette](noeuds-entrees.md#manette-gamepadnode), [Aiguillage de manette](noeuds-entrees.md#aiguillage-de-manette-joystickrouternode) ×4, [Calcul](noeuds-calcul.md#calcul-mathnode), [Mélange de textures](noeuds-effets.md#mélange-de-textures-textureblendnode), [Set de textures](noeuds-scene.md#set-de-textures-texturesetnode).
 
 ## demo_video_wall
 
@@ -92,7 +92,7 @@ Une vidéo en plein écran : lecture, sens et vitesse à la manette.
 
 **À regarder.** Bouton A = lecture ou pause, B = sens, X = cacher, gâchettes = vitesse.
 
-Tempo : 120 BPM. Nœuds : [FullscreenOverlayNode](noeuds-scene.md#fullscreenoverlaynode), [GamepadNode](noeuds-entrees.md#gamepadnode), [JoystickRouterNode](noeuds-entrees.md#joystickrouternode) ×3, [MathNode](noeuds-calcul.md#mathnode) ×5, [TheoraClipNode](noeuds-video.md#theoraclipnode).
+Tempo : 120 BPM. Nœuds : [Image plein écran](noeuds-scene.md#image-plein-écran-fullscreenoverlaynode), [Manette](noeuds-entrees.md#manette-gamepadnode), [Aiguillage de manette](noeuds-entrees.md#aiguillage-de-manette-joystickrouternode) ×3, [Calcul](noeuds-calcul.md#calcul-mathnode) ×5, [Vidéo](noeuds-video.md#vidéo-theoraclipnode).
 
 ## demo_vj_full
 
@@ -102,7 +102,7 @@ Le spectacle complet : boule et nœud de corde, particules au tempo, mélange de
 
 **À regarder.** Bouton A de la manette = montrer ou cacher la vidéo. La bonne scène pour essayer le mode Performance.
 
-Tempo : 120 BPM. Nœuds : [BeatTriggerNode](noeuds-signal.md#beattriggernode), [CameraNode](noeuds-scene.md#cameranode), [ColorShiftNode](noeuds-effets.md#colorshiftnode), [FullscreenOverlayNode](noeuds-scene.md#fullscreenoverlaynode), [GamepadNode](noeuds-entrees.md#gamepadnode), [JoystickRouterNode](noeuds-entrees.md#joystickrouternode), [LightNode](noeuds-scene.md#lightnode) ×2, [MapperNode](noeuds-calcul.md#mappernode), [MaterialBridgeNode](noeuds-scene.md#materialbridgenode) ×2, [MathNode](noeuds-calcul.md#mathnode), [ParticleNode](noeuds-scene.md#particlenode) ×2, [PerlinFxNode](noeuds-effets.md#perlinfxnode), [SceneObjectNode](noeuds-scene.md#sceneobjectnode) ×2, [TextureBlendNode](noeuds-effets.md#textureblendnode), [TextureCycleNode](noeuds-scene.md#texturecyclenode), [TheoraClipNode](noeuds-video.md#theoraclipnode), [WaveVertexShader](noeuds-effets.md#wavevertexshader).
+Tempo : 120 BPM. Nœuds : [Déclencheur au battement](noeuds-signal.md#déclencheur-au-battement-beattriggernode), [Caméra](noeuds-scene.md#caméra-cameranode), [Changement de teinte](noeuds-effets.md#changement-de-teinte-colorshiftnode), [Image plein écran](noeuds-scene.md#image-plein-écran-fullscreenoverlaynode), [Manette](noeuds-entrees.md#manette-gamepadnode), [Aiguillage de manette](noeuds-entrees.md#aiguillage-de-manette-joystickrouternode), [Lumière](noeuds-scene.md#lumière-lightnode) ×2, [Conversion de plage](noeuds-calcul.md#conversion-de-plage-mappernode), [Pose d'une matière](noeuds-scene.md#pose-dune-matière-materialbridgenode) ×2, [Calcul](noeuds-calcul.md#calcul-mathnode), [Particules](noeuds-scene.md#particules-particlenode) ×2, [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode), [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) ×2, [Mélange de textures](noeuds-effets.md#mélange-de-textures-textureblendnode), [Suite de textures](noeuds-scene.md#suite-de-textures-texturecyclenode), [Vidéo](noeuds-video.md#vidéo-theoraclipnode), [Vague](noeuds-effets.md#vague-wavevertexshader).
 
 ## Les scripts de démonstration
 

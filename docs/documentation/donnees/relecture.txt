@@ -10,6 +10,9 @@ demarrer/installer | Avec l'installateur | non vérifié | décrit d'après sa c
 demarrer/installer | Depuis le dépôt de développement | lu | `bbfx-studio.ps1` ; aucune compilation
 demarrer/installer | Le premier lancement | exécuté | dossier utilisateur neuf : préparation du dessin, puis galerie
 demarrer/installer | Et ensuite | comparé | des liens
+demarrer/linux | * | exécuté | archive livrée ouverte sous Debian 13 et Ubuntu 24.04, dans WSL ; recette complète sous Debian 13
+demarrer/linux | Ce qui change | non vérifié | un vrai PC Linux, un second écran, un contrôleur MIDI et une manette
+demarrer/linux | Si ça ne démarre pas | exécuté | les bibliothèques ajoutées à un Debian réduit, jusqu'à l'ouverture
 demarrer/galerie | * | essais livrés | `gallery`
 demarrer/premier-show | * | rejoué | la page entière, dans l'ordre, par `premier_show.lua`
 demarrer/premier-show | Et ensuite | comparé | des liens
@@ -35,7 +38,7 @@ guide/video | Poser une vidéo sur un objet | pas à pas | jusqu'à l'image
 guide/particules | Les accrocher à un objet | pas à pas | jusqu'à l'image
 guide/effets-image | Animer un effet | pas à pas | LFONode et MapperNode
 guide/cameras | Les caméras | vu | la caméra de travail, un plan et un CameraNode, photographiés pour la page
-guide/cameras | Le CameraNode | pas à pas | les deux caméras, photographiées sur la même scène
+guide/cameras | Le nœud Caméra | pas à pas | les deux caméras, photographiées sur la même scène
 guide/musique | * | essais livrés | `music`
 guide/scenes-partition | * | essais livrés | `scene`, `score`
 guide/rendu | * | essais livrés | `light`
@@ -67,7 +70,7 @@ guide/sorties-mapping | * | essais livrés | `outputs`, `projection`, `rate` et 
 guide/sorties-mapping | * | non vérifié | aucun projecteur : sorties en fenêtre, sur un seul écran
 guide/sorties-mapping | Envoyer l'image à un autre logiciel | vu | case grisée, message, témoins éteints
 guide/midi | * | non vérifié | aucun contrôleur réel : appareils et messages simulés
-guide/midi | Aller plus loin avec le Learn Panel | vu | panneau et cases
+guide/midi | Aller plus loin avec le panneau Liaisons | vu | panneau et cases
 guide/osc | * | essais livrés | `controllers`, par le réseau local de l'ordinateur
 guide/manettes | * | non vérifié | aucune manette réelle : manette simulée ; ni vibration, ni lumière, ni gyroscope
 guide/manettes | Jouer tout de suite | comparé | tableau relu contre les fichiers de `resources/mappings`
@@ -75,7 +78,7 @@ guide/dmx | * | non vérifié | aucun boîtier : canaux envoyés et reçus sur l
 guide/plugins | * | essais livrés | `plugins`
 guide/plugins | Installer | exécuté | un `.zip` installé, listé puis retiré par les options de lancement
 guide/plugins | Installer | non vérifié | le Community Browser en ligne : vu sans connexion
-guide/plugins | Est-ce sûr ? | essais livrés | `safety` et `plugins` : accès refusés hors des droits demandés
+guide/plugins | Les droits d'un plugin | essais livrés | `safety` et `plugins` : accès refusés hors des droits demandés
 guide/plugins | En cas de souci | vu | fenêtre ouverte
 guide/console | La console | vu | F2 l'ouvre
 guide/console | Fabriquer une scène | exécuté | les exemples de la page, par `exemples.lua`
@@ -145,3 +148,32 @@ annexes/depannage | Mon objet est jaune et noir | exécuté | la matière d'un p
 annexes/depannage | * | comparé | chaque message cité existe dans le programme ; les remèdes sont ceux du guide
 annexes/glossaire | * | lu |
 annexes/index | * | comparé | chaque lien mène à une page et à une partie qui existent
+
+guide/assistant | L'assistant | essais livrés | `assistant` et `answers`, avec un faux programme et un faux service : rien ne sort du PC
+guide/assistant | L'assistant | exécuté | 68 questions posées à Claude Code et 68 à Codex, réponses relues une par une
+guide/assistant | Ce qu'il te faut | essais livrés | `answers` : programme absent, non connecté, sans Internet (ANS-210, ANS-232)
+guide/assistant | Le mettre en route | essais livrés | `answers` : version, connexion et question d'essai (ANS-230)
+guide/assistant | Le mettre en route | non vérifié | la connexion d'un vrai compte
+guide/assistant | Lui parler | gestes | `ui` : question tapée, lien suivi, avec de vraies touches et de vrais clics (U-370)
+guide/assistant | Lui parler | essais livrés | `answers` : contexte joint, attente d'une seconde question, arrêt (ANS-011, 012, 020)
+guide/assistant | Revenir en arrière | essais livrés | `answers` : une réponse, une ligne d'historique ; les gestes de l'utilisateur restent (ANS-030 à 032)
+guide/assistant | Quand il demande ton accord | essais livrés | `assistant` : chaque carte du tableau, acceptée, refusée ou laissée passer (AST-144 à 149, AST-160 à 186)
+guide/assistant | Ce qui sort de ton ordinateur | essais livrés | `answers` : outils du programme coupés, clés retirées de son environnement (ANS-201 à 204, ANS-212)
+guide/assistant | Les conversations | essais livrés | `answers` : reprise après une fermeture, renommer, épingler, enregistrer, supprimer (ANS-070 à 079)
+guide/assistant | Les limites | essais livrés | `answers` : durée, nombre d'outils, passage à l'autre programme (ANS-050, 051, 090, 091)
+guide/assistant | En concert | essais livrés | `answers` : panneau à côté de l'image (ANS-060) ; `rate` : même cadence pendant une réponse (CAD-040)
+guide/assistant | Aller plus loin | comparé | des liens
+guide/assistant-cle | Le régler | essais livrés | `answers`, avec un faux service sur ce PC (ANS-300 à 315)
+guide/assistant-cle | Le régler | essais livrés | `answers` : adresse, clé et modèle envoyés, adresse sans https refusée (ANS-302, 311)
+guide/assistant-cle | Le régler | non vérifié | OpenAI, OpenRouter, LM Studio et Ollama : adresses lues dans leur documentation
+guide/assistant-cle | Choisir un modèle | essais livrés | `answers` : un modèle sans outils ou sans image (ANS-307, 310)
+guide/assistant-cle | Où va la clé | essais livrés | `answers` : jamais en clair sur le disque (ANS-314)
+guide/assistant-cle | Ce que ça consomme | essais livrés | `answers` : jetons comptés, conversation redite (ANS-301, 303, 304)
+guide/assistant-mcp | L'autoriser | essais livrés | `bridge` : un client MCP d'essai et un vrai BBFx
+guide/assistant-mcp | L'autoriser | essais livrés | `assistant` et `answers` : fermé d'office, configuration copiée (AST-001 à 003, ANS-121)
+guide/assistant-mcp | L'autoriser | non vérifié | le réglage de chaque programme d'IA
+guide/assistant-mcp | Ce qu'il peut faire | essais livrés | `bridge` : 44 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118)
+guide/assistant-mcp | La sécurité | essais livrés | `bridge` : rien n'écoute sur le réseau, mauvaise clé refusée, fermeture (BRG-110 à 112, BRG-119)
+guide/langue | * | essais livrés | `language`
+guide/langue | Ce qui change, et ce qui ne change pas | essais livrés | `language` : un projet enregistré en français, relu en anglais (LNG-050, 051)
+guide/langue | Traduire BBFx dans une autre langue | essais livrés | `language` : un fichier ajouté apparaît, un texte absent reste en anglais (LNG-010 à 012)

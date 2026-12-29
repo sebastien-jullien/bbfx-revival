@@ -1,4 +1,5 @@
 #include "AudioCapture.h"
+#include "../core/Language.h"
 #include "Music.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
@@ -82,7 +83,7 @@ bool AudioCapture::start() {
     SDL_AudioDeviceID* devices = SDL_GetAudioRecordingDevices(&count);
     if (!devices || count == 0) {
         if (devices) SDL_free(devices);
-        mError = "no microphone connected";
+        mError = tr("no microphone connected");
         return false;
     }
     SDL_free(devices);

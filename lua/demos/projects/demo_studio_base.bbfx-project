@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-27T10:30:58Z",
+  "created": "2026-12-28T07:52:11Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -232,9 +232,9 @@
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.3187395930290222,
-          "beatFrac": 0.3187395930290222,
-          "dt": 0.017965899780392647,
+          "beat": 0.18407200276851654,
+          "beatFrac": 0.18407200276851654,
+          "dt": 0.01156339980661869,
           "enabled": 1.0
         },
         "position": {
@@ -257,7 +257,7 @@
           "brightness": 2.3429999351501465,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 18.802194595336914,
+          "hue_shift": 10.982057571411133,
           "saturation": 0.5519999861717224
         },
         "position": {
@@ -342,7 +342,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.31336989998817444,
+          "a": 0.183034285902977,
           "b": 60.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -370,7 +370,7 @@
           "operation": "sin"
         },
         "ports": {
-          "a": 0.3187395930290222,
+          "a": 0.18407200276851654,
           "b": 0.0,
           "enabled": 1.0,
           "operation": 12.0,
@@ -401,7 +401,7 @@
         "ports": {
           "density": 4.0,
           "displacement": 0.15000000596046448,
-          "dt": 0.017965899780392647,
+          "dt": 0.01156339980661869,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.6699999570846558
@@ -438,10 +438,10 @@
           "template": "BBFx/Snowfall"
         },
         "ports": {
-          "color.a": 0.3187395930290222,
-          "color.b": 0.3187395930290222,
-          "color.g": 0.1593697965145111,
-          "color.r": 0.017965899780392647,
+          "color.a": 0.18407200276851654,
+          "color.b": 0.18407200276851654,
+          "color.g": 0.09203600138425827,
+          "color.r": 0.01156339980661869,
           "emission_rate": -1.0,
           "enabled": 0.0,
           "entity": 0.0,
@@ -505,7 +505,7 @@
           "position.z": 0.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.3187395930290222,
+          "rotation.y": 0.18407200276851654,
           "rotation.z": 0.0,
           "scale.x": 1.0,
           "scale.y": 1.0,
@@ -608,11 +608,11 @@
           "template": "Examples/Swarm"
         },
         "ports": {
-          "color.a": 0.3187395930290222,
+          "color.a": 0.18407200276851654,
           "color.b": -1.0,
-          "color.g": 0.1593697965145111,
+          "color.g": 0.09203600138425827,
           "color.r": -1.0,
-          "emission_rate": 37.25041580200195,
+          "emission_rate": 42.63711929321289,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -650,7 +650,7 @@
         "ports": {
           "curve": 0.0,
           "enabled": 1.0,
-          "in": 0.3187395930290222,
+          "in": 0.18407200276851654,
           "in_max": 1.0,
           "in_min": 0.0,
           "out_max": 10.0,
@@ -757,7 +757,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-27T10:30:58Z",
+  "modified": "2026-12-28T07:52:11Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -917,5 +917,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.2"
+  "version": "3.7.0"
 }

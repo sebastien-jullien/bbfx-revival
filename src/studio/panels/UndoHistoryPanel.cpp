@@ -1,11 +1,12 @@
 #include "UndoHistoryPanel.h"
+#include "../../core/Language.h"
 #include "../commands/CommandManager.h"
 #include <imgui.h>
 
 namespace bbfx {
 
 int UndoHistoryPanel::render() {
-    ImGui::Begin("Undo History");
+    ImGui::Begin(trLabel("Undo History"));
     int moves = 0;
 
     auto& cm = CommandManager::instance();
@@ -16,12 +17,12 @@ int UndoHistoryPanel::render() {
     int redoSize = static_cast<int>(redoStack.size());
 
     if (undoSize == 0 && redoSize == 0) {
-        ImGui::TextDisabled("No history");
+        ImGui::TextDisabled(tr("No history"));
         ImGui::End();
         return 0;
     }
 
-    ImGui::TextDisabled("Undo stack: %d | Redo stack: %d", undoSize, redoSize);
+    ImGui::TextDisabled(tr("Undo stack: %d | Redo stack: %d"), undoSize, redoSize);
     ImGui::Separator();
 
     // Ce qui est annulé, en gris : la prochaine action à refaire, la dernière de la pile, touche la ligne du présent.
@@ -34,7 +35,7 @@ int UndoHistoryPanel::render() {
     }
 
     // Current position marker
-    ImGui::TextColored({0.0f, 1.0f, 0.5f, 1.0f}, ">>> Current <<<");
+    ImGui::TextColored({0.0f, 1.0f, 0.5f, 1.0f}, tr(">>> Current <<<"));
 
     // Show undo items (most recent first)
     for (int i = undoSize - 1; i >= 0; --i) {

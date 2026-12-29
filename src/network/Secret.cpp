@@ -7,9 +7,13 @@
 #endif
 #include <windows.h>
 #include <wincrypt.h>
+#include <sddl.h>
 #pragma comment(lib, "crypt32.lib")
+#pragma comment(lib, "advapi32.lib")
 #else
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <unistd.h>
 #endif
 
 #include <random>
@@ -189,6 +193,61 @@ std::string lock(const std::string& raw) {
 
 std::string unlock(const std::string& kept) {
     return isLocked(kept) ? protect(unbase64(kept.substr(std::string(kLocked).size())), false) : std::string();
+}
+
+#ifdef _WIN32
+/// Le compte qui a lancé BBFx, écrit comme Windows l'attend dans une liste de droits.
+static std::wstring thisAccount() {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return {};
+    DWORD size = 0;
+    GetTokenInformation(token, TokenUser, nullptr, 0, &size);
+    std::string room(size, '\0');
+    std::wstring name;
+    LPWSTR text = nullptr;
+    if (size && GetTokenInformation(token, TokenUser, room.data(), size, &size)
+        && ConvertSidToStringSidW(reinterpret_cast<TOKEN_USER*>(room.data())->User.Sid, &text)) {
+        name = text;
+        LocalFree(text);
+    }
+    CloseHandle(token);
+    return name;
+}
+
+/// Un fichier neuf, avec ces seuls droits : ceux du dossier ne s'y ajoutent pas.
+static bool writeNew(const std::filesystem::path& file, const std::string& text) {
+    const auto account = thisAccount();
+    if (account.empty()) return false;
+    SECURITY_ATTRIBUTES rights{sizeof(SECURITY_ATTRIBUTES), nullptr, FALSE};
+    if (!ConvertStringSecurityDescriptorToSecurityDescriptorW((L"D:P(A;;FA;;;" + account + L")").c_str(), SDDL_REVISION_1, &rights.lpSecurityDescriptor, nullptr)) return false;
+    const HANDLE out = CreateFileW(file.c_str(), GENERIC_WRITE, 0, &rights, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    LocalFree(rights.lpSecurityDescriptor);
+    if (out == INVALID_HANDLE_VALUE) return false;
+    DWORD written = 0;
+    const bool whole = WriteFile(out, text.data(), static_cast<DWORD>(text.size()), &written, nullptr) && written == text.size();
+    CloseHandle(out);
+    return whole;
+}
+#else
+static bool writeNew(const std::filesystem::path& file, const std::string& text) {
+    const int out = ::open(file.c_str(), O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR);
+    if (out < 0) return false;
+    const bool whole = ::write(out, text.data(), text.size()) == static_cast<ssize_t>(text.size());
+    ::close(out);
+    return whole;
+}
+#endif
+
+bool writeForMeOnly(const std::filesystem::path& file, const std::string& text) {
+    auto draft = file;
+    draft += ".new";
+    std::error_code ec;
+    std::filesystem::remove(draft, ec);         // resté d'un arrêt brutal : il garderait ses anciens droits
+    if (writeNew(draft, text)) std::filesystem::rename(draft, file, ec);
+    else ec = std::make_error_code(std::errc::permission_denied);
+    std::error_code ignored;
+    if (ec) std::filesystem::remove(draft, ignored);
+    return !ec;
 }
 
 } // namespace bbfx::secret

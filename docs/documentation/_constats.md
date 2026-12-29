@@ -114,7 +114,7 @@ Comment lire le tableau :
 - **non vérifié** : n'a pas pu l'être, avec la raison.
 
 <!-- registre -->
-**526 sections dans 80 pages** : 258 essayées dans le programme, 246 comparées à ce qu'il dit ou regardées à l'écran, 21 vérifiées dans le code seulement, 1 non vérifiée. 630 vérifications rejouées par `relecture.lua`, aucune en échec.
+**559 sections dans 85 pages** : 287 essayées dans le programme, 247 comparées à ce qu'il dit ou regardées à l'écran, 24 vérifiées dans le code seulement, 1 non vérifiée. 630 vérifications rejouées par `relecture.lua`, aucune en échec.
 
 ### index.md
 
@@ -132,6 +132,15 @@ Toute la page : **comparé** : chaque lien mène à une page qui existe.
 | Le premier lancement | **exécuté** : dossier utilisateur neuf : préparation du dessin, puis galerie |
 | Où BBFx range tes fichiers | **rejoué** : 9 vérifications |
 | Et ensuite | **comparé** : des liens |
+
+### demarrer/linux.md
+
+Toute la page : **exécuté** : archive livrée ouverte sous Debian 13 et Ubuntu 24.04, dans WSL ; recette complète sous Debian 13.
+
+| Section | Comment |
+|---|---|
+| Ce qui change | **non vérifié** : un vrai PC Linux, un second écran, un contrôleur MIDI et une manette |
+| Si ça ne démarre pas | **exécuté** : les bibliothèques ajoutées à un Debian réduit, jusqu'à l'ouverture |
 
 ### demarrer/galerie.md
 
@@ -309,8 +318,8 @@ Toute la page : **essais livrés** : `video`, `clips`.
 |---|---|
 | Les caméras | **vu** : la caméra de travail, un plan et un CameraNode, photographiés pour la page |
 | Les plans | **rejoué** : 11 vérifications |
-| Qui tient la caméra ? | **rejoué** : 4 vérifications |
-| Le CameraNode | **rejoué** : 15 vérifications ; **pas à pas** : les deux caméras, photographiées sur la même scène |
+| Qui tient la caméra | **rejoué** : 4 vérifications |
+| Le nœud Caméra | **rejoué** : 15 vérifications ; **pas à pas** : les deux caméras, photographiées sur la même scène |
 
 ### guide/musique.md
 
@@ -451,7 +460,7 @@ En plus, pour toute la page : **non vérifié** : aucun contrôleur réel : appa
 | Brancher | **rejoué** : 1 vérification |
 | Relier un bouton | **rejoué** : 2 vérifications |
 | Ajuster une liaison | **rejoué** : 2 vérifications |
-| Aller plus loin avec le Learn Panel | **rejoué** : 2 vérifications ; **vu** : panneau et cases |
+| Aller plus loin avec le panneau Liaisons | **rejoué** : 2 vérifications ; **vu** : panneau et cases |
 | Dans le graphe | **rejoué** : 2 vérifications |
 
 ### guide/osc.md
@@ -496,6 +505,48 @@ Toute la page : **essais livrés** : `link`, `remote` et `clock` ; **non vérifi
 | Commander BBFx depuis un autre programme | **rejoué** : 1 vérification |
 | Suivre une horloge MIDI | **rejoué** : 2 vérifications |
 
+### guide/assistant.md
+
+| Section | Comment |
+|---|---|
+| L'assistant | **essais livrés** : `assistant` et `answers`, avec un faux programme et un faux service : rien ne sort du PC ; **exécuté** : 68 questions posées à Claude Code et 68 à Codex, réponses relues une par une |
+| Ce qu'il te faut | **essais livrés** : `answers` : programme absent, non connecté, sans Internet (ANS-210, ANS-232) |
+| Le mettre en route | **essais livrés** : `answers` : version, connexion et question d'essai (ANS-230) ; **non vérifié** : la connexion d'un vrai compte |
+| Lui parler | **gestes** : `ui` : question tapée, lien suivi, avec de vraies touches et de vrais clics (U-370) ; **essais livrés** : `answers` : contexte joint, attente d'une seconde question, arrêt (ANS-011, 012, 020) |
+| Revenir en arrière | **essais livrés** : `answers` : une réponse, une ligne d'historique ; les gestes de l'utilisateur restent (ANS-030 à 032) |
+| Quand il demande ton accord | **essais livrés** : `assistant` : chaque carte du tableau, acceptée, refusée ou laissée passer (AST-144 à 149, AST-160 à 186) |
+| Ce qui sort de ton ordinateur | **essais livrés** : `answers` : outils du programme coupés, clés retirées de son environnement (ANS-201 à 204, ANS-212) |
+| Les conversations | **essais livrés** : `answers` : reprise après une fermeture, renommer, épingler, enregistrer, supprimer (ANS-070 à 079) |
+| Les limites | **essais livrés** : `answers` : durée, nombre d'outils, passage à l'autre programme (ANS-050, 051, 090, 091) |
+| En concert | **essais livrés** : `answers` : panneau à côté de l'image (ANS-060) ; `rate` : même cadence pendant une réponse (CAD-040) |
+| Aller plus loin | **comparé** : des liens |
+
+### guide/assistant-cle.md
+
+| Section | Comment |
+|---|---|
+| Le régler | **essais livrés** : `answers`, avec un faux service sur ce PC (ANS-300 à 315) ; **essais livrés** : `answers` : adresse, clé et modèle envoyés, adresse sans https refusée (ANS-302, 311) ; **non vérifié** : OpenAI, OpenRouter, LM Studio et Ollama : adresses lues dans leur documentation |
+| Choisir un modèle | **essais livrés** : `answers` : un modèle sans outils ou sans image (ANS-307, 310) |
+| Où va la clé | **essais livrés** : `answers` : jamais en clair sur le disque (ANS-314) |
+| Ce que ça consomme | **essais livrés** : `answers` : jetons comptés, conversation redite (ANS-301, 303, 304) |
+
+### guide/assistant-mcp.md
+
+| Section | Comment |
+|---|---|
+| L'autoriser | **essais livrés** : `bridge` : un client MCP d'essai et un vrai BBFx ; **essais livrés** : `assistant` et `answers` : fermé d'office, configuration copiée (AST-001 à 003, ANS-121) ; **non vérifié** : le réglage de chaque programme d'IA |
+| Ce qu'il peut faire | **essais livrés** : `bridge` : 44 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118) |
+| La sécurité | **essais livrés** : `bridge` : rien n'écoute sur le réseau, mauvaise clé refusée, fermeture (BRG-110 à 112, BRG-119) |
+
+### guide/langue.md
+
+Toute la page : **essais livrés** : `language`.
+
+| Section | Comment |
+|---|---|
+| Ce qui change, et ce qui ne change pas | **essais livrés** : `language` : un projet enregistré en français, relu en anglais (LNG-050, 051) |
+| Traduire BBFx dans une autre langue | **essais livrés** : `language` : un fichier ajouté apparaît, un texte absent reste en anglais (LNG-010 à 012) |
+
 ### guide/plugins.md
 
 En plus, pour toute la page : **essais livrés** : `plugins`.
@@ -504,7 +555,7 @@ En plus, pour toute la page : **essais livrés** : `plugins`.
 |---|---|
 | Gérer ses plugins | **rejoué** : 3 vérifications |
 | Installer | **rejoué** : 1 vérification ; **exécuté** : un `.zip` installé, listé puis retiré par les options de lancement ; **non vérifié** : le Community Browser en ligne : vu sans connexion |
-| Est-ce sûr ? | **essais livrés** : `safety` et `plugins` : accès refusés hors des droits demandés |
+| Les droits d'un plugin | **essais livrés** : `safety` et `plugins` : accès refusés hors des droits demandés |
 | En cas de souci | **rejoué** : 1 vérification ; **vu** : fenêtre ouverte |
 | La palette | **rejoué** : 6 vérifications |
 

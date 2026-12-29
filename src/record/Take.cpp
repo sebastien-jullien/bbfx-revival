@@ -1,4 +1,5 @@
 #include "Take.h"
+#include "../core/Language.h"
 #include "../audio/TrackMap.h"
 #include "../core/Version.h"
 
@@ -99,7 +100,7 @@ void TakeWriter::write(const Take::Gesture& gesture) {
 
 Take Take::read(const std::string& path) {
     std::ifstream in(std::filesystem::path(reinterpret_cast<const char8_t*>(path.c_str())));
-    if (!in) throw std::runtime_error("this file cannot be read");
+    if (!in) throw std::runtime_error(tr("this file cannot be read"));
     Take take;
     take.file = path;
     std::string text;
@@ -108,12 +109,12 @@ Take Take::read(const std::string& path) {
         // Une ligne coupée par un arrêt brutal : la prise s'arrête là.
         const auto line = json::parse(text, nullptr, false);
         if (!line.is_object()) {
-            if (first) throw std::runtime_error("this is not a recorded take");
+            if (first) throw std::runtime_error(tr("this is not a recorded take"));
             break;
         }
         try {
             if (std::exchange(first, false) && line.contains("bbfx_session")) {
-                if (line["bbfx_session"].get<int>() > 2) throw std::runtime_error("this take was recorded by a newer version of BBFx");
+                if (line["bbfx_session"].get<int>() > 2) throw std::runtime_error(tr("this take was recorded by a newer version of BBFx"));
                 take.beat = line.at("beat").get<double>();
                 take.bpm = line.at("bpm").get<float>();
                 take.playing = line.at("playing").get<bool>();
@@ -132,10 +133,10 @@ Take Take::read(const std::string& path) {
             Gesture gesture;
             if (fromLine(line, gesture)) take.gestures.push_back(std::move(gesture));
         } catch (const json::exception&) {
-            throw std::runtime_error("this take is damaged");
+            throw std::runtime_error(tr("this take is damaged"));
         }
     }
-    if (take.gestures.empty()) throw std::runtime_error("this take is empty");
+    if (take.gestures.empty()) throw std::runtime_error(tr("this take is empty"));
     if (take.gestures.back().kind != Kind::End) {
         auto end = take.gestures.back();
         end.kind = Kind::End;

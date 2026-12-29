@@ -1,7 +1,7 @@
 # BBFx plugin sandbox — security model
 
 This document describes the sandbox that isolates every Lua plugin in
-BBFx, as it is in v3.6.2. It is the canonical reference for plugin developers and
+BBFx, as it is in v3.7.0. It is the canonical reference for plugin developers and
 security researchers.
 
 ## Goals

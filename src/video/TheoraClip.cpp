@@ -1,4 +1,5 @@
 #include "TheoraClip.h"
+#include "../core/Language.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -7,6 +8,7 @@
 namespace bbfx {
 
 bool TheoraClip::sSynchronous = false;
+std::atomic<int> TheoraClip::sSlow{0};
 
 TheoraClip::Opened TheoraClip::openFile(const std::string& filename) {
     Opened opened{std::make_unique<TheoraReader>(filename), {}, false};
@@ -77,7 +79,7 @@ void TheoraClip::loadReverseStream(const std::string& reverseFilename) {
         auto twin = std::make_unique<TheoraReader>(reverseFilename);
         twin->readHeaders();
         if (twin->getWidth() != getWidth() || twin->getHeight() != getHeight())
-            throw OggException("its size differs from the forward video: " + reverseFilename);
+            throw OggException(trWith("its size differs from the forward video: {}", reverseFilename));
         mThread = {};       // le fil repart à la prochaine demande…
         mOrder = {};        // …la même, s'il s'est arrêté avant de la servir
         mReverseReader = std::move(twin);
@@ -137,7 +139,8 @@ void TheoraClip::show() {
     bool readable = false;
     {
         std::unique_lock lock(mMutex);
-        if (sSynchronous) mDone.wait_for(lock, std::chrono::seconds(5), [this] { return mReady.order == mOrder; });
+        // Sans limite de temps : une image abandonnée laisserait la vidéo en retard jusqu'à la fin de l'export.
+        if (sSynchronous) mDone.wait(lock, [this] { return mReady.order == mOrder; });
         shown = mReady.order;
         readable = mReady.readable;
         mFresh = mReady.fresh && shown.jump == mOrder.jump;
@@ -175,6 +178,7 @@ void TheoraClip::decode(std::stop_token stop) {
         }
         done = image.order = mOrder;
         lock.unlock();
+        if (const int slow = sSlow.exchange(0)) std::this_thread::sleep_for(std::chrono::milliseconds(slow));
         image.readable = read(done, image);
         image.fresh = true;
         ahead = done.reversed && !mReverseReader;

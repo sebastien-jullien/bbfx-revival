@@ -4,24 +4,24 @@ Un plugin ajoute des nœuds, des presets, des shaders ou des panneaux à BBFx.
 
 ## Gérer ses plugins
 
-**Plugins > Manage...** (Ctrl+Shift+X) liste les plugins installés.
+**Plugins > Gérer...** (Ctrl+Maj+X) liste les plugins installés.
 
-![Le Plugin Manager.](../images/p_plugin_manager.webp)
-*Le Plugin Manager.*
+![La fenêtre Plugins installés.](../images/p_plugin_manager.webp)
+*La fenêtre Plugins installés.*
 
 Une case allume ou éteint chaque plugin. Le mot devant son nom dit son état :
 
 | Mot | État |
 |---|---|
-| **VALIDATED**, **DISABLED** | Éteint. |
-| **ENABLED** | Allumé. |
-| **FAILED** | Une erreur l'a arrêté. Survole **[error]** pour la lire, et coche la case pour réessayer. |
+| **Prêt**, **Désactivé** | Éteint. |
+| **Activé** | Allumé. |
+| **En erreur** | Une erreur l'a arrêté. Survole **[erreur]** pour la lire, et coche la case pour réessayer. |
 
-**...**, à droite, ouvre son dossier (**Open folder**), le relit après une modification (**Reload**) ou le retire (**Uninstall...**, qui efface son dossier).
+**...**, à droite, ouvre son dossier (**Ouvrir le dossier**), le relit après une modification (**Recharger**) ou le retire (**Désinstaller...**, qui efface son dossier).
 
-Sous un plugin, **Needs:** nomme ceux dont il a besoin. L'allumer les allume aussi ; en éteindre un éteint ceux qui en dépendent. S'il en manque un, le plugin ne démarre pas et dit lequel.
+Sous un plugin, **A besoin de :** nomme ceux dont il a besoin. L'allumer les allume aussi ; en éteindre un éteint ceux qui en dépendent. S'il en manque un, le plugin ne démarre pas et dit lequel.
 
-Trois exemples sont livrés, éteints au départ. Ils ne se retirent pas, et **Enable all** ne les allume pas : coche leur case. **Disable all** éteint tout.
+Trois exemples sont livrés, éteints au départ. Ils ne se retirent pas, et **Tout activer** ne les allume pas : coche leur case. **Tout désactiver** éteint tout.
 
 | Plugin | Apporte |
 |---|---|
@@ -29,21 +29,21 @@ Trois exemples sont livrés, éteints au départ. Ils ne se retirent pas, et **E
 | **Plasma Wave** | Une vague qui suit le tempo, et un shader de plasma. |
 | **SDF Raymarcher** | Deux boules qui se fondent, un cube ou un anneau. |
 
-Allumé, un plugin range ses presets dans le groupe **Plugins** du panneau **Presets**, et ses nœuds dans **Community**, au clic droit dans le vide du Node Editor.
+Allumé, un plugin range ses presets dans le groupe **Plugins** du panneau **Presets**, et ses nœuds dans **En ligne**, au clic droit dans le vide du Graphe.
 
 ## Installer
 
 - Fais glisser le fichier `.zip` du plugin sur la fenêtre de BBFx.
-- Ou ouvre **Plugins > Community Browser...** (Ctrl+Shift+C) : la liste en ligne, avec une recherche, un tri et des filtres à gauche. Choisis un plugin, puis clique sur **Install**.
+- Ou ouvre **Plugins > Plugins en ligne...** (Ctrl+Maj+C) : la liste en ligne, avec une recherche, un tri et des filtres à gauche. Choisis un plugin, puis clique sur **Installer**.
 
-Un plugin installé reste éteint : allume-le dans **Plugins > Manage...**.
+Un plugin installé reste éteint : allume-le dans **Plugins > Gérer...**.
 
-![Le Community Browser, sans connexion.](../images/p_community_browser.webp)
-*Le Community Browser, sans connexion.*
+![La fenêtre Plugins en ligne, sans connexion.](../images/p_community_browser.webp)
+*La fenêtre Plugins en ligne, sans connexion.*
 
-BBFx montre d'abord ce que le plugin demande : **Install** accepte. Un plugin du catalogue est aussi comparé à son empreinte, et refusé s'il ne correspond pas.
+BBFx montre d'abord ce que le plugin demande : **Installer** accepte. Un plugin du catalogue est aussi comparé à son empreinte, et refusé s'il ne correspond pas.
 
-Pour mettre un plugin à jour, retire d'abord l'ancien (**Uninstall...**) : BBFx refuse d'installer par-dessus.
+Pour mettre un plugin à jour, retire d'abord l'ancien (**Désinstaller...**) : BBFx refuse d'installer par-dessus.
 
 ## Les droits d'un plugin
 
@@ -55,20 +55,20 @@ Les fichiers qu'il lit restent dans son dossier, dans le contenu de BBFx et dans
 
 ## En cas de souci
 
-**Plugins > Errors** (Ctrl+Shift+E) liste les erreurs ; **Severity** ne garde que les plus graves. Un nœud de plugin qui échoue dix fois de suite est mis en pause ; le reste du spectacle continue. Pour le relancer, mets son entrée `enabled` à 0, puis à 1. Si le plugin entier est arrêté, clique sur **Re-enable** à côté de son erreur.
+**Plugins > Erreurs** (Ctrl+Maj+E) liste les erreurs ; **Gravité** ne garde que les plus graves. Un nœud de plugin qui échoue dix fois de suite est mis en pause ; le reste du spectacle continue. Pour le relancer, mets son entrée **Allumé** à 0, puis à 1. Si le plugin entier est arrêté, clique sur **Réactiver** à côté de son erreur.
 
-![La fenêtre Plugin Errors, sans erreur.](../images/p_plugin_errors.webp)
-*La fenêtre Plugin Errors, sans erreur.*
+![La fenêtre Erreurs des plugins, sans erreur.](../images/p_plugin_errors.webp)
+*La fenêtre Erreurs des plugins, sans erreur.*
 
 ## La palette
 
-**Ctrl+Shift+P** ouvre une recherche rapide, d'où tout se lance. Tape un ou plusieurs mots, choisis avec les flèches, valide avec **Entrée** :
+**Ctrl+Maj+P** ouvre une recherche rapide, d'où tout se lance. Tape un ou plusieurs mots, choisis avec les flèches, valide avec **Entrée** :
 
 - un panneau : `timeline` ;
 - un nœud ou un preset à ajouter : `light`, `perlin pulse` ;
 - un projet récent, un modèle, un exemple technique : `mesh morph` ;
 - une commande : `save`, `panic` ;
-- un plugin à allumer (**Enable**), à éteindre (**Disable**) ou à retirer (**Uninstall**, après confirmation).
+- un plugin à allumer (**Allumer**), à éteindre (**Éteindre**) ou à retirer (**Désinstaller**, après confirmation).
 
 ![La palette de commandes.](../images/palette_commandes.webp)
 *La palette de commandes.*

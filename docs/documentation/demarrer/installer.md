@@ -14,7 +14,7 @@ Cette page parle de Windows. Pour Debian, Ubuntu et les autres : [BBFx sous Linu
 2. Garde le dossier entier : `lua`, `resources`, `data` et les fichiers `.dll` doivent rester à côté de `bbfx-studio.exe`.
 3. Double-clique sur `bbfx-studio.exe`. Une fenêtre de texte noire s'ouvre aussi : laisse-la ouverte, la fermer arrête BBFx.
 
-L'archive ne modifie rien dans Windows. Pour ouvrir ensuite un projet d'un double-clic dans l'Explorateur : **File > Settings...**, puis **Open them with this BBFx**.
+L'archive ne modifie rien dans Windows. Pour ouvrir ensuite un projet d'un double-clic dans l'Explorateur : **Fichier > Réglages...**, puis **Les ouvrir avec ce BBFx**.
 
 ## Avec l'installateur
 
@@ -40,12 +40,12 @@ Si le programme n'est pas encore compilé, ajoute `--build`. Voir [compiler](../
 
 BBFx prépare d'abord la carte graphique, avec une barre. Cela prend quelques secondes, une seule fois : il ne recommence qu'après une nouvelle version de BBFx ou du pilote de la carte.
 
-La [galerie](galerie.md) s'ouvre ensuite. Clique sur un show pour le regarder, ou sur **Go to the workspace** pour l'espace de travail.
+La [galerie](galerie.md) s'ouvre ensuite. Clique sur un show pour le regarder, ou sur **Aller au plan de travail** pour l'espace de travail.
 
 ![L'espace de travail, derrière la galerie.](../images/interface_origine.webp)
 *L'espace de travail, derrière la galerie.*
 
-Si le projet précédent n'avait pas été enregistré avant un arrêt brutal, une fenêtre **Recover Autosave** propose de le reprendre. Voir [les projets](../guide/projets.md).
+Si le projet précédent n'avait pas été enregistré avant un arrêt brutal, une fenêtre **Récupérer le travail** propose de le reprendre. Voir [les projets](../guide/projets.md).
 
 ## Où BBFx range tes fichiers
 

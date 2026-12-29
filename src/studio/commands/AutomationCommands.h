@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/Language.h"
 #include "CommandManager.h"
 #include "../../core/AutomationData.h"
 #include <vector>
@@ -15,7 +16,7 @@ public:
         : mData(data), mLane(lane) {}
     void execute() override { mData->lanes.push_back(mLane); }
     void undo() override { if (!mData->lanes.empty()) mData->lanes.pop_back(); }
-    std::string description() const override { return "Add automation lane"; }
+    std::string description() const override { return tr("Add automation lane"); }
 private:
     AutomationData* mData;
     AutomationLane mLane;
@@ -32,7 +33,7 @@ public:
     void undo() override {
         mData->lanes.insert(mData->lanes.begin() + mIdx, mSaved);
     }
-    std::string description() const override { return "Delete automation lane"; }
+    std::string description() const override { return tr("Delete automation lane"); }
 private:
     AutomationData* mData;
     int mIdx;
@@ -61,7 +62,7 @@ public:
         l.id = mOldNode + "." + mOldPort;
         l.minVal = mOldMin; l.maxVal = mOldMax;
     }
-    std::string description() const override { return "Assign lane port"; }
+    std::string description() const override { return tr("Assign lane port"); }
 private:
     AutomationData* mData;
     int mIdx;
@@ -83,7 +84,7 @@ public:
         if (mInsertIdx >= 0 && mInsertIdx < static_cast<int>(kfs.size()))
             kfs.erase(kfs.begin() + mInsertIdx);
     }
-    std::string description() const override { return "Add keyframe"; }
+    std::string description() const override { return tr("Add keyframe"); }
 private:
     AutomationData* mData;
     int mLaneIdx;
@@ -104,7 +105,7 @@ public:
         auto& kfs = mData->lanes[mLaneIdx].keyframes;
         kfs.insert(kfs.begin() + mKfIdx, mSaved);
     }
-    std::string description() const override { return "Delete keyframe"; }
+    std::string description() const override { return tr("Delete keyframe"); }
 private:
     AutomationData* mData;
     int mLaneIdx, mKfIdx;
@@ -140,7 +141,7 @@ public:
         std::sort(kfs.begin(), kfs.end(),
             [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; });
     }
-    std::string description() const override { return "Move keyframe"; }
+    std::string description() const override { return tr("Move keyframe"); }
 private:
     AutomationData* mData;
     int mLaneIdx, mKfIdx;
@@ -159,7 +160,7 @@ public:
     void undo() override {
         mData->lanes[mLaneIdx].keyframes[mKfIdx].mode = mOldMode;
     }
-    std::string description() const override { return "Set interpolation mode"; }
+    std::string description() const override { return tr("Set interpolation mode"); }
 private:
     AutomationData* mData;
     int mLaneIdx, mKfIdx;
@@ -184,7 +185,7 @@ public:
         kf.tangentInBeat = mOldInB; kf.tangentInValue = mOldInV;
         kf.tangentOutBeat = mOldOutB; kf.tangentOutValue = mOldOutV;
     }
-    std::string description() const override { return "Set tangent"; }
+    std::string description() const override { return tr("Set tangent"); }
 private:
     AutomationData* mData;
     int mLaneIdx, mKfIdx;
@@ -208,7 +209,7 @@ public:
     void undo() override {
         mData->cueMarkers.erase(mData->cueMarkers.begin() + mIdx);
     }
-    std::string description() const override { return "Add cue marker"; }
+    std::string description() const override { return tr("Add cue marker"); }
 private:
     AutomationData* mData;
     CueMarker mCue;
@@ -226,7 +227,7 @@ public:
     void undo() override {
         mData->cueMarkers.insert(mData->cueMarkers.begin() + mIdx, mSaved);
     }
-    std::string description() const override { return "Delete cue marker"; }
+    std::string description() const override { return tr("Delete cue marker"); }
 private:
     AutomationData* mData;
     int mIdx;
@@ -244,7 +245,7 @@ public:
     void undo() override {
         mData->cueMarkers[mIdx].name = mOldName;
     }
-    std::string description() const override { return "Rename cue marker"; }
+    std::string description() const override { return tr("Rename cue marker"); }
 private:
     AutomationData* mData;
     int mIdx;
@@ -267,7 +268,7 @@ public:
     void undo() override {
         mData->triggerEvents.erase(mData->triggerEvents.begin() + mIdx);
     }
-    std::string description() const override { return "Add trigger event"; }
+    std::string description() const override { return tr("Add trigger event"); }
 private:
     AutomationData* mData;
     TriggerEvent mEvent;
@@ -285,7 +286,7 @@ public:
     void undo() override {
         mData->triggerEvents.insert(mData->triggerEvents.begin() + mIdx, mSaved);
     }
-    std::string description() const override { return "Delete trigger event"; }
+    std::string description() const override { return tr("Delete trigger event"); }
 private:
     AutomationData* mData;
     int mIdx;
@@ -305,7 +306,7 @@ public:
     void undo() override {
         mData->loopRegion = mOld;
     }
-    std::string description() const override { return "Set loop region"; }
+    std::string description() const override { return tr("Set loop region"); }
 private:
     AutomationData* mData;
     LoopRegion mOld, mNew;

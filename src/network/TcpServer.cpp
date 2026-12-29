@@ -133,6 +133,8 @@ bool TcpServer::start() {
         return false;
     }
     setNonBlocking(mListenSocket);
+    if (socklen_t length = sizeof(addr); mPort == 0 && getsockname(mListenSocket, reinterpret_cast<sockaddr*>(&addr), &length) == 0)
+        mPort = ntohs(addr.sin_port);
 
     mRunning.store(true);
     mThread = std::thread(&TcpServer::listenLoop, this);

@@ -1,5 +1,5 @@
 #include "LinkCommands.h"
-#include "../../core/Animator.h"
+#include "../ShownNames.h"
 #include "../project/NodeState.h"
 #include <sstream>
 
@@ -117,7 +117,7 @@ void CreateLinkCommand::undo() {
 }
 
 std::string CreateLinkCommand::description() const {
-    return "Link " + mFromNode + "." + mFromPort + " -> " + mToNode + "." + mToPort;
+    return trWith("Link {}.{} -> {}.{}", mFromNode, shownPort(mFromNode, mFromPort), mToNode, shownPort(mToNode, mToPort));
 }
 
 // ── DeleteLinkCommand ────────────────────────────────────────────────────────
@@ -138,7 +138,7 @@ void DeleteLinkCommand::undo() {
 }
 
 std::string DeleteLinkCommand::description() const {
-    return "Delete link " + mFromNode + "." + mFromPort + " -> " + mToNode + "." + mToPort;
+    return trWith("Delete link {}.{} -> {}.{}", mFromNode, shownPort(mFromNode, mFromPort), mToNode, shownPort(mToNode, mToPort));
 }
 
 } // namespace bbfx

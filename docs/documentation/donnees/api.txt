@@ -290,7 +290,7 @@ dispatch(lien) | Exécute un lien.
 ## ui | Les panneaux des plugins. Ces fonctions s'appellent pendant le dessin d'un panneau. Une fonction qui règle une valeur (case, curseur, saisie, liste, couleur) rend d'abord vrai si elle vient de changer, puis la valeur à garder : `local change, v = bbfx.ui.sliderFloat("Force", v, 0, 1)`. Un bouton rend vrai au clic, un titre ou un onglet rend vrai quand il est ouvert.
 registerPanel(titre, fonction) | Ajoute un panneau.
 unregisterPanel(titre) | Retire un panneau.
-registerInspectorWidget(réglage, fonction) | Remplace le réglage de ce nom dans la partie **Parameters** de l'Inspector. La fonction reçoit le nœud, le réglage et la valeur ; elle rend vrai si la valeur change, puis la valeur.
+registerInspectorWidget(réglage, fonction) | Remplace le réglage de ce nom dans la partie **Réglages** de l'Inspecteur. La fonction reçoit le nœud, le réglage et la valeur ; elle rend vrai si la valeur change, puis la valeur.
 text(texte) | Texte.
 textColored(r, v, b, a, texte) | Texte en couleur.
 textDisabled(texte) | Texte gris.

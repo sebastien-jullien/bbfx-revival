@@ -9,29 +9,29 @@ Un projet garde tout ton spectacle : le graphe, les scènes, la partition, la ti
 | Nouveau | Ctrl+N |
 | Ouvrir | Ctrl+O |
 | Enregistrer | Ctrl+S |
-| Enregistrer ailleurs | **File > Save As...** |
+| Enregistrer ailleurs | **Fichier > Enregistrer sous...** |
 
-- **File > Recent Projects** garde les dix derniers.
+- **Fichier > Projets récents** garde les dix derniers.
 - Tu peux aussi faire glisser un projet depuis l'Explorateur vers la fenêtre.
 - Une étoile `*` dans le titre signale des changements non enregistrés. Bouger la vue 3D ne compte pas : enregistre pour garder un cadrage.
 - Au démarrage, ton dernier projet est déjà ouvert, derrière la [galerie](../demarrer/galerie.md).
 
 Avant de fermer ou de changer de projet, BBFx demande quoi faire de tes changements.
 
-![Save enregistre, Don't save abandonne, Cancel revient.](../images/dialogue_non_enregistre.webp)
-*Save enregistre, Don't save abandonne, Cancel revient.*
+![Enregistrer garde tes changements, Ne pas enregistrer les abandonne, Annuler revient.](../images/dialogue_non_enregistre.webp)
+*Enregistrer garde tes changements, Ne pas enregistrer les abandonne, Annuler revient.*
 
 ## La sauvegarde automatique
 
-BBFx enregistre une copie de secours toutes les deux minutes environ, sans toucher à ton fichier. L'intervalle se règle dans **File > Settings...**, de 30 secondes à 10 minutes.
+BBFx enregistre une copie de secours toutes les deux minutes environ, sans toucher à ton fichier. L'intervalle se règle dans **Fichier > Réglages...**, de 30 secondes à 10 minutes.
 
-Après une coupure, BBFx propose au démarrage **Recover** pour reprendre cette copie, ou **Ignore**. Après **Recover**, enregistre : ton fichier n'est remplacé qu'à ce moment.
+Après une coupure, BBFx propose au démarrage **Récupérer** pour reprendre cette copie, ou **Ignorer**. Après **Récupérer**, enregistre : ton fichier n'est remplacé qu'à ce moment.
 
 ## Les fichiers liés
 
-Le projet ne contient ni le morceau, ni les vidéos, ni les images. D'une vidéo, il retient l'emplacement complet, par exemple `D:\clips\feu.ogv`. Si tu la déplaces ou changes d'ordinateur, choisis-la de nouveau avec **...** dans l'Inspector.
+Le projet ne contient ni le morceau, ni les vidéos, ni les images. D'une vidéo, il retient l'emplacement complet, par exemple `D:\clips\feu.ogv`. Si tu la déplaces ou changes d'ordinateur, choisis-la de nouveau avec **...** dans l'Inspecteur.
 
-Si un fichier manque à l'ouverture, le reste du projet s'ouvre quand même. Une fenêtre **Loading report** dit ce qui n'a pas été trouvé. Tu peux enregistrer : les réglages et les liens de ce qui manque sont gardés. Si c'est le morceau, le bouton **Find the track...** de cette fenêtre le retrouve : le tempo corrigé et les réglages restent.
+Si un fichier manque à l'ouverture, le reste du projet s'ouvre quand même. Une fenêtre **Compte rendu du chargement** dit ce qui n'a pas été trouvé. Tu peux enregistrer : les réglages et les liens de ce qui manque sont gardés. Si c'est le morceau, le bouton **Retrouver le morceau...** de cette fenêtre le retrouve : le tempo corrigé et les réglages restent.
 
 ## Ce que le projet garde
 
@@ -43,13 +43,13 @@ Un projet peut contenir du code Lua, capable de lire, de changer et d'effacer te
 
 | Bouton | Effet |
 |---|---|
-| **Keep it off** | Ces nœuds restent arrêtés. Tout le reste marche. |
-| **Allow this code** | Les lance. BBFx ne te redemandera plus pour le même code. |
+| **Laisser éteint** | Ces nœuds restent arrêtés. Tout le reste marche. |
+| **Autoriser ce code** | Les lance. BBFx ne te redemandera plus pour le même code. |
 
 ![La question posée à l'ouverture.](../images/dialogue_code.webp)
 *La question posée à l'ouverture.*
 
-N'accepte que si tu sais qui a fait le projet. Pour lire le code avant de décider, choisis le nœud : l'Inspector le montre, avec son propre bouton **Allow this code**.
+N'accepte que si tu sais qui a fait le projet. Pour lire le code avant de décider, choisis le nœud : l'Inspecteur le montre, avec son propre bouton **Autoriser ce code**.
 
 Le code livré avec BBFx et celui que tu écris toi-même se lancent sans question. En mode Performance, un simple message remplace la fenêtre : le show n'est jamais interrompu.
 
@@ -59,7 +59,7 @@ Un projet d'une version plus ancienne s'ouvre normalement et garde [son ancien r
 
 ## Annuler
 
-**Ctrl+Z** annule, **Ctrl+Y** rétablit, jusqu'à 100 actions. Pendant que tu écris dans un champ, ils reprennent ce que tu y as écrit ; sinon, ils agissent sur le projet. **View > Undo History** en montre la liste, la plus récente en haut. Un clic sur une action revient juste après elle.
+**Ctrl+Z** annule, **Ctrl+Y** rétablit, jusqu'à 100 actions. Pendant que tu écris dans un champ, ils reprennent ce que tu y as écrit ; sinon, ils agissent sur le projet. **Affichage > Historique** en montre la liste, la plus récente en haut. Un clic sur une action revient juste après elle.
 
 Les lignes grises, tout en haut, sont les actions annulées. Un clic sur l'une d'elles rétablit tout, jusqu'à elle comprise.
 

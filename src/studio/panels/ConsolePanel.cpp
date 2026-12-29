@@ -1,4 +1,5 @@
 #include "ConsolePanel.h"
+#include "../../core/Language.h"
 #include "../NodeTypeRegistry.h"
 #include "../ResourceEnumerator.h"
 #include "../../core/Animator.h"
@@ -89,23 +90,23 @@ ConsolePanel::ConsolePanel(sol::state& lua) : mLua(lua) {
 
 void ConsolePanel::render() {
     ImGui::SetNextWindowSizeConstraints({300, 200}, {2000, 1000});
-    if (!ImGui::Begin("Console")) {
+    if (!ImGui::Begin(trLabel("Console"))) {
         ImGui::End();
         return;
     }
 
     // Mode toggle (single-line / multi-line)
-    ImGui::Checkbox("Multi-line", &mMultiMode);
+    ImGui::Checkbox(trLabel("Multi-line"), &mMultiMode);
     ImGui::SameLine();
 
     // Copy button + Clear button in toolbar
-    if (ImGui::SmallButton("Copy All")) {
+    if (ImGui::SmallButton(trLabel("Copy All"))) {
         std::string all;
         for (auto& line : mOutput) { all += line + "\n"; }
         ImGui::SetClipboardText(all.c_str());
     }
     ImGui::SameLine();
-    if (ImGui::SmallButton("Clear")) {
+    if (ImGui::SmallButton(trLabel("Clear"))) {
         mOutput.clear();
     }
     ImGui::Separator();
@@ -137,7 +138,7 @@ void ConsolePanel::render() {
         // Multi-line REPL (do...end blocks etc.)
         ImGui::InputTextMultiline("##console_input_multi", mMultiBuf, sizeof(mMultiBuf),
                                   ImVec2(-1, kBlockHeight));
-        if (ImGui::Button("Execute") || (ImGui::IsKeyDown(ImGuiMod_Shift)
+        if (ImGui::Button(trLabel("Execute")) || (ImGui::IsKeyDown(ImGuiMod_Shift)
                                         && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
             std::string cmd(mMultiBuf);
             // Trim trailing whitespace
@@ -155,7 +156,7 @@ void ConsolePanel::render() {
             mMultiBuf[0] = '\0';
         }
         ImGui::SameLine();
-        ImGui::TextDisabled("(Shift+Enter to execute)");
+        ImGui::TextDisabled(tr("(Shift+Enter to execute)"));
         ImGui::End();
         return;
     }

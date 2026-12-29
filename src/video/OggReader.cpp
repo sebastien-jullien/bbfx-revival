@@ -1,4 +1,5 @@
 #include "OggReader.h"
+#include "../core/Language.h"
 
 namespace bbfx {
 
@@ -7,7 +8,7 @@ OggReader::OggReader(const std::string& filename)
 {
     mFile.open(filename, std::ios::binary);
     if (!mFile.is_open()) {
-        throw OggException("Cannot open file: " + filename);
+        throw OggException(trWith("Cannot open file: {}", filename));
     }
     ogg_sync_init(&mSyncState);
 }

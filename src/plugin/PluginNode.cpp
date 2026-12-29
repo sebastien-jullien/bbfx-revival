@@ -1,4 +1,5 @@
 #include "plugin/PluginNode.h"
+#include "../core/Language.h"
 
 #include <cmath>
 #include <iostream>
@@ -139,9 +140,10 @@ void PluginNode::update() {
     } catch (const std::exception& e) {
         if (++mErrors < kMaxErrors) throw;
         mSuspended = true;
-        const std::string why = "stopped after " + std::to_string(kMaxErrors) + " errors in a row: " + e.what();
-        PluginErrorLog::instance().push(mType->pluginId, PluginErrorLog::Severity::Error, getName() + " " + why, "process");
-        setErrorText(why);
+        const std::string own = e.what();
+        PluginErrorLog::instance().push(mType->pluginId, PluginErrorLog::Severity::Error,
+                                        getName() + " stopped after " + std::to_string(kMaxErrors) + " errors in a row: " + own, "process");
+        setErrorText(trWith("stopped after {} errors in a row: {}", kMaxErrors, own));
     }
 }
 

@@ -1,4 +1,5 @@
 #include "Look.h"
+#include "../core/Language.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,24 +8,24 @@ namespace bbfx {
 
 const std::vector<LookSetting>& lookSettings() {
     static const std::vector<LookSetting> settings = {
-        {"exposure",        "Exposure",       1.0f,  0.0f, 8.0f, "Brightness before the film curve"},
-        {"auto_exposure",   "Auto exposure",  0.0f,  0.0f, 1.0f, "How much the exposure follows the brightness of the image"},
-        {"bloom",           "Glow",           0.35f, 0.0f, 2.0f, "Light spilling around the brightest parts"},
-        {"bloom_threshold", "Glow threshold", 1.0f,  0.0f, 8.0f, "Only what is brighter than this glows"},
-        {"bloom_radius",    "Glow size",      0.65f, 0.0f, 1.0f, "From a tight halo to a wide haze"},
-        {"mood",            "Mood",           0.0f,  0.0f, static_cast<float>(moods().size() - 1), "Colour mood; between two numbers, a blend of both"},
-        {"mood_amount",     "Mood amount",    1.0f,  0.0f, 1.0f, "Strength of the mood"},
-        {"table_amount",    "Table amount",   1.0f,  0.0f, 1.0f, "Strength of the color table"},
-        {"temperature",     "Temperature",    0.0f, -1.0f, 1.0f, "Cold to warm"},
-        {"tint",            "Tint",           0.0f, -1.0f, 1.0f, "Green to magenta"},
-        {"contrast",        "Contrast",       1.0f,  0.0f, 2.0f, "Around mid grey"},
-        {"saturation",      "Saturation",     1.0f,  0.0f, 2.0f, "0 is black and white"},
-        {"antialias",       "Smooth edges",   1.0f,  0.0f, 1.0f, "Smooths jagged outlines"},
-        {"grain",           "Grain",          0.0f,  0.0f, 1.0f, "Film grain"},
-        {"vignette",        "Vignette",       0.2f,  0.0f, 1.0f, "Darkens the corners"},
-        {"aberration",      "Aberration",     0.0f,  0.0f, 1.0f, "Colour fringes towards the edges"},
-        {"occlusion",       "Contact shade",  0.6f,  0.0f, 2.0f, "Darkens creases and contacts between objects"},
-        {"occlusion_size",  "Shade size",     5.0f,  0.5f, 30.0f, "Reach of the contact shade, in scene units"},
+        {"exposure",        trLater("Exposure"),       1.0f,  0.0f, 8.0f, trLater("Brightness before the film curve")},
+        {"auto_exposure",   trLater("Auto exposure"),  0.0f,  0.0f, 1.0f, trLater("How much the exposure follows the brightness of the image")},
+        {"bloom",           trLater("Glow"),           0.35f, 0.0f, 2.0f, trLater("Light spilling around the brightest parts")},
+        {"bloom_threshold", trLater("Glow threshold"), 1.0f,  0.0f, 8.0f, trLater("Only what is brighter than this glows")},
+        {"bloom_radius",    trLater("Glow size"),      0.65f, 0.0f, 1.0f, trLater("From a tight halo to a wide haze")},
+        {"mood",            trLater("Mood"),           0.0f,  0.0f, static_cast<float>(moods().size() - 1), trLater("Colour mood; between two numbers, a blend of both")},
+        {"mood_amount",     trLater("Mood amount"),    1.0f,  0.0f, 1.0f, trLater("Strength of the mood")},
+        {"table_amount",    trLater("Table amount"),   1.0f,  0.0f, 1.0f, trLater("Strength of the color table")},
+        {"temperature",     trLater("Temperature"),    0.0f, -1.0f, 1.0f, trLater("Cold to warm")},
+        {"tint",            trLater("Tint"),           0.0f, -1.0f, 1.0f, trLater("Green to magenta")},
+        {"contrast",        trLater("Contrast"),       1.0f,  0.0f, 2.0f, trLater("Around mid grey")},
+        {"saturation",      trLater("Saturation"),     1.0f,  0.0f, 2.0f, trLater("0 is black and white")},
+        {"antialias",       trLater("Smooth edges"),   1.0f,  0.0f, 1.0f, trLater("Smooths jagged outlines")},
+        {"grain",           trLater("Grain"),          0.0f,  0.0f, 1.0f, trLater("Film grain")},
+        {"vignette",        trLater("Vignette"),       0.2f,  0.0f, 1.0f, trLater("Darkens the corners")},
+        {"aberration",      trLater("Aberration"),     0.0f,  0.0f, 1.0f, trLater("Colour fringes towards the edges")},
+        {"occlusion",       trLater("Contact shade"),  0.6f,  0.0f, 2.0f, trLater("Darkens creases and contacts between objects")},
+        {"occlusion_size",  trLater("Shade size"),     5.0f,  0.5f, 30.0f, trLater("Reach of the contact shade, in scene units")},
     };
     return settings;
 }
@@ -38,19 +39,19 @@ const LookSetting* findLookSetting(const std::string& name) {
 const std::vector<Mood>& moods() {
     using V = Ogre::Vector3;
     static const std::vector<Mood> all = {
-        {"neutre",        "None",         V(0, 0, 0),                 V(1, 1, 1),             V(1, 1, 1),             1.00f, 1.00f, 0.000f},
-        {"nuit_froide",   "Cold night",   V(-0.004f, 0.004f, 0.026f), V(0.95f, 1.0f, 1.08f),  V(0.86f, 0.97f, 1.12f), 1.12f, 0.85f, 0.000f},
-        {"aube",          "Dawn",         V(0.018f, 0.0f, 0.026f),    V(1.04f, 0.99f, 0.98f), V(1.10f, 0.98f, 0.84f), 0.98f, 1.04f, 0.014f},
-        {"or_noir",       "Black gold",   V(0.0f, -0.003f, -0.008f),  V(1.05f, 0.98f, 0.85f), V(1.14f, 1.00f, 0.70f), 1.22f, 0.62f, 0.000f},
-        {"neon",          "Neon",         V(0.012f, -0.008f, 0.038f), V(1.01f, 0.97f, 1.08f), V(1.05f, 0.97f, 1.08f), 1.15f, 1.30f, 0.000f},
-        {"cathedrale",    "Cathedral",    V(0.0f, 0.002f, 0.010f),    V(1.00f, 0.99f, 0.97f), V(1.08f, 1.00f, 0.87f), 1.08f, 0.75f, 0.000f},
-        {"acier",         "Steel",        V(0.0f, 0.005f, 0.011f),    V(0.98f, 1.00f, 1.03f), V(0.95f, 1.00f, 1.05f), 1.20f, 0.42f, 0.000f},
-        {"braise",        "Ember",        V(0.018f, -0.003f, -0.010f), V(1.08f, 0.96f, 0.89f), V(1.14f, 0.95f, 0.72f), 1.16f, 1.10f, 0.000f},
-        {"grand_fond",    "Deep sea",     V(-0.008f, 0.013f, 0.026f), V(0.90f, 1.03f, 1.06f), V(0.84f, 1.04f, 1.03f), 1.06f, 0.95f, 0.000f},
-        {"pellicule",     "Old film",     V(0.012f, 0.010f, 0.016f),  V(1.02f, 1.00f, 0.96f), V(1.05f, 1.00f, 0.90f), 0.94f, 0.85f, 0.030f},
-        {"noir_et_blanc", "Black and white", V(0, 0, 0),              V(1, 1, 1),             V(1, 1, 1),             1.22f, 0.00f, 0.000f},
-        {"acide",         "Acid",         V(-0.008f, 0.018f, -0.012f), V(0.96f, 1.07f, 0.91f), V(1.05f, 1.12f, 0.72f), 1.20f, 1.38f, 0.000f},
-        {"rose_poudre",   "Powder pink",  V(0.022f, 0.004f, 0.018f),  V(1.06f, 0.96f, 1.01f), V(1.09f, 0.95f, 1.00f), 0.94f, 0.90f, 0.018f},
+        {"neutre",        trLater("None"),         V(0, 0, 0),                 V(1, 1, 1),             V(1, 1, 1),             1.00f, 1.00f, 0.000f},
+        {"nuit_froide",   trLater("Cold night"),   V(-0.004f, 0.004f, 0.026f), V(0.95f, 1.0f, 1.08f),  V(0.86f, 0.97f, 1.12f), 1.12f, 0.85f, 0.000f},
+        {"aube",          trLater("Dawn"),         V(0.018f, 0.0f, 0.026f),    V(1.04f, 0.99f, 0.98f), V(1.10f, 0.98f, 0.84f), 0.98f, 1.04f, 0.014f},
+        {"or_noir",       trLater("Black gold"),   V(0.0f, -0.003f, -0.008f),  V(1.05f, 0.98f, 0.85f), V(1.14f, 1.00f, 0.70f), 1.22f, 0.62f, 0.000f},
+        {"neon",          trLater("Neon"),         V(0.012f, -0.008f, 0.038f), V(1.01f, 0.97f, 1.08f), V(1.05f, 0.97f, 1.08f), 1.15f, 1.30f, 0.000f},
+        {"cathedrale",    trLater("Cathedral"),    V(0.0f, 0.002f, 0.010f),    V(1.00f, 0.99f, 0.97f), V(1.08f, 1.00f, 0.87f), 1.08f, 0.75f, 0.000f},
+        {"acier",         trLater("Steel"),        V(0.0f, 0.005f, 0.011f),    V(0.98f, 1.00f, 1.03f), V(0.95f, 1.00f, 1.05f), 1.20f, 0.42f, 0.000f},
+        {"braise",        trLater("Ember"),        V(0.018f, -0.003f, -0.010f), V(1.08f, 0.96f, 0.89f), V(1.14f, 0.95f, 0.72f), 1.16f, 1.10f, 0.000f},
+        {"grand_fond",    trLater("Deep sea"),     V(-0.008f, 0.013f, 0.026f), V(0.90f, 1.03f, 1.06f), V(0.84f, 1.04f, 1.03f), 1.06f, 0.95f, 0.000f},
+        {"pellicule",     trLater("Old film"),     V(0.012f, 0.010f, 0.016f),  V(1.02f, 1.00f, 0.96f), V(1.05f, 1.00f, 0.90f), 0.94f, 0.85f, 0.030f},
+        {"noir_et_blanc", trLater("Black and white"), V(0, 0, 0),              V(1, 1, 1),             V(1, 1, 1),             1.22f, 0.00f, 0.000f},
+        {"acide",         trLater("Acid"),         V(-0.008f, 0.018f, -0.012f), V(0.96f, 1.07f, 0.91f), V(1.05f, 1.12f, 0.72f), 1.20f, 1.38f, 0.000f},
+        {"rose_poudre",   trLater("Powder pink"),  V(0.022f, 0.004f, 0.018f),  V(1.06f, 0.96f, 1.01f), V(1.09f, 0.95f, 1.00f), 0.94f, 0.90f, 0.018f},
     };
     return all;
 }

@@ -1,9 +1,31 @@
 #pragma once
 
+#include <map>
 #include <string>
 #include <vector>
 
 namespace bbfx {
+
+/// Les choix faits pour un fournisseur de l'assistant. Un champ vide laisse le sien.
+struct AssistantChoice {
+    std::string program;                ///< chemin indiqué à la main
+    std::string model, effort;
+    bool checked = false;               ///< il a répondu à la question d'essai
+    bool operator==(const AssistantChoice&) const = default;
+};
+
+/// L'assistant, et ce que les programmes d'IA de ce PC peuvent demander à BBFx.
+struct AssistantSettings {
+    bool enabled = false;
+    bool otherPrograms = false;         ///< un autre programme d'IA de ce PC peut se brancher
+    bool asksWhilePlaying = true;       ///< en mode Performance, un accord pour ce qui change l'image
+    bool warned = false;                ///< l'utilisateur sait ce qui part chez le fournisseur
+    int minutes = 10, calls = 60;       ///< bornes d'une réponse
+    std::string provider;               ///< « claude », « codex » ou « api » ; vide : celui qui est installé
+    std::map<std::string, AssistantChoice> choices;     ///< sous le nom du fournisseur
+    std::string address = "https://api.openai.com/v1";
+    std::string key;                    ///< chiffrée (secret::lock)
+};
 
 struct Settings {
     int autoSaveInterval = 120;
@@ -12,6 +34,7 @@ struct Settings {
     bool adaptiveScale = false;                // baisse cette taille quand la carte graphique ne suit plus
     std::string pictureSize = "auto";          // taille de l'image calculée (PictureSize::kChoices)
     int fontSize = 14;
+    std::string language = "system";           // « system », ou le code d'une langue (Language)
     std::string lastProjectPath;
     std::vector<std::string> recentProjects;
 
@@ -42,6 +65,8 @@ struct Settings {
     int windowY = -1;
     int windowWidth = 1400;
     int windowHeight = 900;
+
+    AssistantSettings assistant;
 
     // Publication sur GitHub : `githubToken` est chiffré (GitHubPublisher::encodeToken),
     // `githubLogin` garde le nom du compte.

@@ -1,4 +1,5 @@
 #include "GuidePanel.h"
+#include "../../core/Language.h"
 
 #include <imgui.h>
 
@@ -41,13 +42,13 @@ void GuidePanel::render() {
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(0.0f, 0.6f, 0.62f, 1.0f));
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.08f, 0.09f, 0.11f, 0.98f));
     bool open = true;
-    const bool drawn = ImGui::Begin("Guide", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+    const bool drawn = ImGui::Begin(trLabel("Guide"), &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
     ImGui::PopStyleVar();
     ImGui::PopStyleColor(2);
     if (drawn) {
         const GuidePage& page = mPages[mPage];
         if (!mDone && page.done && page.done()) mDone = true;
-        ImGui::TextDisabled("%s  -  %d of %d", mTitle.c_str(), mPage + 1, getPageCount());
+        ImGui::TextDisabled(tr("%s  -  %d of %d"), mTitle.c_str(), mPage + 1, getPageCount());
         ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.4f);
         ImGui::PushTextWrapPos(0.0f);
         ImGui::TextColored(kAccent, "%s", page.title.c_str());
@@ -58,7 +59,7 @@ void GuidePanel::render() {
 
         bool any = false;
         if (!page.nodes.empty() || !page.panel.empty()) {
-            if (ImGui::Button("Show me")) {
+            if (ImGui::Button(trLabel("Show me"))) {
                 if (!page.panel.empty()) onShowPanel(page.panel);
                 if (!page.nodes.empty()) onShowNodes(page.nodes);
             }
@@ -72,16 +73,16 @@ void GuidePanel::render() {
         if (mDone) {
             if (any) ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kGood, "Done");
+            ImGui::TextColored(kGood, tr("Done"));
         }
         ImGui::Separator();
         ImGui::BeginDisabled(mPage == 0);
-        const bool back = ImGui::Button("Back");
+        const bool back = ImGui::Button(trLabel("Back"));
         ImGui::EndDisabled();
-        const char* next = mPage + 1 == getPageCount() ? "Finish" : page.done && !mDone ? "Skip" : "Next";
-        const float size = ImGui::CalcTextSize(next).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        const char* next = mPage + 1 == getPageCount() ? trLater("Finish") : page.done && !mDone ? trLater("Skip") : trLater("Next");
+        const float size = ImGui::CalcTextSize(tr(next)).x + ImGui::GetStyle().FramePadding.x * 2.0f;
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - size - 8.0f);
-        const bool forth = ImGui::Button(next);
+        const bool forth = ImGui::Button(trLabel(next));
         // Une étape réussie passe d'elle-même à la suivante ; la dernière attend qu'on la ferme.
         if (mDone && mPage + 1 < getPageCount()) mDoneFor += std::min(ImGui::GetIO().DeltaTime, 0.1f);   // une image très longue ne se lit pas
         if (back) turn(-1);

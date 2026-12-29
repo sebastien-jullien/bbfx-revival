@@ -20,7 +20,7 @@ return fx:pack("Swarms", { "cubes", "musique" })
 ![L'effet de l'exemple, pendant un morceau.](../images/mon_essaim.webp)
 *L'effet de l'exemple, pendant un morceau.*
 
-Il apparaît dans le panneau **Presets**, sous **My Presets**. Ajouté à un projet, il a ses deux curseurs, `Energy` et `Color`. Lance un morceau : les cubes montent et s'allument à partir du centre.
+Il apparaît dans le panneau **Presets**, sous **Mes presets**. Ajouté à un projet, il a ses deux curseurs, `Energy` et `Color`. Lance un morceau : les cubes montent et s'allument à partir du centre.
 
 | Ligne | Ce qu'elle fait |
 |---|---|
@@ -87,7 +87,7 @@ Le début de `lua/show.lua` explique chaque fonction.
 
 ## Sans `show.lua`
 
-Un preset peut aussi être une simple table de nœuds et de liens. C'est la forme des presets rangés sous **Classics**.
+Un preset peut aussi être une simple table de nœuds et de liens. C'est la forme des presets rangés sous **Classiques**.
 
 `Documents\BBFx\presets\ma_boule.lua` : une boule dont les bosses vont et viennent.
 
@@ -166,7 +166,7 @@ Les effets et les presets livrés, dans `lua/presets`, et les scènes, dans `lua
 
 ## Écrire un modèle
 
-Un modèle prépare un petit projet. C'est un fichier Lua à mettre dans `lua/templates`, à côté du programme, et non dans `Documents\BBFx`. Au lancement suivant, il apparaît dans **File > New from Template**, sous le nom du fichier :
+Un modèle prépare un petit projet. C'est un fichier Lua à mettre dans `lua/templates`, à côté du programme, et non dans `Documents\BBFx`. Au lancement suivant, il apparaît dans **Fichier > Nouveau à partir d'un modèle**, sous le nom du fichier :
 
 ```lua
 return {

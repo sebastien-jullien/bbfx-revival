@@ -1,10 +1,10 @@
 # Objets 3D, matières et particules livrés
 
-Tout se choisit dans l'[Asset Browser](../guide/objets-3d.md) ou dans l'Inspector.
+Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'Inspecteur.
 
 ## Les modèles de particules
 
-24 modèles, à choisir dans le réglage **Template** d'un [ParticleNode](noeuds-scene.md#particlenode).
+24 modèles, à choisir dans le réglage **Modèle de particules** d'un nœud [Particules](noeuds-scene.md#particules-particlenode).
 
 | Aperçu | Modèle | Ce qu'on voit |
 |---|---|---|
@@ -35,7 +35,7 @@ Tout se choisit dans l'[Asset Browser](../guide/objets-3d.md) ou dans l'Inspecto
 
 ## Les objets 3D
 
-64 objets, à choisir dans le réglage **Mesh** d'un [SceneObjectNode](noeuds-scene.md#sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
+64 objets, à choisir dans le réglage **Modèle 3D** d'un nœud [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
 
 | Aperçu | Objet | Description |
 |---|---|---|
@@ -104,15 +104,15 @@ Tout se choisit dans l'[Asset Browser](../guide/objets-3d.md) ou dans l'Inspecto
 | ![tower_c](../images/objets/tower_c.webp) | `tower_c.mesh` | Deux tours accolées. |
 | ![WoodPallet](../images/objets/WoodPallet.webp) | `WoodPallet.mesh` | Palette de bois. |
 
-L'Asset Browser montre aussi trois formes internes du moteur : `Prefab_Cube`, `Prefab_Plane` et `Prefab_Sphere`.
+Le panneau Ressources montre aussi trois formes internes du moteur : `Prefab_Cube`, `Prefab_Plane` et `Prefab_Sphere`.
 
 ## Les matières
 
-Le réglage **Material** d'un objet propose 121 matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.
+Le réglage **Matière** d'un objet propose 121 matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.
 
 ### Les matières physiques
 
-31 matières, qui prennent leur lumière et leurs reflets dans la scène. Elles demandent le [rendu à grande dynamique](../guide/rendu.md) et un lieu ou une lampe. Leurs réglages sont ceux du [MaterialNode](noeuds-scene.md#materialnode).
+31 matières, qui prennent leur lumière et leurs reflets dans la scène. Elles demandent le [rendu à grande dynamique](../guide/rendu.md) et un lieu ou une lampe. Leurs réglages sont ceux du nœud [Matière](noeuds-scene.md#matière-materialnode).
 
 | Aperçu | Matière | Ce qu'on voit |
 |---|---|---|
@@ -192,7 +192,7 @@ Le réglage **Material** d'un objet propose 121 matières. Celles que BBFx garde
 
 ### Pour le ciel
 
-À écrire dans **Skybox Material** d'un [SkyboxNode](noeuds-environnement.md#skyboxnode), avec le **Type** `skybox`.
+À écrire dans le réglage **Matière** d'un nœud [Ciel](noeuds-environnement.md#ciel-skyboxnode), avec **Sorte de ciel** sur **Images du ciel**.
 
 | Aperçu | Matière | Ce qu'on voit |
 |---|---|---|

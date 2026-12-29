@@ -2,7 +2,7 @@
 
 Un plugin est un dossier avec deux fichiers : `manifest.json`, sa carte d'identité, et `init.lua`, son programme.
 
-## Commencer avec l'assistant
+## Commencer avec un modèle
 
 Dans la [console](../guide/console.md) (F2) :
 
@@ -10,7 +10,7 @@ Dans la [console](../guide/console.md) (F2) :
 dbg.plugin_new_wizard("mon-nom.essai", "node_fx")
 ```
 
-Le dossier `Documents\BBFx\plugins\mon-nom.essai` est créé. Allume le plugin dans **Plugins > Manage...**.
+Le dossier `Documents\BBFx\plugins\mon-nom.essai` est créé. Allume le plugin dans **Plugins > Gérer...**.
 
 | Modèle | Fabrique |
 |---|---|
@@ -21,8 +21,8 @@ Le dossier `Documents\BBFx\plugins\mon-nom.essai` est créé. Allume le plugin d
 | `panel` | Un panneau dans l'interface. |
 | `output_template` | Une disposition de sorties. |
 
-![Deux plugins fabriqués par l'assistant, allumés dans le Plugin Manager.](../images/dev_plugin.webp)
-*Deux plugins fabriqués par l'assistant, allumés dans le Plugin Manager.*
+![Deux plugins fabriqués ainsi, allumés dans la fenêtre Plugins installés.](../images/dev_plugin.webp)
+*Deux plugins fabriqués ainsi, allumés dans la fenêtre Plugins installés.*
 
 ## Le programme
 
@@ -44,14 +44,14 @@ return {
 }
 ```
 
-- Le nœud s'appelle `mon-nom.essai.my-fx`. Il est dans **Community > Fx**, au clic droit dans le vide du Node Editor ; `Fx` vient de `category`.
+- Le nœud s'appelle `mon-nom.essai.my-fx`. Il est dans **En ligne > Fx**, au clic droit dans le vide du Graphe ; `Fx` vient de `category`.
 - `process` est appelée à chaque image : garde-la rapide.
 - `process` peut recevoir un troisième argument, `state` : une table gardée pour ce nœud seul.
 - Écrire un **texte** dans une sortie en fait un nom de forme, de matière ou de texture. Le nom de la sortie compte : `meshName` pour une forme, à relier à `mesh_source` ; `material_out` pour une matière ou `texture_out` pour une texture, à relier à `material_source`.
 
 Une erreur n'arrête que cet appel. Après dix erreurs de suite, le nœud est mis en pause.
 
-Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié une matière, une image ou un shader, clique sur **...**, puis **Reload**, dans le Plugin Manager. Ajoute ensuite de nouveau le nœud ou le preset qui s'en sert.
+Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié une matière, une image ou un shader, clique sur **...**, puis **Recharger**, dans la fenêtre Plugins installés. Ajoute ensuite de nouveau le nœud ou le preset qui s'en sert.
 
 ## La carte d'identité
 
@@ -74,7 +74,7 @@ Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié un
 |---|---|
 | `id` | Minuscules, chiffres et tirets, avec un seul point : `auteur.nom`. |
 | `version` | Trois nombres. |
-| `bbfx_version` | `>=3.5`, `^3.6`, `~3.6` ou `==3.6.2`. |
+| `bbfx_version` | `>=3.5`, `^3.6`, `~3.7` ou `==3.7.0`. |
 | `category` | Geometry, Color, PostProcess, Particle, Camera, Audio, Scene, Gamepad, Custom, OutputTemplate ou ScenePreset. |
 | `license` | MIT, Apache-2.0, GPL-3.0, BSD-3-Clause, CC0-1.0 ou Proprietary. |
 | `permissions` | Voir [les droits](securite.md#les-droits). |
@@ -120,15 +120,34 @@ end)
 
 Les outils de son, de bruit, de formes et de tempo sont dans [l'API Lua](../reference/api-lua.md).
 
+## Traduire un plugin
+
+Un plugin peut donner ses textes dans plusieurs langues. Écris-le en anglais, puis ajoute un dossier `lang`, avec un fichier par langue :
+
+```json
+{
+  "nodes": {
+    "MonNoeud": {
+      "name": "Fleur",
+      "help": "Une fleur qui s'ouvre avec la musique.",
+      "names": { "petals": "Pétales" },
+      "helps": { "petals": "Nombre de pétales." }
+    }
+  }
+}
+```
+
+C'est `lang/fr.json` pour le français. Sans ce dossier, les noms du plugin s'affichent tels quels.
+
 ## Transformer une scène en plugin
 
-**File > Export Plugin** écrit le plugin à ta place :
+**Fichier > Exporter en plugin** écrit le plugin à ta place :
 
-- **Subgraph as Plugin...** : les nœuds choisis, avec leurs liens (tout le graphe si rien n'est choisi) ;
-- **Scene Preset Plugin...** : toute la scène ;
-- **Output Template Plugin...** : la disposition des sorties.
+- **Une partie du graphe...** : les nœuds choisis, avec leurs liens (tout le graphe si rien n'est choisi) ;
+- **Un preset de scène...** : toute la scène ;
+- **Un modèle de sorties...** : la disposition des sorties.
 
-Donne un nom, un auteur, une description et une licence, puis clique sur **Generate**. Le plugin est dans **Plugins > Manage...**, éteint.
+Donne un nom, un auteur, une description et une licence, puis clique sur **Créer le plugin**. Le plugin est dans **Plugins > Gérer...**, éteint.
 
 L'allumer remet en place ce qu'il contient : des nœuds choisis s'ajoutent à la scène, mais une scène ou des sorties **remplacent** celles qui sont ouvertes. **Ctrl+Z** annule.
 
@@ -140,6 +159,6 @@ L'allumer remet en place ce qu'il contient : des nœuds choisis s'ajoutent à la
 
 Mets ensuite le dossier dans un ZIP : il s'installe en le faisant glisser sur BBFx.
 
-Le Community Browser ne montre que les plugins inscrits au catalogue en ligne, avec le `README.md` dont le catalogue donne l'adresse.
+La fenêtre Plugins en ligne ne montre que les plugins inscrits au catalogue en ligne, avec le `README.md` dont le catalogue donne l'adresse.
 
 Trois plugins d'exemple sont dans `lua/plugins`.

@@ -1,4 +1,5 @@
 #include "SceneHierarchyPanel.h"
+#include "../../core/Language.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../nodes/SceneObjectNode.h"
@@ -59,7 +60,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
     // Visibility toggle
     bool visible = node->isUserVisible();
     if (ImGui::SmallButton(visible ? "O" : "o")) toggleNodesVisible({name});
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(visible ? "Hide" : "Show");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(visible ? tr("Hide") : tr("Show"));
     ImGui::SameLine();
 
     // Lock toggle
@@ -67,7 +68,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
     if (ImGui::SmallButton(locked ? "#" : ".")) {
         node->setLocked(!locked);
     }
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(locked ? "Unlock" : "Lock");
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(locked ? tr("Unlock") : tr("Lock"));
     ImGui::SameLine();
 
     // Selectable item
@@ -85,7 +86,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
     // Drag source for reparenting
     if (type == "SceneObjectNode" && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
         ImGui::SetDragDropPayload("HIERARCHY_NODE", name.c_str(), name.size() + 1);
-        ImGui::Text("Move %s", name.c_str());
+        ImGui::Text(tr("Move %s"), name.c_str());
         ImGui::EndDragDropSource();
     }
 
@@ -101,17 +102,17 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
 
     // Context menu
     if (ImGui::BeginPopupContextItem()) {
-        if (ImGui::MenuItem("Focus")) {
+        if (ImGui::MenuItem(trLabel("Focus"))) {
             mSelectedNode = name;
             if (mSelectionCallback) mSelectionCallback(name);
             if (mFocusCallback) mFocusCallback(name);
         }
-        if (ImGui::MenuItem(visible ? "Hide" : "Show")) toggleNodesVisible({name});
-        if (ImGui::MenuItem(locked ? "Unlock" : "Lock")) {
+        if (ImGui::MenuItem(visible ? trLabel("Hide") : trLabel("Show"))) toggleNodesVisible({name});
+        if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) {
             node->setLocked(!locked);
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Delete")) {
+        if (ImGui::MenuItem(trLabel("Delete"))) {
             mSelectedNode = name;
             if (mSelectionCallback) mSelectionCallback(name);
             mDeleteFn(name);
@@ -123,10 +124,10 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
 }
 
 void SceneHierarchyPanel::render() {
-    ImGui::Begin("Scene Hierarchy");
+    ImGui::Begin(trLabel("Scene Hierarchy"));
 
     if (!mAnimator) {
-        ImGui::TextDisabled("No animator");
+        ImGui::TextDisabled(tr("No animator"));
         ImGui::End();
         return;
     }
@@ -157,7 +158,7 @@ void SceneHierarchyPanel::render() {
     branch({});
 
     if (!hasAny) {
-        ImGui::TextDisabled("No scene objects");
+        ImGui::TextDisabled(tr("No scene objects"));
     }
 
     // Le vide sous la liste : y lâcher un objet le détache.

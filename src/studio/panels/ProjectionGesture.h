@@ -1,5 +1,6 @@
 #pragma once
 
+#include "../../core/Language.h"
 #include "../OutputManager.h"
 #include "../commands/CommandManager.h"
 
@@ -21,7 +22,7 @@ public:
         if (!mBefore || ImGui::IsAnyItemActive()) return;
         const auto before = *std::exchange(mBefore, std::nullopt);
         if (now == before) return;
-        CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit projection",
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>(tr("Edit projection"),
             [&outputs, now] { outputs.setProjection(now); }, [&outputs, before] { outputs.setProjection(before); }));
     }
 

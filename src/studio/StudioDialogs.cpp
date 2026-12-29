@@ -1,5 +1,7 @@
 // StudioDialogs.cpp — barre d'état, À propos, raccourcis, réglages
 #include "StudioApp.h"
+#include "panels/PanelText.h"
+#include "../core/Language.h"
 #include "commands/NodeCommands.h"
 #include "commands/TransformCommands.h"
 #include "NetworkConsole.h"
@@ -10,6 +12,8 @@
 #include "ShowConsole.h"
 #include "TestHooks.h"
 #include "ToastSystem.h"
+#include "assistant/Channel.h"
+#include "assistant/Tools.h"
 #include "../audio/Music.h"
 #include "../core/AssetManifest.h"
 #include "../core/Stage.h"
@@ -37,16 +41,18 @@ void StudioApp::renderAboutDialog() {
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (ImGui::BeginPopupModal("About BBFx Studio", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(trLabel("About BBFx Studio"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // v3.5.2 Sprint S8 Lot AU — pull from BBFX_VERSION_STRING constant.
-        ImGui::Text("BBFx Studio v%s - %s", BBFX_VERSION_STRING, BBFX_VERSION_NAME);
+        std::string title = std::string("BBFx Studio v") + BBFX_VERSION_STRING;
+        if (*BBFX_VERSION_NAME) title += std::string(" - ") + BBFX_VERSION_NAME;
+        ImGui::TextUnformatted(title.c_str());
         ImGui::Separator();
-        ImGui::Text("Real-time 3D animation and effects engine");
+        ImGui::Text(tr("Real-time 3D animation and effects engine"));
         ImGui::Spacing();
-        ImGui::Text("Authors: Sebastien Jullien, Thomas Lefort");
+        ImGui::Text(tr("Authors: Sebastien Jullien, Thomas Lefort"));
         ImGui::Spacing();
         ImGui::Separator();
-        if (ImGui::Button("OK", {120, 0})) {
+        if (wideButton(trLabel("OK"), 120.0f)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -63,18 +69,18 @@ void StudioApp::renderShortcutsDialog() {
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (ImGui::BeginPopupModal("Keyboard Shortcuts", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(trLabel("Keyboard Shortcuts"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         const auto open = [] {
             if (!ImGui::BeginTable("shortcuts", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg)) return false;
-            ImGui::TableSetupColumn("Shortcut", ImGuiTableColumnFlags_WidthFixed, 150.0f);
-            ImGui::TableSetupColumn("Action", ImGuiTableColumnFlags_WidthFixed, 420.0f);
+            fixedColumn(trLabel("Shortcut"), ImGui::CalcTextSize(trKeys("Ctrl+Left / Right")).x + ImGui::GetFontSize());
+            fixedColumn(trLabel("Action"), 420.0f);
             return true;
         };
         // Un titre tient sur toute la largeur : une table par partie, aux mêmes colonnes.
         const auto part = [&](const char* title) {
             ImGui::EndTable();
             ImGui::PushStyleColor(ImGuiCol_Text, {0.0f, 1.0f, 1.0f, 1.0f});
-            ImGui::SeparatorText(title);
+            ImGui::SeparatorText(tr(title));
             ImGui::PopStyleColor();
             return open();
         };
@@ -84,9 +90,11 @@ void StudioApp::renderShortcutsDialog() {
             auto row = [](const char* key, const char* action) {
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
-                ImGui::Text("%s", key);
+                ImGui::TextUnformatted(trKeys(key));
                 ImGui::TableSetColumnIndex(1);
-                ImGui::Text("%s", action);
+                ImGui::PushTextWrapPos(0.0f);
+                ImGui::TextUnformatted(tr(action));
+                ImGui::PopTextWrapPos();
             };
 
             row("Ctrl+Shift+H", "Gallery");
@@ -124,7 +132,7 @@ void StudioApp::renderShortcutsDialog() {
             row("H",            "Show / hide the selected nodes");
             row("F",            "Focus the selected object");
             row("Home",         "Reset the camera");
-            row("Numpad 1/3/7", "Front / right / top view (Ctrl: opposite)");
+            row(trLater("Numpad 1/3/7"), "Front / right / top view (Ctrl: opposite)");
             row("A / E / T",    "Move / rotate / scale tool");
             row("G / R / S",    "Move / rotate / scale with the mouse (X, Y, Z: axis)");
 
@@ -146,9 +154,9 @@ void StudioApp::renderShortcutsDialog() {
             row("Ctrl+Shift+G", "Gamepad Panel");
             row("Ctrl+Shift+A", "Asset Browser");
             row("Ctrl+Shift+L", "Learn Panel");
-            row("M (fader)", "MIDI Learn for fader");
-            row("Right-click trig", "MIDI Learn for trigger");
-            row("Right-click port", "MIDI Learn for DAG port");
+            row(trLater("M (fader)"), "MIDI Learn for fader");
+            row(trLater("Right-click trig"), "MIDI Learn for trigger");
+            row(trLater("Right-click port"), "MIDI Learn for DAG port");
             // La rangée sous les chiffres, telle que ce clavier la nomme.
             std::string pads = "1-9 / ";
             for (const auto code : {SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T})
@@ -164,7 +172,7 @@ void StudioApp::renderShortcutsDialog() {
             ImGui::EndTable();
         }
         ImGui::Spacing();
-        if (ImGui::Button("OK", {120, 0})) {
+        if (wideButton(trLabel("OK"), 120.0f)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -181,21 +189,21 @@ void StudioApp::renderRecoveryDialog() {
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (ImGui::BeginPopupModal("Recover Autosave", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(trLabel("Recover Autosave"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         if (mRecovery.autosave.empty()) ImGui::CloseCurrentPopup();   // repris autrement : plus rien à demander
-        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "The previous session did not close properly.");
+        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, tr("The previous session did not close properly."));
         ImGui::Spacing();
-        ImGui::Text("Work saved automatically can be recovered:");
-        ImGui::Text("%s", mRecovery.project.empty() ? "project never saved" : mRecovery.project.c_str());
+        ImGui::Text(tr("Work saved automatically can be recovered:"));
+        ImGui::Text("%s", mRecovery.project.empty() ? tr("project never saved") : mRecovery.project.c_str());
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
-        if (ImGui::Button("Recover", {180, 0})) {
+        if (wideButton(trLabel("Recover"), 180.0f)) {
             mBetweenFrames.push_back([this] { recover(); });
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Ignore", {100, 0})) {
+        if (wideButton(trLabel("Ignore"), 100.0f)) {
             mRecovery = {};
             writeSession();
             ImGui::CloseCurrentPopup();
@@ -209,15 +217,15 @@ void StudioApp::runFromLink(const std::string& id, const std::string& type) {
     auto& plugins = PluginManager::instance();
     if (!plugins.enable(id)) {
         const auto* plugin = plugins.getPlugin(id);
-        return refuse(id + ": " + (plugin ? plugin->lastError : "this plugin is not installed"));
+        return refuse(id + ": " + (plugin ? plugin->lastError : tr("this plugin is not installed")));
     }
     // Un plugin range ses nœuds sous son nom : « auteur.plugin.nœud ».
     const std::string full = type.starts_with(id + ".") ? type : id + "." + type;
-    if (!NodeTypeRegistry::instance().getType(full)) return refuse(id + " has no node named " + type);
+    if (!NodeTypeRegistry::instance().getType(full)) return refuse(trWith("{} has no node named {}", id, type));
     auto command = std::make_unique<CreateNodeCommand>(full, full.substr(id.size() + 1), mLua);
     const auto* done = command.get();
     CommandManager::instance().execute(std::move(command));
-    if (done->created()) ToastSystem::instance().toast("Added '" + done->nodeName() + "' from " + id, ToastSeverity::Info, 4.0f);
+    if (done->created()) ToastSystem::instance().toast(trWith("Added '{}' from {}", done->nodeName(), id), ToastSeverity::Info, 4.0f);
 }
 
 void StudioApp::renderDeepLinkConfirmDialog() {
@@ -228,21 +236,21 @@ void StudioApp::renderDeepLinkConfirmDialog() {
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
-    if (ImGui::BeginPopupModal("Deep-link Confirmation", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(trLabel("Deep-link Confirmation"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f},
-            "An external link is requesting to %s a plugin.",
-            mDeepLinkAction == "run" ? "RUN" : "ENABLE");
+            tr("An external link is requesting to %s a plugin."),
+            mDeepLinkAction == "run" ? tr("RUN") : tr("ENABLE"));
         ImGui::Spacing();
-        ImGui::Text("Plugin: %s", mDeepLinkPluginId.c_str());
+        ImGui::Text(tr("Plugin: %s"), mDeepLinkPluginId.c_str());
         if (mDeepLinkAction == "run" && !mDeepLinkNodeType.empty())
-            ImGui::Text("Node type: %s", mDeepLinkNodeType.c_str());
+            ImGui::Text(tr("Node type: %s"), mDeepLinkNodeType.c_str());
         ImGui::Spacing();
-        ImGui::TextWrapped("Enabling a plugin executes its code. Only proceed if you trust the source of this link.");
+        ImGui::TextWrapped(tr("Enabling a plugin executes its code. Only proceed if you trust the source of this link."));
         ImGui::Spacing();
         ImGui::Separator();
         ImGui::Spacing();
 
-        if (ImGui::Button(mDeepLinkAction == "run" ? "Run" : "Enable", {120, 0})) {
+        if (ImGui::Button(mDeepLinkAction == "run" ? trLabel("Run") : trLabel("Enable"), {120, 0})) {
             const std::string id = mDeepLinkPluginId;
             const std::string type = mDeepLinkNodeType;
             if (mDeepLinkAction == "run") {
@@ -250,18 +258,18 @@ void StudioApp::renderDeepLinkConfirmDialog() {
             } else {
                 if (!PluginManager::instance().enable(id)) {
                     ToastSystem::instance().toast(
-                        "Enable failed for " + id, ToastSeverity::Error, 5.0f);
+                        trWith("Enable failed for {}", id), ToastSeverity::Error, 5.0f);
                 } else {
                     ToastSystem::instance().toast(
-                        "Enabled " + id, ToastSeverity::Info, 3.0f);
+                        trWith("Enabled {}", id), ToastSeverity::Info, 3.0f);
                 }
             }
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", {120, 0})) {
+        if (wideButton(trLabel("Cancel"), 120.0f)) {
             ToastSystem::instance().toast(
-                "Deep-link declined for " + mDeepLinkPluginId, ToastSeverity::Info, 3.0f);
+                trWith("Deep-link declined for {}", mDeepLinkPluginId), ToastSeverity::Info, 3.0f);
             ImGui::CloseCurrentPopup();
         }
 
@@ -281,108 +289,156 @@ void StudioApp::renderSettingsDialog() {
     // Loading from mgr.get() every frame discards user changes (combo, sliders).
     static Settings sSettingsEdit;
     static bool sSettingsLoaded = false;
-    if (ImGui::BeginPopupModal("Settings", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::BeginPopupModal(trLabel("Settings"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         if (!sSettingsLoaded) {
             sSettingsEdit = SettingsManager::instance().get();
             sSettingsLoaded = true;
         }
 
-        ImGui::Text("General");
+        const bool tabs = ImGui::BeginTabBar("##tabs");
+        if (tabs && ImGui::BeginTabItem(trLabel("General"))) {
         ImGui::Separator();
-        ImGui::SliderInt("Auto-save interval (sec)", &sSettingsEdit.autoSaveInterval, 30, 600);
-        ImGui::SliderInt("Font size", &sSettingsEdit.fontSize, 10, 24);
+        {
+            auto& language = Language::instance();
+            const auto nameOf = [&](const std::string& code) {
+                for (const auto& c : language.choices()) if (c.code == code) return c.name;
+                return std::string(tr("Same as this PC"));
+            };
+            if (ImGui::BeginCombo(trLabel("Language"), nameOf(sSettingsEdit.language).c_str())) {
+                if (ImGui::Selectable(trLabel("Same as this PC"), sSettingsEdit.language == "system")) sSettingsEdit.language = "system";
+                for (const auto& c : language.choices())
+                    if (ImGui::Selectable(c.name.c_str(), c.code == sSettingsEdit.language)) sSettingsEdit.language = c.code;
+                ImGui::EndCombo();
+            }
+        }
+        ImGui::SliderInt(trLabel("Auto-save interval (sec)"), &sSettingsEdit.autoSaveInterval, 30, 600);
+        ImGui::SliderInt(trLabel("Font size"), &sSettingsEdit.fontSize, 10, 24);
         ImGui::Spacing();
 
-        ImGui::Text("Rendering");
+        ImGui::Text(tr("Rendering"));
         ImGui::Separator();
-        ImGui::SliderFloat("Render scale", &sSettingsEdit.viewportScale, 0.25f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Below 1: faster, softer image. Above 1: sharper, slower.\nWithout effect on a picture size chosen in the Output Manager.");
-        ImGui::Checkbox("Lower it when the graphics card falls behind", &sSettingsEdit.adaptiveScale);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Keeps 60 images per second on a heavy scene. Exports always use their full size.");
+        ImGui::SliderFloat(trLabel("Render scale"), &sSettingsEdit.viewportScale, 0.25f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Below 1: faster, softer image. Above 1: sharper, slower.\nWithout effect on a picture size chosen in the Output Manager."));
+        ImGui::Checkbox(trLabel("Lower it when the graphics card falls behind"), &sSettingsEdit.adaptiveScale);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Keeps 60 images per second on a heavy scene. Exports always use their full size."));
         {
-            const char* lightModes[] = {"unlit", "lit", "emissive"};
-            int current = 1; // default to "lit"
-            for (int i = 0; i < 3; i++) {
-                if (sSettingsEdit.defaultLightingMode == lightModes[i]) { current = i; break; }
-            }
-            if (ImGui::Combo("Default texture lighting", &current, lightModes, 3)) {
-                sSettingsEdit.defaultLightingMode = lightModes[current];
+            const auto& language = Language::instance();
+            if (ImGui::BeginCombo(trLabel("Default texture lighting"), language.choiceName("TextureNode", sSettingsEdit.defaultLightingMode).c_str())) {
+                for (const char* mode : {"unlit", "lit", "emissive"})
+                    if (ImGui::Selectable(language.choiceLabel("TextureNode", mode).c_str(), sSettingsEdit.defaultLightingMode == mode)) sSettingsEdit.defaultLightingMode = mode;
+                ImGui::EndCombo();
             }
         }
         ImGui::Spacing();
 
-        ImGui::Text("Tempo");
+        ImGui::Text(tr("Tempo"));
         ImGui::Separator();
-        ImGui::SliderFloat("Default BPM", &sSettingsEdit.defaultBPM, 60.0f, 240.0f, "%.1f");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tempo of a new project");
+        ImGui::SliderFloat(trLabel("Default BPM"), &sSettingsEdit.defaultBPM, 60.0f, 240.0f, "%.1f");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Tempo of a new project"));
         ImGui::Spacing();
 
-        ImGui::Text("Music");
+        ImGui::Text(tr("Music"));
         ImGui::Separator();
         static std::vector<std::string> outputs;
 #ifdef _WIN32
-        constexpr const char* kUsual = "Windows default";
+        const char* const kUsual = tr("Windows default");
 #else
-        constexpr const char* kUsual = "System default";
+        const char* const kUsual = tr("System default");
 #endif
-        if (ImGui::BeginCombo("Output", sSettingsEdit.musicDevice.empty() ? kUsual : sSettingsEdit.musicDevice.c_str())) {
+        if (ImGui::BeginCombo(trLabel("Output"), sSettingsEdit.musicDevice.empty() ? kUsual : sSettingsEdit.musicDevice.c_str())) {
             if (ImGui::IsWindowAppearing()) outputs = MusicPlayer::devices();
             if (ImGui::Selectable(kUsual, sSettingsEdit.musicDevice.empty())) sSettingsEdit.musicDevice.clear();
             for (const auto& output : outputs)
                 if (ImGui::Selectable(output.c_str(), output == sSettingsEdit.musicDevice)) sSettingsEdit.musicDevice = output;
             ImGui::EndCombo();
         }
-        ImGui::Checkbox("Muted on this PC", &sSettingsEdit.musicMuted);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("The show keeps following the track, without any sound");
+        ImGui::Checkbox(trLabel("Muted on this PC"), &sSettingsEdit.musicMuted);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("The show keeps following the track, without any sound"));
         ImGui::Spacing();
 
-        ImGui::Text("Remote control");
+        ImGui::Text(tr("Remote control"));
         ImGui::Separator();
-        ImGui::Checkbox("Local command port (33195)", &sSettingsEdit.commandPortEnabled);
+        ImGui::Checkbox(trLabel("Local command port (33195)"), &sSettingsEdit.commandPortEnabled);
         if (ImGui::IsItemHovered()) {
-            ImGui::SetTooltip("Lets tools running on this PC send Lua commands to BBFx.");
+            ImGui::SetTooltip(tr("Lets tools running on this PC send Lua commands to BBFx."));
         }
         ImGui::SameLine();
-        if (ImGui::SmallButton("Other PCs...")) {
+        if (ImGui::SmallButton(trLabel("Other PCs..."))) {
             mShowNetworkPanel = true;
             ImGui::CloseCurrentPopup();
         }
         ImGui::Spacing();
 
-        ImGui::Text("Plugins and links");
+        ImGui::Text(tr("Plugins and links"));
         ImGui::Separator();
         int cacheMinutes = sSettingsEdit.communityCacheTTL / 60;
-        if (ImGui::SliderInt("Community list cache (min)", &cacheMinutes, 0, 1440)) sSettingsEdit.communityCacheTTL = cacheMinutes * 60;
+        if (ImGui::SliderInt(trLabel("Community list cache (min)"), &cacheMinutes, 0, 1440)) sSettingsEdit.communityCacheTTL = cacheMinutes * 60;
         const std::string opener = DeepLinkRegistry::associatedProgram(), self = UserPaths::programFile().string();
-        ImGui::TextDisabled("Projects and bbfx:// links open with: %s", opener.empty() ? "nothing" : opener == self ? "this BBFx" : opener.c_str());
-        if (opener != self && ImGui::Button("Open them with this BBFx")) DeepLinkRegistry::associate(self);
+        ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);      // un emplacement long passe à la ligne
+        ImGui::TextDisabled(tr("Projects and bbfx:// links open with: %s"), opener.empty() ? tr("nothing") : opener == self ? tr("this BBFx") : opener.c_str());
+        ImGui::PopTextWrapPos();
+        if (opener != self && ImGui::Button(trLabel("Open them with this BBFx"))) DeepLinkRegistry::associate(self);
+        ImGui::EndTabItem();
+        }
+        const auto chosen = std::exchange(mSettingsAtAssistant, false) ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        if (tabs && ImGui::BeginTabItem(trLabel("Assistant"), nullptr, chosen)) {
+            mAssistantSetUp->render(sSettingsEdit.assistant);
+            ImGui::EndTabItem();
+        }
+        if (tabs) ImGui::EndTabBar();
         ImGui::Spacing();
 
         ImGui::Separator();
-        if (ImGui::Button("Save", {100, 0})) {
+        if (wideButton(trLabel("Save"), 100.0f)) {
             SettingsManager::instance().set(sSettingsEdit);
             SettingsManager::instance().save();
             applySettings();
             sSettingsLoaded = false;
+            mAssistantSetUp->closed();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", {100, 0})) {
+        if (wideButton(trLabel("Cancel"), 100.0f)) {
             sSettingsLoaded = false;
+            mAssistantSetUp->closed();
             ImGui::CloseCurrentPopup();
         }
 
         ImGui::EndPopup();
-    } else {
-        sSettingsLoaded = false; // reset if popup closed externally
+    } else if (std::exchange(sSettingsLoaded, false)) {         // fermée autrement que par un bouton
+        mAssistantSetUp->closed();
     }
 }
 
 void StudioApp::applySettings() {
     ImGui::GetStyle()._NextFrameFontSizeBase = static_cast<float>(SettingsManager::instance().get().fontSize);
+    applyLanguage();
     applyCommandPort();
+    applyChannel();
     applyMusicOutput();
     // Sauvegarde automatique, échelle du rendu, tempo d'un nouveau projet et cache sont relus à chaque emploi.
+}
+
+void StudioApp::applyLanguage() {
+    auto& language = Language::instance();
+    // Un essai demande sa langue sans toucher aux réglages.
+    if (const char* asked = std::getenv("BBFX_LANGUAGE"); asked && *asked) {
+        language.use(language.pick({asked}));
+        return;
+    }
+    const auto& wanted = SettingsManager::instance().get().language;
+    if (wanted != "system") {
+        if (wanted != language.code() || language.version() == 1) language.use(wanted);
+        return;
+    }
+    std::vector<std::string> system;
+    int count = 0;
+    if (SDL_Locale** locales = SDL_GetPreferredLocales(&count)) {
+        for (int i = 0; i < count; ++i)
+            system.push_back(locales[i]->country ? std::string(locales[i]->language) + '-' + locales[i]->country : locales[i]->language);
+        SDL_free(locales);
+    }
+    if (const auto code = language.pick(system); code != language.code() || language.version() == 1) language.use(code);
 }
 
 void StudioApp::applyMusicOutput() {
@@ -390,13 +446,20 @@ void StudioApp::applyMusicOutput() {
     auto& player = Music::instance().getPlayer();
     player.setDevice(settings.musicDevice);
     player.setMuted(settings.musicMuted);
-    if (!player.getError().empty()) ToastSystem::instance().toast("Music output: " + player.getError(), ToastSeverity::Warning, 6.0f);
+    if (!player.getError().empty()) ToastSystem::instance().toast(trWith("Music output: {}", player.getError()), ToastSeverity::Warning, 6.0f);
 }
 
 void StudioApp::applyCommandPort() {
     const auto& settings = SettingsManager::instance().get();
     if (!mCommandPort.apply({settings.commandPortEnabled, settings.remoteCommands, settings.remoteFullAccess, DoorLock::fromText(settings.remoteKey)}))
-        ToastSystem::instance().toast("Command port 33195 is used by another program", ToastSeverity::Warning, 5.0f);
+        ToastSystem::instance().toast(tr("Command port 33195 is used by another program"), ToastSeverity::Warning, 5.0f);
+}
+
+void StudioApp::applyChannel() {
+    const auto& wanted = SettingsManager::instance().get().assistant;
+    mTools->asksWhilePlaying = wanted.asksWhilePlaying;
+    if (!wanted.enabled && !wanted.otherPrograms) mChannel->close();
+    else if (!mChannel->open()) ToastSystem::instance().toast(tr("BBFx could not open its link with the assistant"), ToastSeverity::Error, 6.0f);
 }
 
 std::string StudioApp::runCommand(const std::string& text, bool limited) {

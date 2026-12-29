@@ -2,6 +2,8 @@
 
 Les références et les images sont fabriquées à partir du programme lui-même. À chaque version, change le numéro dans `outils/site.py` (`VERSION`) et dans la page d'accueil `index.md`, puis relance les scripts.
 
+Les libellés sont ceux du programme en français : `references.py` et `verifier.py` les lisent dans `resources/lang/fr.json`. Fais donc les captures en français, avec `BBFX_LANGUAGE=fr`.
+
 ## Les dossiers
 
 | Dossier | Contenu |
@@ -22,7 +24,7 @@ Garde les réglages de l'utilisateur à l'écart, avec les variables de [la page
 1. **Interroger le programme** : lance `extraire.lua` une fois par partie. `BBFX_DOC_PART` nomme la partie : `commands,resources,plugins` ensemble, puis `types`, `effects`, `presets`, `templates` et `demos`. `BBFX_DOC_OUT` donne le chemin complet du fichier à écrire : `ref_commands.json`, puis `ref_types.json`, et ainsi de suite, dans un même dossier.
 2. **Réunir** : `python fusionner.py <dossier des ref_*.json> <racine du dépôt>`.
 3. **Compléter les textes** de `donnees` : `python references.py` s'arrête sur chaque nœud, preset ou commande sans texte, et sur chaque texte sans objet.
-4. **Reprendre les images** : `captures_scenes.lua`, `captures_neuves.lua`, `captures_gestes.lua`, `captures_panneaux.lua`, `vignettes.lua`, `vignettes_effets.lua`, `tutoriels.lua` et `premier_show.lua`, puis `python images.py <dossier>`. Les images des shows, des scènes et des effets viennent du catalogue : `python images.py --catalogue <docs/catalogue/images>`.
+4. **Reprendre les images** : `captures_scenes.lua`, `captures_neuves.lua`, `captures_gestes.lua`, `captures_panneaux.lua`, `vignettes.lua`, `vignettes_effets.lua`, `tutoriels.lua` et `premier_show.lua`, puis `python images.py <dossier>`. Avant chaque script, copie `disposition.ini` sous le nom `imgui.ini` dans le dossier `settings` du dossier d'essai (`BBFX_USER_DIR`) : les panneaux sont alors toujours à la même place. Lance le Studio sans `--default`, qui efface cette disposition. Les images des shows, des scènes et des effets viennent du catalogue : `python images.py --catalogue <docs/catalogue/images>`.
 5. **Rejouer les pas à pas** : `tutoriels.lua` et `premier_show.lua` les déroulent et vérifient leur résultat ; `exemples.lua` exécute les exemples Lua des pages.
 6. **Relire le guide dans le programme** : `relecture.lua` refait ce que dit chaque page et mesure le résultat. Puis `python registre.py <journal>` écrit dans `_constats.md` comment chaque section a été vérifiée, et s'arrête sur une section sans preuve. Les preuves que le script ne donne pas sont dans `donnees/relecture.txt`.
 7. **Fabriquer le site et le PDF** : `python site.py`. Avec `--sans-pdf`, le site seul.
@@ -40,5 +42,6 @@ Chaque script dit en tête comment s'en servir. Il faut Python, ffmpeg pour les 
 ## Écrire
 
 - Phrases courtes, tutoiement, un geste par étape.
-- Les mots du programme restent en anglais, tels qu'à l'écran, en **gras**.
+- Les mots du programme sont en **gras**, en français, tels qu'à l'écran. Les noms techniques, ceux qu'on tape dans un script, sont écrits `comme ceci`.
+- Chaque mot se choisit d'après ce que fait la chose, et se tient partout : `tools/lang/glossary.txt` les donne tous.
 - Rien qui n'ait été essayé dans le programme.

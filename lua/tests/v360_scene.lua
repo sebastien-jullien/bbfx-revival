@@ -171,7 +171,8 @@ return T.parts({
             dbg.trigger_fire(0, slot)
             local wanted, at = action:match("^scene:(.+)"), nil
             local before = dbg.show_state().beat
-            for _ = 1, 200 do
+            local last = before + grid + 2              -- en temps musical : une image dure plus ou moins selon le PC
+            while before < last do
                 local s = dbg.show_state()
                 if s.scene == wanted then at = s.beat break end
                 before = s.beat

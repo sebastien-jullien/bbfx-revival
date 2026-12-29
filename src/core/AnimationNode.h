@@ -82,6 +82,9 @@ public:
 
     /// Un réglage vient de changer : l'entrée du même nom, ou ses parties (`.r .g .b`, `.x .y .z`), le suivent.
     void portsFollow(const ParamDef& param);
+    /// Et l'inverse : une entrée vient de changer (fader, pad, Timeline, lien, Console), le réglage montré du même
+    /// nom la suit. Un choix suit par choiceFromInput.
+    void settingsFollow();
     /// Place choisie d'un réglage à choix qui a aussi son entrée : c'est l'entrée qui commande (un lien, un
     /// pad, la Console) et le réglage montré la suit.
     int choiceFromInput(const string& name);

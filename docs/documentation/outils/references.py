@@ -1,4 +1,5 @@
-"""references.py — fabrique les pages de référence à partir de donnees/reference.json et des textes de donnees/*.txt.
+"""references.py — fabrique les pages de référence à partir de donnees/reference.json, des textes de donnees/*.txt et des noms
+français de l'interface (resources/lang/fr.json).
 
 Usage : python references.py
 S'arrête avec la liste de ce qui n'a pas de texte, ou d'un texte qui ne correspond plus à rien dans le programme.
@@ -8,6 +9,9 @@ import pathlib
 import re
 import sys
 import unicodedata
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import langue
 
 DOC = pathlib.Path(__file__).resolve().parent.parent
 D = DOC / "donnees"
@@ -36,6 +40,14 @@ def table(nom):
 
 def nombre(v):
     return "" if v is None else f"{v:.4g}" if isinstance(v, float) else str(v)
+
+
+def sans_accent(texte):
+    return unicodedata.normalize("NFD", texte.lower().replace("œ", "oe")).encode("ascii", "ignore").decode()
+
+
+def ancre(titre):
+    return re.sub(r"[^\w\- ]", "", titre.lower()).strip().replace(" ", "-")
 
 
 def cellule(texte):
@@ -86,8 +98,15 @@ GENRES = {"float": "nombre", "int": "entier", "bool": "case", "string": "texte",
           "texture": "texture", "material": "matière", "shader": "shader", "particle": "particules", "compositor": "effet"}
 
 
+def titre_noeud(sorte):
+    """« Lumière (LightNode) » : le nom à l'écran, puis le nom technique."""
+    return f"{langue.noeud(sorte)} ({sorte})"
+
+
 def page_noeud(n, textes):
     t = textes[n["type"]]
+    sorte, nom_vu = n["type"], langue.noeud(n["type"])
+    vu = lambda nom: cellule(langue.port(sorte, nom))
     vus = set()
 
     def role(nom, reglage=False):
@@ -103,21 +122,21 @@ def page_noeud(n, textes):
         return cellule(texte or "")
 
     d_office = {lien.split(" -> ")[1].split(".", 1)[1]: lien.split(" -> ")[0] for lien in n["auto_links"] if "shell/1" not in lien}
-    s = [f"## {n['type']}\n", t["role"] + "\n"]
+    s = [f"## {titre_noeud(sorte)}\n", t["role"] + "\n"]
     if not n["enabled"]:
         s.append("> Ce nœud est éteint à sa création.\n")
     if t["astuce"]:
         s.append(f"> **Astuce.** {t['astuce'][0].upper()}{t['astuce'][1:]}\n")
-    s.append("### Entrées de " + n["type"] + "\n\n| Entrée | Valeur d'office | Plage proposée | Rôle |\n|---|---|---|---|")
+    s.append(f"### Entrées du nœud {nom_vu}\n\n| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |\n|---|---|---|---|---|")
     bornes = {p["name"]: p for p in n["params"] if p["type"] in ("float", "int") and p.get("min") is not None and p["min"] < p["max"]}
     for p in sorted(n["inputs"], key=lambda p: (p["name"] == "enabled", p["name"])):
         nom = p["name"]
-        p = {**p, **{b: bornes[nom][b] for b in ("min", "max")}} if nom in bornes else p    # l'Inspector montre le curseur du réglage
+        p = {**p, **{b: bornes[nom][b] for b in ("min", "max")}} if nom in bornes else p    # l'Inspecteur montre le curseur du réglage
         if p.get("link") or role(nom).startswith("Lien vers"):
             office, plage = "aucun lien", "lien"
         elif nom in d_office:
             source = d_office[nom]
-            office, plage = "reliée d'office à " + (f"`{source}`" if source.startswith("time.") else "l'analyseur"), "libre"
+            office, plage = "reliée d'office à " + (f"`{source}`" if source.startswith("time.") else "l'analyse du son"), "libre"
         elif nom == "dt":
             office, plage = "durée de l'image", "libre"
         else:
@@ -127,22 +146,24 @@ def page_noeud(n, textes):
                 plage = "`0` ou `1`"
             elif nom.startswith("scale.") and n["type"] == "SceneObjectNode":
                 office, plage = "calculée selon l'objet", "libre"
-        s.append(f"| `{nom}` | {office} | {plage} | {role(nom)} |")
+        s.append(f"| {vu(nom)} | `{nom}` | {office} | {plage} | {role(nom)} |")
     if n["outputs"]:
-        s.append("\n### Sorties de " + n["type"] + "\n\n| Sortie | Rôle |\n|---|---|")
+        s.append(f"\n### Sorties du nœud {nom_vu}\n\n| Sortie | Nom technique | Rôle |\n|---|---|---|")
         for p in n["outputs"]:
             nom = p["name"] if isinstance(p, dict) else p
-            s.append(f"| `{nom}` | {role(nom)} |")
+            s.append(f"| {vu(nom)} | `{nom}` | {role(nom)} |")
     if n["params"]:
-        s.append("\n### Réglages de " + n["type"] + "\n\n| Réglage | À l'écran | Genre | Valeur d'office | Rôle |\n|---|---|---|---|---|")
+        s.append(f"\n### Réglages du nœud {nom_vu}\n\n| Réglage | Nom technique | Genre | Valeur d'office | Rôle |\n|---|---|---|---|---|")
         for p in n["params"]:
             genre = GENRES.get(p["type"], p["type"])
             if p.get("choices"):
-                genre = "choix : " + ", ".join(f"`{c}`" for c in p["choices"])
+                genre = "choix : " + ", ".join(f"`{c}`" if langue.choix(sorte, c) == c else f"{langue.choix(sorte, c)} (`{c}`)" for c in p["choices"])
             elif p["type"] in ("float", "int") and p.get("min") is not None and p["min"] < p["max"]:
                 genre += f" de `{nombre(p['min'])}` à `{nombre(p['max'])}`"
             office = "*(lecture seule)*" if p.get("read_only") else valeur(p)
-            s.append(f"| `{p['name']}` | {cellule(p.get('label') or p['name'])} | {genre} | {cellule(office)} | {role(p['name'], reglage=True)} |")
+            if p.get("choices") and office.strip("`") in p["choices"]:
+                office = langue.choix(sorte, office.strip("`"))
+            s.append(f"| {vu(p['name'])} | `{p['name']}` | {genre} | {cellule(office)} | {role(p['name'], reglage=True)} |")
     manques.extend(f"nœud {n['type']} : texte sans objet : {x}" for x in t["noms"] if x not in vus)
     return "\n".join(s) + "\n"
 
@@ -151,19 +172,21 @@ def noeuds():
     textes = textes_noeuds()
     comparer("nœuds", [n["type"] for n in R["noeuds"]], [t for t in textes if t != "*"])
     s = ["# Tous les nœuds\n", f"BBFx {R['version']} contient **{len(R['noeuds'])} types de nœuds**, rangés en {len(CATEGORIES)} catégories. "
-         "Ce sont les mêmes catégories que dans le menu **Create Node** du Node Editor.\n",
+         "Ce sont les mêmes catégories que dans le menu **Créer un nœud** du graphe.\n",
+         "Chaque nœud, chaque entrée et chaque réglage a deux noms : celui de l'écran, et un nom technique, le même dans toutes les langues. C'est le nom technique "
+         "qui est gardé dans les projets et qui sert en Lua, en OSC et dans la console. L'Inspecteur le montre quand la souris reste sur le nom.\n",
          "Dans les tableaux de ces pages :\n",
          "- la **valeur d'office** est celle du nœud qui vient d'être créé ;",
-         "- la **plage proposée** est celle du curseur de l'Inspector, ou celle de la piste quand il n'y a pas de curseur. Ce n'est pas une limite : une entrée accepte aussi d'autres nombres ;",
+         "- la **plage proposée** est celle du curseur de l'Inspecteur, ou celle de la piste quand il n'y a pas de curseur. Ce n'est pas une limite : une entrée accepte aussi d'autres nombres ;",
          "- un **lien** ne porte pas de nombre : il désigne un autre nœud ;",
-         "- chaque nœud a une entrée `enabled` : à 0, le nœud s'éteint.\n"]
+         "- chaque nœud a une entrée **Allumé** (`enabled`) : à 0, le nœud s'éteint.\n"]
     for categorie, (fichier, titre) in CATEGORIES.items():
-        membres = sorted((n for n in R["noeuds"] if n["category"] == categorie), key=lambda n: n["type"])
-        s.append(f"## {titre}\n\nCatégorie **{categorie}** du menu. [Voir la page](noeuds-{fichier}.md).\n\n| Nœud | Rôle |\n|---|---|")
-        s += [f"| [{n['type']}](noeuds-{fichier}.md#{n['type'].lower()}) | {cellule(textes[n['type']]['role'])} |" for n in membres]
+        membres = sorted((n for n in R["noeuds"] if n["category"] == categorie), key=lambda n: sans_accent(langue.noeud(n["type"])))
+        s.append(f"## {titre}\n\nCatégorie **{langue.texte(categorie)}** du menu. [Voir la page](noeuds-{fichier}.md).\n\n| Nœud | Nom technique | Rôle |\n|---|---|---|")
+        s += [f"| {lien_noeud(n['type'])} | `{n['type']}` | {cellule(textes[n['type']]['role'])} |" for n in membres]
         s.append("")
-        page = [f"# Nœuds : {titre[0].lower()}{titre[1:]}\n", f"Catégorie **{categorie}** du menu **Create Node**. [Retour à tous les nœuds](noeuds.md).\n",
-                "Dans cette page : " + ", ".join(f"[{n['type']}](#{n['type'].lower()})" for n in membres) + ".\n"]
+        page = [f"# Nœuds : {titre[0].lower()}{titre[1:]}\n", f"Catégorie **{langue.texte(categorie)}** du menu **Créer un nœud**. [Retour à tous les nœuds](noeuds.md).\n",
+                "Dans cette page : " + ", ".join(f"[{langue.noeud(n['type'])}](#{ancre(titre_noeud(n['type']))})" for n in membres) + ".\n"]
         ecrire(f"noeuds-{fichier}.md", "\n".join(page + [page_noeud(n, textes) for n in membres]))
     connues = {n["category"] for n in R["noeuds"]}
     if connues - set(CATEGORIES):
@@ -175,7 +198,7 @@ def noeuds():
 
 def lien_noeud(type_):
     fichier = next((CATEGORIES[n["category"]][0] for n in R["noeuds"] if n["type"] == type_), None)
-    return f"[{type_}](noeuds-{fichier}.md#{type_.lower()})" if fichier else f"`{type_}`"
+    return f"[{langue.noeud(type_)}](noeuds-{fichier}.md#{ancre(titre_noeud(type_))})" if fichier else f"`{type_}`"
 
 
 def contenu(objet):
@@ -212,15 +235,15 @@ def galerie():
         secondes = round(int(mesures) * 240 / float(tempo))
         s.append(f"### {titre}\n\n{image(cle)}\n\n{texte}\n\n{tempo} BPM, {mesures} mesures, soit {secondes // 60} min {secondes % 60:02}."
                  + (f" Ses parties : {', '.join(moments.split(' ; '))}." if moments else "") + "\n")
-    s.append("## Les scènes\n\nChaque scène a les mêmes [huit commandes](../guide/scenes-partition.md#les-huit-commandes). **Energy**, **Speed**, **Color**, **Camera** et **Light** "
+    s.append("## Les scènes\n\nChaque scène a les mêmes [huit commandes](../guide/scenes-partition.md#les-huit-commandes). **Énergie**, **Vitesse**, **Couleur**, **Caméra** et **Lumière** "
              "font partout la même chose. Le tableau dit ce que font les trois autres quand tu les pousses.\n\n"
-             "| Image | Scène | Description | Density | Deform | Surprise |\n|---|---|---|---|---|---|")
+             "| Image | Scène | Description | Densité | Déformation | Surprise |\n|---|---|---|---|---|---|")
     s += [f"| {image(cle)} | **{t}** | {cellule(d)} | {a} | {b} | {c} |" for cle, (t, d, a, b, c) in textes["scene"].items()]
     par_cle = {e["cle"]: e for e in R["effets_galerie"]}
-    s.append("\n## Les effets\n\nChaque effet s'ajoute à ton projet avec ses gros réglages, dans un [ControlsNode](noeuds-signal.md#controlsnode). Ils vont de 0 à 1.\n")
+    s.append("\n## Les effets\n\nChaque effet s'ajoute à ton projet avec ses gros réglages, dans un nœud " + lien_noeud("ControlsNode") + ". Ils vont de 0 à 1.\n")
     for famille, titre in FAMILLES.items():
         membres = {cle: t for cle, t in textes["effet"].items() if t[1] == famille}
-        s.append(f"## {titre}\n\nFamille **{famille}** : {len(membres)} effets.{PRECISIONS.get(famille, '')}\n\n| Image | Effet | Description | Réglages |\n|---|---|---|---|")
+        s.append(f"## {titre}\n\nFamille **{langue.texte(famille)}** : {len(membres)} effets.{PRECISIONS.get(famille, '')}\n\n| Image | Effet | Description | Réglages |\n|---|---|---|---|")
         for cle, (nom, _, texte, reglages) in membres.items():
             detail = dict(x.strip().split("=", 1) for x in reglages.split(" ; "))
             e = par_cle.get(cle, {"reglages": detail, "famille": famille})
@@ -228,7 +251,7 @@ def galerie():
             comparer(f"effet {cle}", e["reglages"], detail)
             if e["famille"] != famille:
                 manques.append(f"effet {cle} : famille {e['famille']}")
-            s.append(f"| {image(cle)} | **{nom}** | {cellule(texte)} | " + "<br>".join(f"**{n}** : {detail.get(n, '')}" for n in e["reglages"]) + " |")
+            s.append(f"| {image(cle)} | **{nom}** | {cellule(texte)} | " + "<br>".join(f"**{langue.texte(n)}** : {detail.get(n, '')}" for n in e["reglages"]) + " |")
         s.append("")
     ecrire("galerie.md", "\n".join(s))
 
@@ -237,12 +260,12 @@ MONTRENT = {"SceneObjectNode", "ParticleNode", "FullscreenOverlayNode", "Billboa
 CATS_PRESETS = {"Camera": "Caméras", "Color": "Couleurs", "Composition": "Scènes composées", "Geometry": "Déformations", "Particle": "Particules",
                 "PostProcess": "Effets d'image", "Shader": "Shaders", "VJ": "Concert (VJ)"}
 CONSEILS = {
-    "Camera": "Pour voir leur mouvement, décoche **View > Use Editor Camera** : voir [qui tient la caméra](../guide/cameras.md#qui-tient-la-caméra).",
-    "Composition": "La plupart apportent leur propre caméra. Pour voir par elle, décoche **View > Use Editor Camera**.",
-    "Shader": "Quatre d'entre eux transforment l'image de l'objet : `datamosh`, `glitch_fx`, `motion_trail` et `pixel_sort`. Change **Material**, dans l'Inspector "
+    "Camera": "Pour voir leur mouvement, décoche **Affichage > Caméra de l'éditeur** : voir [qui tient la caméra](../guide/cameras.md#qui-tient-la-caméra).",
+    "Composition": "La plupart apportent leur propre caméra. Pour voir par elle, décoche **Affichage > Caméra de l'éditeur**.",
+    "Shader": "Quatre d'entre eux transforment l'image de l'objet : `datamosh`, `glitch_fx`, `motion_trail` et `pixel_sort`. Change **Matière**, dans l'Inspecteur "
               "de l'objet, pour qu'ils travaillent sur une autre image.",
     "Geometry": "Sauf `elastic_bounce`, ils n'apportent pas de lampe : dans une scène vide, l'objet reste sombre. Ajoute un "
-                "[LightNode](noeuds-scene.md#lightnode), puis mets sa `position.y` à 60 et sa `position.z` à 120.",
+                "nœud " + lien_noeud("LightNode") + ", puis mets sa **Place Y** à 60 et sa **Place Z** à 120.",
 }
 
 
@@ -251,7 +274,7 @@ def presets():
     par_fichier = {p["file"]: p for p in R["presets"]}
     comparer("presets", par_fichier, textes)
     alias = {f: t[0][2:] for f, t in textes.items() if t[0].startswith("> ")}
-    s = ["# Les presets d'avant\n", f"Le groupe **Classics** du panneau **Presets** garde les **{len(R['presets'])} presets** d'avant la 3.6.0, dont {len(alias)} sont l'autre "
+    s = ["# Les presets d'avant\n", f"Le groupe **Classiques** du panneau **Presets** garde les **{len(R['presets'])} presets** d'avant la 3.6.0, dont {len(alias)} sont l'autre "
          "nom d'un preset existant. Les effets récents sont dans [la galerie](galerie.md).\n",
          "Pour savoir t'en servir : [les presets et les modèles](../guide/presets-modeles.md#les-presets-davant).\n",
          "Les images montrent le preset posé dans une scène vide. Quand un preset a besoin d'un objet (caméra, couleur, effet d'image), "
@@ -260,7 +283,7 @@ def presets():
     s.append("Dans cette page : " + ", ".join(f"[{CATS_PRESETS.get(c, c)}](#{ancre(CATS_PRESETS.get(c, c))})" for c in categories) + ".\n")
     for categorie in categories:
         membres = sorted(f for f, p in par_fichier.items() if p["category"] == categorie)
-        s.append(f"## {CATS_PRESETS.get(categorie, categorie)}\n\nCatégorie **{categorie}** du panneau Presets : {len(membres)} presets.\n\n"
+        s.append(f"## {CATS_PRESETS.get(categorie, categorie)}\n\nCatégorie **{langue.texte(categorie)}** du panneau Presets : {len(membres)} presets.\n\n"
                  + (CONSEILS[categorie] + "\n\n" if categorie in CONSEILS else "") +
                  "| Image | Preset | Description | Nœuds créés |\n|---|---|---|---|")
         for f in membres:
@@ -273,14 +296,10 @@ def presets():
     ecrire("presets.md", "\n".join(s))
 
 
-def ancre(titre):
-    return re.sub(r"[^\w\- ]", "", titre.lower()).strip().replace(" ", "-")
-
-
 def modeles():
     textes = table("modeles.txt")
     comparer("modèles", [m["file"] for m in R["modeles"]], textes)
-    s = ["# Tous les modèles\n", f"Un modèle est un projet de départ. Il y en a **{len(R['modeles'])}**, dans **File > New from Template**.\n",
+    s = ["# Tous les modèles\n", f"Un modèle est un projet de départ. Il y en a **{len(R['modeles'])}**, dans **Fichier > Nouveau à partir d'un modèle**.\n",
          "| Image | Modèle | Tempo | Description | Nœuds |\n|---|---|---|---|---|"]
     for m in sorted(R["modeles"], key=lambda m: m["file"]):
         s.append(f"| ![{m['file']}](../images/modeles/{m['file']}.webp) | `{m['file']}` | {m.get('bpm') or 120} | {textes[m['file']][0]} | {contenu(m) or 'aucun'} |")
@@ -290,10 +309,10 @@ def modeles():
 def demos():
     textes = table("demos.txt")
     comparer("démos", [m["file"] for m in R["demos"]], textes)
-    s = ["# Les exemples techniques\n", f"Les **{len(R['demos'])} exemples** du menu **File > Technical Examples** sont de petits projets, à ouvrir, à regarder et à modifier. "
-         "Tes changements ne touchent pas l'exemple : enregistre-les sous un autre nom avec **Save As...**.\n"]
-    camera = [f"`{m['file']}`" for m in sorted(R["demos"], key=lambda m: m["file"]) if "CameraNode" in contenu(m)]
-    s.append(f"{', '.join(camera[:-1])} et {camera[-1]} ont leur propre caméra. Pour voir par elle, comme sur les images de cette page, décoche **View > Use Editor Camera**.\n")
+    s = ["# Les exemples techniques\n", f"Les **{len(R['demos'])} exemples** du menu **Fichier > Exemples techniques** sont de petits projets, à ouvrir, à regarder et à modifier. "
+         "Tes changements ne touchent pas l'exemple : enregistre-les sous un autre nom avec **Enregistrer sous...**.\n"]
+    camera = [f"`{m['file']}`" for m in sorted(R["demos"], key=lambda m: m["file"]) if any(n["type"] == "CameraNode" for n in m["nodes"])]
+    s.append(f"{', '.join(camera[:-1])} et {camera[-1]} ont leur propre caméra. Pour voir par elle, comme sur les images de cette page, décoche **Affichage > Caméra de l'éditeur**.\n")
     for m in sorted(R["demos"], key=lambda m: m["file"]):
         t = textes[m["file"]]
         s.append(f"## {m['file']}\n\n![{m['file']}](../images/demos/{m['file']}.webp)\n\n{t[0]}\n\n**À regarder.** {t[1]}\n\n"
@@ -311,15 +330,15 @@ def demos():
 def effets():
     textes = table("effets.txt")
     comparer("effets", [e["name"] for e in R["effets"]], textes)
-    s = ["# Tous les effets d'image\n", f"Les **{len(R['effets'])} effets** du nœud [PostProcessNode](noeuds-image.md#postprocessnode). Chaque réglage est une entrée du nœud : "
+    s = ["# Tous les effets d'image\n", f"Les **{len(R['effets'])} effets** du nœud {lien_noeud('PostProcessNode')}. Chaque réglage est une entrée du nœud : "
          "on peut la relier, l'automatiser ou la donner à un fader.\n",
          "Pour savoir t'en servir : [les effets d'image](../guide/effets-image.md).\n",
          "![L'image de départ, sans effet.](../images/effets/_sans.webp)\n*L'image de départ, sans effet.*\n", "| Image | Effet | Description | Réglages |\n|---|---|---|---|"]
     for e in sorted(R["effets"], key=lambda e: e["name"].lower()):
         detail = dict(x.strip().split("=", 1) for x in textes[e["name"]][1].split(" ; ") if "=" in x)
         comparer(f"effet {e['name']}", [r["name"] for r in e["settings"]], detail)
-        reglages = "<br>".join(f"`{r['name']}` : {detail.get(r['name'], '')} ({nombre(r['min'])} à {nombre(r['max'])}, d'office {nombre(r['value'])})" for r in e["settings"])
-        s.append(f"| ![{e['name']}](../images/effets/{e['name']}.webp) | `{e['name']}` | {textes[e['name']][0]} | {reglages or 'aucun'} |")
+        reglages = "<br>".join(f"**{langue.port('PostProcessNode', r['name'])}** (`{r['name']}`) : {detail.get(r['name'], '')} ({nombre(r['min'])} à {nombre(r['max'])}, d'office {nombre(r['value'])})" for r in e["settings"])
+        s.append(f"| ![{e['name']}](../images/effets/{e['name']}.webp) | **{langue.choix('PostProcessNode', e['name'])}** (`{e['name']}`) | {textes[e['name']][0]} | {reglages or 'aucun'} |")
     ecrire("effets-image.md", "\n".join(s))
 
 
@@ -327,9 +346,9 @@ def shaders():
     textes = table("shaders.txt")
     livres = [f.stem for f in (DOC / "images/shaders").glob("*.webp")]
     comparer("shaders", livres, [f for f, t in textes.items() if t[0] != "rendu"])
-    titres = {"couleur": ("Les shaders de couleur", "Ils peignent la surface d'un objet. À utiliser avec la Shader Gallery ou un ShaderFxNode."),
+    titres = {"couleur": ("Les shaders de couleur", "Ils peignent la surface d'un objet. À utiliser avec la galerie de shaders ou un nœud Shader."),
               "forme": ("Les shaders de forme", "Ils déplacent les points d'un objet. Avec leurs valeurs de départ, on ne voit souvent rien : les images les montrent sur une tête d'ogre, avec des réglages poussés. `passthrough.vert` montre la forme d'origine."),
-              "image": ("Les shaders d'effets d'image", "Ils sont faits pour toute l'image : passe par le PostProcessNode, comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir."),
+              "image": ("Les shaders d'effets d'image", "Ils sont faits pour toute l'image : passe par le nœud Effet d'image (shader), comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir."),
               "interne": ("Les shaders internes", "Le programme s'en sert lui-même."),
               "rendu": ("Les shaders du rendu", "Ils dessinent les matières physiques, les essaims, les particules, les textes et le [rendu à grande dynamique](../guide/rendu.md). "
                         "Le programme s'en sert lui-même. Ils sont dans `resources/shaders`.")}
@@ -361,21 +380,21 @@ def ressources():
     comparer("objets", R["objets"], objets)
     particules = dict(ligne.split(" | ", 1) for ligne in lignes("particules.txt"))
     comparer("particules", [p["name"] for p in r["particles"]], particules)
-    s = ["# Objets 3D, matières et particules livrés\n", "Tout se choisit dans l'[Asset Browser](../guide/objets-3d.md) ou dans l'Inspector.\n",
-         f"## Les modèles de particules\n\n{len(r['particles'])} modèles, à choisir dans le réglage **Template** d'un "
-         "[ParticleNode](noeuds-scene.md#particlenode).\n", "| Aperçu | Modèle | Ce qu'on voit |\n|---|---|---|"]
+    s = ["# Objets 3D, matières et particules livrés\n", "Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'Inspecteur.\n",
+         f"## Les modèles de particules\n\n{len(r['particles'])} modèles, à choisir dans le réglage **Modèle de particules** d'un "
+         f"nœud {lien_noeud('ParticleNode')}.\n", "| Aperçu | Modèle | Ce qu'on voit |\n|---|---|---|"]
     s += [f"| ![{n}](../images/particules/{n.replace('/', '_')}.webp) | `{n}` | {cellule(t)} |" for n, t in particules.items()]
-    s += ["\n## Les objets 3D\n", f"{len(objets)} objets, à choisir dans le réglage **Mesh** d'un [SceneObjectNode](noeuds-scene.md#sceneobjectnode). "
+    s += ["\n## Les objets 3D\n", f"{len(objets)} objets, à choisir dans le réglage **Modèle 3D** d'un nœud {lien_noeud('SceneObjectNode')}. "
           "Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).\n", "| Aperçu | Objet | Description |\n|---|---|---|"]
     s += [f"| ![{o}](../images/objets/{o}.webp) | `{o}.mesh` | {cellule(t)} |" for o, t in objets.items()]
-    s += ["\nL'Asset Browser montre aussi trois formes internes du moteur : `Prefab_Cube`, `Prefab_Plane` et `Prefab_Sphere`.\n",
-          f"## Les matières\n\nLe réglage **Material** d'un objet propose {len(presentes)} matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.\n",
+    s += ["\nLe panneau Ressources montre aussi trois formes internes du moteur : `Prefab_Cube`, `Prefab_Plane` et `Prefab_Sphere`.\n",
+          f"## Les matières\n\nLe réglage **Matière** d'un objet propose {len(presentes)} matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.\n",
           f"### Les matières physiques\n\n{len(matieres['physique'])} matières, qui prennent leur lumière et leurs reflets dans la scène. Elles demandent le "
-          "[rendu à grande dynamique](../guide/rendu.md) et un lieu ou une lampe. Leurs réglages sont ceux du [MaterialNode](noeuds-scene.md#materialnode).\n",
+          "[rendu à grande dynamique](../guide/rendu.md) et un lieu ou une lampe. Leurs réglages sont ceux du nœud " + lien_noeud("MaterialNode") + ".\n",
           entete] + vignettes("physique", "matieres")
     s += [f"\n### Les matières classiques\n\n{len(matieres['objet'])} matières, qui marchent avec les deux rendus. Pour en faire une autre, voir "
           "[fabriquer une matière](../guide/matieres-textures.md#fabriquer-une-matière).\n", entete] + vignettes("objet", "matieres")
-    s += ["\n### Pour le ciel\n\nÀ écrire dans **Skybox Material** d'un [SkyboxNode](noeuds-environnement.md#skyboxnode), avec le **Type** `skybox`.\n",
+    s += ["\n### Pour le ciel\n\nÀ écrire dans le réglage " + f"**{langue.port('SkyboxNode', 'material')}** d'un nœud {lien_noeud('SkyboxNode')}, avec **{langue.port('SkyboxNode', 'sky_type')}** sur **{langue.choix('SkyboxNode', 'skybox')}**.\n",
           entete] + vignettes("ciel", "ciels")
     s += ["\n### Faites pour un objet précis\n\nElles habillent les objets livrés et d'anciens modèles. Sur un autre objet, leur image tombe au hasard.\n",
           noms(matieres["modele"]),
@@ -423,7 +442,7 @@ def api():
             vus.add(nom if libre else f"{courant}.{nom}")
             espaces[-1][2].append((appel if libre else f"{courant}.{appel}", texte))
     comparer("bbfx", R["bbfx"], vus)
-    s = ["# L'API Lua bbfx\n", "Ces fonctions s'appellent depuis la [console](../guide/console.md), un script, un LuaAnimationNode ou un "
+    s = ["# L'API Lua bbfx\n", "Ces fonctions s'appellent depuis la [console](../guide/console.md), un script, un nœud Code Lua ou un "
          "[plugin](../developpeurs/ecrire-plugin.md). Dans un plugin, certaines demandent un droit : voir [la sécurité des plugins](../developpeurs/securite.md).\n",
          "Dans cette page : " + ", ".join(f"[{n}](#{ancre(n)})" for n, _, _ in espaces) + ".\n"]
     for nom, texte, membres in espaces:
@@ -445,8 +464,10 @@ def index():
         terme, *cibles = ligne.split(" | ")
         entrees[terme] = [f"[{titre(c)}](../{c})" for c in cibles]
     for n in R["noeuds"]:
-        entrees[n["type"]] = [lien_noeud(n["type"]).replace(n["type"], "le nœud", 1).replace("](", "](../reference/")]
-    sans_accent = lambda t: unicodedata.normalize("NFD", t.lower()).encode("ascii", "ignore").decode()
+        # Un nœud se cherche sous ses deux noms ; un sujet du même nom garde ses propres pages.
+        lien = re.sub(r"^\[[^\]]*\]\(", "[le nœud](../reference/", lien_noeud(n["type"]))
+        entrees.setdefault(langue.noeud(n["type"]), []).append(lien)
+        entrees[n["type"]] = [lien]
     groupes = {}
     for terme in sorted(entrees, key=sans_accent):
         groupes.setdefault(sans_accent(terme)[0].upper(), []).append(terme)

@@ -1,4 +1,5 @@
 #include "PluginAuthoringBackend.h"
+#include "../core/Language.h"
 
 #include <algorithm>
 #include <cctype>
@@ -13,28 +14,6 @@
 namespace bbfx {
 
 namespace fs = std::filesystem;
-
-/// Lettres accentuées du latin (U+00C0 à U+017F) ramenées à leur lettre simple.
-static std::string withoutAccents(const std::string& text) {
-    static const char* const kLatin1[] = {
-        "a","a","a","a","a","a","ae","c","e","e","e","e","i","i","i","i","d","n","o","o","o","o","o","","o","u","u","u","u","y","th","ss",
-        "a","a","a","a","a","a","ae","c","e","e","e","e","i","i","i","i","d","n","o","o","o","o","o","","o","u","u","u","u","y","th","y"};
-    static const char kExtended[] = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiijjjjkkkllllllllllnnnnnnnnnooooooo"
-                                    "orrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs";
-    std::string out;
-    for (std::size_t i = 0; i < text.size(); ++i) {
-        const auto c = static_cast<unsigned char>(text[i]);
-        if (c < 0xC3 || c > 0xC5 || i + 1 >= text.size()) {
-            out += text[i];
-            continue;
-        }
-        const int letter = (c & 0x1F) << 6 | (static_cast<unsigned char>(text[++i]) & 0x3F);
-        if (letter < 0x100) out += kLatin1[letter - 0xC0];
-        else if (letter == 0x152 || letter == 0x153) out += "oe";
-        else out += kExtended[letter - 0x100];
-    }
-    return out;
-}
 
 std::string PluginAuthoringBackend::slugify(const std::string& name) {
     std::string out;
@@ -138,7 +117,7 @@ void writeText(const fs::path& p, const std::string& body) {
     std::ofstream f(p, std::ios::binary);
     f.write(body.data(), static_cast<std::streamsize>(body.size()));
     f.close();
-    if (!f) throw std::runtime_error("cannot write " + p.string());
+    if (!f) throw std::runtime_error(trWith("cannot write {}", p.string()));
 }
 
 } // anonymous
@@ -157,7 +136,7 @@ fs::path PluginAuthoringBackend::writePlugin(
             throw std::runtime_error("invalid id '" + meta.id + "': two words of lowercase letters, digits or '-', joined by one dot");
         const fs::path pluginDir = destRoot / meta.id;
         const bool taken = fs::exists(pluginDir);
-        if (taken && !meta.overwrite) throw std::runtime_error("a plugin named '" + meta.id + "' already exists");
+        if (taken && !meta.overwrite) throw std::runtime_error(trWith("a plugin named '{}' already exists", meta.id));
 
         // Le plugin s'écrit à côté et ne prend sa place qu'une fois complet et valide.
         const fs::path next = destRoot / ("." + meta.id + ".new");

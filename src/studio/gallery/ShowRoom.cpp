@@ -1,7 +1,9 @@
 #include "ShowRoom.h"
+#include "../../core/Language.h"
 
 #include "../StudioApp.h"
 #include "../Debugger.h"
+#include "../SceneCode.h"
 #include "../commands/CommandManager.h"
 #include "../commands/LinkCommands.h"
 #include "../nodes/SceneNode.h"
@@ -70,7 +72,7 @@ ShowRoom::ShowRoom(StudioApp& app, sol::state& lua) : mApp(app), mLua(lua), mGal
     actions.add = [this](const Content& content) { add(content); };
     actions.chooseTrack = [this] {
         mApp.later([this] {     // la fenêtre de choix bloque : jamais pendant le dessin
-            if (const auto path = mApp.pickFile(AudioClip::kFileFilter, "Choose a track"); !path.empty()) compose(path);
+            if (const auto path = mApp.pickFile(AudioClip::kFileFilter, tr("Choose a track")); !path.empty()) compose(path);
         });
     };
     actions.listen = [this] { listen(); };
@@ -145,7 +147,7 @@ void ShowRoom::openNext() {
         mRepeats = true;
     }
     if (!opened) {
-        mError = "\"" + content.title + "\" cannot be opened";
+        mError = trWith("\"{}\" cannot be opened", content.title);
         // La vitrine ne s'arrête pas pour un show abîmé, sauf s'ils le sont tous.
         if (mShowcase && ++mFailures < static_cast<int>(shows().size())) skip(1);
         else leaveStage();
@@ -179,7 +181,17 @@ bool ShowRoom::openAlone(const Content& content) {
     }
     const char* kind = content.kind == Content::Kind::Scene ? "scene" : "effect";
     const sol::protected_function alone = mLua.safe_script("return require('gallery').alone").get<sol::protected_function>();
-    auto made = alone(kind, content.key, track);
+    sol::object pack = sol::nil;
+    if (content.written) {      // son code ne s'exécute qu'à part
+        std::string why;
+        const auto read = SceneCode::open(mLua, content.file, why);
+        if (!read) {
+            mApp.reportUnopened(content.title, why);
+            return false;
+        }
+        pack = *read;
+    }
+    auto made = alone(kind, content.key, track, pack);
     if (!made.valid()) {
         mApp.reportUnopened(content.title, luaErrorText(made));
         return false;
@@ -249,7 +261,7 @@ void ShowRoom::toggleControls() {
 void ShowRoom::add(const Content& content) {
     Debugger::queuePreset(content.key);
     mGallery.show(false);
-    ToastSystem::instance().toast(content.title + " is in your project", ToastSeverity::Info, 4.0f);
+    ToastSystem::instance().toast(trWith("{} is in your project", content.title), ToastSeverity::Info, 4.0f);
 }
 
 void ShowRoom::listen() {
@@ -280,12 +292,12 @@ void ShowRoom::followComposition() {
     const auto stop = [this] { mComposing.clear(); mGallery.setProgress("", 0.0f); };
     if (music.getPath() != mComposing) return stop();       // un autre projet a été ouvert entre-temps
     if (!music.isLoading() && !music.isReady()) {
-        mError = "\"" + name + "\" cannot be read" + (music.getError().empty() ? "" : ": " + music.getError());
+        mError = trWith("\"{}\" cannot be read", name) + (music.getError().empty() ? "" : ": " + music.getError());
         ToastSystem::instance().toast(mError, ToastSeverity::Error, 8.0f);
         return stop();
     }
     if (!music.isReady() || !music.isAnalyzed()) {
-        mGallery.setProgress("Listening to " + name + "...", music.isReady() ? music.getProgress() : 0.0f);
+        mGallery.setProgress(trWith("Listening to {}...", name), music.isReady() ? music.getProgress() : 0.0f);
         return;
     }
     const auto& map = music.getMap();
@@ -311,7 +323,7 @@ void ShowRoom::followComposition() {
     if (!made.valid()) return mApp.reportUnopened(name, luaErrorText(made));
     if (!mApp.openSceneTable(made.get<sol::table>(), file, name)) return;
     mTitle = name;
-    mAbout = "Written by BBFx for this track.";
+    mAbout = trLater("Written by BBFx for this track.");
     mShowcase = mRepeats = false;
     mStart = 0.0;
     const auto& written = Score::instance().sections;
@@ -337,13 +349,13 @@ void ShowRoom::explain(const Content& content) {
         Transport::instance().setPaused(true);
         for (const char* panel : {"Node Editor", "Timeline", "Viewport", "Inspector"}) mApp.showPanel(panel, true);
         std::vector<GuidePage> pages;
-        pages.push_back({content.title, content.about + "\n\nThis is the real project, the one you have just seen: press Space to play it, stop it anywhere, change what you like. The original stays safe.", {}, ""});
+        pages.push_back({content.title, tr(content.about) + "\n\n" + tr("This is the real project, the one you have just seen: press Space to play it, stop it anywhere, change what you like. The original stays safe."), {}, ""});
         if (!Score::instance().sections.empty())
-            pages.push_back({"The score", "Each colored band at the top of the Timeline is a section: it names a scene, the way it comes in, and its camera shots. "
-                             "The curves below move the settings from bar to bar. Double-click a section to jump there.", {}, "Timeline"});
-        for (const auto& group : content.groups) pages.push_back({group.title, group.comment, group.nodes, ""});
+            pages.push_back({tr("The score"), tr("Each colored band at the top of the Timeline is a section: it names a scene, the way it comes in, and its camera shots. "
+                             "The curves below move the settings from bar to bar. Double-click a section to jump there."), {}, "Timeline"});
+        for (const auto& group : content.groups) pages.push_back({tr(group.title), tr(group.comment), group.nodes, ""});
         int number = 0;
-        for (const auto& one : content.tries) pages.push_back({"Try it, " + std::to_string(++number), one.text, one.nodes, ""});
+        for (const auto& one : content.tries) pages.push_back({trWith("Try it, {}", ++number), tr(one.text), one.nodes, ""});
         mGuide.open(content.title, std::move(pages));
     });
 }
@@ -356,43 +368,43 @@ void ShowRoom::tour() {
         const auto run = [](std::unique_ptr<Command> command) { CommandManager::instance().execute(std::move(command)); };
 
         std::vector<GuidePage> pages;
-        pages.push_back({"Choose a track", "Everything starts with the music. Drop a WAV, MP3, OGG or FLAC file on this window, or choose it in the Music panel.\n\n"
-                         "BBFx finds its tempo, its drums and its parts.", {}, "Music",
+        pages.push_back({tr("Choose a track"), tr("Everything starts with the music. Drop a WAV, MP3, OGG or FLAC file on this window, or choose it in the Music panel.\n\n"
+                         "BBFx finds its tempo, its drums and its parts."), {}, "Music",
                          [] { return Music::instance().isReady() && Music::instance().isAnalyzed(); },
-                         "Use one of ours", [this] { mApp.loadTrack("resources/pack/music/ignition.ogg"); }});
-        pages.push_back({"Bring a scene in", "A scene is a whole world: objects, lights and cameras that already know how to dance.\n\n"
-                         "In the Presets panel, open Scenes and double-click one. Then press Space.", {}, "Preset Browser",
+                         tr("Use one of ours"), [this] { mApp.loadTrack("resources/pack/music/ignition.ogg"); }});
+        pages.push_back({tr("Bring a scene in"), tr("A scene is a whole world: objects, lights and cameras that already know how to dance.\n\n"
+                         "In the Presets panel, open Scenes and double-click one. Then press Space."), {}, "Preset Browser",
                          [] { return !firstNode("SceneNode").empty(); },
-                         "Add Steel Ocean", [] { Debugger::queuePreset("steel_ocean"); }});
-        pages.push_back({"Wire the kick", "In BBFx everything is a link. Every output of a node can drive any input of another one.\n\n"
-                         "In the Node Editor, drag from the output 'kick' of the music node to an input: the 'shake' of the camera, for instance.", {}, "Node Editor",
+                         tr("Add Steel Ocean"), [] { Debugger::queuePreset("steel_ocean"); }});
+        pages.push_back({tr("Wire the kick"), tr("In BBFx everything is a link. Every output of a node can drive any input of another one.\n\n"
+                         "In the Node Editor, drag from the output 'kick' of the music node to an input: the 'shake' of the camera, for instance."), {}, "Node Editor",
                          grows([] { return linksFrom("MusicNode", {"kick"}); }),
-                         "Shake the camera", [run] {
+                         tr("Shake the camera"), [run] {
                              const std::string music = firstNode("MusicNode"), camera = firstNode("ShotNode");
                              if (!music.empty() && !camera.empty()) run(std::make_unique<CreateLinkCommand>(music, "kick", camera, "shake"));
                          }});
-        pages.push_back({"Put a video on an object", "Any video can dress any object. Select an object, then drop a video file on the window: MP4, MOV and WebM are converted for you.\n\n"
-                         "The link goes from 'material_ready' of the video to 'material_source' of the object.", {}, "Asset Browser",
+        pages.push_back({tr("Put a video on an object"), tr("Any video can dress any object. Select an object, then drop a video file on the window: MP4, MOV and WebM are converted for you.\n\n"
+                         "The link goes from 'material_ready' of the video to 'material_source' of the object."), {}, "Asset Browser",
                          grows([] { return linksFrom("TheoraClipNode", {"material_ready"}, "material_source"); }),
-                         "Add a curved screen", [this] {
+                         tr("Add a curved screen"), [this] {
                              mApp.addContent("SceneObjectNode", "curved_screen.mesh", "", [this](const std::string& name) {
                                  mApp.addContent("TheoraClipNode", "resources/pack/video/kaleido.ogg", name);
                              });
                          }});
-        pages.push_back({"Write two sections", "The score is the bar at the top of the Timeline. The + button adds a section, and so does a double-click in its empty part; drag the edges of a section to change its length.\n\n"
-                         "Each section can call a scene, a transition and its camera shots.", {}, "Timeline",
+        pages.push_back({tr("Write two sections"), tr("The score is the bar at the top of the Timeline. The + button adds a section, and so does a double-click in its empty part; drag the edges of a section to change its length.\n\n"
+                         "Each section can call a scene, a transition and its camera shots."), {}, "Timeline",
                          [] { return Score::instance().sections.size() >= 2; },
-                         "Write them for me", [] {
+                         tr("Write them for me"), [] {
                              ScoreTrack::append();
                              ScoreTrack::append();
                          }});
-        pages.push_back({"Make a video of it", "File, then Export: choose MP4, a size, and what to export. BBFx draws every frame, even if this PC is slow, and adds the music.\n\n"
-                         "Two bars are enough for a first try.", {}, "",
+        pages.push_back({tr("Make a video of it"), tr("File, then Export: choose MP4, a size, and what to export. BBFx draws every frame, even if this PC is slow, and adds the music.\n\n"
+                         "Two bars are enough for a first try."), {}, "",
                          grows([this] { return mExports; }),
-                         "Open Export", [this] { mApp.mExportDialog.open(); }});
-        pages.push_back({"You know BBFx", "A track, a scene, a link, a video, a score, a file: every show of the gallery is made of these six things.\n\n"
-                         "Press Ctrl+S to keep this project. The gallery is always in the File menu.", {}, ""});
-        mGuide.open("Guided tour", std::move(pages));
+                         tr("Open Export"), [this] { mApp.mExportDialog.open(); }});
+        pages.push_back({tr("You know BBFx"), tr("A track, a scene, a link, a video, a score, a file: every show of the gallery is made of these six things.\n\n"
+                         "Press Ctrl+S to keep this project. The gallery is always in the File menu."), {}, ""});
+        mGuide.open(tr("Guided tour"), std::move(pages));
     });     // NOLINT(clang-analyzer-cplusplus.NewDeleteLeaks) : std::function libère sa copie
 }
 
@@ -466,9 +478,9 @@ void ShowRoom::drawTitle(const char* above, float alpha) {
     };
     const float base = ImGui::GetStyle().FontSizeBase;
     float y = bottom - ImGui::GetTextLineHeight();
-    text(left, y, shade(190, 0.8f), mShowcase ? "Esc  stop      Left, Right  other show      Space  pause" : "Esc  back to the gallery      F5  controls      Space  pause");
+    text(left, y, shade(190, 0.8f), mShowcase ? tr("Esc  stop      Left, Right  other show      Space  pause") : tr("Esc  back to the gallery      F5  controls      Space  pause"));
     y -= ImGui::GetTextLineHeight() * 1.6f;
-    if (!mAbout.empty()) text(left, y, shade(225, 0.95f), mAbout.c_str());
+    if (!mAbout.empty()) text(left, y, shade(225, 0.95f), tr(mAbout.c_str()));
     ImGui::PushFont(nullptr, base * 3.6f);
     y -= ImGui::GetTextLineHeight() * 1.12f;
     text(left, y, shade(255, 1.0f), mTitle.c_str());

@@ -3,7 +3,7 @@ demo_anim_joystick | Un ninja animé. Le stick gauche de la manette règle le se
 demo_audio_reactive | Le son dessine un spectrogramme sur une boule, chaque battement lance des étincelles. | Demande une entrée son. Regarde `mic`, relié à `spectro` et à `beat_analyzer`. `strike`, un MapperNode, change chaque coup entendu en 1 500 étincelles par seconde.
 demo_mesh_morph | Trois objets : une boule hérissée par un bruit de Perlin, un nœud chromé parcouru par une onde, une statue qui tourne. La caméra tourne autour. | La bonne scène pour apprendre les déformations : `perlin` et `wave_knot`.
 demo_particle_garden | Six systèmes de particules disposés en hexagone. Quatre suivent le tempo, deux le micro. | Deux MapperNode, `gusts` et `flames`, changent un signal de 0 à 1 en particules par seconde.
-demo_projection_mapping | Neuf cubes et un objet central, faits pour régler plusieurs sorties et leurs déformations. | À ouvrir avec l'Output Manager et le Surface Editor.
+demo_projection_mapping | Neuf cubes et un objet central, faits pour régler plusieurs sorties et leurs déformations. | À ouvrir avec la fenêtre Sorties et la fenêtre Zones de projection.
 demo_shader_lab | Quatre objets déformés et colorés, caméra de grue. | Une même oscillation, `hue_anim`, pilote deux couleurs.
 demo_studio_base | La scène de départ de BBFx avant la 3.6.0 : une tête d'ogre qui tourne et change de couleur, une boule de pierre qui ondule, un essaim vert. | Deux MathNode, `osc_sin` et `osc_scale`, forment un oscillateur : il règle la couleur de la tête.
 demo_texture_set | Les Fanions de 2006 : couples de textures en plein écran, commandés à la manette. | `tset` nourrit `blend`, qui nourrit `overlay`.

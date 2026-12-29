@@ -1,4 +1,5 @@
 #include "SceneCommands.h"
+#include "../../core/Language.h"
 #include "NodeCommands.h"
 #include "../project/NodeState.h"
 #include "../../core/Animator.h"
@@ -103,8 +104,8 @@ void ReparentNodeCommand::undo() {
 
 std::string ReparentNodeCommand::description() const {
     if (mNewParent.empty())
-        return "Unparent " + mChildName;
-    return "Reparent " + mChildName + " under " + mNewParent;
+        return trWith("Unparent {}", mChildName);
+    return trWith("Reparent {} under {}", mChildName, mNewParent);
 }
 
 } // namespace bbfx

@@ -1,4 +1,5 @@
 #include "VideoImport.h"
+#include "../core/Language.h"
 #include "VideoEncoder.h"
 #include "../core/ChildProcess.h"
 #include "../core/UserPaths.h"
@@ -81,11 +82,10 @@ std::string VideoImport::getCurrent() const { return mJob ? fs::path(mJob->sourc
 
 void VideoImport::add(const std::string& path, Ready ready) {
     if (VideoEncoder::findFFmpeg().empty())
-        throw std::runtime_error("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on "
 #ifdef _WIN32
-                                 "this PC: install it from ffmpeg.org, or put ffmpeg.exe next to BBFx, then drop the video again.");
+        throw std::runtime_error(tr("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on this PC: install it from ffmpeg.org, or put ffmpeg.exe next to BBFx, then drop the video again."));
 #else
-                                 "this PC: install the ffmpeg package of your system, then drop the video again.");
+        throw std::runtime_error(tr("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on this PC: install the ffmpeg package of your system, then drop the video again."));
 #endif
     auto job = std::make_unique<Job>();
     job->source = path;
@@ -116,11 +116,13 @@ void VideoImport::update() {
     const auto name = fs::path(job->source).filename().string();
     if (const auto why = job->done.get(); !why.empty()) {
         std::cerr << "[Video] " << name << " cannot be converted: " << why << std::endl;
-        ToastSystem::instance().toast(name + " cannot be converted: " + why, ToastSeverity::Error, 10.0f);
+        ToastSystem::instance().toast(trWith("{} cannot be converted: {}", name, why), ToastSeverity::Error, 10.0f);
     } else {
         std::error_code ec;
         const bool sound = fs::exists(job->sound, ec);
-        ToastSystem::instance().toast(name + " is ready, in the Videos of the Asset Browser." + (sound ? " Its sound is beside it: " + fs::path(job->sound).filename().string() : ""),
+        ToastSystem::instance().toast(sound
+                ? trWith("{} is ready, in the Videos of the Asset Browser. Its sound is beside it: {}", name, fs::path(job->sound).filename().string())
+                : trWith("{} is ready, in the Videos of the Asset Browser.", name),
                                       ToastSeverity::Info, 8.0f);
         if (job->ready) job->ready(job->video);
     }
@@ -231,7 +233,7 @@ public:
         }
     }
     void finish() {
-        if (!mCount) throw std::runtime_error("no picture in this file");
+        if (!mCount) throw std::runtime_error(tr("no picture in this file"));
         mVideo->finish();
         mVideo.reset();
     }
@@ -248,7 +250,7 @@ private:
             if (word[0] == 'F') std::sscanf(word.c_str(), "F%d:%d", &shape.rateTop, &shape.rateBottom);
         }
         if (line.rfind("YUV4MPEG2 ", 0) != 0 || shape.width <= 0 || shape.height <= 0 || shape.rateTop <= 0 || shape.rateBottom <= 0)
-            throw std::runtime_error("ffmpeg gives no picture");
+            throw std::runtime_error(tr("ffmpeg gives no picture"));
         mPicture = static_cast<std::size_t>(shape.width) * shape.height + static_cast<std::size_t>((shape.width + 1) / 2) * ((shape.height + 1) / 2) * 2;
         mSecond = static_cast<double>(shape.rateBottom) / shape.rateTop;
         mVideo = std::make_unique<TheoraWriter>(mPath, shape);
@@ -306,7 +308,7 @@ std::string VideoImport::convert(Job& job) {
         for (std::string line; std::getline(lines, line);)
             if (!line.empty()) why = line;
         if (job.stop) why = "stopped";
-        else if (why.empty()) why = "ffmpeg did not start";      // ses codes d'erreur sont négatifs aussi
+        else if (why.empty()) why = tr("ffmpeg did not start");      // ses codes d'erreur sont négatifs aussi
     } else if (why.empty()) {
         // Le son : son absence n'est pas une erreur.
         code = runQuietly({program, "-y", "-hide_banner", "-nostdin", "-nostats", "-i", job.source, "-map", "0:a:0", "-vn", "-c:a", "libvorbis", "-q:a", "7", sound}, log, watch);

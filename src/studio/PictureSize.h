@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../core/Language.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdint>
@@ -15,8 +17,8 @@ struct PictureSize {
     struct Choice { const char* name; const char* label; uint32_t width, height; };
     /// `name` est gardé dans les réglages ; une taille à zéro se calcule.
     static constexpr std::array<Choice, 6> kChoices = {{
-        {"auto", "Automatic", 0, 0},
-        {"window", "Same as the BBFx window", 0, 0},
+        {"auto", trLater("Automatic"), 0, 0},
+        {"window", trLater("Same as the BBFx window"), 0, 0},
         {"720p", "720p (1280 x 720)", 1280, 720},
         {"1080p", "1080p (1920 x 1080)", 1920, 1080},
         {"1440p", "1440p (2560 x 1440)", 2560, 1440},

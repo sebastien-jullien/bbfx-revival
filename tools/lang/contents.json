@@ -1,0 +1,1250 @@
+{
+ "lua/shows/cathedrale.lua": [
+  "Marble, dust and light: a bust crumbles into a hundred thousand grains and comes back as a lion.",
+  "The nave",
+  "Move a statue, or give it another material in the Inspector.",
+  "The dust",
+  "Passage: from one shape to the other. Hold: how firmly the grains keep it.",
+  "The rose window",
+  "The stained glass is a video: link another one to the window.",
+  "Select the queen and choose Matter/Gold as her material: the light finds her at once.",
+  "Give horse_head.mesh to the grains as second model, and to the lion as mesh: the dust comes back as a horse.",
+  "Choose another file in the video node: any film becomes the stained glass."
+ ],
+ "lua/shows/facade.lua": [
+  "A building as a screen: its edges light up, its wall crumbles and rebuilds, every window plays a film.",
+  "Outlines",
+  "5200 beads sit on the frames of the building. Appeared draws them one after the other.",
+  "Bricks",
+  "The wall is a swarm of 1800 bricks; the snare loosens it.",
+  "Windows",
+  "One film for the stone, one for the panes. Link others.",
+  "The opening",
+  "The building unfolds. To project it, open the Outputs panel and link each output to its projector.",
+  "Change the mesh of the outline to crystal.mesh and its copy size to 3: the building is drawn with crystals.",
+  "Choose another file for the brick film: the whole wall wears it, brick by brick.",
+  "Set the second layout of the skin to helix or ring: the building unfolds into something else."
+ ],
+ "lua/shows/ignition.lua": [
+  "Ten thousand steel columns play the spectrum, then forge a name.",
+  "The field",
+  "The field: ten thousand columns that play the spectrum. Try 'sound' and 'order' on it.",
+  "Lights of the field",
+  "Back light, rig and heat. Their power is written on the Timeline.",
+  "The forge",
+  "The same columns become letters: change 'words' to write your own name.",
+  "Write your own name in the words of the letters, and in those of the sparks.",
+  "Set the order of the columns to columns or random: the same spectrum draws another landscape.",
+  "Choose crystal.mesh for the columns, with a copy height of 3: the field becomes a crystal plain."
+ ],
+ "lua/shows/neon.lua": [
+  "A night city made of video: every tower, every television and at last the whole town is a screen.",
+  "The city",
+  "Two districts of 400 towers. Their windows are a material: Matter/City Windows.",
+  "Screen towers",
+  "Link any video to a tower.",
+  "The street",
+  "The wall is a swarm: one picture shared by 160 screens.",
+  "The night",
+  "Change the video of 'broadcast': the whole town follows.",
+  "Choose another file in broadcast: the whole town shows it, tower by tower.",
+  "Type another word in the sign.",
+  "Raise the sound of the two districts to 3: the roofs jump with the music."
+ ],
+ "lua/shows/nuee.lua": [
+  "Half a million grains swim like a shoal, take a shape, burst and start again.",
+  "The shoal",
+  "Half a million grains. Flow, swirl and pull are written on the Timeline.",
+  "The shapes",
+  "Change 'words' of the second swarm to write your own name.",
+  "The storm",
+  "Every kick blows the grains away.",
+  "Write your own name in the words of the second swarm.",
+  "Give the first swarm bull_head.mesh as its model: the grains find their new shape by themselves.",
+  "Change the two colors of the shoal: the sea takes them."
+ ],
+ "lua/shows/organique.lua": [
+  "Living matter: liquid metal melts together, a fractal opens and lets us in, ink takes over the water.",
+  "The metal",
+  "Melting: how willingly the drops join. Size, sound and speed are on the Timeline.",
+  "The fractal",
+  "Form opens the flower. Try another shape in the Inspector.",
+  "The corridor",
+  "The same kind of node, seen from inside.",
+  "The ink",
+  "Link another video to the drop.",
+  "Choose Matter/Gold for the drops, then coral as their shape.",
+  "Set the shape of the flower to sponge or gem and move its form.",
+  "Choose liquid.ogg in the ink film: the drop changes its skin."
+ ],
+ "lua/shows/regie.lua": [
+  "Eight scenes on the pads, eight controls on the faders: this one is yours to play, on any music.",
+  "Night City",
+  "Pad 1. Its eight controls are on the faders.",
+  "Crystal Cave",
+  "Pad 2. Its eight controls are on the faders.",
+  "Gold Rain",
+  "Pad 3. Its eight controls are on the faders.",
+  "Laser Nave",
+  "Pad 4. Its eight controls are on the faders.",
+  "Black Sun",
+  "Pad 5. Its eight controls are on the faders.",
+  "Liquid Chrome",
+  "Pad 6. Its eight controls are on the faders.",
+  "Video Temple",
+  "Pad 7. Its eight controls are on the faders.",
+  "Mandala Machine",
+  "Pad 8. Its eight controls are on the faders.",
+  "In Performance mode, press 1 to 8: every scene waits for the next bar to come in.",
+  "Drop your own track on the window: the eight scenes follow it, no setting needed.",
+  "Left and Right choose a control, Up and Down push it. Start with Surprise, on the snare.",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/shows/xray.lua": [
+  "The 2006 film comes back: cut, scratched and reversed on every hit, then 2006 meets 2026.",
+  "The television",
+  "The light in the room is the average color of the film.",
+  "The break",
+  "One picture shared by 3456 cubes; the kick throws them, the film goes on.",
+  "The flags",
+  "Two films relay on four rows of flags, like the 2006 board.",
+  "The chop",
+  "Snare: the film runs backwards. The repeats are written on the Timeline.",
+  "Then and now",
+  "The same head and the same film: untouched on the left, relit on the right.",
+  "Choose another film in the reel: the light of the room follows its colors.",
+  "Set the second layout of the wall to tunnel: the picture folds around the camera.",
+  "Choose Matter/Clear Glass, then Matter/Chrome, for the new head."
+ ],
+ "lua/scenes/aurora_field.lua": [
+  "Curtains of light wave over a black lake",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/black_sun.lua": [
+  "A dark star that spikes with the drums, wrapped in ribbons of light",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/clockwork.lua": [
+  "Copper wheels mesh and turn exactly on the beat",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/crystal_cave.lua": [
+  "A corridor of glowing crystals that never ends",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/deep_shoal.lua": [
+  "Three hundred thousand lights swim like a shoal",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/fire_bull.lua": [
+  "A bull's head forged in a storm of embers",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/fractal_garden.lua": [
+  "A three-dimensional fractal opens like a flower among its pollen",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/galaxy_moon.lua": [
+  "A galaxy turns behind a moon of embers",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/glass_knot.lua": [
+  "A knot of glass turns in the light, bubbles all around",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/gold_rain.lua": [
+  "A golden lion under a rain of cut stones and sparks",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/laser_nave.lua": [
+  "Thin beams sweep a nave of stone arches",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/liquid_chrome.lua": [
+  "Drops of chrome melt into each other over a mirror",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/mandala_machine.lua": [
+  "A spinning jewel folded into a mandala",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/marble_hall.lua": [
+  "A stone queen among the pillars, wrung by the music",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/night_city.lua": [
+  "A city at night; every tower plays its own note",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/steel_ocean.lua": [
+  "Ten thousand steel columns roll like a sea and play the spectrum",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/television_wall.lua": [
+  "A curved wall of screens shares one video; a small set plays it too",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/video_temple.lua": [
+  "A rose window made of video lights a nave",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/windy_flags.lua": [
+  "Rows of flags share one picture and turn over with the music",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/wormhole.lua": [
+  "An endless fall through a living tunnel",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/presets/analog_tape.lua": [
+  "An old video tape: bleeding colors, noise and tracking errors on the kick",
+  "Picture",
+  "Noise",
+  "Bleed",
+  "Tracking"
+ ],
+ "lua/presets/audio_pulse_deform.lua": [
+  "An object swells with the bass, the mids and the highs, or with the tempo when nothing is linked to them",
+  "Shader"
+ ],
+ "lua/presets/aureola.lua": [
+  "Luminous halo",
+  "Particle"
+ ],
+ "lua/presets/auto_track.lua": [
+  "Camera that tracks and follows the first scene entity",
+  "Camera"
+ ],
+ "lua/presets/barrel_roll.lua": [
+  "Barrel mesh with inflate vertex deformation",
+  "Composition"
+ ],
+ "lua/presets/beat_scratch.lua": [
+  "The snare makes the video jump, the hi-hat chops it. A curved screen shows it",
+  "Video",
+  "Light",
+  "Jump To",
+  "Chop",
+  "Length"
+ ],
+ "lua/presets/black_star.lua": [
+  "A dark star whose spikes shoot out with the drums",
+  "Sculpted Shapes",
+  "Spikes",
+  "Sound",
+  "Kick",
+  "Glow",
+  "Color"
+ ],
+ "lua/presets/bloom_dream.lua": [
+  "Overexposed bloom for dreamy ethereal look",
+  "PostProcess"
+ ],
+ "lua/presets/bonneballe_classic.lua": [
+  "Flagship: Geosphere + Perlin + ColorShift + Bloom + orbit camera",
+  "Composition"
+ ],
+ "lua/presets/breathing_coral.lua": [
+  "A coral that opens and closes slowly, lit from its depths",
+  "Sculpted Shapes",
+  "Open",
+  "Detail",
+  "Sound",
+  "Glow",
+  "Color"
+ ],
+ "lua/presets/breathing_lion.lua": [
+  "A golden lion head that swells and breathes with the bass",
+  "Deformations",
+  "Breath",
+  "Sound",
+  "Kick",
+  "Turn"
+ ],
+ "lua/presets/bubbles.lua": [
+  "Gentle translucent bubbles rising and growing",
+  "Particle"
+ ],
+ "lua/presets/bw_high_contrast.lua": [
+  "High contrast BW",
+  "PostProcess"
+ ],
+ "lua/presets/cathedral_light.lua": [
+  "One wide beam cut by a stained-glass pattern, full of dust",
+  "Light",
+  "Power",
+  "Beam",
+  "Width",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/cellular_life.lua": [
+  "Procedural Game of Life approximation",
+  "Shader"
+ ],
+ "lua/presets/color_grade_cinematic.lua": [
+  "Cinematic warm color grading with increased contrast",
+  "PostProcess"
+ ],
+ "lua/presets/color_lut_cinematic.lua": [
+  "Cold cinema look: blue cast, deep contrast, muted colors",
+  "PostProcess"
+ ],
+ "lua/presets/color_shift.lua": [
+  "Runs an object through every color of the rainbow, over and over",
+  "Color"
+ ],
+ "lua/presets/comet_orbits.lua": [
+  "Comets race around each other and leave long tails",
+  "Ribbons and Text",
+  "Speed",
+  "Tails",
+  "Spread",
+  "Sound",
+  "Color"
+ ],
+ "lua/presets/comic_print.lua": [
+  "The picture is printed like a comic book: flat colors, dots and ink. The dots swell and the paper lights up on the kick",
+  "Picture",
+  "Dots",
+  "Tones",
+  "Ink",
+  "Paper",
+  "Kick"
+ ],
+ "lua/presets/concert_rig.lua": [
+  "A line of moving heads that swing on the beat and flash with the kick",
+  "Light",
+  "Power",
+  "Swing",
+  "Fan",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/confetti.lua": [
+  "Colorful confetti falling with gravity and rotation",
+  "Particle"
+ ],
+ "lua/presets/crystal_storm.lua": [
+  "Ice crystals hang in the air; the kick throws them outwards",
+  "Swarms",
+  "Blow",
+  "Tumble",
+  "Size",
+  "Color"
+ ],
+ "lua/presets/cube_transform.lua": [
+  "Cube that bursts on every beat, then comes back together",
+  "Composition"
+ ],
+ "lua/presets/datamosh.lua": [
+  "Datamosh glitch effect with pixel displacement",
+  "Shader"
+ ],
+ "lua/presets/depth_of_field.lua": [
+  "Cinematic DOF blur",
+  "PostProcess"
+ ],
+ "lua/presets/desaturate.lua": [
+  "Takes the color out of the whole picture: 0 keeps it, 1 is black and white",
+  "Color"
+ ],
+ "lua/presets/dolly_zoom.lua": [
+  "Hitchcock Vertigo effect — dolly zoom with inverse FOV",
+  "Camera"
+ ],
+ "lua/presets/double_helix.lua": [
+  "Two strands of glossy beads wound around each other, swelling with the music",
+  "Swarms",
+  "Sound",
+  "Ring",
+  "Twist",
+  "Color"
+ ],
+ "lua/presets/elastic_bounce.lua": [
+  "An object squashes and stretches on every beat",
+  "Geometry"
+ ],
+ "lua/presets/electric_arc.lua": [
+  "Fast cyan-white electric arcs shooting upward",
+  "Particle"
+ ],
+ "lua/presets/endless_echo.lua": [
+  "The picture falls into its own echo, wider with the bass",
+  "Picture",
+  "Echo",
+  "Zoom",
+  "Twist",
+  "Bass"
+ ],
+ "lua/presets/explode_mesh.lua": [
+  "The surface of an object bursts into spikes that never stop moving",
+  "Shader"
+ ],
+ "lua/presets/fanions_dans_la_plaine.lua": [
+  "Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele",
+  "VJ"
+ ],
+ "lua/presets/fbm_clouds.lua": [
+  "FBM noise with domain warping creating fluid cloud patterns",
+  "Shader"
+ ],
+ "lua/presets/feedback_organic.lua": [
+  "Organic feedback: procedural noise + frame N-1 echo trail",
+  "VJ"
+ ],
+ "lua/presets/feedback_tunnel.lua": [
+  "Feedback zoom tunnel with rotation trails",
+  "PostProcess"
+ ],
+ "lua/presets/fire.lua": [
+  "Realistic fire with rising flames and color fading",
+  "Particle"
+ ],
+ "lua/presets/fireflies.lua": [
+  "Luminous firefly swarm",
+  "Particle"
+ ],
+ "lua/presets/fish_swim.lua": [
+  "Fish mesh with wave vertex shader and slow orbit",
+  "Composition"
+ ],
+ "lua/presets/flash_strobe.lua": [
+  "White flash on every beat, by a lamp in front of the scene",
+  "Color"
+ ],
+ "lua/presets/flatten_squash.lua": [
+  "Squashes an object toward a disc: 0 is its own shape, 1 is flat",
+  "Shader"
+ ],
+ "lua/presets/floating_gems.lua": [
+  "A cut stone that keeps being cut again, facet after facet",
+  "Sculpted Shapes",
+  "Cut",
+  "Sound",
+  "Kick",
+  "Glow",
+  "Color"
+ ],
+ "lua/presets/fluid_dreams.lua": [
+  "Organic fluid deformation with FBM warp shader",
+  "Composition"
+ ],
+ "lua/presets/fluid_fire.lua": [
+  "Procedural fire flames with gradient noise and fire palette",
+  "Shader"
+ ],
+ "lua/presets/fly_through.lua": [
+  "Linear fly-through camera along Z axis with ping-pong",
+  "Camera"
+ ],
+ "lua/presets/fractal_bulb.lua": [
+  "A three-dimensional fractal that keeps unfolding",
+  "Sculpted Shapes",
+  "Unfold",
+  "Detail",
+  "Speed",
+  "Depth",
+  "Color"
+ ],
+ "lua/presets/fractal_explorer.lua": [
+  "Mandelbrot fractal on a screen, zooming in and out",
+  "Composition"
+ ],
+ "lua/presets/frequency_landscape.lua": [
+  "Hills raised by the bass, the mids and the highs of the microphone",
+  "Composition"
+ ],
+ "lua/presets/galaxy.lua": [
+  "Swirling galaxy of multicolored rotating particles",
+  "Particle"
+ ],
+ "lua/presets/geosphere_explode.lua": [
+  "High displacement Perlin explosion with fast centrifugal deformation",
+  "Geometry"
+ ],
+ "lua/presets/glitch_art.lua": [
+  "Stacked glitch post-process effects",
+  "Composition"
+ ],
+ "lua/presets/glitch_corruption.lua": [
+  "Stacked digital corruption: VHS distortion over feedback zoom trails",
+  "Composition"
+ ],
+ "lua/presets/glitch_fx.lua": [
+  "Digital corruption: RGB offset, block displacement, scanlines, noise bursts",
+  "Shader"
+ ],
+ "lua/presets/glitch_kick.lua": [
+  "The picture breaks on the snare and mends itself",
+  "Picture",
+  "Damage",
+  "Blocks",
+  "Always"
+ ],
+ "lua/presets/golden_maze.lua": [
+  "An endless folded surface, thin as gold leaf",
+  "Sculpted Shapes",
+  "Thickness",
+  "Folds",
+  "Speed",
+  "Sound",
+  "Color"
+ ],
+ "lua/presets/golden_statue.lua": [
+  "A statue made of golden beads that dissolves into a cloud and comes back",
+  "Swarms",
+  "Dissolve",
+  "Sound",
+  "Beads",
+  "Color"
+ ],
+ "lua/presets/gradient_pulse.lua": [
+  "Animated gradient along axis",
+  "Color"
+ ],
+ "lua/presets/halftone_comic.lua": [
+  "CMYK-style halftone dot pattern for comic book look",
+  "PostProcess"
+ ],
+ "lua/presets/halo_ring.lua": [
+  "A crown of lamps over the scene; the light runs around it",
+  "Light",
+  "Power",
+  "Run",
+  "Speed",
+  "Lean",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/heat_distort.lua": [
+  "Thermal distortion",
+  "PostProcess"
+ ],
+ "lua/presets/hexagonal_grid.lua": [
+  "Colorful hexagonal tiling pattern",
+  "Shader"
+ ],
+ "lua/presets/hologram.lua": [
+  "The dark parts of the video vanish; the rest floats in the air",
+  "Video",
+  "Light",
+  "Reach",
+  "Lines",
+  "Float",
+  "Kick"
+ ],
+ "lua/presets/hue_cycle.lua": [
+  "Runs an object through every color of the rainbow, over and over",
+  "Color"
+ ],
+ "lua/presets/inflate_breath.lua": [
+  "An object breathes: it swells, then shrinks back",
+  "Shader"
+ ],
+ "lua/presets/jet_exhaust.lua": [
+  "Jet engine flame",
+  "Particle"
+ ],
+ "lua/presets/julia_explorer.lua": [
+  "Interactive Julia set fractal with animable c parameters",
+  "Shader"
+ ],
+ "lua/presets/kaleidoscope_drop.lua": [
+  "The whole picture folds into a mandala that breathes with the kick",
+  "Picture",
+  "Segments",
+  "Zoom",
+  "Kick"
+ ],
+ "lua/presets/kick_burst.lua": [
+  "A ball of sparks that blows up on every kick drum",
+  "Particles",
+  "Force",
+  "Trails",
+  "Gravity",
+  "Color"
+ ],
+ "lua/presets/knot_dance.lua": [
+  "Knot mesh with spiral vertex shader and neon glow",
+  "Composition"
+ ],
+ "lua/presets/landscape_deform.lua": [
+  "Hills that rise with the tempo and slowly change color",
+  "Composition"
+ ],
+ "lua/presets/laser_beam.lua": [
+  "Tight green laser beam particles shooting forward",
+  "Particle"
+ ],
+ "lua/presets/laser_fan.lua": [
+  "Thin beams that open and close like a fan, one lamp after the other",
+  "Light",
+  "Power",
+  "Open",
+  "Speed",
+  "Chase",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/light_ribbons.lua": [
+  "Ribbons of light drift through the air, each widening with its own note",
+  "Ribbons and Text",
+  "Speed",
+  "Sound",
+  "Length",
+  "Spread",
+  "Color"
+ ],
+ "lua/presets/living_smoke.lua": [
+  "Thick smoke that curls, rises and catches color",
+  "Particles",
+  "Curl",
+  "Rise",
+  "Thickness",
+  "Color"
+ ],
+ "lua/presets/magic_dust.lua": [
+  "Gentle pastel magical dust floating in space",
+  "Particle"
+ ],
+ "lua/presets/mandelbrot_explorer.lua": [
+  "Interactive Mandelbrot fractal with zoom and color animation",
+  "Shader"
+ ],
+ "lua/presets/material_cycle.lua": [
+  "Fast run through very saturated colors",
+  "Color"
+ ],
+ "lua/presets/matrix_rain.lua": [
+  "Green digital rain falling from above like The Matrix",
+  "Particle"
+ ],
+ "lua/presets/melting_bust.lua": [
+  "A marble bust melts like a candle, and comes back",
+  "Deformations",
+  "Melt",
+  "Drips",
+  "Kick",
+  "Turn"
+ ],
+ "lua/presets/mercury_drops.lua": [
+  "Drops of liquid metal that melt into each other with the bass",
+  "Sculpted Shapes",
+  "Melt",
+  "Sound",
+  "Kick",
+  "Speed",
+  "Color"
+ ],
+ "lua/presets/mirror_kaleidoscope.lua": [
+  "Kaleidoscopic mirror symmetry post-process effect",
+  "PostProcess"
+ ],
+ "lua/presets/moire_pattern.lua": [
+  "Moire interference pattern from overlapping grids",
+  "Shader"
+ ],
+ "lua/presets/monochrome_fade.lua": [
+  "The whole picture fades to black and white, then back to color",
+  "Color"
+ ],
+ "lua/presets/motion_trail.lua": [
+  "Temporal echo trails with directional blur and decay",
+  "Shader"
+ ],
+ "lua/presets/multibank_chamber.lua": [
+  "Multi-bank texture chamber: 5 paired presets switchable via gamepad",
+  "VJ"
+ ],
+ "lua/presets/neon_corridor.lua": [
+  "A tunnel of light bars with a wave racing through it on the beat",
+  "Swarms",
+  "Rush",
+  "Sound",
+  "Width",
+  "Color"
+ ],
+ "lua/presets/neon_geometry.lua": [
+  "Multi-mesh neon wireframe geometry with trails",
+  "Composition"
+ ],
+ "lua/presets/neon_trail.lua": [
+  "Bright neon green oriented trails shooting forward",
+  "Particle"
+ ],
+ "lua/presets/oil_painting.lua": [
+  "Kuwahara filter for oil painting artistic effect",
+  "PostProcess"
+ ],
+ "lua/presets/old_film.lua": [
+  "Vintage film grain look",
+  "PostProcess"
+ ],
+ "lua/presets/old_television.lua": [
+  "A fifties television set. The video plays on its tube only",
+  "Video",
+  "Light",
+  "Lines",
+  "Jolt",
+  "Turn"
+ ],
+ "lua/presets/orbit_slow.lua": [
+  "Slow contemplative orbital camera around the subject",
+  "Camera"
+ ],
+ "lua/presets/particle_symphony.lua": [
+  "4 particle systems: fire, electric arc, sparks, magic dust",
+  "Composition"
+ ],
+ "lua/presets/particle_tunnel.lua": [
+  "BBFx 2006 signature effect — ring of particles forming a traversable tunnel",
+  "Particle"
+ ],
+ "lua/presets/perlin_breath.lua": [
+  "Smooth organic Perlin breathing on high-detail geosphere",
+  "Geometry"
+ ],
+ "lua/presets/perlin_explosion.lua": [
+  "High displacement Perlin explosion with fast centrifugal deformation",
+  "Geometry"
+ ],
+ "lua/presets/perlin_glitch.lua": [
+  "Nervous high-frequency Perlin noise with fast animation",
+  "Geometry"
+ ],
+ "lua/presets/perlin_gpu_deform.lua": [
+  "Moving noise swells and digs the surface of an object",
+  "Shader"
+ ],
+ "lua/presets/perlin_organic.lua": [
+  "Smooth organic Perlin breathing on high-detail geosphere",
+  "Geometry"
+ ],
+ "lua/presets/perlin_pulse.lua": [
+  "High displacement Perlin explosion with fast centrifugal deformation",
+  "Geometry"
+ ],
+ "lua/presets/perlin_sphere.lua": [
+  "Iconic BonneBalle with Perlin displacement on geosphere",
+  "Composition"
+ ],
+ "lua/presets/pixel_sort.lua": [
+  "Pixel sorting glitch effect",
+  "Shader"
+ ],
+ "lua/presets/radial_zoom.lua": [
+  "Radial zoom blur from center point",
+  "PostProcess"
+ ],
+ "lua/presets/rain_drops.lua": [
+  "Gentle rain",
+  "Particle"
+ ],
+ "lua/presets/rain_of_light.lua": [
+  "Streaks of light fall from the sky, heavier with the music",
+  "Particles",
+  "Fall",
+  "Streaks",
+  "Wind",
+  "Color"
+ ],
+ "lua/presets/retro_arcade.lua": [
+  "The picture of an old terminal: a few colors, written with characters",
+  "Composition"
+ ],
+ "lua/presets/rippling_mask.lua": [
+  "Rings of sound travel over a mask as if it were water",
+  "Deformations",
+  "Ripples",
+  "Rings",
+  "Speed",
+  "Sound",
+  "Turn"
+ ],
+ "lua/presets/rising_title.lua": [
+  "A solid title; the letters rise one by one. Type yours in 'text'",
+  "Ribbons and Text",
+  "Appear",
+  "Sway",
+  "Kick",
+  "Glow",
+  "Size"
+ ],
+ "lua/presets/sea_urchin.lua": [
+  "A ball of needles that bristles with every note",
+  "Swarms",
+  "Needles",
+  "Kick",
+  "Spin",
+  "Color"
+ ],
+ "lua/presets/searchlights.lua": [
+  "Strong beams rise from the ground, sweep the night and cross",
+  "Light",
+  "Power",
+  "Sweep",
+  "Speed",
+  "Width",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/shake_beat.lua": [
+  "Orbit camera shaken by every beat",
+  "Camera"
+ ],
+ "lua/presets/shattered_idol.lua": [
+  "A sculpture breaks into pieces on the kick and pulls itself together",
+  "Deformations",
+  "Break",
+  "Kick",
+  "Pieces",
+  "Turn"
+ ],
+ "lua/presets/silk_knot.lua": [
+  "A knot of silk with grains of light running along it",
+  "Ribbons and Text",
+  "Speed",
+  "Width",
+  "Grains",
+  "Sound",
+  "Color"
+ ],
+ "lua/presets/singing_letters.lua": [
+  "Every letter grows with its own note, like an equalizer you can read",
+  "Ribbons and Text",
+  "Sound",
+  "Wave",
+  "Spacing",
+  "Glow"
+ ],
+ "lua/presets/sketch_mode.lua": [
+  "Pencil cross-hatch drawing effect",
+  "PostProcess"
+ ],
+ "lua/presets/sliced_head.lua": [
+  "A sculpture cut into slices that slide to a new place on every beat",
+  "Deformations",
+  "Shift",
+  "Slices",
+  "Sound",
+  "Turn"
+ ],
+ "lua/presets/smoke_rise.lua": [
+  "Rising atmospheric smoke",
+  "Particle"
+ ],
+ "lua/presets/snowfall.lua": [
+  "Gentle snowfall with wind",
+  "Particle"
+ ],
+ "lua/presets/spark_burst.lua": [
+  "A burst of sparks on every beat",
+  "Particle"
+ ],
+ "lua/presets/spectrogram_displacement.lua": [
+  "The spectrum of the microphone paints a sphere that swells with the sound",
+  "VJ"
+ ],
+ "lua/presets/spectrum_field.lua": [
+  "Thousands of steel columns, each one playing its own note",
+  "Swarms",
+  "Height",
+  "Swell",
+  "Width",
+  "Color"
+ ],
+ "lua/presets/spiral_galaxy.lua": [
+  "Two hundred thousand stars turning around a bright heart",
+  "Particles",
+  "Swirl",
+  "Sound",
+  "Brightness",
+  "Color"
+ ],
+ "lua/presets/spiral_twist.lua": [
+  "Helical twist deformation around Y axis",
+  "Shader"
+ ],
+ "lua/presets/split_tone_warm.lua": [
+  "Warm look: golden light, soft contrast, rich colors",
+  "PostProcess"
+ ],
+ "lua/presets/star_field.lua": [
+  "Star field traversal",
+  "Particle"
+ ],
+ "lua/presets/starwars_tribute.lua": [
+  "BBFx 2006 StarWars tribute — multiple particle systems under an orbiting camera",
+  "Composition"
+ ],
+ "lua/presets/strobe_wall.lua": [
+  "A wall of lamps facing the audience: the snare lights it, the hi-hat runs along it",
+  "Light",
+  "Power",
+  "Chase",
+  "Speed",
+  "Color"
+ ],
+ "lua/presets/texture_sweep.lua": [
+  "Sphere tracing shader with morphing geometry",
+  "Shader"
+ ],
+ "lua/presets/texture_vjing.lua": [
+  "An object changes its texture on every beat",
+  "Composition"
+ ],
+ "lua/presets/theora_on_geosphere.lua": [
+  "A video wrapped around a sphere",
+  "VJ"
+ ],
+ "lua/presets/tunnel_infinite.lua": [
+  "Infinite tunnel with pulsation",
+  "Composition"
+ ],
+ "lua/presets/tunnel_party.lua": [
+  "Particle tunnel that rushes and flares on every beat",
+  "Composition"
+ ],
+ "lua/presets/twisted_statue.lua": [
+  "A stone statue wrung by the music, height by height",
+  "Deformations",
+  "Twist",
+  "Sound",
+  "Kick",
+  "Turn"
+ ],
+ "lua/presets/two_faces.lua": [
+  "A bust made of dust turns into another sculpture, grain by grain",
+  "Particles",
+  "Passage",
+  "Hold",
+  "Flow",
+  "Color"
+ ],
+ "lua/presets/vertex_noise.lua": [
+  "Nervous high-frequency Perlin noise with fast animation",
+  "Geometry"
+ ],
+ "lua/presets/video_mosaic.lua": [
+  "The video lies on a wall of cubes; each cube follows its own note",
+  "Video",
+  "Relief",
+  "Light",
+  "Break Up",
+  "Spin"
+ ],
+ "lua/presets/video_scrub_loop.lua": [
+  "Video played back and forth; hold A and move the left stick to scrub it",
+  "VJ"
+ ],
+ "lua/presets/video_sphere.lua": [
+  "The video wraps a globe whose surface swells with the sound",
+  "Video",
+  "Light",
+  "Swell",
+  "Repeat",
+  "Kick"
+ ],
+ "lua/presets/video_statue.lua": [
+  "A projector throws the video onto a sculpture",
+  "Video",
+  "Light",
+  "Size",
+  "Beam",
+  "Turn",
+  "Kick"
+ ],
+ "lua/presets/video_word.lua": [
+  "A giant word used as a window on a video",
+  "Ribbons and Text",
+  "Light",
+  "Sway",
+  "Break Up",
+  "Size",
+  "Kick"
+ ],
+ "lua/presets/vj_complete_show.lua": [
+  "Complete VJ show: video crossfade + texture set + feedback + spectrogram + audio-react",
+  "VJ"
+ ],
+ "lua/presets/wave_gpu_morph.lua": [
+  "Waves run through the shape of an object",
+  "Shader"
+ ],
+ "lua/presets/wave_morph.lua": [
+  "A wave runs through the object",
+  "Geometry"
+ ],
+ "lua/presets/waveform_display.lua": [
+  "Glowing wave whose height follows the sound of the microphone",
+  "Shader"
+ ],
+ "lua/presets/waveform_ring.lua": [
+  "A ring that swells with the tempo, or with the sound once an AudioAnalyzerNode is linked to its shader",
+  "Composition"
+ ],
+ "lua/presets/word_of_sparks.lua": [
+  "A word written in sparks. Change 'words' to write your own",
+  "Particles",
+  "Hold",
+  "Flow",
+  "Size",
+  "Color"
+ ],
+ "lua/presets/zoom_hit.lua": [
+  "Every kick pulls the picture towards the audience",
+  "Picture",
+  "Force",
+  "Left Right",
+  "Up Down"
+ ],
+ "lua/templates/ambient.lua": [
+  "Slow organic visuals for ambient music"
+ ],
+ "lua/templates/audio_reactive.lua": [
+  "Microphone input drives visuals"
+ ],
+ "lua/templates/beat_machine.lua": [
+  "Green ball and smoke at 128 BPM, ready for your chords"
+ ],
+ "lua/templates/bonneballe_basic.lua": [
+  "Geosphere + Perlin + orbit camera"
+ ],
+ "lua/templates/dnb.lua": [
+  "Fast nervous visuals for D&B"
+ ],
+ "lua/templates/dubstep.lua": [
+  "Heavy bass drop visuals for dubstep"
+ ],
+ "lua/templates/empty.lua": [
+  "Start from scratch"
+ ],
+ "lua/templates/full_performance.lua": [
+  "Ball, smoke, two lamps and Bloom: a base to build on"
+ ],
+ "lua/templates/hiphop.lua": [
+  "Cool flowing visuals for hip-hop"
+ ],
+ "lua/templates/house.lua": [
+  "Warm pulsing visuals for house music"
+ ],
+ "lua/templates/particle_show.lua": [
+  "Four particle systems: fire, sparks, snow and stars"
+ ],
+ "lua/templates/shader_lab.lua": [
+  "Explore GPU shaders"
+ ],
+ "lua/templates/techno.lua": [
+  "Hard geometric visuals for techno"
+ ],
+ "lua/templates/video_mix.lua": [
+  "2 video sources with crossfade"
+ ],
+ "lua/templates/vj_dual_video_crossfade.lua": [
+  "Live dual-video crossfade for VJ performance — gamepad-driven beta + per-channel next-trigger."
+ ],
+ "lua/templates/vj_hybrid_3d_overlay.lua": [
+  "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay screen-blended on top."
+ ],
+ "lua/templates/vj_texture_set_classic.lua": [
+  "Texture set classic VJ pattern (BBFx 2006 Fanions structure) — cycle + sweep blend + joystick scroll."
+ ],
+ "lua/demos/projects/demo_anim_joystick_builder.lua": [
+  "A rigged character walks: the left stick of a gamepad sets the direction and the speed of the clip."
+ ],
+ "lua/demos/projects/demo_audio_reactive_builder.lua": [
+  "A live spectrogram painted on a sphere that ripples; each beat throws sparks and turns the colours."
+ ],
+ "lua/demos/projects/demo_mesh_morph_builder.lua": [
+  "Noise on a sphere, waves along a knot and a turning bust, seen from an orbiting camera."
+ ],
+ "lua/demos/projects/demo_particle_garden_builder.lua": [
+  "Six classic particle systems in a circle, each one played by the beat."
+ ],
+ "lua/demos/projects/demo_projection_mapping_builder.lua": [
+  "A plain scene to learn outputs, surface zones, warping and edge blending."
+ ],
+ "lua/demos/projects/demo_shader_lab_builder.lua": [
+  "Four objects, three vertex shaders and a colour cycle to take apart."
+ ],
+ "lua/demos/projects/demo_studio_base_builder.lua": [
+  "Every basic link in one small graph: an oscillator, a beat trigger, a colour shift, falling snow."
+ ],
+ "lua/demos/projects/demo_texture_set_builder.lua": [
+  "The 2006 flags set, rebuilt: pairs of textures that scroll, blend and cycle, played with a gamepad."
+ ],
+ "lua/demos/projects/demo_video_wall_builder.lua": [
+  "A full-screen video with play, pause, reverse and speed on the buttons of a gamepad."
+ ],
+ "lua/demos/projects/demo_vj_full_builder.lua": [
+  "Meshes, particles, a video backdrop, a texture blend and gamepad buttons in a single graph."
+ ]
+}

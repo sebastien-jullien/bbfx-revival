@@ -13,18 +13,18 @@ Le même programme, les mêmes shows, les mêmes fichiers. Cette page dit commen
 1. Décompresse l'archive dans un dossier à toi :
 
 ```sh
-tar xf BBFx-Studio-3.6.2-Linux.tar.gz
+tar xf BBFx-Studio-3.7.0-Linux.tar.gz
 ```
 
 2. Lance le Studio :
 
 ```sh
-./BBFx-Studio-3.6.2-Linux/bbfx-studio
+./BBFx-Studio-3.7.0-Linux/bbfx-studio
 ```
 
 Garde le dossier entier : le programme a besoin de `lib`, `lua`, `resources` et `data` à côté de lui. Rien ne s'installe dans le système, et il ne faut pas de droits d'administrateur.
 
-Pour ouvrir ensuite un projet d'un double-clic, et les liens `bbfx://` : **File > Settings...**, puis **Open them with this BBFx**. **BBFx Studio** arrive en même temps dans le menu des applications.
+Pour ouvrir ensuite un projet d'un double-clic, et les liens `bbfx://` : **Fichier > Réglages...**, puis **Les ouvrir avec ce BBFx**. **BBFx Studio** arrive en même temps dans le menu des applications.
 
 Pour [exporter une vidéo](../guide/export.md) ou lire une vidéo qui n'est pas en Theora, il faut ffmpeg :
 
@@ -46,10 +46,10 @@ Dans ces deux dossiers, les fichiers ont les mêmes noms : la page [Les réglage
 | Sujet | Sous Linux |
 |---|---|
 | Entrée son | BBFx écoute l'entrée par défaut du bureau. Pour écouter la musique de l'ordinateur, choisis comme entrée le « Monitor » de ta sortie, avec `pavucontrol` par exemple. |
-| Sorties | Étends l'affichage dans les réglages d'écran du bureau. Le reste se fait dans l'[Output Manager](../guide/sorties-mapping.md). |
+| Sorties | Étends l'affichage dans les réglages d'écran du bureau. Le reste se fait dans la fenêtre [Sorties](../guide/sorties-mapping.md). |
 | MIDI et manettes | Ils passent par ALSA et par le noyau : rien à installer. |
-| Secrets gardés | Le compte GitHub et les ordinateurs associés sont chiffrés avec une clé que garde le trousseau du bureau (GNOME, KDE). Sans trousseau, BBFx ne les garde pas : il les redemande à chaque lancement. |
-| Mémoire de la carte | Le Performance Meter ne l'affiche pas. |
+| Secrets gardés | Le compte GitHub, la clé d'API de l'assistant et les ordinateurs associés sont chiffrés avec une clé que garde le trousseau du bureau (GNOME, KDE). Sans trousseau, BBFx ne les garde pas : il les redemande à chaque lancement. |
+| Mémoire de la carte | La fenêtre Performances ne l'affiche pas. |
 | Arrêt brutal | Le fichier gardé dans `crashes` est un texte (`.txt`) : l'endroit où le programme s'est arrêté. |
 
 ## Lancer depuis le dépôt

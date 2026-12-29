@@ -1,4 +1,6 @@
 #include "OscBrowserPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 #include "../../osc/OscReceiver.h"
 #include <imgui.h>
 #include <algorithm>
@@ -9,16 +11,16 @@
 namespace bbfx {
 
 void OscBrowserPanel::render() {
-    ImGui::Begin("OSC Browser");
+    ImGui::Begin(trLabel("OSC Browser"));
 
     const auto addresses = OscReceiver::allAddresses();
-    ImGui::Text("Discovered addresses: %d", static_cast<int>(addresses.size()));
+    ImGui::Text(tr("Discovered addresses: %d"), static_cast<int>(addresses.size()));
 
     ImGui::Separator();
 
     if (addresses.empty()) {
-        ImGui::TextDisabled("No OSC messages received yet");
-        ImGui::TextDisabled("Ports are opened by OscInputNode and bbfx.osc.listen().");
+        ImGui::TextDisabled(tr("No OSC messages received yet"));
+        quietText(tr("Ports are opened by OscInputNode and bbfx.osc.listen()."));
         ImGui::End();
         return;
     }
@@ -51,7 +53,7 @@ void OscBrowserPanel::render() {
             if (ImGui::Selectable(node.fullPath.c_str())) {
                 ImGui::SetClipboardText(node.fullPath.c_str());
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Click to copy: %s", node.fullPath.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Click to copy: %s"), node.fullPath.c_str());
         } else {
             bool open = ImGui::TreeNode(name.c_str());
             if (open) {

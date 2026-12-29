@@ -1,4 +1,5 @@
 #include "ChordCommands.h"
+#include "../../core/Language.h"
 
 namespace bbfx {
 
@@ -20,7 +21,7 @@ void AddChordCommand::undo() {
 }
 
 std::string AddChordCommand::description() const {
-    return "Add chord '" + mChord.name + "'";
+    return trWith("Add chord '{}'", mChord.name);
 }
 
 // ── DeleteChordCommand ───────────────────────────────────────────────────────
@@ -42,7 +43,7 @@ void DeleteChordCommand::undo() {
 }
 
 std::string DeleteChordCommand::description() const {
-    return "Delete chord '" + mSaved.name + "'";
+    return trWith("Delete chord '{}'", mSaved.name);
 }
 
 // ── RenameChordCommand ───────────────────────────────────────────────────────
@@ -66,7 +67,7 @@ void RenameChordCommand::undo() {
 }
 
 std::string RenameChordCommand::description() const {
-    return "Rename chord '" + mOldName + "' -> '" + mNewName + "'";
+    return trWith("Rename chord '{}' -> '{}'", mOldName, mNewName);
 }
 
 // ── ResizeChordCommand ───────────────────────────────────────────────────────
@@ -94,7 +95,7 @@ void ResizeChordCommand::undo() {
 }
 
 std::string ResizeChordCommand::description() const {
-    return "Resize chord";
+    return tr("Resize chord");
 }
 
 } // namespace bbfx

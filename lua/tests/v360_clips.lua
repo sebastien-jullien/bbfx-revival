@@ -362,6 +362,27 @@ return T.parts({
         T.check("CLP-077 sans rien accumuler", count(dbg.resources().textures) <= count(memory.textures) + 2 and dbg.resources().private_mb < memory.private_mb + 40,
             memory.private_mb .. " puis " .. dbg.resources().private_mb .. " Mo")
         clean("CLP-078 l'écho", "echo")
+
+        -- Une partie rejouée attend l'image qui lui revient, aussi longtemps qu'elle met à venir.
+        stage()
+        add("TheoraClipNode", "video", { filename = "resources/pack/video/glitch.ogg" })
+        add("SceneObjectNode", "ecran", { mesh_file = "bbfx_plane.mesh" }, { ["rotation.x"] = 90, ["scale.x"] = 112, ["scale.z"] = 63 })
+        dbg.link("video", "material_ready", "ecran", "material_source")
+        T.wait(20)
+        dbg.replay()
+        local function part(slow)
+            if slow then dbg.video_slow(slow) end
+            dbg.replay(8)
+            local frames, shots = {}, {}
+            for i = 1, 3 do T.wait(5) frames[i] = dbg.video_blitted_index("video") shots[i] = dbg.image_stats() end
+            dbg.replay()
+            return table.concat(frames, " "), shots
+        end
+        local frames, quick = part()
+        local late, slow = part(6)
+        T.equal("CLP-079 une image lente à venir n'est pas sautée", late, frames)
+        T.check("CLP-079 la partie rejouée est la même", math.max(gap(quick[1], slow[1]), gap(quick[2], slow[2]), gap(quick[3], slow[3])) < 0.5, gap(quick[3], slow[3]))
+        clean("CLP-079 la vidéo", "video")
         dbg.performance_mode(false)
         dbg.new()
         T.wait(4)

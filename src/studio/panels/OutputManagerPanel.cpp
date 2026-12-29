@@ -1,4 +1,5 @@
 #include "OutputManagerPanel.h"
+#include "../../core/Language.h"
 #include "../StudioApp.h"
 #include "../StudioEngine.h"
 #include "../OutputManager.h"
@@ -26,17 +27,17 @@ static const ImVec4 kCornerColors[4] = {
 static const char* kCornerNames[4] = {"TL", "TR", "BL", "BR"};
 
 void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
-    ImGui::Begin("Output Manager");
+    ImGui::Begin(trLabel("Output Manager"));
 
     if (!engine) {
-        ImGui::TextDisabled("Engine not available");
+        ImGui::TextDisabled(tr("Engine not available"));
         ImGui::End();
         return;
     }
 
     auto* mgr = engine->getOutputManager();
     if (!mgr) {
-        ImGui::TextDisabled("OutputManager not available");
+        ImGui::TextDisabled(tr("OutputManager not available"));
         ImGui::End();
         return;
     }
@@ -45,20 +46,20 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
     const auto& slots = mgr->getAllSlots();
 
     // ── Header ──────────────────────────────────────────────────────────────
-    ImGui::Text("Outputs: %d", static_cast<int>(slots.size()));
+    ImGui::Text(tr("Outputs: %d"), static_cast<int>(slots.size()));
     ImGui::SameLine();
-    if (ImGui::Button("Add Output")) {
+    if (ImGui::Button(trLabel("Add Output"))) {
         mgr->addOutput(1920, 1080);
-        ToastSystem::instance().toast("Output added");
+        ToastSystem::instance().toast(tr("Output added"));
     }
     ImGui::SameLine();
-    if (ImGui::Button("PANIC Warp")) {
+    if (ImGui::Button(trLabel("PANIC Warp"))) {
         mgr->resetAllWarps();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Reset all warps to identity on all outputs");
+        ImGui::SetTooltip(tr("Reset all warps to identity on all outputs"));
     ImGui::SameLine();
-    if (ImGui::Button("Auto-Blend")) {
+    if (ImGui::Button(trLabel("Auto-Blend"))) {
         auto suggestions = mgr->detectAdjacentOutputs();
         for (auto& s : suggestions) {
             auto* sA = mgr->getSlot(s.slotA);
@@ -84,24 +85,24 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         // N12 — feedback utilisateur (avant : branche vide, aucun retour).
         if (suggestions.empty()) {
             ToastSystem::instance().toast(
-                "Auto-Blend: no outputs side by side",
+                tr("Auto-Blend: no outputs side by side"),
                 ToastSeverity::Warning, 3.0f);
         } else {
             ToastSystem::instance().toast(
-                "Auto-Blend: " + std::to_string(suggestions.size()) + (suggestions.size() == 1 ? " pair of outputs" : " pairs of outputs"),
+                trWith(suggestions.size() == 1 ? "Auto-Blend: {} pair of outputs" : "Auto-Blend: {} pairs of outputs", suggestions.size()),
                 ToastSeverity::Info, 3.0f);
         }
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Auto-detect adjacent outputs and apply edge blend");
+        ImGui::SetTooltip(tr("Auto-detect adjacent outputs and apply edge blend"));
 
     // ── Taille de l'image ───────────────────────────────────────────────────
     auto settings = SettingsManager::instance().get();
     const auto& chosen = PictureSize::choice(settings.pictureSize);
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 15.0f);
-    if (ImGui::BeginCombo("Picture size", chosen.label)) {
+    if (ImGui::BeginCombo(trLabel("Picture size"), tr(chosen.label))) {
         for (const auto& choice : PictureSize::kChoices)
-            if (ImGui::Selectable(choice.label, &choice == &chosen)) {
+            if (ImGui::Selectable(trLabel(choice.label), &choice == &chosen)) {
                 settings.pictureSize = choice.name;
                 SettingsManager::instance().set(settings);
                 SettingsManager::instance().save();
@@ -109,20 +110,20 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Size of the picture BBFx calculates, for the 3D view and every output.\n"
+        ImGui::SetTooltip(tr("Size of the picture BBFx calculates, for the 3D view and every output.\n"
                           "Automatic: the largest open output, up to 1080p, or the BBFx window when it is larger.\n"
-                          "The larger the picture, the more work for the graphics card.");
+                          "The larger the picture, the more work for the graphics card."));
     ImGui::SameLine();
-    ImGui::TextDisabled("now %u x %u", engine->getRenderWidth(), engine->getRenderHeight());
+    ImGui::TextDisabled(tr("now %u x %u"), engine->getRenderWidth(), engine->getRenderHeight());
     for (const auto& soft : mgr->softOutputs())
-        ImGui::TextWrapped("Output %d is %u x %u and receives %u x %u: choose a larger picture for a sharper image.",
+        ImGui::TextWrapped(tr("Output %d is %u x %u and receives %u x %u: choose a larger picture for a sharper image."),
                            soft.id, soft.output.width, soft.output.height, soft.picture.width, soft.picture.height);
 
     ImGui::Separator();
 
     // ── Preview strip (horizontal thumbnails) ───────────────────────────────
     if (!slots.empty()) {
-        ImGui::TextDisabled("Preview:");
+        ImGui::TextDisabled(tr("Preview:"));
         for (size_t i = 0; i < slots.size(); ++i) {
             const auto& slot = slots[i];
             ImTextureID tex = mgr->getTextureID(slot);
@@ -173,14 +174,14 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         if (!slotConst) continue;
 
         char header[64];
-        snprintf(header, sizeof(header), "Output %d (%ux%u)###out%d",
-                 slotConst->id, slotConst->width, slotConst->height, slotConst->id);
+        snprintf(header, sizeof(header), "%s (%ux%u)###out%d",
+                 trWith("Output {}", slotConst->id).c_str(), slotConst->width, slotConst->height, slotConst->id);
 
         if (ImGui::CollapsingHeader(header, ImGuiTreeNodeFlags_DefaultOpen)) {
             ImGui::PushID(slotId);
 
             // ── Resolution ──────────────────────────────────────────────
-            ImGui::TextDisabled("Resolution:");
+            ImGui::TextDisabled(tr("Resolution:"));
             if (ImGui::Button("720p"))  mgr->setResolution(slotId, 1280, 720);
             ImGui::SameLine();
             if (ImGui::Button("1080p")) mgr->setResolution(slotId, 1920, 1080);
@@ -188,7 +189,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
             if (ImGui::Button("4K"))    mgr->setResolution(slotId, 3840, 2160);
 
             // ── Monitor ─────────────────────────────────────────────────
-            ImGui::TextDisabled("Monitor:");
+            ImGui::TextDisabled(tr("Monitor:"));
             int displayCount = 0;
             auto* displays = SDL_GetDisplays(&displayCount);
             if (displays && displayCount > 0) {
@@ -198,7 +199,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     SDL_GetDisplayBounds(displays[i], &bounds);
                     char label[128];
                     snprintf(label, sizeof(label), "%d: %s (%dx%d)###mon%d_%d",
-                             i + 1, name ? name : "Display", bounds.w, bounds.h, slotId, i);
+                             i + 1, name ? name : tr("Display"), bounds.w, bounds.h, slotId, i);
                     if (ImGui::Button(label)) {
                         mgr->setMonitor(slotId, i);
                     }
@@ -208,16 +209,16 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
             }
 
             // ── Fullscreen ──────────────────────────────────────────────
-            if (ImGui::Button("Fullscreen")) {
+            if (ImGui::Button(trLabel("Fullscreen"))) {
                 mgr->toggleFullscreen(slotId);
             }
 
             // ── Remove ──────────────────────────────────────────────────
             ImGui::SameLine();
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.6f, 0.1f, 0.1f, 1.0f));
-            if (ImGui::Button("Remove")) {
+            if (ImGui::Button(trLabel("Remove"))) {
                 mgr->removeOutput(slotId);
-                ToastSystem::instance().toast("Output removed");
+                ToastSystem::instance().toast(tr("Output removed"));
             }
             ImGui::PopStyleColor();
 
@@ -227,7 +228,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
             auto* slot = mgr->getSlot(slotId);
             if (!slot) { ImGui::PopID(); continue; }
 
-            if (ImGui::CollapsingHeader("Warp###warp")) {
+            if (ImGui::CollapsingHeader(trLabel("Warp###warp"))) {
                 // ── Calibration wizard ───────────────────────────────────
                 WarpWizard* wizard = app ? &app->getWarpWizard() : nullptr;
                 bool wizardActiveForThis = wizard && wizard->isActive() &&
@@ -237,7 +238,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     if (wizardActiveForThis) {
                         // Show Cancel button in red.
                         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.7f, 0.1f, 0.1f, 1.0f));
-                        if (ImGui::Button("Cancel Calibration")) {
+                        if (ImGui::Button(trLabel("Cancel Calibration"))) {
                             wizard->cancel();
                         }
                         ImGui::PopStyleColor();
@@ -246,7 +247,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         ImGui::Spacing();
                         ImGui::TextColored({1.0f, 1.0f, 0.2f, 1.0f}, "%s",
                                            wizard->getInstructionText().c_str());
-                        ImGui::Text("Clicks: %d / 4", wizard->getNumClicked());
+                        ImGui::Text(tr("Clicks: %d / 4"), wizard->getNumClicked());
 
                         // Show clicked points (green dots label).
                         const float* clicks = wizard->getClickedPoints();
@@ -258,31 +259,31 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         ImGui::Spacing();
                     } else if (!wizard->isActive()) {
                         // Calibrate button — only show if no wizard is running.
-                        if (ImGui::Button("Calibrate (4-click wizard)")) {
+                        if (ImGui::Button(trLabel("Calibrate (4-click wizard)"))) {
                             wizard->start(slotId, mgr);
                         }
                         if (ImGui::IsItemHovered())
                             ImGui::SetTooltip(
-                                "Opens a test pattern on the output window.\n"
+                                tr("Opens a test pattern on the output window.\n"
                                 "Click the 4 corners of your projection surface in order:\n"
-                                "  TL -> TR -> BL -> BR");
+                                "  TL -> TR -> BL -> BR"));
                         ImGui::SameLine();
                     }
                 }
 
                 // Enable / disable toggle
                 bool warpOn = slot->warpEnabled;
-                if (ImGui::Checkbox("Enable Warp", &warpOn)) {
+                if (ImGui::Checkbox(trLabel("Enable Warp"), &warpOn)) {
                     if (warpOn) mgr->enableWarp(slotId);
                     else        mgr->disableWarp(slotId);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Reset Warp")) {
+                if (ImGui::Button(trLabel("Reset Warp"))) {
                     slot->warpProfile.reset();
                 }
 
                 if (!slot->warpEnabled) {
-                    ImGui::TextDisabled("(Enable warp to edit corners)");
+                    ImGui::TextDisabled(tr("(Enable warp to edit corners)"));
                 } else {
                     // Canvas with draggable corner handles
                     ImVec2 canvasSize(320.0f, 180.0f);
@@ -343,7 +344,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         ImGui::InvisibleButton(btnId, {20.0f, 20.0f});
 
                         if (ImGui::IsItemHovered()) {
-                            ImGui::SetTooltip("%s (%.3f, %.3f) - drag to move",
+                            ImGui::SetTooltip(tr("%s (%.3f, %.3f) - drag to move"),
                                               kCornerNames[k], *cx, *cy);
                         }
                         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0.5f)) {
@@ -363,7 +364,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     ImGui::SetCursorScreenPos({canvasPos.x, canvasPos.y + canvasSize.y + 4.0f});
 
                     // Numeric precision controls
-                    if (ImGui::TreeNode("Advanced (numeric)")) {
+                    if (ImGui::TreeNode(trLabel("Advanced (numeric)"))) {
                         const char* labels[4] = {"TL", "TR", "BL", "BR"};
                         for (int k = 0; k < 4; ++k) {
                             ImGui::PushStyleColor(ImGuiCol_Text,
@@ -386,49 +387,49 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
             }
 
             // ── Edge Blend Section (v3.4) ───────────────────────────────
-            if (ImGui::CollapsingHeader("Edge Blend###blend")) {
+            if (ImGui::CollapsingHeader(trLabel("Edge Blend###blend"))) {
                 bool blendOn = slot->blendEnabled;
-                if (ImGui::Checkbox("Enable Blend", &blendOn)) {
+                if (ImGui::Checkbox(trLabel("Enable Blend"), &blendOn)) {
                     if (blendOn) mgr->enableBlend(slotId);
                     else         mgr->disableBlend(slotId);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Reset Blend")) {
+                if (ImGui::Button(trLabel("Reset Blend"))) {
                     slot->blendProfile.reset();
                 }
 
                 if (slot->blendEnabled || slot->blendProfile.isActive()) {
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat("Left##bl",   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Left##bl"),   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat("Right##br",  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Right##br"),  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat("Top##bt",    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Top##bt"),    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat("Bottom##bb", &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Bottom##bb"), &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f");
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat("Gamma##bg",  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f");
+                    ImGui::SliderFloat(trLabel("Gamma##bg"),  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f");
                 } else {
-                    ImGui::TextDisabled("(Enable blend to configure edges)");
+                    ImGui::TextDisabled(tr("(Enable blend to configure edges)"));
                 }
             }
 
             // ── Grid Warp Section (v3.4 Lot K) ─────────────────────────────
-            if (ImGui::CollapsingHeader("Grid Warp (4x4)###gridwarp")) {
+            if (ImGui::CollapsingHeader(trLabel("Grid Warp (4x4)###gridwarp"))) {
                 bool gwOn = slot->gridWarpEnabled;
-                if (ImGui::Checkbox("Enable Grid Warp##gwen", &gwOn)) {
+                if (ImGui::Checkbox(trLabel("Enable Grid Warp##gwen"), &gwOn)) {
                     if (gwOn) mgr->enableGridWarp(slotId);
                     else      mgr->disableGridWarp(slotId);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Reset Grid##gwreset")) {
+                if (ImGui::Button(trLabel("Reset Grid##gwreset"))) {
                     slot->gridWarpProfile.reset();
                 }
 
                 if (!slot->gridWarpEnabled) {
-                    ImGui::TextDisabled("(Enable grid warp to edit control points)");
+                    ImGui::TextDisabled(tr("(Enable grid warp to edit control points)"));
                 } else {
-                    if (slot->warpEnabled) ImGui::TextDisabled("(The four corners are used instead: switch off Warp above)");
+                    if (slot->warpEnabled) ImGui::TextDisabled(tr("(The four corners are used instead: switch off Warp above)"));
                     // Canvas: show 4x4 grid of draggable handles on top of the preview
                     ImVec2 canvasSize(320.0f, 180.0f);
                     ImVec2 canvasPos = ImGui::GetCursorScreenPos();
@@ -496,7 +497,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             ImGui::InvisibleButton(btnId, {14.0f, 14.0f});
 
                             if (ImGui::IsItemHovered()) {
-                                ImGui::SetTooltip("(%d,%d) src=(%.3f,%.3f)", r, c, px, py);
+                                ImGui::SetTooltip(tr("(%d,%d) src=(%.3f,%.3f)"), r, c, px, py);
                             }
                             if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0.5f)) {
                                 ImVec2 delta = ImGui::GetIO().MouseDelta;
@@ -513,38 +514,36 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         }
                     }
                     ImGui::SetCursorScreenPos({canvasPos.x, canvasPos.y + canvasSize.y + 4.0f});
-                    ImGui::TextDisabled("Drag handles to warp | Double-click to reset point");
+                    ImGui::TextDisabled(tr("Drag handles to warp | Double-click to reset point"));
                 }
             }
 
             // ── Texture Sharing Output (v3.4 Lot H + Lot N cross-platform) ──
             {
-                char sectionLabel[64];
-                snprintf(sectionLabel, sizeof(sectionLabel), "%s Output###texshare", getTextureShareLabel());
-                if (ImGui::CollapsingHeader(sectionLabel)) {
+                if (ImGui::CollapsingHeader((std::string(getTextureShareLabel()) + "###texshare").c_str())) {
                     if (!isTextureShareAvailable()) {
-                        ImGui::TextDisabled("%s is not included in this version of BBFx: nothing is sent.", getTextureShareLabel());
+                        ImGui::TextDisabled(tr("%s is not included in this version of BBFx: nothing is sent."), getTextureShareLabel());
                     }
                     ImGui::BeginDisabled(!isTextureShareAvailable() && !slot->textureShareEnabled);
                     bool texShareOn = slot->textureShareEnabled;
-                    if (ImGui::Checkbox("Enable##txs", &texShareOn)) {
+                    if (ImGui::Checkbox(trLabel("Enable##txs"), &texShareOn)) {
                         if (texShareOn) {
                             mgr->enableTextureShare(slotId, slot->textureShareSourceName);
-                            ToastSystem::instance().toast(std::string(getTextureShareLabel()) + " enabled on output " + std::to_string(slotId));
+                            ToastSystem::instance().toast(trWith("{} enabled on output {}", std::string(getTextureShareLabel()), slotId));
                         } else {
                             mgr->disableTextureShare(slotId);
-                            ToastSystem::instance().toast(std::string(getTextureShareLabel()) + " disabled on output " + std::to_string(slotId));
+                            ToastSystem::instance().toast(trWith("{} disabled on output {}", std::string(getTextureShareLabel()), slotId));
                         }
                     }
                     ImGui::EndDisabled();
                     if (slot->textureShareEnabled && isTextureShareAvailable()) {
                         ImGui::SameLine();
-                        ImGui::TextColored(ImVec4(0.2f, 1.f, 0.2f, 1.f), "Active");
+                        ImGui::TextColored(ImVec4(0.2f, 1.f, 0.2f, 1.f), tr("Active"));
                     }
                     char nameBuf[128] = {};
                     std::strncpy(nameBuf, slot->textureShareSourceName.c_str(), sizeof(nameBuf) - 1);
                     ImGui::SetNextItemWidth(220.f);
-                    if (ImGui::InputText("Source Name##txsn", nameBuf, sizeof(nameBuf))) {
+                    if (ImGui::InputText(trLabel("Source Name##txsn"), nameBuf, sizeof(nameBuf))) {
                         slot->textureShareSourceName = nameBuf;
                         if (slot->textureShareEnabled && slot->textureSender) {
                             slot->textureSender->setName(slot->textureShareSourceName);

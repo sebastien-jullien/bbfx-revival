@@ -1,4 +1,5 @@
 #include "../ToastSystem.h"
+#include "../../core/Language.h"
 #include "InspectorPanel.h"
 #include "PanelText.h"
 #include "../../core/Animator.h"
@@ -35,7 +36,7 @@ namespace bbfx {
 
 namespace {
 
-constexpr const char* kHandHint = "Double-click: type a value\nRight-click: Timeline, MIDI Learn";
+constexpr const char* kHandHint = trLater("Double-click: type a value\nRight-click: Timeline, MIDI Learn");
 
 bool sTypingStarted = false;      // un double-clic vient d'ouvrir la saisie, à cette image
 
@@ -66,14 +67,21 @@ bool typedOnDoubleClick(T& value, Draw draw) {
     return true;
 }
 
-void rangeTip(const ParamDef& param) {
+/// Nom d'un réglage, tel qu'on le lit : celui de la langue choisie, sinon celui que donne le nœud.
+std::string nameOf(const std::string& type, const ParamDef& param) {
+    if (type == "ControlsNode" && param.name != "knobs") return Language::instance().knobName(param.name, param.displayLabel());
+    auto own = Language::instance().portName(type, param.name);
+    return own != param.name ? own : tr(param.displayLabel());
+}
+
+void rangeTip(const ParamDef& param, const std::string& help) {
     if (!ImGui::IsItemHovered()) return;
     const char* number = param.type == ParamType::INT ? "%.0f" : "%.2f";
     char lowest[32], highest[32];
     std::snprintf(lowest, sizeof(lowest), number, param.minVal);
     std::snprintf(highest, sizeof(highest), number, param.maxVal);
-    ImGui::SetTooltip("%s%s%s [%s - %s]\n%s", param.tooltip.c_str(), param.tooltip.empty() ? "" : "\n\n",
-                      param.name.c_str(), lowest, highest, kHandHint);
+    ImGui::SetTooltip("%s%s%s [%s - %s]\n%s", help.c_str(), help.empty() ? "" : "\n\n",
+                      param.name.c_str(), lowest, highest, tr(kHandHint));
 }
 
 } // namespace
@@ -82,17 +90,17 @@ InspectorPanel::InspectorPanel(sol::state& lua) : mLua(lua) {}
 
 void InspectorPanel::render() {
     sTypingStarted = false;
-    ImGui::Begin("Inspector");
+    ImGui::Begin(trLabel("Inspector"));
 
     if (mSelectedNode.empty()) {
-        ImGui::TextDisabled("No node selected");
+        ImGui::TextDisabled(tr("No node selected"));
         ImGui::End();
         return;
     }
 
     // ── Multi-selection header ───────────────────────────────────────────────
     if (mSelectedNodes.size() > 1) {
-        ImGui::TextColored({1.0f, 0.8f, 0.2f, 1.0f}, "%d nodes selected",
+        ImGui::TextColored({1.0f, 0.8f, 0.2f, 1.0f}, tr("%d nodes selected"),
                            static_cast<int>(mSelectedNodes.size()));
         ImGui::Separator();
         for (auto& name : mSelectedNodes) {
@@ -113,7 +121,7 @@ void InspectorPanel::render() {
             }
 
             if (sameType && !commonType.empty()) {
-                ImGui::TextDisabled("Common type: %s", commonType.c_str());
+                ImGui::TextDisabled(tr("Common type: %s"), Language::instance().nodeName(commonType).c_str());
                 ImGui::Separator();
 
                 // Show float ports of the primary node as editable — changes apply to all
@@ -123,11 +131,11 @@ void InspectorPanel::render() {
                         if (port->isLinkOnly() || pname == "dt" || pname == "beat" || pname == "beatFrac")
                             continue;
                         float val = port->getValue();
-                        std::string label = pname + "##batch";
+                        std::string label = Language::instance().portName(commonType, pname) + "###" + pname + "##batch";
                         const auto [low, high] = primaryNode->inputRange(pname);
                         if (ImGui::SliderFloat(label.c_str(), &val, low, high)) {
                             // Apply to ALL selected nodes
-                            auto compound = std::make_unique<CompoundCommand>("Batch set " + pname);
+                            auto compound = std::make_unique<CompoundCommand>(trWith("Batch set {}", Language::instance().portName(commonType, pname)));
                             for (auto& sn : mSelectedNodes) {
                                 auto* n = animator->getRegisteredNode(sn);
                                 if (n) {
@@ -156,14 +164,15 @@ void InspectorPanel::render() {
 
     auto* node = animator->getRegisteredNode(mSelectedNode);
     if (!node) {
-        ImGui::TextDisabled("Node not found: %s", mSelectedNode.c_str());
+        ImGui::TextDisabled(tr("Node not found: %s"), mSelectedNode.c_str());
         mSelectedNode.clear();
         ImGui::End();
         return;
     }
 
     // ── Header ───────────────────────────────────────────────────────────────
-    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "%s", node->getTypeName().c_str());
+    ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "%s", Language::instance().nodeName(node->getTypeName()).c_str());
+    if (const auto tip = Language::instance().nodeTip(node->getTypeName()); !tip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
     ImGui::SameLine();
     ImGui::TextDisabled("  %s", mSelectedNode.c_str());
     if (!node->getErrorText().empty()) {
@@ -191,7 +200,7 @@ void InspectorPanel::render() {
     // ── FX Stack: Applied Effects (for SceneObjectNode) ─────────────────────
     if (node->getTypeName() == "SceneObjectNode") {
         ImGui::Separator();
-        ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, "Applied Effects");
+        ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, tr("Applied Effects"));
 
         // Tout nœud relié à la sortie `entity` de l'objet agit sur lui.
         std::vector<std::string> fxNodes;
@@ -205,26 +214,24 @@ void InspectorPanel::render() {
         if (ImGui::SmallButton("+##addFx")) {
             ImGui::OpenPopup("QuickApplyFX");
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Add effect to this object");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Add effect to this object"));
         if (ImGui::BeginPopup("QuickApplyFX")) {
             static int qfxCounter = 0;
             auto quickApply = [&](const std::string& typeName) {
                 std::string fxName = Animator::instance()->uniqueNodeName(
                     typeName + "_" + std::to_string(++qfxCounter));
-                auto compound = std::make_unique<CompoundCommand>("Quick apply " + typeName);
+                auto compound = std::make_unique<CompoundCommand>(trWith("Quick apply {}", Language::instance().nodeName(typeName)));
                 compound->add(std::make_unique<CreateNodeCommand>(typeName, fxName, mLua));
                 compound->add(std::make_unique<CreateLinkCommand>(mSelectedNode, "entity", fxName, "entity"));
                 CommandManager::instance().execute(std::move(compound));
             };
-            if (ImGui::MenuItem("PerlinFxNode")) quickApply("PerlinFxNode");
-            if (ImGui::MenuItem("WaveVertexShader")) quickApply("WaveVertexShader");
-            if (ImGui::MenuItem("TextureNode")) quickApply("TextureNode");
-            if (ImGui::MenuItem("MaterialNode")) quickApply("MaterialNode");
+            for (const char* type : {"PerlinFxNode", "WaveVertexShader", "TextureNode", "MaterialNode"})
+                if (ImGui::MenuItem(Language::instance().nodeLabel(type).c_str())) quickApply(type);
             ImGui::EndPopup();
         }
 
         if (fxNodes.empty()) {
-            ImGui::TextDisabled("No effects applied");
+            ImGui::TextDisabled(tr("No effects applied"));
         } else {
             // Drag-reorder support
             static int dragSourceIdx = -1;
@@ -247,7 +254,7 @@ void InspectorPanel::render() {
                     }
                     ImGui::ResetMouseDragDelta();
                 }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Drag to reorder");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Drag to reorder"));
                 ImGui::SameLine();
 
                 // Enable/disable toggle
@@ -258,10 +265,18 @@ void InspectorPanel::render() {
                 }
                 ImGui::SameLine();
 
-                // Type + name
-                ImGui::TextColored({0.7f, 0.7f, 1.0f, 1.0f}, "%s", fxNode->getTypeName().c_str());
-                ImGui::SameLine();
-                ImGui::TextDisabled("%s", fxName.c_str());
+                // Le bouton X garde sa place : le nom du nœud s'abrège, puis celui de sa sorte.
+                const auto& gaps = ImGui::GetStyle();
+                const float room = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("X").x - gaps.FramePadding.x * 2.0f - gaps.ItemSpacing.x;
+                const std::string kind = fitText(Language::instance().nodeName(fxNode->getTypeName()), room);
+                ImGui::TextColored({0.7f, 0.7f, 1.0f, 1.0f}, "%s", kind.c_str());
+                bool reading = ImGui::IsItemHovered();
+                if (const float left = room - ImGui::CalcTextSize(kind.c_str()).x - gaps.ItemSpacing.x; left > ImGui::CalcTextSize("abc..").x) {
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s", fitText(fxName, left).c_str());
+                    reading = reading || ImGui::IsItemHovered();
+                }
+                if (reading) ImGui::SetTooltip("%s", (Language::instance().nodeName(fxNode->getTypeName()) + "\n" + fxName).c_str());
 
                 // Unlink button
                 ImGui::SameLine();
@@ -269,7 +284,7 @@ void InspectorPanel::render() {
                     CommandManager::instance().execute(
                         std::make_unique<DeleteLinkCommand>(mSelectedNode, "entity", fxName, "entity"));
                 }
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Unlink FX");
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Unlink FX"));
 
                 ImGui::PopID();
             }
@@ -295,12 +310,12 @@ void InspectorPanel::render() {
 
             // DAG Priority toggle
             bool dagPri = soNode->isDAGPriority();
-            if (ImGui::Checkbox("DAG Priority", &dagPri)) {
+            if (ImGui::Checkbox(trLabel("DAG Priority"), &dagPri)) {
                 soNode->setDAGPriority(dagPri);
                 soNode->onLinkChanged(); // refresh immediately
             }
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("When ON, DAG animations override gizmo offsets on linked axes.\nWhen OFF, gizmo offsets apply fully on all axes.");
+                ImGui::SetTooltip(tr("When ON, DAG animations override gizmo offsets on linked axes.\nWhen OFF, gizmo offsets apply fully on all axes."));
 
             auto op = soNode->getOffsetPos();
             auto or_ = soNode->getOffsetRot();
@@ -308,21 +323,21 @@ void InspectorPanel::render() {
             bool hasOffset = (op != Ogre::Vector3::ZERO || or_ != Ogre::Vector3::ZERO ||
                               os != Ogre::Vector3::UNIT_SCALE);
             if (hasOffset) {
-                ImGui::TextDisabled("Transform Offsets");
+                ImGui::TextDisabled(tr("Transform Offsets"));
                 // Position
-                ImGui::Text("Pos:   %.2f, %.2f, %.2f", op.x, op.y, op.z);
+                ImGui::Text(tr("Pos:   %.2f, %.2f, %.2f"), op.x, op.y, op.z);
                 ImGui::SameLine();
                 if (ImGui::SmallButton("X##resetPos")) soNode->resetOffsetPos();
                 // Rotation
-                ImGui::Text("Rot:   %.1f, %.1f, %.1f", or_.x, or_.y, or_.z);
+                ImGui::Text(tr("Rot:   %.1f, %.1f, %.1f"), or_.x, or_.y, or_.z);
                 ImGui::SameLine();
                 if (ImGui::SmallButton("X##resetRot")) soNode->resetOffsetRot();
                 // Scale
-                ImGui::Text("Scale: %.2f, %.2f, %.2f", os.x, os.y, os.z);
+                ImGui::Text(tr("Scale: %.2f, %.2f, %.2f"), os.x, os.y, os.z);
                 ImGui::SameLine();
                 if (ImGui::SmallButton("X##resetScl")) soNode->resetOffsetScale();
                 // Global reset
-                if (ImGui::SmallButton("Reset All")) soNode->resetOffsets();
+                if (ImGui::SmallButton(trLabel("Reset All"))) soNode->resetOffsets();
             }
         }
     }
@@ -334,8 +349,8 @@ void InspectorPanel::render() {
 }
 
 void InspectorPanel::renderShot(ShotNode& shot) {
-    if (ImGui::Button("Play")) shot.cue(0.0);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shows this shot now, even while paused.");
+    if (ImGui::Button(trLabel("Play"))) shot.cue(0.0);
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Shows this shot now, even while paused."));
     const auto& kind = shot.getParamSpec()->getParam("kind")->stringVal;
     // Reprendre la vue : tout ce que le geste change revient d'un seul Ctrl+Z.
     const auto change = [&](const char* title, const std::function<void(ShotNode&)>& act) {
@@ -349,26 +364,26 @@ void InspectorPanel::renderShot(ShotNode& shot) {
     };
     const auto take = [&](const char* label, ShotNode::Take which, const char* tip) {
         ImGui::SameLine();
-        if (ImGui::Button(label)) {
+        if (ImGui::Button(trLabel(label))) {
             const auto* camera = shot.getScene()->getCamera("MainCamera");
-            change("Take the view", [&](ShotNode& s) {
+            change(tr("Take the view"), [&](ShotNode& s) {
                 s.takeView(camera->getDerivedPosition(), camera->getDerivedDirection(), camera->getFOVy().valueDegrees(), which);
             });
         }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(tip));
     };
     if (kind == "path") {
-        take("Add this view", ShotNode::Take::Point, "The path goes through where the 3D view is now.");
+        take(trLater("Add this view"), ShotNode::Take::Point, trLater("The path goes through where the 3D view is now."));
         const auto points = shot.getPoints();
         ImGui::SameLine();
         ImGui::BeginDisabled(points.empty());
-        if (ImGui::Button("Clear")) change("Clear the path", [](ShotNode& s) { s.clearPoints(); });
+        if (ImGui::Button(trLabel("Clear"))) change(tr("Clear the path"), [](ShotNode& s) { s.clearPoints(); });
         ImGui::EndDisabled();
-        ImGui::TextDisabled("%d points", static_cast<int>(points.size()));
+        ImGui::TextDisabled(tr("%d points"), static_cast<int>(points.size()));
         return;
     }
-    take("Take this view", ShotNode::Take::Start, "The shot starts where the 3D view is now.");
-    if (kind != "fixed" && kind != "top") take("End here", ShotNode::Take::End, "The shot ends where the 3D view is now.");
+    take(trLater("Take this view"), ShotNode::Take::Start, trLater("The shot starts where the 3D view is now."));
+    if (kind != "fixed" && kind != "top") take(trLater("End here"), ShotNode::Take::End, trLater("The shot ends where the 3D view is now."));
 }
 
 void InspectorPanel::renderOwnControls() {
@@ -376,12 +391,12 @@ void InspectorPanel::renderOwnControls() {
     if (const auto* scene = dynamic_cast<SceneNode*>(node)) {
         const bool shown = scene->isShown();
         ImGui::BeginDisabled(shown || !scene->isEnabled());
-        if (ImGui::Button("Show now")) scene->show();
+        if (ImGui::Button(trLabel("Show now"))) scene->show();
         ImGui::SameLine();
-        if (ImGui::Button("On the next bar")) scene->show(4);
+        if (ImGui::Button(trLabel("On the next bar"))) scene->show(4);
         ImGui::EndDisabled();
         const auto members = SceneNode::members(mSelectedNode);
-        ImGui::TextDisabled("%s, %d nodes", shown ? "On screen" : "Not on screen", static_cast<int>(members.size()));
+        ImGui::TextDisabled(tr("%s, %d nodes"), shown ? tr("On screen") : tr("Not on screen"), static_cast<int>(members.size()));
         return;
     }
     if (auto* shot = dynamic_cast<ShotNode*>(node)) { renderShot(*shot); return; }
@@ -391,7 +406,7 @@ void InspectorPanel::renderOwnControls() {
     const std::string playing = sequencer->getPattern();
     static std::string edited, owner;
     if (owner != mSelectedNode) { owner = mSelectedNode; edited = playing; }
-    ImGui::TextDisabled("Pattern (the one that plays is underlined)");
+    ImGui::TextDisabled(tr("Pattern (the one that plays is underlined)"));
     for (const auto& name : StepSequencerNode::patternNames()) {
         if (ImGui::Selectable(name.c_str(), name == edited, 0, {18.0f, 0.0f})) edited = name;
         if (name == playing) {
@@ -412,7 +427,7 @@ void InspectorPanel::renderOwnControls() {
                 if (auto* s = dynamic_cast<StepSequencerNode*>(Animator::instance()->getRegisteredNode(node))) s->setText(pattern, text);
             };
         };
-        CommandManager::instance().execute(std::make_unique<LambdaCommand>("Pattern " + edited, put(after), put(before)));
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Pattern {}", edited), put(after), put(before)));
     };
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 corner = ImGui::GetCursorScreenPos();
@@ -444,7 +459,7 @@ void InspectorPanel::renderOwnControls() {
             const float wheel = ImGui::GetIO().MouseWheel;
             if (wheel != 0.0f && force > 0) change(track, step, std::clamp(force + (wheel > 0.0f ? 1 : -1), 1, 9));
             ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
-            ImGui::SetTooltip("Track %d, step %d: force %d\nClick: on or off. Wheel: force.", track + 1, step + 1, force);
+            ImGui::SetTooltip(tr("Track %d, step %d: force %d\nClick: on or off. Wheel: force."), track + 1, step + 1, force);
         }
     }
 }
@@ -455,19 +470,29 @@ void InspectorPanel::renderParamSpec() {
     if (!node || !node->getParamSpec()) return;
 
     auto* spec = node->getParamSpec();
-    ImGui::TextDisabled("Parameters");
+    ImGui::TextDisabled(tr("Parameters"));
 
     const std::string nodeType = node->getTypeName();
     // Début des valeurs : après le plus long nom, sans dépasser le milieu du panneau.
     float column = 120.0f;
     for (const auto& param : spec->getParams())
-        column = std::max(column, ImGui::CalcTextSize(param.displayLabel().c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
+        column = std::max(column, ImGui::CalcTextSize(nameOf(nodeType, param).c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
     column = std::min(column, std::max(120.0f, 0.55f * ImGui::GetWindowWidth()));
 
     for (auto& param : spec->getParams()) {
         if (param.hidden) continue;
-        const std::string& label = param.displayLabel();
+        const std::string label = nameOf(nodeType, param);
+        const std::string help = Language::instance().portHelp(nodeType, param.name, param.tooltip);
+        const std::string tip = Language::instance().portTip(nodeType, param.name, param.tooltip);
         std::string id = "##ps_" + param.name;
+        // Un nom plus long que sa colonne est abrégé : il se lit entier au survol.
+        const auto writeName = [&] {
+            const std::string fitted = fitText(label, column - ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x);
+            ImGui::TextUnformatted(fitted.c_str());
+            if (ImGui::IsItemHovered() && (fitted != label || !tip.empty())) ImGui::SetTooltip("%s", fitted == label ? tip.c_str() : (label + (tip.empty() ? "" : "\n") + tip).c_str());
+            ImGui::SameLine(column);
+        };
+        const auto fitButton = [](const std::string& text) { return fitText(text, ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2.0f); };
 
         // v3.5 Lot C: plugin-contributed custom widget hook. If a plugin (via
         // bbfx.ui.registerInspectorWidget, landing in Lot P) registered a
@@ -483,42 +508,40 @@ void InspectorPanel::renderParamSpec() {
         // disabled value text, ignore the type-specific interactive widget. Used
         // for output mirrors (target_entity, material_out, texture_out, etc.).
         if (param.readOnly) {
-            ImGui::Text("%s", label.c_str());
-            ImGui::SameLine(column);
+            writeName();
             std::string display;
             switch (param.type) {
                 case ParamType::FLOAT: display = std::to_string(param.floatVal); break;
                 case ParamType::INT:   display = std::to_string(param.intVal); break;
-                case ParamType::BOOL:  display = param.boolVal ? "true" : "false"; break;
-                default:               display = param.stringVal.empty() ? "(empty)" : param.stringVal; break;
+                case ParamType::BOOL:  display = param.boolVal ? tr("true") : tr("false"); break;
+                default:               display = param.stringVal.empty() ? tr("(empty)") : param.stringVal; break;
             }
             ImGui::TextDisabled("%s", display.c_str());
-            if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s\n(read-only mirror)", param.tooltip.c_str());
+            if (!tip.empty() && ImGui::IsItemHovered()) {
+                ImGui::SetTooltip(tr("%s\n(read-only mirror)"), tip.c_str());
             } else if (ImGui::IsItemHovered()) {
-                ImGui::SetTooltip("%s (read-only mirror)", param.name.c_str());
+                ImGui::SetTooltip(tr("%s (read-only mirror)"), param.name.c_str());
             }
             continue;
         }
 
         // L'objet qui porte celui-ci se choisit dans une liste ; la commande garde sa place à l'image.
         if (const auto* object = dynamic_cast<const SceneObjectNode*>(node); object && param.name == "parent_node") {
-            ImGui::Text("%s", label.c_str());
-            ImGui::SameLine(column);
+            writeName();
             ImGui::SetNextItemWidth(-1.0f);
-            const auto shown = param.stringVal.empty() ? std::string("None") : object->getCarrier() ? param.stringVal : param.stringVal + " (missing)";
+            const auto shown = param.stringVal.empty() ? std::string(tr("(none)")) : object->getCarrier() ? param.stringVal : trWith("{} (missing)", param.stringVal);
             const auto choose = [&](const std::string& carrier) {
                 if (carrier != param.stringVal)
                     CommandManager::instance().execute(std::make_unique<ReparentNodeCommand>(mSelectedNode, carrier));
             };
             if (ImGui::BeginCombo(id.c_str(), shown.c_str())) {
-                if (ImGui::Selectable("None", param.stringVal.empty())) choose("");
+                if (ImGui::Selectable(trLabel("(none)"), param.stringVal.empty())) choose("");
                 for (const auto* other : Animator::instance()->nodesOf<SceneObjectNode>())
                     if (object->canHangFrom(*other) && ImGui::Selectable(other->getName().c_str(), other->getName() == param.stringVal))
                         choose(other->getName());
                 ImGui::EndCombo();
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", param.tooltip.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
             continue;
         }
 
@@ -528,35 +551,33 @@ void InspectorPanel::renderParamSpec() {
 
         switch (param.type) {
             case ParamType::FLOAT: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 ImGui::SetNextItemWidth(-1.0f);
                 if (typedOnDoubleClick(param.floatVal, [&] {
                         return ImGui::SliderFloat(id.c_str(), &param.floatVal, param.minVal, param.maxVal); })) {
                     if (mIsRecording && mRecordValueCb && node->getInputs().contains(param.name))
                         mRecordValueCb(mSelectedNode, param.name, param.floatVal, mCurrentBeat);
                 }
-                rangeTip(param);
+                rangeTip(param, help);
                 portMenu(*node, param.name, param.minVal, param.maxVal);
                 break;
             }
             case ParamType::INT: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 ImGui::SetNextItemWidth(-1.0f);
                 if (typedOnDoubleClick(param.intVal, [&] {
                         return ImGui::SliderInt(id.c_str(), &param.intVal, static_cast<int>(param.minVal), static_cast<int>(param.maxVal)); })) {
                     if (mIsRecording && mRecordValueCb && node->getInputs().contains(param.name))
                         mRecordValueCb(mSelectedNode, param.name, static_cast<float>(param.intVal), mCurrentBeat);
                 }
-                rangeTip(param);
+                rangeTip(param, help);
                 portMenu(*node, param.name, param.minVal, param.maxVal);
                 break;
             }
             case ParamType::BOOL: {
                 ImGui::Checkbox((label + id).c_str(), &param.boolVal);
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
+                if (!tip.empty() && ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", tip.c_str());
                 }
                 portMenu(*node, param.name, 0.0f, 1.0f);
                 break;
@@ -564,18 +585,19 @@ void InspectorPanel::renderParamSpec() {
             case ParamType::STRING:
             case ParamType::MESH:
             case ParamType::SHADER: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 if (param.fileFilter) {
-                    fileField(id, param);
+                    fileField(id, param, tip);
                     break;
                 }
                 ImGui::SetNextItemWidth(-1.0f);
                 // v3.5.2 Sprint S6 Lot W: readOnly = true → render as disabled text
                 // (used for mirrors target_entity / material_out / texture_out / current_texture).
                 if (param.readOnly) {
-                    ImGui::TextDisabled("%s", param.stringVal.empty()
-                                              ? "(empty)" : param.stringVal.c_str());
+                    const std::string whole = param.stringVal.empty() ? tr("(empty)") : param.stringVal;
+                    const auto fitted = fitText(whole, ImGui::GetContentRegionAvail().x);
+                    ImGui::TextDisabled("%s", fitted.c_str());
+                    if (fitted != whole && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.empty() ? whole.c_str() : (whole + "\n" + tip).c_str());
                 } else {
                     char buf[256];
                     std::strncpy(buf, param.stringVal.c_str(), sizeof(buf) - 1);
@@ -584,21 +606,20 @@ void InspectorPanel::renderParamSpec() {
                         param.stringVal = buf;
                     }
                 }
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
+                if (!tip.empty() && ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", tip.c_str());
                 }
                 break;
             }
             case ParamType::TEXTURE: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
-                std::string btnLbl = param.stringVal.empty() ? "(none)" : param.stringVal;
-                if (btnLbl.size() > 20) btnLbl = btnLbl.substr(0, 19) + "~";
+                writeName();
+                std::string btnLbl = param.stringVal.empty() ? tr("(none)") : param.stringVal;
                 std::string popupId = "TexPicker##" + param.name;
                 if (mThumbCache) {
                     ImTextureID thumb = mThumbCache->getThumbnail(param.stringVal);
                     ImGui::Image(thumb, {20, 20}); ImGui::SameLine();
                 }
+                btnLbl = fitButton(btnLbl);
                 if (ImGui::Button((btnLbl + "##btn" + param.name).c_str())) {
                     ImGui::OpenPopup(popupId.c_str());
                     mPickerSearch[0] = '\0';
@@ -608,7 +629,7 @@ void InspectorPanel::renderParamSpec() {
                     mPreviewCurrentTexture.clear();
                 }
                 if (ImGui::BeginPopup(popupId.c_str())) {
-                    ImGui::InputTextWithHint("##texSearch", "Search...", mPickerSearch, sizeof(mPickerSearch));
+                    ImGui::InputTextWithHint("##texSearch", tr("Search..."), mPickerSearch, sizeof(mPickerSearch));
                     const auto& textures = ResourceEnumerator::listTextures();
                     std::string query = mPickerSearch;
                     std::transform(query.begin(), query.end(), query.begin(), ::tolower);
@@ -689,28 +710,29 @@ void InspectorPanel::renderParamSpec() {
             case ParamType::MATERIAL:
             case ParamType::PARTICLE:
             case ParamType::COMPOSITOR: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 // Sans matière choisie, un objet garde celles de son maillage.
-                const char* nothing = param.type != ParamType::MATERIAL ? "(none)"
-                                    : nodeType == "SceneObjectNode" ? "(from the mesh)" : "(no material)";
-                std::string btnLbl2 = param.stringVal.empty() ? nothing : param.stringVal;
-                if (btnLbl2.size() > 24) btnLbl2 = btnLbl2.substr(0, 23) + "~";
+                const char* nothing = param.type != ParamType::MATERIAL ? tr("(none)")
+                                    : nodeType == "SceneObjectNode" ? tr("(from the mesh)") : tr("(no material)");
+                const auto shownItem = [&](const std::string& item) {
+                    return param.type == ParamType::COMPOSITOR ? Language::instance().choiceName("PostProcessNode", item) : item;
+                };
+                const std::string btnLbl2 = fitButton(param.stringVal.empty() ? nothing : shownItem(param.stringVal));
                 std::string popId = "Picker##" + param.name;
                 if (ImGui::Button((btnLbl2 + "##btn" + param.name).c_str())) {
                     ImGui::OpenPopup(popId.c_str());
                     mPickerSearch[0] = '\0';
                 }
                 if (ImGui::BeginPopup(popId.c_str())) {
-                    ImGui::InputTextWithHint("##pickSearch", "Search...", mPickerSearch, sizeof(mPickerSearch));
+                    ImGui::InputTextWithHint("##pickSearch", tr("Search..."), mPickerSearch, sizeof(mPickerSearch));
                     const auto& items = param.type == ParamType::MATERIAL ? ResourceEnumerator::listMaterials()
                                       : param.type == ParamType::PARTICLE ? ResourceEnumerator::listParticleTemplates() : ResourceEnumerator::listCompositors();
                     std::string q = mPickerSearch;
                     std::transform(q.begin(), q.end(), q.begin(), ::tolower);
                     ImGui::BeginChild("##pickList", {250, 200});
                     const auto offer = [&](const std::string& item) {
-                        if (!q.empty() && !containsText(item, q)) return;
-                        if (!ImGui::Selectable(item.empty() ? nothing : item.c_str(), item == param.stringVal)) return;
+                        if (!q.empty() && !containsText(item, q) && !containsText(shownItem(item), q)) return;
+                        if (!ImGui::Selectable(((item.empty() ? nothing : shownItem(item)) + "###" + item).c_str(), item == param.stringVal)) return;
                         ParamValueSnapshot oldS; oldS.type = param.type; oldS.s = param.stringVal;
                         ParamValueSnapshot newS; newS.type = param.type; newS.s = item;
                         CommandManager::instance().execute(std::make_unique<EditParamCommand>(mSelectedNode, param.name, oldS, newS));
@@ -724,19 +746,18 @@ void InspectorPanel::renderParamSpec() {
                 break;
             }
             case ParamType::ENUM: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 ImGui::SetNextItemWidth(-1.0f);
                 if (!param.choices.empty()) {
                     int current = 0;
                     for (int i = 0; i < static_cast<int>(param.choices.size()); i++) {
                         if (param.choices[i] == param.stringVal) { current = i; break; }
                     }
-                    std::string preview = param.choices[current];
+                    std::string preview = Language::instance().choiceName(nodeType, param.choices[current]);
                     if (ImGui::BeginCombo(id.c_str(), preview.c_str())) {
                         for (int i = 0; i < static_cast<int>(param.choices.size()); i++) {
                             bool selected = (i == current);
-                            if (ImGui::Selectable(param.choices[i].c_str(), selected)) {
+                            if (ImGui::Selectable(Language::instance().choiceLabel(nodeType, param.choices[i]).c_str(), selected)) {
                                 ParamValueSnapshot from = preEdit, to = preEdit;
                                 to.s = param.choices[i];
                                 CommandManager::instance().execute(std::make_unique<EditParamCommand>(
@@ -746,19 +767,18 @@ void InspectorPanel::renderParamSpec() {
                         ImGui::EndCombo();
                     }
                 }
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
+                if (!tip.empty() && ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", tip.c_str());
                 }
                 break;
             }
             case ParamType::COLOR: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::ColorEdit3(id.c_str(), param.colorVal,
                     ImGuiColorEditFlags_PickerHueWheel | ImGuiColorEditFlags_DisplayRGB);
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
+                if (!tip.empty() && ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", tip.c_str());
                 }
                 // Color harmonies display
                 {
@@ -786,26 +806,25 @@ void InspectorPanel::renderParamSpec() {
 
                     ImGui::Text("  ");
                     ImGui::SameLine();
-                    ImGui::ColorButton("Comp##h", comp, 0, {16,16});
+                    ImGui::ColorButton(trLabel("Comp##h"), comp, 0, {16,16});
                     if (ImGui::IsItemClicked()) pickColor(cr, cg, cb);
-                    ImGui::SameLine(); ImGui::TextDisabled("Comp");
+                    ImGui::SameLine(); ImGui::TextDisabled(tr("Comp"));
                     ImGui::SameLine();
-                    ImGui::ColorButton("Tri1##h", tri1, 0, {16,16});
+                    ImGui::ColorButton(trLabel("Tri1##h"), tri1, 0, {16,16});
                     if (ImGui::IsItemClicked()) pickColor(t1r, t1g, t1b);
                     ImGui::SameLine();
-                    ImGui::ColorButton("Tri2##h", tri2, 0, {16,16});
+                    ImGui::ColorButton(trLabel("Tri2##h"), tri2, 0, {16,16});
                     if (ImGui::IsItemClicked()) pickColor(t2r, t2g, t2b);
-                    ImGui::SameLine(); ImGui::TextDisabled("Triadic");
+                    ImGui::SameLine(); ImGui::TextDisabled(tr("Triadic"));
                 }
                 break;
             }
             case ParamType::VEC3: {
-                ImGui::Text("%s", label.c_str());
-                ImGui::SameLine(column);
+                writeName();
                 ImGui::SetNextItemWidth(-1.0f);
                 ImGui::DragFloat3(id.c_str(), param.vec3Val, 0.1f);
-                if (!param.tooltip.empty() && ImGui::IsItemHovered()) {
-                    ImGui::SetTooltip("%s", param.tooltip.c_str());
+                if (!tip.empty() && ImGui::IsItemHovered()) {
+                    ImGui::SetTooltip("%s", tip.c_str());
                 }
                 break;
             }
@@ -851,17 +870,21 @@ void InspectorPanel::renderFloatPorts() {
         // Les entrées d'horloge et celles qui désignent un nœud ne se règlent pas.
         if (port->isLinkOnly() || name == "dt" || name == "beat" || name == "beatFrac" || covered(name)) continue;
         shown.emplace_back(name, port);
-        labels = std::max(labels, ImGui::CalcTextSize(name.c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
+        labels = std::max(labels, ImGui::CalcTextSize(Language::instance().portName(node->getTypeName(), name).c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x);
     }
     if (shown.empty()) return;
-    ImGui::TextDisabled("Input Ports");
+    labels = std::min(labels, std::max(80.0f, 0.45f * ImGui::GetWindowWidth()));      // la place d'un curseur, même avec un nom très long
+    ImGui::TextDisabled(tr("Input Ports"));
     for (const auto& [name, port] : shown) {
         const std::string& portName = name;
         const auto sources = animator->getSourceNodes(port);
-        ImGui::Text("%s", portName.c_str());
+        const std::string whole = Language::instance().portName(node->getTypeName(), portName);
+        const std::string fitted = fitText(whole, labels - ImGui::GetCursorPosX() - ImGui::GetStyle().ItemSpacing.x);
+        ImGui::TextUnformatted(fitted.c_str());
         if (ImGui::IsItemHovered()) {
-            std::string tip = node->getPortTooltip(portName);
-            if (!sources.empty()) tip += (tip.empty() ? "" : "\n") + ("Driven by " + sources.front()->getName());
+            std::string tip = Language::instance().portTip(node->getTypeName(), portName, node->getPortTooltip(portName));
+            if (fitted != whole) tip = tip.empty() ? whole : whole + "\n" + tip;
+            if (!sources.empty()) tip += (tip.empty() ? "" : "\n") + trWith("Driven by {}", sources.front()->getName());
             if (!tip.empty()) ImGui::SetTooltip("%s", tip.c_str());
         }
         ImGui::SameLine(labels);
@@ -885,7 +908,7 @@ void InspectorPanel::renderFloatPorts() {
                 return typedOnDoubleClick(v, [&] { return ImGui::SliderFloat(id.c_str(), &v, range->first, range->second); });
             return ImGui::DragFloat(id.c_str(), &v, std::max(0.01f, std::abs(v) * 0.01f));
         });
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", kHandHint);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(kHandHint));
         portMenu(*node, portName, lowest, highest);
         ImGui::SameLine();
         ImGui::SetNextItemWidth(number);
@@ -896,7 +919,7 @@ void InspectorPanel::renderFloatPorts() {
     }
 }
 
-void InspectorPanel::fileField(const std::string& id, const ParamDef& param) {
+void InspectorPanel::fileField(const std::string& id, const ParamDef& param, const std::string& tip) {
     const auto choose = [&](const std::string& path) {
         if (path == param.stringVal) return;
         ParamValueSnapshot before, after;
@@ -917,7 +940,7 @@ void InspectorPanel::fileField(const std::string& id, const ParamDef& param) {
         mTypedFileId.clear();
         choose(mTypedFile);
     }
-    if (!param.tooltip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", param.tooltip.c_str());
+    if (!tip.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tip.c_str());
     ImGui::SameLine();
     if (ImGui::Button(("..." + id).c_str()) && mChooseFileFn)
         if (const auto path = mChooseFileFn(param.fileFilter); !path.empty()) choose(path);
@@ -925,13 +948,13 @@ void InspectorPanel::fileField(const std::string& id, const ParamDef& param) {
 
 void InspectorPanel::portMenu(const AnimationNode& node, const std::string& port, float lowest, float highest) {
     if (!node.getInputs().count(port) || !ImGui::BeginPopupContextItem(("##portMenu_" + port).c_str())) return;
-    if (ImGui::MenuItem("Add to Timeline") && mAddToTimelineCb) mAddToTimelineCb(mSelectedNode, port, lowest, highest);
+    if (ImGui::MenuItem(trLabel("Add to Timeline")) && mAddToTimelineCb) mAddToTimelineCb(mSelectedNode, port, lowest, highest);
     ImGui::Separator();
     auto& midi = MidiLearnManager::instance();
     const auto aims = [&](const MidiLearnTarget& t) { return t.type == "port" && t.nodeName == mSelectedNode && t.portName == port; };
     if (midi.isLearning() && aims(midi.getLearnTarget())) {
-        if (ImGui::MenuItem("Cancel MIDI Learn")) midi.cancelLearn();
-    } else if (ImGui::MenuItem("MIDI Learn")) {
+        if (ImGui::MenuItem(trLabel("Cancel MIDI Learn"))) midi.cancelLearn();
+    } else if (ImGui::MenuItem(trLabel("MIDI Learn"))) {
         MidiLearnTarget target;
         target.type = "port";
         target.nodeName = mSelectedNode;
@@ -941,8 +964,8 @@ void InspectorPanel::portMenu(const AnimationNode& node, const std::string& port
     const auto& bindings = midi.getBindings();
     const auto own = std::find_if(bindings.begin(), bindings.end(), [&](const MidiBinding& b) { return aims(b.target); });
     if (own != bindings.end()) {
-        ImGui::TextDisabled("MIDI: %s#%d ch%d", own->midiType.c_str(), own->number, own->channel);
-        if (ImGui::MenuItem("Clear MIDI Binding")) midi.removeBinding(static_cast<int>(own - bindings.begin()));
+        ImGui::TextDisabled(tr("MIDI: %s#%d ch%d"), own->midiType.c_str(), own->number, own->channel);
+        if (ImGui::MenuItem(trLabel("Clear MIDI Binding"))) midi.removeBinding(static_cast<int>(own - bindings.begin()));
     }
     ImGui::EndPopup();
 }
@@ -997,7 +1020,7 @@ void InspectorPanel::renderEnumPorts() {
         if (!items) continue;
 
         if (!anyEnum) {
-            ImGui::TextDisabled("Enum Ports");
+            ImGui::TextDisabled(tr("Enum Ports"));
             anyEnum = true;
         }
 
@@ -1006,10 +1029,13 @@ void InspectorPanel::renderEnumPorts() {
         if (current >= itemCount) current = itemCount - 1;
 
         std::string label = "##enum_" + portName;
-        ImGui::Text("%s", portName.c_str());
-        ImGui::SameLine(std::max(80.0f, ImGui::CalcTextSize(portName.c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x));
+        const std::string shownName = Language::instance().portName(node->getTypeName(), portName);
+        ImGui::TextUnformatted(shownName.c_str());
+        ImGui::SameLine(std::max(80.0f, ImGui::CalcTextSize(shownName.c_str()).x + ImGui::GetStyle().WindowPadding.x + ImGui::GetStyle().ItemSpacing.x));
         ImGui::SetNextItemWidth(std::min(150.0f, ImGui::GetContentRegionAvail().x));
-        if (ImGui::Combo(label.c_str(), &current, items, itemCount)) {
+        std::string shownItems;
+        for (int i = 0; i < itemCount; ++i) shownItems += Language::instance().choiceName(node->getTypeName(), items[i]) + '\0';
+        if (ImGui::Combo(label.c_str(), &current, shownItems.c_str())) {
             CommandManager::instance().execute(std::make_unique<EditPortValueCommand>(
                 mSelectedNode, portName, port->getValue(), static_cast<float>(current)));
         }
@@ -1035,17 +1061,17 @@ void InspectorPanel::renderLuaEditor() {
 
     if (luaNode->isHeld()) {
         ImGui::PushTextWrapPos();
-        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "This code was never allowed on this PC and does not run. It could read, change and delete your files.");
+        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, tr("This code was never allowed on this PC and does not run. It could read, change and delete your files."));
         ImGui::PopTextWrapPos();
-        if (ImGui::Button("Allow this code")) {
+        if (ImGui::Button(trLabel("Allow this code"))) {
             luaNode->setSource(mLua, std::string(luaNode->getSource()));
             KnownCode::instance().keep();
         }
     }
-    ImGui::TextDisabled("Lua Source");
+    ImGui::TextDisabled(tr("Lua Source"));
     if (mLuaModified) {
         ImGui::SameLine();
-        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "(modified)");
+        ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, tr("(modified)"));
     }
 
     // Le texte grandit avec la saisie.
@@ -1060,7 +1086,7 @@ void InspectorPanel::renderLuaEditor() {
 
     if (ImGui::IsItemEdited()) mLuaModified = true;
 
-    if (ImGui::Button("Apply") && mLuaModified) {
+    if (ImGui::Button(trLabel("Apply")) && mLuaModified) {
         const auto apply = [this, name = mSelectedNode](const std::string& source) {
             auto* target = dynamic_cast<LuaAnimationNode*>(Animator::instance()->getRegisteredNode(name));
             if (target) mLuaError = target->setSource(mLua, source) ? std::string() : target->getErrorText();
@@ -1068,7 +1094,7 @@ void InspectorPanel::renderLuaEditor() {
         const std::string before = luaNode->getSource();    // NOLINT : une copie, `apply` le remplace
         apply(mLuaSource);
         if (mLuaError.empty())
-            CommandManager::instance().execute(std::make_unique<LambdaCommand>("Edit code of '" + mSelectedNode + "'",
+            CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Edit code of '{}'", mSelectedNode),
                 [apply, source = mLuaSource] { apply(source); }, [apply, before] { apply(before); }));
         mLuaModified = !mLuaError.empty();   // un code refusé reste à l'écran
     }
@@ -1085,15 +1111,15 @@ void InspectorPanel::renderRenameDelete() {
     }
 
     const auto& style = ImGui::GetStyle();
-    const float after = ImGui::CalcTextSize("Name").x + ImGui::CalcTextSize("Delete").x + 2.0f * style.FramePadding.x
+    const float after = ImGui::CalcTextSize(tr("Name")).x + ImGui::CalcTextSize(tr("Delete")).x + 2.0f * style.FramePadding.x
                       + style.ItemInnerSpacing.x + style.ItemSpacing.x;
     ImGui::SetNextItemWidth(std::clamp(ImGui::GetContentRegionAvail().x - after, 60.0f, 180.0f));
-    if (ImGui::InputText("Name##rename", nameBuf, sizeof(nameBuf),
+    if (ImGui::InputText(trLabel("Name##rename"), nameBuf, sizeof(nameBuf),
             ImGuiInputTextFlags_EnterReturnsTrue)) {
         std::string newName(nameBuf);
         if (Animator::instance()->getRegisteredNode(newName)) {
             if (newName != mSelectedNode)
-                ToastSystem::instance().toast("'" + newName + "' already exists", ToastSeverity::Warning);
+                ToastSystem::instance().toast(trWith("'{}' already exists", newName), ToastSeverity::Warning);
         } else if (!newName.empty()) {
             CommandManager::instance().execute(
                 std::make_unique<RenameNodeCommand>(mSelectedNode, newName));
@@ -1102,20 +1128,20 @@ void InspectorPanel::renderRenameDelete() {
 
     ImGui::SameLine();
     ImGui::PushStyleColor(ImGuiCol_Button, {0.6f, 0.0f, 0.0f, 1.0f});
-    if (ImGui::Button("Delete")) {
+    if (ImGui::Button(trLabel("Delete"))) {
         ImGui::OpenPopup("ConfirmDelete");
     }
     ImGui::PopStyleColor();
 
-    if (ImGui::BeginPopupModal("ConfirmDelete", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Delete node '%s'?", mSelectedNode.c_str());
+    if (ImGui::BeginPopupModal(trLabel("ConfirmDelete"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::Text(tr("Delete node '%s'?"), mSelectedNode.c_str());
         ImGui::Separator();
-        if (ImGui::Button("Yes", {80, 0})) {
+        if (wideButton(trLabel("Yes"), 80.0f)) {
             mDeleteFn(std::exchange(mSelectedNode, {}));
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", {80, 0})) {
+        if (wideButton(trLabel("Cancel"), 80.0f)) {
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();

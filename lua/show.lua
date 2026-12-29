@@ -147,6 +147,7 @@ local KNOBS = { "Energy", "Speed", "Density", "Color", "Camera", "Light", "Defor
 --- `options` : about, colors (quatre jeux de couleurs), start (valeur de départ d'une commande, 0,5 d'office).
 --- Rend le show et sa scène ; le fichier se termine par `return show:pack("Scenes", { mots })`.
 function Show.stage(name, options)
+    options = options or {}
     local show = Show.new(name, options)
     local stage = show:scene("stage")
     local knobs = {}
@@ -155,7 +156,7 @@ function Show.stage(name, options)
         table.insert(knobs, { knob, start })
     end
     stage:knobs(knobs)
-    stage:palette("colors", options.colors)
+    stage:palette("colors", options.colors or { "violet", "ocean", "sunset", "steel" })
     show:link("controls.color", "colors.place")
     stage:add("MusicNode", "music", { kick_fall = 0.2, snare_fall = 0.2 })
     return show, stage
@@ -224,9 +225,10 @@ function Show:group(title, comment, nodes)
 end
 
 --- Pose dans ce show un contenu de la bibliothèque, dont les nœuds s'appellent ensuite `name/nœud` : une scène
---- (`lua/scenes/<name>.lua`), ou un effet (`lua/presets/<name>.lua`) dans la scène `into`. Rend le nom de sa scène.
-function Show:include(name, into)
-    local pack = require((into and "presets." or "scenes.") .. name)
+--- (`lua/scenes/<name>.lua`), ou un effet (`lua/presets/<name>.lua`) dans la scène `into`. `pack` : ce contenu, s'il
+--- est déjà lu. Rend le nom de sa scène.
+function Show:include(name, into, pack)
+    pack = pack or require((into and "presets." or "scenes.") .. name)
     local stage = into and into.id
     local function full(node) return node == "time" and node or name .. "/" .. node end
     for _, n in ipairs(pack.nodes) do

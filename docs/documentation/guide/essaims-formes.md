@@ -4,138 +4,138 @@ Ces nœuds fabriquent de la matière qui bouge en musique : des milliers d'objet
 
 | Pour obtenir… | Crée |
 |---|---|
-| des milliers de copies d'un objet | un `SwarmNode` |
-| de la fumée, des étincelles, une galaxie | un `GpuParticleNode` |
-| un titre en relief | un `TextNode` |
-| des rubans de lumière | un `RibbonNode` |
-| des gouttes de métal, une fractale, un corail | un `SculptNode` |
-| un objet qui se tord, fond ou éclate | un `DeformNode`, relié à l'objet |
+| des milliers de copies d'un objet | un nœud **Essaim** |
+| de la fumée, des étincelles, une galaxie | un nœud **Grains** |
+| un titre en relief | un nœud **Texte 3D** |
+| des rubans de lumière | un nœud **Rubans** |
+| des gouttes de métal, une fractale, un corail | un nœud **Forme sculptée** |
+| un objet qui se tord, fond ou éclate | un nœud **Déformation**, relié à l'objet |
 
 ## Les faire suivre la musique
 
 Trois moyens, du plus simple au plus précis :
 
-- monte leur réglage **Sound** : chaque copie, chaque lettre, chaque ruban suit alors sa propre note. Aucun lien à faire ;
-- relie `kick` d'un [MusicNode](musique.md#relier-la-musique-au-graphe) à l'entrée faite pour les coups : `burst` pour un essaim ou un texte, `blow` pour les particules, par un `MapperNode` si l'effet est trop faible ;
-- monte **Hits** sur une forme ou une déformation : elle saute à chaque grosse caisse, sans lien.
+- monte leur réglage **Son** : chaque copie, chaque lettre, chaque ruban suit alors sa propre note. Aucun lien à faire ;
+- relie **Kick** d'un nœud [Musique](musique.md#relier-la-musique-au-graphe) à l'entrée faite pour les coups : **Éclatement** pour un essaim ou un texte, **Souffle** pour les particules, par un nœud **Conversion de plage** si l'effet est trop faible ;
+- monte **Coups** sur une forme ou une déformation : elle saute à chaque grosse caisse, sans lien.
 
 ## Un essaim
 
-Un `SwarmNode` pose jusqu'à 20 000 copies d'un modèle.
+Un nœud **Essaim** pose jusqu'à 20 000 copies d'un modèle.
 
-1. Choisis le modèle à copier avec **Model**, puis leur nombre avec **Copies**.
-2. Choisis leur disposition avec **Layout**.
-3. Règle **Size**, la largeur de l'ensemble, et **Copy size**, la taille de chaque copie.
-4. Monte **Sound** : les copies dansent.
+1. Choisis le modèle à copier avec **Modèle 3D**, puis leur nombre avec **Nombre**.
+2. Choisis leur disposition avec **Disposition**.
+3. Règle **Taille**, la largeur de l'ensemble, et **Taille des copies**, la taille de chaque copie.
+4. Monte **Son** : les copies dansent.
 
 ![Seize cents copies d'un cube, disposées en boule.](../images/essaim.webp)
 *Seize cents copies d'un cube, disposées en boule.*
 
-| **Layout** | Disposition |
+| **Disposition** | Disposition |
 |---|---|
-| `grid`, `wall` | Un sol, un mur. |
-| `sphere`, `ring`, `cloud` | Une boule, un anneau, un nuage. |
-| `helix`, `tunnel` | Une spirale, un tunnel. |
-| `model` | À la surface d'un autre modèle, choisi par **Shape model**. |
-| `text` | En forme de mot, écrit dans **Text**. |
-| `picture` | Sur les parties claires d'une image, choisie par **Shape picture**. |
+| **Grille**, **Mur** | Un sol, un mur. |
+| **Sphère**, **Anneau**, **Nuage** | Une boule, un anneau, un nuage. |
+| **Hélice**, **Tunnel** | Une spirale, un tunnel. |
+| **Modèle 3D** | À la surface d'un autre modèle, choisi par **Surface**. |
+| **Texte** | En forme de mot, écrit dans **Mots**. |
+| **Image** | Sur les parties claires d'une image, choisie par **Image de la forme**. |
 
 ### Passer d'une forme à l'autre
 
-**Second layout** donne une deuxième disposition. **Passage** mène de la première, à 0, à la seconde, à 1. Relie-le à une courbe, à un curseur ou à une enveloppe : une statue devient un mot.
+**Seconde disposition** donne une deuxième disposition. **Passage** mène de la première, à 0, à la seconde, à 1. Relie-le à une courbe, à un curseur ou à une enveloppe : une statue devient un mot.
 
 ### Leurs mouvements
 
 | Réglage | Effet |
 |---|---|
-| **Moves** | Ce qui bouge : la hauteur (`height`), la position (`lift`) ou la taille (`size`). |
-| **Order** | Quelle copie entend les graves, laquelle les aigus. |
-| **Wave**, **Waves**, **Wave speed** | Une vague qui traverse l'essaim. |
-| **Noise** | Un mouvement irrégulier. |
-| **Spin**, **Spin with the sound** | Chaque copie tourne sur elle-même. |
-| **Appeared** | De 0 à 1, les copies arrivent l'une après l'autre. |
-| **Burst** | Les projette loin du centre. |
+| **Ce que le son bouge** | Ce qui bouge : la hauteur (**Hauteur**), la position (**Élévation**) ou la taille (**Taille**). |
+| **Ordre** | Quelle copie entend les graves, laquelle les aigus. |
+| **Vague**, **Répétitions de la vague**, **Vitesse de la vague** | Une vague qui traverse l'essaim. |
+| **Bruit** | Un mouvement irrégulier. |
+| **Rotation**, **Rotation au son** | Chaque copie tourne sur elle-même. |
+| **Part apparue** | De 0 à 1, les copies arrivent l'une après l'autre. |
+| **Éclatement** | Les projette loin du centre. |
 
 ### Leur aspect
 
-**Material** choisit la matière, **Color** et **Second color** les teintes. **Light with movement** allume les copies là où elles bougent.
+**Matière** choisit la matière, **Couleur** et **Seconde couleur** les teintes. **Halo selon le mouvement** allume les copies là où elles bougent.
 
-Relie une vidéo à `material_source` : elle habille les copies. Avec **Picture on** sur `the swarm`, chaque copie en montre un morceau, et l'essaim devient un écran.
+Relie une vidéo à **Source de la matière** : elle habille les copies. Avec **Pose de l'image** sur **Sur tout l'essaim**, chaque copie en montre un morceau, et l'essaim devient un écran.
 
 ## Des particules par centaines de milliers
 
-Un `GpuParticleNode` calcule jusqu'à 500 000 grains sur la carte graphique. Pour les petits effets de fumée ou de feu, les [systèmes de particules](particules.md) prêts à l'emploi suffisent.
+Un nœud **Grains** calcule jusqu'à 500 000 grains sur la carte graphique. Pour les petits effets de fumée ou de feu, les [systèmes de particules](particules.md) prêts à l'emploi suffisent.
 
 ![Deux cent mille grains, nés en spirale.](../images/galaxie.webp)
 *Deux cent mille grains, nés en spirale.*
 
 | Réglage | Effet |
 |---|---|
-| **Particles** | Leur nombre. |
-| **Born from** | Où elles naissent : un point, une boule, un anneau, une boîte, une spirale de galaxie… |
-| **Life**, **Speed** | Leur durée de vie, en secondes, et leur vitesse au départ. À 0, **Life** les rend éternelles. |
-| **Shape**, **Second shape**, **Passage** | Les formes qu'elles prennent, et le passage de l'une à l'autre. |
-| **Hold** | Combien elles tiennent à cette forme. À 0, elles s'échappent. |
-| **Flow** | Les emporte comme de la fumée. |
-| **Swirl**, **Pull**, **Gravity** | Les fait tourner, les attire, les fait tomber. |
-| **Grain**, **Trail** | La taille d'un grain, et sa traînée. |
-| **Look** | `light` s'additionne, `dust` recouvre, `beads` donne de petites billes éclairées. |
+| **Nombre** | Combien de grains. |
+| **Lieu de naissance** | Où elles naissent : un point, une boule, un anneau, une boîte, une spirale de galaxie… |
+| **Durée de vie**, **Vitesse** | Leur durée de vie, en secondes, et leur vitesse au départ. À 0, **Durée de vie** les rend éternelles. |
+| **Forme**, **Seconde forme**, **Passage** | Les formes qu'elles prennent, et le passage de l'une à l'autre. |
+| **Maintien** | Combien elles tiennent à cette forme. À 0, elles s'échappent. |
+| **Courant** | Les emporte comme de la fumée. |
+| **Tourbillon**, **Attraction**, **Gravité** | Les fait tourner, les attire, les fait tomber. |
+| **Grain**, **Traînée** | La taille d'un grain, et sa traînée. |
+| **Aspect** | **Lumière** s'additionne, **Poussière** recouvre, **Perles** donne de petites billes éclairées. |
 
-Relie un objet à `source` pour qu'elles en naissent, ou à `pull_to` pour qu'elles tournent autour.
+Relie un objet à **Source** pour qu'elles en naissent, ou à **Point d'attraction** pour qu'elles tournent autour.
 
 ## Un titre en relief
 
-Un `TextNode` écrit en lettres solides.
+Un nœud **Texte 3D** écrit en lettres solides.
 
-1. Écris ton mot dans **Text**. `\n` passe à la ligne.
-2. Choisis la police avec **Font** : `Anton-Regular.ttf`, `Orbitron.ttf` ou `SpaceGrotesk.ttf`. Pour la tienne, donne le chemin de son fichier `.ttf` ou `.otf`.
-3. Règle **Size** et **Depth**, la hauteur et l'épaisseur.
-4. Fais entrer les lettres : **Entrance** choisit comment, **Appeared** les amène une à une, de 0 à 1.
+1. Écris ton mot dans **Texte**. `\n` passe à la ligne.
+2. Choisis la police avec **Police** : `Anton-Regular.ttf`, `Orbitron.ttf` ou `SpaceGrotesk.ttf`. Pour la tienne, donne le chemin de son fichier `.ttf` ou `.otf`.
+3. Règle **Taille** et **Profondeur**, la hauteur et l'épaisseur.
+4. Fais entrer les lettres : **Entrée des lettres** choisit comment, **Part apparue** les amène une à une, de 0 à 1.
 
-Une vidéo reliée à `material_source` remplit les lettres.
+Une vidéo reliée à **Source de la matière** remplit les lettres.
 
 ![Un titre en or, sur un sol miroir.](../images/titre.webp)
 *Un titre en or, sur un sol miroir.*
 
 ## Des rubans
 
-Un `RibbonNode` trace des rubans de lumière. **Path** choisit leur chemin : `drift`, `knot`, `spiral`, `orbit` ou `wave`. Relie un objet à `follow` pour qu'ils le suivent.
+Un nœud **Rubans** trace des rubans de lumière. **Trajet** choisit leur chemin : **Dérive**, **Entrelacs**, **Spirale**, **Orbite** ou **Vague**. Relie un objet à **Suivre** pour qu'ils le suivent.
 
-**Length** règle leur longueur, en battements ; **Width**, leur largeur ; **Taper** finit la queue en pointe ; **Pulse** y fait courir des grains de lumière.
+**Longueur** règle leur longueur, en battements ; **Largeur**, leur largeur ; **Affinage** finit la queue en pointe ; **Pulsation** y fait courir des grains de lumière.
 
-![Douze rubans sur le chemin knot.](../images/rubans.webp)
-*Douze rubans sur le chemin knot.*
+![Douze rubans sur le trajet Entrelacs.](../images/rubans.webp)
+*Douze rubans sur le trajet Entrelacs.*
 
 ## Des formes sculptées
 
-Un `SculptNode` calcule une forme qui n'existe dans aucun fichier : `drops`, `spikes`, `maze`, `knot`, `tower`, `rings`, `lattice`, `coral`, `bulb`, `sponge`, `tunnel`, `gem`.
+Un nœud **Forme sculptée** calcule une forme qui n'existe dans aucun fichier : **Gouttes**, **Pointes**, **Labyrinthe**, **Entrelacs**, **Tour**, **Anneaux**, **Treillis**, **Corail**, **Bulbe**, **Éponge**, **Tunnel**, **Gemme**.
 
-**Form** la transforme, **Detail** la découpe plus finement, **Melting** fait fondre les gouttes entre elles.
+**Forme variable** la transforme, **Détail** la découpe plus finement, **Fonte** fait fondre les gouttes entre elles.
 
-![La forme drops, avec la matière Chrome.](../images/sculpture.webp)
-*La forme drops, avec la matière Chrome.*
+![La forme Gouttes, avec la matière Chrome.](../images/sculpture.webp)
+*La forme Gouttes, avec la matière Chrome.*
 
-> C'est le nœud le plus lourd de BBFx. Si l'image ralentit, baisse **Quality**. Le [Performance Meter](vitesse.md) montre ce qu'il coûte.
+> C'est le nœud le plus lourd de BBFx. Si l'image ralentit, baisse **Qualité**. La fenêtre [Performances](vitesse.md) montre ce qu'il coûte.
 
 ## Déformer un objet
 
-1. Crée un `DeformNode` et relie-le à l'objet, comme une image ou une matière.
-2. Choisis la déformation avec **Shape**.
-3. Monte **Amount**.
+1. Crée un nœud **Déformation** et relie-le à l'objet, comme une image ou une matière.
+2. Choisis la déformation avec **Sorte**.
+3. Monte **Intensité**.
 
-![Un buste coupé en tranches par slices.](../images/deforme.webp)
-*Un buste coupé en tranches par slices.*
+![Un buste coupé en tranches, avec la sorte Tranches.](../images/deforme.webp)
+*Un buste coupé en tranches, avec la sorte Tranches.*
 
-| **Shape** | L'objet… |
+| **Sorte** | L'objet… |
 |---|---|
-| `twist` | se tord sur sa hauteur. |
-| `sway` | se balance. |
-| `melt` | fond comme une bougie. |
-| `slices` | se coupe en tranches qui glissent. |
-| `shatter` | éclate en morceaux. |
-| `breathe` | gonfle et respire. |
-| `ripple` | se couvre d'ondes. |
+| **Torsion** | se tord sur sa hauteur. |
+| **Balancement** | se balance. |
+| **Fonte** | fond comme une bougie. |
+| **Tranches** | se coupe en tranches qui glissent. |
+| **Éclats** | éclate en morceaux. |
+| **Respiration** | gonfle et respire. |
+| **Ondes** | se couvre d'ondes. |
 
-**Detail** règle le nombre de tranches, de morceaux ou de vagues. **Sound** et **Hits** la font suivre la musique.
+**Détail** règle le nombre de tranches, de morceaux ou de vagues. **Son** et **Coups** la font suivre la musique.
 
 > La [galerie](../demarrer/galerie.md) a des effets prêts pour chacun de ces nœuds. Ajoute-en un à ton projet, puis regarde comment il est fait : c'est la meilleure leçon.

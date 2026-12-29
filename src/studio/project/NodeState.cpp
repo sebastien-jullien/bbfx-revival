@@ -1,4 +1,5 @@
 #include "NodeState.h"
+#include "../../core/Language.h"
 
 #include "../NodeTypeRegistry.h"
 #include "../nodes/MissingNode.h"
@@ -54,16 +55,16 @@ std::vector<std::string> missingResources(const AnimationNode& node) {
         bool found = true;
         const char* what = "";
         switch (p.type) {
-            case ParamType::MESH:     what = "mesh";     found = known(Ogre::MeshManager::getSingleton()); break;
-            case ParamType::TEXTURE:  what = "texture";  found = known(Ogre::TextureManager::getSingleton()); break;
-            case ParamType::MATERIAL: what = "material"; found = Ogre::MaterialManager::getSingleton().resourceExists(name, Ogre::RGN_AUTODETECT)
+            case ParamType::MESH:     what = trLater("mesh '{}' not found");     found = known(Ogre::MeshManager::getSingleton()); break;
+            case ParamType::TEXTURE:  what = trLater("texture '{}' not found");  found = known(Ogre::TextureManager::getSingleton()); break;
+            case ParamType::MATERIAL: what = trLater("material '{}' not found"); found = Ogre::MaterialManager::getSingleton().resourceExists(name, Ogre::RGN_AUTODETECT)
                                                               || known(Ogre::TextureManager::getSingleton()); break;
-            case ParamType::PARTICLE: what = "particle template";
+            case ParamType::PARTICLE: what = trLater("particle template '{}' not found");
                                       found = Ogre::ParticleSystemManager::getSingleton().getTemplate(name) != nullptr; break;
-            case ParamType::SHADER:   what = "shader";   found = groups.resourceExistsInAnyGroup(name); break;
+            case ParamType::SHADER:   what = trLater("shader '{}' not found");   found = groups.resourceExistsInAnyGroup(name); break;
             default: break;
         }
-        if (!found) missing.push_back(std::string(what) + " '" + name + "' not found");
+        if (!found) missing.push_back(trWith(what, name));
     }
     return missing;
 }
@@ -144,11 +145,11 @@ static void checkSettings(const AnimationNode& node, const json& settings) {
         const auto* param = spec ? spec->getParam(name) : nullptr;
         if (param && param->type == ParamType::ENUM && value.is_string()
             && std::find(param->choices.begin(), param->choices.end(), value.get<std::string>()) == param->choices.end())
-            throw std::runtime_error("\"" + name + "\" cannot be \"" + value.get<std::string>() + "\"");
+            throw std::runtime_error(trWith("\"{}\" cannot be \"{}\"", name, value.get<std::string>()));
         if (param) continue;
         const auto& inputs = node.getInputs();
         if (!inputs.count(name) && !inputs.count(name + ".x") && !inputs.count(name + ".r"))
-            throw std::runtime_error("it has no setting called \"" + name + "\"");
+            throw std::runtime_error(trWith("it has no setting called \"{}\"", name));
     }
 }
 
@@ -186,12 +187,12 @@ AnimationNode* restoreNode(const json& saved, const std::string& name, sol::stat
     try {
         if (auto* node = createNode(saved, name, lua)) return node;
         const auto type = saved.value("type", std::string());
-        problem = NodeTypeRegistry::instance().getType(type) ? "could not be created"
-                                                             : "unknown node type '" + type + "'";
+        problem = NodeTypeRegistry::instance().getType(type) ? std::string(tr("could not be created"))
+                                                             : trWith("unknown node type '{}'", type);
     } catch (const std::exception& e) {
         problem = e.what();
     } catch (...) {
-        problem = "could not be created";
+        problem = tr("could not be created");
     }
     auto* animator = Animator::instance();
     const auto stage = stageOf(saved);

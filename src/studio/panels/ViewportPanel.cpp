@@ -1,4 +1,5 @@
 #include "ViewportPanel.h"
+#include "../../core/Language.h"
 #include "../../core/Animator.h"
 #include "../../core/ParamSpec.h"
 #include "../../core/Stage.h"
@@ -139,7 +140,7 @@ std::string ViewportPanel::objectUnderDrop(const ImVec2& imageMin, const ImVec2&
 }
 
 void ViewportPanel::render() {
-    ImGui::Begin("Viewport", nullptr,
+    ImGui::Begin(trLabel("Viewport"), nullptr,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
 
     ImVec2 panelSize = ImGui::GetContentRegionAvail();
@@ -153,10 +154,10 @@ void ViewportPanel::render() {
     auto& show = ShowCamera::instance();
     if (const auto* shot = show.getShot(mEngine->getShownCamera()->getSceneManager())) {
         ImGui::SameLine();
-        const std::string label = (show.isFree() ? std::string("Free camera") : "Shot: " + shot->getName()) + "###show_camera";
+        const std::string label = (show.isFree() ? std::string(tr("Free camera")) : trWith("Shot: {}", shot->getName())) + "###show_camera";
         if (ImGui::SmallButton(label.c_str())) show.setFree(!show.isFree());
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", show.isFree() ? "You are holding the camera. Click to see what the show sees."
-                                                                          : "The show holds the camera. Click, or move the view, to take it.");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", show.isFree() ? tr("You are holding the camera. Click to see what the show sees.")
+                                                                          : tr("The show holds the camera. Click, or move the view, to take it."));
     }
 
     // Sync toolbar state to grid
@@ -177,7 +178,7 @@ void ViewportPanel::render() {
         const CoveringPart part(static_cast<float>(mLastWidth), static_cast<float>(mLastHeight), panelSize.x, panelSize.y);
         ImGui::Image(texId, panelSize, part.from, part.to);
     } else {
-        ImGui::TextDisabled("(OGRE RenderTexture not ready)");
+        ImGui::TextDisabled(tr("(OGRE RenderTexture not ready)"));
     }
 
     // Store viewport image rect for picking during drag-drop
@@ -427,9 +428,9 @@ void ViewportPanel::render() {
         auto* _anim488 = Animator::instance(); // C6 — garde null
         auto* selectedNode = (selectedName.empty() || !_anim488) ? nullptr : _anim488->getRegisteredNode(selectedName);
 
-        if (ImGui::BeginMenu("Apply FX")) {
+        if (ImGui::BeginMenu(trLabel("Apply FX"))) {
             for (auto& fxType : {"PerlinFxNode", "ShaderFxNode", "WaveVertexShader"}) {
-                if (ImGui::MenuItem(fxType)) {
+                if (ImGui::MenuItem(Language::instance().nodeLabel(fxType).c_str())) {
                     if (mCreateNodeFn && !selectedName.empty())
                         mCreateNodeFn(fxType, "", selectedName);
                 }
@@ -437,23 +438,23 @@ void ViewportPanel::render() {
             ImGui::EndMenu();
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Duplicate", "Ctrl+D")) {
+        if (ImGui::MenuItem(trLabel("Duplicate"), trKeys("Ctrl+D"))) {
             if (mDuplicateFn && !selectedName.empty())
                 mDuplicateFn(selectedName);
         }
-        if (ImGui::MenuItem("Delete", "Del")) {
+        if (ImGui::MenuItem(trLabel("Delete"), trKeys("Del"))) {
             if (!selectedName.empty())
                 mDeleteFn(selectedName);
         }
-        if (ImGui::MenuItem("Focus", "F")) {
+        if (ImGui::MenuItem(trLabel("Focus"), "F")) {
             focusSelected();
         }
         ImGui::Separator();
         if (selectedNode) {
             bool vis = selectedNode->isUserVisible();
-            if (ImGui::MenuItem(vis ? "Hide" : "Show", "H")) toggleNodesVisible({selectedName});
+            if (ImGui::MenuItem(vis ? trLabel("Hide") : trLabel("Show"), "H")) toggleNodesVisible({selectedName});
             bool locked = selectedNode->isLocked();
-            if (ImGui::MenuItem(locked ? "Unlock" : "Lock")) {
+            if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) {
                 selectedNode->setLocked(!locked);
             }
         }
@@ -462,7 +463,7 @@ void ViewportPanel::render() {
 
     placeMenu();
     if (ImGui::BeginPopup("ViewportAddMenu")) {
-        if (ImGui::BeginMenu("Add Object")) {
+        if (ImGui::BeginMenu(trLabel("Add Object"))) {
             for (const auto& mesh : ResourceEnumerator::listMeshes()) {
                 if (ImGui::MenuItem(mesh.c_str())) {
                     const auto dropPos = viewportDropPosition(mMenuAt.x, mMenuAt.y);
@@ -487,9 +488,9 @@ void ViewportPanel::render() {
             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing |
             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoInputs);
-        ImGui::Text("%.0f FPS", ImGui::GetIO().Framerate);
+        ImGui::Text(tr("%.0f FPS"), ImGui::GetIO().Framerate);
         ImGui::Text("%u\xc3\x97%u", mPendingW, mPendingH);
-        ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, "Design Mode");
+        ImGui::TextColored({0.0f, 1.0f, 1.0f, 1.0f}, tr("Design Mode"));
         ImGui::End();
         ImGui::PopStyleVar();
     }

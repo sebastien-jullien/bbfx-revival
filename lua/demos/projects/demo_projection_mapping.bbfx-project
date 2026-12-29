@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-27T10:30:57Z",
+  "created": "2026-12-28T07:52:11Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -162,7 +162,7 @@
           "position.z": 0.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.2715822160243988,
+          "rotation.y": 0.19584739208221436,
           "rotation.z": 0.0,
           "scale.x": 0.05999999865889549,
           "scale.y": 0.05999999865889549,
@@ -730,7 +730,7 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 48.88479995727539,
+          "hue_shift": 35.25252914428711,
           "saturation": 1.0
         },
         "position": {
@@ -755,7 +755,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.2715822160243988,
+          "a": 0.19584739208221436,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -849,7 +849,7 @@
         "ports": {
           "density": 4.0,
           "displacement": 0.20000000298023224,
-          "dt": 0.017980700358748436,
+          "dt": 0.010942500084638596,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.0
@@ -889,7 +889,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-27T10:30:57Z",
+  "modified": "2026-12-28T07:52:11Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -1049,5 +1049,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.6.2"
+  "version": "3.7.0"
 }

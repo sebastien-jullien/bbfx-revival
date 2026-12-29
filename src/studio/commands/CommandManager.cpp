@@ -1,5 +1,8 @@
 #include "CommandManager.h"
-#include <iostream>
+#include "NodeCommands.h"
+
+#include <algorithm>
+#include <utility>
 
 namespace bbfx {
 
@@ -19,10 +22,67 @@ void CompoundCommand::undo() {
         (*it)->undo();
 }
 
+// ── GroupCommand ─────────────────────────────────────────────────────────────
+
+// Ses gestes ont eu lieu à des images différentes : un nœud retiré par l'un est vraiment parti avant le suivant.
+void GroupCommand::execute() {
+    for (auto& command : mCommands) {
+        flushPendingDeletes();
+        command->execute();
+    }
+}
+
+void GroupCommand::undo() {
+    for (auto it = mCommands.rbegin(); it != mCommands.rend(); ++it) {
+        flushPendingDeletes();
+        (*it)->undo();
+    }
+}
+
+CommandManager::Grouping::Grouping(std::string key, std::string title)
+    : mKeyBefore(std::exchange(instance().mGroupKey, std::move(key))), mTitleBefore(std::exchange(instance().mGroupTitle, std::move(title))) {}
+
+CommandManager::Grouping::~Grouping() {
+    instance().mGroupKey = std::move(mKeyBefore);
+    instance().mGroupTitle = std::move(mTitleBefore);
+}
+
+static const GroupCommand* groupOf(const Command& command, const std::string& key) {
+    const auto* group = dynamic_cast<const GroupCommand*>(&command);
+    return group && group->key() == key ? group : nullptr;
+}
+
+CommandManager::Place CommandManager::placeOf(const std::string& key) const {
+    if (!mUndoStack.empty() && groupOf(*mUndoStack.back(), key)) return Place::Top;
+    return std::any_of(mUndoStack.begin(), mUndoStack.end(), [&](const auto& one) { return groupOf(*one, key) != nullptr; }) ? Place::Below : Place::Nowhere;
+}
+
+bool CommandManager::undoGroup(const std::string& key) {
+    if (placeOf(key) != Place::Top) return false;
+    undo();
+    return true;
+}
+
 // ── CommandManager ──────────────────────────────────────────────────────────
 
 void CommandManager::execute(std::unique_ptr<Command> cmd) {
     cmd->execute();
+    keep(std::move(cmd));
+}
+
+void CommandManager::keep(std::unique_ptr<Command> cmd) {
+    if (!mGroupKey.empty()) {
+        if (placeOf(mGroupKey) == Place::Top) {
+            auto& group = static_cast<GroupCommand&>(*mUndoStack.back());
+            group.add(std::move(cmd));
+            group.mSerial = ++mNextSerial;
+            mRedoStack.clear();
+            return;
+        }
+        auto group = std::make_unique<GroupCommand>(mGroupKey, mGroupTitle);
+        group->add(std::move(cmd));
+        cmd = std::move(group);
+    }
     cmd->mSerial = ++mNextSerial;
     mUndoStack.push_back(std::move(cmd));
     mRedoStack.clear();

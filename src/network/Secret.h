@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <filesystem>
 #include <optional>
 #include <string>
 
@@ -26,5 +27,9 @@ std::string unbase64(const std::string& text);
 std::string lock(const std::string& raw);
 std::string unlock(const std::string& kept);
 bool isLocked(const std::string& kept);
+
+/// Écrit un fichier que seul ce compte peut lire, à la place de l'ancien. Rend faux si le système refuse :
+/// rien n'est alors écrit.
+bool writeForMeOnly(const std::filesystem::path& file, const std::string& text);
 
 } // namespace bbfx::secret

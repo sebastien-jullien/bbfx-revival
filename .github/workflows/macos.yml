@@ -1,0 +1,122 @@
+name: macOS trial
+
+# Un essai, à part du reste : lancé à la main, jamais par un envoi. Il dit ce qu'une version Mac demanderait.
+# Il ne met aucune marque d'erreur sur le dépôt : une étape qui échoue est racontée dans le résumé, la tâche reste verte.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vcpkg-cache,readwrite"
+  BUILD: ${{ github.workspace }}/bbfx-revival/build/macos-release
+
+jobs:
+  macos:
+    runs-on: macos-15          # Apple Silicon
+    timeout-minutes: 350
+    steps:
+      - name: Checkout bbfx-revival
+        uses: actions/checkout@v5
+        with:
+          path: bbfx-revival
+
+      - name: Install the system tools
+        continue-on-error: true
+        run: brew install ninja nasm pkg-config autoconf autoconf-archive automake libtool
+
+      - name: Setup vcpkg
+        uses: lukka/run-vcpkg@v11
+        with:
+          vcpkgGitCommitId: "ff8f729804f07747ee5dae7d40a4a885066f9204"
+
+      - name: Restore the compiled libraries
+        uses: actions/cache/restore@v5
+        with:
+          path: vcpkg-cache
+          key: vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-
+            vcpkg-macos-
+
+      - name: Libraries
+        id: libraries
+        continue-on-error: true
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/vcpkg-cache" "$BUILD"
+          set -o pipefail
+          cmake -S . -B "$BUILD" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
+            -DVCPKG_TARGET_TRIPLET=arm64-osx-dynamic \
+            -DVCPKG_INSTALL_OPTIONS=--keep-going 2>&1 | tee "$BUILD/configure.log"
+        working-directory: bbfx-revival
+
+      - name: Keep the compiled libraries
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: vcpkg-cache
+          key: vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Engine and Studio
+        # Ninja continue après une erreur : la liste de ce qui bloque est complète en une fois.
+        id: build
+        if: steps.libraries.outcome == 'success'
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          cmake --build "$BUILD" -- -k 0 2>&1 | tee "$BUILD/build.log"
+
+      - name: Engine test
+        id: engine
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          ctest --test-dir "$BUILD" --output-on-failure 2>&1 | tee "$BUILD/test.log"
+
+      - name: Open an image
+        # Le moteur ouvre sa fenêtre, montre un objet, puis s'arrête.
+        id: image
+        if: steps.build.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          BBFX_USER_DIR: ${{ github.workspace }}/user
+          BBFX_MIDI: "off"
+          SDL_AUDIO_DRIVER: dummy
+        run: |
+          set -o pipefail
+          cd "$BUILD"
+          (./bbfx lua/demos/demo_geosphere.lua & P=$!; sleep 20; kill -0 $P && echo "[Trial] still drawing after 20 seconds"; kill $P) 2>&1 | tee "$BUILD/image.log"
+          grep -q "still drawing" "$BUILD/image.log"
+
+      - name: Tell what happened
+        if: always()
+        continue-on-error: true
+        run: |
+          say() { [ "$1" = success ] && echo "yes" || echo "${1:-not tried}"; }
+          {
+            echo "# BBFx on a Mac"
+            echo
+            sw_vers | sed -e 's/^/- /'
+            echo "- $(uname -m), $(clang --version | head -1)"
+            echo
+            echo "| Step | Result |"
+            echo "|---|---|"
+            echo "| Libraries and configuration | $(say '${{ steps.libraries.outcome }}') |"
+            echo "| Engine and Studio | $(say '${{ steps.build.outcome }}') |"
+            echo "| Engine test | $(say '${{ steps.engine.outcome }}') |"
+            echo "| A window, and an image | $(say '${{ steps.image.outcome }}') |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for name in vcpkg-manifest-install.log configure.log build.log test.log image.log; do
+            log="$BUILD/$name"
+            [ -f "$log" ] || continue
+            lines=$(grep -aiE "error[: ]|failed|not found|undefined|GL_VERSION|GL_RENDERER" "$log" | sort -u | head -150)
+            [ -n "$lines" ] || continue
+            printf '\n<details><summary>%s</summary>\n\n```\n%s\n```\n\n</details>\n' "$name" "$lines" >> "$GITHUB_STEP_SUMMARY"
+          done

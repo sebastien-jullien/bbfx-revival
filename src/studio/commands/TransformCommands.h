@@ -1,4 +1,5 @@
 #pragma once
+#include "../../core/Language.h"
 #include "CommandManager.h"
 #include <OgreVector.h>
 #include <string>
@@ -31,7 +32,7 @@ public:
 
     void execute() override { apply(mAfter); }
     void undo() override { apply(mBefore); }
-    std::string description() const override { return "Transform " + mNodeName; }
+    std::string description() const override { return trWith("Transform {}", mNodeName); }
 
 private:
     void apply(const Placement& placement);

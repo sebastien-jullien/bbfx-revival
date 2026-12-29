@@ -1,4 +1,5 @@
 #include "SceneObjectNode.h"
+#include "../../core/Language.h"
 #include "../../core/Preload.h"
 #include "../../core/Meter.h"
 #include "Covering.h"
@@ -130,7 +131,7 @@ void SceneObjectNode::createDefaultObject() {
         fitDisplayScale();
     } catch (const std::exception& e) {
         std::cerr << "[SceneObjectNode] Failed to create mesh '" << meshName << "': " << e.what() << std::endl;
-        mMeshError = "Mesh not found or unreadable: " + meshName;
+        mMeshError = trWith("Mesh not found or unreadable: {}", meshName);
     }
 }
 
@@ -192,7 +193,7 @@ void SceneObjectNode::update() {
             fitDisplayScale();
         } catch (const std::exception&) {
             mMovable = nullptr;
-            mMeshError = "Mesh not found or unreadable: " + mCurrentMesh;
+            mMeshError = trWith("Mesh not found or unreadable: {}", mCurrentMesh);
         }
     }
 
@@ -250,10 +251,16 @@ void SceneObjectNode::update() {
     }
 
     // L'entrée décide ; la case de l'Inspecteur l'écrit quand on la change. Timeline et faders agissent donc aussi.
+    // Reliée, la case montre ce que dit le lien (settingsFollow) ; lien retiré, elle reprend ce qui était coché.
     auto* visible = in.at("visible");
-    const auto* box = mSpec.getParam("visible");
-    if (box && mLinkedVis) mVisibleSetting = !box->boolVal;         // lien retiré : la case reprend la main
-    else if (box && std::exchange(mVisibleSetting, box->boolVal) != box->boolVal) visible->setValue(box->boolVal ? 1.0f : 0.0f);
+    const bool wasLinked = mLinkedVis;
+    if (const auto* animator = Animator::instance(); animator && std::exchange(mGraphSeen, animator->getChanges()) != animator->getChanges())
+        mLinkedVis = !animator->getSourcePorts(visible).empty();
+    if (auto* box = mSpec.getParam("visible"); box && !mLinkedVis) {
+        if (wasLinked) box->boolVal = mTicked, mVisibleSetting = !mTicked;
+        mTicked = box->boolVal;
+        if (std::exchange(mVisibleSetting, mTicked) != mTicked) visible->setValue(mTicked ? 1.0f : 0.0f);
+    }
     show(isNodeVisible() && !mFxHidden);
 }
 
@@ -368,7 +375,7 @@ void SceneObjectNode::dress() {
     const auto& wanted = mSpec.getParam("material")->stringVal;
     const bool missing = !wanted.empty() && wanted != mOwnMaterial
         && !Ogre::MaterialManager::getSingleton().getByName(wanted, Ogre::RGN_AUTODETECT);
-    setErrorText(mMeshError.empty() && missing ? "Material not found: " + wanted : mMeshError);
+    setErrorText(mMeshError.empty() && missing ? trWith("Material not found: {}", wanted) : mMeshError);
     if (!missing && wanted != mOwnMaterial && Preload::instance().ready(wanted)) mOwnMaterial = wanted;
     const auto cover = Covering::materialFor(*this);
     const std::string chosen = cover.empty() ? mOwnMaterial : cover;
@@ -478,7 +485,6 @@ void SceneObjectNode::onLinkChanged() {
     mLinkedSclX = checkPort("scale.x");
     mLinkedSclY = checkPort("scale.y");
     mLinkedSclZ = checkPort("scale.z");
-    mLinkedVis  = checkPort("visible");
 }
 
 bool SceneObjectNode::isNodeVisible() const {

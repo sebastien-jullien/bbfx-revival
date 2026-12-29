@@ -120,13 +120,13 @@ function Gallery.compose(track)
     return document
 end
 
---- Un contenu seul, prêt à jouer sur ce morceau : `kind` est "scene" ou "effect".
-function Gallery.alone(kind, key, track)
-    local pack = require((kind == "scene" and "scenes." or "presets.") .. key)
+--- Un contenu seul, prêt à jouer sur ce morceau : `kind` est "scene" ou "effect". `pack` : ce contenu, s'il est déjà lu.
+function Gallery.alone(kind, key, track, pack)
+    pack = pack or require((kind == "scene" and "scenes." or "presets.") .. key)
     local show = Show.new(pack.name, { music = track.path, bpm = track.bpm, about = pack.description, look = LOOK })
     local stage
     if kind == "scene" then
-        stage = show:include(key)
+        stage = show:include(key, nil, pack)
     else
         local set = show:scene("stage")
         stage = set.id
@@ -139,7 +139,7 @@ function Gallery.alone(kind, key, track)
             end
             set:add("EnvironmentNode", "room", { floor = picture and "Black Mirror" or "Wet Asphalt", floor_height = -24, strength = light and 0.15 or 0.7 })
         end
-        show:include(key, set)
+        show:include(key, set, pack)
         set:add("ShotNode", "view", { kind = "orbit", radius = 150, angle = -14, turn = 28, height = 0, height_end = 14, look = { 0, 0, 0 }, lens = 45, beats = 32, ease = "smooth", after = "back and forth" })
     end
     show:section { pack.name, bars = math.max(4, track.bars or 64), scene = stage }

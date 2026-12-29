@@ -1,4 +1,5 @@
 #include "WarpWizard.h"
+#include "../core/Language.h"
 #include "SurfaceMap.h"
 #include <iostream>
 #include <cstring>
@@ -168,15 +169,15 @@ void WarpWizard::computeAndApply() {
 std::string WarpWizard::getInstructionText() const {
     switch (mState) {
         case WarpWizardState::IDLE:       return "";
-        case WarpWizardState::DETECTING:  return "Detecting output monitor...";
-        case WarpWizardState::PATTERN:    return "Step 1/4: Click the TOP-LEFT corner of your projection surface";
-        case WarpWizardState::CLICK_TL:   return "Step 2/4: Click the TOP-RIGHT corner of your projection surface";
-        case WarpWizardState::CLICK_TR:   return "Step 3/4: Click the BOTTOM-LEFT corner of your projection surface";
-        case WarpWizardState::CLICK_BL:   return "Step 4/4: Click the BOTTOM-RIGHT corner of your projection surface";
-        case WarpWizardState::CLICK_BR:   return "Computing perspective warp...";
-        case WarpWizardState::COMPUTING:  return "Computing perspective warp...";
-        case WarpWizardState::DONE:       return "Calibration complete!";
-        case WarpWizardState::CANCELLED:  return "Calibration cancelled.";
+        case WarpWizardState::DETECTING:  return tr("Detecting output monitor...");
+        case WarpWizardState::PATTERN:    return tr("Step 1/4: Click the TOP-LEFT corner of your projection surface");
+        case WarpWizardState::CLICK_TL:   return tr("Step 2/4: Click the TOP-RIGHT corner of your projection surface");
+        case WarpWizardState::CLICK_TR:   return tr("Step 3/4: Click the BOTTOM-LEFT corner of your projection surface");
+        case WarpWizardState::CLICK_BL:   return tr("Step 4/4: Click the BOTTOM-RIGHT corner of your projection surface");
+        case WarpWizardState::CLICK_BR:   return tr("Computing perspective warp...");
+        case WarpWizardState::COMPUTING:  return tr("Computing perspective warp...");
+        case WarpWizardState::DONE:       return tr("Calibration complete!");
+        case WarpWizardState::CANCELLED:  return tr("Calibration cancelled.");
         default:                          return "";
     }
 }

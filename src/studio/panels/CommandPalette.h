@@ -11,9 +11,12 @@ namespace bbfx {
 class CommandPalette {
 public:
     struct Command {
-        std::string label;
+        std::string label;                  // en anglais : son identité, quelle que soit la langue
         std::string detail;                 // grayed sub-text (optional)
         std::function<void()> action;
+        std::string shown;                  // ce qu'on lit ; vide : le libellé, traduit
+
+        std::string text() const;
     };
 
     static CommandPalette& instance();
@@ -25,7 +28,7 @@ public:
     void registerCommand(Command cmd);
     /// Commandes du Studio, demandées à chaque ouverture.
     void setProvider(std::function<void(std::vector<Command>&)> provider) { mProvider = std::move(provider); }
-    /// Commandes trouvées pour ce texte : chacun de ses mots doit être présent.
+    /// Commandes trouvées pour ce texte : chacun de ses mots doit être présent, dans la langue affichée ou en anglais.
     std::vector<const Command*> find(const std::string& text) const;
 
     void draw();

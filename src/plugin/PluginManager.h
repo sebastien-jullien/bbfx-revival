@@ -166,7 +166,7 @@ private:
     bool startNeeded(PluginInfo& info);
     /// Appelle onUnload, puis oublie le bac à sable et tout ce que le plugin avait inscrit.
     void dropSandbox(PluginInfo& info);
-    void tearDownRegistrations(PluginInfo& info, const std::string& reason = "its plugin is disabled");
+    void tearDownRegistrations(PluginInfo& info, const std::string& reason = {});
     bool fail(PluginInfo& info, const std::string& error, const char* where);
 
     std::map<std::string, PluginInfo> mPlugins;

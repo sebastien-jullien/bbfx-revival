@@ -5,7 +5,7 @@
 namespace bbfx {
 
 AnimationPort::AnimationPort(const string& name, Ogre::Real value, bool multiLink)
-    : mName(name), mValue(value), mStart(value), mMultiLink(multiLink) {}
+    : mName(name), mValue(value), mStart(value), mPassed(value), mMultiLink(multiLink) {}
 
 AnimationPort::~AnimationPort() = default;
 

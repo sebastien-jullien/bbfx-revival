@@ -79,6 +79,8 @@ public:
     ScoreTrack& getScoreTrack() { return mScoreTrack; }
     /// Montre la timeline à partir de ce battement, à cette échelle.
     void setView(float beat, float pixelsPerBeat) { mPixelsPerBeat = pixelsPerBeat; mScrollX = beat * pixelsPerBeat; }
+    /// Vrai si ce battement est dans la partie montrée, à cette largeur.
+    bool showsBeat(double beat, float width) const { const double x = beat * mPixelsPerBeat - mScrollX; return x >= 0.0 && x < width; }
     /// Ouvre ou ferme la fenêtre du morceau.
     std::function<void()> onMusicWindow;
     void setLoopActive(bool on) { if (mAutomation.loopRegion.active != on) toggleLoop(); }

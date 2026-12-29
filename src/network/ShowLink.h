@@ -97,7 +97,8 @@ private:
     void pollFollower();
     void hear(int client, const nlohmann::json& line);
     void say(int client, const nlohmann::json& line);
-    void refuse(int client, const std::string& why);
+    void refuse(int client, const nlohmann::json& why);
+    std::string refusalText(const nlohmann::json& line) const;
     void news(const std::string& text) const { if (onNews) onNews(text); }
     void fail(const std::string& why);
     nlohmann::json clockLine() const;

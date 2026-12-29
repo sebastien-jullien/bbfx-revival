@@ -1,4 +1,5 @@
 #include "MaterialNode.h"
+#include "../../core/Language.h"
 #include "../../core/Preload.h"
 #include "../render/Matter.h"
 #include <OgreMaterialManager.h>
@@ -120,7 +121,7 @@ void MaterialNode::takeSettings() {
     const auto& wanted = mSpec.getParam("material")->stringVal;
     // Une matière introuvable est signalée ; elle est posée dès qu'elle existe.
     const bool missing = !wanted.empty() && !Ogre::MaterialManager::getSingleton().getByName(wanted, Ogre::RGN_AUTODETECT);
-    setErrorText(missing ? "Material not found: " + wanted : "");
+    setErrorText(missing ? trWith("Material not found: {}", wanted) : "");
     if (wanted.empty()) {
         mChosen.clear();
         cover({});

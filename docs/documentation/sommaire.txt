@@ -40,6 +40,12 @@ guide/osc.md
 guide/manettes.md
 guide/dmx.md
 guide/plusieurs-pc.md
+[Se faire aider]
+guide/assistant.md
+guide/assistant-cle.md
+guide/assistant-mcp.md
+[Aller plus loin]
+guide/langue.md
 guide/plugins.md
 guide/console.md
 [Références]

@@ -1,4 +1,6 @@
 #include "LearnPanel.h"
+#include "PanelText.h"
+#include "../../core/Language.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/AnimationPort.h"
@@ -20,10 +22,10 @@ namespace bbfx {
 const char* LearnPanel::sourceTypeLabel(LearnBindingManager::SourceType t) {
     switch (t) {
     case LearnBindingManager::SourceType::MidiCC:        return "MIDI CC";
-    case LearnBindingManager::SourceType::MidiNote:      return "MIDI Note";
-    case LearnBindingManager::SourceType::GamepadButton: return "Gamepad Btn";
-    case LearnBindingManager::SourceType::GamepadAxis:   return "Gamepad Axis";
-    case LearnBindingManager::SourceType::KeyboardKey:   return "Key";
+    case LearnBindingManager::SourceType::MidiNote:      return tr("MIDI Note");
+    case LearnBindingManager::SourceType::GamepadButton: return tr("Gamepad Btn");
+    case LearnBindingManager::SourceType::GamepadAxis:   return tr("Gamepad Axis");
+    case LearnBindingManager::SourceType::KeyboardKey:   return tr("Key");
     }
     return "?";
 }
@@ -33,7 +35,7 @@ std::string LearnPanel::bindingLabel(const LearnBindingManager::Binding& b) {
     const bool button = b.sourceType == LearnBindingManager::SourceType::GamepadButton;
     if (button || b.sourceType == LearnBindingManager::SourceType::GamepadAxis)
         for (const auto& control : gamepadControls())
-            if (control.button == button && control.id == b.sourceId) return control.name;
+            if (control.button == button && control.id == b.sourceId) return Language::instance().portName("GamepadNode", control.name);
     if (b.sourceType == LearnBindingManager::SourceType::KeyboardKey) return SDL_GetKeyName(static_cast<SDL_Keycode>(b.sourceId));
     std::snprintf(buf, sizeof(buf), "%s #%d", sourceTypeLabel(b.sourceType), b.sourceId);
     return std::string(buf);
@@ -80,11 +82,8 @@ PortKind kindOf(const PortRef& p) {
 bool LearnPanel::passesFilters(const PortRef& p) const {
     if (!mFilterNodeName.empty() && p.node != mFilterNodeName) return false;
     if (mSearch[0]) {
-        std::string s = mSearch;
-        std::string path = p.label();
-        std::transform(s.begin(), s.end(), s.begin(), ::tolower);
-        std::transform(path.begin(), path.end(), path.begin(), ::tolower);
-        if (path.find(s) == std::string::npos) return false;
+        const auto* node = Animator::instance()->getRegisteredNode(p.node);
+        if (!containsText(p.label() + ' ' + (node ? Language::instance().portName(node->getTypeName(), p.port) : p.port), mSearch)) return false;
     }
     switch (kindOf(p)) {
     case PortKind::Switch:  return mFilterBool;
@@ -226,14 +225,14 @@ void LearnPanel::update(const std::vector<MidiMessage>& messages) {
 void LearnPanel::render() {
     if (!mVisible) return;
     ImGui::SetNextWindowSize({900.0f, 520.0f}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Learn Bindings", &mVisible,
+    if (!ImGui::Begin(trLabel("Learn Bindings"), &mVisible,
                       ImGuiWindowFlags_NoCollapse)) {
         ImGui::End();
         return;
     }
 
     // ── Toolbar ──────────────────────────────────────────────────────────
-    if (ImGui::Button("Auto-map all")) {
+    if (ImGui::Button(trLabel("Auto-map all"))) {
         // Snapshot the visible port list and start sequentially.
         mAutoMapList = listPorts();
         mAutoMapUsed.clear();
@@ -244,17 +243,17 @@ void LearnPanel::render() {
         }
     }
     ImGui::SameLine();
-    if (ImGui::Button("Clear All")) mPendingClearAll = true;
+    if (ImGui::Button(trLabel("Clear All"))) mPendingClearAll = true;
     ImGui::SameLine();
     if (!mLearning.empty()) {
-        if (ImGui::Button("Cancel learn")) cancelLearn();
+        if (ImGui::Button(trLabel("Cancel learn"))) cancelLearn();
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
-                           "Learning '%s' - press a control or key...",
+                           tr("Learning '%s' - press a control or key..."),
                            mLearning.label().c_str());
         if (mAutoMapAll) {
             ImGui::SameLine();
-            ImGui::TextDisabled("%zu / %zu, one control each", mAutoMapIndex + 1, mAutoMapList.size());
+            ImGui::TextDisabled(tr("%zu / %zu, one control each"), mAutoMapIndex + 1, mAutoMapList.size());
         }
     }
 
@@ -262,12 +261,12 @@ void LearnPanel::render() {
 
     // ── Filters ──────────────────────────────────────────────────────────
     ImGui::SetNextItemWidth(200);
-    ImGui::InputTextWithHint("##search", "Search ports...", mSearch, sizeof(mSearch));
+    ImGui::InputTextWithHint("##search", tr("Search ports..."), mSearch, sizeof(mSearch));
     ImGui::SameLine();
-    ImGui::Checkbox("Float", &mFilterFloat);
-    ImGui::SameLine(); ImGui::Checkbox("Int", &mFilterInt);
-    ImGui::SameLine(); ImGui::Checkbox("Bool", &mFilterBool);
-    ImGui::SameLine(); ImGui::Checkbox("Trigger", &mFilterTrigger);
+    ImGui::Checkbox(trLabel("Float"), &mFilterFloat);
+    ImGui::SameLine(); ImGui::Checkbox(trLabel("Int"), &mFilterInt);
+    ImGui::SameLine(); ImGui::Checkbox(trLabel("Bool"), &mFilterBool);
+    ImGui::SameLine(); ImGui::Checkbox(trLabel("Trigger"), &mFilterTrigger);
 
     ImGui::Separator();
 
@@ -276,17 +275,17 @@ void LearnPanel::render() {
         ImGui::OpenPopup("Clear all bindings?");
         mPendingClearAll = false;
     }
-    if (ImGui::BeginPopupModal("Clear all bindings?", nullptr,
+    if (ImGui::BeginPopupModal(trLabel("Clear all bindings?"), nullptr,
                                 ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("This will remove all %zu Learn bindings. Cannot be undone.",
+        ImGui::Text(tr("This will remove all %zu Learn bindings. Cannot be undone."),
                     LearnBindingManager::instance().bindingCount());
         ImGui::Separator();
-        if (ImGui::Button("Clear All", ImVec2(120, 0))) {
+        if (wideButton(trLabel("Clear All"), 120.0f)) {
             LearnBindingManager::instance().clearAll();
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel", ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+        if (wideButton(trLabel("Cancel"), 120.0f)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 
@@ -294,13 +293,13 @@ void LearnPanel::render() {
     if (ImGui::BeginTable("##LearnTable", 7,
             ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg
           | ImGuiTableFlags_ScrollY | ImGuiTableFlags_Resizable)) {
-        ImGui::TableSetupColumn("Node",       ImGuiTableColumnFlags_WidthStretch, 0.34f);
-        ImGui::TableSetupColumn("Port",       ImGuiTableColumnFlags_WidthStretch, 0.34f);
-        ImGui::TableSetupColumn("Mapped to",  ImGuiTableColumnFlags_WidthStretch, 0.32f);
-        ImGui::TableSetupColumn("Scale",      ImGuiTableColumnFlags_WidthFixed,   80);
-        ImGui::TableSetupColumn("Offset",     ImGuiTableColumnFlags_WidthFixed,   80);
-        ImGui::TableSetupColumn("Invert",     ImGuiTableColumnFlags_WidthFixed,   60);
-        ImGui::TableSetupColumn("Actions",    ImGuiTableColumnFlags_WidthFixed,   140);
+        ImGui::TableSetupColumn(trLabel("Node"),       ImGuiTableColumnFlags_WidthStretch, 0.30f);
+        ImGui::TableSetupColumn(trLabel("Port"),       ImGuiTableColumnFlags_WidthStretch, 0.45f);
+        ImGui::TableSetupColumn(trLabel("Mapped to"),  ImGuiTableColumnFlags_WidthStretch, 0.25f);
+        fixedColumn(trLabel("Scale"), 80.0f);
+        fixedColumn(trLabel("Offset"), 80.0f);
+        fixedColumn(trLabel("Invert"), 60.0f);
+        fixedColumn(trLabel("Actions"), 120.0f);
         ImGui::TableHeadersRow();
 
         auto& mgr = LearnBindingManager::instance();
@@ -314,7 +313,10 @@ void LearnPanel::render() {
             ImGui::TableNextColumn();
             ImGui::TextUnformatted(p.node.c_str());
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(p.port.c_str());
+            const auto* node = Animator::instance()->getRegisteredNode(p.node);
+            const auto shown = node ? Language::instance().portName(node->getTypeName(), p.port) : p.port;
+            ImGui::TextUnformatted(fitText(shown, ImGui::GetContentRegionAvail().x).c_str());
+            if (node && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", (shown + '\n' + p.port).c_str());
 
             // Première association de cette entrée
             int bindingIdx = -1;
@@ -330,7 +332,7 @@ void LearnPanel::render() {
                 const auto t = static_cast<float>(ImGui::GetTime());
                 float pulse = 0.5f + 0.5f * std::sin(t * 6.0f);
                 ImGui::TextColored(ImVec4(1.0f, 0.7f * pulse, 0.0f, 1.0f),
-                                   "Listening...");
+                                   tr("Listening..."));
             } else if (bindingIdx >= 0) {
                 ImGui::TextUnformatted(bindingLabel(mgr.getBinding(bindingIdx)).c_str());
             } else {
@@ -367,11 +369,11 @@ void LearnPanel::render() {
             ImGui::TableNextColumn();
             if (bindingIdx >= 0) {
                 ImGui::PushID(bindingIdx);
-                if (ImGui::SmallButton("Clear")) mgr.removeBindingAt(bindingIdx);
+                if (ImGui::SmallButton(trLabel("Clear"))) mgr.removeBindingAt(bindingIdx);
                 ImGui::PopID();
             } else if (mLearning != p) {
                 ImGui::PushID(p.label().c_str());
-                if (ImGui::SmallButton("Learn")) startLearn(p);
+                if (ImGui::SmallButton(trLabel("Learn"))) startLearn(p);
                 ImGui::PopID();
             }
         }
