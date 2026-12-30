@@ -402,6 +402,139 @@ def pennant():             # un fanion de toile, pointe en bas, gonflé par le v
     m.sheet(rope, lambda u, v: ((u-.5)*2*w*1.16, h*.5+.02+.03*cos(v*2*pi), .03*sin(v*2*pi)), 2, 10, closed_v=True)
     return m
 
+# ── Supports à habiller d'images ── Chaque face est une partie, dans l'ordre où on la compte : face 1, face 2… Une image
+# va de 0 à 1 sur chacune, haut en haut. Ce qui n'est pas une face (tranches, encadrements) vient après.
+QUAD = [(0, 1), (1, 1), (1, 0), (0, 0)]
+class Support(Model):
+    def __init__(self, rest=STONE): super().__init__(); self.matter = {}; self.rest = rest
+    def side(self, part, corners, uvs=QUAD, matter="Matter/White Ceramic"):       # coins : bas gauche, bas droite, haut droite, haut gauche, vus de dehors
+        self.matter.setdefault(part, matter); self.flat(part, corners, uvs)
+    # Un bloc posé en `at`, tourné de `turn` : une partie par face nommée, le reste dans `rest`.
+    def block(self, names, lo, hi, turn=0.0, at=(0, 0, 0), rest="rest"):
+        x0, y0, z0 = lo; x1, y1, z1 = hi
+        def put(x, y, z): return (at[0]+x*cos(turn)+z*sin(turn), at[1]+y, at[2]-x*sin(turn)+z*cos(turn))
+        for face, q in (("front", ((x0,y0,z1),(x1,y0,z1),(x1,y1,z1),(x0,y1,z1))), ("right", ((x1,y0,z1),(x1,y0,z0),(x1,y1,z0),(x1,y1,z1))), ("back", ((x1,y0,z0),(x0,y0,z0),(x0,y1,z0),(x1,y1,z0))),
+                        ("left", ((x0,y0,z0),(x0,y0,z1),(x0,y1,z1),(x0,y1,z0))), ("top", ((x0,y1,z1),(x1,y1,z1),(x1,y1,z0),(x0,y1,z0))), ("bottom", ((x0,y0,z0),(x1,y0,z0),(x1,y0,z1),(x0,y0,z1)))):
+            corners = [put(*c) for c in q]
+            if face in names: self.side(names[face], corners)
+            elif rest: self.side(rest, corners, matter=self.rest)
+    def write(self, path):       # ce qui n'est pas une face se range à la fin : les numéros des faces se suivent
+        last = [p for p in self.parts if p == "rest"]
+        self.parts = {p: f for p, f in self.parts.items() if p not in last} | {p: self.parts[p] for p in last}; return super().write(path)
+
+def support_cube():
+    m = Support(); m.block({f: f for f in ("front", "right", "back", "left", "top", "bottom")}, (-1, -1, -1), (1, 1, 1)); return m
+
+def support_three_cubes():      # trois cubes empilés, de plus en plus petits, chacun tourné par rapport à celui du dessous
+    m = Support(BLACK); y = 0.0
+    for name, h, turn in (("low", 1.0, 0.0), ("middle", .78, .52), ("high", .58, -.30)):
+        m.block({f: f"{name} {f}" for f in ("front", "right", "back", "left", "top")}, (-h, 0, -h), (h, 2*h, h), turn, (0, y, 0)); y += 2*h
+    return m
+
+def holed(m, part, x0, y0, x1, y1, z, holes, deep, reveal="rest"):      # un mur percé, une seule image sur tout ; les tableaux des baies vont au reste
+    ex = sorted({x0, x1} | {h[0] for h in holes} | {h[2] for h in holes}); ey = sorted({y0, y1} | {h[1] for h in holes} | {h[3] for h in holes})
+    for a, b in zip(ex, ex[1:]):
+        for c, d in zip(ey, ey[1:]):
+            if any(h[0] <= a and b <= h[2] and h[1] <= c and d <= h[3] for h in holes): continue
+            q = ((a, c), (b, c), (b, d), (a, d)); m.side(part, [(x, y, z) for x, y in q], [((x-x0)/(x1-x0), 1-(y-y0)/(y1-y0)) for x, y in q])
+    for a, c, b, d in holes:
+        for q in ([(a,c,z),(a,d,z),(a,d,z-deep),(a,c,z-deep)], [(b,c,z-deep),(b,d,z-deep),(b,d,z),(b,c,z)], [(a,d,z),(b,d,z),(b,d,z-deep),(a,d,z-deep)], [(a,c,z-deep),(b,c,z-deep),(b,c,z),(a,c,z)]): m.side(reveal, q, matter=m.rest)
+
+def support_modern():           # une tour, un grand volume en avant, un attique, un rez-de-chaussée vitré
+    m = Support(); deep = .35
+    tower = [(-7.2, y, -3.8, y+.75) for y in (1.0, 2.6, 4.2, 5.8, 7.4)]; bays = [(x, 3.6, x+2.9, 6.6) for x in (-2.3, 1.05, 4.4)]
+    holed(m, "tower", -8, 0, -3, 9.6, 0, tower, deep)
+    holed(m, "block", -3, 2.6, 8, 7.6, 1.4, bays, deep)
+    m.side("attic", [(-3, 7.6, .2), (4.6, 7.6, .2), (4.6, 9.6, .2), (-3, 9.6, .2)])
+    m.side("ground", [(-3, 0, -.5), (8, 0, -.5), (8, 2.6, -.5), (-3, 2.6, -.5)])
+    for a, c, b, d in bays:       # un seul film derrière les trois grandes baies
+        m.side("bays", [(a, c, 1.4-deep), (b, c, 1.4-deep), (b, d, 1.4-deep), (a, d, 1.4-deep)], [((x+2.3)/9.6, 1-(y-3.6)/3.0) for x, y in ((a, c), (b, c), (b, d), (a, d))])
+    for a, c, b, d in tower: m.side("strips", [(a, c, -deep), (b, c, -deep), (b, d, -deep), (a, d, -deep)])
+    m.side("side", [(8, 2.6, 1.4), (8, 2.6, -3), (8, 7.6, -3), (8, 7.6, 1.4)])
+    m.side("under", [(-3, 2.6, -.5), (8, 2.6, -.5), (8, 2.6, 1.4), (-3, 2.6, 1.4)])
+    # Ce qui ferme les volumes : côtés, terrasses, dos.
+    for q in ([(-8,0,-3),(-8,0,0),(-8,9.6,0),(-8,9.6,-3)], [(-3,2.6,0),(-3,2.6,1.4),(-3,7.6,1.4),(-3,7.6,0)], [(-3,7.6,0),(-3,7.6,.2),(-3,9.6,.2),(-3,9.6,0)], [(4.6,7.6,.2),(4.6,7.6,-3),(4.6,9.6,-3),(4.6,9.6,.2)], [(8,0,-.5),(8,0,-3),(8,2.6,-3),(8,2.6,-.5)],
+              [(-3,0,0),(-3,0,-.5),(-3,2.6,-.5),(-3,2.6,0)], [(-3,7.6,1.4),(4.6,7.6,1.4),(4.6,7.6,.2),(-3,7.6,.2)], [(4.6,7.6,1.4),(8,7.6,1.4),(8,7.6,-3),(4.6,7.6,-3)], [(-8,9.6,0),(-3,9.6,0),(-3,9.6,-3),(-8,9.6,-3)], [(-3,9.6,.2),(4.6,9.6,.2),(4.6,9.6,-3),(-3,9.6,-3)],
+              [(4.6,0,-3),(-8,0,-3),(-8,9.6,-3),(4.6,9.6,-3)], [(8,0,-3),(4.6,0,-3),(4.6,7.6,-3),(8,7.6,-3)]): m.side("rest", q, matter=m.rest)
+    return m
+
+def support_classic():          # un avant-corps à quatre colonnes sous son fronton, deux ailes de fenêtres
+    m = Support(); W, H, deep = 8.0, 7.2, .35; front = 1.5
+    windows = [(x-.45, y, x+.45, y+h) for x in (-6.9, -5.2, -3.5, 3.5, 5.2, 6.9) for y, h in ((1.0, 1.5), (3.6, 2.0))] + [(x-.45, 4.0, x+.45, 5.6) for x in (-1.45, 0, 1.45)]
+    door = (-.7, .6, .7, 3.0); holed(m, "wall", -W, 0, W, H, 0, windows + [door], deep)
+    peak = [(-2.75, 7.5, front), (2.75, 7.5, front), (0, 9.2, front)]; m.side("pediment", peak, [(.0, 1), (1, 1), (.5, 0)])
+    for x in (-2.25, -.75, .75, 2.25):                                            # une image par colonne, enroulée du côté du public
+        profile = [(.30, .6), (.30, .8), (.24, .86), (.235, 3.0), (.20, 6.2), (.27, 6.3), (.30, 6.5)]; sides = 24
+        for (r0, a), (r1, b) in zip(profile, profile[1:]):
+            slope = unit((b-a, r0-r1, 0)); rows = []
+            for rr, y in ((r0, a), (r1, b)):
+                rows.append([m.corner((x+rr*sin(tau*(i/sides-.5)), y, front-.32+rr*cos(tau*(i/sides-.5))), (min(max(2*(i/sides-.25), 0), 1), 1-(y-.6)/5.9), (slope[0]*sin(tau*(i/sides-.5)), slope[1], slope[0]*cos(tau*(i/sides-.5)))) for i in range(sides+1)])
+            m.matter.setdefault("columns", "Matter/White Ceramic")
+            for i in range(sides): m.face("columns", rows[0][i], rows[0][i+1], rows[1][i+1]); m.face("columns", rows[0][i], rows[1][i+1], rows[1][i])
+    for a, c, b, d in windows: m.side("windows", [(a, c, -deep), (b, c, -deep), (b, d, -deep), (a, d, -deep)])
+    m.side("door", [(door[0], door[1], -deep), (door[2], door[1], -deep), (door[2], door[3], -deep), (door[0], door[3], -deep)])
+    m.side("frieze", [(-2.75, 6.5, front), (2.75, 6.5, front), (2.75, 7.3, front), (-2.75, 7.3, front)])
+    m.side("steps", [(-3.1, 0, front+.7), (3.1, 0, front+.7), (3.1, .2, front+.7), (-3.1, .2, front+.7)], [(0, 1), (1, 1), (1, .667), (0, .667)])
+    for k in (1, 2): z = front+.7-.3*k; m.side("steps", [(-3.1, .2*k, z), (3.1, .2*k, z), (3.1, .2*k+.2, z), (-3.1, .2*k+.2, z)], [(0, 1-k/3), (1, 1-k/3), (1, 2/3-k/3), (0, 2/3-k/3)])
+    rest = lambda lo, hi: m.box("rest", lo, hi); m.matter.setdefault("rest", m.rest)
+    for k in range(3): rest((-3.1, .2*k, 0), (3.1, .2*k+.199, front+.699-.3*k))
+    rest((-2.75, 6.5, 0), (2.75, 7.3, front-.001)); rest((-2.95, 7.3, 0), (2.95, 7.5, front+.2)); rest((-W-.15, H-.3, 0), (-2.95, H, .3)); rest((2.95, H-.3, 0), (W+.15, H, .3)); rest((-W-.05, 3.1, 0), (-2.75, 3.25, .14)); rest((2.75, 3.1, 0), (W+.05, 3.25, .14))
+    rest((-W, H, -.3), (W, H+.55, -.05)); rest((-W, 0, -2.4), (W, H, -deep-.01))
+    for s in (-1, 1):                                                             # les deux pentes du fronton et leur corniche
+        low, high = (s*2.95, 7.5), (0, 9.33); q = [(low[0], low[1], front+.2), (high[0], high[1], front+.2), (high[0], high[1], 0), (low[0], low[1], 0)]; m.side("rest", q[::-1] if s < 0 else q, matter=m.rest)
+        a, b, c, d = (s*2.95, 7.5), (0, 9.33), (0, 9.2), (s*2.75, 7.5); q = [(x, y, front+.2) for x, y in (d, a, b, c)]; m.side("rest", q if s > 0 else q[::-1], matter=m.rest)
+        q = [(x, y, front+z) for (x, y), z in ((d, 0), (d, .2), (c, .2), (c, 0))]; m.side("rest", q if s > 0 else q[::-1], matter=m.rest)
+    for a, c, b, d in windows: rest((a-.12, c-.12, 0), (b+.12, c, .14)); rest((a-.1, d, 0), (b+.1, d+.14, .12))
+    return m
+
+def support_panels():           # sept panneaux en paravent, le plus haut au milieu, et le pupitre devant
+    m = Support(BLACK); wide, thick = 2.1, .12; x = -6.6
+    for i in range(7):
+        far = abs(i-3); h = 6.6-.75*far; turn = (.34 if i % 2 else -.34) if i != 3 else 0.0; at = (x, .3+.12*far, -.9+.42*far)
+        m.block({"front": f"panel {i+1}"}, (-wide/2, 0, -thick), (wide/2, h, 0), turn, at); x += 2.2
+    m.block({"front": "booth"}, (-1.5, 0, 1.6), (1.5, 1.15, 2.4), rest="rest"); m.box("rest", (-7.9, -.25, -2.2), (7.9, 0, 3.2))
+    return m
+
+def support_arch():             # une arche en plein cintre : piles, bandeau, dessous, dessus et dos
+    m = Support(); inner, outer, spring, z0, z1, n = 1.9, 2.9, 3.0, -.9, .9, 40
+    m.side("left pillar", [(-outer, 0, z1), (-inner, 0, z1), (-inner, spring, z1), (-outer, spring, z1)]); m.side("right pillar", [(inner, 0, z1), (outer, 0, z1), (outer, spring, z1), (inner, spring, z1)])
+    ring = lambda r, i: (-r*cos(pi*i/n), spring+r*sin(pi*i/n))
+    path = lambda r: [(-r, 0.0)] + [ring(r, i) for i in range(n+1)] + [(r, 0.0)]
+    def along(points): total = [0.0]; [total.append(total[-1]+math.dist(a, b)) for a, b in zip(points, points[1:])]; return [t/total[-1] for t in total]
+    def band(part, z, back):                                                     # le demi-anneau, l'image courbée le long de l'arc
+        rows = [[m.corner((*ring(r, i), z), ((1-i/n) if back else i/n, v), (0, 0, -1 if back else 1)) for i in range(n+1)] for r, v in ((inner, 1), (outer, 0))]
+        m.matter.setdefault(part, "Matter/White Ceramic")
+        for i in range(n):
+            for t in ((rows[0][i], rows[0][i+1], rows[1][i+1]), (rows[0][i], rows[1][i+1], rows[1][i])): m.face(part, *(t[::-1] if back else t))
+    band("arch", z1, False)
+    for part, r, way in (("inside", inner, -1), ("outside", outer, 1)):            # d'un pied à l'autre, lissé dans la courbe
+        points = path(r); at = along(points); m.matter.setdefault(part, "Matter/White Ceramic"); rows = []
+        for z, v in ((z1, 1), (z0, 0)):
+            rows.append([m.corner((x, y, z), (u, v), (way*(x if y > spring else math.copysign(1, x)), way*max(y-spring, 0), 0)) for (x, y), u in zip(points, at)])
+        for i in range(len(points)-1):
+            for t in ((rows[0][i], rows[0][i+1], rows[1][i+1]), (rows[0][i], rows[1][i+1], rows[1][i])): m.face(part, *(t if way > 0 else t[::-1]))
+    for x0, x1 in ((-outer, -inner), (inner, outer)): m.side("back", [(x1, 0, z0), (x0, 0, z0), (x0, spring, z0), (x1, spring, z0)], [(.5-x/outer/2, 1-y/(spring+outer)) for x, y in ((x1, 0), (x0, 0), (x0, spring), (x1, spring))])
+    rows = [[m.corner((*ring(r, i), z0), (.5-ring(r, i)[0]/outer/2, 1-ring(r, i)[1]/(spring+outer)), (0, 0, -1)) for i in range(n+1)] for r in (inner, outer)]
+    for i in range(n): m.face("back", rows[1][i+1], rows[0][i+1], rows[0][i]); m.face("back", rows[1][i], rows[1][i+1], rows[0][i])
+    for x0, x1 in ((-outer, -inner), (inner, outer)): m.box("rest", (x0-.18, -.45, z0-.18), (x1+.18, 0, z1+.18))
+    m.matter["rest"] = m.rest
+    return m
+
+def round_opening():            # un grand mur plat percé d'une bouche ronde, au bord arrondi : de face, puis dedans
+    m = Model(); wide, high, lip, deep, n = 9.0, 5.0, .10, .55, 144; rows = []
+    def outside(a):              # le point du cadre dans la direction `a`
+        far = min(wide/max(abs(cos(a)), 1e-9), high/max(abs(sin(a)), 1e-9)); return far
+    profile = [(1.0, -deep, (-1, 0))] + [(1+lip-lip*cos(pi/2*i/8), -lip+lip*sin(pi/2*i/8), (-cos(pi/2*i/8), sin(pi/2*i/8))) for i in range(9)]
+    for r, z, (away, front) in profile: rows.append([m.corner((r*cos(tau*i/n), r*sin(tau*i/n), z), (.5+r*cos(tau*i/n)/wide/2, .5-r*sin(tau*i/n)/high/2), (away*cos(tau*i/n), away*sin(tau*i/n), front)) for i in range(n+1)])
+    corner = math.atan2(high, wide); marks = [tau*i/n for i in range(n+1)]
+    for c in (corner, pi-corner, pi+corner, tau-corner): marks[min(range(n+1), key=lambda i: abs(marks[i]-c))] = c      # les coins du mur tombent sur un point
+    rows.append([m.corner((outside(a)*cos(a), outside(a)*sin(a), 0), (.5+outside(a)*cos(a)/wide/2, .5-outside(a)*sin(a)/high/2), (0, 0, 1)) for a in marks])
+    for a, b in zip(rows, rows[1:]):
+        for i in range(n): m.face("Matter/White Ceramic", a[i], b[i], b[i+1]); m.face("Matter/White Ceramic", a[i], b[i+1], a[i+1])
+    return m
+
+SUPPORTS = {"support_cube": support_cube, "support_three_cubes": support_three_cubes, "support_modern": support_modern, "support_classic": support_classic, "support_panels": support_panels, "support_arch": support_arch}
+
 def only(make, part):      # une seule matière d'un modèle, sans perdre sa place : deux coins vides gardent la taille de l'ensemble
     whole, m = make(), Model(); low = [min(p[k] for p in whole.v) for k in range(3)]; high = [max(p[k] for p in whole.v) for k in range(3)]
     for face in whole.parts[part]: m.face(part, *(m.corner(whole.v[i-1], whole.t[i-1], whole.n[i-1]) for i in face))
@@ -410,12 +543,12 @@ def only(make, part):      # une seule matière d'un modèle, sans perdre sa pla
 
 ALL = {"pennant": pennant, "crt_tv": crt_tv, "soft_box": soft_box, "brick": brick, "bead": bead, "brilliant": brilliant, "torus_knot": torus_knot, "gothic_arch": gothic_arch, "gothic_pillar": gothic_pillar, "rose_window": rose_window,
        "tower_a": lambda: tower("a"), "tower_b": lambda: tower("b"), "tower_c": lambda: tower("c"), "crystal": crystal, "spiral_shell": shell, "mobius_band": mobius,
-       "gear": gear, "curved_screen": curved_screen, "facade": facade, "facade_walls": lambda: only(facade, STONE), "facade_frames": lambda: only(facade, "Matter/White Ceramic"), "facade_windows": lambda: only(facade, "Matter/Neon Cyan"), "dna_helix": helix}
+       "gear": gear, "curved_screen": curved_screen, "facade": facade, "facade_walls": lambda: only(facade, STONE), "facade_frames": lambda: only(facade, "Matter/White Ceramic"), "facade_windows": lambda: only(facade, "Matter/Neon Cyan"), "dna_helix": helix, "round_opening": round_opening} | SUPPORTS
 
 if __name__ == "__main__":
     out = pathlib.Path(sys.argv[1]); out.mkdir(parents=True, exist_ok=True); lines = []; matters = set()
     for name, make in ALL.items():
-        model = make(); count = model.write(out / f"{name}.obj"); matters |= set(model.parts)
-        lines.append(f'  {{ from = "{(out / name).as_posix()}.obj", name = "{name}", parts = {{ {", ".join(f'["{p.replace(" ", "_")}"] = "{p}"' for p in model.parts)} }} }},\n'); print(f"{name:14} {count:6} triangles, {len(model.parts)} matière(s)")
+        model = make(); count = model.write(out / f"{name}.obj"); matters |= set(model.parts); matter = getattr(model, "matter", {})
+        lines.append(f'  {{ from = "{(out / name).as_posix()}.obj", name = "{name}", parts = {{ {", ".join(f'["{p.replace(" ", "_")}"] = "{matter.get(p, p)}"' for p in model.parts)} }} }},\n'); print(f"{name:14} {count:6} triangles, {len(model.parts)} matière(s)")
     (out / "models.mtl").write_text("".join(f"newmtl {m.replace(' ', '_')}\nKd 1 1 1\n" for m in sorted(matters)), encoding="utf-8")
     (out / "models.lua").write_text("return {\n" + "".join(lines) + "}\n", encoding="utf-8")

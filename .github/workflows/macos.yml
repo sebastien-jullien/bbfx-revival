@@ -1,9 +1,20 @@
 name: macOS trial
+run-name: macOS trial (${{ inputs.mac }})
 
 # Un essai, à part du reste : lancé à la main, jamais par un envoi. Il dit ce qu'une version Mac demanderait.
 # Il ne met aucune marque d'erreur sur le dépôt : une étape qui échoue est racontée dans le résumé, la tâche reste verte.
+# Un seul cas y échappe : GitHub n'a pas de Mac libre et annule la tâche au bout de quinze minutes, avant la première étape.
+# Ses Mac Apple Silicon manquent souvent (actions/runner-images, demande 15291) ; ses Mac Intel, rarement : Intel d'office.
 on:
   workflow_dispatch:
+    inputs:
+      mac:
+        description: Which Mac
+        type: choice
+        options:
+          - Intel
+          - Apple Silicon
+        default: Intel
 
 permissions:
   contents: read
@@ -11,10 +22,11 @@ permissions:
 env:
   VCPKG_BINARY_SOURCES: "clear;files,${{ github.workspace }}/vcpkg-cache,readwrite"
   BUILD: ${{ github.workspace }}/bbfx-revival/build/macos-release
+  TRIPLET: ${{ inputs.mac == 'Apple Silicon' && 'arm64-osx-dynamic' || 'x64-osx-dynamic' }}
 
 jobs:
   macos:
-    runs-on: macos-15          # Apple Silicon
+    runs-on: ${{ inputs.mac == 'Apple Silicon' && 'macos-15' || 'macos-15-intel' }}
     timeout-minutes: 350
     steps:
       - name: Checkout bbfx-revival
@@ -35,21 +47,23 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: vcpkg-cache
-          key: vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-macos-${{ runner.arch }}-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-
-            vcpkg-macos-
+            vcpkg-macos-${{ runner.arch }}-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-
+            vcpkg-macos-${{ runner.arch }}-
 
       - name: Libraries
+        # Trop longue, l'étape s'arrête seule : ce qui est compilé se garde pour la fois d'après, et le résumé s'écrit.
         id: libraries
         continue-on-error: true
+        timeout-minutes: 220
         run: |
           mkdir -p "$GITHUB_WORKSPACE/vcpkg-cache" "$BUILD"
           set -o pipefail
           cmake -S . -B "$BUILD" -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
-            -DVCPKG_TARGET_TRIPLET=arm64-osx-dynamic \
+            -DVCPKG_TARGET_TRIPLET="$TRIPLET" \
             -DVCPKG_INSTALL_OPTIONS=--keep-going 2>&1 | tee "$BUILD/configure.log"
         working-directory: bbfx-revival
 
@@ -59,13 +73,14 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: vcpkg-cache
-          key: vcpkg-macos-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-macos-${{ runner.arch }}-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Engine and Studio
         # Ninja continue après une erreur : la liste de ce qui bloque est complète en une fois.
         id: build
         if: steps.libraries.outcome == 'success'
         continue-on-error: true
+        timeout-minutes: 80
         run: |
           set -o pipefail
           cmake --build "$BUILD" -- -k 0 2>&1 | tee "$BUILD/build.log"
@@ -88,6 +103,7 @@ jobs:
         env:
           BBFX_USER_DIR: ${{ github.workspace }}/user
           BBFX_MIDI: "off"
+          BBFX_CAMERA: "off"
           SDL_AUDIO_DRIVER: dummy
         run: |
           set -o pipefail
@@ -104,7 +120,7 @@ jobs:
             echo "# BBFx on a Mac"
             echo
             sw_vers | sed -e 's/^/- /'
-            echo "- $(uname -m), $(clang --version | head -1)"
+            echo "- ${{ inputs.mac }} ($(uname -m)), $(clang --version | head -1)"
             echo
             echo "| Step | Result |"
             echo "|---|---|"

@@ -76,6 +76,7 @@ void StudioApp::clearUserGraph() {
 }
 
 void StudioApp::resetScene() {
+    mCameraConsent.reset();
     // Un nœud détruit ne doit plus être attendu par personne : l'historique part en premier.
     CommandManager::instance().clear();
     PresetLoader::clear();
@@ -561,6 +562,7 @@ bool StudioApp::loadProject(const std::string& path) {
     updateTitle();
     writeSession();
     askAboutCode();
+    mCameraConsent.opened(path);
     return true;
 }
 
@@ -630,6 +632,7 @@ bool StudioApp::saveProject(const std::string& path) {
     mProjectPath = path;
     mRecovered = false;
     markSaved();
+    mCameraConsent.saved(path);
     discardAutosave();
     rememberProject(path);
     updateTitle();

@@ -5,6 +5,8 @@ uniform sampler2D imageTex;
 uniform float smoothing;
 uniform float grain;
 uniform float seed;
+uniform float master;                   // light of the whole picture, 1: as it is
+uniform float dither;                   // 0: exact colours stay exact
 in vec2 uv;
 out vec4 fragColor;
 
@@ -49,5 +51,5 @@ void main() {
     if (smoothing > 0.0) color = mix(color, smoothed(texel), smoothing);
     float a = hash13(vec3(gl_FragCoord.xy, seed)), b = hash13(vec3(gl_FragCoord.yx + 17.0, seed + 3.0));
     if (grain > 0.0) color += (a + b - 1.0) * grain * 0.16 * (1.0 - 0.6 * clamp(luma(color), 0.0, 1.0));
-    fragColor = vec4(color + (a - b) / 255.0, 1.0);
+    fragColor = vec4(color * master + (a - b) / 255.0 * dither, 1.0);
 }

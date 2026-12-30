@@ -353,7 +353,14 @@ void SwarmNode::update() {
     shape("extent", Ogre::Vector4(1.0f, std::max(v("glow"), 0.0f), pick("glow_place"), 0.0f));
 
     mMatter->wear(mSpec.getParam("material")->stringVal, linkedPicture(*this, "material_source"), std::max(v("screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
-    matter::set(*mMatter->get(), "mosaic", Ogre::Vector4(static_cast<float>(mColumns), static_cast<float>(mRows), pick("picture_place"), 0.0f));
+    // Un morceau de l'image par copie : à l'endroit, dans quelque sens que le modèle porte les siennes.
+    if (pick("picture_place") > 0.5f) {
+        if (const auto of = std::format("{} {:.1f} {:.1f} {:.1f} {:.1f}", mMeshName, q.w * 100.0f, q.x * 100.0f, q.y * 100.0f, q.z * 100.0f); of != mTurnOf) {
+            mTurnOf = of;
+            mPictureTurn = pictureTurn(*mMesh, q);
+        }
+    }
+    matter::set(*mMatter->get(), "mosaic", Ogre::Vector4(static_cast<float>(mColumns), static_cast<float>(mRows), pick("picture_place"), static_cast<float>(mPictureTurn)));
 
     // Ce que les copies peuvent atteindre, pour ne pas les croire hors du champ.
     const float reach = 0.87f + valueOf(*this, "length") / size + (v("burst") * 1.4f + (std::max(width, height) * (1.0f + v("sound") + v("wave") + v("noise"))) * size) / size

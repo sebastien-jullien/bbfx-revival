@@ -25,6 +25,8 @@ const ParamDef* ParamSpec::getParam(const std::string& name) const {
 nlohmann::json ParamSpec::toJson() const {
     nlohmann::json j = nlohmann::json::object();
     for (auto& p : mParams) {
+        // Un miroir en lecture seule dit l'état du moment : jamais relu, il n'a rien à faire dans un projet.
+        if (p.readOnly && !p.creationOnly) continue;
         switch (p.type) {
             case ParamType::FLOAT:
                 j[p.name] = p.floatVal;

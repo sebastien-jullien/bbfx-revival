@@ -28,7 +28,7 @@ void main() {
         vec3 h = t * cos(turn) * sine + b * sin(turn) * sine + n * cosine, l = 2.0 * dot(n, h) * h - n;
         float nl = dot(n, l);
         if (nl <= 0.0) continue;
-        float d = a * a / (PI * pow(cosine * cosine * (a * a - 1.0) + 1.0, 2.0)) * 0.25;
+        float spread = cosine * cosine * (a * a - 1.0) + 1.0, d = a * a / (PI * spread * spread) * 0.25;
         float level = max(0.5 * log2(side * side * 6.0 / (4.0 * PI * float(COUNT) * d + 1e-4)) + 0.5, 0.0);
         sum += min(textureLod(cubeTex, l, level).rgb, vec3(80.0)) * nl;
         total += nl;

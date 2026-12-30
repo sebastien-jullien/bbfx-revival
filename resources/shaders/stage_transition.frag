@@ -43,7 +43,7 @@ void main() {
             fresh += coming(0.5 + c * (1.0 + (1.0 - eased) * (0.9 + k * 0.35)) / 1.0);
         }
         color = mix(old, fresh, smoothstep(0.35, 0.75, part)) / 12.0;
-        color *= 1.0 + 0.6 * exp(-pow((part - 0.55) * 7.0, 2.0));
+        color *= 1.0 + 0.6 * exp(-49.0 * (part - 0.55) * (part - 0.55));
     } else if (which == 6) {                            // glitch
         float force = 1.0 - abs(part * 2.0 - 1.0);
         float tick = floor(beats * 8.0) + floor(part * 24.0);

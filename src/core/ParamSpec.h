@@ -42,6 +42,8 @@ struct ParamDef {
 
     bool given = false;        // écrit par un projet ou un preset, et non laissé à sa valeur d'office.
 
+    bool open = false;         // ses choix viennent d'un appareil : un nom absent aujourd'hui reste valable.
+
     bool hidden = false;       // a son propre éditeur : l'Inspecteur ne montre pas le champ brut.
 
     const char* fileFilter = nullptr;  // fichier à choisir sur le disque : filtre de la boîte de dialogue

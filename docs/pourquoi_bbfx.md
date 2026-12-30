@@ -8,7 +8,7 @@
 
 ## Ce que ça donne
 
-Au démarrage, une galerie propose huit spectacles. Un clic, et l'écran entier s'allume avec la musique.
+Au démarrage, une galerie propose dix spectacles. Un clic, et l'écran entier s'allume avec la musique.
 
 | Spectacle | Ce qu'on y voit |
 |---|---|
@@ -20,6 +20,8 @@ Au démarrage, une galerie propose huit spectacles. Un clic, et l'écran entier 
 | **Organique** | Du métal liquide, une fractale qu'on traverse, de l'encre |
 | **Régie** | Le spectacle que vous jouez : huit scènes sur les touches 1 à 8 |
 | **Façade** | Un bâtiment entier sert d'écran |
+| **Vertige** | Une chute dans un tunnel de films, des escaliers sans haut ni bas, un canyon |
+| **Encre** | Une goutte d'encre devient un visage, des affiches, un nuage de points |
 
 Chacun s'ouvre comme n'importe quel projet. Vous pouvez regarder comment il est fait, le modifier et repartir de lui.
 
@@ -44,7 +46,7 @@ Chacun s'ouvre comme n'importe quel projet. Vous pouvez regarder comment il est 
 
 ![Les blocs d'un spectacle, rangés et commentés](pourquoi_images/graphe.jpg)
 
-**Il est livré plein.** Huit morceaux, vingt scènes, quarante-huit effets, trente et une matières, des modèles, des boucles vidéo. Tout est réutilisable ; les licences sont dans [LICENSES.md](../resources/LICENSES.md). Le [catalogue](catalogue/index.html) montre tout en images.
+**Il est livré plein.** Dix morceaux, trente-cinq scènes, soixante-huit effets, trente et une matières, des modèles, des boucles vidéo. Tout est réutilisable ; les licences sont dans [LICENSES.md](../resources/LICENSES.md). Le [catalogue](catalogue/index.html) montre tout en images.
 
 **Il est libre et gratuit.** Licence MIT : pas d'abonnement, pas de filigrane, pas de limite de taille, et le code est ouvert.
 
@@ -71,7 +73,7 @@ BBFx est né en 2006 sous le nom de BonneBalleFX, pour jouer des images en conce
 
 ## What it looks like
 
-At startup, a gallery offers eight shows. One click, and the whole screen lights up with the music.
+At startup, a gallery offers ten shows. One click, and the whole screen lights up with the music.
 
 | Show | What you see |
 |---|---|
@@ -83,6 +85,8 @@ At startup, a gallery offers eight shows. One click, and the whole screen lights
 | **Organique** | Liquid metal, a fractal you travel through, ink |
 | **Régie** | The show you play: eight scenes on keys 1 to 8 |
 | **Façade** | A whole building used as a screen |
+| **Vertige** | A fall down a tunnel of films, stairs with no up and no down, a canyon |
+| **Encre** | A drop of ink becomes a face, posters, a cloud of points |
 
 Each one opens like any other project. You can look at how it is made, change it and start from it.
 
@@ -107,7 +111,7 @@ Each one opens like any other project. You can look at how it is made, change it
 
 ![The blocks of a show, sorted and commented](pourquoi_images/graphe.jpg)
 
-**It comes full.** Eight tracks, twenty scenes, forty-eight effects, thirty-one materials, models and video loops. All of it can be reused; the licenses are in [LICENSES.md](../resources/LICENSES.md). The [catalogue](catalogue/index.html) shows everything in pictures.
+**It comes full.** Ten tracks, thirty-five scenes, sixty-eight effects, thirty-one materials, models and video loops. All of it can be reused; the licenses are in [LICENSES.md](../resources/LICENSES.md). The [catalogue](catalogue/index.html) shows everything in pictures.
 
 **It is free and open.** MIT License: no subscription, no watermark, no size limit, and the code is public.
 

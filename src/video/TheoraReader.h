@@ -47,6 +47,8 @@ protected:
 private:
     void requireSeekMap();
     void buildSeekMap();
+    /// Table d'après les heures du fichier (`stamped`) ou le compte de ses paquets. Faux si ces heures reculent.
+    bool indexFrames(bool stamped);
     void resetDecoder();
     bool startAt(int keyframe);
     std::size_t getFileSize() const;

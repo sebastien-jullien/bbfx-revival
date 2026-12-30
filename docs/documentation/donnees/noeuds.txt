@@ -301,7 +301,7 @@ playhead_normalized : Position courante dans le morceau, de 0 à 1.
 [SceneObjectNode]
 Un objet 3D dans la scène. C'est à lui que l'on relie les effets, les textures et les matières, par sa sortie `entity`.
 Astuce : à la création, l'objet est mis à une taille d'environ 40 unités, quel que soit son fichier.
-mesh_file : Fichier 3D affiché.
+mesh_file : Fichier 3D affiché : un modèle livré, ou le chemin de ton propre fichier (.obj, .glb, .fbx…).
 material : Matière posée sur l'objet ; vide = celle du fichier.
 visible : Affiche ou cache l'objet.
 parent_node : Nom de l'objet auquel celui-ci est attaché. L'écrire ici ne suffit pas : attache l'objet dans [la liste des objets](../guide/objets-3d.md#la-liste-des-objets).
@@ -899,20 +899,27 @@ shadow : Les copies font de l'ombre.
 entity : L'essaim lui-même, à relier aux nœuds qui agissent sur un objet.
 
 [GpuParticleNode]
-Jusqu'à 500 000 particules, calculées par la carte graphique : fumée, étincelles, galaxie, ou une forme qui se compose et se défait. Voir [les particules par centaines de milliers](../guide/essaims-formes.md#des-particules-par-centaines-de-milliers).
+Jusqu'à 500 000 particules, calculées par la carte graphique : fumée, étincelles, galaxie, ou une forme ou un nuage de points qui se compose et se défait. Voir [les particules par centaines de milliers](../guide/essaims-formes.md#des-particules-par-centaines-de-milliers).
 count : Nombre de particules.
 birth : Endroit où elles naissent : point, sphere, ring (anneau), disc (disque), box (boîte), shape (la première forme) ou spiral (galaxie).
 source : Lien vers un objet : les particules naissent à sa place.
 birth_size : Taille de cet endroit.
 life : Durée de vie, en secondes. 0 = elles ne meurent jamais.
 speed : Vitesse au départ.
-shape : Forme sur laquelle elles se rassemblent : model (un objet), text (un mot) ou picture (une image). none = aucune.
+shape : Forme sur laquelle elles se rassemblent : model (un objet), text (un mot), picture (une image), linked picture (l'image reliée, même en mouvement) ou cloud (un relevé 3D). none = aucune.
 second_shape : Forme où elles vont quand `passage` monte.
 model : Objet de la première forme.
 second_model : Objet de la seconde forme.
 words : Mot formé avec `text`.
 font : Police du mot : une police du pack, ou le chemin d'un fichier .ttf ou .otf.
 shape_picture : Image formée avec `picture` : les particules occupent ses parties claires.
+cloud : Nuage de points de la première forme : un fichier .ply, avec ses couleurs. Au-delà de 500 000 points, une part régulière en est gardée.
+second_cloud : Nuage de points de la seconde forme.
+material_source : Image reliée : une vidéo, une caméra ou un fluide. Chaque particule en tient un point.
+relief : Images : les parties claires avancent. 1 = de toute leur taille ; en dessous de 0, elles reculent.
+leave_out : Image reliée : ce qui est plus sombre que ce niveau ne montre aucune particule.
+undo : Défait la forme (1), puis la refait (0) : relie une commande ou une grosse caisse.
+undo_as : Façon de défaire : wind (le vent, d'un bord à l'autre), burst (éclatement de tous côtés) ou fall (chute).
 shape_size : Taille des formes.
 passage : Passage de la première forme (0) à la seconde (1).
 hold : Attache à la forme. 0 = elles s'échappent.
@@ -926,12 +933,16 @@ gravity : Les fait tomber. Négatif : les fait monter.
 blow : Chaque montée les souffle au loin : relie une grosse caisse.
 blow_force : Force de ce souffle.
 drag : Freinage : plus haut = elles s'arrêtent plus vite.
+current_source : Fluide relié (FluidNode) : son courant porte les particules.
+current : Fermeté avec laquelle ce courant les tient.
+current_size : Hauteur du fluide dans la scène ; son centre est la position du nœud.
 grain : Taille d'une particule.
 trail : Les étire le long de leur chemin, en secondes.
-look : light (elles s'additionnent, comme la lumière), dust (elles recouvrent, comme la poussière) ou beads (petites billes éclairées).
+look : light (elles s'additionnent, comme la lumière), dust (elles recouvrent, comme la poussière), beads (petites billes éclairées) ou points (points nets, de même taille de près et de loin).
+point_size : Aspect `points` : taille en pixels, sur une image haute de 1080 pixels.
 color_by : Ce qui fait passer de la première couleur à la seconde : age, speed (vitesse) ou chance (hasard). shape prend les couleurs de la forme.
 glow : Force de leur lumière.
-opacity : Opacité.
+opacity : Opacité. Avec l'aspect `points`, la part des points montrés : 0 aucun, 1 tous.
 sound : Les particules grossissent avec le son, chacune avec sa note.
 drawn : Nombre de particules dessinées en ce moment.
 entity : L'ensemble des particules, à relier aux nœuds qui suivent un objet.
@@ -956,7 +967,66 @@ burst : Projette les lettres.
 material : Matière des lettres.
 screen : Lumière de l'image reliée : 0 = peinte sur les lettres, plus haut = elles brillent comme un écran.
 glow : Multiplie la lumière de la matière.
+words : Liste de mots séparés par des points-virgules : ils prennent la place du texte l'un après l'autre.
+beats : Nombre de battements par mot. 0 = le mot ne change qu'avec `next`.
+next : Chaque montée passe au mot suivant : relie un coup de la musique.
+word : Commence plus loin dans la liste. 0 = au premier mot.
+order : Ordre des mots : in order (dans l'ordre) ou at random (au hasard, jamais deux fois de suite le même).
+come_in : Chaque nouveau mot fait son entrée en ce nombre de battements. 0 = tout de suite.
+fit_width : Chaque mot grandit jusqu'à cette largeur. 0 = `size` décide.
+fit_height : La même chose pour la hauteur ; avec les deux, le mot tient dans le cadre.
+stretch : Le mot remplit tout le cadre, quitte à être déformé.
+renew : En battements : le texte prend une autre place dans son cadre : entier, en lignes, le long d'un bord, dans un coin, en biais ou en tranches. 0 = jamais.
+rows : Répète le texte sur ce nombre de lignes.
+columns : Nombre de fois dans chaque ligne.
+row_gap : Espace entre les lignes répétées, pour une majuscule de 1.
+column_gap : Espace entre deux textes d'une même ligne.
+scroll : Nombre de textes qui défilent à chaque battement.
+opposite : Une ligne sur deux défile dans l'autre sens.
+slices : Coupe le texte en ce nombre de bandes. Plus net avec un texte à plat.
+slice_shift : Décalage des bandes, pour une majuscule de 1.
+slice_as : Décalage : alternate (une bande à gauche, la suivante à droite), wave (en vague, à l'allure de `wave_speed`) ou random (tiré au sort à chaque mot).
+flat : Aucune lumière : exactement la couleur choisie, ou l'image reliée.
+color : Couleur d'un texte à plat, et de son image.
+shown : scene (dans la scène) ou nowhere (nulle part : seule son image est faite, pour un tunnel, un fluide, les faces d'un objet…).
+see_through : L'image n'a pas de fond : seulement les lettres.
+ground : Couleur du fond de l'image, derrière les lettres.
+ground.r : Rouge du fond de l'image, de 0 à 1.
+ground.g : Vert du fond de l'image, de 0 à 1.
+ground.b : Bleu du fond de l'image, de 0 à 1.
 entity : Le texte lui-même, à relier aux nœuds qui agissent sur un objet.
+texture_out : Le mot en image, pour les nœuds reliés à celui-ci.
+texture_ready : Le mot en image : à relier à un tunnel, un fluide, les faces d'un objet… Vaut 1 quand il y en a une.
+
+[FacesNode]
+Donne à chaque face d'un objet sa propre image : un cube, une façade, un décor de scène. Chaque partie du modèle est une face.
+Astuce : pour projeter sur un vrai décor, commence par un des modèles de projet **Mapping** : le support, les zones et les points de vue y sont déjà placés.
+entity : Relie un objet 3D : chacune de ses parties est une face.
+spread : one per face (la première image sur la première face, la deuxième sur la suivante…) ou whole object (une seule image, projetée sur tout l'objet).
+face_1 : Relie une vidéo, une texture ou un dessin. S'il y a moins d'images que de faces, elles reviennent.
+face_2 : Deuxième image.
+face_3 : Troisième image.
+face_4 : Quatrième image.
+face_5 : Cinquième image.
+face_6 : Sixième image.
+face_7 : Septième image.
+face_8 : Huitième image.
+faces : 0 = toutes les parties du modèle, sauf celle qui s'appelle « rest ». Sinon, seulement les premières ; les autres gardent leur matière.
+shift : Chaque pas entier avance les images d'une face.
+beats : En battements : les images avancent d'une face. 0 = elles restent.
+laid : as the model says (l'image suit les coordonnées du modèle), flat (posée droit sur chaque face, vue de devant) ou automatic (celles du modèle s'il pose une image entière sur la face, sinon à plat).
+depth : profondeur de la pièce qui semble s'ouvrir derrière chaque face, en hauteurs de face. L'image est sur son mur du fond et se prolonge sur les côtés. 0 : l'image est sur la face.
+edges : lumière des arêtes, autour de chaque face et dans les coins de sa pièce. Pour des faces rectangulaires.
+edge : couleur des arêtes.
+edge.r : part de rouge des arêtes, de 0 à 1.
+edge.g : part de vert des arêtes, de 0 à 1.
+edge.b : part de bleu des arêtes, de 0 à 1.
+fit : fill (l'image garde ses proportions, ce qui dépasse est coupé) ou stretch (elle est là tout entière, étirée à la forme de la face).
+screen : Lumière de l'image : 0 = peinte sur l'objet, plus haut = il brille comme un écran.
+sound : Chaque face s'éclaire avec sa propre part du son, la première avec les basses.
+projector : Pour une image sur tout l'objet : relie un objet ou une lampe, l'image part de là.
+picture_size : Pour une image sur tout l'objet. 0 = la taille de l'objet.
+target_entity : Objets reliés. Si plusieurs nœuds habillent le même objet, le dernier relié se voit.
 
 [RibbonNode]
 Des rubans de lumière qui suivent un chemin, un objet ou des particules. Voir [des rubans](../guide/essaims-formes.md#des-rubans).
@@ -992,6 +1062,293 @@ gradient : Donne la seconde couleur aux creux.
 glow : Multiplie la lumière de la matière.
 quality : Précision du dessin : plus bas = plus rapide, moins exact.
 entity : La forme elle-même.
+
+[LiveCameraNode]
+L'image d'une caméra branchée au PC, une webcam par exemple. Elle ne s'allume qu'avec ton accord ; sans caméra, un film prend sa place.
+Astuce : relie `texture_ready` à tout ce qui accepte une image : un FullscreenOverlayNode, un essaim, un fluide, un tunnel ou une SilhouetteNode.
+camera : Caméra à montrer, parmi celles du PC. any (la première trouvée) convient partout.
+size : Taille de l'image, parmi celles que donne la caméra. automatic = 1280 x 720, ou ce qui s'en approche.
+rate : Images par seconde, parmi celles que donne la caméra. automatic = 30, ou ce qui s'en approche.
+mirror : Échange la gauche et la droite, comme devant un miroir.
+zoom : Se rapproche d'une partie de l'image.
+x : Déplace le cadre vers la gauche (-1) ou la droite (1), dans ce que le zoom laisse dehors.
+y : Déplace le cadre vers le bas (-1) ou le haut (1), dans ce que le zoom laisse dehors.
+rotation : Tourne l'image, en degrés. Elle remplit toujours son cadre.
+light : Clarté de l'image.
+contrast : Écart entre le sombre et le clair.
+colors : Force des couleurs. 0 = noir et blanc.
+freeze : À 0,5 ou plus, l'image s'arrête.
+delay : Montre le passé, en secondes.
+film : Vidéo jouée tant qu'aucune caméra ne filme, et pendant un export. Vide = noir.
+film_beats : Le film dure ce nombre de battements, quel que soit le tempo. 0 = sa propre durée.
+state : Ce que le nœud montre en ce moment.
+texture_out : L'image, pour les nœuds reliés à celui-ci.
+texture_ready : Vaut 1 quand il y a une image.
+playing : Vaut 1 pendant que la caméra filme.
+film_playing : Vaut 1 pendant qu'un film remplace la caméra.
+brightness : Clarté moyenne de l'image, de 0 à 1.
+
+[SilhouetteNode]
+Sépare une personne du décor dans l'image d'une caméra ou d'un film, et mesure ses gestes. Sans modèle d'intelligence artificielle.
+Astuce : relie `playing` de la caméra à `learn` : le fond s'apprend dès qu'elle s'allume. Sors du champ le temps qu'il le fasse.
+material_source : Image à découper : une LiveCameraNode, une TheoraClipNode…
+method : learned stage (ce qui diffère de la scène vide), color (ce qui diffère d'un fond uni), light parts (les parties claires) ou dark parts (les parties sombres).
+learn : Chaque montée apprend la scène : laisse-la vide jusqu'au bout.
+wait : Secondes pour sortir du champ avant l'apprentissage.
+forget : Chaque montée oublie la scène apprise : elle compte alors comme noire.
+ground : Couleur du fond uni, pour la méthode color.
+ground.r : Rouge du fond uni, de 0 à 1.
+ground.g : Vert du fond uni, de 0 à 1.
+ground.b : Bleu du fond uni, de 0 à 1.
+threshold : Plus haut = moins de choses prises pour la personne.
+softness : Douceur des bords.
+show : person (la personne seule), silhouette (sa forme pleine) ou outline (son contour).
+color : Couleur de la silhouette et du contour.
+color.r : Rouge de cette couleur, de 0 à 1.
+color.g : Vert de cette couleur, de 0 à 1.
+color.b : Bleu de cette couleur, de 0 à 1.
+line : Épaisseur du contour, en part de l'image.
+see_through : Rien autour de la personne : ce qui est derrière l'image paraît. Éteint = du noir.
+state : Ce que le nœud sait de la scène.
+texture_out : La personne, pour les nœuds reliés à celui-ci.
+texture_ready : Vaut 1 quand il y a une image.
+learning : Vaut 1 tant que la scène doit rester vide.
+motion : Quantité de mouvement : 0 = rien ne bouge, 1 = tout bouge.
+motion.x : Où ça bouge : 0 = à gauche, 1 = à droite.
+motion.y : Où ça bouge : 0 = en bas, 1 = en haut.
+presence : Part de l'image que couvre la personne, de 0 à 1.
+
+[FluidNode]
+Un vrai fluide, calculé par la carte graphique : encre sur du papier, fumée, peinture épaisse ou huile. La musique ouvre ses jets, un film le pousse, une image ou un mot y fond puis se reforme.
+Astuce : relie `texture_ready` à tout ce qui accepte une image : un FullscreenOverlayNode, un essaim, un texte ou un tunnel.
+look : Aspect : ink (encre sur le papier), smoke (fumée dans le noir), paint (peinture épaisse, éclairée) ou oil (huile irisée sur l'eau).
+format : Forme de l'image : wide (en largeur), square (carrée, pour un modèle ou une paroi de tunnel) ou tall (en hauteur).
+fineness : Nombre de points sur le grand côté. Plus bas = plus doux, et plus léger pour la carte graphique.
+thickness : 0 = coule comme de l'eau ; 1 = lent comme du miel.
+swirl : Force rendue aux petits tourbillons.
+stir : Courants lents, même quand aucun jet n'est ouvert.
+rise : L'encre monte. En dessous de 0, elle tombe.
+fade : Vitesse à laquelle l'encre s'efface. 0 = elle reste.
+wipe : À 1, la feuille redevient blanche aussitôt.
+borders : Ce que fait l'encre au bord : closed (elle rebondit), open (elle sort) ou endless (elle revient par l'autre côté).
+arrangement : Place des jets : ring (tout autour, vers le centre), point (du même endroit, chacun de son côté), row (côte à côte, vers le haut) ou chance (ailleurs à chaque fois).
+x : Place des jets, de la gauche (-1) à la droite (1). Une place qui bouge pousse aussi le fluide, comme un doigt.
+y : Place des jets, du bas (-1) au haut (1).
+spread : Distance entre les jets.
+direction : Tourne les jets, en degrés.
+width : Largeur d'un jet, en part de l'image.
+force : Vitesse des jets.
+amount : Encre que versent les jets. 0 = ils poussent sans colorer.
+jet_1 : Ouvre le premier jet : relie une grosse caisse, un pad ou une onde.
+jet_2 : Ouvre le deuxième jet.
+jet_3 : Ouvre le troisième jet.
+jet_4 : Ouvre le quatrième jet.
+jet_5 : Ouvre le cinquième jet.
+jet_6 : Ouvre le sixième jet.
+jet_7 : Ouvre le septième jet.
+jet_8 : Ouvre le huitième jet.
+jet_colors : Couleurs des jets : two colors (de la première à la seconde), rainbow (arc-en-ciel) ou own (les huit couleurs choisies plus bas).
+color : Couleur du premier jet, et celle d'un mot ou d'une image reprise en encre.
+color.r : Rouge de la première couleur, de 0 à 1.
+color.g : Vert de la première couleur, de 0 à 1.
+color.b : Bleu de la première couleur, de 0 à 1.
+second : Couleur du deuxième jet.
+second.r : Rouge de la seconde couleur, de 0 à 1.
+second.g : Vert de la seconde couleur, de 0 à 1.
+second.b : Bleu de la seconde couleur, de 0 à 1.
+jet_1_color : Couleur du jet 1, si « Couleurs des jets » laisse à chacun la sienne.
+jet_2_color : Couleur du jet 2.
+jet_3_color : Couleur du jet 3.
+jet_4_color : Couleur du jet 4.
+jet_5_color : Couleur du jet 5.
+jet_6_color : Couleur du jet 6.
+jet_7_color : Couleur du jet 7.
+jet_8_color : Couleur du jet 8.
+paper : Couleur du fond, sous l'encre et la peinture. La fumée et l'huile restent sur du noir.
+paper.r : Rouge du papier, de 0 à 1.
+paper.g : Vert du papier, de 0 à 1.
+paper.b : Bleu du papier, de 0 à 1.
+see_through : Retire le fond : ce qui est derrière l'image paraît entre les encres.
+material_source : Image ou film qui fond dans le fluide, puis se reforme : relie une vidéo, une texture ou un mélange.
+picture_as : Ce que devient cette image : as it is (telle quelle), light parts (ses parties claires deviennent de l'encre) ou dark parts (ses parties sombres).
+words : Texte qui fond et se reforme. `\n` va à la ligne.
+font : Police : une police du pack, ou le chemin d'un fichier .ttf ou .otf.
+words_size : Part de l'image que remplit le texte.
+words_as : Rôle du texte : ink (de l'encre) ou obstacle (l'encre le contourne).
+melt : 0 = l'image ou le texte est entier ; 1 = le courant l'emporte.
+push_source : Film qui pousse le fluide : ce qui bouge dedans entraîne l'encre.
+push : Force de ce film.
+obstacle_source : Image que le fluide contourne : ses parties claires.
+texture_ready : 1 quand l'image est prête. C'est la sortie à relier.
+movement : Agitation du fluide : 0 = calme, 1 = tempête.
+ink : Quantité d'encre sur la feuille, de 0 à 1.
+texture_out : Nom de l'image produite.
+
+[WorldNode]
+Un décor sans fin qu'on traverse : arcades, escaliers, canyon fractal, grottes, ville qui s'enroule ou dunes. Le passage du milieu reste toujours libre.
+Astuce : ajouté à la main, il arrive autour de la vue du moment. Objets, particules et lampes s'y mêlent : un objet passe derrière une colonne, une lampe éclaire une voûte.
+world : Le décor : arches (arcades), stairs (escaliers), canyon (canyon), caves (grottes), towers (tours) ou dunes (dunes).
+size : Largeur du passage libre. Rien ne s'y trouve jamais.
+speed : Vitesse, en cellules par battement : colonnes, volées de marches, tours. En dessous de 0, on recule.
+form : Arcs en ogive, poutres épaisses, falaises raides, grottes larges, ville qui s'enroule autour du passage ou dunes hautes, selon le décor.
+detail : Finesse des détails : cannelures, marches, blocs, stalactites, étages, rides du sable.
+bend : Force des virages.
+bend_length : Nombre de cellules d'un virage au suivant.
+seed : Un autre nombre donne un autre décor.
+sight : Nombre de cellules visibles devant. Les dernières se fondent dans ce qu'il y a derrière.
+sound : Chaque endroit bouge et s'éclaire avec sa note.
+hits : Tout sursaute à chaque grosse caisse.
+material : Matière des parois. D'une matière qui n'est pas physique, le décor prend l'image.
+material_source : Image des parois : relie une vidéo, une texture ou un mélange.
+picture_size : Taille de l'image : 1 = la largeur du passage.
+screen : Lumière de l'image : 0 = peinte sur les parois, plus haut = elle brille comme un écran.
+color : Couleur de l'ensemble. Elle multiplie la matière.
+second : Seconde couleur : une pierre, une volée, une couche ou une tour sur deux.
+mix : Part de cette seconde couleur.
+lights : Couleur des lignes de lumière.
+lights.r : Rouge de ces lignes, de 0 à 1.
+lights.g : Vert de ces lignes, de 0 à 1.
+lights.b : Bleu de ces lignes, de 0 à 1.
+shine : Force des lignes de lumière : colonnes, marches, creux, veines, fenêtres, anneaux.
+runner : Couleur de la lumière qui court.
+runner.r : Rouge de cette lumière, de 0 à 1.
+runner.g : Vert de cette lumière, de 0 à 1.
+runner.b : Bleu de cette lumière, de 0 à 1.
+runs : Force d'une lumière qui part au loin à chaque grosse caisse.
+glow : Multiplie la lumière propre de la matière.
+quality : Plus bas : plus rapide, moins précis.
+depth_ahead : Distance de la prochaine paroi, droit devant.
+room : Distance de la paroi la plus proche. Jamais 0 dans le passage.
+entity : Le décor, à relier aux nœuds qui suivent un objet.
+
+[GraphicNode]
+Des formes nettes à plat : disques, anneaux, rayures, damiers, points, triangles, rayons, grilles. Deux formes se superposent, et leurs couleurs s'inversent là où elles se croisent.
+Astuce : pour des couleurs exactes, monte **Couleurs exactes** dans le panneau **Look** : l'image affichée a alors les valeurs choisies ici. Le réglage `material_source` fait d'un film une trame de points.
+shown : Où se montre le dessin : background (au fond, derrière tout), front (devant tout), panel (sur un panneau de la scène) ou nowhere (nulle part : il ne sert qu'aux nœuds reliés).
+shape : Première forme : disc (disque), ring (anneau), stripes (rayures), checks (damier), dots (points), triangles (triangles), rays (rayons) ou grid (grille).
+size : Taille de la forme : 1 = la hauteur de l'image.
+repeat : Nombre de répétitions dans cette taille : cercles, rayures, rangées de points, rayons.
+fill : Part pleine de chaque rayure, point ou trait. Sans effet sur un disque seul ni sur le damier.
+x : Place, à partir du milieu. 1 = la hauteur de l'image.
+y : Hauteur, à partir du milieu.
+turn : Rotation, en degrés.
+phase : Fait glisser les répétitions : à 1, chacune a pris la place de la suivante.
+speed : Nombre de répétitions qui défilent à chaque battement.
+spin : Degrés par battement.
+second_shape : Seconde forme, posée sur la première : none (aucune), ou l'une des huit formes.
+size_2 : Taille de la seconde forme.
+repeat_2 : Répétitions de la seconde forme.
+fill_2 : Part pleine de la seconde forme.
+x_2 : Place de la seconde forme.
+y_2 : Hauteur de la seconde forme.
+turn_2 : Rotation de la seconde forme, en degrés.
+phase_2 : Glissement de la seconde forme.
+speed_2 : Défilement de la seconde forme, par battement.
+spin_2 : Rotation de la seconde forme, en degrés par battement.
+crossing : Là où les deux formes se croisent : invert (les couleurs s'inversent, le fond revient), cover (la seconde couvre la première), inside (la seconde ne se voit que dans la première) ou cut (elle y fait des trous).
+tiles : Répète tout le dessin sur ce nombre de rangées.
+alternate : Un carreau sur deux a ses couleurs inversées.
+swap : À partir de 0,5, la première couleur et le fond changent de place.
+bulge : Gonfle le milieu de l'image ; en dessous de 0, le creuse.
+wave : Fait onduler les lignes.
+wave_count : Nombre d'ondulations dans la hauteur.
+wave_speed : Vagues par battement.
+sound : Chaque rayure, point ou anneau grossit avec sa propre note.
+material_source : Relie une vidéo, une caméra, une texture ou un fluide.
+picture_as : Ce que fait l'image reliée : size (sa clarté donne la taille de chaque point ou rayure, comme dans l'imprimerie), negative (pareil, clair et sombre échangés), fill (elle remplit la première forme) ou ground (elle prend la place du fond).
+color : Couleur de la première forme.
+second : Couleur de la seconde forme.
+ground : Couleur du fond, visible aussi là où les formes se croisent.
+ground.r : Rouge de ce fond, de 0 à 1.
+ground.g : Vert de ce fond, de 0 à 1.
+ground.b : Bleu de ce fond, de 0 à 1.
+renew : En battements : un autre arrangement de formes prend la place de celui réglé plus haut. 0 = jamais.
+redraw : Chaque montée fait un autre dessin : relie un coup de la musique.
+renew_colors : À chaque nouveau dessin : keep (les couleurs restent), take turns (elles changent de place) ou leave one out (les formes en prennent une, le fond une autre, et la troisième sort par `spare.r`, `spare.g` et `spare.b`).
+zoom : Agrandit tout le dessin.
+see_through : Sans fond : seules les formes sont dessinées.
+panel_size : Hauteur du panneau.
+format : Format du panneau et de l'image donnée aux autres nœuds : 16:9, square (carré) ou 9:16.
+fineness : Nombre de points dans la longueur de l'image donnée aux autres nœuds. Au fond, devant ou sur un panneau, le dessin est toujours calculé à la définition de la vue.
+texture_ready : 1 tant qu'il y a une image.
+spare.r : La couleur que le dessin laisse de côté, pour un texte qui doit trancher : sa part de rouge. Sinon, la seconde couleur.
+spare.g : La couleur laissée de côté : sa part de vert.
+spare.b : La couleur laissée de côté : sa part de bleu.
+texture_out : Le dessin, pour les nœuds reliés à celui-ci.
+entity : Le dessin, à relier aux nœuds qui suivent un objet.
+
+[TunnelNode]
+Un tunnel sans fin autour de la vue. Il avance en battements, tourne, se divise, et ses parois portent une vidéo, une image ou un texte.
+Astuce : ajouté à la main, il arrive autour de la vue du moment. Relie `ahead.x`, `ahead.y` et `ahead.z` à une lampe ou à un objet : il reste au milieu du tunnel.
+section : Forme du conduit : round (rond), square (carré), hexagon (hexagone), star (étoile), corridor (couloir) ou slit (fente).
+second_section : Forme où mène `passage`.
+passage : Passage de la première forme (0) à la seconde (1).
+size : Largeur du tunnel.
+speed : Vitesse, en anneaux par battement. En dessous de 0, le tunnel recule.
+ring : Longueur d'un anneau. L'anneau sert de mesure à tout le reste : vitesse, virages, embranchements, dalles.
+length : Nombre d'anneaux visibles devant.
+behind : Nombre d'anneaux gardés derrière la vue.
+path : Trajet : straight (droit), curve (courbe), helix (hélice), coaster (montagnes russes) ou chance (au hasard).
+bend : Force des virages.
+bend_length : Nombre d'anneaux d'un virage au suivant.
+seed : Un autre nombre donne un autre trajet au hasard, et un autre tirage pour les dalles.
+twist : Torsion de la paroi, en tours d'un anneau au suivant.
+roll : Le tunnel entier tourne autour de son axe, en tours par battement.
+squeeze : Force des passages étroits. Même au plus fort, le tunnel ne se ferme jamais.
+squeeze_length : Nombre d'anneaux d'un passage étroit au suivant.
+wave : Force d'une onde qui court le long de la paroi.
+wave_length : Nombre d'anneaux d'une crête à la suivante.
+wave_speed : Vitesse de l'onde, en crêtes par battement.
+sound : Chaque anneau s'élargit avec sa note : les graves près de la vue, les aigus au loin.
+hits : Un renflement part au loin à chaque grosse caisse.
+fork_every : Nombre d'anneaux d'un embranchement au suivant. 0 = aucun. Trop petit pour les virages, il est allongé.
+fork_by : Ce qui choisit la branche : turns (à droite puis à gauche), chance (au hasard), music (les graves à gauche, les aigus à droite) ou hand (le réglage `branch`).
+branch : Branche choisie à la main : en dessous de 0, à gauche ; au-dessus, à droite. Le choix est lu un peu avant l'embranchement.
+material : Matière de la paroi. D'une matière qui n'est pas physique, le tunnel prend l'image.
+material_source : Première image de la paroi : relie une vidéo, une texture, un texte ou un mélange.
+source_2 : Deuxième image de la paroi.
+source_3 : Troisième image de la paroi.
+source_4 : Quatrième image de la paroi.
+picture_order : Répartition de plusieurs images : rings (d'un anneau à l'autre), walls (d'une paroi à l'autre) ou chance (au hasard).
+picture_top : Où va le haut de l'image : far end (vers le fond) ou ceiling (vers le plafond, images debout des deux côtés).
+across : Nombre d'images autour du tunnel. 0 = une par paroi.
+along : Nombre d'anneaux que couvre une image. 0 = l'image garde ses proportions.
+scroll : Défilement le long du tunnel, en images par battement.
+scroll_around : Défilement autour du tunnel, en images par battement.
+mirror : Retourne une image sur deux : le raccord ne se voit plus.
+cascade : La première image descend le tunnel d'anneau en anneau : retard de chacun, en battements. En dessous de 0, elle vient du fond.
+screen : Lumière de l'image : 0 = peinte sur la paroi, plus haut = elle brille comme un écran.
+recolor : L'image abandonne ses couleurs pour les deux suivantes : 0 = les siennes, 1 = les deux couleurs seules.
+darks : Couleur des parties sombres.
+lights : Couleur des parties claires.
+darks.r : Rouge de la couleur des sombres, de 0 à 1.
+darks.g : Vert de la couleur des sombres, de 0 à 1.
+darks.b : Bleu de la couleur des sombres, de 0 à 1.
+lights.r : Rouge de la couleur des clairs, de 0 à 1.
+lights.g : Vert de la couleur des clairs, de 0 à 1.
+lights.b : Bleu de la couleur des clairs, de 0 à 1.
+slabs : Découpe de la paroi en dalles : none (aucune), one piece each (un morceau chacune), whole picture (l'image entière) ou a picture of its own (une image chacune).
+slabs_around : Nombre de dalles autour. 0 = une par image.
+slabs_along : Nombre de dalles par anneau, dans la longueur.
+gap : Largeur des joints entre les dalles.
+removed : Part des dalles retirées : on voit dehors.
+slab_notes : Quelle dalle entend quelle note : around (autour), away (vers le fond) ou chance (au hasard).
+slab_sound : Chaque dalle s'allume sur sa note.
+color : Couleur des joints.
+joints : Lumière des joints.
+second : Couleur de la lumière qui court.
+runs : Force d'une lumière qui part au loin à chaque grosse caisse.
+glow : Multiplie la lumière de la matière.
+ahead : Nombre d'anneaux entre la vue et le point donné par les sorties `ahead` et `turn`.
+shadow : La paroi arrête la lumière : seules les lampes placées dedans, et ce qui entre par les dalles retirées, l'éclairent.
+entity : Le tunnel lui-même.
+ahead.x : Place du point en avant, sur l'axe horizontal.
+ahead.y : Place du point en avant, en hauteur.
+ahead.z : Place du point en avant, en profondeur.
+turn.x : Direction du tunnel à ce point, autour de l'axe horizontal, en degrés.
+turn.y : Direction du tunnel à ce point, autour de l'axe vertical, en degrés.
+turn.z : Direction du tunnel à ce point, autour de l'axe de profondeur, en degrés.
+forking : 0 hors d'un embranchement. Dedans : en dessous de 0, la vue prend à gauche ; au-dessus, à droite.
 
 [DeformNode]
 Tord, coupe, fait fondre ou éclater l'objet relié, avec la musique. Voir [déformer un objet](../guide/essaims-formes.md#déformer-un-objet).

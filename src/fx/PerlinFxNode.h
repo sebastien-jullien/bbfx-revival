@@ -9,6 +9,7 @@ class PerlinFxNode : public MeshFxNode {
 public:
     PerlinFxNode(const string& defaultMesh, const string& clonePrefix, const std::string& nodeName = "PerlinFxNode");
     void update() override;
+    void restartAt(double seconds) override;
     std::string getTypeName() const override { return "PerlinFxNode"; }
 
 protected:

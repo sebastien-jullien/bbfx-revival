@@ -658,6 +658,63 @@ local function lamps()
     reset()
 end
 
+--- Un sol nu ne se fait pas d'ombre à lui-même : la lampe qui a une ombre l'éclaire comme celle qui n'en a pas.
+local function own_shade()
+    reset()
+    dbg.hdr(true); dbg.performance_mode(true); dbg.editor_camera(false)
+    create("SceneObjectNode", "sol", { mesh_file = "support_cube.mesh", material = "BBFx/PlainMatter" })
+    for axis, size in pairs({ x = 14, y = 0.1, z = 14 }) do dbg.set("sol", "scale." .. axis, size) end
+    create("CameraNode", "oeil"); dbg.set("oeil", "orbit_speed", 0); dbg.set("oeil", "position.y", 200); dbg.set("oeil", "position.z", 160)
+    create("LightNode", "lampe")
+    local function light(shadow)
+        dbg.set_param("lampe", "shadow", shadow and "1" or "0")
+        dbg.replay(8); T.wait(12)
+        local mean = dbg.image_stats().mean
+        dbg.replay()
+        return mean
+    end
+    local function same(id, title)
+        local bare, shaded = light(false), light(true)
+        T.check(id .. " " .. title, math.abs(bare - shaded) < 2.5, string.format("clarté %.1f sans ombre, %.1f avec", bare, shaded))
+    end
+    dbg.set_param("lampe", "light_type", "directional")
+    for axis, value in pairs({ x = 0.8, y = -0.4, z = 0.3 }) do dbg.set("lampe", "direction." .. axis, value) end
+    same("REL-259", "soleil rasant, portée d'office")
+    dbg.set("lampe", "reach", 900)
+    same("REL-260", "soleil rasant, portée de 900")
+    dbg.set_param("lampe", "light_type", "spot"); dbg.set("lampe", "reach", 0); dbg.set("lampe", "power", 8)
+    for place, value in pairs({ ["position.x"] = -240, ["position.y"] = 80, ["position.z"] = 0, ["direction.x"] = 240, ["direction.y"] = -80, ["direction.z"] = 0.01 }) do dbg.set("lampe", place, value) end
+    same("REL-261", "projecteur rasant")
+    -- Et l'ombre d'un objet, elle, se voit toujours.
+    create("SceneObjectNode", "bloc", { mesh_file = "support_cube.mesh", material = "BBFx/PlainMatter" })
+    for axis, size in pairs({ x = 1.2, y = 2.5, z = 1.2 }) do dbg.set("bloc", "scale." .. axis, size) end
+    local bare, shaded = light(false), light(true)
+    T.check("REL-262 l'ombre d'un objet reste", bare - shaded > 4, string.format("clarté %.1f sans ombre, %.1f avec", bare, shaded))
+    -- À l'export, l'ombre est là sur chaque image. Sans la remise de `drawShadows`, une image sur cinq mille environ
+    -- se dessinait sans elle : l'essai garde la règle, et il a été compté à part sur trente mille images. Sous un toit
+    -- et sans lumière d'ambiance, tout est noir : une image sans ombre pèse alors bien plus lourd que les autres.
+    create("EnvironmentNode", "nuit", { ambient = "0,0,0" }); dbg.set("nuit", "strength", 0); dbg.set("nuit", "background", 0)
+    dbg.set_param("lampe", "light_type", "directional"); dbg.set("lampe", "reach", 900)
+    for axis, value in pairs({ x = 0.1, y = -1, z = 0.05 }) do dbg.set("lampe", "direction." .. axis, value) end
+    dbg.set("bloc", "position.y", 90); dbg.set("bloc", "scale.x", 14); dbg.set("bloc", "scale.y", 0.1); dbg.set("bloc", "scale.z", 14)
+    dbg.set("oeil", "position.y", 60); dbg.set("oeil", "position.z", 260)
+    local bright, dark = light(false), light(true)
+    T.check("REL-263 sous un toit, tout est dans l'ombre", bright > 100 and dark < 10, string.format("clarté %.1f sans ombre, %.1f avec", bright, dark))
+    local place = dbg.user_folder("exports") .. "/ombre_" .. os.time()
+    dbg.export_part { target = place, width = 160, height = 90, fps = 60, from = 8, to = 48 }
+    T.wait_until(function() return not dbg.exporting() end, 3600)
+    local count, least, most = 0, math.huge, 0
+    while true do
+        local file = io.open(string.format("%s/frame_%06d.png", place, count + 1), "rb")
+        if not file then break end
+        local size = file:seek("end"); file:close()
+        count, least, most = count + 1, math.min(least, size), math.max(most, size)
+    end
+    T.check("REL-263 l'ombre est sur toutes les images exportées", count > 1000 and most < least * 1.5, string.format("%d images, de %d à %d octets", count, least, most))
+    dbg.editor_camera(true); dbg.performance_mode(false)
+    reset()
+end
+
 --- Presets personnels.
 local function own_presets()
     reset()
@@ -1024,6 +1081,46 @@ local function replayed()
     T.equal("REL-215 huit exports de grains de la carte : les mêmes images", alike, 8)
     dbg.editor_camera(true)
 
+    -- Ce qui avance tout seul repart du même point : une houle, une onde, la vidéo d'une bibliothèque. Une bibliothèque
+    -- de textures ne compte pas pour des battements passés le saut jusqu'au départ.
+    reset()
+    create("SceneObjectNode", "tete", { mesh_file = "ogrehead.mesh" }); dbg.set("tete", "position.x", -60)
+    create("SceneObjectNode", "boule", { mesh_file = "sphere.mesh" }); dbg.set("boule", "position.x", 60)
+    create("PerlinFxNode", "houle"); dbg.set("houle", "displacement", 0.25); dbg.link("tete", "entity", "houle", "entity")
+    create("WaveVertexShader", "ondulation"); dbg.set("ondulation", "amplitude", 20); dbg.link("boule", "entity", "ondulation", "entity")
+    create("LightNode", "lampe"); dbg.set("lampe", "position.z", 150); T.ready(9)
+    local calm = export("houle1"); T.wait(37)
+    local again = export("houle2")
+    T.check("REL-264 deux exports d'objets déformés : les mêmes images", #calm[1] > 1000 and calm[1] == again[1] and calm[2] == again[2] and calm[3] == again[3])
+    T.check("REL-264 et ils bougent", calm[1] ~= calm[2] and calm[2] ~= calm[3])
+    reset()
+    create("VideoLibraryNode", "videos", { clips = "resources/pack/video/lava.ogg" })
+    create("FullscreenOverlayNode", "ecran"); dbg.link("videos", "material_ready", "ecran", "material_source"); T.ready(9)
+    dbg.set("videos", "play", 1); T.wait(20)
+    local reel = export("videos1"); T.wait(37)
+    local rerun = export("videos2")
+    T.check("REL-265 deux exports d'une vidéo de bibliothèque : les mêmes images", #reel[1] > 1000 and reel[1] == rerun[1] and reel[2] == rerun[2] and reel[3] == rerun[3])
+    T.check("REL-265 et la vidéo joue", reel[1] ~= reel[2] and reel[2] ~= reel[3])
+    -- Certains programmes n'écrivent pas une image qui se répète : l'heure inscrite dans le fichier la compte.
+    reset(); dbg.tempo(120)
+    local film = T.tmp("trous.ogv")
+    T.shell('"' .. dbg.ffmpeg() .. '" -y -v error -f lavfi -i color=red:s=64x48:r=25:d=3 -f lavfi -i color=blue:s=64x48:r=25:d=3 -f lavfi -i color=red:s=64x48:r=25:d=1 '
+        .. '-filter_complex "[0][1][2]concat=n=3,mpdecimate=max=0" -fps_mode vfr -c:v libtheora -q:v 9 "' .. film .. '"')
+    create("TheoraClipNode", "film", { filename = film, loop = "true" })
+    create("FullscreenOverlayNode", "ecran"); dbg.link("film", "material_ready", "ecran", "material_source"); T.ready(9)
+    for beat, red in pairs({ [3] = true, [9] = false, [14] = true }) do     -- 1,5 s, 4,5 s, puis 7 s : elle a recommencé
+        dbg.replay(beat); T.frames(6)
+        local color = dbg.image_stats().thumb
+        T.check("REL-267 une vidéo sans ses images répétées montre la bonne image au battement " .. beat, (color[1] > color[3]) == red and math.abs(color[1] - color[3]) > 100, color[1] .. " et " .. color[3])
+    end
+    dbg.replay(); reset(); os.remove(film)
+    create("TextureCycleNode", "diapos", { textures = "BumpyMetal.jpg;RustySteel.jpg;Chrome.jpg", mode = "bpm_synced", auto_advance_bpm = "0.045" }); T.ready(9)
+    dbg.timeline_paused(true); dbg.seek(2); T.wait(4)   -- un pas au battement 22, avant la mise en place de l'export
+    local before = dbg.get("diapos", "next_index")
+    export("diapos", 160, 90, 40.5)
+    T.equal("REL-266 le saut jusqu'au départ n'avance pas les textures", dbg.get("diapos", "next_index"), before)
+    dbg.timeline_paused(false)
+
     -- Un faisceau dans la brume : un voile uni, sans trame.
     reset(); dbg.hdr(true)
     dbg.preset("cathedral_light"); T.ready(9); T.wait(20)
@@ -1188,6 +1285,7 @@ return T.parts({
     { "rythme", paced },
     { "images", shown_right },
     { "lampes", lamps },
+    { "ombre propre", own_shade },
     { "presets à soi", own_presets },
     { "vague", waved },
     { "effets d'image", pictured },

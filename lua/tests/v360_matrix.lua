@@ -2,12 +2,17 @@
 -- (OBJ-360-530, 531, 533, 540 à 542, 616, 811).
 --
 -- BBFX_SHOTS : dossier où garder une image de chaque contenu.
+-- BBFX_CONTENT : les seuls effets et scènes à contrôler, « ink_drops,ink_on_paper » ; BBFX_TRACK : 1, 2 ou 3, le morceau joué.
 
 local T = require "tests.harness"
 
 local SHOTS = os.getenv("BBFX_SHOTS")
 local TRACKS = { "resources/pack/music/ignition.ogg", "resources/pack/music/nuee.ogg", "resources/pack/music/organique.ogg" }
 local COMMANDS = { "Energy", "Speed", "Density", "Color", "Camera", "Light", "Deform", "Surprise" }
+
+local ONLY, TRACK = os.getenv("BBFX_CONTENT"), tonumber(os.getenv("BBFX_TRACK") or "")
+local function asked(key) return not ONLY or ("," .. ONLY .. ","):find("," .. key .. ",", 1, true) end
+local function track_of(i) return TRACKS[TRACK or i % #TRACKS + 1] end
 
 local function node_errors()
     local bad = {}
@@ -44,6 +49,16 @@ local function commands(node)
         end
     end
     return list
+end
+
+--- Ce que le contenu posé demande et que le graphe n'a pas : une commande reliée à une entrée qui n'existe pas ne ferait rien, sans un mot.
+local function refused()
+    local bad = {}
+    for id = 1, 600 do
+        local info = dbg.preset_info(id)
+        for _, problem in ipairs(info and info.problems or {}) do table.insert(bad, problem) end
+    end
+    return table.concat(bad, " ; ")
 end
 
 local function contents()
@@ -99,8 +114,8 @@ return T.parts({
         dbg.show_panel("Preset Browser", true)
         T.wait_until(function() return dbg.preset_groups() ~= nil end, 600)
         local groups = dbg.preset_groups() or {}
-        T.equal("MTX-001 quarante-huit effets", groups.Effects, 48)
-        T.equal("MTX-002 vingt scènes", groups.Scenes, 20)
+        T.equal("MTX-001 soixante-huit effets", groups.Effects, 68)
+        T.equal("MTX-002 trente-cinq scènes", groups.Scenes, 35)
         T.check("MTX-003 les anciens presets sont tous là, à part", (groups.Classics or 0) >= 99, groups.Classics)
         dbg.preset_search("laser")
         T.wait(4)
@@ -109,10 +124,10 @@ return T.parts({
     end },
     { "Effets", function()
         local families = {}
-        for i, key in ipairs(contents().effects) do
+        for i, key in ipairs(contents().effects) do if asked(key) then
             local about = dbg.gallery_describe("effect", key)
             families[about.family] = (families[about.family] or 0) + 1
-            open_stage(TRACKS[i % #TRACKS + 1])
+            open_stage(track_of(i))
             -- Une image ou une lumière agit sur ce qui est déjà là : trois objets l'attendent.
             for place, mesh in ipairs({ "horse_head.mesh", "torus_knot.mesh", "lion_head.mesh" }) do
                 local name = "sujet" .. place
@@ -129,6 +144,7 @@ return T.parts({
             local heard, again = replay("effet_" .. key, 4, 12), replay(nil, 4, 12)     -- assez serré pour ne manquer aucun coup
             local after = heard[12]
             T.equal("MTX-011 " .. key .. " : sans erreur", node_errors(), "")
+            T.equal("MTX-018 " .. key .. " : tous ses liens existent", refused(), "")
             T.equal("MTX-017 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
             T.check("MTX-012 " .. key .. " : se voit", after.busy > 0.005, string.format("%.3f", after.busy))
             T.check("MTX-016 " .. key .. " : la même partie rend la même image", widest(heard, again) <= 1, widest(heard, again))
@@ -136,17 +152,20 @@ return T.parts({
             T.wait(2)
             local silent = replay(nil, 4, 12)
             T.check("MTX-013 " .. key .. " : réagit à la musique", widest(heard, silent) >= 6, widest(heard, silent))
-        end
+        end end
+        if ONLY then return end
+        local wanted = { Tunnels = 4, Worlds = 3, Fluids = 4, ["Point Clouds"] = 3, ["Live Camera"] = 2, Graphic = 4 }
+        for _, family in ipairs({ "Swarms", "Particles", "Video", "Light", "Sculpted Shapes", "Ribbons and Text", "Deformations", "Picture" }) do wanted[family] = 6 end
         local count = 0
         for family, effects in pairs(families) do
             count = count + 1
-            T.equal("MTX-014 famille « " .. family .. " »", effects, 6)
+            T.equal("MTX-014 famille « " .. family .. " »", effects, wanted[family])
         end
-        T.equal("MTX-015 huit familles", count, 8)
+        T.equal("MTX-015 quatorze familles", count, 14)
     end },
     { "Scènes", function()
-        for i, key in ipairs(contents().scenes) do
-            open_stage(TRACKS[i % #TRACKS + 1])
+        for i, key in ipairs(contents().scenes) do if asked(key) then
+            open_stage(track_of(i))
             dbg.preset(key)
             T.wait(14)
             T.ready()
@@ -156,6 +175,7 @@ return T.parts({
             dbg.music_play()
             T.wait(40)
             T.equal("MTX-021 " .. key .. " : sans erreur", node_errors(), "")
+            T.equal("MTX-027 " .. key .. " : tous ses liens existent", refused(), "")
             T.equal("MTX-026 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
             local first = dbg.image_stats()
             T.check("MTX-022 " .. key .. " : se voit", first.busy > 0.02, string.format("%.3f", first.busy))
@@ -185,7 +205,7 @@ return T.parts({
                     T.check("MTX-024 " .. key .. " : « " .. command .. " » se voit", widest(low, high) >= 12, widest(low, high))
                 end
             end
-        end
+        end end
     end },
     { "Shows", function()
         for _, key in ipairs(contents().shows) do
@@ -195,6 +215,7 @@ return T.parts({
             dbg.performance_mode(true)
             T.equal("MTX-030 " .. key .. " : sans erreur à l'ouverture", node_errors(), "")
             T.equal("MTX-034 " .. key .. " : ses coups de musique suivent leur commande", wrong_hits(), "")
+            T.equal("MTX-035 " .. key .. " : tous ses liens et réglages existent", table.concat(dbg.load_problems(), " ; "), "")
             local sections = dbg.score_json().sections or {}
             T.check("MTX-031 " .. key .. " : sa partition", #sections >= 4 or key == "regie", #sections)
             for _, section in ipairs(sections) do

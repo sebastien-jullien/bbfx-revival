@@ -1,13 +1,16 @@
 #include "NodeCommands.h"
 #include "../../core/Language.h"
 #include "../NodeTypeRegistry.h"
+#include "../StudioEngine.h"
 #include "../panels/NodeEditorPanel.h"
 #include "../nodes/SceneNode.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../project/NodeState.h"
 #include "../../core/Animator.h"
 #include "../../core/Stage.h"
+#include <OgreCamera.h>
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <map>
 
@@ -118,8 +121,18 @@ void CreateNodeCommand::undo() {
     mCreated = false;
 }
 
+/// Là où est la vue, et tourné comme elle : ce qui entoure la caméra arrive autour d'elle.
+static json aroundView(const Ogre::Camera& camera) {
+    const auto at = camera.getDerivedPosition();
+    const auto ahead = camera.getDerivedDirection();
+    const auto degrees = [](float radians) { return std::round(Ogre::Math::RadiansToDegrees(radians) * 10.0f) / 10.0f; };
+    return {{"position", {std::round(at.x), std::round(at.y), std::round(at.z)}},
+            {"rotation", {degrees(std::asin(std::clamp(ahead.y, -1.0f, 1.0f))), degrees(std::atan2(-ahead.x, -ahead.z)), 0.0f}}};
+}
+
 std::unique_ptr<CreateNodeCommand> addNode(const std::string& type, const std::string& name, sol::state& lua, json saved) {
-    static const std::map<std::string, json> places = {{"LightNode", {{"position", {60, 80, 120}}, {"direction", {-0.6, -0.8, -1.2}}}}};
+    std::map<std::string, json> places = {{"LightNode", {{"position", {60, 80, 120}}, {"direction", {-0.6, -0.8, -1.2}}}}};
+    if (const auto* engine = dynamic_cast<StudioEngine*>(Engine::instance()); engine && (type == "TunnelNode" || type == "WorldNode")) places[type] = aroundView(*engine->getShownCamera());
     if (const auto it = places.find(type); it != places.end()) {
         const auto given = saved.is_object() ? saved.value("settings", json::object()) : json::object();
         // Une place choisie par l'appelant est la sienne : la direction qui vise le centre n'irait plus avec.

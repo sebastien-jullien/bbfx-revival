@@ -108,7 +108,7 @@ Séquenceur de pas | guide/scenes-partition.md#le-séquenceur-de-pas
 Set | guide/set-editor.md
 Shaders | guide/shaders.md | reference/shaders.md | developpeurs/ecrire-shader.md
 Showcase | demarrer/galerie.md
-Shows | demarrer/galerie.md#les-huit-shows | reference/galerie.md
+Shows | demarrer/galerie.md#les-dix-shows | reference/galerie.md
 Instantanés (snapshots) | guide/timeline.md#les-accords | guide/performance.md#donner-une-action-à-un-pad
 Sol | guide/rendu.md#un-sol
 Son, micro | guide/son-tempo.md | guide/musique.md#jouer-avec-un-micro

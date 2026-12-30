@@ -88,6 +88,9 @@ public:
     // dispatched. Returns false if timed out.
     bool waitIdle(int timeoutSeconds = 30);
 
+    /// Nombre d'échanges avec le Web depuis le lancement, réussis ou non.
+    static int getRequestCount();
+
     /// Arrête le fil de travail et oublie les rappels en attente. Rien n'est plus envoyé ensuite.
     void shutdown();
 

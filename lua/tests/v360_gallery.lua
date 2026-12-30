@@ -46,9 +46,9 @@ return function()
     T.wait_until(function() return state().read end, 600)
     local s = state()
     T.check("GAL-001 la galerie s'ouvre et lit ses contenus", s.shown and s.read)
-    T.equal("GAL-002 huit shows", #s.shows, 8)
-    T.equal("GAL-003 vingt scènes", #s.scenes, 20)
-    T.equal("GAL-004 quarante-huit effets", #s.effects, 48)
+    T.equal("GAL-002 dix shows", #s.shows, 10)
+    T.equal("GAL-003 trente-cinq scènes", #s.scenes, 35)
+    T.equal("GAL-004 soixante-huit effets", #s.effects, 68)
     T.equal("GAL-005 dix exemples techniques", #s.examples, 10)
     T.equal("GAL-006 aucun contenu abîmé", table.concat(s.broken, " ; "), "")
     local seen, twice = {}, {}
@@ -176,6 +176,20 @@ return function()
     T.wait(4)
 
     -- ── Mets ta musique ──
+    do      -- toutes les scènes que la composition peut choisir, sans les jouer
+        local Gallery, chosen, wrong = require "gallery", {}, {}
+        for i = 1, 40 do
+            local sections = {}
+            for k = 0, 11 do sections[k + 1] = { bar = k * 8, bars = 8, kind = k % 2 == 0 and "drop" or "break", energy = k % 2 == 0 and 1 or 0.2 } end
+            local ok, made = pcall(Gallery.compose, { path = "resources/pack/music/neon.ogg", title = "track " .. i, bpm = 120, sections = sections })
+            if ok then for _, n in ipairs(made.graph.nodes) do local name = n.id:match("^([%w_]+)/controls$") if name then chosen[name] = true end end
+            else wrong[#wrong + 1] = tostring(made):match("[^\n]*") end
+        end
+        local missing = {}
+        for _, list in ipairs { Gallery.strong, Gallery.calm } do for _, name in ipairs(list) do if not chosen[name] then missing[#missing + 1] = name end end end
+        T.equal("GAL-073 chaque scène choisie se compose", table.concat(wrong, " ; "), "")
+        T.equal("GAL-073 toutes les scènes y passent", table.concat(missing, ", "), "")
+    end
     for _, track in ipairs { "neon", "cathedrale", "nuee" } do
         dbg.gallery_compose("resources/pack/music/" .. track .. ".ogg")
         T.wait(3)

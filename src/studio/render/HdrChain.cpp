@@ -241,7 +241,8 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
             gl::drawInto(texture);
             gl::ClearBufferfv(GL_COLOR, 0, neutral);
         }
-    const float exposure = look.get("exposure");
+    // Couleurs exactes : ni exposition, ni courbe de film ; seul ce qui dépasse le blanc garde un halo.
+    const float exact = look.get("exact"), exposure = look.get("exposure") * (1.0f - exact) + exact, threshold = look.get("bloom_threshold");
     int levels = 1;
     while (levels < kGlowLevels && std::min(halfW, halfH) >> levels >= 4) ++levels;
     // Une texture par taille. Une seule texture dont on lisait un niveau en écrivant le voisin était parfois relue de travers
@@ -250,7 +251,7 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     for (int level = 0; level < levels && mDown.use(); ++level) {
         gl::drawInto(mGlow[level]);
         mDown.read("colorTex", level == 0 ? mLinear[turn].id() : mGlow[level - 1].id()).read("exposureTex", history.exposure[history.turn].id())
-            .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", look.get("bloom_threshold"));
+            .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", threshold + (std::max(threshold, 1.02f) - threshold) * exact).set("hard", exact);
         gl::drawScreen();
     }
     const float automatic = look.get("auto_exposure");
@@ -288,12 +289,12 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
             .set("contrast", look.get("contrast")).set("saturation", look.get("saturation"))
             .set("shadows", part(Ogre::Vector3::ZERO, mood.shadows)).set("mids", part(Ogre::Vector3::UNIT_SCALE, mood.mids)).set("lights", part(Ogre::Vector3::UNIT_SCALE, mood.lights))
             .set("moodContrast", part(1.0f, mood.contrast)).set("moodSaturation", part(1.0f, mood.saturation)).set("fade", part(0.0f, mood.fade))
-            .set("tableAmount", table ? look.get("table_amount") : 0.0f);
+            .set("tableAmount", table ? look.get("table_amount") : 0.0f).set("exact", exact);
         gl::drawScreen();
     }
     gl::drawInto(gl::idOf(target.get()), w, h);
     if (mFinish.use()) {
-        mFinish.read("imageTex", mGraded.id()).set("smoothing", look.get("antialias")).set("grain", look.get("grain"))
+        mFinish.read("imageTex", mGraded.id()).set("smoothing", look.get("antialias")).set("grain", look.get("grain")).set("master", look.get("light")).set("dither", 1.0f - exact)
             .set("seed", std::fmod(std::floor(view.time * 60.0f + 0.5f), 1021.0f));
         gl::drawScreen();
     }

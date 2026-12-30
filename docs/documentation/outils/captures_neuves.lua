@@ -1,4 +1,5 @@
--- captures_neuves.lua — les photos des pages écrites pour la 3.6.1 : galerie, musique, partition, plans, rendu, lumières, essaims, réseau.
+-- captures_neuves.lua — les photos des pages écrites depuis la 3.6.1 : galerie, musique, partition, plans, rendu, lumières, essaims, réseau,
+-- puis, pour la 3.8.0, tunnels, mondes, fluides, nuages de points, formes, volumes et silhouette.
 -- Variables : BBFX_DOC_SHOTS = dossier des images ; BBFX_DOC_SCENE = scènes voulues, séparées par des virgules (toutes si absent).
 package.path = "lua/?.lua;" .. package.path
 local T = require "tests.harness"
@@ -64,6 +65,45 @@ for file, title in pairs({ mon_essaim = "Mon essaim", ma_grotte = "Ma grotte" })
     if file == "mon_essaim" then dbg.music_load(PACK .. "music/neon.ogg") T.wait_until(function() return dbg.music_info().analyzed end, 3600) dbg.seek(128) dbg.music_play() dbg.timeline_paused(false) end
     T.wait(120) image(file)
 end) end
+-- Un effet ou une scène du pack, au battement voulu de « Régie » : l'image est la même à chaque fois.
+local function content(picture, key, beat, controls)
+    scene(picture, function()
+        dbg.hdr(true) dbg.reset_look() dbg.performance_mode(true)
+        dbg.music_load(PACK .. "music/regie.ogg") T.wait(2) dbg.music_wait() T.wait(2)
+        dbg.preset(key) T.wait(14) T.ready(300)
+        for name, value in pairs(controls or {}) do dbg.set(key .. "_controls", name, value) end
+        dbg.replay(beat) T.frames(20) image(picture) dbg.replay()
+    end)
+end
+content("tunnel", "film_tunnel", 98)
+content("tunnel_dalles", "slab_corridor", 97)
+content("fluide", "ink_drops", 105)
+content("fluide_mot", "burning_word", 98.9, { kick = 0.2 })
+content("nuage", "scanned_nave", 98.9, { kick = 0, size = 0 })
+content("nuage_film", "film_in_relief", 98)
+content("formes", "op_art", 98)
+content("formes_film", "halftone_film", 98)
+content("volume_piece", "living_cube", 98)
+content("monde", "endless_arches", 98)
+for world, tint in pairs({ arches = "0.9,0.75,0.55", stairs = "0.8,0.8,0.85", canyon = "0.8,0.45,0.25", caves = "0.45,0.5,0.6", towers = "0.25,0.3,0.4", dunes = "0.9,0.65,0.4" }) do scene("monde_" .. world, function()
+    dbg.hdr(true) dbg.reset_look() dbg.performance_mode(true) add("WorldNode", "monde", { world = world, color = tint }, { ["position.z"] = 200 }) add("LightNode", "lampe")
+    add("ShotNode", "plan", { kind = "fixed" }, { ["from.x"] = 0, ["from.y"] = 0, ["from.z"] = 200, ["look.x"] = 0, ["look.y"] = 0, ["look.z"] = 0, lens = 70, wobble = 0 }) dbg.free_camera(false) dbg.shot_play("plan")
+    T.ready(60) dbg.replay(121) T.frames(12) image("monde_" .. world) dbg.replay()
+end) end
+scene("volume", function()
+    stage() add("SceneObjectNode", "cube", { mesh_file = "support_cube.mesh", material = "BBFx/PlainMatter" }, { ["rotation.y"] = -40, ["scale.x"] = 0.75, ["scale.y"] = 0.75, ["scale.z"] = 0.75 }) add("FacesNode", "faces", {}, { screen = 1.2 })
+    dbg.link("cube", "entity", "faces", "entity")
+    for i, film in ipairs({ "kaleido", "sunset_grid", "liquid", "city", "sparks", "stripes" }) do add("TheoraClipNode", film, { filename = PACK .. "video/" .. film .. ".ogg" }) dbg.link(film, "material_ready", "faces", "face_" .. i) end
+    look("cube", 230, 62) T.wait(80) image("volume")
+end)
+scene("silhouette", function()
+    stage() add("LiveCameraNode", "danseur")      -- sans caméra, le film du danseur joue
+    for i, show in ipairs({ "silhouette", "outline" }) do
+        add("SilhouetteNode", show, { show = show, softness = 0.3, color = i == 1 and "1,0.35,0.15" or "0.2,0.8,1", see_through = "1" }) dbg.link("danseur", "texture_ready", show, "material_source")
+        add("BillboardLayerNode", "panneau_" .. i, { width = 124, height = 70 }, { ["position.x"] = (i * 2 - 3) * 27, ["position.z"] = i }) dbg.link(show, "texture_ready", "panneau_" .. i, "material_source")
+    end
+    look(nil, 170, 0) T.wait(120) image("silhouette")
+end)
 scene("reseau", function() dbg.link_name("Regie") dbg.link_lead() T.wait(40) panel("Network", "p_network", 30) dbg.link_stop() end)
 scene("mesure", function() dbg.preset("laser_fan") T.ready(60) panel("Performance Meter", "p_performance_meter", 200) end)
 scene("code", function()

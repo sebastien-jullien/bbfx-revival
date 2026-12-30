@@ -472,7 +472,7 @@ if port then
         local all = received()
         local one = all[#all]
         T.check("ANS-302 adresse, clé et modèle", one.path == "/v1/chat/completions" and one.key == "Bearer sk-essai-123" and one.asked.model == "plain", one.path)
-        T.check("ANS-302 le même catalogue de 44 outils, et le guide", #one.asked.tools == 44 and has(one.asked.messages[1].content, "assistant of BBFx"), #one.asked.tools)
+        T.check("ANS-302 le même catalogue de 45 outils, et le guide", #one.asked.tools == 45 and has(one.asked.messages[1].content, "assistant of BBFx"), #one.asked.tools)
         use("five")
         reply = asked("Cinq choses")
         T.check("ANS-303 cinq outils enchaînés", #reply.pieces == 6 and reply.pieces[5].kind == "tool" and reply.pieces[5].state == "good" and has(reply.text, "tout va bien"), #reply.pieces)

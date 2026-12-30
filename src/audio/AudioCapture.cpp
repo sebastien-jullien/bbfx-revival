@@ -1,5 +1,6 @@
 #include "AudioCapture.h"
 #include "../core/Language.h"
+#include "../core/SdlSystems.h"
 #include "Music.h"
 #include <SDL3/SDL_audio.h>
 #include <SDL3/SDL_events.h>
@@ -71,11 +72,9 @@ bool AudioCapture::start() {
     if (mRunning.load()) return true;
 
     // Check if SDL audio subsystem is initialized
-    if (!(SDL_WasInit(0) & SDL_INIT_AUDIO)) {
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-            mError = SDL_GetError();
-            return false;
-        }
+    if (!startSdl(SDL_INIT_AUDIO)) {
+        mError = SDL_GetError();
+        return false;
     }
 
     // Check for recording devices

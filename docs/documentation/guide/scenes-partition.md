@@ -4,7 +4,7 @@ Une **scène** est un monde à part : ses objets, ses lumières, ses effets et s
 
 ## Créer une scène
 
-Le plus rapide : dans le panneau **Presets** (F6), ouvre **Scènes** et double-clique sur l'une des vingt scènes livrées.
+Le plus rapide : dans le panneau **Presets** (F6), ouvre **Scènes** et double-clique sur l'une des trente-cinq scènes livrées.
 
 Pour en faire une avec tes propres nœuds :
 

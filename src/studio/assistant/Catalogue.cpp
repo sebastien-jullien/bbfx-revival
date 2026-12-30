@@ -94,7 +94,7 @@ std::vector<Tool> written() {
     add("find_content", Read, "Search what BBFx ships with, in English or French: effects, scenes, shows, templates, technical examples, shaders, 3D models, materials, textures, videos, environments, picture effects, moods. Use the exact names it returns.",
         {{"text", text("words to look for, for example \"laser\", \"fire\", \"pluie d'or\"; empty lists everything of a kind")},
          {"kind", choice({"effect", "scene", "show", "template", "example", "shader", "model", "material", "texture", "video", "environment", "image_effect", "mood"}, "only this kind")}}).most = 8000;
-    add("find_node_type", Read, "Search the node types by what they do, in English or French.", {{"text", text("words to look for; empty lists every type by family")}}).most = 8000;
+    add("find_node_type", Read, "Search the node types by what they do, in English or French.", {{"text", text("words to look for; empty lists every type by family")}}).most = 12000;
     add("node_type", Read, "A node type in detail: what it does, its inputs, settings, choices and outputs. Read it before creating a node you have not used yet.", {{"type", text("exact type, for example \"SwarmNode\""), must}}).most = 12000;
     add("find_command", Read, "Search the commands, panels, settings and shortcuts of BBFx, to say where something is done.", {{"text", text("words to look for"), must}});
     add("doc_search", Read, "Search the BBFx documentation. Returns pages and sections to read with doc_read.", {{"text", text("words to look for"), must}}).documentation = true;
@@ -171,6 +171,8 @@ std::vector<Tool> written() {
         {{"action", choice({"open", "close", "change"}, "what to do"), must}, {"output", whole("number given by outputs; not needed to open one", 0, 64)},
          {"screen", whole("number of the screen, given by outputs", 1, 16)}, {"fullscreen", flag("fill the screen")},
          {"picture_size", choice({"auto", "window", "720p", "1080p", "1440p", "4K"}, "size of the picture BBFx computes")}});
+    add("live_camera", Ask, "Turn a live camera of this PC on or off for this project. It films real people: the user approves before it turns on. While it is off, a film plays in its place.",
+        {{"on", flag("true: ask the user to turn it on; false: turn it off at once"), must}});
     add("set_zone", Ask, "Give an output a part of the picture. The user approves each change.",
         {{"output", whole("number given by outputs", 0, 64), must}, {"x", number("left edge, 0 to 1", 0.0, 1.0), must}, {"y", number("top edge, 0 to 1", 0.0, 1.0), must},
          {"width", number("0 to 1", 0.01, 1.0), must}, {"height", number("0 to 1", 0.01, 1.0), must}, {"name", text("name of the zone")}});

@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:12Z",
+  "created": "2026-12-30T05:56:51Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -220,13 +220,11 @@
           "blend_mode": "alpha",
           "mask": "aureola.png",
           "mask_invert": false,
-          "material_out": "TextureBlend/1/blend",
           "tex_a": "BumpyMetal.jpg",
-          "tex_b": "RustySteel.jpg",
-          "texture_out": "TextureBlend/1/blend/picture"
+          "tex_b": "RustySteel.jpg"
         },
         "ports": {
-          "dt": 0.009596699848771095,
+          "dt": 0.016700800508260727,
           "enabled": 1.0,
           "factor": -0.699999988079071,
           "mask_offset_u": 0.0,
@@ -532,15 +530,11 @@
           "transition_progress"
         ],
         "params": {
-          "current_factor": -0.699999988079071,
-          "current_index_param": 0,
-          "current_texture_a": "BumpyMetal.jpg",
-          "current_texture_b": "RustySteel.jpg",
           "presets": "BumpyMetal.jpg|RustySteel.jpg|-0.7;Chrome.jpg|Water01.jpg|-0.7;clouds.jpg|BumpyMetal.jpg|-0.5",
           "transition_time": 0.20000000298023224
         },
         "ports": {
-          "dt": 0.009596699848771095,
+          "dt": 0.016700800508260727,
           "enabled": 1.0,
           "goto_index": -1.0,
           "next": 0.0,
@@ -559,7 +553,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:12Z",
+  "modified": "2026-12-30T05:56:51Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -719,5 +713,5 @@
     "bpm": 144.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

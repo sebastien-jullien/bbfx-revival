@@ -35,7 +35,7 @@ def lists():
     named = lambda name: re.findall(r'"(\w+)"', re.search(r"^\$" + name + r"\s*=\s*(.*)$", text, re.M).group(1).split("#")[0])
     return {"lua/tests/run_v353.lua": named("Suites"), "lua/tests/run_v360.lua": named("Suites36"),
             "lua/tests/run_v361.lua": named("Suites361"), "lua/tests/run_v362.lua": named("Suites362"),
-            "lua/tests/run_v370.lua": named("Suites370")}, named("Alone"), named("French")
+            "lua/tests/run_v370.lua": named("Suites370"), "lua/tests/run_v380.lua": named("Suites380")}, named("Alone"), named("French")
 
 
 RUNNERS, ALONE, FRENCH = lists()
@@ -56,7 +56,7 @@ class Run:
         self.log = self.folder / "output.log"
         Run.ports = (Run.ports + 1) % 200
         values = dict(os.environ, BBFX_USER_DIR=str(user or self.folder / "user"), BBFX_REPO=str(PROJECT), SDL_AUDIO_DRIVER="dummy",
-                      BBFX_MIDI="off", BBFX_LANGUAGE="en", TEMP=str(self.folder), TMP=str(self.folder), TMPDIR=str(self.folder),
+                      BBFX_MIDI="off", BBFX_CAMERA="off", BBFX_LANGUAGE="en", TEMP=str(self.folder), TMP=str(self.folder), TMPDIR=str(self.folder),
                       BBFX_COMMAND_PORT=str(33195 if name == "port" else 33300 + Run.ports))
         values.update(environment or {})
         self.start = time.monotonic()
@@ -478,7 +478,7 @@ if __name__ == "__main__":
     parser.add_argument("--only", "-o", action="append", default=[], help="étapes voulues, séparées par des virgules")
     parser.add_argument("--build", "-b", action="store_true", help="compile avant")
     parser.add_argument("--parallel", type=int, default=3, help="suites lancées en même temps")
-    parser.add_argument("--limit", type=int, default=2400, help="durée maximale d'une suite, en secondes")
+    parser.add_argument("--limit", type=int, default=5400, help="durée maximale d'une suite, en secondes")
     parser.add_argument("--out", help="dossier des journaux et du rapport")
     options = parser.parse_args()
     ended = own_vault()

@@ -2,7 +2,7 @@
 
 BBFx fabrique des shows d'images en 3D sur ta musique. Donne-lui un morceau : il en trouve le tempo et les parties, et peut écrire un show complet pour lui. Ou construis le tien, scène par scène, puis joue-le en direct ou fais-en une vidéo.
 
-Cette documentation décrit la version **3.7.0**.
+Cette documentation décrit la version **3.8.0**.
 
 ![BBFx Studio, avec l'exemple demo_vj_full ouvert.](images/interface_complete.webp)
 *BBFx Studio, avec l'exemple demo_vj_full ouvert.*

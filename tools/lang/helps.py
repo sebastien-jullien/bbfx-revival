@@ -12,7 +12,7 @@ SOURCE = ROOT / 'docs/documentation/donnees/noeuds.txt'
 REFERENCE = ROOT / 'docs/documentation/donnees/reference.json'
 FRENCH = ROOT / 'resources/lang/fr.json'
 # Choix qui sont aussi des mots français : ils ne changent que dans l'aide de leur propre réglage.
-BOTH = {'point', 'spot', 'rose', 'mode', 'max', 'min', 'tunnel', 'cycle', 'violet', 'flash', 'zoom', 'glitch', 'tube', 'sin', 'cos', 'centre'}
+BOTH = {'point', 'points', 'spot', 'rose', 'mode', 'max', 'min', 'tunnel', 'cycle', 'violet', 'flash', 'zoom', 'glitch', 'tube', 'sin', 'cos', 'centre'}
 ARTICLE = re.compile(r"^(?:(?:la|le|les|l'|un|une|en|elles|sur|est|reste|par|depuis|seulement) ?)+")
 
 
@@ -58,6 +58,8 @@ def helps(own):
 
     def port(kind, name):
         shown = own['nodes'].get(kind, {}).get('names', {}).get(name) or own['names'].get(name)
+        if not shown and name in BOTH and any(name in (p.get('choices') or p.get('enum') or []) for p in nodes.get(kind, {}).get('params', [])):
+            shown = choice(kind, name)          # entre accents graves, c'est bien le choix, pas le mot français
         return f'« {shown} »' if shown else name
 
     def choice(kind, value):

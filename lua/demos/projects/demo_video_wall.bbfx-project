@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:12Z",
+  "created": "2026-12-30T05:56:51Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -215,18 +215,16 @@
           ],
           "key_reach": 0.25,
           "key_soft": 0.10000000149011612,
-          "material_out": "theora_resources_video_bombe_ogg_clip_mat",
           "quantize": "1",
           "repeat_beats": 0.5,
           "reverse_filename": "resources/video/bombe_reverse.ogg",
           "screen": "none",
           "screen_lines": 120.0,
-          "screen_strength": 1.0,
-          "texture_out": "theora_resources_video_bombe_ogg_clip"
+          "screen_strength": 1.0
         },
         "ports": {
           "beats": 0.0,
-          "dt": 0.016609400510787964,
+          "dt": 0.01261529978364706,
           "enabled": 1.0,
           "jump": 0.0,
           "jump_to": 0.0,
@@ -598,7 +596,7 @@
     ]
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:12Z",
+  "modified": "2026-12-30T05:56:51Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -758,5 +756,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

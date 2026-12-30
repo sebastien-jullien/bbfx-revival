@@ -13,13 +13,13 @@ Le même programme, les mêmes shows, les mêmes fichiers. Cette page dit commen
 1. Décompresse l'archive dans un dossier à toi :
 
 ```sh
-tar xf BBFx-Studio-3.7.0-Linux.tar.gz
+tar xf BBFx-Studio-3.8.0-Linux.tar.gz
 ```
 
 2. Lance le Studio :
 
 ```sh
-./BBFx-Studio-3.7.0-Linux/bbfx-studio
+./BBFx-Studio-3.8.0-Linux/bbfx-studio
 ```
 
 Garde le dossier entier : le programme a besoin de `lib`, `lua`, `resources` et `data` à côté de lui. Rien ne s'installe dans le système, et il ne faut pas de droits d'administrateur.

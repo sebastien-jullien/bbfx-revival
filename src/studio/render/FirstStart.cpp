@@ -65,12 +65,18 @@ int prepare(StudioEngine& engine, sol::state& lua, const std::function<bool(int,
     steps.emplace_back("SculptNode", node(engine, lua, "SculptNode"));
     steps.emplace_back("TextNode", node(engine, lua, "TextNode", {{"text", "BBFx"}}));
     steps.emplace_back("SwarmNode", node(engine, lua, "SwarmNode", {{"count", 100}}));
+    steps.emplace_back("TunnelNode", node(engine, lua, "TunnelNode"));
+    steps.emplace_back("WorldNode", node(engine, lua, "WorldNode"));
+    steps.emplace_back("GraphicNode", node(engine, lua, "GraphicNode"));
     // Trois sortes de matières d'objet : unie, avec image, avec image et relief.
     steps.emplace_back("SceneObjectNode", node(engine, lua, "SceneObjectNode"));
     for (const char* mesh : {"cube_1m.mesh", "marble_bust.mesh"}) steps.emplace_back(mesh, node(engine, lua, "SceneObjectNode", {{"mesh_file", mesh}}));
     for (const char* type : {"LightRigNode", "GpuParticleNode", "RibbonNode", "EnvironmentNode", "SkyboxNode", "TextureFeedbackNode", "TextureBlendNode"})
         steps.emplace_back(type, node(engine, lua, type));
-    for (const char* file : {"picture_look.frag", "video.frag", "noise.frag", "pattern.frag", "spectrogram.frag", "grayscale.frag"})
+    for (const char* file : {"picture_look.frag", "video.frag", "noise.frag", "pattern.frag", "spectrogram.frag", "grayscale.frag",
+                             "fluid_move.frag", "fluid_curl.frag", "fluid_push.frag", "fluid_spread.frag", "fluid_press.frag", "fluid_even.frag", "fluid_carry.frag",
+                             "fluid_sum.frag", "fluid_pour.frag", "fluid_solid.frag", "fluid_watch.frag", "fluid_look.frag",
+                             "camera.frag", "person_learn.frag", "person_apart.frag", "person_clean.frag", "person_look.frag", "person_small.frag"})
         steps.emplace_back(file, program(file));
     for (const auto& one : getAvailableEffects()) steps.emplace_back(one.name, effect(engine, one.name, one.materialName));
 

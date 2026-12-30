@@ -21,7 +21,7 @@ namespace bbfx {
 
 /// Jusqu'à 500 000 grains dont le mouvement est calculé par la carte graphique (particles_step.frag)
 /// et qui sont dessinés sans passer par le processeur (particles.vert). Ils naissent d'un endroit, ou
-/// se rangent sur une forme : un modèle, un texte, une image.
+/// se rangent sur une forme : un modèle, un texte, une image, un relevé 3D, ou l'image vivante d'un nœud relié.
 class GpuParticleNode : public AnimationNode {
 public:
     GpuParticleNode(const std::string& name, Ogre::SceneManager* scene);
@@ -41,23 +41,26 @@ public:
 
 private:
     /// Une forme rangée comme la carte la lit, ou ce qui a empêché de la faire.
-    struct Laid { int high = 0; std::vector<float> places; std::vector<std::uint8_t> colors; std::string error; };
+    struct Laid { int high = 0; float foot = -0.5f, wide = 0.5f; std::vector<float> places; std::vector<std::uint8_t> colors; std::string error; };
     struct Shape {
         std::string shown, making;                      // forme montrée, forme en route
         std::future<std::shared_ptr<const Laid>> coming;
         std::shared_ptr<const Laid> laid;               // calculée, en route vers la carte
         OwnedTexture places, colors, nextPlaces, nextColors;
         std::optional<gl::Sending> sendingPlaces, sendingColors;
+        bool live = false;                              // l'image reliée, lue à chaque image
+        float foot = -0.5f, wide = 0.5f;                // bas et demi-largeur de la forme
         int turn = 0;                                   // les textures d'une forme et de la suivante ont chacune leur nom
         std::string error;
         void forget() { sendingPlaces.reset(); sendingColors.reset(); nextPlaces.release(); nextColors.release(); laid.reset(); making.clear(); }
     };
     struct Step;
-    static std::shared_ptr<const Laid> layOut(const ShapeRecipe& recipe, int count, bool flat);
+    static std::shared_ptr<const Laid> layOut(const ShapeRecipe& recipe, int count, bool flat, bool relief);
     void resize(int count);
-    bool prepare(Shape& shape, const std::string& kind, const char* model, int count);
+    bool prepare(Shape& shape, const std::string& kind, bool second, int count);
     bool send(Shape& shape, bool atOnce);
     void settle(Shape& shape);
+    bool isShaped(const Step& step) const;
     void stepOnCard(const Step& step);
     void stepOnProcessor(const Step& step);
     void readLeaders();

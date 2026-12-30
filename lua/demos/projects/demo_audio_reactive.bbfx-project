@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:10Z",
+  "created": "2026-12-30T05:56:49Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -166,7 +166,7 @@
         ],
         "ports": {
           "audio": 0.0,
-          "dt": 0.0309727992862463,
+          "dt": 0.023356599733233452,
           "enabled": 1.0,
           "sensitivity": 0.5
         },
@@ -215,8 +215,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "emissive",
-          "material_in": "",
-          "target_entity": "geosphere"
+          "material_in": ""
         },
         "ports": {
           "enabled": 1.0,
@@ -409,13 +408,11 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {
-          "target_entity": "geosphere"
-        },
+        "params": {},
         "ports": {
           "density": 5.0,
           "displacement": 0.25,
-          "dt": 0.0309727992862463,
+          "dt": 0.023356599733233452,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.0
@@ -448,7 +445,6 @@
         "params": {
           "enabled": true,
           "rate_zero": "stops",
-          "target_entity": "",
           "template": "BBFx/SparkBurst"
         },
         "ports": {
@@ -488,7 +484,6 @@
           "frequency_scale": "log",
           "height": 128,
           "intensity_scale": "db",
-          "texture_out": "Spectrogram/1/spectro",
           "width": 256
         },
         "ports": {
@@ -564,7 +559,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:10Z",
+  "modified": "2026-12-30T05:56:49Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -724,5 +719,5 @@
     "bpm": 90.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

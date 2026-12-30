@@ -39,6 +39,13 @@
 #include "nodes/SceneNode.h"
 #include "nodes/SceneObjectNode.h"
 #include "nodes/SculptNode.h"
+#include "nodes/TunnelNode.h"
+#include "nodes/WorldNode.h"
+#include "nodes/GraphicNode.h"
+#include "nodes/FacesNode.h"
+#include "nodes/FluidNode.h"
+#include "nodes/LiveCameraNode.h"
+#include "nodes/SilhouetteNode.h"
 #include "nodes/ShotNode.h"
 #include "nodes/SkyboxNode.h"
 #include "nodes/SplitterNode.h"
@@ -434,6 +441,9 @@ void StudioApp::initNodeTypeRegistry() {
     registerInScene(std::type_identity<TextNode>{}, "TextNode");
     registerInScene(std::type_identity<RibbonNode>{}, "RibbonNode");
     registerInScene(std::type_identity<SculptNode>{}, "SculptNode");
+    registerInScene(std::type_identity<TunnelNode>{}, "TunnelNode");
+    registerInScene(std::type_identity<WorldNode>{}, "WorldNode");
+    registerInScene(std::type_identity<GraphicNode>{}, "GraphicNode");
 
     reg.registerType({"LightRigNode", "Scene", {0.0f, 0.7f, 0.7f, 1.0f},
         [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
@@ -594,6 +604,27 @@ void StudioApp::initNodeTypeRegistry() {
             return node;
         }});
 
+    reg.registerType({"LiveCameraNode", "Video", {0.9f, 0.8f, 0.2f, 1.0f},
+        [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new LiveCameraNode(name);
+            registerInAnimator(node);
+            return node;
+        }});
+
+    reg.registerType({"SilhouetteNode", "Video", {0.9f, 0.8f, 0.2f, 1.0f},
+        [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new SilhouetteNode(name);
+            registerInAnimator(node);
+            return node;
+        }});
+
+    reg.registerType({"FluidNode", "FX", {1.0f, 0.5f, 0.2f, 1.0f},
+        [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new FluidNode(name);
+            registerInAnimator(node);
+            return node;
+        }});
+
     reg.registerType({"ArtnetVideoMapperNode", "Output", {0.9f, 0.5f, 0.9f, 1.0f},
         [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
             auto* node = new ArtnetVideoMapperNode(name);
@@ -681,6 +712,13 @@ void StudioApp::initNodeTypeRegistry() {
     reg.registerType({"TextureNode", "Scene", {0.2f, 0.8f, 0.6f, 1.0f},
         [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
             auto* node = new TextureNode(name);
+            registerInAnimator(node);
+            return node;
+        }});
+
+    reg.registerType({"FacesNode", "Scene", {0.3f, 0.75f, 0.55f, 1.0f},
+        [registerInAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
+            auto* node = new FacesNode(name);
             registerInAnimator(node);
             return node;
         }});

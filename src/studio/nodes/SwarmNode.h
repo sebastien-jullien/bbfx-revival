@@ -59,6 +59,8 @@ private:
     float mUnit = 1.0f, mHalfHeight = 0.5f;     // du maillage : 1 / taille, puis demi-hauteur ramenée à 1
     std::size_t mTriangles = 0;
     int mColumns = 1, mRows = 1;
+    std::string mTurnOf;                        // modèle et rotation dont le sens de l'image est connu
+    int mPictureTurn = 0;
     ParamSpec mSpec;
     Pace mWaves, mNoise;
     std::unique_ptr<ColorSetting> mColor, mSecond;

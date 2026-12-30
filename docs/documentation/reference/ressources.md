@@ -35,7 +35,7 @@ Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'In
 
 ## Les objets 3D
 
-64 objets, à choisir dans le réglage **Modèle 3D** d'un nœud [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
+71 objets, à choisir dans le réglage **Modèle 3D** d'un nœud [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
 
 | Aperçu | Objet | Description |
 |---|---|---|
@@ -89,12 +89,19 @@ Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'In
 | ![razor](../images/objets/razor.webp) | `razor.mesh` | Vaisseau. |
 | ![robot](../images/objets/robot.webp) | `robot.mesh` | Robot à squelette. |
 | ![rose_window](../images/objets/rose_window.webp) | `rose_window.mesh` | Rosace gothique et ses vitraux. |
+| ![round_opening](../images/objets/round_opening.webp) | `round_opening.mesh` | Grand mur plat percé d'une ouverture ronde. |
 | ![RZR-002](../images/objets/RZR-002.webp) | `RZR-002.mesh` | Vaisseau peint. |
 | ![small_tv](../images/objets/small_tv.webp) | `small_tv.mesh` | Petit téléviseur. |
 | ![soft_box](../images/objets/soft_box.webp) | `soft_box.mesh` | Cube aux bords très arrondis. |
 | ![sphere](../images/objets/sphere.webp) | `sphere.mesh` | Boule. |
 | ![spiral_shell](../images/objets/spiral_shell.webp) | `spiral_shell.mesh` | Coquille en spirale. |
 | ![star3d](../images/objets/star3d.webp) | `star3d.mesh` | Étoile en relief. |
+| ![support_arch](../images/objets/support_arch.webp) | `support_arch.mesh` | Support de projection : une arche en plein cintre. |
+| ![support_classic](../images/objets/support_classic.webp) | `support_classic.mesh` | Support de projection : une façade classique, colonnes et fronton. |
+| ![support_cube](../images/objets/support_cube.webp) | `support_cube.mesh` | Support de projection : un cube. |
+| ![support_modern](../images/objets/support_modern.webp) | `support_modern.mesh` | Support de projection : une façade moderne, avec sa tour et ses fenêtres. |
+| ![support_panels](../images/objets/support_panels.webp) | `support_panels.mesh` | Support de projection : un fond de scène en sept panneaux, et son pupitre. |
+| ![support_three_cubes](../images/objets/support_three_cubes.webp) | `support_three_cubes.mesh` | Support de projection : trois cubes empilés. |
 | ![terrain_1m](../images/objets/terrain_1m.webp) | `terrain_1m.mesh` | Sol finement découpé, à agrandir : fait pour `landscape.vert` et les reliefs. |
 | ![torus](../images/objets/torus.webp) | `torus.mesh` | Anneau. |
 | ![torus_knot](../images/objets/torus_knot.webp) | `torus_knot.mesh` | Nœud épais et lisse. |

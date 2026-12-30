@@ -38,7 +38,7 @@ Bad :
 
 ## Optional files
 
-- `plugins/<id>/thumbnail.png` — 256×256 picture. BBFx 3.7.0 does not show it; it
+- `plugins/<id>/thumbnail.png` — 256×256 picture. BBFx 3.8.0 does not show it; it
   helps the readers of this repository.
 - `plugins/<id>/shaders/*.frag` — shaders you reference from your
   materials.

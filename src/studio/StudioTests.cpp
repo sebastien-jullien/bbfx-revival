@@ -1213,14 +1213,17 @@ void StudioApp::registerTests() {
         IM_CHECK_GE(static_cast<int>(sections.size()), 2);
         app->showPanel("Music", false);
 
-        // 3. Deux scènes.
+        // 3. Deux scènes. La liste dépasse le panneau : on les cherche par leur nom.
         app->showPanel("Presets", true);
         ctx->Yield(60);
         ctx->WindowFocus("//Presets");
+        ctx->ItemInputValue("//Presets/##search", "steel ocean");
         ctx->ItemDoubleClick("//Presets/**/steel_ocean/Steel Ocean");
         IM_CHECK(until([&] { return named("steel_ocean_stage") && named("steel_ocean_controls"); }));
+        ctx->ItemInputValue("//Presets/##search", "galaxy moon");
         ctx->ItemDoubleClick("//Presets/**/galaxy_moon/Galaxy Moon");
         IM_CHECK(until([&] { return named("galaxy_moon_stage") && named("galaxy_moon_controls"); }));
+        ctx->ItemInputValue("//Presets/##search", "");
 
         // 4. Qui passe quand.
         ctx->WindowFocus("//Timeline");

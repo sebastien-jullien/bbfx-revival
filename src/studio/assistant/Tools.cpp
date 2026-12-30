@@ -2,6 +2,7 @@
 #include "Documentation.h"
 #include "Pointer.h"
 #include "../StudioApp.h"
+#include "../nodes/LiveCameraNode.h"
 #include "../panels/DocumentationPanel.h"
 #include "../../core/Animator.h"
 #include "../../core/Language.h"
@@ -10,6 +11,7 @@
 #include "../../core/Score.h"
 #include "../../input/InputManager.h"
 #include "../../midi/MidiDeviceManager.h"
+#include "../../video/Cameras.h"
 
 #include <algorithm>
 #include <cctype>
@@ -46,6 +48,27 @@ static Outcome guarded(Do&& act) {
     } catch (const std::exception& e) {
         return Reply::refused("invalid", e.what());
     }
+}
+
+/// Un travail qui ajoute une caméra ne l'allume pas : elle attend sa carte, et le modèle l'apprend.
+template <class Do>
+static Outcome watchingCameras(StudioApp& app, Do&& act) {
+    const auto count = [] { return Animator::instance()->nodesOf<LiveCameraNode>().size(); };
+    const auto before = count();
+    auto outcome = guarded(act);
+    if (count() <= before || Cameras::instance().isAllowed()) return outcome;
+    app.getCameraConsent().leaveToCard();
+    const auto told = [](Reply& reply) {
+        if (reply.ok) reply.text += "\nThe camera stays off and a film plays in its place. To film for real, call live_camera with on = true: the user approves it.";
+    };
+    if (auto* reply = std::get_if<Reply>(&outcome.is)) told(*reply);
+    else if (auto* later = std::get_if<Later>(&outcome.is))
+        return Later([later = std::move(*later), told]() mutable {
+            auto reply = later();
+            if (reply) told(*reply);
+            return reply;
+        });
+    return outcome;
 }
 
 Tools::Group Tools::groupFor(const Call& call) {
@@ -85,7 +108,7 @@ void Tools::run(Call call) {
     }
     Outcome outcome = [&] {
         const CommandManager::Grouping scope(group.key, group.title);
-        return guarded([&] { return act(call); });
+        return watchingCameras(mApp, [&] { return act(call); });
     }();
     settle(std::move(call), std::move(group), std::move(outcome));
 }
@@ -132,7 +155,7 @@ void Tools::update() {
         }
         Outcome outcome = [&] {
             const CommandManager::Grouping scope(one.group.key, one.group.title);
-            return guarded(one.act);
+            return watchingCameras(mApp, one.act);
         }();
         settle(std::move(one.call), std::move(one.group), std::move(outcome));
     }

@@ -1,6 +1,8 @@
 #pragma once
 
 #include <OgreColourValue.h>
+#include <OgrePrerequisites.h>
+#include <OgreQuaternion.h>
 #include <OgreVector.h>
 
 #include <functional>
@@ -26,5 +28,9 @@ using ShapeRecipe = std::function<ShapePoints()>;
 ShapeRecipe shapeOfMesh(const std::string& mesh, int count);
 ShapeRecipe shapeOfText(const std::string& font, const std::string& text, int count);
 ShapeRecipe shapeOfPicture(const std::string& picture, int count);
+
+/// Sens de l'image sur la face d'un modèle tournée vers le haut, une fois le modèle tourné de `turn` et vu d'au-dessus :
+/// 1 = de droite à gauche, 2 = de bas en haut, 4 = couchée. 0 : droite, ou aucune face de ce côté.
+int pictureTurn(const Ogre::Mesh& mesh, const Ogre::Quaternion& turn);
 
 } // namespace bbfx

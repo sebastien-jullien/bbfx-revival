@@ -14,6 +14,7 @@ int main(int argc, char** argv) {
         {"ignition", music::ignition}, {"cathedrale", music::cathedrale}, {"nuee", music::nuee}, {"revival", music::revival},
 #ifndef BBFX_MUSIC_LOT1
         {"neon", music::neon}, {"xray", music::xray}, {"organique", music::organique}, {"regie", music::regie}, {"facade", music::facade},
+        {"vertige", music::vertige}, {"encre", music::encre},
 #endif
     };
     if (argc < 2) { std::fprintf(stderr, "Usage: bbfx-music <folder> [song...]\n"); return 2; }

@@ -30,7 +30,7 @@ BBFx doit être ouvert pour que l'autre programme le voie. Sinon, celui-ci peut 
 
 ## Ce qu'il peut faire
 
-Il a les mêmes 44 outils que l'assistant, et les mêmes limites : lire le projet, regarder l'image, chercher un effet, construire, régler, jouer. Ce qui demande [ton accord](assistant.md#quand-il-demande-ton-accord) affiche la même carte, dans BBFx, avec le nom du programme qui demande.
+Il a les mêmes 45 outils que l'assistant, et les mêmes limites : lire le projet, regarder l'image, chercher un effet, construire, régler, jouer. Ce qui demande [ton accord](assistant.md#quand-il-demande-ton-accord) affiche la même carte, dans BBFx, avec le nom du programme qui demande.
 
 **Projection > Réseau** montre les derniers gestes demandés, sous **Ce que les programmes d'IA ont demandé**.
 

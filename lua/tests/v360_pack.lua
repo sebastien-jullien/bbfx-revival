@@ -83,8 +83,8 @@ return function()
     end
     T.check("PCK-030 vingt-quatre modèles au moins", count.models >= 24, count.models)
     T.equal("PCK-031 huit ambiances photographiées", count.environments, 8)
-    T.equal("PCK-032 douze boucles vidéo", count.video, 12)
-    T.equal("PCK-033 huit morceaux", count.music, 8)
+    T.equal("PCK-032 quatorze boucles vidéo", count.video, 14)
+    T.equal("PCK-033 dix morceaux", count.music, 10)
 
     -- ── Aperçus ── Une planche de vingt-cinq images par show, scène et effet.
     dbg.gallery_open(true)

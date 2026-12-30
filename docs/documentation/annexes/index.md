@@ -52,6 +52,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Calcul** : [le nœud](../reference/noeuds-calcul.md#calcul-mathnode)
 - **Caler sur le tempo (quantize)** : [La timeline](../guide/timeline.md#dessiner-un-mouvement)
 - **Caméra** : [le nœud](../reference/noeuds-scene.md#caméra-cameranode)
+- **Caméra en direct** : [le nœud](../reference/noeuds-video.md#caméra-en-direct-livecameranode)
 - **CameraNode** : [le nœud](../reference/noeuds-scene.md#caméra-cameranode)
 - **Caméras** : [Les caméras](../guide/cameras.md)
 - **Capture du son** : [Écouter une entrée son](../guide/son-tempo.md#choisir-la-source)
@@ -110,15 +111,19 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 ## F
 
+- **FacesNode** : [le nœud](../reference/noeuds-scene.md#images-par-face-facesnode)
 - **Faders** : [Le mode Performance](../guide/performance.md#les-faders)
 - **Feedback** : [le nœud](../reference/noeuds-effets.md#feedback-texturefeedbacknode)
 - **ffmpeg** : [Exporter une vidéo](../guide/export.md#installer-ffmpeg)
 - **Fichiers de l'utilisateur** : [Les réglages et les fichiers](../reference/reglages-fichiers.md#où-sont-mes-fichiers)
+- **Fluide** : [le nœud](../reference/noeuds-effets.md#fluide-fluidnode)
+- **FluidNode** : [le nœud](../reference/noeuds-effets.md#fluide-fluidnode)
 - **FogNode** : [le nœud](../reference/noeuds-environnement.md#brume-fognode)
 - **Fondu** : [Le mode Performance](../guide/performance.md#le-fondu)
 - **Fondu entre vidéos** : [le nœud](../reference/noeuds-video.md#fondu-entre-vidéos-videocrossfadenode)
 - **Format des projets** : [Le format des projets](../reference/format-projet.md)
 - **Forme sculptée** : [le nœud](../reference/noeuds-scene.md#forme-sculptée-sculptnode)
+- **Formes à plat** : [le nœud](../reference/noeuds-scene.md#formes-à-plat-graphicnode)
 - **FullscreenOverlayNode** : [le nœud](../reference/noeuds-scene.md#image-plein-écran-fullscreenoverlaynode)
 
 ## G
@@ -128,6 +133,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **GpuParticleNode** : [le nœud](../reference/noeuds-scene.md#grains-gpuparticlenode)
 - **Grains** : [le nœud](../reference/noeuds-scene.md#grains-gpuparticlenode)
 - **Graphe** : [Le graphe de nœuds](../guide/graphe.md)
+- **GraphicNode** : [le nœud](../reference/noeuds-scene.md#formes-à-plat-graphicnode)
 - **GrayscaleNode** : [le nœud](../reference/noeuds-effets.md#noir-et-blanc-grayscalenode)
 - **Groupes de nœuds** : [Le graphe de nœuds](../guide/graphe.md#le-menu-dun-nœud)
 
@@ -143,6 +149,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 - **Image plein écran** : [le nœud](../reference/noeuds-scene.md#image-plein-écran-fullscreenoverlaynode)
 - **Images clés** : [La timeline](../guide/timeline.md#dessiner-un-mouvement)
+- **Images par face** : [le nœud](../reference/noeuds-scene.md#images-par-face-facesnode)
 - **Inspecteur** : [Le graphe de nœuds](../guide/graphe.md#régler-un-nœud)
 - **Installer** : [Installer et lancer BBFx](../demarrer/installer.md)
 - **Instantanés (snapshots)** : [La timeline](../guide/timeline.md#les-accords), [Le mode Performance](../guide/performance.md#donner-une-action-à-un-pad)
@@ -171,6 +178,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **LightNode** : [le nœud](../reference/noeuds-scene.md#lumière-lightnode)
 - **LightRigNode** : [le nœud](../reference/noeuds-scene.md#rampe-de-lampes-lightrignode)
 - **Ligne de commande** : [Les options de lancement](../reference/ligne-de-commande.md)
+- **LiveCameraNode** : [le nœud](../reference/noeuds-video.md#caméra-en-direct-livecameranode)
 - **Look** : [L'image : halo, couleurs, ambiance](../guide/rendu.md)
 - **LuaAnimationNode** : [le nœud](../reference/noeuds-logique.md#code-lua-luaanimationnode)
 - **Lumière** : [le nœud](../reference/noeuds-scene.md#lumière-lightnode)
@@ -197,6 +205,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **MidiOutputNode** : [le nœud](../reference/noeuds-envois.md#sortie-midi-midioutputnode)
 - **MixerNode** : [le nœud](../reference/noeuds-calcul.md#mélangeur-mixernode)
 - **Modèles** : [Les presets et les modèles](../guide/presets-modeles.md#partir-dun-modèle), [Tous les modèles](../reference/modeles.md)
+- **Monde sans fin** : [le nœud](../reference/noeuds-scene.md#monde-sans-fin-worldnode)
 - **Morceau de musique** : [La musique](../guide/musique.md)
 - **MultiTextureBankNode** : [le nœud](../reference/noeuds-scene.md#banque-de-textures-multitexturebanknode)
 - **MusicNode** : [le nœud](../reference/noeuds-audio.md#musique-musicnode)
@@ -286,7 +295,9 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Shaders** : [Les shaders](../guide/shaders.md), [Tous les shaders](../reference/shaders.md), [Écrire un shader](../developpeurs/ecrire-shader.md)
 - **ShotNode** : [le nœud](../reference/noeuds-scene.md#plan-de-caméra-shotnode)
 - **Showcase** : [La galerie et ta musique](../demarrer/galerie.md)
-- **Shows** : [La galerie et ta musique](../demarrer/galerie.md#les-huit-shows), [Tous les shows, scènes et effets](../reference/galerie.md)
+- **Shows** : [La galerie et ta musique](../demarrer/galerie.md#les-dix-shows), [Tous les shows, scènes et effets](../reference/galerie.md)
+- **Silhouette** : [le nœud](../reference/noeuds-video.md#silhouette-silhouettenode)
+- **SilhouetteNode** : [le nœud](../reference/noeuds-video.md#silhouette-silhouettenode)
 - **SkyboxNode** : [le nœud](../reference/noeuds-environnement.md#ciel-skyboxnode)
 - **Sol** : [L'image : halo, couleurs, ambiance](../guide/rendu.md#un-sol)
 - **Son, micro** : [Écouter une entrée son](../guide/son-tempo.md), [La musique](../guide/musique.md#jouer-avec-un-micro)
@@ -333,6 +344,8 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Traduire BBFx** : [La langue de BBFx](../guide/langue.md#traduire-bbfx-dans-une-autre-langue)
 - **Transitions** : [Les scènes et la partition](../guide/scenes-partition.md#les-transitions)
 - **TriggerNode** : [le nœud](../reference/noeuds-signal.md#déclencheur-triggernode)
+- **Tunnel** : [le nœud](../reference/noeuds-scene.md#tunnel-tunnelnode)
+- **TunnelNode** : [le nœud](../reference/noeuds-scene.md#tunnel-tunnelnode)
 
 ## V
 
@@ -353,6 +366,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Warp à grille** : [Les sorties et le mapping](../guide/sorties-mapping.md#redresser-limage)
 - **WarpNode** : [le nœud](../reference/noeuds-sorties.md#warp-warpnode)
 - **WaveVertexShader** : [le nœud](../reference/noeuds-effets.md#vague-wavevertexshader)
+- **WorldNode** : [le nœud](../reference/noeuds-scene.md#monde-sans-fin-worldnode)
 
 ## Z
 

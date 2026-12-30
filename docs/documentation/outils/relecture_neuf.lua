@@ -21,12 +21,12 @@ page("demarrer/galerie", function()
     local function state() return dbg.gallery_state() end
     local function play(kind, name) dbg.gallery_play(kind, name) T.wait(3) return T.wait_until(function() return not state().opening end, 2400) and state().staged end
     section("Les cinq pages") key("H", "ctrl+shift") T.wait_until(function() return state().read end, 900) ok("Ctrl+Shift+H ouvre la galerie", state().shown)
-    same("huit shows", #state().shows, 8) same("vingt scènes", #state().scenes, 20) same("quarante-huit effets", #state().effects, 48) same("dix exemples", #state().examples, 10)
+    same("dix shows", #state().shows, 10) same("trente-cinq scènes", #state().scenes, 35) same("soixante-huit effets", #state().effects, 68) same("dix exemples", #state().examples, 10)
     ok("Play joue une scène en plein écran", play("scene", "deep_shoal") and state().bare, state().error) key("F5") T.wait(6) ok("F5 montre les commandes", not state().bare) key("F5") T.wait(6) ok("et les cache", state().bare)
     local was = dbg.timeline_paused() key("Space") T.wait(4) ok("Espace met en pause", dbg.timeline_paused() ~= was) key("Space") T.wait(4) same("ou reprend", dbg.timeline_paused(), was)
     key("Escape") T.wait(8) ok("Échap revient à la galerie", state().shown and not state().staged) ok("Try joue un effet, avec une musique", play("effect", "laser_fan") and dbg.music_info().ready, dbg.music_info().path) key("Escape") T.wait(8)
     key("Escape") T.wait(8) ok("Échap passe à l'espace de travail", not state().shown, state().shown)
-    section("Les huit shows") for _, s in ipairs({ { "ignition", 128 }, { "cathedrale", 84 }, { "neon", 104 }, { "xray", 140 }, { "nuee", 172 }, { "organique", 122 }, { "regie", 126 }, { "facade", 110 } }) do
+    section("Les dix shows") for _, s in ipairs({ { "ignition", 128 }, { "cathedrale", 84 }, { "neon", 104 }, { "xray", 140 }, { "nuee", 172 }, { "organique", 122 }, { "regie", 126 }, { "facade", 110 }, { "vertige", 138 }, { "encre", 92 } }) do
         local d = dbg.gallery_describe("show", s[1]) print("SHOW", s[1], bbfx.json.encode(d or {})) end
     dbg.gallery_explain("show", "ignition") T.wait(40) ok("How it's made ouvre le projet et son guide", state().guide and state().guide.pages > 3 and dbg.score_list() > 0, state().guide and state().guide.pages)
     dbg.gallery_open(true) T.wait(6) dbg.gallery_showcase() T.wait(4) T.wait_until(function() return not state().opening end, 2400) local first = state().title ok("Showcase joue un show", state().showcase, first)
@@ -103,7 +103,7 @@ page("guide/rendu", function()
     add("PostProcessNode", "ton", { compositor = "Look" }) T.wait(10) ok("l'effet Look a ces réglages en entrées", dbg.has_input("ton", "exposure") and dbg.has_input("ton", "mood")) differs("et l'anime", function() dbg.set("ton", "exposure", 4) end) dbg.delete("ton") T.wait(6)
     section("La brume") add("FogNode", "brume", { fog_type = "exp" }, { density = 0.01 }) all_in("Type", "brume", "fog_type", { "none", "linear", "exp", "exp2" }) differs("Density épaissit", function() dbg.set("brume", "density", 0.03) end, 0.1)
     set("brume", { fog_type = "none" }) T.wait(10) for _, p in ipairs({ "ground", "patches", "dust" }) do print("BRUME", p, dbg.has_input("brume", p)) end print("ENTRÉES BRUME", bbfx.json.encode(dbg.node_state("brume").inputs))
-    section("Des couleurs qui vont ensemble") add("PaletteNode", "couleurs") local r = dbg.get("couleurs", "main.r") + dbg.get("couleurs", "main.g") * 2 dbg.set("couleurs", "place", 1) T.wait(5) ok("Place passe d'une palette à l'autre", math.abs(r - dbg.get("couleurs", "main.r") - dbg.get("couleurs", "main.g") * 2) > 0.01) same("seize palettes", #choices("couleurs", "first_set"), 16)
+    section("Des couleurs qui vont ensemble") add("PaletteNode", "couleurs") local r = dbg.get("couleurs", "main.r") + dbg.get("couleurs", "main.g") * 2 dbg.set("couleurs", "place", 1) T.wait(5) ok("Place passe d'une palette à l'autre", math.abs(r - dbg.get("couleurs", "main.r") - dbg.get("couleurs", "main.g") * 2) > 0.01) same("vingt-quatre palettes", #choices("couleurs", "first_set"), 24)
 end)
 
 page("guide/lumieres", function()

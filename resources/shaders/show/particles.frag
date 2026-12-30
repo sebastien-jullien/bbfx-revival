@@ -1,7 +1,7 @@
 #version 330 core
 #include <show_common.glsl>
 #include <scene.glsl>
-uniform vec4 look;                      // x: 0 light, 1 dust, 2 beads
+uniform vec4 look;                      // x: 0 light, 1 dust, 2 beads, 3 points
 in vec2 vCorner;
 in vec4 vColor;
 flat in vec3 vMiddle;
@@ -11,6 +11,10 @@ out vec4 fragColor;
 void main() {
     float r2 = dot(vCorner, vCorner);
     if (r2 > 1.0) discard;
+    if (look.x > 2.5) {
+        fragColor = vec4(vColor.rgb, 1.0);
+        return;
+    }
     if (look.x > 1.5) {                 // a small ball in the light of the scene
         vec3 away = cross(vRight, vUp);
         vec3 n = normalize(vRight * vCorner.x + vUp * vCorner.y + away * sqrt(1.0 - r2));

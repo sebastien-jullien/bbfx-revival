@@ -1,0 +1,15 @@
+-- Des escaliers dans tous les sens, et la vue qui tourne parmi eux.
+local fx = require("show").new("Impossible Stairs", { about = "Stairs in every direction, that slowly turn over. Their steps light up on the notes" })
+fx:knobs { { "Speed", 0.3 }, { "Bend", 0.4 }, { "Steps", 0.6 }, { "Light", 0.5 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.3 })
+fx:add("WorldNode", "stairs", { world = "stairs", size = 100, form = 0.3, sight = 13, material = "Matter/Polished Concrete", mix = 0.7, color = { 1.4, 1.4, 1.4 } })
+fx:add("LightNode", "sun", { light_type = "directional", direction = { 0.4, -0.7, -0.6 } })
+fx:drive("controls.speed", "stairs.speed", 2)
+fx:turn("stairs.rotation.z", 5.625)
+fx:drive("controls.bend", "stairs.bend", 0.9)
+fx:drive("controls.steps", "stairs.detail", 1)
+fx:swell("controls.light", "sun.power", 2, 0.1, "music.kick", "controls.kick", 1.2)
+fx:drive("controls.light", "stairs.shine", 3)
+fx:drive("controls.kick", "stairs.runs", 6)
+fx:colors({ "sunset", "steel", "peach", "aurora" }, { main = { "stairs.second", "stairs.runner" }, accent = { "stairs.lights" } })
+return fx:pack("Worlds", { "stairs", "endless", "architecture", "turning" })

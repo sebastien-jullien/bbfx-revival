@@ -44,6 +44,7 @@ private:
     bool  mFaceCamera = true;
     bool  mPrevFaceCamera = true;
     float mPrevAlpha = -1.0f;
+    bool mOpenGround = false;               ///< l'image reliée n'a pas de fond : ce qui est derrière se voit
 
     static int sCounter;
 

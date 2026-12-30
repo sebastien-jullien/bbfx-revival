@@ -78,7 +78,7 @@ Tout nœud a une entrée `enabled`. À 0, il n'est plus calculé et retire son e
 
 | Classe | Rôle |
 |---|---|
-| `Tools`, `Catalogue` | Les 44 outils : leur nom, leur aide, ce qu'ils acceptent. Un seul catalogue pour tous. |
+| `Tools`, `Catalogue` | Les 45 outils : leur nom, leur aide, ce qu'ils acceptent. Un seul catalogue pour tous. |
 | `Channel` | La liaison locale, fermée aux autres ordinateurs. Chaque outil s'exécute entre deux images. |
 | `Bridge`, dans `src/mcp` | Le protocole MCP. Il ne sait rien de BBFx : il demande la liste des outils et transmet. |
 | `Provider`, `Programs` | Lance Claude Code ou Codex, sans leurs propres outils, et lit leur réponse. |

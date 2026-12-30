@@ -24,7 +24,7 @@ void main() {
         color = min(textureLod(pictureTex, at, 1.0).rgb, vec3(300.0));
     } else if (kind == 1) {                                                     // three soft boxes in the dark
         color = mix(vec3(0.03, 0.028, 0.026), vec3(0.24, 0.25, 0.28), smoothstep(-0.5, 1.0, d.y));
-        color += vec3(0.32, 0.33, 0.36) * exp(-pow(d.y * 5.0, 2.0)) * smoothstep(-0.2, 1.0, d.z);     // the wall behind the camera
+        color += vec3(0.32, 0.33, 0.36) * exp(-25.0 * d.y * d.y) * smoothstep(-0.2, 1.0, d.z);     // the wall behind the camera
         color += vec3(9.0) * panel(d, normalize(vec3(-1.0, 0.9, 0.5)), vec2(0.45, 0.7), 0.08);
         color += vec3(3.6, 4.0, 5.0) * panel(d, normalize(vec3(1.0, 0.35, 0.2)), vec2(0.16, 0.9), 0.05);
         color += vec3(2.4) * panel(d, vec3(0.0, 0.9995, 0.03), vec2(0.8, 0.25), 0.1);

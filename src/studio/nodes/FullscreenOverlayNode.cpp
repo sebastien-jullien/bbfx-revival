@@ -16,11 +16,13 @@ namespace bbfx {
 
 int FullscreenOverlayNode::sCounter = 0;
 
+namespace {
+
 /// Un rectangle tenu devant l'œil à une distance donnée, aux bonnes dimensions pour la vue qui le
 /// dessine : il suit la caméra à l'image près, mouvement et focale compris.
-class CameraPicture : public Ogre::Rectangle2D {
+class LockedPicture : public Ogre::Rectangle2D {
 public:
-    CameraPicture() : Ogre::Rectangle2D(true) { setUseIdentityProjection(false); }
+    LockedPicture() : Ogre::Rectangle2D(true) { setUseIdentityProjection(false); }
     void place(float distance, float size) { mDistance = distance; mSize = size; }
     void _notifyCurrentCamera(Ogre::Camera* camera) override {
         Ogre::Rectangle2D::_notifyCurrentCamera(camera);
@@ -34,6 +36,8 @@ private:
     float mDistance = 100.0f, mSize = 1.0f;
     Ogre::Matrix4 mPlace = Ogre::Matrix4::IDENTITY;
 };
+
+} // namespace
 
 FullscreenOverlayNode::FullscreenOverlayNode(const std::string& name, Ogre::SceneManager* scene)
     : AnimationNode(name), mScene(scene)
@@ -119,6 +123,11 @@ void FullscreenOverlayNode::update() {
     auto itAlpha = in.find("alpha");
     if (itAlpha != in.end()) alpha = itAlpha->second->getValue();
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
+    if (const bool open = mOwnsClone && linkedSeeThrough(*this, "material_source"); mClonedMaterial && open != mOpenGround) {
+        setOpenGround(*mClonedMaterial, open);
+        mOpenGround = open;
+        mPrevAlpha = -1.0f;
+    }
     if (mClonedMaterial && alpha != mPrevAlpha) {
         setUnlitOpacity(*mClonedMaterial, alpha);
         mPrevAlpha = alpha;
@@ -132,7 +141,7 @@ void FullscreenOverlayNode::update() {
     const bool locked = mSpec.getParam("mode")->stringVal == "camera_locked";
     if (!mScreenQuad || locked != mLocked) rebuildScreenQuad();
     if (!mScreenQuad) return;
-    if (mLocked) static_cast<CameraPicture*>(mScreenQuad)->place(std::max(valueOf(*this, "distance"), 0.01f), valueOf(*this, "size"));
+    if (mLocked) static_cast<LockedPicture*>(mScreenQuad)->place(std::max(valueOf(*this, "distance"), 0.01f), valueOf(*this, "size"));
     mScreenQuad->setVisible(finalVisible);
 }
 
@@ -160,7 +169,7 @@ void FullscreenOverlayNode::rebuildScreenQuad() {
     const std::string uid = "fso_quad_" + std::to_string(sCounter) + "_" + getName();
 
     mLocked = mSpec.getParam("mode")->stringVal == "camera_locked";
-    mScreenQuad = mLocked ? new CameraPicture() : new Ogre::Rectangle2D(true);
+    mScreenQuad = mLocked ? new LockedPicture() : new Ogre::Rectangle2D(true);
     mScreenQuad->setCorners(-1.0f, 1.0f, 1.0f, -1.0f); // NDC fullscreen
     mScreenQuad->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
     mScreenQuad->setRenderQueueGroup(static_cast<Ogre::uint8>(mLocked ? Ogre::RENDER_QUEUE_MAIN : Ogre::RENDER_QUEUE_OVERLAY));
@@ -316,6 +325,7 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
     // alpha pass to re-run next update() (otherwise a clone that arrives while alpha is
     // unchanged stays fully opaque, with the source material's default scene_blend).
     mPrevAlpha = -1.0f;
+    mOpenGround = false;
 }
 
 } // namespace bbfx

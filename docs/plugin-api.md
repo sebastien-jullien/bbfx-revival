@@ -1,4 +1,4 @@
-# BBFx v3.7.0 Plugin API reference
+# BBFx v3.8.0 Plugin API reference
 
 > **Audience** : plugin authors. Everything described here can be called from
 > a plugin's `init.lua` once the corresponding permission is granted. BBFx gives
@@ -606,6 +606,8 @@ valid is never put in place.
   capital letters and `/` between folders. `bbfx.fs.readFile` refuses a folder on both systems.
 - 3.7.0 adds no function. A plugin can bring its translations: see
   [Translating a plugin](plugin-authoring-guide.md#translating-a-plugin).
+- 3.8.0 adds no function. A plugin cannot turn the camera on: `LiveCameraNode` films only after the
+  agreement of the user, whoever creates it.
 
 ## Best practices
 

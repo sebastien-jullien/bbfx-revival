@@ -7,6 +7,7 @@
 #include "../../core/Animator.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/Stage.h"
+#include "../../media/MeshImporter.h"
 
 #include <OgreMaterialManager.h>
 #include <OgreMesh.h>
@@ -55,7 +56,7 @@ std::vector<std::string> missingResources(const AnimationNode& node) {
         bool found = true;
         const char* what = "";
         switch (p.type) {
-            case ParamType::MESH:     what = trLater("mesh '{}' not found");     found = known(Ogre::MeshManager::getSingleton()); break;
+            case ParamType::MESH:     what = trLater("mesh '{}' not found");     found = known(Ogre::MeshManager::getSingleton()) || MeshImporter::isModelFile(name); break;
             case ParamType::TEXTURE:  what = trLater("texture '{}' not found");  found = known(Ogre::TextureManager::getSingleton()); break;
             case ParamType::MATERIAL: what = trLater("material '{}' not found"); found = Ogre::MaterialManager::getSingleton().resourceExists(name, Ogre::RGN_AUTODETECT)
                                                               || known(Ogre::TextureManager::getSingleton()); break;
@@ -143,7 +144,7 @@ static void checkSettings(const AnimationNode& node, const json& settings) {
     const auto* spec = node.getParamSpec();
     for (const auto& [name, value] : settings.items()) {
         const auto* param = spec ? spec->getParam(name) : nullptr;
-        if (param && param->type == ParamType::ENUM && value.is_string()
+        if (param && param->type == ParamType::ENUM && !param->open && value.is_string()
             && std::find(param->choices.begin(), param->choices.end(), value.get<std::string>()) == param->choices.end())
             throw std::runtime_error(trWith("\"{}\" cannot be \"{}\"", name, value.get<std::string>()));
         if (param) continue;

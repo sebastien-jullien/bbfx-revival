@@ -2395,6 +2395,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] zone_assign(" << zoneId << ", " << outputSlotId << ")" << std::endl;
     };
 
+    // Point de vue propre à une zone : place, puis tour, inclinaison et angle de vue en degrés.
+    dbg["zone_camera"] = [app](int id, bool on, float x, float y, float z, float yaw, float pitch, float fov) {
+        auto* zone = app && app->getSurfaceMap() ? app->getSurfaceMap()->getZone(id) : nullptr;
+        if (!zone) return false;
+        zone->customCamera = on;
+        zone->camera = ZoneCamera{{x, y, z}, yaw, pitch, fov};
+        return true;
+    };
+
     dbg["zone_list"] = [app]() {
         auto* sm = app->getSurfaceMap();
         if (!sm) { std::cout << "[dbg] zone_list: no SurfaceMap" << std::endl; return; }
@@ -2662,6 +2671,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "  dbg.output_add(w,h)                 Add output window, returns id" << std::endl;
         std::cout << "  dbg.output_remove(id)               Remove output window by id" << std::endl;
         std::cout << "  dbg.output_list()                   List all active outputs" << std::endl;
+        std::cout << "  dbg.output_shot(id, path)           Save the picture sent by an output (PNG)" << std::endl;
         std::cout << "--- Warp (v3.4) ---" << std::endl;
         std::cout << "  dbg.output_warp(id,tl_x,tl_y,tr_x,tr_y,bl_x,bl_y,br_x,br_y)" << std::endl;
         std::cout << "  dbg.output_warp_reset(id)           Reset warp to identity" << std::endl;
@@ -2679,6 +2689,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "  dbg.zone_remove(id)                 Remove zone by id" << std::endl;
         std::cout << "  dbg.zone_assign(zoneId, outputId)   Assign zone to output slot" << std::endl;
         std::cout << "  dbg.zone_list()                     List all zones" << std::endl;
+        std::cout << "  dbg.zone_camera(id,on,x,y,z,turn,tilt,angle)  Give a zone its own point of view" << std::endl;
         std::cout << "--- Grid Warp (v3.4 Lot K) ---" << std::endl;
         std::cout << "  dbg.output_gridwarp(id,row,col,x,y)  Move grid control point (row,col) on output id" << std::endl;
         std::cout << "  dbg.output_gridwarp_reset(id)        Reset grid warp to identity on output id" << std::endl;

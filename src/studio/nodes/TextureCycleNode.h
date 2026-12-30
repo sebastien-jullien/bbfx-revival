@@ -30,6 +30,8 @@ public:
     ~TextureCycleNode() override = default;
 
     void update() override;
+    /// Le saut jusqu'au départ d'un export ne compte pas pour des battements passés.
+    void restartAt(double) override { mBeatGrid.restart(); }
     std::string getTypeName() const override { return "TextureCycleNode"; }
 
     // Lua/UI accessors used by tests and the Inspector.

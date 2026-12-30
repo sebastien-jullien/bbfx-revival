@@ -52,6 +52,8 @@
 
 **v3.7.0 "Internationalization & AI Assistant"** speaks French and English, and holds an assistant: it answers, builds and repairs inside BBFx, with a Claude Code or Codex subscription, or with an API key. `bbfx-mcp` gives the same tools to other AI programs on this computer.
 
+**v3.8.0 "New Worlds"** opens six directions for the picture: tunnels lined with films, worlds without end, fluids, point clouds, flat graphics, and projection on volumes. A live camera, off until you say yes, goes anywhere a video goes. Two shows, fifteen scenes, twenty effects and three project templates come with them.
+
 ## In detail
 
 ### The engine, before the Studio (v2.0 to v2.9)

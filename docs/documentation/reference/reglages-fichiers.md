@@ -99,6 +99,7 @@ D'autres variables servent aux essais et à la recherche d'un défaut :
 |---|---|
 | `SDL_AUDIO_DRIVER=dummy` | Aucun son, ni joué ni écouté. Un show continue de suivre son morceau. |
 | `BBFX_MIDI=off` | Coupe le MIDI. |
+| `BBFX_CAMERA=off` | Aucune caméra : un film joue à la place. |
 | `BBFX_LANGUAGE=en` | Ouvre BBFx dans cette langue, sans changer ton réglage. |
 | `BBFX_COMMAND_PORT=33196` | Change le port des commandes, pour lancer deux BBFx à la fois. |
 | `BBFX_NO_GPU_SIM=1` | Calcule les particules du nœud Grains avec le processeur, pour comparer. |

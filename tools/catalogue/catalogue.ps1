@@ -19,6 +19,7 @@ $env:BBFX_MODELS = (Get-ChildItem (Join-Path $Resources 'pack\models') -Filter *
 $env:BBFX_MATTERS = (Get-ChildItem (Join-Path $Resources 'materials\scripts') -Filter *.material |
     Select-String -Pattern '^\s*material\s+"?(Matter/[^":{]+?)"?\s*(:.*)?$' | ForEach-Object { $_.Matches[0].Groups[1].Value } | Sort-Object -Unique) -join ';'
 $env:SDL_AUDIO_DRIVER = 'dummy'
+$env:BBFX_LANGUAGE = 'fr'      # la page est en français
 if (-not $env:BBFX_USER_DIR) { $env:BBFX_USER_DIR = Join-Path $Work 'user' }
 $script = (Resolve-Path (Join-Path $PSScriptRoot 'catalogue.lua')).Path -replace '\\', '/'
 $run = Start-Process $Studio -ArgumentList "`"$script`"" -WorkingDirectory (Split-Path $Studio) -Wait -PassThru -NoNewWindow

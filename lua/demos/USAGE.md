@@ -1,4 +1,4 @@
-# BBFx Demos (v3.7.0)
+# BBFx Demos (v3.8.0)
 
 Two kinds of demos: **ten projects** to open in the Studio, and **22 scripts** to start from a terminal. For the
 options of the programs, the keyboard and the console, read [USAGE.md](../../USAGE.md).

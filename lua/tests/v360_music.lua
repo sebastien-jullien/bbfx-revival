@@ -155,7 +155,8 @@ return T.parts({
             gaps[stop] = (b - a) - (u - t)
         end
         table.sort(gaps, function(x, y) return math.abs(x) < math.abs(y) end)
-        T.near("MUS-021 500 ms sans image ne coupent pas le son", gaps[2], 0, 0.03)
+        T.near("MUS-021 500 ms sans image ne coupent pas le son", gaps[2], 0, 0.25)       -- coupé, il en perdrait 500
+        T.timed("MUS-021 et il reste à l'heure, à 30 ms près", math.abs(gaps[2]) <= 0.03, string.format("%.0f ms", gaps[2] * 1000))
 
         dbg.music_pause()
         bbfx.music.setLatency(500)

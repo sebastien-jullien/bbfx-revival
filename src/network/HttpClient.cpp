@@ -274,9 +274,14 @@ bool HttpClient::waitIdle(int timeoutSeconds) {
 
 // ── Transports ─────────────────────────────────────────────────────────────
 
+static std::atomic<int> sRequests{0};
+
+int HttpClient::getRequestCount() { return sRequests; }
+
 /// Un transport vers le Web, et rien d'autre : curl sait aussi lire les fichiers du disque (`file://`).
 /// Une adresse sûre ne renvoie jamais vers une adresse qui ne l'est pas.
 static CURL* openWeb() {
+    ++sRequests;
     CURL* c = curl_easy_init();
     if (!c) return nullptr;
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");

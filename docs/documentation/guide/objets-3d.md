@@ -14,6 +14,8 @@ Un clic droit sur un élément, puis **Ajouter aux favoris**, le place en tête 
 
 Un nœud **Objet 3D** est créé. Tu peux aussi le créer dans le graphe, puis écrire dans **Modèle 3D** le nom d'un [objet livré](../reference/ressources.md#les-objets-3d), par exemple `ogrehead.mesh`.
 
+Pour montrer ton propre objet, donne à **Modèle 3D** le chemin de son fichier : `.obj`, `.glb`, `.fbx` et d'autres. Tes liens et tes réglages restent. Pour poser une image sur chacune de ses faces, voir [projeter sur un volume](volumes.md).
+
 Un objet très petit ou très grand est mis tout seul à une taille qui tient dans la vue. S'il prend trop de place, recule avec la molette.
 
 ## Ses réglages

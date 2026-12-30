@@ -11,6 +11,18 @@
   "Give horse_head.mesh to the grains as second model, and to the lion as mesh: the dust comes back as a horse.",
   "Choose another file in the video node: any film becomes the stained glass."
  ],
+ "lua/shows/encre.lua": [
+  "One drop of ink on a white sheet. It finds the beat, a face, the printing press, and washes away.",
+  "The sheet of paper",
+  "A sheet on a table, painted by a fluid. The drums and the piano open its jets.",
+  "The posters",
+  "One drawing and one word for each bar. They follow each other on the Timeline.",
+  "The points",
+  "A film, one point of light at a time. 'relief' brings its light parts forward.",
+  "Write your own words: each poster has its text node, word_1 to word_11.",
+  "Put your own film, or a camera, in place of the portrait: the face, the print and the points all follow.",
+  "Change the ink: the first and second colors of the fluid."
+ ],
  "lua/shows/facade.lua": [
   "A building as a screen: its edges light up, its wall crumbles and rebuilds, every window plays a film.",
   "Outlines",
@@ -107,6 +119,20 @@
   "Deform",
   "Surprise"
  ],
+ "lua/shows/vertige.lua": [
+  "A black mouth in a white wall. You fall in, and the fall gives you back.",
+  "The wall and the fall",
+  "A wall with a round opening, and the tunnel behind it. Its speed is written on the Timeline: below 0, everything runs backwards.",
+  "The stairs",
+  "Stairs with no up and no down. They stand still for one bar, then the whole place turns.",
+  "The canyon",
+  "The same cliffs by day and by night. Try 'form' and 'detail'.",
+  "The galleries",
+  "White galleries that come back together: the tunnel runs backwards through its own divisions.",
+  "Choose your own films for the walls: the two video nodes at the start.",
+  "Take the two colors off the tunnel (Two colors at 0): the films come back in their own colors.",
+  "Set the world of the stairs to arches, towers or caves: the silence falls on another place."
+ ],
  "lua/shows/xray.lua": [
   "The 2006 film comes back: cut, scratched and reversed on every hit, then 2006 meets 2026.",
   "The television",
@@ -125,6 +151,18 @@
  ],
  "lua/scenes/aurora_field.lua": [
   "Curtains of light wave over a black lake",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/black_and_white.lua": [
+  "Huge black and white shapes that only exist against each other",
   "Scenes",
   "Energy",
   "Speed",
@@ -159,6 +197,30 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/crossroads.lua": [
+  "A maze of galleries at night: at every crossroads, the music picks the way",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/crowd_in_dots.lua": [
+  "The room itself becomes a relief of points. Without a camera, a dancer takes its place",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/crystal_cave.lua": [
   "A corridor of glowing crystals that never ends",
   "Scenes",
@@ -183,8 +245,44 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/dune_sea.lua": [
+  "Dunes roll like waves under a wide evening sky",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/film_descent.lua": [
+  "A film runs down the walls of a tunnel that keeps dividing",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/fire_bull.lua": [
   "A bull's head forged in a storm of embers",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/fractal_canyon.lua": [
+  "A golden canyon that folds back on itself, down to the smallest stone",
   "Scenes",
   "Energy",
   "Speed",
@@ -219,6 +317,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/ghost_street.lua": [
+  "A street drawn in points comes apart as you walk down it",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/glass_knot.lua": [
   "A knot of glass turns in the light, bubbles all around",
   "Scenes",
@@ -243,6 +353,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/ink_on_paper.lua": [
+  "Black and red ink bursts and curls across white paper",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/laser_nave.lua": [
   "Thin beams sweep a nave of stone arches",
   "Scenes",
@@ -257,6 +379,18 @@
  ],
  "lua/scenes/liquid_chrome.lua": [
   "Drops of chrome melt into each other over a mirror",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/living_cube.lua": [
+  "A cube in the dark, with a room behind every face and something going on in each",
   "Scenes",
   "Energy",
   "Speed",
@@ -303,6 +437,66 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/oil_and_light.lua": [
+  "A film of iridescent oil, seen from very close",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/poster_machine.lua": [
+  "One poster a bar: words, flat shapes, three colors",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/smoke_dancer.lua": [
+  "A dancer made of smoke moves in the dark. Turn the camera on and it is you",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/stage_set.lua": [
+  "A backdrop of tall panels opens on the light behind, then closes again",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/stairwell.lua": [
+  "Stairs with no up and no down, in morning light",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/steel_ocean.lua": [
   "Ten thousand steel columns roll like a sea and play the spectrum",
   "Scenes",
@@ -329,6 +523,18 @@
  ],
  "lua/scenes/video_temple.lua": [
   "A rose window made of video lights a nave",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/white_corridor.lua": [
+  "A clean white corridor, cut by lines of colored light",
   "Scenes",
   "Energy",
   "Speed",
@@ -432,6 +638,16 @@
   "Gentle translucent bubbles rising and growing",
   "Particle"
  ],
+ "lua/presets/burning_word.lua": [
+  "A word goes up in smoke on the kick, then comes back. Write yours in the fluid node",
+  "Fluids",
+  "Burn",
+  "Rise",
+  "Swirl",
+  "Smoke",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/bw_high_contrast.lua": [
   "High contrast BW",
   "PostProcess"
@@ -528,6 +744,16 @@
   "Twist",
   "Color"
  ],
+ "lua/presets/echo_dancers.lua": [
+  "Whoever dances in front of the camera leaves a trail of outlines behind",
+  "Live Camera",
+  "Trail",
+  "Grow",
+  "Turn",
+  "Line",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/elastic_bounce.lua": [
   "An object squashes and stretches on every beat",
   "Geometry"
@@ -535,6 +761,16 @@
  "lua/presets/electric_arc.lua": [
   "Fast cyan-white electric arcs shooting upward",
   "Particle"
+ ],
+ "lua/presets/endless_arches.lua": [
+  "Stone arches as far as the eye can see, with veins of light that follow the notes",
+  "Worlds",
+  "Speed",
+  "Pointed",
+  "Light",
+  "Lines",
+  "Kick",
+  "Color"
  ],
  "lua/presets/endless_echo.lua": [
   "The picture falls into its own echo, wider with the bass",
@@ -547,6 +783,16 @@
  "lua/presets/explode_mesh.lua": [
   "The surface of an object bursts into spikes that never stop moving",
   "Shader"
+ ],
+ "lua/presets/falling_apart.lua": [
+  "A marble bust collapses into grains at the start of every bar, then stands up again",
+  "Point Clouds",
+  "Fall",
+  "Grains",
+  "Glow",
+  "Wind",
+  "Kick",
+  "Color"
  ],
  "lua/presets/fanions_dans_la_plaine.lua": [
   "Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele",
@@ -563,6 +809,26 @@
  "lua/presets/feedback_tunnel.lua": [
   "Feedback zoom tunnel with rotation trails",
   "PostProcess"
+ ],
+ "lua/presets/film_in_relief.lua": [
+  "A film becomes a relief of points: what is bright comes forward. Link your own video or a camera",
+  "Point Clouds",
+  "Relief",
+  "Size",
+  "Glow",
+  "Loose",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/film_tunnel.lua": [
+  "A film runs down the walls of a tunnel, one ring after the other. Link your own video",
+  "Tunnels",
+  "Speed",
+  "Bend",
+  "Twist",
+  "Light",
+  "Kick",
+  "Color"
  ],
  "lua/presets/fire.lua": [
   "Realistic fire with rising flames and color fading",
@@ -617,6 +883,16 @@
  "lua/presets/fractal_explorer.lua": [
   "Mandelbrot fractal on a screen, zooming in and out",
   "Composition"
+ ],
+ "lua/presets/fractal_flight.lua": [
+  "A flight along the bottom of a canyon that repeats itself down to the smallest stone",
+  "Worlds",
+  "Speed",
+  "Walls",
+  "Detail",
+  "Light",
+  "Kick",
+  "Color"
  ],
  "lua/presets/frequency_landscape.lua": [
   "Hills raised by the bass, the mids and the highs of the microphone",
@@ -674,6 +950,16 @@
   "CMYK-style halftone dot pattern for comic book look",
   "PostProcess"
  ],
+ "lua/presets/halftone_film.lua": [
+  "A film printed in big dots on a light ground, like an old magazine. Link your own video or a camera",
+  "Graphic",
+  "Dots",
+  "Angle",
+  "Ink",
+  "Wave",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/halo_ring.lua": [
   "A crown of lamps over the scene; the light runs around it",
   "Light",
@@ -705,9 +991,29 @@
   "Runs an object through every color of the rainbow, over and over",
   "Color"
  ],
+ "lua/presets/impossible_stairs.lua": [
+  "Stairs in every direction, that slowly turn over. Their steps light up on the notes",
+  "Worlds",
+  "Speed",
+  "Bend",
+  "Steps",
+  "Light",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/inflate_breath.lua": [
   "An object breathes: it swells, then shrinks back",
   "Shader"
+ ],
+ "lua/presets/ink_drops.lua": [
+  "Drops of ink burst on white paper with every hit of the drums",
+  "Fluids",
+  "Ink",
+  "Swirl",
+  "Stay",
+  "Force",
+  "Kick",
+  "Color"
  ],
  "lua/presets/jet_exhaust.lua": [
   "Jet engine flame",
@@ -808,6 +1114,16 @@
   "Kaleidoscopic mirror symmetry post-process effect",
   "PostProcess"
  ],
+ "lua/presets/mirror_of_ink.lua": [
+  "Whoever stands in front of the camera becomes ink, and every gesture stirs it",
+  "Live Camera",
+  "Melt",
+  "Gestures",
+  "Swirl",
+  "Fade",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/moire_pattern.lua": [
   "Moire interference pattern from overlapping grids",
   "Shader"
@@ -844,6 +1160,15 @@
   "Kuwahara filter for oil painting artistic effect",
   "PostProcess"
  ],
+ "lua/presets/oil_slick.lua": [
+  "Iridescent oil slides over an object and swirls with the music",
+  "Fluids",
+  "Oil",
+  "Swirl",
+  "Light",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/old_film.lua": [
   "Vintage film grain look",
   "PostProcess"
@@ -856,9 +1181,38 @@
   "Jolt",
   "Turn"
  ],
+ "lua/presets/one_word_a_beat.lua": [
+  "One huge word on every beat. Write your own list in the words node",
+  "Graphic",
+  "Size",
+  "Slices",
+  "Slant",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/op_art.lua": [
+  "Black and white circles and stripes cross, and turn over where they meet. The kick swells the middle",
+  "Graphic",
+  "Lines",
+  "Speed",
+  "Wave",
+  "Bulge",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/orbit_slow.lua": [
   "Slow contemplative orbital camera around the subject",
   "Camera"
+ ],
+ "lua/presets/paper_shapes.lua": [
+  "Cut-out shapes in three bold colors: a new arrangement every bar, and on the snare when Change is up",
+  "Graphic",
+  "Zoom",
+  "Speed",
+  "Change",
+  "Wave",
+  "Kick",
+  "Color"
  ],
  "lua/presets/particle_symphony.lua": [
   "4 particle systems: fire, electric arc, sparks, magic dust",
@@ -938,6 +1292,16 @@
   "Glow",
   "Size"
  ],
+ "lua/presets/scanned_nave.lua": [
+  "A nave drawn in points. A wave sweeps through it and pulls it apart for a moment",
+  "Point Clouds",
+  "Undone",
+  "Size",
+  "Glow",
+  "Sound",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/sea_urchin.lua": [
   "A ball of needles that bristles with every note",
   "Swarms",
@@ -989,6 +1353,16 @@
   "Pencil cross-hatch drawing effect",
   "PostProcess"
  ],
+ "lua/presets/slab_corridor.lua": [
+  "A square corridor of glowing slabs: each one lights up on its own note",
+  "Tunnels",
+  "Speed",
+  "Light",
+  "Bend",
+  "Missing",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/sliced_head.lua": [
   "A sculpture cut into slices that slide to a new place on every beat",
   "Deformations",
@@ -1032,6 +1406,16 @@
  "lua/presets/spiral_twist.lua": [
   "Helical twist deformation around Y axis",
   "Shader"
+ ],
+ "lua/presets/split_decision.lua": [
+  "The tunnel keeps dividing and the music picks the way: bass to the left, treble to the right",
+  "Tunnels",
+  "Speed",
+  "Forks",
+  "Shape",
+  "Light",
+  "Kick",
+  "Color"
  ],
  "lua/presets/split_tone_warm.lua": [
   "Warm look: golden light, soft contrast, rich colors",
@@ -1151,12 +1535,32 @@
   "A ring that swells with the tempo, or with the sound once an AudioAnalyzerNode is linked to its shader",
   "Composition"
  ],
+ "lua/presets/wet_paint.lua": [
+  "Thick wet paint, pushed around by the bass",
+  "Fluids",
+  "Paint",
+  "Thick",
+  "Force",
+  "Turn",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/word_of_sparks.lua": [
   "A word written in sparks. Change 'words' to write your own",
   "Particles",
   "Hold",
   "Flow",
   "Size",
+  "Color"
+ ],
+ "lua/presets/word_spiral.lua": [
+  "Your words wind all around the view and carry it away. Write them in the words node",
+  "Tunnels",
+  "Speed",
+  "Spiral",
+  "Rows",
+  "Light",
+  "Kick",
   "Color"
  ],
  "lua/presets/zoom_hit.lua": [
@@ -1195,6 +1599,15 @@
  ],
  "lua/templates/house.lua": [
   "Warm pulsing visuals for house music"
+ ],
+ "lua/templates/mapping_cube.lua": [
+  "A cube seen by its edge, one projector for each side: only the corners are left to adjust"
+ ],
+ "lua/templates/mapping_facade.lua": [
+  "The front of a building, shared between two projectors whose pictures melt together: only the corners are left to adjust"
+ ],
+ "lua/templates/mapping_stage.lua": [
+  "Seven panels and a DJ booth, lit by a projector on each side of the stage: only the corners are left to adjust"
  ],
  "lua/templates/particle_show.lua": [
   "Four particle systems: fire, sparks, snow and stars"

@@ -1,4 +1,4 @@
-# Les outils de BBFx (v3.7.0)
+# Les outils de BBFx (v3.8.0)
 
 Ce dossier fabrique les contenus livrés et sert au développement. Rien n'en est nécessaire pour utiliser BBFx.
 
@@ -6,11 +6,12 @@ Ce dossier fabrique les contenus livrés et sert au développement. Rien n'en es
 
 | Dossier | Ce qu'il produit | Commande |
 |---|---|---|
-| `music/` | Les huit morceaux du pack, leurs pistes séparées et leur partition exacte | `cmake -S tools/music -B <dossier>`, puis `cmake --build <dossier> --config Release`, puis `bbfx-music <dossier> [nom…]`. `revival`, demandé par son nom, est la version longue d'« Ignition » pour la bande-annonce |
-| `loops/` | Les douze boucles vidéo, sans raccord | `cmake -S tools/loops -B <dossier> -DBBFX_LIBRARIES=<vcpkg x64-windows>`, puis la même compilation, puis `loops <dossier> [nom]`. `loops --write <fichier.ogg> <largeur> <hauteur> <images par seconde>` écrit en Theora les images reçues d'un autre programme (plans `yuv420p`) |
+| `music/` | Les dix morceaux du pack, leurs pistes séparées et leur partition exacte | `cmake -S tools/music -B <dossier>`, puis `cmake --build <dossier> --config Release`, puis `bbfx-music <dossier> [nom…]`. `revival`, demandé par son nom, est la version longue d'« Ignition » pour la bande-annonce |
+| `loops/` | Les quatorze boucles vidéo, sans raccord | `cmake -S tools/loops -B <dossier> -DBBFX_LIBRARIES=<vcpkg x64-windows>`, puis la même compilation, puis `loops <dossier> [nom]`. `loops --write <fichier.ogg> <largeur> <hauteur> <images par seconde>` écrit en Theora les images reçues d'un autre programme (plans `yuv420p`) |
 | `models/models.py` | Les modèles calculés du pack, en `.obj`, avec la liste de leurs matières (`models.lua`) | `python tools/models/models.py <dossier>`. Le Studio les ouvre par `bbfx.models.import(fichier)` et les écrit en `.mesh` par `dbg.mesh_save(maillage, fichier, taille, matières)` ; ceux de Poly Haven passent par le même chemin |
 | `previews/` | Les aperçus animés de la galerie (`resources/pack/thumbs/`) | `tools\previews\previews.ps1 -Studio <bbfx-studio.exe>` |
 | `catalogue/` | Le catalogue illustré (`docs/catalogue/`) | `tools\catalogue\catalogue.ps1 -Studio <bbfx-studio.exe>` |
+| `models/clouds.py` | Les deux nuages de points du pack, en `.ply` : une nef et une rue montées avec les modèles de `models.py`, puis relevées comme par un scanner 3D | `python tools/models/clouds.py resources/pack/clouds` (demande numpy, une minute) |
 | `films/films.py` | Un MP4 par show et la bande-annonce : `annonce.py` pour le montage et les textes, `annonce.lua` pour les plans, `ecrans.py` pour les vidéos du mur d'écrans, `partition.lua` pour la carte du morceau | `python tools/films/films.py --studio <bbfx-studio.exe> --out <dossier>`. `--only trailer --music <bbfx-music.exe> --loops <loops.exe>` : la bande-annonce seule ; `--draft` : une épreuve |
 
 Après un changement visible d'un effet, d'une scène ou d'un show : refaire l'aperçu, puis le catalogue. Chaque fichier

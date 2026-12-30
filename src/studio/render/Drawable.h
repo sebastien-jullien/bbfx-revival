@@ -9,6 +9,7 @@
 #include <OgreRenderable.h>
 #include <OgreVertexIndexData.h>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -29,6 +30,10 @@ public:
             return mOwner.getParentNode() ? mOwner.getParentNode()->getSquaredViewDepth(camera) : 0.0f;
         }
         const Drawable& getOwner() const { return mOwner; }
+        bool preRender(Ogre::SceneManager* scene, Ogre::RenderSystem*) override {
+            if (mOwner.beforeDrawing) mOwner.beforeDrawing(*scene);
+            return true;
+        }
         const Ogre::LightList& getLights() const override { static const Ogre::LightList kNone; return kNone; }
 
         Ogre::RenderOperation operation;
@@ -53,6 +58,9 @@ public:
     Part& addPart() { mParts.push_back(std::make_unique<Part>(*this)); return *mParts.back(); }
     void clearParts() { mParts.clear(); }
     std::vector<std::unique_ptr<Part>>& getParts() { return mParts; }
+
+    /// Appelé juste avant chaque dessin, une fois par vue : tout est prêt, sauf ce que cet objet calcule pour cette vue.
+    std::function<void(Ogre::SceneManager&)> beforeDrawing;
 
     void setMaterial(const Ogre::MaterialPtr& material) { mMaterial = material; }
     const Ogre::MaterialPtr& getMaterial() const { return mMaterial; }

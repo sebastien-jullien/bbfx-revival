@@ -1,0 +1,21 @@
+-- La personne filmée devient de l'encre : son ombre fond sur le papier, ses gestes la remuent.
+local fx = require("show").new("Mirror of Ink", { about = "Whoever stands in front of the camera becomes ink, and every gesture stirs it" })
+fx:knobs { { "Melt", 0.35 }, { "Gestures", 0.6 }, { "Swirl", 0.4 }, { "Fade", 0.45 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.2 })
+fx:add("LiveCameraNode", "camera")
+fx:add("SilhouetteNode", "shape", { show = "silhouette", color = { 1, 1, 1 }, softness = 0.4 })
+fx:link("camera.texture_ready", "shape.material_source")
+fx:link("camera.playing", "shape.learn")
+fx:link("camera.film_playing", "shape.forget")
+fx:add("FluidNode", "fluid", { look = "ink", fineness = 1024, thickness = 0.02, borders = "open", picture_as = "light parts", arrangement = "ring", spread = 0.9, width = 0.05, amount = 1, stir = 0.15 })
+fx:link("shape.texture_ready", "fluid.material_source")
+fx:link("camera.texture_ready", "fluid.push_source")
+fx:drive("controls.melt", "fluid.melt")
+fx:drive("controls.gestures", "fluid.push", 3)
+fx:drive("controls.swirl", "fluid.swirl")
+fx:drive("controls.fade", "fluid.fade", 2, 0.1)
+for _, jet in ipairs({ 1, 3, 5, 7 }) do fx:hit("music.kick", "controls.kick", "fluid.jet_" .. jet, 1.6) end
+fx:add("FullscreenOverlayNode", "paper", { mode = "camera_locked", distance = 600 })
+fx:link("fluid.texture_ready", "paper.material_source")
+fx:colors({ "blood", "ocean", "violet", "forest" }, { deep = { "fluid.color" }, main = { "fluid.second" } })
+return fx:pack("Live Camera", { "camera", "ink", "dance", "fluid" })

@@ -93,6 +93,7 @@ private:
     int mPaintedPart = 0;
     std::string mShader;                    ///< matière du shader porté par-dessus, vide sans shader
     int mShaderVersion = -1;
+    std::string mFaces;                     ///< nœud qui donne une image à chaque face, vide sans lui
     Ogre::Vector3 mOffsetPos   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetRot   = Ogre::Vector3::ZERO;
     Ogre::Vector3 mOffsetScale = Ogre::Vector3::UNIT_SCALE;

@@ -30,7 +30,7 @@ T.run({ { "catalogue", function()
     for _, kind in ipairs({ "show", "scene", "effect" }) do
         for _, key in ipairs(state[kind .. "s"]) do
             local one = dbg.gallery_describe(kind, key)
-            row(kind, key, one.title, one.family, one.about, one.facts)
+            row(kind, key, one.title, dbg.tr(one.family or ""), dbg.tr(one.about or ""), one.facts)
         end
     end
 

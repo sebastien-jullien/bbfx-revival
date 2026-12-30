@@ -247,6 +247,7 @@ add_library(bbfx-core
     src/core/Engine.cpp
     src/core/StatsOverlay.cpp
     src/fx/MeshTexCoords.cpp
+    src/fx/MeshSurfaces.cpp
     src/fx/SoftwareVertexShader.cpp
     src/fx/PerlinVertexShader.cpp
     src/fx/PerlinFxNode.cpp
@@ -357,6 +358,7 @@ add_library(bbfx-core
     src/video/TheoraBlitter.cpp
     src/video/TheoraClip.cpp
     src/video/ClipOpening.cpp
+    src/video/Cameras.cpp
     src/video/TextureCrossfader.cpp
     src/video/TheoraClipNode.cpp
     src/video/PictureLook.cpp
@@ -398,6 +400,8 @@ add_library(bbfx-core
     # historical reasons.
     src/studio/nodes/SceneObjectNode.cpp
     src/studio/nodes/Covering.cpp
+    src/studio/nodes/FacesNode.cpp          # habille les faces d'un SceneObjectNode
+    src/studio/render/LaidPicture.cpp
     src/studio/render/Matter.cpp
     src/studio/nodes/EntityRef.cpp
     # NodeTypeRegistry is needed in core because the plugin sandbox API
@@ -572,6 +576,8 @@ add_executable(bbfx-studio
     src/studio/SceneCode.cpp
     src/studio/TestHooks.cpp
     src/studio/AssistantHooks.cpp
+    src/studio/CameraConsent.cpp
+    src/studio/CameraHooks.cpp
     src/studio/LearnBindingManager.cpp
     # MeshGenerator.cpp moved to bbfx-core (v3.5 Lot R).
     # SceneObjectNode.cpp moved to bbfx-core above
@@ -590,7 +596,16 @@ add_executable(bbfx-studio
     src/studio/nodes/PaletteNode.cpp
     src/studio/nodes/RibbonNode.cpp
     src/studio/nodes/SculptNode.cpp
+    src/studio/nodes/TunnelNode.cpp
+    src/studio/nodes/WorldNode.cpp
+    src/studio/nodes/GraphicNode.cpp
+    src/studio/nodes/FluidNode.cpp
+    src/studio/nodes/LiveCameraNode.cpp
+    src/studio/nodes/SilhouetteNode.cpp
+    src/studio/nodes/TunnelWay.cpp
     src/studio/render/Fonts.cpp
+    src/studio/render/WordPicture.cpp
+    src/studio/render/PointCloud.cpp
     src/studio/render/Shapes.cpp
     src/studio/nodes/ShotNode.cpp
     src/studio/ShowCamera.cpp

@@ -20,7 +20,8 @@ constexpr ImU32 kAccent = IM_COL32(0, 229, 229, 255);
 constexpr ImU32 kQuiet = IM_COL32(150, 156, 164, 255);
 
 /// Les familles d'effets, dans l'ordre du pack.
-constexpr std::array kFamilies = {trLater("Swarms"), trLater("Particles"), trLater("Video"), trLater("Light"), trLater("Sculpted Shapes"), trLater("Ribbons and Text"), trLater("Deformations"), trLater("Picture")};
+constexpr std::array kFamilies = {trLater("Swarms"), trLater("Particles"), trLater("Video"), trLater("Light"), trLater("Sculpted Shapes"), trLater("Ribbons and Text"), trLater("Deformations"), trLater("Picture"),
+                                  trLater("Tunnels"), trLater("Worlds"), trLater("Fluids"), trLater("Point Clouds"), trLater("Graphic"), trLater("Live Camera")};
 
 struct PageText { const char* name; const char* sentence; };
 constexpr std::array<PageText, 5> kPages = {{
@@ -164,15 +165,21 @@ void GalleryPanel::renderColumn(const std::vector<std::string>& recent) {
 
 void GalleryPanel::renderCards(Content::Kind kind) {
     if (kind == Content::Kind::Effect) {
-        const auto tab = [this](const char* label, const std::string& family) {
+        // À la suite, ou à la ligne quand la place manque.
+        const auto follow = [](float width) {
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < width) ImGui::NewLine();
+        };
+        const auto tab = [&](const char* label, const std::string& family) {
+            if (!family.empty()) follow(ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
             const bool chosen = mFamily == family;
             if (chosen) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
             if (ImGui::Button(label)) mFamily = family;
             if (chosen) ImGui::PopStyleColor();
-            ImGui::SameLine();
         };
         tab(trLabel("All"), "");
         for (const char* family : kFamilies) tab(trLabel(family), family);
+        follow(120.0f);
         ImGui::SetNextItemWidth(std::max(120.0f, std::min(260.0f, ImGui::GetContentRegionAvail().x)));
         ImGui::InputTextWithHint("##search", tr("Search"), &mSearch);
         ImGui::Dummy({0.0f, 4.0f});

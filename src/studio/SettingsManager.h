@@ -40,6 +40,7 @@ struct Settings {
 
     // v3.5 Lot D: plugin persistence
     std::vector<std::string> enabledPlugins;   // ids auto-enabled at startup
+    std::vector<std::string> cameraProjects;   // empreintes des projets qui peuvent allumer une caméra (CameraConsent)
     int64_t pluginsLastScanAt = 0;             // unix epoch seconds
     int communityCacheTTL = 3600;              // secondes : âge maximal de la liste en ligne
 

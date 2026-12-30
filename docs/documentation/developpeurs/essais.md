@@ -14,13 +14,13 @@ Depuis la racine du dépôt, le dossier `bbfx-revival` :
 | `-Only presets,ui` | Quelques étapes. |
 | `-Build` | Compile d'abord tout ce que les essais demandent. À mettre la première fois. |
 | `-Parallel 3` | Nombre d'étapes à la fois. |
-| `-Limit 2400` | Durée maximale d'une étape, en secondes : 2 400 d'office. La plus longue, `matrix`, en prend environ 1 500 en Debug. |
+| `-Limit 5400` | Durée maximale d'une étape, en secondes : 5 400 d'office. La plus longue, `matrix`, en prend environ 2 100 en Debug. |
 | `-BuildDir` | Autre dossier de compilation : celui qui contient `Debug` et `Release`. |
 | `-OutDir` | Autre dossier du rapport. |
 
 La commande finit par un verdict et un rapport dans `build\tests\<date>`. Aucun son n'est joué, et tes fichiers ne sont pas touchés.
 
-Sous Linux, la commande est `bash bbfx-tests`. Les options s'y écrivent `--config Release`, `--only presets,ui`, `--build`, `--parallel 3`, `--limit 2400` et `--out`. Si le gestionnaire de trousseau de GNOME est installé, la recette en ouvre un à elle, vide, pour essayer les secrets gardés.
+Sous Linux, la commande est `bash bbfx-tests`. Les options s'y écrivent `--config Release`, `--only presets,ui`, `--build`, `--parallel 3`, `--limit 5400` et `--out`. Si le gestionnaire de trousseau de GNOME est installé, la recette en ouvre un à elle, vide, pour essayer les secrets gardés.
 
 Un écran est nécessaire. Sans bureau, donne-lui un écran virtuel :
 
@@ -49,7 +49,7 @@ xvfb-run -a -s "-screen 0 1920x1080x24" bash bbfx-tests
 | `loading`, `arrivals`, `rate`, `speed`, `secondstart` | L'image ne s'arrête pas, sa cadence, le démarrage. Les trois dernières en Release seulement. |
 | `language`, `texts` | Les deux langues à l'écran ; aucun texte oublié, aucun mot hors du glossaire. |
 | `ui-fr`, `studio-fr`, `shortcuts-fr` | L'interface, les panneaux et les touches, en français. |
-| `assistant`, `answers`, `answers-fr` | Les 44 outils de l'assistant ; ses réponses, avec un faux programme et un faux service. |
+| `assistant`, `answers`, `answers-fr` | Les 45 outils de l'assistant ; ses réponses, avec un faux programme et un faux service. |
 | `bridge` | Le pont `bbfx-mcp`, et ce qu'un autre programme peut ou ne peut pas demander. |
 | `safety`, `files`, `projection` | Le code reçu et les plugins, les fichiers gardés, l'image des sorties. |
 | `picture`, `keyboard` | La taille de l'image projetée ; Ctrl+Z, qu'un champ ait le clavier ou non. |
@@ -62,7 +62,7 @@ Aucune étape ne parle à un vrai modèle : rien n'est envoyé sur Internet, et 
 Trois variables isolent un essai. Pour ouvrir deux Studios à la fois, donne aussi à chacun son port, avec `BBFX_COMMAND_PORT` :
 
 ```powershell
-$env:BBFX_USER_DIR = "D:\essai"; $env:SDL_AUDIO_DRIVER = "dummy"; $env:BBFX_MIDI = "off"; .\bbfx-studio
+$env:BBFX_USER_DIR = "D:\essai"; $env:SDL_AUDIO_DRIVER = "dummy"; $env:BBFX_MIDI = "off"; $env:BBFX_CAMERA = "off"; .\bbfx-studio
 ```
 
 Ces variables durent jusqu'à la fermeture de la fenêtre PowerShell. Pour retrouver le son, le MIDI et tes fichiers, ouvre une autre fenêtre.

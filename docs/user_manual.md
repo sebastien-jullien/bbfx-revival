@@ -1,7 +1,7 @@
 
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.7.0
+> **Manual version:** v3.8.0
 > **Product:** `bbfx-studio.exe`, or `bbfx-studio` on Linux
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English. The names are those of the English interface; the [complete documentation](documentation/index.md) has those of the French one
@@ -25,6 +25,16 @@ BBFx runs on Debian 13, Ubuntu 24.04 and later. Everything in this manual applie
 | **Performance Meter** shows the memory of the graphics card | It does not |
 
 On a Wayland desktop BBFx goes through XWayland, which lets it place an output on the right projector.
+
+---
+
+## What's new in v3.8.0 "New Worlds"
+
+- **Tunnels, endless worlds, fluids, point clouds, flat graphics, volumes**: six new directions for the picture ([chapter 23](#23-matter-swarms-particles-text-ribbons-and-shapes)).
+- **A live camera** goes anywhere a video goes, and a person can be cut out of its picture ([section 12.7](#127-a-live-camera)). It never turns on without your agreement.
+- **Exact colors** and **Overall light**, in the **Look** panel: colors shown exactly as they were chosen, and one setting that lowers the whole picture.
+- Two shows, **Vertige** and **Encre**, fifteen scenes, twenty effects and three project templates.
+- A lamp that casts a shadow no longer darkens the surface it lights. Projects with such a lamp are a little brighter.
 
 ---
 
@@ -67,7 +77,7 @@ v3.6.1 only corrects. What you may notice:
 
 ## What's new in v3.6.0 "Showtime"
 
-- **Gallery** (**Ctrl+Shift+H**, [chapter 20](#20-the-gallery-the-shows-and-your-music)): eight shows, twenty scenes, forty-eight effects. It opens at startup.
+- **Gallery** (**Ctrl+Shift+H**, [chapter 20](#20-the-gallery-the-shows-and-your-music)): ten shows, thirty-five scenes, sixty-eight effects. It opens at startup.
 - **Your music**: drop a track, BBFx finds its tempo and its parts and writes a show for it.
 - **Score, scenes and camera shots** on the bars of the music ([chapter 21](#21-the-score-scenes-and-camera-shots)).
 - **High dynamic range picture**, physical materials, surroundings, light rigs ([chapter 22](#22-the-picture-look-materials-and-light)).
@@ -279,7 +289,7 @@ Left to right:
 | `MIDI: 1 dev, 4 bind` | Devices connected and bindings. `MIDI: Off`: no device |
 | `[SCN]` | Blue when a chord has recalled a scene of projection zones |
 | `*` (yellow) | The project has unsaved changes |
-| `v3.7.0` | Version of BBFx |
+| `v3.8.0` | Version of BBFx |
 
 ### 2.4 Tooltips and contextual help
 
@@ -302,7 +312,7 @@ Seven menus. All entries are listed below in their on-screen order. Shortcuts ap
 | **Gallery...** | Ctrl+Shift+H | Shows, scenes and effects with their previews (chapter 20) |
 | **New** | Ctrl+N | New empty project. The clock `time` stays |
 | **Open...** | Ctrl+O | Chooses a `.bbfx-project` file |
-| **New from Template ▶** | — | Starts from one of the 17 templates ([Appendix D](#appendix-d--template-catalog)) |
+| **New from Template ▶** | — | Starts from one of the 20 templates ([Appendix D](#appendix-d--template-catalog)) |
 | **Open Show ▶** | — | Opens the project of a delivered show |
 | **Technical Examples ▶** | — | Ten small projects that each explain one part of BBFx |
 | **Save** | Ctrl+S | Saves the project; one never saved asks where |
@@ -880,7 +890,7 @@ Panel to browse effects, scenes and presets. Title: **Presets**. Shortcut: **F6*
 
 | Group | Content |
 |---|---|
-| **Effects** | The 48 effects of version 3.6.0, by family |
+| **Effects** | The 68 effects, by family |
 | **Scenes** | The 20 delivered scenes, and yours |
 | **My Presets** | Those you saved (`Documents\BBFx\presets`) |
 | **Plugins** | Those of the active plugins |
@@ -1273,6 +1283,24 @@ Several objects can each show a part of the same video: see **picture_part**, an
 ### 12.6 Reversed playback
 
 **reverse** plays a file backwards by itself. For long videos, a reversed file is lighter: render it first, from the original film (`ffmpeg -i clip.mp4 -vf reverse -c:v libtheora -q:v 7 -g 1 -an clip_reverse.ogv`), give it in **reverse_filename**, then drive **reverse**.
+
+### 12.7 A live camera
+
+A **LiveCameraNode** (category *Video*) gives the picture of a camera of this PC. It links like a video: **texture_ready** to the **material_source** input of an object, a panel, a tunnel, a fluid...
+
+**It never turns on by itself.** The first time a project wants a camera, BBFx asks, and a film plays in the meantime. The answer is kept for this project only. A project that comes from somewhere else asks first. During a show, a message replaces the window.
+
+| The light at the top says | Meaning |
+|---|---|
+| **Camera on**, with a red dot | It films |
+| **Camera off** | A film plays in its place |
+| **No camera answers** | You said yes, but no camera works: check that it is plugged in, and that no other program uses it |
+
+One click on it turns the camera on or off, even during a show. BBFx records nothing of what the camera films, and sends it nowhere by itself. During an export, the film takes the place of the camera. If the camera is unplugged, its last picture stays; plug it in again and it starts again by itself.
+
+**mirror**, **zoom**, **x**, **y**, **rotation**, **light**, **contrast**, **colors** adjust the picture; **freeze** holds it; **delay** shows the past, up to two seconds.
+
+**Cutting a person out.** Link the camera to a **SilhouetteNode**. Leave the picture, raise **learn** to 1: after **wait** seconds, BBFx keeps the empty stage. Come back: only you remain. **show** gives the person, a full silhouette or an outline. The camera must not move and the light must stay the same. In front of a plain background, or for a film that is already cut out, use another **method**. The outputs give the gestures: **motion**, how much moves, **motion.x** and **motion.y**, where, and **presence**, the part of the picture the person covers.
 
 ---
 
@@ -1797,9 +1825,9 @@ To turn a node on or off with a button, use **G** in the **Effect Rack** (sectio
 
 | Page | Content |
 |---|---|
-| **Shows** | Eight complete shows, written to the beat of their own music |
-| **Scenes** | Twenty worlds to play on any music |
-| **Effects** | Forty-eight effects, by family, to drop into a project |
+| **Shows** | Ten complete shows, written to the beat of their own music |
+| **Scenes** | Thirty-five worlds to play on any music |
+| **Effects** | Sixty-eight effects, by family, to drop into a project |
 | **Technical examples** | Small projects that each explain one part of BBFx |
 | **Your music** | A show written for your track |
 
@@ -1815,7 +1843,7 @@ A preview moves while the mouse is on it. In **Effects**, **Search** finds an ef
 
 **Showcase** plays every show, one after the other, without end: a screen in a hall, a booth, a waiting room. **Left** and **Right** change show.
 
-### 20.2 The eight shows
+### 20.2 The ten shows
 
 | Show | What it shows |
 |---|---|
@@ -1827,6 +1855,8 @@ A preview moves while the mouse is on it. In **Effects**, **Search** finds an ef
 | **Organique** | Liquid metal melts together, a fractal opens, ink takes over the water |
 | **Régie** | Eight scenes on the pads, eight controls on the faders: yours to play, on any music |
 | **Façade** | A building as a screen: its edges light up, its wall crumbles, every window plays a film |
+| **Vertige** | A fall down a tunnel of films, stairs with no up and no down, a canyon, then the way out |
+| **Encre** | A drop of ink on a white sheet becomes a face, posters, a cloud of points, then washes away |
 
 ### 20.3 Your music
 
@@ -1974,12 +2004,23 @@ A **PaletteNode** gives three colors (**main**, **accent**, **deep**) taken from
 | **RibbonNode** | Ribbons that drift, knot, spiral, orbit or wave |
 | **SculptNode** | Twelve shapes with no model: drops, spikes, maze, knot, tower, rings, lattice, coral, bulb, sponge, tunnel, gem |
 | **DeformNode** | Twists, sways, melts, slices, shatters, breathes or ripples the object linked to it |
+| **TunnelNode** | An endless tunnel around the view, lined with up to four pictures or films, cut into slabs, that bends, twists and divides |
+| **WorldNode** | An endless place to travel through: arches, stairs, canyon, caves, towers, dunes. The way in the middle is always free |
+| **FluidNode** | Ink, smoke, paint or oil that flow for real. It gives a picture, to link wherever a picture goes |
+| **GraphicNode** | Flat shapes with sharp edges, alone or crossed two by two; a film printed in dots |
+| **FacesNode** | One picture for each face of the object linked to it, or one picture over all of them |
 
 **From one shape to another.** Swarms and particles have two shapes; **passage** goes from the first (0) to the second (1). Link it to a lane, a fader or an envelope.
 
 **With the music.** Every one of these nodes has a **sound** input: at 1, each copy, letter or ribbon follows its own note of the spectrum, without any link. **burst** (swarms, text), **blow** (particles) and **hits** (shapes, deformations) are made for the drums.
 
 **Dressing them.** **material** gives a material, **material_source** a picture or a video: a swarm then spreads the picture over its copies.
+
+**Point clouds.** Set **shape** of a **GpuParticleNode** to `cloud` and choose a `.ply` file: a place scanned in 3D, or one of the two delivered ones. `linked picture` spreads the grains over a picture, a film, a camera or a fluid, and **relief** brings its light parts forward. **undo** takes the shape apart, by wind, burst or fall. The look `points` draws sharp dots that keep their size from near and far.
+
+**Traveling.** **speed** of a tunnel or a world is counted in rings, or in cells, for each beat; below 0 it goes backwards. The outputs **ahead** of a **TunnelNode** give a place in front of the view: link a lamp or an object to it.
+
+**Projecting on a volume.** Link the object to a **FacesNode**, then a picture to **face_1**, **face_2**... A face left empty keeps its material. **depth** opens a room behind each face. To work on your own volume, give your 3D file in **Mesh** of the object: each material of the file is a face.
 
 **Animating a model.** The models delivered with a skeleton are played by an **AnimationStateNode**.
 
@@ -2117,7 +2158,7 @@ The model must be able to use tools. The key is encrypted by the system and neve
 
 ### 27.6 From another AI program
 
-**Let the AI programs of this PC use BBFx**, in the same tab, gives the same 44 tools to a program that speaks MCP, with the same cards. **Copy the MCP configuration** copies what it needs. No other computer can enter. **Stage → Network** shows what these programs asked for.
+**Let the AI programs of this PC use BBFx**, in the same tab, gives the same 45 tools to a program that speaks MCP, with the same cards. **Copy the MCP configuration** copies what it needs. No other computer can enter. **Stage → Network** shows what these programs asked for.
 
 ---
 
@@ -2189,6 +2230,7 @@ Effects on scene objects, and texture generators.
 | **WaveVertexShader** | A wave that runs through the object linked | I: `amplitude`, `axis`, `dt`, `entity`, `frequency`, `speed` — O: `mesh_dirty` — settings: `model` (`linked`, or `ogre_head` as before 3.6.1) |
 | **DeformNode** | Twist, sway, melt, slices, shatter, breathe or ripple (chapter 23) | I: `amount`, `detail`, `entity`, `hits`, `sound`, `speed` — settings: `kind`, `target_entity` |
 | **ColorShiftNode** | Shifts hue, saturation and brightness of a material | I: `brightness`, `entity`, `hue_shift`, `saturation` |
+| **FluidNode** | Ink, smoke, paint or oil that flow (chapter 23) | I: `amount`, `color.r/g/b`, `direction`, `fade`, `force`, `jet_1` to `jet_8`, `material_source`, `melt`, `obstacle_source`, `push`, `push_source`, `rise`, `spread`, `stir`, `swirl`, `thickness`, `width`, `wipe`, `x`, `y`… — O: `ink`, `movement`, `texture_ready` — settings: `look`, `format`, `fineness`, `borders`, `arrangement`, `jet_colors`, `picture_as`, `words`, `font`, `words_as`, `see_through` |
 | **GrayscaleNode** | Turns a texture into shades of grey | I: `intensity`, `mix`, `source` — O: `texture_ready` — settings: `source_texture`, `mix`, `intensity`, `texture_out` |
 | **NoiseTextureNode** | Procedural noise texture (perlin, simplex, worley) | I: `displacement_x`, `displacement_y`, `lacunarity`, `persistence`, `scale`, `time_offset` — O: `texture_ready` — settings: `noise_type`, `resolution`, `scale`, `octaves`, `seed`, `lacunarity`, `persistence`, `texture_out` |
 | **SpectrogramTextureNode** | Scrolling spectrogram of the sound, from an AudioCaptureNode or an AudioAnalyzerNode | I: `audio`, `time_offset` — O: `texture_ready` — settings: `width`, `height`, `frequency_scale`, `intensity_scale`, `colormap`, `texture_out` |
@@ -2228,6 +2270,10 @@ Objects of the 3D scene, their textures and materials.
 | **TextNode** | Solid text (chapter 23) | I: `appeared`, `burst`, `depth`, `glow`, `material_source`, `size`, `sound`, `spacing`, `sway`, `wave`… — O: `entity` — settings: `text`, `font`, `entrance`, `material` |
 | **RibbonNode** | Ribbons of light (chapter 23) | I: `color.r/g/b`, `follow`, `glow`, `length`, `opacity`, `pulse`, `size`, `sound`, `speed`, `spread`, `taper`, `width`… — O: `entity` — settings: `path`, `count` |
 | **SculptNode** | Twelve shapes with no model (chapter 23) | I: `detail`, `form`, `glow`, `hits`, `material_source`, `melting`, `quality`, `size`, `sound`, `speed`… — O: `entity` — settings: `shape`, `material` |
+| **TunnelNode** | An endless tunnel lined with pictures (chapter 23) | I: `along`, `bend`, `branch`, `cascade`, `fork_every`, `gap`, `glow`, `hits`, `joints`, `length`, `material_source`, `passage`, `removed`, `ring`, `runs`, `scroll`, `size`, `slab_sound`, `sound`, `source_2` to `source_4`, `speed`, `squeeze`, `twist`, `wave`… — O: `ahead.x/y/z`, `entity`, `forking`, `turn.x/y/z` — settings: `section`, `second_section`, `path`, `fork_by`, `slabs`, `slab_notes`, `picture_order`, `picture_top`, `material`, `mirror`, `shadow` |
+| **WorldNode** | An endless place to travel through (chapter 23) | I: `bend`, `bend_length`, `detail`, `form`, `glow`, `hits`, `material_source`, `mix`, `picture_size`, `quality`, `runs`, `screen`, `shine`, `sight`, `size`, `sound`, `speed`… — O: `depth_ahead`, `entity`, `room` — settings: `world`, `material`, `seed` |
+| **GraphicNode** | Flat shapes with sharp edges (chapter 23) | I: `bulge`, `color.r/g/b`, `fill`, `ground.r/g/b`, `material_source`, `phase`, `redraw`, `renew`, `repeat`, `size`, `sound`, `speed`, `spin`, `swap`, `tiles`, `turn`, `wave`, `x`, `y`, `zoom`…, and the same for the second shape — O: `entity`, `texture_ready` — settings: `shown`, `shape`, `second_shape`, `crossing`, `picture_as`, `renew_colors`, `format`, `fineness` |
+| **FacesNode** | One picture for each face of an object (chapter 23) | I: `beats`, `depth`, `edge.r/g/b`, `edges`, `entity`, `faces`, `face_1`…, `picture_size`, `projector`, `screen`, `shift`, `sound` — settings: `spread`, `laid`, `fit` |
 | **TextureNode** | Puts a texture on an object (the last one linked wins) | I: `entity` — settings: `texture`, `lighting_mode` |
 | **MaterialNode** | Puts a material on an object (the last one linked wins). With a `Matter/...` material, its settings are inputs | I: `color.r/g/b`, `entity`, `film`, `glass`, `glow`, `glow_color.r/g/b`, `grain`, `metal`, `opacity`, `relief`, `roughness`, `tile_x`, `tile_y`, `varnish` — settings: `material`, `filled_from`, `color_picture`, `relief_picture`, `parts_picture`, `glow_picture` |
 | **MaterialAnimNode** | Animates the settings of a material | I: `alpha`, `dt`, `rotate_speed`, `scroll_u_speed`, `scroll_v_speed`, `tex_scale_u`, `tex_scale_v` — settings: `target_material`, `layer_index` |
@@ -2278,6 +2324,8 @@ Objects of the 3D scene, their textures and materials.
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
 | **TheoraClipNode** | Plays a video, on the beat or at its own speed (chapter 12) | I: `beats`, `dt`, `jump`, `jump_to`, `key_color.r/g/b`, `key_reach`, `key_soft`, `loop`, `play`, `repeat`, `repeat_beats`, `reverse`, `screen_lines`, `screen_strength`, `speed`, `time_control` — O: `brightness`, `color.r/g/b`, `frame_ready`, `material_ready`, `playing` — settings: `filename`, `quantize`, `key`, `screen`, `reverse_filename`, `material_out` |
+| **LiveCameraNode** | The picture of a camera of this PC (section 12.7) | I: `colors`, `contrast`, `delay`, `film_beats`, `freeze`, `light`, `rotation`, `x`, `y`, `zoom` — O: `brightness`, `film_playing`, `playing`, `texture_ready` — settings: `camera`, `size`, `rate`, `mirror`, `film` |
+| **SilhouetteNode** | Cuts a person out of a camera or a film, and measures the gestures (section 12.7) | I: `forget`, `ground.r/g/b`, `learn`, `line`, `material_source`, `softness`, `threshold`, `wait`, `color.r/g/b` — O: `learning`, `motion`, `motion.x/y`, `presence`, `texture_ready` — settings: `method`, `show`, `see_through` |
 | **VideoCrossfadeNode** | Crossfade between two videos | I: `auto_crossfade_bpm`, `beta`, `clip_a`, `clip_b`, `dt` — O: `material_ready` — settings: `material_out` |
 | **VideoLibraryNode** | Video playlist (loop, ping-pong, BPM sync) | I: `dt`, `goto_index`, `index`, `next`, `pause`, `play`, `prev`, `seek`, `stop` — O: `current_index`, `duration`, `is_playing`, `material_ready`, `progress`, `time` — settings: `clips`, `play_mode`, `bpm_sync`, `current_name`, `material_out` |
 | **VideoSlicerNode** | Plays a section of a video, with scrubbing | I: `clip`, `dt`, `playhead` — O: `material_ready`, `playhead_normalized` — settings: `in_point`, `out_point`, `auto_play`, `playback_speed`, `material_out` |
@@ -2502,32 +2550,47 @@ The effects shipped with BBFx live in `lua/presets/`, the scenes in `lua/scenes/
 
 Each preset adds its nodes, their links and their settings to the scene. Its file is short Lua code: `version = 3` for the effects of 3.6.0, `version = 2` for the older ones.
 
-## New in 3.6.0
+## The gallery
 
-The **20 scenes** and the **48 effects** of the gallery. They follow the music at once.
+The **35 scenes** and the **68 effects** of the gallery. They follow the music at once.
 
-### Scenes (20)
+### Scenes (35)
 
 | Name | File | Description |
 |---|---|---|
 | **Aurora Field** | `aurora_field` | Curtains of light wave over a black lake |
 | **Black Sun** | `black_sun` | A dark star that spikes with the drums, wrapped in ribbons of light |
+| **Black and White** | `black_and_white` | Huge black and white shapes that only exist against each other |
 | **Clockwork** | `clockwork` | Copper wheels mesh and turn exactly on the beat |
+| **Crossroads** | `crossroads` | A maze of galleries at night: at every crossroads, the music picks the way |
+| **Crowd in Dots** | `crowd_in_dots` | The room itself becomes a relief of points. Without a camera, a dancer takes its place |
 | **Crystal Cave** | `crystal_cave` | A corridor of glowing crystals that never ends |
 | **Deep Shoal** | `deep_shoal` | Three hundred thousand lights swim like a shoal |
+| **Dune Sea** | `dune_sea` | Dunes roll like waves under a wide evening sky |
+| **Film Descent** | `film_descent` | A film runs down the walls of a tunnel that keeps dividing |
 | **Fire Bull** | `fire_bull` | A bull's head forged in a storm of embers |
+| **Fractal Canyon** | `fractal_canyon` | A golden canyon that folds back on itself, down to the smallest stone |
 | **Fractal Garden** | `fractal_garden` | A three-dimensional fractal opens like a flower among its pollen |
 | **Galaxy Moon** | `galaxy_moon` | A galaxy turns behind a moon of embers |
+| **Ghost Street** | `ghost_street` | A street drawn in points comes apart as you walk down it |
 | **Glass Knot** | `glass_knot` | A knot of glass turns in the light, bubbles all around |
 | **Gold Rain** | `gold_rain` | A golden lion under a rain of cut stones and sparks |
+| **Ink on Paper** | `ink_on_paper` | Black and red ink bursts and curls across white paper |
 | **Laser Nave** | `laser_nave` | Thin beams sweep a nave of stone arches |
 | **Liquid Chrome** | `liquid_chrome` | Drops of chrome melt into each other over a mirror |
+| **Living Cube** | `living_cube` | A cube in the dark, with a room behind every face and something going on in each |
 | **Mandala Machine** | `mandala_machine` | A spinning jewel folded into a mandala |
 | **Marble Hall** | `marble_hall` | A stone queen among the pillars, wrung by the music |
 | **Night City** | `night_city` | A city at night; every tower plays its own note |
+| **Oil and Light** | `oil_and_light` | A film of iridescent oil, seen from very close |
+| **Poster Machine** | `poster_machine` | One poster a bar: words, flat shapes, three colors |
+| **Smoke Dancer** | `smoke_dancer` | A dancer made of smoke moves in the dark. Turn the camera on and it is you |
+| **Stage Set** | `stage_set` | A backdrop of tall panels opens on the light behind, then closes again |
+| **Stairwell** | `stairwell` | Stairs with no up and no down, in morning light |
 | **Steel Ocean** | `steel_ocean` | Ten thousand steel columns roll like a sea and play the spectrum |
 | **Television Wall** | `television_wall` | A curved wall of screens shares one video; a small set plays it too |
 | **Video Temple** | `video_temple` | A rose window made of video lights a nave |
+| **White Corridor** | `white_corridor` | A clean white corridor, cut by lines of colored light |
 | **Windy Flags** | `windy_flags` | Rows of flags share one picture and turn over with the music |
 | **Wormhole** | `wormhole` | An endless fall through a living tunnel |
 
@@ -2618,6 +2681,56 @@ The **20 scenes** and the **48 effects** of the gallery. They follow the music a
 | **Glitch Snare** | `glitch_kick` | The picture breaks on the snare and mends itself |
 | **Kaleidoscope Drop** | `kaleidoscope_drop` | The whole picture folds into a mandala that breathes with the kick |
 | **Zoom Hit** | `zoom_hit` | Every kick pulls the picture towards the audience |
+
+### Tunnels (4)
+
+| Name | File | Description |
+|---|---|---|
+| **Film Tunnel** | `film_tunnel` | A film runs down the walls of a tunnel, one ring after the other. Link your own video |
+| **Slab Corridor** | `slab_corridor` | A square corridor of glowing slabs: each one lights up on its own note |
+| **Split Decision** | `split_decision` | The tunnel keeps dividing and the music picks the way: bass to the left, treble to the right |
+| **Word Spiral** | `word_spiral` | Your words wind all around the view and carry it away. Write them in the words node |
+
+### Worlds (3)
+
+| Name | File | Description |
+|---|---|---|
+| **Endless Arches** | `endless_arches` | Stone arches as far as the eye can see, with veins of light that follow the notes |
+| **Fractal Flight** | `fractal_flight` | A flight along the bottom of a canyon that repeats itself down to the smallest stone |
+| **Impossible Stairs** | `impossible_stairs` | Stairs in every direction, that slowly turn over. Their steps light up on the notes |
+
+### Fluids (4)
+
+| Name | File | Description |
+|---|---|---|
+| **Burning Word** | `burning_word` | A word goes up in smoke on the kick, then comes back. Write yours in the fluid node |
+| **Ink Drops** | `ink_drops` | Drops of ink burst on white paper with every hit of the drums |
+| **Oil Slick** | `oil_slick` | Iridescent oil slides over an object and swirls with the music |
+| **Wet Paint** | `wet_paint` | Thick wet paint, pushed around by the bass |
+
+### Point Clouds (3)
+
+| Name | File | Description |
+|---|---|---|
+| **Falling Apart** | `falling_apart` | A marble bust collapses into grains at the start of every bar, then stands up again |
+| **Film in Relief** | `film_in_relief` | A film becomes a relief of points: what is bright comes forward. Link your own video or a camera |
+| **Scanned Nave** | `scanned_nave` | A nave drawn in points. A wave sweeps through it and pulls it apart for a moment |
+
+### Graphic (4)
+
+| Name | File | Description |
+|---|---|---|
+| **Halftone Film** | `halftone_film` | A film printed in big dots on a light ground, like an old magazine. Link your own video or a camera |
+| **One Word a Beat** | `one_word_a_beat` | One huge word on every beat. Write your own list in the words node |
+| **Op Art** | `op_art` | Black and white circles and stripes cross, and turn over where they meet. The kick swells the middle |
+| **Paper Shapes** | `paper_shapes` | Cut-out shapes in three bold colors: a new arrangement every bar, and on the snare when Change is up |
+
+### Live Camera (2)
+
+| Name | File | Description |
+|---|---|---|
+| **Echo Dancers** | `echo_dancers` | Whoever dances in front of the camera leaves a trail of outlines behind |
+| **Mirror of Ink** | `mirror_of_ink` | Whoever stands in front of the camera becomes ink, and every gesture stirs it |
 
 ## Classics
 
@@ -2824,7 +2937,7 @@ The preset does not light itself: add a lamp to the scene. `lua/show.lua` gives 
 
 # Appendix D — Template catalog
 
-The **17 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene and a BPM suited to a musical style or a use case.
+The **20 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene and a BPM suited to a musical style or a use case.
 
 To open one: **File → New from Template ▶**. The template replaces the current scene; BBFx asks first when there is unsaved work.
 
@@ -2859,6 +2972,16 @@ To open one: **File → New from Template ▶**. The template replaces the curre
 | `vj_dual_video_crossfade.lua` | **VJ Dual Video Crossfade** | 120 | Two videos and their crossfade, by gamepad: hold **A** and lean the left stick |
 | `vj_hybrid_3d_overlay.lua` | **VJ Hybrid 3D Overlay** | 128 | Deformed 3D ball with a video over it |
 | `vj_texture_set_classic.lua` | **VJ Texture Set Classic** | 144 | Two series of pictures mixed by a mask, as in 2006. By gamepad: **A** goes to the next pictures |
+
+## Projection on a volume
+
+The volume, the zones and the points of view are in place for two projectors. Give your own 3D file in **Mesh** to work on your own volume.
+
+| File | Name | BPM | Description |
+|---|---|---|---|
+| `mapping_cube.lua` | **Mapping a Cube** | 120 | A cube seen by its edge, one projector for each side |
+| `mapping_facade.lua` | **Mapping a Building** | 120 | The front of a building, shared between two projectors whose pictures melt together |
+| `mapping_stage.lua` | **Mapping a Stage** | 126 | Seven panels and a DJ booth, lit by a projector on each side of the stage |
 
 ## Creating a template
 
@@ -3120,7 +3243,7 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.7.0** (**Help → About**)
+- Check you are in version **3.8.0** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 

@@ -37,6 +37,7 @@
 #include "CommandPort.h"
 #include "SharedShow.h"
 #include "Takes.h"
+#include "CameraConsent.h"
 #include "panels/TakesMenu.h"
 #include "../midi/MidiDeviceManager.h"
 #include "Debugger.h"
@@ -187,6 +188,7 @@ public:
     /// Nœuds dont le code Lua, jamais accepté sur ce PC, attend un accord.
     std::vector<class LuaAnimationNode*> heldCode();
     bool isAskingAboutCode() const { return mAskingCode || mShowCodeDialog; }
+    CameraConsent& getCameraConsent() { return mCameraConsent; }
     /// L'utilisateur accepte le code de ce projet, sur ce PC, une fois pour toutes.
     void allowCode();
     void autoSaveNow();
@@ -533,6 +535,7 @@ private:
     bool mAskingCode = false;                    // sa fenêtre est à l'écran
     struct Recovery { std::string project, autosave; };
     Recovery mRecovery;           // travail d'une séance interrompue
+    CameraConsent mCameraConsent;
 
     // Deep-link (URL bbfx://) : enable/run d'un plugin tiers déclenché par une source
     // EXTERNE → confirmation utilisateur obligatoire avant d'exécuter du code plugin.

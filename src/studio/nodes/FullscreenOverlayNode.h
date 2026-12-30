@@ -39,6 +39,7 @@ private:
     ParamSpec   mSpec;
     std::string mCurrentMaterialName;
     float       mPrevAlpha = -1.0f;        // -1 forces first apply
+    bool mOpenGround = false;               ///< l'image reliée n'a pas de fond : ce qui est derrière se voit
 
     static int  sCounter;
 

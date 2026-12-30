@@ -25,6 +25,7 @@
 #include "../../core/Stage.h"
 #include "../../fx/Look.h"
 #include "../../input/InputManager.h"
+#include "../../media/MeshImporter.h"
 #include "../../midi/MidiLearnManager.h"
 
 #include <OgreMaterialManager.h>
@@ -110,7 +111,10 @@ void checkResource(ParamType type, const std::string& value, const std::string& 
     if (value.empty()) return;
     const std::vector<std::string>* known = nullptr;
     switch (type) {
-        case ParamType::MESH:       known = &ResourceEnumerator::listMeshes(); break;
+        case ParamType::MESH:
+            if (MeshImporter::isModelFile(value)) return;       // un modèle de l'utilisateur, par son chemin
+            known = &ResourceEnumerator::listMeshes();
+            break;
         case ParamType::SHADER:     known = &ResourceEnumerator::listShaders(); break;
         case ParamType::PARTICLE:   known = &ResourceEnumerator::listParticleTemplates(); break;
         case ParamType::COMPOSITOR: known = &ResourceEnumerator::listCompositors(); break;

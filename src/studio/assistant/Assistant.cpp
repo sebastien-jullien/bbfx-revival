@@ -392,7 +392,7 @@ std::string saidOf(const std::string& tool, const json& args) {
         {"undo_answer", {trLater("undo this answer"), nullptr}}, {"bind_control", {trLater("bind a control"), nullptr}}, {"learn_control", {trLater("bind a control"), nullptr}},
         {"transport", {trLater("play or pause"), nullptr}}, {"go_to_scene", {trLater("change scene"), nullptr}}, {"trigger", {trLater("press a pad"), nullptr}},
         {"open", {trLater("open a panel or a page"), nullptr}}, {"show_me", {trLater("show {}"), "label"}}, {"set_output", {trLater("change an output"), nullptr}},
-        {"set_zone", {trLater("change a zone"), nullptr}}, {"open_project", {trLater("open a project"), nullptr}}, {"save_project", {trLater("save the project"), nullptr}},
+        {"live_camera", {trLater("turn the camera on or off"), nullptr}}, {"set_zone", {trLater("change a zone"), nullptr}}, {"open_project", {trLater("open a project"), nullptr}}, {"save_project", {trLater("save the project"), nullptr}},
         {"export_film", {trLater("export a film"), nullptr}}, {"write_script", {trLater("write the code of {}"), "node"}}, {"write_scene", {trLater("write the scene {}"), "name"}}};
     if (const auto at = kWanted.find(tool); at != kWanted.end()) return at->second.second ? trWith(at->second.first, word(at->second.second)) : std::string(tr(at->second.first));
     return trWith("used the tool {}", tool);

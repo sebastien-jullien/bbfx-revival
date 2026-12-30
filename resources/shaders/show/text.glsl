@@ -6,6 +6,21 @@ in vec4 uv1;                    // middle of the letter, rank from 0 to 1, chanc
 uniform vec4 coming;            // part that has appeared, entrance, burst, width of the text
 uniform vec4 moving;            // wave, its phase, sway, sound
 uniform float glowing;
+uniform vec4 rows;              // lines, copies in a line, slices, how far the lines have slid
+uniform vec4 rowStep;           // from one copy to the next, from one line to the next, 1: every other line goes the other way, bottom of the text
+uniform vec4 slicing;           // shift of the slices, its kind, draw, height of the text
+
+/// Where this copy of the text goes. `band`: the part of the letters this slice keeps.
+vec3 placeCopy(out vec2 band) {
+    int copies = max(int(rows.y + 0.5), 1), slices = max(int(rows.z + 0.5), 1), slice = gl_InstanceID % slices, one = gl_InstanceID / slices, line = one / copies;
+    float way = rowStep.z > 0.5 && (line & 1) == 1 ? -1.0 : 1.0, k = float(slice), high = slicing.w / float(slices);
+    vec3 at = vec3((float(one % copies) - 0.5 * float(copies - 1) + fract(rows.w * way + 0.5) - 0.5) * rowStep.x, (0.5 * (rows.x - 1.0) - float(line)) * rowStep.y, 0.0);
+    band = rowStep.w + high * vec2(slice == 0 ? -1e3 : k, slice == slices - 1 ? 1e3 : k + 1.0);
+    if (slices == 1) return at;
+    int kind = int(slicing.y + 0.5);
+    at.x += slicing.x * (kind == 0 ? ((slice & 1) == 1 ? 1.0 : -1.0) : kind == 1 ? sin(2.0 * PI * (k / float(slices) - moving.y)) : hash12(vec2(k + 1.0, slicing.z)) * 2.0 - 1.0);
+    return at;
+}
 
 mat3 turnAround(vec3 axis, float angle) {
     float c = cos(angle), s = sin(angle), k = 1.0 - c;

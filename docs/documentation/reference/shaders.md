@@ -1,6 +1,6 @@
 # Tous les shaders
 
-BBFx est livré avec **120 shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : `geosphere4500.mesh`, avec la matière `Examples/Rockwall`.
+BBFx est livré avec **155 shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : `geosphere4500.mesh`, avec la matière `Examples/Rockwall`.
 
 ## Les shaders de couleur
 
@@ -104,11 +104,29 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 |---|---|
 | `show/around_make.frag` | Prépare le lieu à partir d'une image à 360° ou d'un lieu calculé. |
 | `show/around_soften.frag` | Prépare les reflets flous du lieu, pour les matières rugueuses. |
+| `show/camera.frag` | L'image d'une caméra : cadrage, rotation, clarté, contraste. |
 | `show/comic.frag` | L'effet d'image `Comic`. |
 | `show/copy.frag` | Recopie une image. |
 | `show/cube_face.glsl` | Trouve la direction d'un point du lieu. |
 | `show/feedback.frag` | La traînée du TextureFeedbackNode. |
+| `show/fluid.glsl` | Ce que tous les shaders du fluide partagent. |
+| `show/fluid_carry.frag` | Le fluide emporte l'encre. |
+| `show/fluid_curl.frag` | Mesure les tourbillons du fluide. |
+| `show/fluid_even.frag` | La pression pousse le fluide. |
+| `show/fluid_look.frag` | L'aspect du fluide : encre, fumée, peinture, huile. |
+| `show/fluid_move.frag` | Le fluide emporte sa propre vitesse. |
+| `show/fluid_pour.frag` | Verse l'encre des jets et ramène une image. |
+| `show/fluid_press.frag` | Calcule la pression du fluide. |
+| `show/fluid_push.frag` | Ce qui met le fluide en mouvement : jets, tourbillons, film. |
+| `show/fluid_solid.frag` | Ce que le fluide contourne : une image, un mot. |
+| `show/fluid_spread.frag` | Mesure ce qui sort de chaque case du fluide. |
+| `show/fluid_sum.frag` | Compte l'encre présente. |
+| `show/fluid_watch.frag` | Suit le mouvement d'un film, pour pousser le fluide. |
 | `show/glitch.frag` | L'effet d'image `Glitch`. |
+| `show/graphic.frag` | Les formes plates, dans leur propre image. |
+| `show/graphic.glsl` | Les formes plates : disques, rayures, damiers… |
+| `show/graphic_show.frag` | Les formes plates, sur la vue ou sur un panneau. |
+| `show/graphic_show.vert` | La place des formes plates. |
 | `show/grayscale.frag` | L'image grise du GrayscaleNode. |
 | `show/haze.frag` | La brume et la poussière dans les faisceaux. |
 | `show/hdr_back.frag` | Remet l'image calculée derrière les objets transparents. |
@@ -128,12 +146,19 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/lamp_glow.vert` | La place du halo d'une lampe. |
 | `show/matter.glsl` | Les dessins des matières : marbre, rouille, braises… |
 | `show/noise.frag` | Les bruits du NoiseTextureNode. |
+| `show/old_mist.glsl` | La brume du rendu classique. |
 | `show/particles.frag` | La couleur d'une particule. |
+| `show/particles.glsl` | La place des grains sur une image vivante ou un relevé 3D. |
 | `show/particles.vert` | La place et la forme d'une particule. |
 | `show/particles_step.frag` | Fait avancer les particules d'une image. |
 | `show/pattern.frag` | Les motifs du TextureBlitterNode. |
 | `show/pbr.frag` | La surface d'une matière physique. |
 | `show/pbr.vert` | La forme d'un objet à matière physique. |
+| `show/person_apart.frag` | Sépare une personne de son fond. |
+| `show/person_clean.frag` | Retire les points isolés d'une silhouette et bouche ses trous. |
+| `show/person_learn.frag` | Apprend la scène vide. |
+| `show/person_look.frag` | Montre la personne, sa silhouette ou son contour. |
+| `show/person_small.frag` | Une petite image, pour mesurer le mouvement. |
 | `show/picture_look.frag` | La transparence et le faux écran d'une vidéo. |
 | `show/ribbon.frag` | La couleur d'un ruban. |
 | `show/ribbon.vert` | La forme d'un ruban. |
@@ -146,6 +171,7 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/shadow.vert` | La forme de l'ombre d'un objet. |
 | `show/show_common.glsl` | Le passage des couleurs de l'écran à la lumière. |
 | `show/sky_around.frag` | Le lieu, montré derrière la scène. |
+| `show/solids.glsl` | Les distances aux formes simples. |
 | `show/spectrogram.frag` | L'image du SpectrogramTextureNode. |
 | `show/surface.glsl` | La lumière sur une surface : métal, rugosité, vernis, film. |
 | `show/swarm.glsl` | La place, le mouvement et la couleur d'une copie d'essaim. |
@@ -153,6 +179,15 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/swarm_shadow.vert` | L'ombre d'un essaim. |
 | `show/text.glsl` | L'arrivée et le mouvement d'une lettre. |
 | `show/text.vert` | La forme d'une lettre. |
+| `show/text_shadow.frag` | L'ombre d'un texte coupé en tranches. |
 | `show/text_shadow.vert` | L'ombre d'un texte. |
+| `show/tunnel.glsl` | La paroi d'un tunnel : embranchements, dalles, images. |
+| `show/tunnel.vert` | La forme d'un tunnel, anneau par anneau. |
+| `show/tunnel_shadow.frag` | L'ombre d'un tunnel. |
 | `show/video.frag` | Les couleurs d'une image de vidéo. |
+| `show/word.frag` | Un mot en image, pour les nœuds qui en prennent une. |
+| `show/world.glsl` | Les mondes sans fin. |
+| `show/world.vert` | Fait couvrir toute l'image à un monde. |
+| `show/world_probe.frag` | Mesure la distance des parois devant la vue. |
+| `show/world_reach.frag` | Un premier calcul réduit, qui rend les mondes plus rapides. |
 | `stage_transition.frag` | Les passages d'une scène à l'autre. |

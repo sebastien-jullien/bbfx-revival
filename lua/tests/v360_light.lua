@@ -123,6 +123,15 @@ return T.parts({
             T.check("LIG-012 « " .. key .. " » se pilote par le graphe", change > 0.3, change)
             dbg.set("rendu", key, rest)
         end
+        stage()
+        add("EnvironmentNode", "autour", { surroundings = "photo_studio" }, { background = 1 })
+        dbg.look("vignette", 0)
+        local even = see(20)
+        dbg.look("vignette", 1)
+        local dim = see(20)
+        T.check("LIG-013 les coins s'assombrissent", light(dim, 1, 1) < light(even, 1, 1) * 0.85, light(even, 1, 1) .. " puis " .. light(dim, 1, 1))
+        T.check("LIG-013 et le milieu ne change pas", math.abs(light(dim, 8, 5) - light(even, 8, 5)) < 6, light(even, 8, 5) .. " puis " .. light(dim, 8, 5))
+        dbg.reset_look()
     end },
 
     { "Projets d'avant", function()

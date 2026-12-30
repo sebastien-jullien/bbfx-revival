@@ -1,6 +1,7 @@
 #include "Shapes.h"
 #include "../../core/Language.h"
 #include "Fonts.h"
+#include "../../fx/MeshSurfaces.h"
 #include "../../fx/MeshTexCoords.h"
 
 #include <OgreImage.h>
@@ -15,7 +16,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
 #include <stdexcept>
 
 namespace bbfx {
@@ -67,15 +67,42 @@ static Picture pictureOf(const Ogre::SubMesh& part) {
     return units.empty() ? Picture{} : openPicture(units[0]->getTextureName());
 }
 
-/// Une partie d'un maillage, sortie des tampons de la carte.
-struct Surface {
-    std::vector<float> places, normals, coords;
-    std::vector<std::uint32_t> indexes;
-    std::size_t count = 0;
-    Picture picture;
-};
+/// Une partie d'un maillage, avec son image.
+struct Surface : MeshSurface { Picture picture; };
 
 static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surface>& surfaces, int count);
+
+int pictureTurn(const Ogre::Mesh& mesh, const Ogre::Quaternion& turn) {
+    // Comment l'image avance sur la face tournée vers le haut : vers la droite, vers l'avant.
+    float all = 0.0f, facing = 0.0f, acrossX = 0.0f, acrossZ = 0.0f, downX = 0.0f, downZ = 0.0f;
+    for (const auto& surface : surfacesOf(mesh)) {
+        if (surface.coords.empty()) continue;
+        for (std::size_t i = 0; i + 2 < surface.indexes.size(); i += 3) {
+            Ogre::Vector3 at[3];
+            Ogre::Vector2 uv[3];
+            for (int k = 0; k < 3; ++k) {
+                const std::size_t v = surface.indexes[i + k];
+                at[k] = turn * Ogre::Vector3(&surface.places[v * 3]);
+                uv[k] = {surface.coords[v * 2], surface.coords[v * 2 + 1]};
+            }
+            const auto a = at[1] - at[0], b = at[2] - at[0], cross = a.crossProduct(b);
+            const float area = cross.length(), flat = a.x * b.z - b.x * a.z;
+            all += area;
+            // Vue d'en haut, la face avant tourne dans un sens, le dessous dans l'autre.
+            if (area < 1e-12f || cross.y < 0.7f * area || std::abs(flat) < 1e-12f) continue;
+            facing += area;
+            const auto du = Ogre::Vector2(uv[1].x - uv[0].x, uv[2].x - uv[0].x), dv = Ogre::Vector2(uv[1].y - uv[0].y, uv[2].y - uv[0].y);
+            acrossX += area * (du.x * b.z - du.y * a.z) / flat;
+            acrossZ += area * (du.y * a.x - du.x * b.x) / flat;
+            downX += area * (dv.x * b.z - dv.y * a.z) / flat;
+            downZ += area * (dv.y * a.x - dv.x * b.x) / flat;
+        }
+    }
+    if (facing < 0.1f * all) return 0;              // un modèle qui ne montre pas ce côté garde son image
+    const bool lying = std::abs(acrossZ) + std::abs(downX) > 1.5f * (std::abs(acrossX) + std::abs(downZ));
+    const float x = lying ? downX : acrossX, z = lying ? acrossZ : downZ;
+    return (x < 0.0f ? 1 : 0) + (z < 0.0f ? 2 : 0) + (lying ? 4 : 0);
+}
 
 ShapeRecipe shapeOfMesh(const std::string& name, int count) {
     Ogre::MeshPtr mesh;
@@ -86,37 +113,9 @@ ShapeRecipe shapeOfMesh(const std::string& name, int count) {
     }
     ensureTexCoords(*mesh);
     std::vector<Surface> surfaces;
-    for (std::size_t s = 0; s < mesh->getNumSubMeshes(); ++s) {
-        const auto* part = mesh->getSubMesh(s);
-        const auto* vertices = part->useSharedVertices ? mesh->sharedVertexData : part->vertexData;
-        if (part->operationType != Ogre::RenderOperation::OT_TRIANGLE_LIST || !vertices) continue;
-        const auto read = [&](Ogre::VertexElementSemantic what, int parts) {
-            std::vector<float> out;
-            const auto* element = vertices->vertexDeclaration->findElementBySemantic(what);
-            if (!element || Ogre::VertexElement::getBaseType(element->getType()) != Ogre::VET_FLOAT1) return out;
-            const auto buffer = vertices->vertexBufferBinding->getBuffer(element->getSource());
-            const auto raw = readBuffer(buffer);
-            out.resize(vertices->vertexCount * parts);
-            for (std::size_t v = 0; v < vertices->vertexCount; ++v)
-                std::memcpy(&out[v * parts], raw.data() + (v + vertices->vertexStart) * buffer->getVertexSize() + element->getOffset(), sizeof(float) * parts);
-            return out;
-        };
-        Surface surface{read(Ogre::VES_POSITION, 3), read(Ogre::VES_NORMAL, 3), read(Ogre::VES_TEXTURE_COORDINATES, 2), {}, vertices->vertexCount, {}};
-        if (surface.places.empty()) continue;
-        auto& indexes = surface.indexes;
-        if (const auto* list = part->indexData; list && list->indexCount) {
-            const auto raw = readBuffer(list->indexBuffer);
-            const bool wide = list->indexBuffer->getType() == Ogre::HardwareIndexBuffer::IT_32BIT;
-            for (std::size_t i = list->indexStart; i < list->indexStart + list->indexCount; ++i) {
-                std::uint32_t index = 0;
-                std::memcpy(&index, raw.data() + i * (wide ? 4 : 2), wide ? 4 : 2);
-                indexes.push_back(index);
-            }
-        } else {
-            for (std::uint32_t i = 0; i < vertices->vertexCount; ++i) indexes.push_back(i);
-        }
-        surface.picture = pictureOf(*part);
-        surfaces.push_back(std::move(surface));
+    for (auto& surface : surfacesOf(*mesh)) {
+        auto picture = pictureOf(*mesh->getSubMesh(surface.part));
+        surfaces.push_back({std::move(surface), std::move(picture)});
     }
     return [name, surfaces = std::move(surfaces), count] { return pointsOfMesh(name, surfaces, count); };
 }
@@ -128,12 +127,13 @@ static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surfa
     std::vector<std::unique_ptr<Ogre::Image>> pictures;
     double area = 0.0;
     for (std::size_t s = 0; s < surfaces.size(); ++s) {
-        const auto& [places, normals, coords, indexes, vertexCount, picture] = surfaces[s];
+        const auto& [places, normals, coords, indexes, vertexCount, part] = static_cast<const MeshSurface&>(surfaces[s]);
+        const auto& picture = surfaces[s].picture;
         pictures.emplace_back();
         try { if (picture) pictures.back() = picture.read(); } catch (const std::exception&) {}      // illisible : la forme reste blanche
         for (std::size_t i = 0; i + 2 < indexes.size(); i += 3) {
             Face face;
-            face.part = static_cast<int>(s);
+            face.part = static_cast<int>(s);        // rang de la surface, donc de son image
             for (int k = 0; k < 3; ++k) {
                 const auto v = indexes[i + k];
                 if (v >= vertexCount) throw std::runtime_error(trWith("the model \"{}\" is damaged", name));

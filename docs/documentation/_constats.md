@@ -114,7 +114,7 @@ Comment lire le tableau :
 - **non vérifié** : n'a pas pu l'être, avec la raison.
 
 <!-- registre -->
-**559 sections dans 85 pages** : 287 essayées dans le programme, 247 comparées à ce qu'il dit ou regardées à l'écran, 24 vérifiées dans le code seulement, 1 non vérifiée. 630 vérifications rejouées par `relecture.lua`, aucune en échec.
+**613 sections dans 92 pages** : 327 essayées dans le programme, 261 comparées à ce qu'il dit ou regardées à l'écran, 24 vérifiées dans le code seulement, 1 non vérifiée. 805 vérifications rejouées par `relecture.lua`, aucune en échec.
 
 ### index.md
 
@@ -149,7 +149,7 @@ Toute la page : **essais livrés** : `gallery`.
 | Section | Comment |
 |---|---|
 | Les cinq pages | **rejoué** : 13 vérifications |
-| Les huit shows | **rejoué** : 4 vérifications |
+| Les dix shows | **rejoué** : 4 vérifications |
 | Un show pour ta musique | **rejoué** : 2 vérifications |
 | La visite guidée | **rejoué** : 6 vérifications |
 
@@ -275,6 +275,65 @@ Toute la page : **essais livrés** : `many`.
 | Des formes sculptées | **rejoué** : 7 vérifications |
 | Déformer un objet | **rejoué** : 7 vérifications |
 
+### guide/tunnels.md
+
+Toute la page : **essais livrés** : `tunnel`.
+
+| Section | Comment |
+|---|---|
+| Un premier tunnel | **rejoué** : 5 vérifications |
+| Sa forme et son chemin | **rejoué** : 18 vérifications |
+| Ce que portent les parois | **rejoué** : 8 vérifications |
+| Des dalles | **rejoué** : 5 vérifications |
+| Des embranchements | **rejoué** : 2 vérifications |
+| Le faire suivre la musique | **rejoué** : 2 vérifications |
+| Mettre un objet ou une lampe dans le tunnel | **rejoué** : 5 vérifications |
+
+### guide/mondes.md
+
+Toute la page : **essais livrés** : `worlds`.
+
+| Section | Comment |
+|---|---|
+| Choisir un monde | **rejoué** : 22 vérifications |
+| Le régler | **rejoué** : 7 vérifications |
+| Y mettre des objets | **rejoué** : 2 vérifications |
+
+### guide/fluides.md
+
+Toute la page : **essais livrés** : `fluid`.
+
+| Section | Comment |
+|---|---|
+| Voir un premier fluide | **rejoué** : 10 vérifications |
+| Les jets | **rejoué** : 3 vérifications |
+| Le mouvement | **rejoué** : 3 vérifications |
+| Faire fondre un mot ou une image | **rejoué** : 4 vérifications |
+| Le pousser avec un film ou une caméra | **rejoué** : 3 vérifications |
+
+### guide/nuages-points.md
+
+Toute la page : **essais livrés** : `points`.
+
+| Section | Comment |
+|---|---|
+| Montrer un lieu relevé | **rejoué** : 5 vérifications |
+| Un film en relief | **rejoué** : 3 vérifications |
+| Défaire et refaire | **rejoué** : 7 vérifications |
+| Les laisser emporter par un fluide | **rejoué** : 3 vérifications |
+
+### guide/formes-plates.md
+
+Toute la page : **essais livrés** : `graphic`.
+
+| Section | Comment |
+|---|---|
+| Un premier dessin | **rejoué** : 6 vérifications |
+| Deux formes qui se croisent | **rejoué** : 5 vérifications |
+| Le mouvement | **rejoué** : 5 vérifications |
+| Un nouveau dessin à chaque mesure | **rejoué** : 5 vérifications |
+| Un film en points d'imprimerie | **rejoué** : 3 vérifications |
+
 ### guide/shaders.md
 
 | Section | Comment |
@@ -303,6 +362,17 @@ Toute la page : **essais livrés** : `video`, `clips`.
 | Rendre une partie transparente | **rejoué** : 1 vérification |
 | À l'envers | **exécuté** : commande lancée, fichier inversé relu dans BBFx |
 | Plusieurs vidéos | **rejoué** : 3 vérifications |
+
+### guide/camera-direct.md
+
+Toute la page : **essais livrés** : `camera`, avec une caméra d'essai.
+
+| Section | Comment |
+|---|---|
+| Allumer la caméra | **rejoué** : 3 vérifications ; **non vérifié** : aucune vraie caméra n'a été allumée |
+| La régler | **rejoué** : 6 vérifications |
+| Découper une personne | **rejoué** : 4 vérifications |
+| Jouer avec ses gestes | **rejoué** : 3 vérifications |
 
 ### guide/effets-image.md
 
@@ -451,6 +521,17 @@ Toute la page : **essais livrés** : `outputs`, `projection`, `rate` et `repaire
 | Surveiller | **rejoué** : 2 vérifications |
 | Envoyer l'image à un autre logiciel | **rejoué** : 3 vérifications ; **vu** : case grisée, message, témoins éteints |
 
+### guide/volumes.md
+
+Toute la page : **essais livrés** : `volumes`.
+
+| Section | Comment |
+|---|---|
+| Partir d'un modèle | **rejoué** : 9 vérifications |
+| Habiller un objet à la main | **rejoué** : 7 vérifications |
+| Ouvrir une pièce derrière chaque face | **rejoué** : 2 vérifications |
+| Préparer ton propre support | **essais livrés** : `volumes` : un fichier de l'utilisateur prend la place du support |
+
 ### guide/midi.md
 
 En plus, pour toute la page : **non vérifié** : aucun contrôleur réel : appareils et messages simulés.
@@ -535,7 +616,7 @@ Toute la page : **essais livrés** : `link`, `remote` et `clock` ; **non vérifi
 | Section | Comment |
 |---|---|
 | L'autoriser | **essais livrés** : `bridge` : un client MCP d'essai et un vrai BBFx ; **essais livrés** : `assistant` et `answers` : fermé d'office, configuration copiée (AST-001 à 003, ANS-121) ; **non vérifié** : le réglage de chaque programme d'IA |
-| Ce qu'il peut faire | **essais livrés** : `bridge` : 44 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118) |
+| Ce qu'il peut faire | **essais livrés** : `bridge` : 45 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118) |
 | La sécurité | **essais livrés** : `bridge` : rien n'écoute sur le réseau, mauvaise clé refusée, fermeture (BRG-110 à 112, BRG-119) |
 
 ### guide/langue.md

@@ -49,12 +49,19 @@ plane_1m | Feuille simple.
 razor | Vaisseau.
 robot | Robot à squelette.
 rose_window | Rosace gothique et ses vitraux.
+round_opening | Grand mur plat percé d'une ouverture ronde.
 RZR-002 | Vaisseau peint.
 small_tv | Petit téléviseur.
 soft_box | Cube aux bords très arrondis.
 sphere | Boule.
 spiral_shell | Coquille en spirale.
 star3d | Étoile en relief.
+support_arch | Support de projection : une arche en plein cintre.
+support_classic | Support de projection : une façade classique, colonnes et fronton.
+support_cube | Support de projection : un cube.
+support_modern | Support de projection : une façade moderne, avec sa tour et ses fenêtres.
+support_panels | Support de projection : un fond de scène en sept panneaux, et son pupitre.
+support_three_cubes | Support de projection : trois cubes empilés.
 terrain_1m | Sol finement découpé, à agrandir : fait pour `landscape.vert` et les reliefs.
 torus | Anneau.
 torus_knot | Nœud épais et lisse.

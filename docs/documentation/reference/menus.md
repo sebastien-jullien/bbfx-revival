@@ -1,6 +1,6 @@
 # Les menus
 
-Chaque ligne du menu de BBFx 3.7.0, dans l'ordre de l'écran.
+Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 
 ## Fichier
 
@@ -12,7 +12,7 @@ Chaque ligne du menu de BBFx 3.7.0, dans l'ordre de l'écran.
 | **Galerie...** | Ctrl+Maj+H | [La galerie](../demarrer/galerie.md). |
 | **Nouveau** | Ctrl+N | Projet vide. |
 | **Ouvrir...** | Ctrl+O | Ouvre un projet. |
-| **Nouveau à partir d'un modèle** | | Ouvre un des [17 modèles](modeles.md). |
+| **Nouveau à partir d'un modèle** | | Ouvre un des [20 modèles](modeles.md). |
 | **Ouvrir un show** | | Ouvre le projet d'un des huit [shows](../demarrer/galerie.md), pour le regarder de près ou le changer. |
 | **Exemples techniques** | | Ouvre un des [10 exemples techniques](demos.md). |
 | **Enregistrer** | Ctrl+S | Enregistre. |

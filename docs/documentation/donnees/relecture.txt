@@ -4,7 +4,7 @@
 index | * | comparé | chaque lien mène à une page qui existe
 
 demarrer/installer | Ce qu'il faut | lu | Windows seul a été essayé ; la configuration vient des fichiers du projet
-demarrer/installer | Avec l'archive ZIP | exécuté | archive livrée décompressée puis lancée : 78 sortes de nœuds, 48 effets, 20 scènes, 8 shows
+demarrer/installer | Avec l'archive ZIP | exécuté | archive livrée décompressée puis lancée
 demarrer/installer | Avec l'archive ZIP | non vérifié | le bouton d'association des fichiers : il changerait les réglages de Windows
 demarrer/installer | Avec l'installateur | non vérifié | décrit d'après sa configuration, `CMakeLists.txt`
 demarrer/installer | Depuis le dépôt de développement | lu | `bbfx-studio.ps1` ; aucune compilation
@@ -172,8 +172,18 @@ guide/assistant-cle | Ce que ça consomme | essais livrés | `answers` : jetons 
 guide/assistant-mcp | L'autoriser | essais livrés | `bridge` : un client MCP d'essai et un vrai BBFx
 guide/assistant-mcp | L'autoriser | essais livrés | `assistant` et `answers` : fermé d'office, configuration copiée (AST-001 à 003, ANS-121)
 guide/assistant-mcp | L'autoriser | non vérifié | le réglage de chaque programme d'IA
-guide/assistant-mcp | Ce qu'il peut faire | essais livrés | `bridge` : 44 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118)
+guide/assistant-mcp | Ce qu'il peut faire | essais livrés | `bridge` : 45 outils, une carte acceptée et une refusée dans BBFx (BRG-004, BRG-113 à 118)
 guide/assistant-mcp | La sécurité | essais livrés | `bridge` : rien n'écoute sur le réseau, mauvaise clé refusée, fermeture (BRG-110 à 112, BRG-119)
 guide/langue | * | essais livrés | `language`
 guide/langue | Ce qui change, et ce qui ne change pas | essais livrés | `language` : un projet enregistré en français, relu en anglais (LNG-050, 051)
 guide/langue | Traduire BBFx dans une autre langue | essais livrés | `language` : un fichier ajouté apparaît, un texte absent reste en anglais (LNG-010 à 012)
+
+guide/tunnels | * | essais livrés | `tunnel`
+guide/mondes | * | essais livrés | `worlds`
+guide/fluides | * | essais livrés | `fluid`
+guide/nuages-points | * | essais livrés | `points`
+guide/formes-plates | * | essais livrés | `graphic`
+guide/camera-direct | * | essais livrés | `camera`, avec une caméra d'essai
+guide/camera-direct | Allumer la caméra | non vérifié | aucune vraie caméra n'a été allumée
+guide/volumes | * | essais livrés | `volumes`
+guide/volumes | Préparer ton propre support | essais livrés | `volumes` : un fichier de l'utilisateur prend la place du support

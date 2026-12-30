@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:12Z",
+  "created": "2026-12-30T05:56:51Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -289,9 +289,9 @@
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.47144439816474915,
-          "beatFrac": 0.47144439816474915,
-          "dt": 0.015012499876320362,
+          "beat": 0.45886319875717163,
+          "beatFrac": 0.45886319875717163,
+          "dt": 0.01542850024998188,
           "enabled": 1.0
         },
         "position": {
@@ -338,13 +338,11 @@
           "blend_mode": "screen",
           "mask": "aureola.png",
           "mask_invert": false,
-          "material_out": "TextureBlend/2/blend",
           "tex_a": "BumpyMetal.jpg",
-          "tex_b": "Chrome.jpg",
-          "texture_out": "TextureBlend/2/blend/picture"
+          "tex_b": "Chrome.jpg"
         },
         "ports": {
-          "dt": 0.015012499876320362,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "factor": 1.0,
           "mask_offset_u": 0.0,
@@ -388,8 +386,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "unlit",
-          "material_in": "",
-          "target_entity": "backdrop"
+          "material_in": ""
         },
         "ports": {
           "enabled": 1.0,
@@ -412,8 +409,7 @@
         "outputNames": [],
         "params": {
           "lighting_mode": "lit",
-          "material_in": "",
-          "target_entity": "knot"
+          "material_in": ""
         },
         "ports": {
           "enabled": 1.0,
@@ -456,9 +452,9 @@
           "fov": 45.0,
           "look_at": "scene",
           "mode": "orbit",
-          "orbit_height": 40.0,
+          "orbit_height": 50.0,
           "orbit_radius": 220.0,
-          "orbit_speed": 0.5,
+          "orbit_speed": 0.23999999463558197,
           "shake_intensity": 0.0,
           "target_distance": 250.0,
           "track_distance": 200.0,
@@ -470,7 +466,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.015012499876320362,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -531,18 +527,16 @@
           ],
           "key_reach": 0.25,
           "key_soft": 0.10000000149011612,
-          "material_out": "theora_resources_video_bombe_ogg_clip_bg_mat",
           "quantize": "1",
           "repeat_beats": 0.5,
           "reverse_filename": "",
           "screen": "none",
           "screen_lines": 120.0,
-          "screen_strength": 1.0,
-          "texture_out": "theora_resources_video_bombe_ogg_clip_bg"
+          "screen_strength": 1.0
         },
         "ports": {
           "beats": 0.0,
-          "dt": 0.015012499876320362,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "jump": 0.0,
           "jump_to": 0.0,
@@ -589,7 +583,6 @@
         "params": {
           "enabled": false,
           "rate_zero": "stops",
-          "target_entity": "",
           "template": "BBFx/Confetti"
         },
         "ports": {
@@ -633,16 +626,14 @@
         ],
         "params": {
           "auto_advance_bpm": 0.25,
-          "current_texture": "BumpyMetal.jpg",
           "mode": "bpm_synced",
-          "next_texture": "BumpyMetal.jpg",
           "random_seed": 0,
           "textures": "BumpyMetal.jpg;Chrome.jpg;RustySteel.jpg;NMHollyBumps.png",
           "transition_time": 0.33000001311302185
         },
         "ports": {
-          "beat": 0.47144439816474915,
-          "dt": 0.015012499876320362,
+          "beat": 0.45886319875717163,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "goto_index": -1.0,
           "index": 0.0,
@@ -677,15 +668,14 @@
         "params": {
           "enabled": true,
           "rate_zero": "stops",
-          "target_entity": "",
           "template": "BBFx/Galaxy"
         },
         "ports": {
           "color.a": -1.0,
-          "color.b": 0.47144439816474915,
+          "color.b": 0.45886319875717163,
           "color.g": -1.0,
           "color.r": -1.0,
-          "emission_rate": 155.1400146484375,
+          "emission_rate": 157.40463256835938,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -723,7 +713,7 @@
         "ports": {
           "curve": 0.0,
           "enabled": 1.0,
-          "in": 0.47144439816474915,
+          "in": 0.45886319875717163,
           "in_max": 1.0,
           "in_min": 0.0,
           "out_max": 60.0,
@@ -861,7 +851,7 @@
           "brightness": 1.2999999523162842,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 84.85999298095703,
+          "hue_shift": 82.59537506103516,
           "saturation": 1.100000023841858
         },
         "position": {
@@ -886,7 +876,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.47144439816474915,
+          "a": 0.45886319875717163,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -1097,13 +1087,11 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {
-          "target_entity": "geosphere"
-        },
+        "params": {},
         "ports": {
           "density": 5.0,
           "displacement": 0.30000001192092896,
-          "dt": 0.015012499876320362,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.3300000429153442
@@ -1181,13 +1169,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "model": "linked",
-          "target_entity": "knot"
+          "model": "linked"
         },
         "ports": {
           "amplitude": 8.0,
           "axis": 1.0,
-          "dt": 0.015012499876320362,
+          "dt": 0.01542850024998188,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 0.11999999731779099,
@@ -1208,7 +1195,7 @@
     ]
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:12Z",
+  "modified": "2026-12-30T05:56:51Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -1368,5 +1355,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

@@ -1,7 +1,7 @@
 # BBFx Plugin Authoring Guide
 
 > **Audience** : developers creating Lua+GLSL plugins for BBFx v3.5+.
-> **Status** : up to date with BBFx v3.7.0.
+> **Status** : up to date with BBFx v3.8.0.
 > **Reference** : every function is described in [`plugin-api.md`](plugin-api.md), the
 > closed space of plugins in [`sandbox-security.md`](sandbox-security.md).
 
@@ -90,7 +90,7 @@ validated at scan time. A missing file downgrades the plugin to `FAILED`.
 
 BBFx reports its current version through `bbfx.plugin.currentBBFxVersion()`,
 which is derived from the app's single source of truth `BBFX_VERSION_STRING`
-(returns `"3.7.0"` in v3.7.0, and tracks the app version on every release).
+(returns `"3.8.0"` in v3.8.0, and tracks the app version on every release).
 Your manifest's `bbfx_version` acts as a gate (the running app version is
 matched against the constraint; bare versions mean an exact `==` match) :
 
@@ -98,7 +98,7 @@ matched against the constraint; bare versions mean an exact `==` match) :
 |----------------|--------------------------|------------------|
 | `3.5.2`        | `3.5.2`                  | anything else    |
 | `==3.5.2`      | `3.5.2`                  | anything else    |
-| `>=3.5`        | `3.5.0`, `3.5.2`, `3.7.0`, `4.0.0`| `3.4.x` |
+| `>=3.5`        | `3.5.0`, `3.5.2`, `3.8.0`, `4.0.0`| `3.4.x` |
 | `^3.5.2`       | `3.5.2`, `3.5.9`, `3.6.0`| `4.0.0`, `3.5.1` |
 | `~3.5.2`       | `3.5.2`, `3.5.9`         | `3.6.0`, `4.0.0` |
 

@@ -49,7 +49,7 @@ bool TheoraSeekMap::serialize(const std::string& filepath, std::size_t sourceFil
     unique << filepath << "." << std::this_thread::get_id();
     std::ofstream out(unique.str());
     out.precision(9);
-    out << "v3 " << sourceFileSize << " " << mDuration << "\n" << mEntries.size() << "\n";
+    out << "v4 " << sourceFileSize << " " << mDuration << "\n" << mEntries.size() << "\n";
     for (const auto& e : mEntries) out << e.fileOffset << " " << e.start << "\n";
     out << mKeyframes.size() << "\n";
     for (int k : mKeyframes) out << k << "\n";
@@ -67,7 +67,7 @@ bool TheoraSeekMap::deserialize(const std::string& filepath, std::size_t sourceF
     std::size_t fileSize = 0, count = 0;
     TheoraSeekMap map;
     // Autre version du format, ou vidéo remplacée depuis : la table se refait.
-    if (!(in >> version >> fileSize >> map.mDuration >> count) || version != "v3" || fileSize != sourceFileSize || count > fileSize) return false;
+    if (!(in >> version >> fileSize >> map.mDuration >> count) || version != "v4" || fileSize != sourceFileSize || count > fileSize) return false;
     map.mEntries.resize(count);
     for (auto& e : map.mEntries) in >> e.fileOffset >> e.start;
     if (!(in >> count) || count > map.mEntries.size()) return false;

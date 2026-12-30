@@ -25,6 +25,7 @@ Ogre::Technique* ShadowMaterials::handleSchemeNotFound(unsigned short, const Ogr
     auto* first = original->getNumTechniques() ? original->getTechnique(0) : nullptr;
     const auto* pass = first && first->getNumPasses() ? first->getPass(0) : nullptr;
     if (!pass || !pass->getDepthWriteEnabled() || !pass->getColourWriteEnabled() || pass->isTransparent()) return mNothing->getTechnique(0);
+    if (pass->getUserObjectBindings().getUserAny(kShadowless).has_value()) return mNothing->getTechnique(0);
     if (matter::is(*original)) return mSolid->getTechnique(0);
     if (pass->hasVertexProgram()) return first;
     if (pass->getAlphaRejectFunction() != Ogre::CMPF_ALWAYS_PASS)

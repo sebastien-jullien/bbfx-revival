@@ -247,7 +247,7 @@ def main():
         check("BRG-003 ping", program.ask("ping").get("result") == {})
         tools = program.ask("tools/list").get("result", {}).get("tools", [])
         names = [tool["name"] for tool in tools]
-        check("BRG-004 quarante-quatre outils, sans doublon", len(names) == 44 and len(set(names)) == 44, names)
+        check("BRG-004 quarante-cinq outils, sans doublon", len(names) == 45 and len(set(names)) == 45, names)
         check("BRG-005 chacun décrit, avec ses arguments", all(len(t["description"]) > 20 and t["inputSchema"]["type"] == "object" for t in tools))
         read = {t["name"] for t in tools if t["annotations"]["readOnlyHint"]}
         check("BRG-006 lecture ou écriture", {"state", "picture", "doc_read", "show_me"} <= read and not {"build", "set", "transport", "save_project", "write_script"} & read, read)

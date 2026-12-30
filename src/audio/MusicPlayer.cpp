@@ -1,6 +1,6 @@
 #include "MusicPlayer.h"
+#include "../core/SdlSystems.h"
 
-#include <SDL3/SDL_init.h>
 #include <SDL3/SDL_timer.h>
 
 #include <algorithm>
@@ -38,7 +38,7 @@ MusicPlayer::~MusicPlayer() { close(); }
 
 std::vector<std::string> MusicPlayer::devices() {
     std::vector<std::string> names;
-    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) return names;
+    if (!startSdl(SDL_INIT_AUDIO)) return names;
     int count = 0;
     if (auto* ids = SDL_GetAudioPlaybackDevices(&count)) {
         for (int i = 0; i < count; ++i)
@@ -52,7 +52,7 @@ void MusicPlayer::open() {
     close();
     mError.clear();
     if (!mClip) return;
-    if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+    if (!startSdl(SDL_INIT_AUDIO)) {
         mError = SDL_GetError();
         return;
     }

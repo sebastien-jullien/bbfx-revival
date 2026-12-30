@@ -1,10 +1,10 @@
 # Toutes les commandes dbg
 
-Les **574 commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. Entre crochets : ce qui peut être laissé de côté.
+Les **593 commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. Entre crochets : ce qui peut être laissé de côté.
 
 > Beaucoup de ces commandes servent aux essais du programme. Celles des premières familles sont utiles à tout le monde.
 
-Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les-valeurs-et-les-réglages), [Les liens et le graphe](#les-liens-et-le-graphe), [Les presets et les projets](#les-presets-et-les-projets), [La vue 3D et la caméra](#la-vue-3d-et-la-caméra), [Les textures, les matières et les shaders](#les-textures-les-matières-et-les-shaders), [La vidéo](#la-vidéo), [Les effets d'image](#les-effets-dimage), [La galerie et le guide](#la-galerie-et-le-guide), [La musique et la partition](#la-musique-et-la-partition), [Les scènes, les plans et les prises](#les-scènes-les-plans-et-les-prises), [L'image](#limage), [La timeline, le tempo et les accords](#la-timeline-le-tempo-et-les-accords), [Le mode Performance](#le-mode-performance), [Le panneau Set](#le-panneau-set), [Le son](#le-son), [Le MIDI](#le-midi), [Les manettes et les liaisons](#les-manettes-et-les-liaisons), [OSC et Art-Net](#osc-et-art-net), [Les sorties](#les-sorties), [Les panneaux, le clavier et la souris](#les-panneaux-le-clavier-et-la-souris), [L'export](#lexport), [Les plugins et la communauté](#les-plugins-et-la-communauté), [Un show sur plusieurs PC](#un-show-sur-plusieurs-pc), [Les commandes à distance](#les-commandes-à-distance), [Le réseau](#le-réseau), [La langue](#la-langue), [L'assistant et ses outils](#lassistant-et-ses-outils), [Les essais](#les-essais).
+Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les-valeurs-et-les-réglages), [Les liens et le graphe](#les-liens-et-le-graphe), [Les presets et les projets](#les-presets-et-les-projets), [La vue 3D et la caméra](#la-vue-3d-et-la-caméra), [Les textures, les matières et les shaders](#les-textures-les-matières-et-les-shaders), [La vidéo](#la-vidéo), [Les effets d'image](#les-effets-dimage), [La galerie et le guide](#la-galerie-et-le-guide), [La musique et la partition](#la-musique-et-la-partition), [Les scènes, les plans et les prises](#les-scènes-les-plans-et-les-prises), [L'image](#limage), [La timeline, le tempo et les accords](#la-timeline-le-tempo-et-les-accords), [Le mode Performance](#le-mode-performance), [Le panneau Set](#le-panneau-set), [Le son](#le-son), [Le MIDI](#le-midi), [Les manettes et les liaisons](#les-manettes-et-les-liaisons), [OSC et Art-Net](#osc-et-art-net), [Les sorties](#les-sorties), [Les panneaux, le clavier et la souris](#les-panneaux-le-clavier-et-la-souris), [L'export](#lexport), [Les plugins et la communauté](#les-plugins-et-la-communauté), [Un show sur plusieurs PC](#un-show-sur-plusieurs-pc), [Les commandes à distance](#les-commandes-à-distance), [Le réseau](#le-réseau), [La langue](#la-langue), [L'assistant et ses outils](#lassistant-et-ses-outils), [Les essais](#les-essais), [La caméra en direct](#la-caméra-en-direct).
 
 ## Les nœuds
 
@@ -156,9 +156,12 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.soft_outputs()` | Rend les sorties plus grandes que l'image qu'elles reçoivent, avec les deux tailles. |
 | `dbg.image_stats()` | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée. |
 | `dbg.image_change()` | Mesure la différence avec l'image de l'appel précédent. |
+| `dbg.pixels()` | Rend les couleurs exactes de l'image, ou d'un fichier d'image, aux places données, puis sa largeur et sa hauteur. |
 | `dbg.blank_pictures()` | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir. |
+| `dbg.texture_cells()` | Rend la couleur moyenne d'une texture, case par case, sur une grille de colonnes et de rangées. |
 | `dbg.lockon_test()` | Essai : tour complet de la caméra autour d'un objet, avec huit images. |
 | `dbg.mesh_shown(name)` | Rend le fichier 3D affiché par un objet et son nombre de sommets. |
+| `dbg.mesh_parts()` | Rend les noms des parties d'un objet 3D, dans leur ordre : ce sont les faces du nœud Images par face. |
 | `dbg.mesh_inside_out(name)` | Rend la part des faces d'un objet qui sont à l'envers. |
 | `dbg.resources()` | Rend la mémoire utilisée, les textures, matières, objets 3D et shaders présents, et le nombre d'objets de la scène. |
 | `dbg.list_files(folder, suffix)` | Rend les fichiers d'un dossier qui ont une fin donnée. |
@@ -208,6 +211,7 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.video_time(nodeName)` | Position de la vidéo, en secondes. |
 | `dbg.video_duration(nodeName)` | Durée de la vidéo, en secondes. |
 | `dbg.video_decoded(nodeName)` | Nombre d'images lues dans le fichier. |
+| `dbg.video_slow()` | Essai : retarde la prochaine image vidéo de ce nombre de secondes, comme sur un PC surchargé. |
 | `dbg.video_is_reversed(nodeName)` | Dit si la vidéo est lue à l'envers. |
 | `dbg.video_set_reverse(nodeName, rev)` | Change le sens de lecture. |
 | `dbg.video_verify_seek(file, targetIdx)` | Essai : compare une image atteinte directement et la même image atteinte pas à pas. |
@@ -504,6 +508,7 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.ndi_status()` | Écrit l'état de l'envoi NDI. |
 | `dbg.texture_receiver_test()` | Essai : dit quel moyen de partage d'image est actif. |
 | `dbg.output_color(id, x, y)` | Rend la couleur d'un point de l'image projetée, de 0 à 1 depuis le haut à gauche. |
+| `dbg.output_shot()` | Enregistre dans un fichier PNG l'image projetée par une sortie. |
 
 ## Les panneaux, le clavier et la souris
 
@@ -670,6 +675,7 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.assistant.safe_address()` | Dit si l'adresse d'un service est acceptée : `https`, ou une adresse de ce PC. |
 | `dbg.assistant.decode()` | Lit un texte JSON et rend une table. |
 | `dbg.assistant.encode()` | Écrit une table en JSON. |
+| `dbg.assistant.patience()` | Règle le temps laissé à Claude Code ou à Codex pour répondre à une vérification, en secondes. |
 | `dbg.tool()` | Demande un outil de l'assistant et rend le numéro de la demande. |
 | `dbg.tool_reply()` | Rend la réponse d'un outil, ou `nil` tant qu'il n'a pas fini. |
 | `dbg.tool_waits_for_card()` | Dit si un outil attend ton accord sur une carte. |
@@ -724,3 +730,21 @@ Dans cette page : [Les nœuds](#les-nœuds), [Les valeurs et les réglages](#les
 | `dbg.settings_path()` | Rend l'emplacement du fichier de réglages. |
 | `dbg.fault(kind)` | Provoque un arrêt brutal, par une adresse interdite ou par `abort`. |
 | `dbg.break_frame()` | Provoque une erreur au milieu du dessin de l'interface. |
+
+## La caméra en direct
+
+| Commande | Rôle |
+|---|---|
+| `dbg.camera()` | La table des commandes ci-dessous. |
+| `dbg.camera.pretend()` | Remplace les caméras du PC par une ou deux caméras d'essai, dessinées par BBFx. `false` rend celles du PC. |
+| `dbg.camera.plug()` | Branche ou débranche une caméra d'essai. |
+| `dbg.camera.refuse()` | Fait échouer l'ouverture des caméras d'essai, avec ce message. |
+| `dbg.camera.room()` | Règle la pièce filmée par la caméra d'essai : lumière, couleur du fond, temps d'ouverture. |
+| `dbg.camera.person()` | Place quelqu'un devant la caméra d'essai. Sans valeur, la pièce est vide. |
+| `dbg.camera.outline()` | Rend la part de chaque case que cette personne couvre, pour juger une silhouette. |
+| `dbg.camera.opened()` | Rend le nombre d'ouvertures d'une caméra d'essai. |
+| `dbg.camera.state()` | Rend les caméras trouvées, l'accord donné, celles qui filment, et si la question est à l'écran. |
+| `dbg.camera.answer()` | Répond à la question de la caméra, comme ses boutons. |
+| `dbg.camera.node()` | Dit ce que montre un nœud **Caméra en direct** : rien, le film ou la caméra. Rend aussi son retard. |
+| `dbg.camera.files_since_start()` | Rend les images et vidéos écrites par BBFx depuis son lancement. |
+| `dbg.camera.sent()` | Rend le nombre d'envois faits sur Internet. |

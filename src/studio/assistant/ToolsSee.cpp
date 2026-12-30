@@ -283,8 +283,8 @@ std::string seen(const Sight& sight) {
     return out;
 }
 
-Outcome picture(const Desk& desk, const json& args) {
-    const bool window = args.value("of", std::string("show")) == "window";
+/// La photo elle-même, une fois permise.
+Outcome taken(const Desk& desk, bool window) {
     struct Shot { int frames = 0; bool asked = false; std::optional<Photographer::Photo> photo; std::future<bool> writing; Sight sight; std::string name; };
     auto shot = std::make_shared<Shot>();
     auto& photographer = desk.tools.photographer();
@@ -314,6 +314,18 @@ Outcome picture(const Desk& desk, const json& args) {
         reply.picture = shot->name;
         return reply;
     });
+}
+
+Outcome picture(const Desk& desk, const json& args) {
+    const bool window = args.value("of", std::string("show")) == "window";
+    if (!CameraConsent::isSomeoneShown()) return taken(desk, window);
+    // Ce sont des gens qui sont filmés : chaque photo qui part chez un fournisseur se demande.
+    Request request;
+    request.title = tr("Send a photo while the camera is on");
+    request.lines = {tr("People in front of the camera are in this photo."), tr("It goes to the AI program that asked for it.")};
+    request.accept = tr("Send it");
+    request.act = [&app = desk.app, &lua = desk.lua, &tools = desk.tools, call = desk.call, window] { return taken(Desk{app, lua, tools, call}, window); };
+    return request;
 }
 
 Outcome measure(const Desk& desk, const json& args) {

@@ -10,10 +10,11 @@ Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
 
 | Files | What it is |
 |---|---|
-| `pack/music/*` | The eight tracks and their maps, composed and computed for BBFx by `tools/music` |
-| `pack/video/*` | The twelve video loops, computed by `tools/loops` |
+| `pack/music/*` | The ten tracks and their maps, composed and computed for BBFx by `tools/music` |
+| `pack/video/*` | The fourteen video loops, computed by `tools/loops`. `portrait` is filmed in BBFx itself: the marble bust of Poly Haven listed below |
+| `pack/clouds/*` | The two point clouds, a nave and a street: places built from our own models, then scanned by `tools/models/clouds.py` |
 | `pack/thumbs/*` | Animated previews of the effects, scenes and shows, recorded by BBFx |
-| `pack/models/bead.mesh` `pack/models/brick.mesh` `pack/models/brilliant.mesh` `pack/models/crystal.mesh` `pack/models/crt_tv.mesh` `pack/models/curved_screen.mesh` `pack/models/dna_helix.mesh` `pack/models/facade*.mesh` `pack/models/gear.mesh` `pack/models/gothic_arch.mesh` `pack/models/gothic_pillar.mesh` `pack/models/mobius_band.mesh` `pack/models/pennant.mesh` `pack/models/rose_window.mesh` `pack/models/soft_box.mesh` `pack/models/spiral_shell.mesh` `pack/models/torus_knot.mesh` `pack/models/tower_*.mesh` | Models computed by `tools/models` |
+| `pack/models/bead.mesh` `pack/models/brick.mesh` `pack/models/brilliant.mesh` `pack/models/crystal.mesh` `pack/models/crt_tv.mesh` `pack/models/curved_screen.mesh` `pack/models/dna_helix.mesh` `pack/models/facade*.mesh` `pack/models/round_opening.mesh` `pack/models/gear.mesh` `pack/models/gothic_arch.mesh` `pack/models/gothic_pillar.mesh` `pack/models/mobius_band.mesh` `pack/models/pennant.mesh` `pack/models/rose_window.mesh` `pack/models/soft_box.mesh` `pack/models/spiral_shell.mesh` `pack/models/support_arch.mesh` `pack/models/support_classic.mesh` `pack/models/support_cube.mesh` `pack/models/support_modern.mesh` `pack/models/support_panels.mesh` `pack/models/support_three_cubes.mesh` `pack/models/torus_knot.mesh` `pack/models/tower_*.mesh` | Models computed by `tools/models` |
 | `shaders/*` | Shaders. Perlin noise, fractals and the usual image effects follow published techniques |
 | `materials/scripts/bbfx*` `materials/scripts/debug_compositor.compositor` `materials/scripts/skybox.material` `materials/scripts/smoke.material` `materials/scripts/Particles.material` | Materials and image effects |
 | `materials/textures/bbfx_none.png` `materials/textures/gradient.png` `materials/textures/test.png` `materials/textures/transition_mask.png` `materials/textures/2049x2049_map.png` | Textures of the project |

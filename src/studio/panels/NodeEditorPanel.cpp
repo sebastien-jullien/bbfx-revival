@@ -68,6 +68,8 @@ static const std::map<std::string, ImVec4> kNodeColors = {
     {"ColorShiftNode",          {0.53f, 0.00f, 1.00f, 1.0f}},
     {"TheoraClip",              {1.00f, 0.00f, 0.00f, 1.0f}}, // red
     {"TheoraClipNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
+    {"LiveCameraNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
+    {"SilhouetteNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
     {"SubgraphNode",            {0.53f, 0.53f, 0.53f, 1.0f}}, // grey
     {"AccumulatorNode",         {0.40f, 0.40f, 0.40f, 1.0f}},
     // v3.4 Stage nodes
@@ -99,9 +101,9 @@ int NodeEditorPanel::categoryColumn(const std::string& typeName) const {
     };
     static const std::set<std::string> kScene = {
         "SceneObjectNode", "BillboardLayerNode", "FullscreenOverlayNode",
-        "MaterialBridgeNode", "MaterialNode", "TextureNode",
+        "MaterialBridgeNode", "MaterialNode", "TextureNode", "FacesNode",
         "CameraNode", "ShotNode", "LightNode", "LightRigNode", "EnvironmentNode", "SkyboxNode", "FogNode", "ParticleNode",
-        "SwarmNode", "GpuParticleNode", "TextNode", "RibbonNode", "SculptNode",
+        "SwarmNode", "GpuParticleNode", "TextNode", "RibbonNode", "SculptNode", "TunnelNode", "WorldNode", "GraphicNode",
         "VideoCrossfadeNode", "TheoraClipNode", "VideoLibraryNode", "VideoSlicerNode"
     };
     if (kInputs.count(typeName)) return 1;

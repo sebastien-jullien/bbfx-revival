@@ -12,6 +12,8 @@ Song xray();
 Song organique();
 Song regie();
 Song facade();
+Song vertige();
+Song encre();
 
 // ── Gestes communs ───────────────────────────────────────────────────────────
 /// Joue un accord entier avec un même instrument.

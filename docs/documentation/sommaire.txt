@@ -16,9 +16,15 @@ guide/matieres-textures.md
 guide/lumieres.md
 guide/rendu.md
 guide/essaims-formes.md
+guide/tunnels.md
+guide/mondes.md
+guide/fluides.md
+guide/nuages-points.md
+guide/formes-plates.md
 guide/shaders.md
 guide/particules.md
 guide/video.md
+guide/camera-direct.md
 guide/effets-image.md
 guide/cameras.md
 [Rythme et projets]
@@ -35,6 +41,7 @@ guide/performance.md
 guide/prises.md
 guide/set-editor.md
 guide/sorties-mapping.md
+guide/volumes.md
 guide/midi.md
 guide/osc.md
 guide/manettes.md

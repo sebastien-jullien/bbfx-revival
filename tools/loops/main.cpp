@@ -1,7 +1,8 @@
-// Fabrique les douze boucles vidéo originales du pack : loops <dossier> [nom] [images] [largeur] [hauteur]. Chaque motif
+// Fabrique les treize boucles vidéo originales du pack : loops <dossier> [nom] [images] [largeur] [hauteur]. Chaque motif
 // ne dépend du temps que par un angle qui fait un tour complet : la dernière image rejoint exactement la première.
 // loops --write <fichier.ogg> <largeur> <hauteur> <images par seconde> : écrit les images reçues, en plans yuv420p.
 
+#include "core/Language.h"
 #include "video/TheoraWriter.h"
 
 #include <algorithm>
@@ -18,6 +19,12 @@
 #include <fcntl.h>
 #include <io.h>
 #endif
+
+// Cet atelier ne parle qu'anglais : il n'emporte pas les traductions de BBFx.
+namespace bbfx {
+const char* tr(const char* english) { return english; }
+std::string trFilled(const char* english, std::format_args parts) { return std::vformat(english, parts); }
+} // namespace bbfx
 
 namespace {
 
@@ -219,9 +226,118 @@ V3 clouds(V2 p, float t) {
     return mix(sky, mix(V3{0.22f, 0.12f, 0.28f}, V3{1.0f, 0.80f, 0.66f}, light), thick);
 }
 
+// ── Le danseur ── Un corps en volume qui danse seul dans le noir : le film qui remplace une caméra. Seize battements par tour.
+
+V3 operator-(V3 a, V3 b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
+float dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+float length(V3 a) { return std::sqrt(dot(a, a)); }
+V3 normal(V3 a) { return a * (1.0f / std::max(length(a), 1e-6f)); }
+V3 cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+V3 facing(V3 p, float a) { const float c = std::cos(a), s = std::sin(a); return {p.x * c + p.z * s, p.y, p.z * c - p.x * s}; }
+
+enum Cloth { kSkin, kHair, kTop, kLegs, kShoes, kCloths };
+struct Limb { V3 a, b; float ra, rb; Cloth cloth; };
+
+/// Le milieu d'un membre plié, à ces longueurs, qui part du côté de `way`.
+V3 bent(V3 from, V3& to, float upper, float lower, V3 way) {
+    V3 along = to - from;
+    const float far = std::clamp(length(along), std::fabs(upper - lower) + 0.01f, (upper + lower) * 0.995f);
+    along = normal(along);
+    to = from + along * far;
+    const float at = (upper * upper - lower * lower + far * far) / (2.0f * far), out = std::sqrt(std::max(upper * upper - at * at, 0.0f));
+    return from + along * at + normal(way - along * dot(way, along)) * out;
+}
+
+std::vector<Limb> posed(float t) {
+    const float beat = t * 16.0f, one = beat * kTurn, two = one / 2.0f, four = one / 4.0f, eight = one / 8.0f;
+    const float dip = 0.045f * (0.5f + 0.5f * std::cos(one)), sway = 0.10f * std::sin(two);
+    const float body = 0.55f * std::sin(eight) + 0.25f * std::sin(four), hipTurn = body + 0.30f * std::sin(two), chestTurn = body - 0.35f * std::sin(two);
+    const V3 hips{sway, -0.06f - dip, 0.0f}, chest = hips + V3{-sway * 0.55f, 0.30f, 0.03f * std::sin(one)}, neck = chest + V3{-sway * 0.15f, 0.17f, 0.0f};
+    const V3 head = neck + V3{0.035f * std::sin(two + 0.6f), 0.135f, 0.03f + 0.02f * std::sin(one)};
+    std::vector<Limb> all{{hips, chest, 0.112f, 0.125f, kTop}, {chest, neck + V3{0.0f, -0.05f, 0.0f}, 0.125f, 0.075f, kTop}, {neck, head, 0.042f, 0.045f, kSkin},
+                          {head + V3{0.0f, -0.035f, 0.02f}, head + V3{0.0f, 0.02f, 0.0f}, 0.062f, 0.082f, kSkin}, {head + V3{-0.02f, 0.055f, -0.015f}, head + V3{0.02f, 0.045f, -0.045f}, 0.088f, 0.090f, kHair}};
+    // Une queue de cheval, en retard sur la tête.
+    const V3 knot = head + V3{0.0f, 0.075f, -0.12f}, tail = knot + V3{0.13f * std::sin(two - 0.9f), -0.13f + 0.05f * std::cos(one - 1.2f), -0.05f};
+    all.push_back({knot, tail, 0.045f, 0.028f, kHair});
+    for (const float side : {-1.0f, 1.0f}) all.push_back({head + V3{side * 0.066f, 0.04f, -0.01f}, head + V3{side * 0.070f, -0.035f, -0.03f}, 0.036f, 0.026f, kHair});
+    for (const float side : {-1.0f, 1.0f}) {
+        // Les bras : l'un monte quand l'autre redescend, et les deux se lèvent ensemble un temps sur deux phrases.
+        const V3 shoulder = chest + facing({side * 0.150f, 0.095f, 0.0f}, chestTurn);
+        const float raise = -0.2f + 1.15f * std::sin(four + side * 0.9f) + 0.55f * std::sin(eight), open = 0.30f + 0.20f * std::sin(two + side), reach = 0.46f + 0.10f * std::sin(two * 1.0f + side * 1.3f);
+        V3 hand = shoulder + facing({side * (0.12f + open * std::cos(raise)) * 1.25f * reach / 0.46f, reach * std::sin(raise), 0.20f + 0.10f * std::cos(two + side)}, chestTurn);
+        const V3 elbow = bent(shoulder, hand, 0.27f, 0.25f, facing({side * 0.8f, -0.6f, -0.35f}, chestTurn));
+        all.push_back({shoulder, elbow, 0.052f, 0.042f, kTop});
+        all.push_back({elbow, hand, 0.038f, 0.030f, kSkin});
+        all.push_back({hand, hand + normal(hand - elbow) * 0.055f, 0.036f, 0.026f, kSkin});
+        // Les jambes : un pas de côté par battement, le pied libre décolle.
+        const V3 hip = hips + facing({side * 0.075f, -0.05f, 0.0f}, hipTurn);
+        const float lift = std::max(0.0f, std::sin(two + (side > 0.0f ? 0.0f : kTurn / 2.0f)));
+        V3 ankle{side * 0.150f + sway * 0.25f - side * 0.04f * lift, -0.86f + 0.11f * lift, 0.03f + 0.09f * lift};
+        const V3 knee = bent(hip, ankle, 0.41f, 0.41f, facing({side * 0.22f, 0.1f, 1.0f}, hipTurn));
+        all.push_back({hip, knee, 0.092f, 0.066f, kLegs});
+        all.push_back({knee, ankle + V3{0.0f, 0.02f, 0.0f}, 0.062f, 0.062f, kLegs});
+        all.push_back({ankle + V3{0.0f, -0.035f, -0.01f}, ankle + facing({side * 0.035f, -0.045f, 0.115f}, hipTurn * 0.5f), 0.042f, 0.034f, kShoes});
+    }
+    return all;
+}
+
+/// Distance à ce corps ; `cloth` reçoit la part de chaque tissu à cet endroit.
+float body(const std::vector<Limb>& limbs, V3 p, float* cloth) {
+    float near[kCloths];
+    std::fill(near, near + kCloths, 9.0f);
+    const auto join = [](float a, float b, float k) { const float h = std::max(k - std::fabs(a - b), 0.0f) / k; return std::min(a, b) - h * h * k * 0.25f; };
+    for (const auto& limb : limbs) {
+        const V3 along = limb.b - limb.a, to = p - limb.a;
+        const float at = std::clamp(dot(to, along) / std::max(dot(along, along), 1e-6f), 0.0f, 1.0f);
+        near[limb.cloth] = join(near[limb.cloth], length(to - along * at) - mix(limb.ra, limb.rb, at), 0.05f);
+    }
+    float all = near[0];
+    for (int i = 1; i < kCloths; ++i) all = join(all, near[i], 0.022f);
+    if (cloth)
+        for (int i = 0; i < kCloths; ++i) cloth[i] = std::exp(-90.0f * (near[i] - all));
+    return all;
+}
+
+V3 dancer(V2 p, float t) {
+    if (std::fabs(p.x) > 0.95f) return {0.0f, 0.0f, 0.0f};
+    thread_local std::vector<Limb> limbs;
+    thread_local float posedAt = -1.0f;
+    if (posedAt != t) limbs = posed(posedAt = t);
+    const V3 eye{0.0f, 0.02f, 4.2f}, ray = normal(V3{p.x, p.y - 0.02f, -4.2f});
+    float far = 3.2f;
+    for (int i = 0; i < 70 && far < 5.4f; ++i) {
+        const float d = body(limbs, eye + ray * far, nullptr);
+        if (d < 0.0008f) break;
+        far += d * 0.95f;
+    }
+    if (far >= 5.4f) return {0.0f, 0.0f, 0.0f};
+    const V3 at = eye + ray * far;
+    constexpr float e = 0.002f;
+    float cloth[kCloths], sum = 0.0f;
+    const float here = body(limbs, at, cloth);
+    const V3 n = normal(V3{body(limbs, at + V3{e, 0, 0}, nullptr) - here, body(limbs, at + V3{0, e, 0}, nullptr) - here, body(limbs, at + V3{0, 0, e}, nullptr) - here});
+    static constexpr V3 kColours[kCloths] = {{0.86f, 0.56f, 0.42f}, {0.52f, 0.26f, 0.16f}, {0.95f, 0.72f, 0.18f}, {0.36f, 0.44f, 0.66f}, {0.92f, 0.92f, 0.95f}};
+    V3 colour{0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < kCloths; ++i) { colour = colour + kColours[i] * cloth[i]; sum += cloth[i]; }
+    colour = colour * (1.0f / std::max(sum, 1e-6f));
+    // Une lumière chaude de face, une froide par-derrière, et ce que le corps se cache à lui-même.
+    const V3 key = normal({-0.55f, 0.75f, 0.85f}), back = normal({0.75f, 0.35f, -0.65f});
+    float shade = 1.0f;
+    for (float step_ = 0.05f; step_ < 0.7f;) {
+        const float d = body(limbs, at + n * 0.012f + key * step_, nullptr);
+        shade = std::min(shade, std::clamp(d * 14.0f / step_, 0.0f, 1.0f));
+        if (shade <= 0.0f) break;
+        step_ += std::clamp(d, 0.02f, 0.12f);
+    }
+    const float open = std::clamp(body(limbs, at + n * 0.10f, nullptr) / 0.10f, 0.35f, 1.0f), rim = std::pow(1.0f - std::max(-dot(n, ray), 0.0f), 2.5f);
+    const V3 light = V3{1.0f, 0.93f, 0.84f} * (std::max(dot(n, key), 0.0f) * mix(0.35f, 1.0f, shade) * 0.80f) + V3{0.40f, 0.42f, 0.50f} * (open * (0.75f + 0.25f * n.y));
+    return colour * light + V3{0.55f, 0.75f, 1.0f} * (rim * (0.35f + 0.9f * std::max(dot(n, back), 0.0f)) * 0.75f);
+}
+
 const struct { const char* name; Loop make; } kLoops[] = {
     {"liquid", liquid}, {"lava", lava}, {"ink", ink}, {"rings", rings}, {"stripes", stripes}, {"sunset_grid", sunsetGrid},
     {"tunnel", tunnel}, {"kaleido", kaleido}, {"sparks", sparks}, {"city", city}, {"glitch", glitch}, {"clouds", clouds},
+    {"dancer", dancer},
 };
 
 } // namespace

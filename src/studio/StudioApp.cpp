@@ -58,6 +58,7 @@
 #include "../audio/AudioCapture.h"
 #include "../audio/Music.h"
 #include "../audio/Sound.h"
+#include "../media/MeshImporter.h"
 #include "../bindings/LuaJson.h"
 #include "../bindings/ScoreScript.h"
 #include "../core/Animator.h"
@@ -87,6 +88,7 @@
 #include "../plugin/PluginManager.h"
 #include "../record/VideoImport.h"
 #include "../timing/TempoManager.h"
+#include "../video/Cameras.h"
 #include "../video/TheoraClipNode.h"
 
 #include <algorithm>
@@ -551,7 +553,7 @@ std::string StudioApp::addContentNow(const std::string& type, const std::string&
     auto* animator = Animator::instance();
     if (!animator || !NodeTypeRegistry::instance().getType(type)) return {};
     nlohmann::json params = nlohmann::json::object();
-    std::string base = value.empty() ? type : type == "TheoraClipNode" ? std::filesystem::path(value).stem().string() : value;
+    std::string base = value.empty() ? type : type == "TheoraClipNode" || MeshImporter::isModelFile(value) ? std::filesystem::path(value).stem().string() : value;
     if (type == "ShaderFxNode" && !value.empty()) {
         const std::filesystem::path file(value);
         const bool pixels = file.extension() == ".frag";
@@ -710,6 +712,7 @@ StudioApp::~StudioApp() {
     mAssistant->close();
     mChannel->close();
     mTools->release();
+    Cameras::instance().shutdown();
     Preload::instance().release();
     Meter::instance().release();
     ScriptPanelRegistry::instance().clear();   // panneaux dessinés par des fonctions Lua
@@ -994,6 +997,8 @@ void StudioApp::run() {
         mPerformanceModePanel->update(time ? time->getBeat() : 0.0f);
         Sound::instance().update(time ? time->getOutputs().at("dt")->getValue() : 0.0f);
         if (animator) animator->renderOneFrame();
+        Cameras::instance().update();
+        mCameraConsent.follow(mPerformanceMode, mExporter.isExporting() || mRenderRequest.has_value() || (time && time->getFixedStep() > 0.0f));
         if (time) ShowCamera::instance().update(mPlaying, mPerformanceMode || mExporter.isExporting(), time->getOutputs().at("dt")->getValue());
 
         // Les créations et suppressions demandées par les scripts d'essai passent au début de
@@ -1413,6 +1418,8 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
                 addVideo(path);
             } else if (AudioClip::isKnown(path)) {
                 loadTrack(path);
+            } else if (MeshImporter::isModelFile(path)) {
+                addContent("SceneObjectNode", path, "");
             } else if (ext == ".bbfx-scene") {
                 addScene(path);
             } else if (ext == ".bbfx-session") {
@@ -1763,6 +1770,7 @@ void StudioApp::renderFrame() {
 
     // Panels
     renderPanels();
+    if (mPerformanceMode || covered) mCameraConsent.renderLight(false);
     mTools->draw();
 
     // Status bar is rendered inline inside renderPanels()
@@ -2057,6 +2065,7 @@ void StudioApp::renderMenuBar() {
     }
     if (bool shown = isAssistantShown(); ImGui::MenuItem((std::string(tr("Assistant")) + "###AssistantBar").c_str(), nullptr, &shown)) showAssistant(shown);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Ask the assistant, or let it build with you (%s)"), trKeys("Ctrl+I"));
+    mCameraConsent.renderLight(true);
 
     // Le mode en cours, vers le milieu : après les menus quand ils vont plus loin.
     sameLineAt(ImGui::GetContentRegionAvail().x - 140.0f + ImGui::GetStyle().ItemSpacing.x);
@@ -2452,6 +2461,7 @@ void StudioApp::renderPanels() {
     renderSettingsDialog();
     renderRecoveryDialog();
     renderCodeDialog();
+    mCameraConsent.renderDialog();
     renderDeepLinkConfirmDialog();
     renderLoadReport();
     renderLeaveDialog();

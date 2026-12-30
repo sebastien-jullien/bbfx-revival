@@ -3,6 +3,7 @@
 #include <cstring>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 
 namespace bbfx {
 
@@ -113,12 +114,24 @@ void TheoraReader::requireSeekMap() {
 }
 
 void TheoraReader::buildSeekMap() {
+    // Une vidéo retournée porte des heures qui reculent : ses paquets se comptent.
+    if (!indexFrames(true)) indexFrames(false);
+    rawseek(mDataStartOffset);
+    resetDecoder();
+    std::cout << "[theora] " << getFilename() << ": " << mSeekMap.size() << " frames indexed" << std::endl;
+}
+
+bool TheoraReader::indexFrames(bool stamped) {
     // Presque rien n'est décodé : un paquet est une image, et son premier octet dit laquelle. Seuls les plus
     // petits passent au décodeur, qui reconnaît celles où rien ne change.
     constexpr long kTiny = 256;
+    mSeekMap = {};
+    rawseek(mDataStartOffset);
+    resetDecoder();
     ogg_packet packet;
     const double length = mInfo.fps_numerator && mInfo.fps_denominator ? static_cast<double>(mInfo.fps_denominator) / mInfo.fps_numerator : 1.0 / getFrameRate();
     std::int64_t count = 0;
+    std::optional<std::int64_t> origin;     // un extrait garde les heures de la vidéo d'où il vient
     try {
         while (true) {
             readPacket(packet);
@@ -126,6 +139,13 @@ void TheoraReader::buildSeekMap() {
             const int kind = packet.bytes > kTiny ? 0 : th_decode_packetin(mDecoder, &packet, nullptr);
             if (kind != 0 && kind != TH_DUPFRAME) continue;
             ++count;
+            // Certains programmes n'écrivent pas une image qui se répète : seule l'heure inscrite dans le fichier la compte.
+            if (stamped && packet.granulepos >= 0) {
+                const std::int64_t place = th_granule_frame(mDecoder, packet.granulepos) + 1;
+                if (!origin) origin = place - count;
+                if (place - *origin < count) return false;
+                count = place - *origin;
+            }
             // Une image répétée prolonge la précédente.
             if (kind == 0)
                 mSeekMap.addFrame(packetOffset(), static_cast<float>(static_cast<double>(count - 1) * length), th_packet_iskeyframe(&packet) == 1);
@@ -134,9 +154,7 @@ void TheoraReader::buildSeekMap() {
         // tout le fichier est parcouru
     }
     mSeekMap.finish(static_cast<float>(static_cast<double>(count) * length), getFrameRate());
-    rawseek(mDataStartOffset);
-    resetDecoder();
-    std::cout << "[theora] " << getFilename() << ": " << mSeekMap.size() << " frames indexed" << std::endl;
+    return true;
 }
 
 std::size_t TheoraReader::getFileSize() const {

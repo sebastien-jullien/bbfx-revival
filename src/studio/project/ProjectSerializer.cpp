@@ -491,7 +491,7 @@ static json mediaUsed() {
         for (const auto& param : spec->getParams()) {
             if (param.stringVal.empty()) continue;
             if (param.type == ParamType::SHADER) shaders.insert(param.stringVal);
-            else if (param.fileFilter && node->getTypeName() == "TheoraClipNode") videos.insert(param.stringVal);
+            else if (param.fileFilter && std::string_view(param.fileFilter).find(".ogv") != std::string_view::npos) videos.insert(param.stringVal);
         }
     }
     return {{"videos", videos}, {"shaders", shaders}};

@@ -97,6 +97,27 @@ fragment_program BBFx/TintedFragment glsl
 	}
 }
 
+fragment_program BBFx/TextFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines TINTED=1,TEXT=1
+	default_params
+	{
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+fragment_program BBFx/TextShadowFragment glsl
+{
+	source text_shadow.frag
+}
+
 vertex_program BBFx/SculptVertex glsl
 {
 	source sculpt.vert
@@ -138,6 +159,86 @@ fragment_program BBFx/SculptShadowFragment glsl
 	}
 }
 
+vertex_program BBFx/WorldVertex glsl
+{
+	source world.vert
+}
+
+fragment_program BBFx/WorldFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines WORLD=1
+	default_params
+	{
+		param_named_auto viewProj viewproj_matrix
+		param_named_auto inverseViewProj inverse_viewproj_matrix
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named reachTex int 9
+		param_named grainTex int 13
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+vertex_program BBFx/GraphicVertex glsl
+{
+	source graphic_show.vert
+	default_params
+	{
+		param_named_auto projection projection_matrix
+		param_named_auto worldViewProj worldviewproj_matrix
+	}
+}
+
+fragment_program BBFx/GraphicFragment glsl
+{
+	source graphic_show.frag
+	default_params
+	{
+		param_named pictureTex int 0
+	}
+}
+
+vertex_program BBFx/TunnelVertex glsl
+{
+	source tunnel.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+	}
+}
+
+fragment_program BBFx/TunnelFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines TUNNEL=1
+	default_params
+	{
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named wallA int 4
+		param_named wallB int 5
+		param_named wallC int 6
+		param_named wallD int 7
+		param_named pastTex int 8
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+	}
+}
+
+fragment_program BBFx/TunnelShadowFragment glsl
+{
+	source tunnel_shadow.frag
+}
+
 vertex_program BBFx/ParticleVertex glsl
 {
 	source particles.vert
@@ -153,6 +254,8 @@ vertex_program BBFx/ParticleVertex glsl
 		param_named speedTex int 1
 		param_named colorATex int 2
 		param_named colorBTex int 3
+		param_named pictureTex int 4
+		param_named points float4 0 0 0 2
 	}
 }
 
@@ -490,7 +593,7 @@ material BBFx/TextMatter
 			vertex_program_ref BBFx/TextVertex
 			{
 			}
-			fragment_program_ref BBFx/TintedFragment
+			fragment_program_ref BBFx/TextFragment
 			{
 				param_named color float4 0.8 0.8 0.8 1
 				param_named second float4 0 0 0 0
@@ -544,7 +647,7 @@ material BBFx/TextMatter
 			vertex_program_ref BBFx/TextShadowVertex
 			{
 			}
-			fragment_program_ref BBFx/ShadowFragment
+			fragment_program_ref BBFx/TextShadowFragment
 			{
 			}
 		}
@@ -622,6 +725,181 @@ material BBFx/SculptMatter
 	}
 }
 
+material BBFx/WorldMatter
+{
+	technique
+	{
+		pass
+		{
+			scene_blend alpha_blend
+			cull_hardware none
+			vertex_program_ref BBFx/WorldVertex
+			{
+			}
+			fragment_program_ref BBFx/WorldFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+		}
+	}
+}
+
+material BBFx/GraphicMatter
+{
+	technique
+	{
+		pass
+		{
+			cull_hardware none
+			vertex_program_ref BBFx/GraphicVertex
+			{
+			}
+			fragment_program_ref BBFx/GraphicFragment
+			{
+			}
+			texture_unit Picture
+			{
+				texture bbfx_none.png
+				filtering bilinear
+				tex_address_mode clamp
+			}
+		}
+	}
+}
+
+material BBFx/TunnelMatter
+{
+	technique
+	{
+		pass
+		{
+			cull_hardware none
+			vertex_program_ref BBFx/TunnelVertex
+			{
+			}
+			fragment_program_ref BBFx/TunnelFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit WallA
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit WallB
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit WallC
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit WallD
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+			}
+			texture_unit Past
+			{
+				texture bbfx_none.png
+				filtering bilinear
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware none
+			vertex_program_ref BBFx/TunnelVertex
+			{
+			}
+			fragment_program_ref BBFx/TunnelShadowFragment
+			{
+			}
+		}
+	}
+}
+
 material BBFx/Particles
 {
 	technique
@@ -656,6 +934,12 @@ material BBFx/Particles
 			{
 				texture bbfx_none.png
 				filtering none
+			}
+			texture_unit Picture
+			{
+				texture bbfx_none.png
+				filtering linear linear none
+				tex_address_mode clamp
 			}
 		}
 	}

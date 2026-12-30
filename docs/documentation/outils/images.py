@@ -51,7 +51,8 @@ SCENES = {
     "p_music": "400:560:600:220", "p_look": "400:620:600:190", "p_network": "560:420:520:190", "p_performance_meter": "560:620:520:190", "dialogue_code": "534:201:531:399",
 }
 # Vues de la scène seule : réduites, sans découpe.
-SEULES = ("rampe", "sol_miroir", "essaim", "galaxie", "titre", "rubans", "sculpture", "deforme", "mon_essaim", "ma_grotte")
+SEULES = ("rampe", "sol_miroir", "essaim", "galaxie", "titre", "rubans", "sculpture", "deforme", "mon_essaim", "ma_grotte",
+         "tunnel", "tunnel_dalles", "monde", "fluide", "fluide_mot", "nuage", "nuage_film", "formes", "formes_film", "volume", "volume_piece", "silhouette")
 PANNEAUX = {"00_accueil": ("interface_origine", None), "p_settings": ("p_settings", "920:566:340:216"), "p_shortcuts": ("p_shortcuts", "616:994:492:3"),
             "p_about": ("p_about", "345:142:627:429"), "p_community_browser": ("p_community_browser", "1100:620:60:60"),
             "p_plugin_errors": ("p_plugin_errors", "680:400:60:60")}
@@ -111,7 +112,8 @@ for dossier, cible in (("v_presets", "presets"), ("v_templates", "modeles"), ("v
             continue
         if cible == "presets" and (SORTIE / "galerie" / f"{image.stem}.webp").exists():      # l'image du catalogue suffit
             continue
-        travaux.append((image, SORTIE / cible / f"{image.stem}.webp", "scale=480:-2" if cible in ("modeles", "demos") else "scale=320:-2", 82))
+        serre = "crop=iw*0.62:ih*0.62," if image.stem in ("mapping_facade", "mapping_stage") else ""      # le point de vue du projecteur laisse de larges bords noirs
+        travaux.append((image, SORTIE / cible / f"{image.stem}.webp", serre + ("scale=480:-2" if cible in ("modeles", "demos") else "scale=320:-2"), 82))
 
 # Le tour de l'interface : la fenêtre, avec un numéro sur chaque zone.
 POLICE = "C\\:/Windows/Fonts/arialbd.ttf"
@@ -134,6 +136,15 @@ if all((BRUT / "scenes" / f"ambiance_{m}.png").exists() for m in ("neutre", "or_
     filtre = (f"{taille}[a];{entrees % 'or_noir'},{taille}[b];{entrees % 'neon'},{taille}[c];{entrees % 'pellicule'},{taille}[d];"
               "[a][b]hstack[h];[c][d]hstack[g];[h][g]vstack")
     travaux.append((BRUT / "scenes" / "ambiance_neutre.png", SORTIE / "ambiances.webp", filtre, 90))
+
+# Les six mondes sans fin, trois par ligne.
+MONDES = ("arches", "stairs", "canyon", "caves", "towers", "dunes")
+if all((BRUT / "scenes" / f"monde_{m}.png").exists() for m in MONDES):
+    entrees = "movie='{}/monde_%s.png'".format((BRUT / "scenes").as_posix().replace(":", "\\:"))
+    taille = "scale=320:-2"
+    filtre = (f"{taille}[a];" + "".join(f"{entrees % m},{taille}[{c}];" for m, c in zip(MONDES[1:], "bcdef"))
+              + "[a][b][c]hstack=3[h];[d][e][f]hstack=3[g];[h][g]vstack")
+    travaux.append((BRUT / "scenes" / "monde_arches.png", SORTIE / "mondes.webp", filtre, 90))
 
 if sys.argv[1] == "--catalogue":
     # Un film du catalogue est une planche de 5 images sur 5 ; « clé case » choisit la case, comptée à partir de 0. La case 12 est celle du milieu.

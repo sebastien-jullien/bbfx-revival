@@ -22,6 +22,9 @@ namespace bbfx {
 static constexpr int kAtlasWidth = 4096, kAtlasHeight = 2048;
 static constexpr GLuint kBlockPlace = 2;        // OGRE donne cette place au premier bloc de chaque programme
 
+/// Largeur du terrain dont un soleil dessine l'ombre.
+static float sunWidth(float reach) { return reach > 0.0f ? reach : 260.0f; }
+
 static std::array<float, 16> columns(const Ogre::Matrix4& m) {
     std::array<float, 16> out;
     for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) out[c * 4 + r] = static_cast<float>(m[r][c]);
@@ -71,7 +74,8 @@ void StageLight::gatherLights(const HdrChain::View& view) {
         if (power <= 1e-3f) { if (slot > 0) --spots; if (slot >= 0) mCasters[slot] = {}; continue; }
         mBlock.place[count] = four(light->getDerivedPosition(), sun ? 0.0f : spot ? 2.0f : 1.0f);
         mBlock.path[count] = four(light->getDerivedDirection(), std::cos(light->getSpotlightOuterAngle().valueRadians() * 0.5f));
-        mBlock.color[count] = four(linear(light->getDiffuseColour()) * power, std::cos(light->getSpotlightInnerAngle().valueRadians() * 0.5f));
+        // Un soleil n'a pas de cône : à cette place, la largeur d'un point de sa carte d'ombre.
+        mBlock.color[count] = four(linear(light->getDiffuseColour()) * power, sun ? sunWidth(lamp.reach) / kAtlasHeight : std::cos(light->getSpotlightInnerAngle().valueRadians() * 0.5f));
         mBlock.more[count] = {lamp.reach, static_cast<float>(slot), static_cast<float>(lamp.pattern), lamp.beam};
         ++count;
     }
@@ -146,7 +150,7 @@ void StageLight::drawShadows(const HdrChain::View& view) {
         node->setDirection(direction, Ogre::Node::TS_WORLD);
         if (i == 0) {
             // Le soleil couvre ce que regarde la caméra ; pas à pas d'un point, sinon les bords tremblent.
-            const float size = caster.reach > 0.0f ? caster.reach : 260.0f, step = size / kAtlasHeight;
+            const float size = sunWidth(caster.reach), step = size / kAtlasHeight;
             auto centre = view.camera.getDerivedPosition() + view.camera.getDerivedDirection() * size * 0.35f;
             const auto turn = node->_getDerivedOrientation();
             auto own = turn.Inverse() * centre;
@@ -176,6 +180,10 @@ void StageLight::drawShadows(const HdrChain::View& view) {
         mBlock.shadow[i] = columns(toPlace * storedViewProj(*camera));
     }
     target->_endUpdate();
+    // À l'export, la carte d'ombre est remise à la carte graphique avant que l'image ne la lise. Sans cela, avec le
+    // pilote AMD, une image sur cinq mille environ se dessine sans aucune ombre (REL-263). En direct, cette remise
+    // couperait l'image en deux et occuperait la carte bien plus longtemps (CAD-021) : elle n'y est pas faite.
+    if (RootTimeNode::instance()->getFixedStep() > 0.0f) glFlush();
 }
 
 void StageLight::drawMirror(const HdrChain::View& view, uint32_t width, uint32_t height) {

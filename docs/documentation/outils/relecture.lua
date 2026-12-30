@@ -230,7 +230,7 @@ page("guide/timeline", function()
 end)
 
 page("guide/presets-modeles", function()
-    section("Partir d'un modèle") same("17 modèles", #dbg.list_files("lua/templates", ".lua"), 17) local demos = 0 for _, name in ipairs(dbg.list_files("lua/demos/projects", "_builder.lua")) do if name:match("^demo_") then demos = demos + 1 end end same("10 démos", demos, 10)
+    section("Partir d'un modèle") same("20 modèles", #dbg.list_files("lua/templates", ".lua"), 20) local demos = 0 for _, name in ipairs(dbg.list_files("lua/demos/projects", "_builder.lua")) do if name:match("^demo_") then demos = demos + 1 end end same("10 démos", demos, 10)
     node("MathNode", "travail") T.wait(20) dbg.request("template", "techno") T.wait(8) ok("BBFx propose d'abord d'enregistrer", dbg.asking_to_leave()) dbg.answer_leave("discard") T.wait(25) near("puis ouvre le modèle, à son tempo", dbg.tempo(), 135, 0.1)
     section("La roue") dbg.wheel_add("galaxy") T.wait(2) dbg.performance_mode(true) T.wait(8) local before = #T.nodes() dbg.wheel_fire(0) T.wait(12) ok("elle lance le preset", #T.nodes() > before) dbg.wheel_remove("galaxy")
 end)
@@ -351,4 +351,6 @@ page("guide/console", function()
 end)
 
 assert(loadfile((os.getenv("BBFX_DOC_TOOLS") or ".") .. "/relecture_neuf.lua"))(T, page, section, ok, near, same, fresh, node, object, lamp, linked, first_of, click, key, stats, change, moves)
+-- La relecture des pages de la 3.8.0, avec les mêmes fonctions.
+assert(loadfile((os.getenv("BBFX_DOC_TOOLS") or ".") .. "/relecture_38.lua"))(T, page, section, ok, near, same, fresh, node, object, lamp, linked, first_of, click, key, stats, change, moves)
 T.run(list)

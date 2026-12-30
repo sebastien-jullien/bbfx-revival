@@ -4,20 +4,21 @@
 
 namespace bbfx {
 
-/// v3.5 Lot Q — Assimp wrapper for external 3D model import.
-///
-/// Produces an OGRE ManualObject-backed mesh from any format Assimp
-/// supports (OBJ / FBX / glTF / STL / DAE / 3DS / PLY ...). When Assimp
-/// is not compiled in (BBFX_HAS_ASSIMP missing), `import()` returns an
-/// empty string without crashing.
+/// Importe les modèles 3D du commerce (OBJ, FBX, glTF, STL, DAE, 3DS, PLY…) par Assimp. Chaque matière du modèle
+/// devient une partie, qui garde son nom. Compilé sans Assimp, tout rend un nom vide.
 class MeshImporter {
 public:
-    /// Import `path` and return the OGRE mesh name. Empty string on
-    /// failure. The mesh is cached under its canonical name so a
-    /// subsequent call with the same path is a no-op.
+    /// Importe ce fichier sur place et rend le nom du maillage, vide s'il est illisible. Un fichier déjà importé n'est pas relu.
     static std::string import(const std::string& path);
 
-    /// Check whether the Assimp backend is available at runtime.
+    /// Le maillage que nomme un réglage : le nom lui-même, sauf si c'est un fichier de modèle. Celui-ci est lu dans un
+    /// autre fil, puis importé ; le nom est vide d'ici là. Illisible : son chemin, que celui qui l'ouvre signalera.
+    static std::string meshOf(const std::string& setting);
+    /// Vrai si ce texte est le chemin d'un fichier de modèle présent sur le disque.
+    static bool isModelFile(const std::string& path);
+    /// Filtre de la boîte de dialogue qui choisit un modèle.
+    static constexpr const char* kFiles = "3D model (*.obj;*.glb;*.gltf;*.fbx;*.dae;*.stl;*.3ds)\0*.obj;*.glb;*.gltf;*.fbx;*.dae;*.stl;*.3ds\0All Files\0*.*\0";
+
     static bool isAvailable();
 };
 

@@ -1,6 +1,7 @@
 #version 330 core
 #include <show_common.glsl>
 #include <scene.glsl>
+#include <solids.glsl>
 #include <sculpt.glsl>
 in vec4 vClip;
 void main() {

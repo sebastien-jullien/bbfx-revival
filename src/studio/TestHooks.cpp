@@ -9,6 +9,7 @@
 #include "SettingsManager.h"
 #include "SurfaceMap.h"
 #include "AssistantHooks.h"
+#include "CameraHooks.h"
 #include "assistant/Channel.h"
 #include "assistant/Tools.h"
 #include "OpenExternal.h"
@@ -538,6 +539,32 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         last = std::move(pixels);
         return comparable ? sum / static_cast<double>(last.size()) : 255.0;
     };
+    // Couleurs exactes de l'image, ou d'un fichier d'image, à ces places : { { x, y }, … } de 0 à 1, depuis le haut à gauche.
+    // Rend { { r, g, b }, … } puis la largeur et la hauteur.
+    dbg["pixels"] = [&lua, app](const sol::table& places, sol::optional<std::string> file) {
+        int width = 0, height = 0;
+        std::vector<unsigned char> pixels;
+        if (file) {
+            std::ifstream stream(*file, std::ios::binary);
+            if (!stream) throw std::runtime_error("cannot open '" + *file + "'");
+            Ogre::DataStreamPtr data(new Ogre::FileStreamDataStream(&stream, false));
+            Ogre::Image image;
+            image.load(data, "png");
+            width = static_cast<int>(image.getWidth());
+            height = static_cast<int>(image.getHeight());
+            pixels.resize(static_cast<std::size_t>(width) * height * 3);
+            Ogre::PixelUtil::bulkPixelConversion(image.getPixelBox(), Ogre::PixelBox(width, height, 1, Ogre::PF_BYTE_RGB, pixels.data()));
+        } else pixels = app->getEngine()->readFrame(width, height);
+        sol::table out = lua.create_table();
+        for (std::size_t i = 1; !pixels.empty() && i <= places.size(); ++i) {
+            const sol::table place = places[i];
+            const auto x = static_cast<std::size_t>(std::clamp(place.get<float>(1) * static_cast<float>(width), 0.0f, static_cast<float>(width - 1)));
+            const auto y = static_cast<std::size_t>(std::clamp(place.get<float>(2) * static_cast<float>(height), 0.0f, static_cast<float>(height - 1)));
+            const auto* at = &pixels[(y * static_cast<std::size_t>(width) + x) * 3];
+            out.add(lua.create_table_with(1, int(at[0]), 2, int(at[1]), 3, int(at[2])));
+        }
+        return std::make_tuple(out, width, height);
+    };
     dbg["image_stats"] = [&lua, app]() -> sol::object {
         int width = 0, height = 0;
         const auto pixels = app && app->getEngine() ? app->getEngine()->readFrame(width, height)
@@ -710,10 +737,10 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     };
     // Rejoue depuis un battement comme un export : pas fixe de 1/30 s, horloges des effets remises à zéro. Deux passages
     // identiques donnent la même image. Sans battement : retour au direct.
-    dbg["replay"] = [app](sol::optional<double> beat) {
+    dbg["replay"] = [app](sol::optional<double> beat, sol::optional<int> perSecond) {
         auto& engine = *app->getEngine();
         if (beat) {
-            engine.setOfflineMode(30);
+            engine.setOfflineMode(std::clamp(perSecond.value_or(30), 1, 240));
             auto* time = RootTimeNode::instance();
             time->startAt(*beat);
             engine.startEffects(time->getTotalTime());
@@ -979,6 +1006,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
                                                       "pictures", channel.pictures().string(), "journal", channel.journalFile().string(), "visitors", channel.visitors());
     };
     installAssistantHooks(dbg, app);
+    installCameraHooks(dbg, app);
 
     // Image de la fenêtre entière, panneaux compris, prise à la prochaine image dessinée.
     dbg["window_shot"] = [](const std::string& path) { sWindowShot = path; };
@@ -1144,6 +1172,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         for (const auto* sub : mesh->getSubMeshes()) if (!sub->useSharedVertices) vertices += static_cast<int>(sub->vertexData->vertexCount);
         return {mesh->getName(), vertices};
     };
+    /// Noms des parties d'un objet 3D, dans leur ordre ; vide pour une partie sans nom.
+    dbg["mesh_parts"] = [](const std::string& name) {
+        std::vector<std::string> parts;
+        if (const auto* object = dynamic_cast<SceneObjectNode*>(findNode(name)); object && object->getEntity()) {
+            const auto& mesh = object->getEntity()->getMesh();
+            parts.resize(mesh->getNumSubMeshes());
+            for (const auto& [part, place] : mesh->getSubMeshNameMap()) parts[place] = part;
+        }
+        return sol::as_table(parts);
+    };
     /// Part des triangles d'un objet 3D dont le sens contredit les normales (0 : tous à l'endroit).
     dbg["mesh_inside_out"] = [](const std::string& name) -> double {
         const auto* object = dynamic_cast<SceneObjectNode*>(findNode(name));
@@ -1163,6 +1201,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         const auto at = (static_cast<std::size_t>(std::clamp(y, 0.0f, 1.0f) * static_cast<float>(height - 1)) * width
                          + static_cast<std::size_t>(std::clamp(x, 0.0f, 1.0f) * static_cast<float>(width - 1))) * 3;
         return std::make_tuple(int(pixels[at]), int(pixels[at + 1]), int(pixels[at + 2]));
+    };
+    // L'image projetée par une sortie, dans un fichier PNG.
+    dbg["output_shot"] = [app](int id, const std::string& path) {
+        int width = 0, height = 0;
+        auto pixels = app->getEngine()->getOutputManager()->readOutput(id, width, height);
+        if (pixels.empty()) return false;
+        Ogre::Image image;
+        image.loadDynamicImage(pixels.data(), width, height, 1, Ogre::PF_BYTE_RGB);
+        image.save(path);
+        return true;
     };
     dbg["compiler_threads"] = [] { return gl::compilerThreads(); };
     // Un vrai clic, ou Échap, dans la fenêtre d'une sortie.
@@ -1206,14 +1254,6 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
 #endif
     };
     dbg["calibrating"] = [app] { return app->getWarpWizard().isActive() ? app->getWarpWizard().getNumClicked() : -1; };
-    // Point de vue propre à une zone : place, puis tour, inclinaison et angle de vue en degrés.
-    dbg["zone_camera"] = [app](int id, bool on, float x, float y, float z, float yaw, float pitch, float fov) {
-        auto* zone = app->getSurfaceMap()->getZone(id);
-        if (!zone) return false;
-        zone->customCamera = on;
-        zone->camera = ZoneCamera{{x, y, z}, yaw, pitch, fov};
-        return true;
-    };
     dbg["output_state"] = [app](int id) {
         const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
         return slot ? slot->toJson().dump() : std::string();

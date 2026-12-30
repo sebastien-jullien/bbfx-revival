@@ -20,6 +20,10 @@ std::unique_ptr<SoftwareVertexShader> PerlinFxNode::makeShader(const std::string
     return std::make_unique<PerlinVertexShader>(mesh, clone);
 }
 
+void PerlinFxNode::restartAt(double seconds) {
+    for (auto& [name, clone] : mClones) static_cast<PerlinVertexShader&>(*clone.shader).setTime(static_cast<float>(seconds));
+}
+
 void PerlinFxNode::update() {
     follow();
     const auto& inputs = getInputs();

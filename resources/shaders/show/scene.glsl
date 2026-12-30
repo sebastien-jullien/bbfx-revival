@@ -97,6 +97,12 @@ float shadowAt(int slot, vec3 at, float turn, int taps, float wide) {
     return sum / float(taps);
 }
 
+/// Width of one point of the shadow map, where it meets `at`.
+float shadowTexel(int i, vec3 at) {
+    if (uLightPlace[i].w < 0.5) return uLightColor[i].w;
+    float c = max(uLightPath[i].w, 0.05);
+    return 4.24 * uCounts.y * dot(at - uLightPlace[i].xyz, uLightPath[i].xyz) * sqrt(1.0 - c * c) / c;
+}
 /// Can light `i` touch a surface at all? Told without a root or a division: most lamps of a rig light elsewhere.
 bool touches(int i, vec3 at, vec3 n) {
     vec4 place = uLightPlace[i], path = uLightPath[i];

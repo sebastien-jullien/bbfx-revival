@@ -406,7 +406,7 @@ bool PresetLoader::load(int id, sol::state& lua) {
         const auto* object = animator->getRegisteredNode(inst.object);
         const bool worn = object && object->getTypeName() == "SceneObjectNode";
         static const std::set<std::string> garments = {"ColorShiftNode", "TextureNode", "MaterialNode", "ShaderFxNode", "PerlinFxNode",
-                                                       "WaveVertexShader", "MaterialBridgeNode"};
+                                                       "WaveVertexShader", "MaterialBridgeNode", "FacesNode"};
         for (const auto& n : graph.nodes) {
             const bool linked = std::any_of(graph.links.begin(), graph.links.end(),
                                             [&](const PresetLink& l) { return l.to == n.localName && l.toPort == "entity"; });

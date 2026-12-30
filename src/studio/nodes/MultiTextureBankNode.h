@@ -23,6 +23,8 @@ public:
     ~MultiTextureBankNode() override = default;
 
     void update() override;
+    /// Le saut jusqu'au départ d'un export ne compte pas pour des battements passés.
+    void restartAt(double) override { mBeatGrid.restart(); }
     std::string getTypeName() const override { return "MultiTextureBankNode"; }
 
     int  getPresetIndex() const { return mPresetIndex; }

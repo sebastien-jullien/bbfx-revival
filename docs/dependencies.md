@@ -4,7 +4,7 @@
 
 ---
 
-## Les dépendances d'aujourd'hui (3.7.0)
+## Les dépendances d'aujourd'hui (3.8.0)
 
 Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé depuis 2006 ; leurs versions sont celles de leur époque.
 
@@ -852,6 +852,14 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **Système** : `dbghelp` écrit l'état du programme après un arrêt brutal.
 - **Livraison** : les licences de toutes les bibliothèques sont copiées dans `licenses`, à côté du programme.
 - **CMake** : `tools/find-cmake.ps1` prend celui du PC s'il convient ; le lanceur et la recette l'emploient.
+
+---
+
+## Stack v3.8.0
+
+- **Aucune bibliothèque ajoutée ni retirée.** La caméra se lit avec SDL3, déjà là : Media Foundation sous Windows, V4L2 ou PipeWire sous Linux.
+- **Aucun fichier téléchargé.** Les deux nuages de points, les deux vidéos, les deux morceaux et les sept modèles sont créés par les programmes de `tools`.
+- **Séparer une personne** se fait par comparaison avec la scène vide, sur la carte graphique : aucun modèle d'IA.
 
 ---
 

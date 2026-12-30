@@ -1,4 +1,4 @@
-# BBFx — Usage (v3.7.0)
+# BBFx — Usage (v3.8.0)
 
 Options, variables, folders and everyday commands, on one page. To learn BBFx, start with the
 [user manual](docs/user_manual.md); in French, with [your first show](docs/premier_show.md) and the
@@ -112,6 +112,7 @@ is written in the folder of the program.
 | `BBFX_USER_DIR=D:\try` | Moves all the folders above elsewhere: yours stay untouched |
 | `SDL_AUDIO_DRIVER=dummy` | No sound, played or heard. A show still follows its track |
 | `BBFX_MIDI=off` | No MIDI |
+| `BBFX_CAMERA=off` | No camera: a film plays in its place |
 | `BBFX_LANGUAGE=en` | The language of the interface, for this launch: `en` or `fr` |
 | `BBFX_COMMAND_PORT=33196` | Another command port, to run two BBFx at once |
 | `BBFX_NO_GPU_SIM=1` | Computes the particles of `GpuParticleNode` on the processor, to compare |

@@ -70,7 +70,7 @@ private:
 };
 
 /// Le geste qui ajoute un nœud neuf, à la main ou par l'assistant. Une lampe arrive en haut à droite, devant
-/// l'objet, et vise le centre : à sa place d'office, elle serait dedans. Projets, contenus et scripts n'y passent pas.
+/// l'objet, et vise le centre : à sa place d'office, elle serait dedans. Un tunnel arrive autour de la vue. Projets, contenus et scripts n'y passent pas.
 std::unique_ptr<CreateNodeCommand> addNode(const std::string& type, const std::string& name, sol::state& lua, nlohmann::json saved = nullptr);
 
 class DeleteNodeCommand : public Command {

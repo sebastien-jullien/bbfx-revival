@@ -87,4 +87,4 @@ Un nœud **Brume** met de l'air dans l'image. **Sorte de brume** choisit comment
 
 Un nœud **Palette** donne trois couleurs accordées : **Couleur principale** ; **Couleur d'accent**, qui tranche ; **Couleur sombre**, pour les fonds. Relie-les aux lampes, aux matières et aux particules.
 
-**Premier jeu** à **Quatrième jeu** choisissent quatre palettes parmi seize. **Place** passe de l'une à l'autre : tout ce qui est relié change de couleur en même temps. Relie-la à un curseur, ou à une courbe de la timeline.
+**Premier jeu** à **Quatrième jeu** choisissent quatre palettes parmi vingt-quatre. **Place** passe de l'une à l'autre : tout ce qui est relié change de couleur en même temps. Relie-la à un curseur, ou à une courbe de la timeline.

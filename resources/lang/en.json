@@ -28,6 +28,15 @@
   "EnvironmentNode": {
    "help": "A place around the scene: it lights it, shows in the reflections and can lay a floor."
   },
+  "LiveCameraNode": {
+   "help": "The picture of a camera plugged into this PC, such as a webcam. It turns on only with your agreement; without a camera, a film plays in its place."
+  },
+  "SilhouetteNode": {
+   "help": "Cuts a person out of the picture of a camera or a film, and measures how they move."
+  },
+  "FluidNode": {
+   "help": "Ink, smoke, paint or oil that flow for real: opened by the music, pushed by a film, they melt a picture or a word and bring it back."
+  },
   "FogNode": {
    "help": "Air in the picture: a fog that hides far objects, a mist on the floor, visible light beams."
   },
@@ -137,7 +146,7 @@
    "help": "Shows a material, a texture or a video over the whole screen, on top of the 3D scene."
   },
   "GpuParticleNode": {
-   "help": "Up to 500,000 particles computed by the graphics card: smoke, sparks, a galaxy, or a shape that builds up and falls apart."
+   "help": "Up to 500,000 particles computed by the graphics card: smoke, sparks, a galaxy, or a shape or point cloud that builds up and falls apart."
   },
   "LightNode": {
    "help": "A lamp."
@@ -226,6 +235,12 @@
   "TheoraClipNode": {
    "help": "Plays a video (.ogv or .ogg) and makes a material out of it."
   },
+  "WorldNode": {
+   "help": "An endless place to travel through: arches, stairs, a fractal canyon, caves, a city that rolls up or dunes. The way is always free."
+  },
+  "TunnelNode": {
+   "help": "An endless tunnel lined with pictures or films: square, round or star-shaped, it bends, twists and divides."
+  },
   "VideoCrossfadeNode": {
    "help": "Fades from one video to another. With a single video linked, it is used on both sides."
   },
@@ -234,6 +249,12 @@
   },
   "VideoSlicerNode": {
    "help": "Plays only a part of a video, or follows a position given by a gamepad or a fader (scratch)."
+  },
+  "GraphicNode": {
+   "help": "Flat shapes with sharp edges: discs, rings, stripes, checks, dots, triangles, rays, grids. Two of them cross, and their colors turn over where they meet."
+  },
+  "FacesNode": {
+   "help": "Gives every face of an object its own picture: a cube, a front of a building, a stage set. Each part of the model is a face."
   }
  }
 }

@@ -13,11 +13,11 @@ public:
 
     float amplitude = 5.0f, frequency = 2.0f, speed = 1.0f;
     int axis = 1;                       // 0=X, 1=Y, 2=Z
+    float time = 0.0f;
 
 private:
     void applyWave(VertexData* data, const CpuMeshData& cpuData);
 
-    float mTime = 0.0f;
     std::vector<float> mDstPos, mNormals;
 };
 
@@ -26,6 +26,7 @@ class WaveVertexShader : public MeshFxNode {
 public:
     WaveVertexShader(const std::string& defaultMesh, const std::string& clonePrefix, const std::string& nodeName = "WaveVertexShader");
     void update() override;
+    void restartAt(double seconds) override;
     std::string getTypeName() const override { return "WaveVertexShader"; }
     /// Avance l'onde, avec les valeurs présentes de ses entrées.
     void renderOneFrame(float dt);

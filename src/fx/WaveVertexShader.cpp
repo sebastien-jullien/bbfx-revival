@@ -47,11 +47,17 @@ void WaveVertexShader::renderOneFrame(float dt) {
     }
 }
 
+/// Jusqu'à la 3.6.0, l'onde avançait deux fois par image : la vitesse enregistrée garde ainsi son allure.
+static constexpr float kPace = 2.0f;
+
+void WaveVertexShader::restartAt(double seconds) {
+    for (auto& [name, clone] : mClones) static_cast<WaveDeformer&>(*clone.shader).time = kPace * static_cast<float>(seconds);
+}
+
 void WaveVertexShader::update() {
     follow();
     for (auto& [name, clone] : mClones) clone.shader->setDagDrivenTime(true);
-    // Jusqu'à la 3.6.0, l'onde avançait deux fois par image : la vitesse enregistrée garde ainsi son allure.
-    renderOneFrame(2.0f * getInputs().at("dt")->getValue());
+    renderOneFrame(kPace * getInputs().at("dt")->getValue());
     getOutputs().at("mesh_dirty")->setValue(1.0f);
 }
 
@@ -71,7 +77,7 @@ void WaveDeformer::applyWave(VertexData* data, const CpuMeshData& cpuData) {
         dstPos[i]   = srcPos[i];
         dstPos[i+1] = srcPos[i+1];
         dstPos[i+2] = srcPos[i+2];
-        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + speed * mTime);
+        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + speed * time);
     }
 
     float* norms = mNormals.data();
@@ -143,7 +149,7 @@ void WaveDeformer::renderOneFrame(Real dt) {
             applyWave(vdata, mSubMeshCpuData[m]);
         }
     }
-    mTime += dt;
+    time += dt;
 }
 
 } // namespace bbfx

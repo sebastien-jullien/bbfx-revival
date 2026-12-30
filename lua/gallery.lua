@@ -13,8 +13,10 @@ local Gallery = {}
 
 local LOOK = { exposure = 1.1, bloom = 0.5, bloom_radius = 0.72, vignette = 0.35, grain = 0.1, occlusion = 0.7, contrast = 1.08 }
 
-local STRONG = { "laser_nave", "mandala_machine", "steel_ocean", "wormhole", "black_sun", "liquid_chrome", "video_temple", "fire_bull" }
-local CALM = { "crystal_cave", "gold_rain", "aurora_field", "marble_hall", "galaxy_moon", "deep_shoal", "glass_knot", "night_city" }
+Gallery.strong = { "laser_nave", "film_descent", "mandala_machine", "steel_ocean", "black_and_white", "wormhole", "black_sun",
+                 "crossroads", "liquid_chrome", "video_temple", "white_corridor", "fire_bull", "poster_machine", "living_cube" }
+Gallery.calm = { "crystal_cave", "dune_sea", "gold_rain", "aurora_field", "stairwell", "marble_hall", "galaxy_moon",
+               "fractal_canyon", "deep_shoal", "glass_knot", "oil_and_light", "night_city", "ghost_street", "ink_on_paper" }
 
 --- Des sections de 4 à 16 mesures : trop courte, elle rejoint la précédente ; trop longue, elle se partage.
 local function parts(sections)
@@ -59,7 +61,7 @@ function Gallery.compose(track)
     for i = 1, #track.title do seed = (seed * 31 + track.title:byte(i)) % 9973 end
     local stages, seen, turn = {}, {}, { [true] = 0, [false] = 0 }
     local function scene(strong)
-        local names = strong and STRONG or CALM
+        local names = strong and Gallery.strong or Gallery.calm
         local place = turn[strong] % 3
         turn[strong] = turn[strong] + 1
         local name = names[(seed + place * 3) % #names + 1]
@@ -113,7 +115,12 @@ function Gallery.compose(track)
     for i, pad in ipairs(pads) do pad.hue = (i * 0.17) % 1 end
     show:pads(pads)
     for name, stage in pairs(stages) do
-        show:group(require("scenes." .. name).name, "Its eight controls follow the track. Redraw their lanes on the Timeline.", { stage, name .. "/controls", name .. "/camera" })
+        local pack = require("scenes." .. name)
+        local group = { stage, name .. "/controls" }
+        for _, n in ipairs(pack.nodes) do
+            if n.type == "ShotNode" or n.type == "CameraNode" then table.insert(group, name .. "/" .. n.name) end
+        end
+        show:group(pack.name, "Its eight controls follow the track. Redraw their lanes on the Timeline.", group)
     end
     local document = show:document()
     document.music.grid.first_beat_s = track.first or 0

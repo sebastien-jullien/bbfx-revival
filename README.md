@@ -1,4 +1,4 @@
-# BBFx — v3.7.0
+# BBFx — v3.8.0
 
 **A real-time 3D engine and studio for VJs**: music-driven shows, live scenes, video on 3D objects, projection on several screens. Written in modern C++20 on OGRE 14, scriptable in Lua. It is the revival of the 2006 BBFx (BonneBalle Effects).
 
@@ -17,13 +17,16 @@ The Gallery opens first. Click a show to play it full screen with its music, **H
 
 | What | In BBFx |
 |---|---|
-| **Shows** | 8 complete shows with their original music: Ignition, Cathédrale, Néon 2084, X-Ray Day, Nuée, Organique, Régie, Façade |
-| **Scenes** | 20 scenes that play on any music or on the microphone, all with the same eight controls and four color sets |
-| **Effects** | 48 effects in 8 families: drop one, turn its 3 to 6 knobs |
+| **Shows** | 10 complete shows with their original music: Ignition, Cathédrale, Néon 2084, X-Ray Day, Nuée, Organique, Régie, Façade, Vertige, Encre |
+| **Scenes** | 35 scenes that play on any music or on the microphone, all with the same eight controls and four color sets |
+| **Effects** | 68 effects in 14 families: drop one, turn its 3 to 6 knobs |
 | **Music** | WAV, FLAC, MP3, Ogg. Tempo, first beat, sections, kicks, snares and hats found by themselves |
 | **Score** | Sections, scenes, transitions, camera shots, a step sequencer and actions, written on the bars of the track |
 | **Picture** | High dynamic range, physical materials, shadows, mirrored floors, mist and beams, 12 moods, camera with real lens settings |
 | **Many** | 20,000 copies of a model, 500,000 particles, 3D text, ribbons, sculpted living shapes |
+| **New worlds** | Endless tunnels that carry your films and divide, six endless places to fly through, real fluids (ink, smoke, paint, oil), point clouds, flat graphics with exact colors |
+| **Live camera** | A camera of the PC anywhere a video goes, with your agreement: person cut out, outline, gestures that drive the picture |
+| **Volumes** | A picture on each face of a cube, a building or a stage, with ready-made projection mapping projects |
 | **Video** | Any file ffmpeg reads, on any object, cut on the beat; several 1080p clips at once |
 | **Output** | MP4 with its sound, up to 4K; up to 8 screens with warp and edge blending |
 | **Assistant** | Ask in your own words: it builds, sets, searches and explains, inside BBFx, with your Claude Code or Codex subscription, or an API key. Optional |
@@ -96,11 +99,11 @@ Projects, takes, exports and plugins are in `Documents\BBFx`; settings and the l
 
 - **The Studio** — node editor, inspector, timeline, 3D view with gizmos, scene hierarchy, preset and asset browsers, material editor, shader gallery, console, and a **Performance Mode** (F5) with pads, faders and crossfader. Everything can be undone.
 - **78 types of nodes** — objects, lights, cameras, particles, swarms, text, sculpted shapes, video, textures, shaders, sound, MIDI, OSC, Art-Net, math and triggers.
-- **Ready-made contents** — besides the shows, scenes and effects: 32 picture effects, 64 3D objects, 31 physical materials, 100 presets from earlier versions, 17 project templates and 10 technical examples (**File → Technical Examples**).
+- **Ready-made contents** — besides the shows, scenes and effects: 32 picture effects, 71 3D objects, 31 physical materials, 100 presets from earlier versions, 20 project templates and 10 technical examples (**File → Technical Examples**).
 - **Playing live** — sets, takes that record your gestures and play them again, a remote control from another PC with a password, and up to four BBFx that follow yours.
 - **Projection** — zones, corners, grid and soft edges for each output, a test card, and a calibration step by step.
 - **Plugins** — Lua and GLSL, in a closed space: each one gets only what its permissions name, and you see them before installing.
-- **An assistant** — it sees the project and the picture, and works with the same commands as you: 44 tools, one answer undone in one step, and a card to accept before anything that cannot be undone. `bbfx-mcp` gives the same tools to any AI program on this computer that speaks MCP. Both are off until you turn them on.
+- **An assistant** — it sees the project and the picture, and works with the same commands as you: 45 tools, one answer undone in one step, and a card to accept before anything that cannot be undone. `bbfx-mcp` gives the same tools to any AI program on this computer that speaks MCP. Both are off until you turn them on.
 - **Lua everywhere** — a live console, 574 `dbg` commands that drive the Studio like a hand, and a short way to write effects, scenes and shows (`lua/show.lua`).
 
 ---
@@ -144,7 +147,7 @@ OGRE 14.5 · SDL3 · Dear ImGui · ogre-lua
 | `src/studio/nodes/`, `panels/`, `viewport/`, `commands/`, `dialogs/`, `gallery/` | The nodes of the Studio, its panels, the 3D view, undo, dialogs, the gallery and its guide |
 | `src/studio/render/` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Shapes`, `Fonts`, `AdaptiveScale`, `FirstStart` |
 | `src/studio/project/` | `ProjectSerializer`, `ShowExporter`, `ExportDialog` |
-| `src/studio/assistant/` | `Tools` and `Catalogue` (the 44 tools), `Channel` (local loop), `Provider`, `Programs`, `Service`, `Assistant`, `Conversations`, `Cards`, `Photographer` |
+| `src/studio/assistant/` | `Tools` and `Catalogue` (the 45 tools), `Channel` (local loop), `Provider`, `Programs`, `Service`, `Assistant`, `Conversations`, `Cards`, `Photographer` |
 | `src/mcp/` | `Bridge`: MCP on standard input and output |
 | `resources/lang/`, `tools/lang/` | The translations; the glossary and the checks |
 
@@ -290,7 +293,7 @@ On Linux: `bash bbfx-tests`, with `--build` and `--only presets,ui`.
 | `safety`, `files`, `projection`, `arrivals`, `rate`, `repaired` | `lua/tests/v361_*.lua`: Lua code and plugins, saved files, projected picture, nothing stops the picture, frame rate with outputs, defects repaired |
 | `picture`, `keyboard` | `lua/tests/v362_*.lua`: size of the projected picture, Ctrl+Z everywhere |
 | `language`, `texts` | Both languages on screen; no text left out, no word outside the glossary |
-| `assistant`, `answers`, `bridge` | The 44 tools; the answers, with a stand-in program and a stand-in service; `bbfx-mcp` |
+| `assistant`, `answers`, `bridge` | The 45 tools; the answers, with a stand-in program and a stand-in service; `bbfx-mcp` |
 | `ui-fr`, `studio-fr`, `shortcuts-fr`, `answers-fr` | The same stages as their namesakes, in French |
 | `link` | Two BBFx playing the same show |
 | `ui` | Real clicks and keys, through the ImGui Test Engine |

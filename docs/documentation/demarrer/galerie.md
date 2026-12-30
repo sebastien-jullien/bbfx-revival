@@ -1,6 +1,6 @@
 # La galerie et ta musique
 
-Au lancement, BBFx ouvre la galerie : huit shows complets, vingt scènes et quarante-huit effets, en images animées. C'est le chemin le plus court vers une image. Un clic la joue en plein écran.
+Au lancement, BBFx ouvre la galerie : dix shows complets, trente-cinq scènes et soixante-huit effets, en images animées. C'est le chemin le plus court vers une image. Un clic la joue en plein écran.
 
 Pour y revenir : **Fichier > Galerie...** ou **Ctrl+Maj+H**. Pour passer à l'espace de travail : **Aller au plan de travail**, ou **Échap**. Décoche **Ouvrir au démarrage** si tu préfères démarrer directement dans l'espace de travail.
 
@@ -11,9 +11,9 @@ Pour y revenir : **Fichier > Galerie...** ou **Ctrl+Maj+H**. Pour passer à l'es
 
 | Page | Ce qu'elle contient |
 |---|---|
-| **Shows** | Huit shows écrits sur leur propre musique. |
-| **Scènes** | Vingt mondes à jouer sur n'importe quelle musique. |
-| **Effets** | Quarante-huit effets, rangés en huit familles. Le champ **Chercher** cherche dans leur nom et leur description. |
+| **Shows** | Dix shows écrits sur leur propre musique. |
+| **Scènes** | Trente-cinq mondes à jouer sur n'importe quelle musique. |
+| **Effets** | Soixante-huit effets, rangés en quatorze familles. Le champ **Chercher** cherche dans leur nom et leur description. |
 | **Exemples techniques** | De petits projets, qui expliquent chacun une partie de BBFx. |
 | **Ta musique** | Un show écrit pour ton morceau. |
 
@@ -36,7 +36,7 @@ Pendant qu'un show joue :
 | **Espace** | Met en pause, ou reprend. |
 | **F5** | Montre ou cache les commandes. |
 
-## Les huit shows
+## Les dix shows
 
 | Show | Tempo et durée | Ce que tu vois |
 |---|---|---|
@@ -48,6 +48,8 @@ Pendant qu'un show joue :
 | **Organique** | 122, 1 min 58 | Du métal liquide fusionne, une fractale s'ouvre, l'encre envahit l'eau. |
 | **Régie** | 126 | Huit scènes sur les pads, huit réglages sur les curseurs : c'est toi qui joues, sur n'importe quelle musique. |
 | **Façade** | 110, 2 min 02 | Un immeuble pour écran : ses arêtes s'allument, son mur s'écroule, chaque fenêtre joue un film. |
+| **Vertige** | 138, 1 min 58 | Une chute dans un tunnel de films, des escaliers sans haut ni bas, un canyon, puis la sortie. |
+| **Encre** | 92, 2 min 05 | Une goutte d'encre sur une feuille blanche devient un visage, des affiches, un nuage de points. |
 
 Pour comprendre comment l'un d'eux est fait, clique sur **Comment c'est fait**. Tu ouvres une copie de travail : change tout ce que tu veux, l'original reste intact.
 

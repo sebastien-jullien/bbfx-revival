@@ -210,7 +210,8 @@ def contenu(objet):
 
 GENRES_GALERIE = {"show": "shows", "scene": "scenes", "effet": "effets_galerie"}
 FAMILLES = {"Swarms": "Les essaims", "Particles": "Les particules", "Light": "La lumière", "Video": "La vidéo", "Deformations": "Les déformations",
-            "Sculpted Shapes": "Les formes sculptées", "Ribbons and Text": "Les rubans et les textes", "Picture": "L'image entière"}
+            "Sculpted Shapes": "Les formes sculptées", "Ribbons and Text": "Les rubans et les textes", "Picture": "L'image entière",
+            "Tunnels": "Les tunnels", "Worlds": "Les mondes sans fin", "Fluids": "Les fluides", "Point Clouds": "Les nuages de points", "Graphic": "Le graphisme", "Live Camera": "La caméra en direct"}
 PRECISIONS = {"Light": " Ils éclairent ce qui est déjà dans la scène : ajoute-les à un projet qui contient des objets.",
               "Picture": " Ils transforment ce qui est déjà à l'image : dans un projet vide, on ne voit rien."}
 COMMUNS = {"Color": "Passe par quatre jeux de couleurs", "Turn": "Tourne l'objet : 0,5 = de face"}

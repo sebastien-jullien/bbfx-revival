@@ -2,6 +2,43 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.8.0] - 2026-12-30 — New Worlds
+
+Six new directions for the picture, a live camera, and the contents that go with them.
+
+### New worlds
+- **Tunnels** (`TunnelNode`): an endless tunnel around the view, round, square, star or slit, with bends, narrow passages and waves. Up to four pictures or films run along its walls; its slabs light up on their own notes; it divides, and the music can pick the way.
+- **Worlds without end** (`WorldNode`): arches, impossible stairs, a canyon that repeats itself down to the smallest stone, caves, a city, dunes. The way in the middle is always free, and objects, lamps and mist stand inside the world.
+- **Fluids** (`FluidNode`): real ink, smoke, thick paint or oil, computed on the graphics card. The music opens eight jets, a film or a camera pushes the fluid, a word or a picture melts into it and comes back.
+- **Point clouds**: `GpuParticleNode` shows a place scanned in 3D (`.ply`), turns a film into a relief of points, undoes a shape and puts it back, and follows the current of a fluid. Two clouds come with BBFx.
+- **Flat graphics** (`GraphicNode`): discs, stripes, checks, rays with perfectly sharp edges, two shapes that turn over where they cross, a new drawing every bar, a film printed in dots. **Look > Exact colors** shows colors exactly as they were chosen.
+- **Volumes** (`FacesNode`): a picture for each face of an object, or a room that seems to open behind it. Three project templates are ready for a projection: a cube, a building, a stage.
+
+### A live camera
+- **`LiveCameraNode`** puts a camera of the PC anywhere a video goes. **It never turns on without your agreement**, asked for each project; a light shows that it films, and one click turns it off. Nothing is recorded nor sent. Without a camera, and during an export, a film plays in its place.
+- **`SilhouetteNode`** cuts a person out, draws the silhouette or the outline, and measures gestures: how much moves, and where. It compares the picture with the empty stage: no artificial intelligence model.
+- The assistant asks before turning the camera on, and before every photo while it films.
+
+### Contents
+- **Two shows**: **Vertige**, a fall through a tunnel of films, and **Encre**, a drop of ink that becomes a face, posters and a cloud of points, each with its own music.
+- **Fifteen scenes and twenty effects**, in six new families: Tunnels, Worlds, Fluids, Point Clouds, Graphic, Live Camera. The gallery now holds 10 shows, 35 scenes and 68 effects.
+- Two tracks, two films, two point clouds and seven models.
+
+### Corrections
+- **A lamp that casts a shadow no longer darkens the surface it lights.** The lower the lamp, the more light was lost: 10 % at the usual range, more than half on a very wide ground. Scenes with such a lamp are now a little brighter. Shadows themselves have not moved. In the contents delivered before, the picture as a whole gains 2 levels out of 255 at most; the difference shows on the highlights.
+- In the light of a sun, the particles with the look Beads cast huge shadows, and drawing them could stop the picture. They now cast a shadow of their own size.
+- A video export could hold one picture without any shadow, lost at random by the driver of some graphics cards. All of them now have their shadows.
+- Two exports of the same part now give the same pictures with `PerlinFxNode`, `WaveVertexShader` and `VideoLibraryNode` too: they went on from where they were. `TextureCycleNode` and `MultiTextureBankNode`, in time with the beat, no longer count the jump to the start of an export as beats played.
+- A Theora video written without its repeated pictures, as the ffmpeg of Debian does, played too fast: six seconds of still pictures lasted half a second. BBFx now follows the times written in the file.
+- With the graphics driver of WSL, the corners of the picture were lit instead of darkened. The picture is now the same as on Windows.
+- A swarm that shows a picture as a mosaic covers it exactly. Since 3.6, each copy showed a part slightly off its place.
+- A panel or a full screen picture that receives a drawing without a background lets what is behind it show. The **Alpha** of a panel still works after its picture has changed.
+- Read-only settings are no longer written in projects.
+- The families of the gallery go to the next line instead of leaving the window.
+
+### Tests
+- New stages: `tunnel`, `fluid`, `camera`, `points`, `worlds`, `graphic` and `volumes`. The camera is tested with a stand-in: no real camera is turned on.
+
 ## [3.7.0] - 2026-12-29 — Internationalization & AI Assistant
 
 BBFx in French and in English, and an assistant that works inside it.

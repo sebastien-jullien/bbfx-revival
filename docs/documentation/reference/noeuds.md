@@ -1,6 +1,6 @@
 # Tous les nœuds
 
-BBFx 3.7.0 contient **78 types de nœuds**, rangés en 15 catégories. Ce sont les mêmes catégories que dans le menu **Créer un nœud** du graphe.
+BBFx 3.8.0 contient **85 types de nœuds**, rangés en 15 catégories. Ce sont les mêmes catégories que dans le menu **Créer un nœud** du graphe.
 
 Chaque nœud, chaque entrée et chaque réglage a deux noms : celui de l'écran, et un nom technique, le même dans toutes les langues. C'est le nom technique qui est gardé dans les projets et qui sert en Lua, en OSC et dans la console. L'Inspecteur le montre quand la souris reste sur le nom.
 
@@ -67,10 +67,13 @@ Catégorie **Scène** du menu. [Voir la page](noeuds-scene.md).
 | [Caméra](noeuds-scene.md#caméra-cameranode) | `CameraNode` | Une caméra animée. Elle n'agit que si **Affichage > Caméra de l'éditeur** est décoché. |
 | [Essaim](noeuds-scene.md#essaim-swarmnode) | `SwarmNode` | Des milliers de copies d'un même objet, rangées en grille, en sphère, en tunnel ou en mot, qui bougent avec la musique. Voir [les essaims](../guide/essaims-formes.md#un-essaim). |
 | [Forme sculptée](noeuds-scene.md#forme-sculptée-sculptnode) | `SculptNode` | Une forme calculée, qui n'existe dans aucun fichier : gouttes de métal, corail, fractale. Voir [des formes sculptées](../guide/essaims-formes.md#des-formes-sculptées). |
-| [Grains](noeuds-scene.md#grains-gpuparticlenode) | `GpuParticleNode` | Jusqu'à 500 000 particules, calculées par la carte graphique : fumée, étincelles, galaxie, ou une forme qui se compose et se défait. Voir [les particules par centaines de milliers](../guide/essaims-formes.md#des-particules-par-centaines-de-milliers). |
+| [Formes à plat](noeuds-scene.md#formes-à-plat-graphicnode) | `GraphicNode` | Des formes nettes à plat : disques, anneaux, rayures, damiers, points, triangles, rayons, grilles. Deux formes se superposent, et leurs couleurs s'inversent là où elles se croisent. |
+| [Grains](noeuds-scene.md#grains-gpuparticlenode) | `GpuParticleNode` | Jusqu'à 500 000 particules, calculées par la carte graphique : fumée, étincelles, galaxie, ou une forme ou un nuage de points qui se compose et se défait. Voir [les particules par centaines de milliers](../guide/essaims-formes.md#des-particules-par-centaines-de-milliers). |
 | [Image plein écran](noeuds-scene.md#image-plein-écran-fullscreenoverlaynode) | `FullscreenOverlayNode` | Affiche une matière, une texture ou une vidéo sur tout l'écran, par-dessus la scène 3D. |
+| [Images par face](noeuds-scene.md#images-par-face-facesnode) | `FacesNode` | Donne à chaque face d'un objet sa propre image : un cube, une façade, un décor de scène. Chaque partie du modèle est une face. |
 | [Lumière](noeuds-scene.md#lumière-lightnode) | `LightNode` | Une lampe. Voir [les lumières](../guide/lumieres.md). |
 | [Matière](noeuds-scene.md#matière-materialnode) | `MaterialNode` | Pose une matière existante sur un objet 3D. Si plusieurs textures ou matières sont reliées au même objet, la dernière reliée l'emporte. |
+| [Monde sans fin](noeuds-scene.md#monde-sans-fin-worldnode) | `WorldNode` | Un décor sans fin qu'on traverse : arcades, escaliers, canyon fractal, grottes, ville qui s'enroule ou dunes. Le passage du milieu reste toujours libre. |
 | [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode) | `SceneObjectNode` | Un objet 3D dans la scène. C'est à lui que l'on relie les effets, les textures et les matières, par sa sortie `entity`. |
 | [Particules](noeuds-scene.md#particules-particlenode) | `ParticleNode` | Un petit système de particules : fumée, feu, neige, étincelles… Pour de grandes quantités, prends un [GpuParticleNode](noeuds-scene.md#grains-gpuparticlenode). Une entrée à -1 prend la valeur du modèle : voir [les particules](../guide/particules.md#les-régler-en-direct). |
 | [Plan de caméra](noeuds-scene.md#plan-de-caméra-shotnode) | `ShotNode` | Un plan de caméra : une place, un mouvement et une durée calée sur la musique. Voir [les plans](../guide/cameras.md#les-plans). |
@@ -82,6 +85,7 @@ Catégorie **Scène** du menu. [Voir la page](noeuds-scene.md).
 | [Suite de textures](noeuds-scene.md#suite-de-textures-texturecyclenode) | `TextureCycleNode` | Une liste de textures qui défile, à la main, au tempo ou au son. |
 | [Texte 3D](noeuds-scene.md#texte-3d-textnode) | `TextNode` | Un titre en lettres solides, que l'on éclaire et que l'on anime. Voir [un titre en relief](../guide/essaims-formes.md#un-titre-en-relief). |
 | [Texture](noeuds-scene.md#texture-texturenode) | `TextureNode` | Pose une texture sur un objet 3D. Si plusieurs textures ou matières sont reliées au même objet, la dernière reliée l'emporte. |
+| [Tunnel](noeuds-scene.md#tunnel-tunnelnode) | `TunnelNode` | Un tunnel sans fin autour de la vue. Il avance en battements, tourne, se divise, et ses parois portent une vidéo, une image ou un texte. |
 
 ## Les déformations et les textures
 
@@ -93,6 +97,7 @@ Catégorie **Effets** du menu. [Voir la page](noeuds-effets.md).
 | [Déformation](noeuds-effets.md#déformation-deformnode) | `DeformNode` | Tord, coupe, fait fondre ou éclater l'objet relié, avec la musique. Voir [déformer un objet](../guide/essaims-formes.md#déformer-un-objet). |
 | [Déformation Perlin](noeuds-effets.md#déformation-perlin-perlinfxnode) | `PerlinFxNode` | Déforme un objet 3D avec un bruit de Perlin : bosses, pointes, respiration. C'est l'effet signature de BBFx. |
 | [Feedback](noeuds-effets.md#feedback-texturefeedbacknode) | `TextureFeedbackNode` | Garde l'image précédente et la redessine en la zoomant, la tournant ou la décalant : traînées et tunnels. |
+| [Fluide](noeuds-effets.md#fluide-fluidnode) | `FluidNode` | Un vrai fluide, calculé par la carte graphique : encre sur du papier, fumée, peinture épaisse ou huile. La musique ouvre ses jets, un film le pousse, une image ou un mot y fond puis se reforme. |
 | [Mélange de textures](noeuds-effets.md#mélange-de-textures-textureblendnode) | `TextureBlendNode` | Mélange deux textures A et B à travers un masque, avec défilement, rotation et taille pour chacune. C'est le « TextureFader » de 2006. Si une image manque, le nœud affiche `texture not found` avec son nom et garde l'image d'avant. |
 | [Noir et blanc](noeuds-effets.md#noir-et-blanc-grayscalenode) | `GrayscaleNode` | Fabrique une copie en noir et blanc d'une image ou d'une vidéo. |
 | [Shader](noeuds-effets.md#shader-shaderfxnode) | `ShaderFxNode` | Applique un shader livré ou écrit par toi à un objet 3D. Il passe par-dessus la matière et les images de l'objet. Chaque réglage décimal du shader devient une entrée du nœud. |
@@ -154,8 +159,10 @@ Catégorie **Vidéo** du menu. [Voir la page](noeuds-video.md).
 
 | Nœud | Nom technique | Rôle |
 |---|---|---|
+| [Caméra en direct](noeuds-video.md#caméra-en-direct-livecameranode) | `LiveCameraNode` | L'image d'une caméra branchée au PC, une webcam par exemple. Elle ne s'allume qu'avec ton accord ; sans caméra, un film prend sa place. |
 | [Découpe de vidéo](noeuds-video.md#découpe-de-vidéo-videoslicernode) | `VideoSlicerNode` | Ne joue qu'un morceau d'une vidéo, ou suit une position donnée par une manette ou un curseur (scratch). |
 | [Fondu entre vidéos](noeuds-video.md#fondu-entre-vidéos-videocrossfadenode) | `VideoCrossfadeNode` | Passe en fondu d'une vidéo à une autre. Avec une seule vidéo reliée, elle sert des deux côtés. |
+| [Silhouette](noeuds-video.md#silhouette-silhouettenode) | `SilhouetteNode` | Sépare une personne du décor dans l'image d'une caméra ou d'un film, et mesure ses gestes. Sans modèle d'intelligence artificielle. |
 | [Vidéo](noeuds-video.md#vidéo-theoraclipnode) | `TheoraClipNode` | Lit une vidéo (.ogv ou .ogg) et en fait une matière. Voir [la vidéo](../guide/video.md). |
 | [Vidéothèque](noeuds-video.md#vidéothèque-videolibrarynode) | `VideoLibraryNode` | Une liste de vidéos dont on change en direct. |
 

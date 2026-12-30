@@ -86,4 +86,4 @@ Pour un premier essai plus court, choisis **Une section** et **720p**.
 
 - Comprendre les liens entre les nœuds : [ton premier visuel](premier-visuel.md), puis [le graphe](../guide/graphe.md).
 - Ajouter des plans de caméra : [les caméras](../guide/cameras.md#les-plans).
-- Voir comment les huit shows sont faits : **Comment c'est fait**, dans la [galerie](galerie.md).
+- Voir comment les dix shows sont faits : **Comment c'est fait**, dans la [galerie](galerie.md).

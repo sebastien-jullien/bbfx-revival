@@ -63,6 +63,7 @@ void SettingsManager::load(const std::string& path) {
             mSettings.enabledPlugins.clear();
             for (auto& p : j["enabledPlugins"]) mSettings.enabledPlugins.push_back(p);
         }
+        mSettings.cameraProjects = j.value("cameraProjects", mSettings.cameraProjects);
         if (j.contains("pluginsLastScanAt")) mSettings.pluginsLastScanAt = j["pluginsLastScanAt"];
         if (j.contains("communityCacheTTL")) mSettings.communityCacheTTL = j["communityCacheTTL"];
         if (j.contains("commandPortEnabled")) mSettings.commandPortEnabled = j["commandPortEnabled"];
@@ -102,6 +103,7 @@ void SettingsManager::save() const {
         j["lastProjectPath"] = mSettings.lastProjectPath;
         j["recentProjects"] = mSettings.recentProjects;
         j["enabledPlugins"] = mSettings.enabledPlugins;
+        j["cameraProjects"] = mSettings.cameraProjects;
         j["pluginsLastScanAt"] = mSettings.pluginsLastScanAt;
         j["communityCacheTTL"] = mSettings.communityCacheTTL;
         j["commandPortEnabled"] = mSettings.commandPortEnabled;

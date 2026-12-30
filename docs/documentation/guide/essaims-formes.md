@@ -10,6 +10,11 @@ Ces nœuds fabriquent de la matière qui bouge en musique : des milliers d'objet
 | des rubans de lumière | un nœud **Rubans** |
 | des gouttes de métal, une fractale, un corail | un nœud **Forme sculptée** |
 | un objet qui se tord, fond ou éclate | un nœud **Déformation**, relié à l'objet |
+| un conduit sans fin | un nœud [Tunnel](tunnels.md) |
+| un décor sans fin | un nœud [Monde sans fin](mondes.md) |
+| de l'encre, de la fumée, de l'huile | un nœud [Fluide](fluides.md) |
+| un lieu ou un film en points | un nœud **Grains** et un [nuage de points](nuages-points.md) |
+| des formes nettes, comme sur une affiche | un nœud [Formes à plat](formes-plates.md) |
 
 ## Les faire suivre la musique
 
@@ -81,7 +86,7 @@ Un nœud **Grains** calcule jusqu'à 500 000 grains sur la carte graphique. Pour
 | **Grain**, **Traînée** | La taille d'un grain, et sa traînée. |
 | **Aspect** | **Lumière** s'additionne, **Poussière** recouvre, **Perles** donne de petites billes éclairées. |
 
-Relie un objet à **Source** pour qu'elles en naissent, ou à **Point d'attraction** pour qu'elles tournent autour.
+Relie un objet à **Source** pour qu'elles en naissent, ou à **Point d'attraction** pour qu'elles tournent autour. Pour dessiner un lieu relevé en 3D, ou un film en relief, voir [les nuages de points](nuages-points.md).
 
 ## Un titre en relief
 

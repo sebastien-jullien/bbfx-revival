@@ -9,6 +9,8 @@ namespace bbfx {
 const std::vector<LookSetting>& lookSettings() {
     static const std::vector<LookSetting> settings = {
         {"exposure",        trLater("Exposure"),       1.0f,  0.0f, 8.0f, trLater("Brightness before the film curve")},
+        {"light",           trLater("Overall light"),  1.0f,  0.0f, 1.0f, trLater("Dims the whole picture, colors unchanged: link a fader")},
+        {"exact",           trLater("Exact colors"),   0.0f,  0.0f, 1.0f, trLater("1: colors exactly as painted, for flat graphics. No film curve, no mood, no vignette")},
         {"auto_exposure",   trLater("Auto exposure"),  0.0f,  0.0f, 1.0f, trLater("How much the exposure follows the brightness of the image")},
         {"bloom",           trLater("Glow"),           0.35f, 0.0f, 2.0f, trLater("Light spilling around the brightest parts")},
         {"bloom_threshold", trLater("Glow threshold"), 1.0f,  0.0f, 8.0f, trLater("Only what is brighter than this glows")},

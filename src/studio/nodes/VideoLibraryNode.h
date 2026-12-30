@@ -32,6 +32,7 @@ public:
     ~VideoLibraryNode() override = default;
 
     void update() override;
+    void restartAt(double seconds) override;
     void cleanup() override;
     std::string getTypeName() const override { return "VideoLibraryNode"; }
 

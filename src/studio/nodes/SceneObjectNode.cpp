@@ -1,9 +1,12 @@
 #include "SceneObjectNode.h"
 #include "../../core/Language.h"
 #include "../../core/Preload.h"
+#include "../../media/MeshImporter.h"
 #include "../../core/Meter.h"
 #include "Covering.h"
+#include "FacesNode.h"
 #include "Placed.h"
+#include "../render/LaidPicture.h"
 #include "../render/Matter.h"
 #include "../../fx/Picture.h"
 #include "../../fx/ShaderFxNode.h"
@@ -41,6 +44,8 @@ SceneObjectNode::SceneObjectNode(const std::string& name, Ogre::SceneManager* sc
     ParamDef meshDef;
     meshDef.name = "mesh_file"; meshDef.label = "Mesh"; meshDef.type = ParamType::MESH;
     meshDef.stringVal = "geosphere4500.mesh";
+    meshDef.fileFilter = MeshImporter::kFiles;
+    meshDef.tooltip = "A model that comes with BBFx, by its name, or a 3D file of yours: obj, glb, fbx... Links and settings stay";
     mSpec.addParam(meshDef);
 
     ParamDef matDef;
@@ -114,12 +119,12 @@ void SceneObjectNode::createDefaultObject() {
     std::string id = std::to_string(++sSceneObjCounter);
     std::string meshName = "geosphere4500.mesh";
     auto* meshParam = mSpec.getParam("mesh_file");
-    if (meshParam && !meshParam->stringVal.empty()) meshName = meshParam->stringVal;
+    if (meshParam && !meshParam->stringVal.empty()) meshName = MeshImporter::meshOf(meshParam->stringVal);
     mSceneNode = mScene->getRootSceneNode()->createChildSceneNode(getName() + "_sn_" + id);
     Meter::own(*mSceneNode, *this);
     mSceneNode->getUserObjectBindings().setUserAny(kObjectMark, Ogre::Any(true));
     mHolder = mScene->getRootSceneNode();
-    if (!isMeshReady(meshName)) return;         // `update` le posera
+    if (meshName.empty() || !isMeshReady(meshName)) return;         // `update` le posera
     mCurrentMesh = meshName;
 
     try {
@@ -161,7 +166,7 @@ std::string SceneObjectNode::wantedMesh() const {
         if (!sources.empty()) return mCurrentMesh;   // rien de prêt : on garde ce qui est affiché
     }
     const auto* param = mSpec.getParam("mesh_file");
-    return param ? param->stringVal : std::string();
+    return param ? MeshImporter::meshOf(param->stringVal) : std::string();
 }
 
 void SceneObjectNode::update() {
@@ -382,9 +387,13 @@ void SceneObjectNode::dress() {
     // Un shader se pose par-dessus : ce qu'il couvre est d'abord remis, puis il reçoit son image.
     auto* shader = ShaderFxNode::wornBy(*this);
     const std::string over = shader ? shader->getMaterial()->getName() : std::string();
-    const bool changed = over != mShader || (shader && mShaderVersion != mEntityVersion);
+    // Des images par face se posent sur l'habit choisi ; quand elles partent, il revient.
+    auto* faces = shader ? nullptr : FacesNode::wornBy(*this);
+    const std::string facesName = faces ? faces->getName() : std::string();
+    const bool changed = over != mShader || (shader && mShaderVersion != mEntityVersion) || facesName != mFaces;
     mShader = over;
     mShaderVersion = mEntityVersion;
+    mFaces = facesName;
     if (const auto picture = linkedPicture(*this, "material_source"); !picture.empty()) {
         if (!mPainted) {
             mPainted = std::make_unique<OwnMatter>("BBFx/PlainMatter");
@@ -402,6 +411,7 @@ void SceneObjectNode::dress() {
         }
         mPaintedVersion = mEntityVersion;
         mPaintedPart = part;
+        if (faces) faces->paint(*this, chosen);
         return;
     }
     if (changed || chosen != mCurrentMaterial || mPainted) {
@@ -412,6 +422,7 @@ void SceneObjectNode::dress() {
         }
     }
     mPainted.reset();
+    if (faces) faces->paint(*this, chosen);
 }
 
 /// Une matière choisie couvre tout l'objet ; sans choix, chaque partie retrouve celle du maillage.
@@ -425,39 +436,10 @@ void SceneObjectNode::wearOwnMaterials(Ogre::Entity& entity, const std::string& 
 }
 
 void SceneObjectNode::layPicture() {
-    const auto& place = mSpec.getParam("picture_place")->stringVal;
-    const auto& bounds = getEntity()->getWorldBoundingBox(true);
-    const auto whole = bounds.isFinite() ? bounds.getSize() : Ogre::Vector3(1.0f);
-    const float asked = valueOf(*this, "picture_size"), size = asked > 0.0f ? asked : std::max({whole.x, whole.y, whole.z, 0.01f});
-    const float repeat = std::max(valueOf(*this, "picture_repeat"), 0.01f);
-    auto& material = *mPainted->get();
-    matter::set(material, "laid", {place == "projected" ? 1.0f : place == "wrapped" ? 2.0f : 0.0f, size, 0.0f, 0.0f});
-    matter::set(material, "tiles", {repeat, repeat, 0.0f, 0.0f});
-    if (place != "projected") return;
-
-    // Du monde vers l'image : vue de face, ou depuis le projecteur relié. L'image garde ses proportions.
-    const auto texture = Ogre::TextureManager::getSingleton().getByName(linkedPicture(*this, "material_source"), Ogre::RGN_AUTODETECT);
-    const float shape = texture && texture->getHeight() ? static_cast<float>(texture->getWidth()) / texture->getHeight() : 1.0f;
-    const auto middle = bounds.isFinite() ? bounds.getCenter() : mSceneNode->_getDerivedPosition();
-    Ogre::Matrix4 from = Ogre::Matrix4::ZERO;
-    const auto lamp = linkedPlace(*this, "projector");
-    const auto row = [&from](int line, const Ogre::Vector3& way, float rest) { for (int i = 0; i < 3; ++i) from[line][i] = way[i]; from[line][3] = rest; };
-    if (lamp && (*lamp - middle).length() > 0.01f) {
-        auto ahead = middle - *lamp;
-        const float distance = ahead.normalise(), open = distance / size;
-        auto right = ahead.crossProduct(std::abs(ahead.y) > 0.99f ? Ogre::Vector3::UNIT_Z : Ogre::Vector3::UNIT_Y);
-        right.normalise();
-        const auto up = right.crossProduct(ahead);
-        const auto across = right * open + ahead * 0.5f, down = up * -open * shape + ahead * 0.5f;
-        row(0, across, -across.dotProduct(*lamp));
-        row(1, down, -down.dotProduct(*lamp));
-        row(3, ahead, -ahead.dotProduct(*lamp));
-    } else {
-        row(0, Ogre::Vector3(1.0f / size, 0.0f, 0.0f), 0.5f - middle.x / size);
-        row(1, Ogre::Vector3(0.0f, -shape / size, 0.0f), 0.5f + middle.y * shape / size);
-        from[3][3] = 1.0f;
-    }
-    mPainted->pass()->getFragmentProgramParameters()->setNamedConstant("laidFrom", from);
+    LaidPicture laid{mSpec.getParam("picture_place")->stringVal, linkedPicture(*this, "material_source"), getEntity()->getWorldBoundingBox(true),
+                     linkedPlace(*this, "projector"), valueOf(*this, "picture_size"), std::max(valueOf(*this, "picture_repeat"), 0.01f)};
+    if (!laid.bounds.isFinite()) laid.bounds = Ogre::AxisAlignedBox(mSceneNode->_getDerivedPosition() - 0.5f, mSceneNode->_getDerivedPosition() + 0.5f);
+    laid.on(*mPainted);
 }
 
 void SceneObjectNode::onLinkChanged() {

@@ -16,7 +16,7 @@ class AnimationPort;
 /// Nom de la texture que montre le nœud relié à cette entrée : vidéo, bruit, spectre, mélange…
 /// Vide si rien n'est relié ou si le nœud n'a pas encore d'image.
 std::string linkedPicture(const AnimationNode& node, const char* port);
-/// Vrai si l'image reliée à cette entrée laisse voir au travers : une vidéo dont une couleur est retirée.
+/// Vrai si l'image reliée à cette entrée laisse voir au travers : une vidéo dont une couleur est retirée, un fluide sans fond, une silhouette.
 bool linkedSeeThrough(const AnimationNode& node, const char* port);
 /// La même question pour un nœud donné.
 std::string pictureOf(const AnimationNode& node);

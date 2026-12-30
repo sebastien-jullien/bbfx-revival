@@ -10,6 +10,7 @@ uniform float temperature, tint, contrast, saturation;
 uniform vec3 shadows, mids, lights;
 uniform float moodContrast, moodSaturation, fade;
 uniform float tableAmount;
+uniform float exact;                    // 1: colours exactly as painted, without exposure, film curve, mood nor vignette
 in vec2 uv;
 out vec4 fragColor;
 
@@ -30,10 +31,12 @@ void main() {
         vec2 shift = c * dot(c, c) * aberration * 0.05;
         color = vec3(textureLod(colorTex, uv - shift, 0.0).r, textureLod(colorTex, uv, 0.0).g, textureLod(colorTex, uv + shift, 0.0).b);
     } else color = textureLod(colorTex, uv, 0.0).rgb;
+    vec3 painted = color + (bloom > 0.0 ? textureLod(bloomTex, uv, 0.0).rgb * bloom : vec3(0.0));
     color *= exposure * textureLod(exposureTex, vec2(0.5), 0.0).r;
     if (bloom > 0.0) color += textureLod(bloomTex, uv, 0.0).rgb * bloom;
     vec2 v = c * vec2(aspect / 1.6, 1.0);
-    color *= mix(1.0, 1.0 / pow(1.0 + 2.2 * dot(v, v), 2.0), vignette);
+    float dim = 1.0 + 2.2 * dot(v, v);
+    color *= mix(1.0, 1.0 / (dim * dim), vignette);
     color *= vec3(1.0 + 0.28 * temperature + 0.08 * tint, 1.0 - 0.14 * tint, 1.0 - 0.28 * temperature + 0.08 * tint);
 
     // Very strong colours turn white, as on film, instead of sticking to one primary.
@@ -50,5 +53,5 @@ void main() {
         float size = float(textureSize(tableTex, 0).x);
         color = mix(color, texture(tableTex, clamp(color, 0.0, 1.0) * (size - 1.0) / size + 0.5 / size).rgb, tableAmount);
     }
-    fragColor = vec4(color, 1.0);
+    fragColor = vec4(mix(color, toScreen(min(painted, vec3(1.0))), exact), 1.0);
 }

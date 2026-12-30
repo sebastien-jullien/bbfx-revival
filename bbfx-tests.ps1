@@ -29,7 +29,7 @@ param(
     [string[]]$Only = @(),
     [switch]$Build,
     [int]$Parallel = 3,
-    [int]$Limit = 2400,        # durée maximale d'une suite, en secondes : « matrix » en prend 1 500 en Debug
+    [int]$Limit = 5400,        # durée maximale d'une suite, en secondes : « matrix » en prend 2 100 en Debug
     [string]$BuildDir = "",    # dossier de compilation commun, à la place de build\windows-*
     [string]$OutDir = ""
 )
@@ -42,9 +42,10 @@ $Suites36 = "music", "score", "scene", "export", "light", "many", "clips", "pack
 $Suites361 = "safety", "files", "projection", "arrivals", "rate", "repaired"
 $Suites362 = "picture", "keyboard"
 $Suites370 = "language", "assistant", "answers"
-$French  = "ui", "shortcuts", "studio", "answers"       # rejouées avec l'interface en français, sous le nom « ui-fr »
-$Alone   = @("scene", "clips", "video", "clock", "speed", "arrivals", "rate")       # ces suites mesurent des durées : rien d'autre ne tourne en même temps
-$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + $Suites370 + @($French | ForEach-Object { "$_-fr" }) + @("texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact")
+$Suites380 = "tunnel", "fluid", "camera", "points", "worlds", "graphic", "volumes"
+$French  = "ui", "shortcuts", "studio", "answers", "camera"       # rejouées avec l'interface en français, sous le nom « ui-fr »
+$Alone   = @("scene", "clips", "video", "clock", "speed", "arrivals", "rate", "camera")       # ces suites mesurent des durées : rien d'autre ne tourne en même temps
+$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + $Suites370 + $Suites380 + @($French | ForEach-Object { "$_-fr" }) + @("texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact")
 $Only    = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 foreach ($name in $Only) {
     if ($Stages -notcontains $name) { Write-Host "Étape inconnue : $name. Étapes : $($Stages -join ', ')"; exit 1 }
@@ -83,7 +84,7 @@ function Start-Run($cfg, $name, $exe, $arguments, $environment = @{}, $userDir =
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     if (-not $userDir) { $userDir = Join-Path $folder "user" }
-    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; BBFX_LANGUAGE = "en"; TEMP = $folder; TMP = $folder }
+    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; BBFX_CAMERA = "off"; BBFX_LANGUAGE = "en"; TEMP = $folder; TMP = $folder }
     # Chaque essai a son port de commande : ni un Studio ouvert ni un autre essai ne le gênent. L'étape « port » contrôle le vrai.
     $script:lastPort = 33300 + ($script:lastPort + 1) % 200
     $values.BBFX_COMMAND_PORT = if ($name -eq "port") { 33195 } else { $script:lastPort }
@@ -393,9 +394,9 @@ foreach ($cfg in $Configs) {
     # Une suite et sa reprise en français ne tournent jamais ensemble : elles se servent des mêmes ports (un seul BBFx mène un spectacle par PC).
     $waiting = New-Object System.Collections.Generic.List[object]
     if (Test-Wanted "autotest") { $waiting.Add(@("autotest", "lua/dbg_autotest.lua", @{})) }
-    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 + $Suites370 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
+    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 + $Suites370 + $Suites380 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
         if ($suite -in "speed", "rate" -and $cfg -eq "Debug") { continue }        # une version Debug est lente par nature
-        $runner = if ($Suites370 -contains $suite) { "lua/tests/run_v370.lua" } elseif ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
+        $runner = if ($Suites380 -contains $suite) { "lua/tests/run_v380.lua" } elseif ($Suites370 -contains $suite) { "lua/tests/run_v370.lua" } elseif ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
         if (Test-Wanted $suite) { $waiting.Add(@($suite, $runner, @{ BBFX_TESTS = $suite })) }
         if ($French -contains $suite -and (Test-Wanted "$suite-fr")) { $waiting.Add(@("$suite-fr", $runner, @{ BBFX_TESTS = $suite; BBFX_LANGUAGE = "fr" })) }
     }

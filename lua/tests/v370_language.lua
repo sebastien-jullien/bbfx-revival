@@ -128,7 +128,10 @@ return T.parts {
                 local english, french = dbg.gallery_find(pair[1]), dbg.gallery_find(pair[2])
                 T.check("LNG-060 « " .. pair[1] .. " » trouve des contenus", #english > 0)
                 if pair[1] ~= "light" then
-                    T.equal("LNG-060 « " .. pair[2] .. " » trouve les mêmes", table.concat(french, ", "), table.concat(english, ", "))
+                    -- Une recherche prend aussi les mots qui commencent de même : « feu » trouve « feuille ».
+                    local shown, lost = ", " .. table.concat(french, ", ") .. ", ", {}
+                    for _, title in ipairs(english) do if not shown:find(", " .. title .. ", ", 1, true) then lost[#lost + 1] = title end end
+                    T.equal("LNG-060 « " .. pair[2] .. " » trouve les mêmes", table.concat(lost, ", "), "")
                 else
                     T.check("LNG-060 « " .. pair[2] .. " » aussi", #french > 0)
                 end

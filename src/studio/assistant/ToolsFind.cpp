@@ -11,6 +11,7 @@
 #include "../render/Surroundings.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -26,6 +27,12 @@ namespace {
 // ── Contenus ──
 
 struct Item { std::string kind, name, title, about, words; };
+
+/// Un titre qui redit seulement le nom : « Analog Tape » pour analog_tape.
+bool sameWords(const std::string& name, const std::string& title) {
+    const auto plain = [](unsigned char c) { return c == '_' ? ' ' : static_cast<char>(std::tolower(c)); };
+    return std::ranges::equal(name, title, {}, plain, plain);
+}
 
 /// Ce qu'on trouve sur le disque et dans les ressources, par sorte. Les contenus écrits en Lua sont à part.
 std::vector<Item> plainItems(const std::string& kind) {
@@ -86,15 +93,16 @@ Outcome findContent(const Desk& desk, const json& args) {
             return Reply::done("Nothing matches \"" + text + "\"" + (kind.empty() ? "" : " among the kind \"" + kind + "\"") + ". Try other words, or list a whole kind with an empty text.");
         std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
         std::string out = std::format("{} found, the best first (kind, exact name, what it is):\n", found.size());
-        const std::size_t most = text.empty() ? 120 : 40;
-        for (std::size_t i = 0; i < found.size() && i < most; ++i) {
-            const auto& item = *found[i].second;
+        const std::size_t most = text.empty() ? 200 : 40;
+        std::size_t given = 0;
+        for (; given < found.size() && given < most && out.size() < 7600; ++given) {
+            const auto& item = *found[given].second;
             std::string line = "- " + item.kind + " \"" + item.name + '"';
-            if (!item.title.empty() && item.title != item.name) line += ", titled \"" + item.title + '"';
+            if (!item.title.empty() && !sameWords(item.name, item.title)) line += ", titled \"" + item.title + '"';
             if (!item.about.empty()) line += ": " + item.about;
             addLine(out, line);
         }
-        if (found.size() > most) addLine(out, std::format("and {} more: add words to see them.", found.size() - most));
+        if (found.size() > given) addLine(out, std::format("and {} more: add words to see them.", found.size() - given));
         return Reply::done(out);
     });
 }

@@ -211,6 +211,8 @@ void BillboardLayerNode::applyMaterial(const std::string& name, bool live) {
         mOwnsClone = true;
     }
     mCurrentMaterialName = name;
+    mPrevAlpha = -1.0f;                 // une matière neuve n'a encore ni l'opacité ni la transparence voulues
+    mOpenGround = false;
     if (mBillboardSet) mBillboardSet->setMaterialName(mClonedMaterial->getName());
 }
 
@@ -264,6 +266,11 @@ void BillboardLayerNode::update() {
 
     float alpha = in.at("alpha")->getValue();
     if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
+    if (const bool open = mOwnsClone && linkedSeeThrough(*this, "material_source"); mClonedMaterial && open != mOpenGround) {
+        setOpenGround(*mClonedMaterial, open);
+        mOpenGround = open;
+        mPrevAlpha = -1.0f;
+    }
     if (mClonedMaterial && alpha != mPrevAlpha) {
         setUnlitOpacity(*mClonedMaterial, alpha);
         mPrevAlpha = alpha;

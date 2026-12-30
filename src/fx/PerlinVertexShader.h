@@ -16,6 +16,7 @@ public:
     void setDisplacement(float v) { displacement = v; }
     void setDensity(float v) { density = v; }
     void setTimeDensity(float v) { timeDensity = v; }
+    void setTime(float seconds) { time = seconds; }
 
 protected:
     float time = 0.0f;

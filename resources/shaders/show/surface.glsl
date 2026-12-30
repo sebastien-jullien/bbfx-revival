@@ -73,7 +73,12 @@ vec3 lit(Surface s, vec2 pixel) {
         one *= light * PI;
         // The shadow last, and only where the lamp shows.
         int slot = int(uLightMore[i].y);
-        if (slot >= 0 && dot(one, vec3(1.0)) > 2e-4) one *= shadowAt(slot, s.at + s.normal * (0.05 + 0.25 * (1.0 - nl)), turn, 12, slot == 0 ? 3.5 : 5.0);
+        if (slot >= 0 && dot(one, vec3(1.0)) > 2e-4) {
+            // Read from above the surface, by as much as the soft edge is wide there: otherwise a slanted ground shades itself.
+            float wide = slot == 0 ? 3.5 : 5.0;
+            float above = max(0.25 * (1.0 - nl), (wide + 1.0) * shadowTexel(i, s.at) * sqrt(1.0 - min(nl * nl, 1.0)));
+            one *= shadowAt(slot, s.at + s.normal * (0.05 + above), turn, 12, wide);
+        }
         result += one;
     }
     return result;

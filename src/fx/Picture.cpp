@@ -69,7 +69,8 @@ bool linkedSeeThrough(const AnimationNode& node, const char* port) {
         if (!source || pictureOf(*source).empty()) continue;
         const auto* spec = source->getParamSpec();
         const auto* key = spec ? spec->getParam("key") : nullptr;
-        return key && key->type == ParamType::ENUM && key->stringVal != "none";
+        const auto* open = spec ? spec->getParam("see_through") : nullptr;
+        return (key && key->type == ParamType::ENUM && key->stringVal != "none") || (open && open->type == ParamType::BOOL && open->boolVal);
     }
     return false;
 }

@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:11Z",
+  "created": "2026-12-30T05:56:50Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -198,7 +198,7 @@
         "params": {
           "crane_amplitude": 60.0,
           "crane_radius": 200.0,
-          "crane_speed": 0.6000000238418579,
+          "crane_speed": 0.4000000059604645,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
           "fly_axis": 2,
@@ -220,7 +220,7 @@
           "crane_speed": 0.4000000059604645,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.017180200666189194,
+          "dt": 0.016453899443149567,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -282,7 +282,7 @@
           "position.z": -90.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.21072083711624146,
+          "rotation.y": 0.18030066788196564,
           "rotation.z": 0.0,
           "scale.x": 0.30000001192092896,
           "scale.y": 0.30000001192092896,
@@ -372,7 +372,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.21072083711624146,
+          "a": 0.18030066788196564,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -398,7 +398,7 @@
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 37.929752349853516,
+          "hue_shift": 32.45412063598633,
           "saturation": 1.0
         },
         "position": {
@@ -421,7 +421,7 @@
           "brightness": 1.2999999523162842,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 37.929752349853516,
+          "hue_shift": 32.45412063598633,
           "saturation": 1.0
         },
         "position": {
@@ -476,7 +476,7 @@
           "position.z": -30.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.21072083711624146,
+          "rotation.y": 0.18030066788196564,
           "rotation.z": 0.0,
           "scale.x": 0.30000001192092896,
           "scale.y": 0.30000001192092896,
@@ -629,13 +629,11 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {
-          "target_entity": "column"
-        },
+        "params": {},
         "ports": {
           "density": 3.0,
           "displacement": 0.20000000298023224,
-          "dt": 0.017180200666189194,
+          "dt": 0.016453899443149567,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 0.800000011920929
@@ -659,13 +657,11 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {
-          "target_entity": "cube"
-        },
+        "params": {},
         "ports": {
           "density": 4.0,
           "displacement": 0.30000001192092896,
-          "dt": 0.017180200666189194,
+          "dt": 0.016453899443149567,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.6699999570846558
@@ -773,13 +769,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "model": "linked",
-          "target_entity": "knot"
+          "model": "linked"
         },
         "ports": {
           "amplitude": 4.0,
           "axis": 1.0,
-          "dt": 0.017180200666189194,
+          "dt": 0.016453899443149567,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 0.20000000298023224,
@@ -806,13 +801,12 @@
           "mesh_dirty"
         ],
         "params": {
-          "model": "linked",
-          "target_entity": "sphere"
+          "model": "linked"
         },
         "ports": {
           "amplitude": 10.0,
           "axis": 1.0,
-          "dt": 0.017180200666189194,
+          "dt": 0.016453899443149567,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 0.07999999821186066,
@@ -831,7 +825,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:11Z",
+  "modified": "2026-12-30T05:56:50Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -991,5 +985,5 @@
     "bpm": 100.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

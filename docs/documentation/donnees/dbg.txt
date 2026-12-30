@@ -130,9 +130,12 @@ picture_size | Choisit **Taille de l'image** : `auto`, `window`, `720p`, `1080p`
 soft_outputs | Rend les sorties plus grandes que l'image qu'elles reçoivent, avec les deux tailles.
 image_stats | Mesure l'image : part occupée, luminosité, nombre de teintes, et `grain`, qui monte quand l'image est tramée.
 image_change | Mesure la différence avec l'image de l'appel précédent.
+pixels | Rend les couleurs exactes de l'image, ou d'un fichier d'image, aux places données, puis sa largeur et sa hauteur.
 blank_pictures | Rend les matières visibles dont une image manque : ce sont elles qui s'affichent en jaune et noir.
+texture_cells | Rend la couleur moyenne d'une texture, case par case, sur une grille de colonnes et de rangées.
 lockon_test | Essai : tour complet de la caméra autour d'un objet, avec huit images.
 mesh_shown | Rend le fichier 3D affiché par un objet et son nombre de sommets.
+mesh_parts | Rend les noms des parties d'un objet 3D, dans leur ordre : ce sont les faces du nœud Images par face.
 mesh_inside_out | Rend la part des faces d'un objet qui sont à l'envers.
 resources | Rend la mémoire utilisée, les textures, matières, objets 3D et shaders présents, et le nombre d'objets de la scène.
 list_files | Rend les fichiers d'un dossier qui ont une fin donnée.
@@ -174,6 +177,7 @@ video_total_frames | Nombre d'images de la vidéo.
 video_time | Position de la vidéo, en secondes.
 video_duration | Durée de la vidéo, en secondes.
 video_decoded | Nombre d'images lues dans le fichier.
+video_slow | Essai : retarde la prochaine image vidéo de ce nombre de secondes, comme sur un PC surchargé.
 video_is_reversed | Dit si la vidéo est lue à l'envers.
 video_set_reverse | Change le sens de lecture.
 video_verify_seek | Essai : compare une image atteinte directement et la même image atteinte pas à pas.
@@ -418,6 +422,7 @@ spout_disable | Arrête ce partage.
 ndi_status | Écrit l'état de l'envoi NDI.
 texture_receiver_test | Essai : dit quel moyen de partage d'image est actif.
 output_color | Rend la couleur d'un point de l'image projetée, de 0 à 1 depuis le haut à gauche.
+output_shot | Enregistre dans un fichier PNG l'image projetée par une sortie.
 ## Les panneaux, le clavier et la souris
 show_panel | Ouvre ou ferme un panneau.
 panel_visible | Dit si un panneau est ouvert.
@@ -552,6 +557,7 @@ assistant.has_page | Ouvre une page de la documentation dans BBFx et dit si elle
 assistant.safe_address | Dit si l'adresse d'un service est acceptée : `https`, ou une adresse de ce PC.
 assistant.decode | Lit un texte JSON et rend une table.
 assistant.encode | Écrit une table en JSON.
+assistant.patience | Règle le temps laissé à Claude Code ou à Codex pour répondre à une vérification, en secondes.
 tool | Demande un outil de l'assistant et rend le numéro de la demande.
 tool_reply | Rend la réponse d'un outil, ou `nil` tant qu'il n'a pas fini.
 tool_waits_for_card | Dit si un outil attend ton accord sur une carte.
@@ -602,3 +608,17 @@ other_load | Rend la part du processeur prise par les autres programmes, de 0 à
 settings_path | Rend l'emplacement du fichier de réglages.
 fault | Provoque un arrêt brutal, par une adresse interdite ou par `abort`.
 break_frame | Provoque une erreur au milieu du dessin de l'interface.
+## La caméra en direct
+camera | La table des commandes ci-dessous.
+camera.pretend | Remplace les caméras du PC par une ou deux caméras d'essai, dessinées par BBFx. `false` rend celles du PC.
+camera.plug | Branche ou débranche une caméra d'essai.
+camera.refuse | Fait échouer l'ouverture des caméras d'essai, avec ce message.
+camera.room | Règle la pièce filmée par la caméra d'essai : lumière, couleur du fond, temps d'ouverture.
+camera.person | Place quelqu'un devant la caméra d'essai. Sans valeur, la pièce est vide.
+camera.outline | Rend la part de chaque case que cette personne couvre, pour juger une silhouette.
+camera.opened | Rend le nombre d'ouvertures d'une caméra d'essai.
+camera.state | Rend les caméras trouvées, l'accord donné, celles qui filment, et si la question est à l'écran.
+camera.answer | Répond à la question de la caméra, comme ses boutons.
+camera.node | Dit ce que montre un nœud **Caméra en direct** : rien, le film ou la caméra. Rend aussi son retard.
+camera.files_since_start | Rend les images et vidéos écrites par BBFx depuis son lancement.
+camera.sent | Rend le nombre d'envois faits sur Internet.

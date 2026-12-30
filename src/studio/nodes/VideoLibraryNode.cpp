@@ -181,6 +181,16 @@ bool VideoLibraryNode::isCurrentPlaying() const {
     return mClips[mCurrentIndex].clip->isPlaying();
 }
 
+/// La vidéo choisie reste choisie ; elle reprend sa place de ce moment, comme un TheoraClipNode.
+void VideoLibraryNode::restartAt(double seconds) {
+    mBeatGrid.restart();
+    auto* clip = mClips.empty() ? nullptr : mClips[mCurrentIndex].clip.get();
+    const double duration = clip ? clip->getDuration() : 0.0;
+    if (duration <= 0.0 || !clip->isPlaying()) return;
+    clip->setReverse(false);
+    clip->setTime(static_cast<float>(std::fmod(seconds, duration)));
+}
+
 void VideoLibraryNode::update() {
     if (!mEnabled) return;
 

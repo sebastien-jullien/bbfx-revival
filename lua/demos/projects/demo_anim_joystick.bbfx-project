@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-28T07:52:10Z",
+  "created": "2026-12-30T05:56:49Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -129,12 +129,10 @@
         "outputNames": [],
         "params": {
           "animation_name": "Walk",
-          "available_animations": "Attack1, Attack2, Attack3, Backflip, Block, Climb, Crouch, Death1, Death2, HighJump, Idle1, Idle2, Idle3, Jump, JumpNoHeight, Kick, SideKick, Spin, Stealth, Walk",
-          "loop": true,
-          "target_entity": "ninja"
+          "loop": true
         },
         "ports": {
-          "dt": 0.02302820049226284,
+          "dt": 0.019708599895238876,
           "enabled": 1.0,
           "entity": 0.0,
           "play": 1.0,
@@ -177,9 +175,9 @@
           "fov": 45.0,
           "look_at": "object",
           "mode": "orbit",
-          "orbit_height": 40.0,
-          "orbit_radius": 220.0,
-          "orbit_speed": 0.5,
+          "orbit_height": 18.0,
+          "orbit_radius": 130.0,
+          "orbit_speed": 0.23999999463558197,
           "shake_intensity": 0.0,
           "target_distance": 250.0,
           "track_distance": 200.0,
@@ -191,7 +189,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.02302820049226284,
+          "dt": 0.019708599895238876,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -530,7 +528,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-28T07:52:10Z",
+  "modified": "2026-12-30T05:56:49Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -690,5 +688,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.7.0"
+  "version": "3.8.0"
 }

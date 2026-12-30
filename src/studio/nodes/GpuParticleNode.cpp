@@ -1,9 +1,13 @@
 #include "GpuParticleNode.h"
+#include "FluidNode.h"
 #include "../../core/LeftRunning.h"
 #include "../../core/Meter.h"
 #include "Placed.h"
 #include "../../core/KeptGlState.h"
 #include "../../core/Preload.h"
+#include "../../fx/Picture.h"
+#include "../render/PointCloud.h"
+#include "../render/ShadowMaterials.h"
 #include "../ToastSystem.h"
 #include "../../core/PrimitiveNodes.h"
 
@@ -24,6 +28,7 @@
 namespace bbfx {
 
 static constexpr int kWide = 1024;
+static constexpr const char* kClouds = "Point cloud (*.ply)\0*.ply\0All Files\0*.*\0";
 
 /// Tout ce dont un pas de calcul a besoin.
 struct GpuParticleNode::Step {
@@ -34,11 +39,18 @@ struct GpuParticleNode::Step {
     Ogre::Quaternion facing;
     float flow, flowSize, flowSpeed, swirl, pull, gravity, blow, drag;
     float hold, passage;
+    float foot = -0.5f;             // bas de la forme, qu'atteint ce qui tombe
     Ogre::Matrix4 shapeFrom;        // d'une forme de taille 1 au monde
+    Ogre::Vector3 place = Ogre::Vector3::ZERO;          // centre de la feuille d'un fluide relié
+    Ogre::Vector4 carried = Ogre::Vector4::ZERO;        // fermeté, hauteur, largeur sur hauteur
+    GLuint current = 0;
+    Ogre::Vector4 live = Ogre::Vector4::ZERO;           // 1 : l'image reliée est la première forme, la seconde ; largeur et hauteur de cette image, la plus grande vaut 1
+    Ogre::Vector4 undone = Ogre::Vector4::ZERO;         // part défaite, façon, relief, demi-largeur de la forme
+    GLuint picture = 0;
 };
 
 GpuParticleNode::GpuParticleNode(const std::string& name, Ogre::SceneManager* scene) : AnimationNode(name), mScene(scene) {
-    const std::vector<std::string> shapes = {"none", "model", "text", "picture"};
+    const std::vector<std::string> shapes = {"none", "model", "text", "picture", "linked picture", "cloud"};
     NodeSettings(*this, mSpec)
         .count("count", "Particles", 100000, 100, kMost)
         .choice("birth", "Born from", "sphere", {"point", "sphere", "ring", "disc", "box", "shape", "spiral"}, "Shape: from the first shape below. Spiral: the arms of a galaxy")
@@ -55,9 +67,14 @@ GpuParticleNode::GpuParticleNode(const std::string& name, Ogre::SceneManager* sc
         .text("words", "Text", "BBFX")
         .text("font", "Font", "Anton-Regular.ttf", "A font of the pack, or the path of a .ttf or .otf file")
         .text("shape_picture", "Shape picture", "", "The particles gather on its light parts", ParamType::TEXTURE)
+        .link("material_source", "Link a video, a camera or a fluid: with the shape Linked picture, each particle holds one point of it")
+        .number("relief", "Relief", 0.0f, -2.0f, 2.0f, "Pictures: how far the light parts come forward, compared to their size")
+        .number("leave_out", "Leave out the dark", 0.06f, 0.0f, 1.0f, "Linked picture: what is darker than this shows no particle")
         .number("shape_size", "Shape size", 60.0f, 1.0f, 500.0f)
         .number("passage", "Passage", 0.0f, 0.0f, 1.0f, "0: first shape. 1: second shape")
         .number("hold", "Hold", 0.8f, 0.0f, 1.0f, "How firmly they keep to the shape. 0: they are let go")
+        .number("undo", "Undo", 0.0f, 0.0f, 1.0f, "Takes the shape apart, then puts it back together: link a knob or a kick")
+        .choice("undo_as", "Undone by", "wind", {"wind", "burst", "fall"}, "Wind: blown away from one side to the other. Burst: thrown all around. Fall: it collapses")
         .number("flow", "Flow", 8.0f, 0.0f, 100.0f, "Carries them like smoke in the air")
         .number("flow_size", "Flow size", 30.0f, 1.0f, 200.0f, "Size of the eddies")
         .number("flow_speed", "Flow speed", 0.3f, 0.0f, 4.0f)
@@ -68,15 +85,26 @@ GpuParticleNode::GpuParticleNode(const std::string& name, Ogre::SceneManager* sc
         .number("blow", "Blow", 0.0f, 0.0f, 1.0f, "Every rise throws the particles away: link a kick")
         .number("blow_force", "Blow force", 60.0f, 0.0f, 400.0f)
         .number("drag", "Drag", 1.0f, 0.0f, 10.0f, "How fast they slow down")
+        .link("current_source", "Link a fluid: its current carries the particles")
+        .number("current", "Current", 1.0f, 0.0f, 4.0f, "How firmly the fluid holds them")
+        .number("current_size", "Current size", 80.0f, 1.0f, 1000.0f, "Height of the fluid in the scene; its centre is Position")
         .number("grain", "Grain", 0.35f, 0.01f, 10.0f, "Size of a particle")
         .number("trail", "Trail", 0.0f, 0.0f, 0.5f, "Stretches them along their path, in seconds")
-        .choice("look", "Look", "light", {"light", "dust", "beads"}, "Light adds up. Dust covers. Beads are small lit balls")
+        .choice("look", "Look", "light", {"light", "dust", "beads", "points"}, "Light adds up. Dust covers. Beads are small lit balls. Points are sharp, and keep their size from near and far")
+        .number("point_size", "Point size", 2.0f, 1.0f, 40.0f, "Look Points: in pixels, on a picture 1080 pixels high")
         .choice("color_by", "Color by", "age", {"age", "speed", "shape", "chance"}, "Shape: the colors of the model or of the picture")
         .color("color", "Color", Ogre::ColourValue(0.4f, 0.7f, 1.0f))
         .color("second", "Second color", Ogre::ColourValue(1.0f, 0.3f, 0.6f))
         .number("glow", "Glow", 1.0f, 0.0f, 10.0f)
-        .number("opacity", "Opacity", 0.6f, 0.0f, 1.0f)
+        .number("opacity", "Opacity", 0.6f, 0.0f, 1.0f, "With the look Points: how many of them show, from none to all")
         .number("sound", "Sound", 0.0f, 0.0f, 5.0f, "The particles grow with their own note");
+    for (const auto& [param, label, file] : {std::tuple{"cloud", "Point cloud", "resources/pack/clouds/nave.ply"}, std::tuple{"second_cloud", "Second point cloud", "resources/pack/clouds/street.ply"}}) {
+        ParamDef def;
+        def.name = param; def.label = label; def.type = ParamType::STRING;
+        def.stringVal = file; def.fileFilter = kClouds;
+        def.tooltip = "3D scan in a PLY file, with its colors";
+        mSpec.addParam(def);
+    }
     ParamDef drawn;
     drawn.name = "drawn"; drawn.label = "Particles drawn"; drawn.type = ParamType::INT; drawn.readOnly = true;
     mSpec.addParam(drawn);
@@ -120,8 +148,9 @@ void GpuParticleNode::resize(int count) {
     mSpec.getParam("drawn")->intVal = count;
 }
 
-/// Calcule les points et les range en lignes de `kWide`. `flat` : une forme sans épaisseur en reçoit un peu.
-std::shared_ptr<const GpuParticleNode::Laid> GpuParticleNode::layOut(const ShapeRecipe& recipe, int count, bool flat) {
+/// Calcule les points et les range en lignes de `kWide`. `flat` : une forme sans épaisseur en reçoit un peu ; `relief` : la
+/// clarté de chaque point accompagne sa place, pour l'avancer.
+std::shared_ptr<const GpuParticleNode::Laid> GpuParticleNode::layOut(const ShapeRecipe& recipe, int count, bool flat, bool relief) {
     auto laid = std::make_shared<Laid>();
     try {
         const auto points = recipe();
@@ -135,8 +164,11 @@ std::shared_ptr<const GpuParticleNode::Laid> GpuParticleNode::layOut(const Shape
             laid->places[i * 4] = p.at.x - p.up.x * inside;
             laid->places[i * 4 + 1] = p.at.y - p.up.y * inside;
             laid->places[i * 4 + 2] = p.at.z - p.up.z * inside + (flat ? (static_cast<float>(i * 7919 % 1009) / 1009.0f - 0.5f) * 0.03f : 0.0f);
+            if (relief) laid->places[i * 4 + 3] = 0.299f * p.color.r + 0.587f * p.color.g + 0.114f * p.color.b - 0.5f;
             for (int k = 0; k < 3; ++k) laid->colors[i * 4 + k] = static_cast<std::uint8_t>(std::lround(std::clamp(p.color[k], 0.0f, 1.0f) * 255.0f));
         }
+        laid->foot = laid->wide = 0.0f;
+        for (const auto& p : points) { laid->foot = std::min(laid->foot, p.at.y); laid->wide = std::max(laid->wide, std::abs(p.at.x)); }
     } catch (const std::exception& e) {
         laid->error = e.what();
     }
@@ -144,12 +176,14 @@ std::shared_ptr<const GpuParticleNode::Laid> GpuParticleNode::layOut(const Shape
 }
 
 /// Fait calculer cette forme dans un autre fil, puis la remet à la carte. Vrai quand elle est montrée, ou qu'il ne reste qu'à la montrer (`settle`).
-bool GpuParticleNode::prepare(Shape& shape, const std::string& kind, const char* model, int count) {
+bool GpuParticleNode::prepare(Shape& shape, const std::string& kind, bool second, int count) {
+    const char *model = second ? "second_model" : "model", *cloud = second ? "second_cloud" : "cloud";
     const auto text = [this](const char* name) { return mSpec.getParam(name)->stringVal; };
     std::string wanted = std::to_string(count) + (mOnCard ? '|' : '!') + kind + '|';
     if (kind == "model") wanted += text(model);
     if (kind == "text") wanted += text("words") + '|' + text("font");
     if (kind == "picture") wanted += text("shape_picture");
+    if (kind == "cloud") wanted += text(cloud);
     auto& preload = Preload::instance();
     const bool atOnce = preload.isAtOnce();
     for (;;) {
@@ -157,15 +191,16 @@ bool GpuParticleNode::prepare(Shape& shape, const std::string& kind, const char*
             if (wanted == shape.shown) return true;
             shape.making = wanted;
             shape.laid.reset();
-            if (kind == "none") {
+            if (kind == "none" || kind == "linked picture") {
                 shape.laid = std::make_shared<Laid>();
             } else {
                 try {
                     const auto recipe = kind == "model" ? shapeOfMesh(text(model), count) : kind == "text" ? shapeOfText(text("font"), text("words"), count)
-                                                                                                           : shapeOfPicture(text("shape_picture"), count);
-                    shape.coming = std::async(atOnce ? std::launch::deferred : std::launch::async, layOut, recipe, count, kind != "model");
+                        : kind == "cloud" ? shapeOfCloud(text(cloud), count) : shapeOfPicture(text("shape_picture"), count);
+                    const bool picture = kind == "picture";
+                    shape.coming = std::async(atOnce ? std::launch::deferred : std::launch::async, layOut, recipe, count, picture || kind == "text", picture);
                 } catch (const std::exception& e) {
-                    shape.laid = std::make_shared<Laid>(Laid{0, {}, {}, e.what()});
+                    shape.laid = std::make_shared<Laid>(Laid{0, -0.5f, 0.5f, {}, {}, e.what()});
                 }
             }
         }
@@ -212,6 +247,9 @@ void GpuParticleNode::settle(Shape& shape) {
     if (shape.making.empty()) return;
     shape.shown = std::exchange(shape.making, {});
     shape.error = shape.laid->error;
+    shape.live = shape.shown.find("linked picture|") != std::string::npos;
+    shape.foot = shape.laid->foot;
+    shape.wide = std::max(shape.laid->wide, 1e-3f);
     shape.places.swap(shape.nextPlaces);
     shape.colors.swap(shape.nextColors);
     auto& cpu = mCpuShapes[&shape - mShapes];
@@ -223,6 +261,8 @@ void GpuParticleNode::settle(Shape& shape) {
 }
 
 // ── Un pas de calcul ──
+
+bool GpuParticleNode::isShaped(const Step& step) const { return mShapes[0].places || mShapes[1].places || step.live.x + step.live.y > 0.5f; }
 
 void GpuParticleNode::stepOnCard(const Step& step) {
     const KeptGlState kept;
@@ -241,19 +281,23 @@ void GpuParticleNode::stepOnCard(const Step& step) {
     }
     glViewport(0, 0, kWide, mHigh);
     const auto shape = [this](int i) { return gl::idOf(mShapes[mShapes[i].places ? i : 0].places.get()); };
-    const bool some = static_cast<bool>(mShapes[0].places) || static_cast<bool>(mShapes[1].places);
+    const bool some = isShaped(step);
     mProgram.read("placeTex", gl::idOf(mPlaces[mNow].get())).read("speedTex", gl::idOf(mSpeeds[mNow].get()));
-    if (some) {
+    if (mShapes[0].places || mShapes[1].places) {
         const GLuint first = mShapes[0].places ? shape(0) : gl::idOf(mShapes[1].places.get());
         mProgram.read("shapeATex", first).read("shapeBTex", mShapes[1].places ? shape(1) : first);
     }
+    if (step.picture) mProgram.read("pictureTex", step.picture);
+    mProgram.set("live", step.live).set("undone", step.undone);
+    if (step.current) mProgram.read("currentTex", step.current);
+    mProgram.set("carried", step.carried).set("carriedFrom", step.place);
     mProgram.set("clock", Ogre::Vector4(step.dt, step.time, mFresh ? 1.0f : 0.0f, some ? 1.0f : 0.0f))
         .set("born", Ogre::Vector4(static_cast<float>(step.birth), step.birthSize, step.life, step.speed))
         .set("facing", Ogre::Vector4(step.facing.x, step.facing.y, step.facing.z, step.facing.w))
         .set("origin", step.origin).set("pullTo", step.pullTo)
         .set("air", Ogre::Vector4(step.flow, step.flowSize, step.flowSpeed, step.swirl))
         .set("forces", Ogre::Vector4(step.pull, step.gravity, step.blow, step.drag))
-        .set("shaped", Ogre::Vector4(step.hold, step.passage, 0.0f, 0.0f)).set("shapeFrom", step.shapeFrom);
+        .set("shaped", Ogre::Vector4(step.hold, step.passage, step.foot, 0.0f)).set("shapeFrom", step.shapeFrom);
     gl::drawScreen();
     // À l'export, le pas est remis à la carte avant qu'OGRE ne lise ces textures. Sans cela, avec le pilote AMD, une
     // image plus étroite qu'elles n'y trouve parfois à jour que sa propre largeur : les autres grains gardent deux pas
@@ -289,6 +333,31 @@ void GpuParticleNode::stepOnProcessor(const Step& s) {
         }
     };
     const auto &first = mCpuShapes[0].empty() ? mCpuShapes[1] : mCpuShapes[0], &second = mCpuShapes[1].empty() ? first : mCpuShapes[1];
+    const bool shaped = isShaped(s);
+    // La même place que sur la carte, sauf le relief d'une image reliée : le processeur ne la lit pas.
+    const auto goalOf = [&](int i, float chance) {
+        const std::uint32_t u = static_cast<std::uint32_t>(i) * 3242174889u, w = static_cast<std::uint32_t>(i) * 2447445414u;
+        const Ogre::Vector4 flat((static_cast<float>(u >> 8) / 16777216.0f - 0.5f) * s.live.z, (0.5f - static_cast<float>(w >> 8) / 16777216.0f) * s.live.w, 0.0f, 0.0f);
+        const auto from = s.live.x > 0.5f || first.empty() ? flat : first[i], to = s.live.y > 0.5f || second.empty() ? flat : second[i];
+        const auto held = from + (to - from) * s.passage;
+        auto own = held.xyz() + Ogre::Vector3(0.0f, 0.0f, held.w * s.undone.z);
+        float lost = 0.0f;
+        if (s.undone.x > 0.0f) {
+            const Ogre::Vector3 r(chanceOf(i, 80), chanceOf(i, 81), chanceOf(i, 82));
+            const int way = static_cast<int>(s.undone.y);
+            float gone = std::clamp(s.undone.x * 1.5f - 0.5f * chance, 0.0f, 1.0f);
+            if (way == 0) {
+                const float turn = std::clamp(own.x / (2.0f * s.undone.w) + 0.5f, 0.0f, 1.0f) * 0.8f + 0.2f * r.x;
+                lost = gone = std::clamp((s.undone.x * 1.3f - turn) / 0.3f, 0.0f, 1.0f);
+                own += Ogre::Vector3(0.35f + 0.65f * r.y, 0.3f * (r.z - 0.3f), 0.45f * (r.x - 0.5f)) * gone * gone;
+            } else if (way == 1) {
+                own += (own * 0.7f + (r - 0.5f).normalisedCopy() * (0.25f + chanceOf(i, 84))) * gone * gone * (3.0f - 2.0f * gone);
+            } else {
+                own += Ogre::Vector3((r.x - 0.5f) * 0.3f * gone, (s.foot + 0.05f * r.y * r.y - own.y) * gone * gone, (r.z - 0.5f) * 0.3f * gone);
+            }
+        }
+        return std::pair{s.shapeFrom * own, lost};
+    };
     const float keep = std::exp(-s.drag * s.dt);
     for (int i = 0; i < mCount; ++i) {
         auto &place = mCpuPlaces[i], &speed = mCpuSpeeds[i];
@@ -296,9 +365,7 @@ void GpuParticleNode::stepOnProcessor(const Step& s) {
         const float chance = chanceOf(i, 0);
         float age = place.w + s.dt;
         const float life = s.life > 0.0f ? s.life * (0.5f + chance) : 0.0f;
-        Ogre::Vector3 goal = Ogre::Vector3::ZERO;
-        const bool shaped = !first.empty();
-        if (shaped) goal = s.shapeFrom * (first[i].xyz() + (second[i].xyz() - first[i].xyz()) * s.passage);
+        const auto [goal, lost] = shaped ? goalOf(i, chance) : std::pair{Ogre::Vector3(Ogre::Vector3::ZERO), 0.0f};
         if (mFresh || (life > 0.0f && age > life)) {
             const int turn = static_cast<int>(s.time * 7.0f) + 1;
             p = s.birth == 5 && shaped ? goal : birthPlace(i, turn);
@@ -323,7 +390,7 @@ void GpuParticleNode::stepOnProcessor(const Step& s) {
         }
         p += v * s.dt;
         place = Ogre::Vector4(p, age);
-        speed = Ogre::Vector4(v, life);
+        speed = Ogre::Vector4(v, life > 0.0f ? life : -lost);
     }
     mFresh = false;
     const KeptGlState kept;
@@ -383,8 +450,8 @@ void GpuParticleNode::update() {
             ToastSystem::instance().toast(message, ToastSeverity::Warning, 8.0f);
         }
     }
-    const bool firstReady = prepare(mShapes[0], mSpec.getParam("shape")->stringVal, "model", count);
-    const bool secondReady = prepare(mShapes[1], mSpec.getParam("second_shape")->stringVal, "second_model", count);
+    const bool firstReady = prepare(mShapes[0], mSpec.getParam("shape")->stringVal, false, count);
+    const bool secondReady = prepare(mShapes[1], mSpec.getParam("second_shape")->stringVal, true, count);
     if (firstReady && secondReady) {        // d'ici là, les grains gardent leurs formes et leur nombre
         resize(count);
         for (auto& shape : mShapes) settle(shape);
@@ -401,6 +468,7 @@ void GpuParticleNode::update() {
     const auto place = placeAt(*this, "position");
     const auto degrees = placeAt(*this, "rotation");
     Step step;
+    Ogre::TexturePtr shown;         // l'image reliée
     step.dt = std::clamp(dt, 0.0f, 0.05f);
     step.time = time ? std::fmod(time->getTotalTime(), 10000.0f) : 0.0f;
     step.birth = pick("birth");
@@ -419,6 +487,30 @@ void GpuParticleNode::update() {
     const auto turn = Ogre::Quaternion(Ogre::Degree(degrees.y), Ogre::Vector3::UNIT_Y) * Ogre::Quaternion(Ogre::Degree(degrees.x), Ogre::Vector3::UNIT_X)
         * Ogre::Quaternion(Ogre::Degree(degrees.z), Ogre::Vector3::UNIT_Z);
     step.facing = turn;
+    step.place = place;
+    if (auto* animator = Animator::instance())
+        for (auto* source : animator->getSourceNodes(getInputs().at("current_source")))
+            if (const auto* fluid = dynamic_cast<const FluidNode*>(source); fluid && source->isEnabled() && fluid->getCurrent()) {
+                step.current = fluid->getCurrent();
+                step.carried = Ogre::Vector4(std::max(v("current"), 0.0f), std::max(v("current_size"), 1.0f), fluid->getShape(), 0.0f);
+            }
+    // L'image reliée : sa plus grande dimension vaut 1, comme celle de toute forme.
+    if (const bool one = mShapes[0].live, two = mShapes[1].live; one || two) {
+        if (const auto picture = pictureTexture(linkedPicture(*this, "material_source")); picture && picture->getWidth()) {
+            const float wide = static_cast<float>(picture->getWidth()), high = static_cast<float>(picture->getHeight()), most = std::max(wide, high);
+            step.live = Ogre::Vector4(one || !mShapes[0].places ? 1.0f : 0.0f, two || !mShapes[1].places ? 1.0f : 0.0f, wide / most, high / most);
+            step.picture = gl::idOf(picture);
+            shown = picture;
+        }
+    }
+    const auto sized = [&](int i) {        // demi-largeur et pied de cette forme, ou de l'autre si elle n'existe pas
+        if ((i ? step.live.y : step.live.x) > 0.5f) return Ogre::Vector2(step.live.z, -step.live.w) * 0.5f;
+        const auto& shape = mShapes[mShapes[i].places ? i : 1 - i];
+        return Ogre::Vector2(shape.wide, shape.foot);
+    };
+    const auto size = sized(0) + (sized(1) - sized(0)) * step.passage;
+    step.foot = size.y;
+    step.undone = Ogre::Vector4(std::clamp(v("undo"), 0.0f, 1.0f), static_cast<float>(pick("undo_as")), std::isfinite(v("relief")) ? std::clamp(v("relief"), -8.0f, 8.0f) : 0.0f, std::max(size.x, 1e-3f));
     step.shapeFrom.makeTransform(place, Ogre::Vector3(v("shape_size")), turn);
     if (step.dt > 0.0f || mFresh) mOnCard ? stepOnCard(step) : stepOnProcessor(step);
     if (!mCount) return;        // la carte vient de refuser : reprise à l'image suivante
@@ -428,8 +520,9 @@ void GpuParticleNode::update() {
     const auto show2 = [&](unsigned short unit, const Ogre::TexturePtr& texture) { pass->getTextureUnitState(unit)->setTexture(texture); };
     show2(0, mPlaces[mNow].get());
     show2(1, mSpeeds[mNow].get());
-    const bool painted = static_cast<bool>(mShapes[0].colors) || static_cast<bool>(mShapes[1].colors);
-    if (painted) {
+    if (shown) show2(4, shown);
+    const bool still = mShapes[0].colors || mShapes[1].colors, painted = still || shown;
+    if (still) {
         show2(2, (mShapes[0].colors ? mShapes[0] : mShapes[1]).colors.get());
         show2(3, (mShapes[1].colors ? mShapes[1] : mShapes[0]).colors.get());
     }
@@ -440,13 +533,17 @@ void GpuParticleNode::update() {
         if (look == 0) pass->setSceneBlending(Ogre::SBF_ONE, Ogre::SBF_ONE);
         else if (look == 1) pass->setSceneBlending(Ogre::SBF_ONE, Ogre::SBF_ONE_MINUS_SOURCE_ALPHA);
         else pass->setSceneBlending(Ogre::SBT_REPLACE);
-        pass->setDepthWriteEnabled(look == 2);
+        pass->setDepthWriteEnabled(look >= 2);
+        // Un point net se mesure à l'écran : il n'a pas de taille dans le décor, donc pas d'ombre.
+        if (look == 3) pass->getUserObjectBindings().setUserAny(kShadowless, Ogre::Any(true));
+        else pass->getUserObjectBindings().eraseUserAny(kShadowless);
     }
     pass->getFragmentProgramParameters()->setNamedConstant("look", Ogre::Vector4(static_cast<float>(look), 0.0f, 0.0f, 0.0f));
     const auto params = pass->getVertexProgramParameters();
     const auto first = mColor->read(), second = mSecond->read();
     const float glow = std::max(v("glow"), 0.0f);
-    params->setNamedConstant("grain", Ogre::Vector4(v("grain"), v("trail"), static_cast<float>(look), v("sound")));
+    params->setNamedConstant("points", Ogre::Vector4(step.live.x, step.live.y, std::clamp(v("leave_out"), 0.0f, 1.0f), std::max(v("point_size"), 0.0f)));
+    params->setNamedConstant("grain", Ogre::Vector4(std::max(v("grain"), 1e-3f), v("trail"), static_cast<float>(look), v("sound")));
     params->setNamedConstant("tintA", Ogre::Vector4(first.r * glow, first.g * glow, first.b * glow, static_cast<float>(pick("color_by"))));
     params->setNamedConstant("tintB", Ogre::Vector4(second.r * glow, second.g * glow, second.b * glow, std::clamp(v("opacity"), 0.0f, 1.0f)));
     params->setNamedConstant("more", Ogre::Vector4(painted ? step.passage : -1.0f, glow, static_cast<float>(mCount), std::max(step.speed + step.flow + std::abs(step.swirl), 1.0f)));

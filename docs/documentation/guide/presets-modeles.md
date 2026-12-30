@@ -13,8 +13,8 @@ Dans le panneau **Presets** (F6), ouvre un groupe et double-clique sur une ligne
 
 | Groupe | Contenu |
 |---|---|
-| **Effets** | Les 48 effets, en huit familles. |
-| **Scènes** | Les 20 scènes livrées, et les tiennes. |
+| **Effets** | Les 68 effets, en quatorze familles. |
+| **Scènes** | Les 35 scènes livrées, et les tiennes. |
 | **Mes presets** | Les nœuds que tu as [enregistrés](#enregistrer-un-nœud-réglé). |
 | **Plugins** | Ceux des [plugins](plugins.md) allumés. |
 | **Classiques** | Les presets d'avant la 3.6.0. |

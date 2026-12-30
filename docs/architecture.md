@@ -1,12 +1,12 @@
 # Architecture de BBFx
 
-> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.7.0. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
+> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.8.0. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
 
 ---
 
 ## Table des matieres
 
-**[BBFx aujourd'hui (3.7.0)](#bbfx-aujourdhui-370)** — par où commencer
+**[BBFx aujourd'hui (3.8.0)](#bbfx-aujourdhui-380)** — par où commencer
 
 **Architecture originale (2006)**
 1. [Vue d'ensemble](#1-vue-densemble)
@@ -39,7 +39,7 @@
 24. [BBFx Studio Content (v3.2)](#24-bbfx-studio-content-v32)
 25. [BBFx Studio Interactive Viewport (v3.2.1)](#25-bbfx-studio-interactive-viewport-v321)
 
-**Sections compactes (v3.2.2 → v3.7.0)**
+**Sections compactes (v3.2.2 → v3.8.0)**
 - [v3.2.2 — Multi-Object Scene](#v322--multi-object-scene)
 - [v3.2.3 — Timeline Automation](#v323--timeline-automation)
 - [v3.2.4 — Asset Pipeline & Visual Application](#v324--asset-pipeline--visual-application)
@@ -53,10 +53,11 @@
 - [v3.6.1 — Corrective](#v361--corrective)
 - [v3.6.2 — Linux](#v362--linux)
 - [v3.7.0 — Internationalization & AI Assistant](#v370--internationalization--ai-assistant)
+- [v3.8.0 — New Worlds](#v380--new-worlds)
 
 ---
 
-## BBFx aujourd'hui (3.7.0)
+## BBFx aujourd'hui (3.8.0)
 
 Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa construction, version par version : leurs nombres et leurs noms sont ceux de leur époque. **Quand deux chapitres se contredisent, le plus récent a raison.** La page [L'architecture](documentation/developpeurs/architecture.md) de la documentation donne la version courte, avec les règles à suivre pour écrire du code.
 
@@ -131,6 +132,8 @@ La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, pu
 | Taille de l'image projetée | `PictureSize`, `OutputManager::largestOutput` | [3.6.2](#v362--linux) |
 | Langues | `Language` (`tr`, `trLabel`, `nodeName`, `portName`) | [3.7.0](#v370--internationalization--ai-assistant) |
 | Assistant, boucle locale, MCP | `Tools`, `Channel`, `Provider`, `Assistant`, `Bridge` | [3.7.0](#v370--internationalization--ai-assistant) |
+| Tunnels, mondes, fluides, formes, faces | `TunnelNode`, `WorldNode`, `FluidNode`, `GraphicNode`, `FacesNode` | [3.8.0](#v380--new-worlds) |
+| Caméra en direct | `Cameras`, `CameraConsent`, `LiveCameraNode`, `SilhouetteNode` | [3.8.0](#v380--new-worlds) |
 | Windows et Linux | `Secret`, `CrashDump`, `DeepLinkRegistry`, `AnyCaseFolder`, `entriesOf` | [3.6.2](#v362--linux) |
 
 ### Noms remplacés
@@ -2508,7 +2511,7 @@ Ce chapitre s'ajoute à ceux de la 3.6.1 et de la 3.6.2, qui restent valables.
 - `tools/lang/check.py` relève un texte sans traduction, une traduction sans texte, un `%d` perdu, un mot hors du glossaire, un nœud ou un réglage sans nom. L'étape `texts` de la recette le lance.
 
 ### Les outils
-- **`Catalogue`** contient les 44 outils : nom, aide, valeurs acceptées. C'est la seule liste : le pont la déclare, un service en ligne la reçoit, `Tools` la vérifie à chaque appel.
+- **`Catalogue`** contient les 45 outils : nom, aide, valeurs acceptées. C'est la seule liste : le pont la déclare, un service en ligne la reçoit, `Tools` la vérifie à chaque appel.
 - **`Tools`** les exécute dans le fil de l'image, entre deux images. Un outil répond tout de suite, sur plusieurs images (une photo, une analyse), ou par une carte (`Cards`).
 - Ce qui change le projet passe par `CommandManager`. Les gestes d'une réponse sont réunis en un seul, qui porte son titre ; un geste de l'utilisateur au même moment garde le sien.
 - **`Photographer`** réduit l'image sur la carte graphique, la relit trois images plus tard et l'écrit dans un autre fil. Il la mesure aussi : clarté, couleurs, image noire, image figée.
@@ -2535,3 +2538,32 @@ Ce chapitre s'ajoute à ceux de la 3.6.1 et de la 3.6.2, qui restent valables.
 ### Essais
 - Étapes `language`, `texts`, `assistant`, `answers` et `bridge`, et quatre étapes repassées en français. `tests/fake_agent.cpp` joue Claude Code et Codex, `tests/fake_service.py` joue un service : rien ne part sur Internet.
 - `lua/tests/assistant_eval.lua` pose les demandes types à un vrai modèle. Il se lance à la main : il consomme l'abonnement.
+
+---
+
+## v3.8.0 — New Worlds
+
+### Six nœuds pour l'image
+- **`TunnelNode`** place ses anneaux autour de la vue dans le programme de points (`tunnel.glsl`). `TunnelWay` calcule le trajet et les branches ; la même place sert à la paroi, à la caméra et aux sorties `ahead`. Un anneau plus long ou une torsion changée en direct ne fait pas sauter la vue : la distance parcourue est gardée, pas recalculée.
+- **`WorldNode`** ne contient aucun triangle : `world.glsl` donne la distance au décor, et chaque point de l'image avance vers lui. Un premier calcul, réduit quatre fois, dit d'où partir. Il écrit la profondeur : objets, lampes et brume se mêlent au décor.
+- **`FluidNode`** garde vitesse et encre dans des textures, et avance d'un pas fixe de 1/60 s, quelle que soit la cadence.
+- **`GraphicNode`** calcule la distance à chaque forme : les bords restent nets à toute taille.
+- **`FacesNode`** habille les parties d'un modèle ; la pièce derrière une face se calcule depuis la place de la caméra (`pbr.frag`).
+- **`GpuParticleNode`** range ses grains sur une image vivante ou sur un relevé `.ply` (`PointCloud`), et les défait.
+- `Pace` porte toutes ces vitesses. Un réglage qui se multiplie par la place atteinte prend `Pace{16.0}`, qui accepte de reculer.
+
+### La caméra
+- **`Cameras`** ouvre les caméras avec SDL, dans un autre fil. Une même caméra sert à tous les nœuds qui la demandent. L'image part vers la carte dans un tampon neuf à chaque fois : rien ne l'attend.
+- **`CameraConsent`** garde l'accord projet par projet, sous forme d'empreinte, dans les réglages de l'utilisateur, jamais dans le projet. Sans accord, ou pendant un export, le film du nœud joue.
+- Ni le projet, ni le journal, ni le réseau ne reçoivent d'image. Un outil de l'assistant qui voit l'image passe par une carte tant qu'une caméra filme.
+- `BBFX_CAMERA=off` retire toute caméra. Les essais emploient des caméras factices (`dbg.camera.pretend`).
+- **`SilhouetteNode`** compare l'image à la scène vide sur la carte graphique, puis relit une petite image de mouvement, deux images plus tard.
+
+### Ce qui a changé dans le rendu
+- **Couleurs exactes** et **Lumière générale** sont deux réglages du Look (`HdrChain`), et s'appliquent aussi dans le rendu classique.
+- L'ombre d'une lampe se compare à la surface décalée d'un point de sa carte (`surface.glsl`, `shadowTexel`) : une surface ne se fait plus d'ombre à elle-même.
+- Une passe marquée `kShadowless` ne se dessine pas dans la carte d'ombre : les points nets n'ont pas de taille dans la scène.
+- À l'export, la carte d'ombre finit par `glFlush()` : le pilote AMD en perdait parfois une.
+
+### Essais
+- Étapes `tunnel`, `fluid`, `camera`, `points`, `worlds`, `graphic` et `volumes`. `docs/documentation/outils/relecture_38.lua` rejoue les manipulations des sept pages du guide.

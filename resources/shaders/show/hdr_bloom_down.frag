@@ -7,6 +7,7 @@ uniform sampler2D exposureTex;
 uniform float first;
 uniform float exposure;
 uniform float threshold;
+uniform float hard;                     // 1: nothing at all below the threshold
 in vec2 uv;
 out vec4 fragColor;
 
@@ -33,7 +34,7 @@ void main() {
     vec4 color = box(d, e, i, j) * 0.5 + (box(a, b, f, g) + box(b, c, g, h) + box(f, g, k, l) + box(g, h, l, m)) * 0.125;
     if (first > 0.0) {
         color.rgb *= exposure * textureLod(exposureTex, vec2(0.5), 0.0).r;
-        float peak = max(color.r, max(color.g, color.b)), knee = threshold * 0.5 + 1e-4;
+        float peak = max(color.r, max(color.g, color.b)), knee = threshold * 0.5 * (1.0 - hard) + 1e-4;
         float soft = clamp(peak - threshold + knee, 0.0, 2.0 * knee);
         color.rgb *= max(soft * soft / (4.0 * knee), peak - threshold) / max(peak, 1e-4);
     }

@@ -2,7 +2,7 @@
 
 Catégorie **Effets** du menu **Créer un nœud**. [Retour à tous les nœuds](noeuds.md).
 
-Dans cette page : [Changement de teinte](#changement-de-teinte-colorshiftnode), [Déformation](#déformation-deformnode), [Déformation Perlin](#déformation-perlin-perlinfxnode), [Feedback](#feedback-texturefeedbacknode), [Mélange de textures](#mélange-de-textures-textureblendnode), [Noir et blanc](#noir-et-blanc-grayscalenode), [Shader](#shader-shaderfxnode), [Spectrogramme](#spectrogramme-spectrogramtexturenode), [Texture de bruit](#texture-de-bruit-noisetexturenode), [Texture unie](#texture-unie-textureblitternode), [Vague](#vague-wavevertexshader).
+Dans cette page : [Changement de teinte](#changement-de-teinte-colorshiftnode), [Déformation](#déformation-deformnode), [Déformation Perlin](#déformation-perlin-perlinfxnode), [Feedback](#feedback-texturefeedbacknode), [Fluide](#fluide-fluidnode), [Mélange de textures](#mélange-de-textures-textureblendnode), [Noir et blanc](#noir-et-blanc-grayscalenode), [Shader](#shader-shaderfxnode), [Spectrogramme](#spectrogramme-spectrogramtexturenode), [Texture de bruit](#texture-de-bruit-noisetexturenode), [Texture unie](#texture-unie-textureblitternode), [Vague](#vague-wavevertexshader).
 
 ## Changement de teinte (ColorShiftNode)
 
@@ -109,6 +109,114 @@ Garde l'image précédente et la redessine en la zoomant, la tournant ou la déc
 | Mode de mélange | `blend_mode` | choix : Addition (`additive`), Écran (`screen`), Le plus clair (`max`) | Écran | Mélange avec la trace : additive (les lumières s'ajoutent), screen (plus doux), max (la plus claire des deux). |
 | Matière produite | `material_out` | texte | *(lecture seule)* | Nom de la matière produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de la texture produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
+
+## Fluide (FluidNode)
+
+Un vrai fluide, calculé par la carte graphique : encre sur du papier, fumée, peinture épaisse ou huile. La musique ouvre ses jets, un film le pousse, une image ou un mot y fond puis se reforme.
+
+> **Astuce.** Relie `texture_ready` à tout ce qui accepte une image : un FullscreenOverlayNode, un essaim, un texte ou un tunnel.
+
+### Entrées du nœud Fluide
+
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
+|---|---|---|---|---|
+| Quantité d'encre | `amount` | `1` | `0` à `4` | Encre que versent les jets. 0 = ils poussent sans colorer. |
+| Couleur : bleu | `color.b` | `0.55` | `0` à `1` | Bleu de la première couleur, de 0 à 1. |
+| Couleur : vert | `color.g` | `0.15` | `0` à `1` | Vert de la première couleur, de 0 à 1. |
+| Couleur : rouge | `color.r` | `0.05` | `0` à `1` | Rouge de la première couleur, de 0 à 1. |
+| Direction | `direction` | `0` | `-180` à `180` | Tourne les jets, en degrés. |
+| Effacement | `fade` | `0.12` | `0` à `4` | Vitesse à laquelle l'encre s'efface. 0 = elle reste. |
+| Force | `force` | `1` | `0` à `4` | Vitesse des jets. |
+| Jet 1 | `jet_1` | `0` | `0` à `1` | Ouvre le premier jet : relie une grosse caisse, un pad ou une onde. |
+| Jet 2 | `jet_2` | `0` | `0` à `1` | Ouvre le deuxième jet. |
+| Jet 3 | `jet_3` | `0` | `0` à `1` | Ouvre le troisième jet. |
+| Jet 4 | `jet_4` | `0` | `0` à `1` | Ouvre le quatrième jet. |
+| Jet 5 | `jet_5` | `0` | `0` à `1` | Ouvre le cinquième jet. |
+| Jet 6 | `jet_6` | `0` | `0` à `1` | Ouvre le sixième jet. |
+| Jet 7 | `jet_7` | `0` | `0` à `1` | Ouvre le septième jet. |
+| Jet 8 | `jet_8` | `0` | `0` à `1` | Ouvre le huitième jet. |
+| Image à fondre | `material_source` | aucun lien | lien | Image ou film qui fond dans le fluide, puis se reforme : relie une vidéo, une texture ou un mélange. |
+| Fonte | `melt` | `0` | `0` à `1` | 0 = l'image ou le texte est entier ; 1 = le courant l'emporte. |
+| Obstacle | `obstacle_source` | aucun lien | lien | Image que le fluide contourne : ses parties claires. |
+| Papier : bleu | `paper.b` | `0.9` | `0` à `1` | Bleu du papier, de 0 à 1. |
+| Papier : vert | `paper.g` | `0.94` | `0` à `1` | Vert du papier, de 0 à 1. |
+| Papier : rouge | `paper.r` | `0.96` | `0` à `1` | Rouge du papier, de 0 à 1. |
+| Poussée | `push` | `1` | `0` à `4` | Force de ce film. |
+| Film qui pousse | `push_source` | aucun lien | lien | Film qui pousse le fluide : ce qui bouge dedans entraîne l'encre. |
+| Montée | `rise` | `0` | `-2` à `2` | L'encre monte. En dessous de 0, elle tombe. |
+| Seconde couleur : bleu | `second.b` | `0.25` | `0` à `1` | Bleu de la seconde couleur, de 0 à 1. |
+| Seconde couleur : vert | `second.g` | `0.08` | `0` à `1` | Vert de la seconde couleur, de 0 à 1. |
+| Seconde couleur : rouge | `second.r` | `0.85` | `0` à `1` | Rouge de la seconde couleur, de 0 à 1. |
+| Écart des jets | `spread` | `0.75` | `0` à `1` | Distance entre les jets. |
+| Remous | `stir` | `0.15` | `0` à `4` | Courants lents, même quand aucun jet n'est ouvert. |
+| Tourbillons | `swirl` | `0.35` | `0` à `2` | Force rendue aux petits tourbillons. |
+| Épaisseur | `thickness` | `0.05` | `0` à `1` | 0 = coule comme de l'eau ; 1 = lent comme du miel. |
+| Largeur | `width` | `0.05` | `0.01` à `0.4` | Largeur d'un jet, en part de l'image. |
+| Feuille neuve | `wipe` | `0` | `0` à `1` | À 1, la feuille redevient blanche aussitôt. |
+| Taille du texte | `words_size` | `0.7` | `0.05` à `1` | Part de l'image que remplit le texte. |
+| Place en largeur | `x` | `0` | `-1` à `1` | Place des jets, de la gauche (-1) à la droite (1). Une place qui bouge pousse aussi le fluide, comme un doigt. |
+| Place en hauteur | `y` | `0` | `-1` à `1` | Place des jets, du bas (-1) au haut (1). |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Fluide
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Quantité d'encre | `ink` | Quantité d'encre sur la feuille, de 0 à 1. |
+| Mouvement | `movement` | Agitation du fluide : 0 = calme, 1 = tempête. |
+| Texture prête | `texture_ready` | 1 quand l'image est prête. C'est la sortie à relier. |
+
+### Réglages du nœud Fluide
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Aspect | `look` | choix : Encre (`ink`), Fumée (`smoke`), Peinture (`paint`), Huile (`oil`) | Encre | Aspect : ink (encre sur le papier), smoke (fumée dans le noir), paint (peinture épaisse, éclairée) ou oil (huile irisée sur l'eau). |
+| Format | `format` | choix : En largeur (`wide`), Carré (`square`), En hauteur (`tall`) | En largeur | Forme de l'image : wide (en largeur), square (carrée, pour un modèle ou une paroi de tunnel) ou tall (en hauteur). |
+| Finesse | `fineness` | entier de `256` à `2048` | `1024` | Nombre de points sur le grand côté. Plus bas = plus doux, et plus léger pour la carte graphique. |
+| Épaisseur | `thickness` | nombre de `0` à `1` | `0.05` | 0 = coule comme de l'eau ; 1 = lent comme du miel. |
+| Tourbillons | `swirl` | nombre de `0` à `2` | `0.35` | Force rendue aux petits tourbillons. |
+| Remous | `stir` | nombre de `0` à `4` | `0.15` | Courants lents, même quand aucun jet n'est ouvert. |
+| Montée | `rise` | nombre de `-2` à `2` | `0` | L'encre monte. En dessous de 0, elle tombe. |
+| Effacement | `fade` | nombre de `0` à `4` | `0.12` | Vitesse à laquelle l'encre s'efface. 0 = elle reste. |
+| Feuille neuve | `wipe` | nombre de `0` à `1` | `0` | À 1, la feuille redevient blanche aussitôt. |
+| Bords | `borders` | choix : Fermés (`closed`), Ouverts (`open`), Sans fin (`endless`) | Fermés | Ce que fait l'encre au bord : closed (elle rebondit), open (elle sort) ou endless (elle revient par l'autre côté). |
+| Disposition | `arrangement` | choix : Anneau (`ring`), Point (`point`), Rangée (`row`), Hasard (`chance`) | Anneau | Place des jets : ring (tout autour, vers le centre), point (du même endroit, chacun de son côté), row (côte à côte, vers le haut) ou chance (ailleurs à chaque fois). |
+| Place en largeur | `x` | nombre de `-1` à `1` | `0` | Place des jets, de la gauche (-1) à la droite (1). Une place qui bouge pousse aussi le fluide, comme un doigt. |
+| Place en hauteur | `y` | nombre de `-1` à `1` | `0` | Place des jets, du bas (-1) au haut (1). |
+| Écart des jets | `spread` | nombre de `0` à `1` | `0.75` | Distance entre les jets. |
+| Direction | `direction` | nombre de `-180` à `180` | `0` | Tourne les jets, en degrés. |
+| Largeur | `width` | nombre de `0.01` à `0.4` | `0.05` | Largeur d'un jet, en part de l'image. |
+| Force | `force` | nombre de `0` à `4` | `1` | Vitesse des jets. |
+| Quantité d'encre | `amount` | nombre de `0` à `4` | `1` | Encre que versent les jets. 0 = ils poussent sans colorer. |
+| Jet 1 | `jet_1` | nombre de `0` à `1` | `0` | Ouvre le premier jet : relie une grosse caisse, un pad ou une onde. |
+| Jet 2 | `jet_2` | nombre de `0` à `1` | `0` | Ouvre le deuxième jet. |
+| Jet 3 | `jet_3` | nombre de `0` à `1` | `0` | Ouvre le troisième jet. |
+| Jet 4 | `jet_4` | nombre de `0` à `1` | `0` | Ouvre le quatrième jet. |
+| Jet 5 | `jet_5` | nombre de `0` à `1` | `0` | Ouvre le cinquième jet. |
+| Jet 6 | `jet_6` | nombre de `0` à `1` | `0` | Ouvre le sixième jet. |
+| Jet 7 | `jet_7` | nombre de `0` à `1` | `0` | Ouvre le septième jet. |
+| Jet 8 | `jet_8` | nombre de `0` à `1` | `0` | Ouvre le huitième jet. |
+| Couleurs des jets | `jet_colors` | choix : Deux couleurs (`two colors`), Arc-en-ciel (`rainbow`), À chacun la sienne (`own`) | Deux couleurs | Couleurs des jets : two colors (de la première à la seconde), rainbow (arc-en-ciel) ou own (les huit couleurs choisies plus bas). |
+| Première couleur | `color` | couleur | `0.05 0.15 0.55 1` | Couleur du premier jet, et celle d'un mot ou d'une image reprise en encre. |
+| Seconde couleur | `second` | couleur | `0.85 0.08 0.25 1` | Couleur du deuxième jet. |
+| Couleur du jet 1 | `jet_1_color` | couleur | `0.85 0.1275 0.1275 1` | Couleur du jet 1, si « Couleurs des jets » laisse à chacun la sienne. |
+| Couleur du jet 2 | `jet_2_color` | couleur | `0.85 0.6694 0.1275 1` | Couleur du jet 2. |
+| Couleur du jet 3 | `jet_3_color` | couleur | `0.4888 0.85 0.1275 1` | Couleur du jet 3. |
+| Couleur du jet 4 | `jet_4_color` | couleur | `0.1275 0.85 0.3081 1` | Couleur du jet 4. |
+| Couleur du jet 5 | `jet_5_color` | couleur | `0.1275 0.85 0.85 1` | Couleur du jet 5. |
+| Couleur du jet 6 | `jet_6_color` | couleur | `0.1275 0.3081 0.85 1` | Couleur du jet 6. |
+| Couleur du jet 7 | `jet_7_color` | couleur | `0.4888 0.1275 0.85 1` | Couleur du jet 7. |
+| Couleur du jet 8 | `jet_8_color` | couleur | `0.85 0.1275 0.6694 1` | Couleur du jet 8. |
+| Papier | `paper` | couleur | `0.96 0.94 0.9 1` | Couleur du fond, sous l'encre et la peinture. La fumée et l'huile restent sur du noir. |
+| Sans fond | `see_through` | case | décoché | Retire le fond : ce qui est derrière l'image paraît entre les encres. |
+| Image reprise | `picture_as` | choix : Telle quelle (`as it is`), Parties claires (`light parts`), Parties sombres (`dark parts`) | Telle quelle | Ce que devient cette image : as it is (telle quelle), light parts (ses parties claires deviennent de l'encre) ou dark parts (ses parties sombres). |
+| Texte | `words` | texte | (vide) | Texte qui fond et se reforme. `\n` va à la ligne. |
+| Police | `font` | texte | `Anton-Regular.ttf` | Police : une police du pack, ou le chemin d'un fichier .ttf ou .otf. |
+| Taille du texte | `words_size` | nombre de `0.05` à `1` | `0.7` | Part de l'image que remplit le texte. |
+| Rôle du texte | `words_as` | choix : Encre (`ink`), Obstacle (`obstacle`) | Encre | Rôle du texte : ink (de l'encre) ou obstacle (l'encre le contourne). |
+| Fonte | `melt` | nombre de `0` à `1` | `0` | 0 = l'image ou le texte est entier ; 1 = le courant l'emporte. |
+| Poussée | `push` | nombre de `0` à `4` | `1` | Force de ce film. |
+| Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de l'image produite. |
 
 ## Mélange de textures (TextureBlendNode)
 

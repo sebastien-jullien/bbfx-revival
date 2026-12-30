@@ -142,9 +142,18 @@ return T.parts {
             local found = ask("find_node_type", { text = word })
             T.check("AST-047 « " .. word .. " » trouve " .. type, has(found.text, "- " .. type), found.text:sub(1, 300))
         end
+        for word, type in pairs { tunnel = "TunnelNode", fluide = "FluidNode", ["ink"] = "FluidNode", ["monde sans fin"] = "WorldNode", canyon = "WorldNode", ["caméra en direct"] = "LiveCameraNode", webcam = "LiveCameraNode",
+                                  silhouette = "SilhouetteNode", damier = "GraphicNode", stripes = "GraphicNode", ["nuage de points"] = "GpuParticleNode", ["façade"] = "FacesNode" } do
+            local found = ask("find_node_type", { text = word })
+            T.check("AST-200 « " .. word .. " » trouve " .. type, has(found.text, "- " .. type), found.text:sub(1, 300))
+        end
+        for word, key in pairs { ["un tunnel"] = "film_tunnel", ["de l'encre sur du papier"] = "ink_drops", ["un canyon"] = "fractal_flight", ["un labyrinthe de galeries"] = "crossroads", ["black and white shapes"] = "black_and_white" } do
+            local found = ask("find_content", { text = word })
+            T.check("AST-201 « " .. word .. " » trouve " .. key, has(found.text, key), found.text:sub(1, 400))
+        end
         T.check("AST-047 un mot de nulle part ne trouve rien", has(ask("find_node_type", { text = "fluxotron" }).text, "No node type matches"))
         local types = ask("find_node_type")
-        T.check("AST-043 tous les types tiennent dans une réponse", types.ok and #types.text < 8000 and not has(types.text, "cut here"), #types.text)
+        T.check("AST-043 tous les types tiennent dans une réponse", types.ok and #types.text < 12000 and not has(types.text, "cut here"), #types.text)
         for _, type in ipairs { "SwarmNode", "ShotNode", "MusicNode", "SceneObjectNode" } do
             local about = ask("node_type", { type = type })
             T.check("AST-044 node_type " .. type, about.ok and #about.text > 200 and not has(about.text, "cut here"), #about.text)
@@ -209,6 +218,10 @@ return T.parts {
         if not set.ok then print("    " .. set.text) end
         local one = ask("node", { node = "lamp" })
         T.check("AST-071 set accepte ce que node montre", one.ok, one.text:sub(1, 200))
+        T.check("AST-202 un modèle à soi se donne par son chemin", ask("set", { node = "crystal", values = { mesh_file = "resources/models/gem.obj" } }).ok)
+        local nowhere = ask("set", { node = "crystal", values = { mesh_file = "D:/nulle/part.obj" } })
+        T.check("AST-202 un fichier absent est refusé", nowhere.code == "invalid", nowhere.text)
+        ask("set", { node = "crystal", values = { mesh_file = "ogrehead.mesh" } })
         local link = ask("link", { links = { { from = "wave.out", to = "crystal.position.y" } } })
         T.check("AST-072 link", link.ok and T.link_count("wave", "out", "crystal", "position.y") == 1, link.text)
         local driven = ask("set", { node = "crystal", values = { position = { 0, 10, 0 } } })

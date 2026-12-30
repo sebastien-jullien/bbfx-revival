@@ -8,6 +8,7 @@
 #include "../StudioApp.h"
 #include "../SurfaceMap.h"
 #include "../commands/NodeCommands.h"
+#include "../nodes/LiveCameraNode.h"
 #include "../nodes/SceneNode.h"
 #include "../../audio/Music.h"
 #include "../../core/Animator.h"
@@ -19,6 +20,7 @@
 #include "../../core/Stage.h"
 #include "../../core/UserPaths.h"
 #include "../../record/VideoEncoder.h"
+#include "../../video/Cameras.h"
 
 #include <SDL3/SDL.h>
 #include <sol/sol.hpp>
@@ -111,6 +113,39 @@ Outcome setOutput(const Desk& desk, const json& args) {
             return Reply::done(std::format("Done. Output {}: {} x {}, {}{}.", target, slot.width, slot.height, slot.monitorIndex >= 0 ? "screen " + std::to_string(slot.monitorIndex + 1) : std::string("no screen chosen"),
                                            slot.fullscreen ? ", fills the screen" : ", in a window"),
                                trWith(action == "open" ? trLater("opened output {}") : trLater("changed output {}"), target));
+        });
+    };
+    return request;
+}
+
+Outcome liveCamera(const Desk& desk, const json& args) {
+    auto& cameras = Cameras::instance();
+    auto& consent = desk.app.getCameraConsent();
+    if (!args.at("on").get<bool>()) {
+        consent.answer(false);
+        return Reply::done("The camera is off. A film plays in its place.", tr("turned the camera off"));
+    }
+    if (cameras.isAllowed()) return Reply::done(cameras.isOn() ? "The camera is already on: " + cameras.namesOn() + "." : "The camera is already allowed, but none answers.");
+    const auto found = cameras.list();
+    if (cameras.isListed() && found.empty()) return Reply::refused("invalid", "This PC has no camera. A LiveCameraNode plays a film in its place.");
+    std::vector<std::string> names;
+    for (const auto& one : found) names.push_back(one.name);
+    Request request;
+    request.title = tr("Turn the camera on");
+    if (!names.empty()) request.lines.push_back(trWith("Cameras of this PC: {}", joined(names)));
+    request.lines.push_back(tr("What it films goes into the picture, and to the screens and programs that receive it."));
+    request.lines.push_back(tr("Each photo that the assistant takes will ask you first."));
+    request.accept = tr("Turn it on");
+    request.act = [&consent]() -> Outcome {
+        consent.answer(true);
+        // La caméra s'ouvre dans son propre fil ; certaines mettent plusieurs secondes.
+        return Later([since = std::chrono::steady_clock::now()]() -> std::optional<Reply> {
+            const auto& cameras = Cameras::instance();
+            const bool wanted = !Animator::instance()->nodesOf<LiveCameraNode>().empty();
+            if (wanted && !LiveCameraNode::isAnyLive() && std::chrono::steady_clock::now() - since < std::chrono::seconds(6)) return std::nullopt;
+            return Reply::done(!wanted ? "The camera is allowed for this project: a LiveCameraNode will show it. Each photo you ask for then needs the user's approval."
+                               : LiveCameraNode::isAnyLive() ? "The camera is on: " + cameras.namesOn() + ". Each photo you ask for with picture now needs the user's approval."
+                                                             : "The camera is allowed for this project, but none answers: a film plays in its place.", tr("turned the camera on"));
         });
     };
     return request;
@@ -426,6 +461,7 @@ Outcome writeScene(const Desk& desk, const json& args) {
 
 void addFiling(Works& works) {
     works["set_output"] = {setOutput, {}};
+    works["live_camera"] = {liveCamera, {}};
     works["set_zone"] = {setZone, {}};
     works["open_project"] = {openProject, {}};
     works["save_project"] = {saveProject, {}};
