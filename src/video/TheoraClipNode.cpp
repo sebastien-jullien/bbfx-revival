@@ -1,16 +1,20 @@
 #include "TheoraClipNode.h"
+#include "../core/LeftRunning.h"
+#include "../core/Preload.h"
 #include "../core/PrimitiveNodes.h"
 
 #include <OgreTextureManager.h>
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace bbfx {
 
 static constexpr const char* kVideos = "Ogg Theora video (*.ogv;*.ogg)\0*.ogv;*.ogg\0All Files\0*.*\0";
 static const std::vector<std::string> kGrid = {"none", "1/4", "1/2", "1", "2", "4", "8"};
 static constexpr double kGridBeats[] = {0.0, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0};
+static constexpr double kJustPassed = 0.15;      // temps : un peu plus qu'une image
 static const std::vector<std::string> kKeys = {"none", "color", "dark", "light"};
 static const std::vector<std::string> kScreens = {"none", "tube", "diodes"};
 
@@ -75,7 +79,7 @@ TheoraClipNode::TheoraClipNode(const std::string& name, const std::string& filen
     setPortTooltip("brightness", "Average brightness of the picture, from 0 to 1.");
 }
 
-TheoraClipNode::~TheoraClipNode() = default;
+TheoraClipNode::~TheoraClipNode() { leaveRunning(mTwin); }
 
 void TheoraClipNode::open(const std::string& filename) {
     mLoadedFile = filename;
@@ -102,9 +106,10 @@ void TheoraClipNode::receive() {
     }
     mLook.reset();
     mClip = std::move(clip);
-    mLastPlay = mWasLocked = mRepeating = mBackwards = false;
+    mLastPlay = mWasLocked = mRepeating = mBackwards = mOver = false;
     mJump = mRepeat = mTurn = {};
     mLoadedReverseFile.clear();
+    leaveRunning(mTwin);
     mLastTimeControl = -1.0f;
 }
 
@@ -115,8 +120,10 @@ bool TheoraClipNode::Gesture::due(bool on, double beat, double before, double gr
     if (grid <= 0.0) at = beat;
     else {
         at = std::floor(beat / grid) * grid;
+        // Après un retour en arrière, ce temps n'a peut-être pas été joué : le geste part alors d'ici.
+        if (before < 0.0) at = beat - at > kJustPassed ? beat : at;
         // Juste sur un temps, ou un temps franchi depuis l'image d'avant.
-        if (std::floor(before / grid) * grid >= at && beat - at > 1e-6) return false;
+        else if (std::floor(before / grid) * grid >= at && beat - at > 1e-6) return false;
     }
     waiting = false;
     return true;
@@ -128,11 +135,19 @@ void TheoraClipNode::follow(double beat, double secondsPerBeat, bool locked) {
     const double duration = mClip->getDuration();
     const auto within = [duration](double t) { t = std::fmod(t, duration); return t < 0.0 ? t + duration : t; };
 
+    const bool playing = in("play") >= 0.5f, back = beat < mBeatBefore - 1e-6;
+    mOver = false;
     // Retour en arrière sur la ligne de temps : la vidéo se recale sur le début du morceau.
-    if (locked && (!mWasLocked || beat < mBeatBefore - 1e-6)) {
+    if (locked && (!mWasLocked || back)) {
         mFromBeat = mFromTime = 0.0;
         mBackwards = mRepeating = false;
+        mRepeat = {};                       // un « Répéter » encore tenu reprend
         mBeatBefore = beat - 1e-9;
+    }
+    // Un retour de boucle vaut le passage d'un temps : ce qui l'attendait part là, jamais un tour plus tard.
+    if (back) {
+        mBeatBefore = -1.0;
+        if (mRepeating) mRepeatBeat = beat;
     }
     if (locked && mWasLocked && secondsPerBeat != mPace) {      // durée ou vitesse changée : on repart de l'image montrée
         mFromTime = placeAtBeat(beat, mPace);
@@ -147,8 +162,13 @@ void TheoraClipNode::follow(double beat, double secondsPerBeat, bool locked) {
     if (mJump.due(in("jump") >= 0.5f, beat, mBeatBefore, grid, at)) {
         mFromBeat = at;
         mFromTime = std::clamp(in("jump_to"), 0.0f, 1.0f) * duration;
-        mRepeating = false;
-        if (!locked) mClip->setTime(static_cast<float>(mFromTime + (beat - at) * secondsPerBeat));
+        // « Répéter » tenu : c'est l'endroit où l'on arrive qui se répète.
+        mRepeatBeat = at;
+        mRepeatTime = mFromTime;
+        if (!locked) {
+            mClip->setTime(static_cast<float>(mFromTime + (beat - at) * secondsPerBeat));
+            if (playing) mClip->resume();       // une vidéo arrivée au bout repart de là
+        }
     }
     const bool backwards = in("reverse") >= 0.5f;
     if (backwards == mBackwards) mTurn = {};
@@ -156,7 +176,10 @@ void TheoraClipNode::follow(double beat, double secondsPerBeat, bool locked) {
         mFromTime = placeAtBeat(at, secondsPerBeat);
         mFromBeat = at;
         mBackwards = backwards;
-        if (!locked) mClip->setReverse(backwards);
+        if (!locked) {
+            mClip->setReverse(backwards);
+            if (playing) mClip->resume();
+        }
     }
 
     const bool repeat = in("repeat") >= 0.5f;
@@ -168,16 +191,20 @@ void TheoraClipNode::follow(double beat, double secondsPerBeat, bool locked) {
     if (!repeat && mRepeating) {
         mRepeating = false;
         // La vidéo reprend là où elle en serait sans la répétition.
-        if (!locked) mClip->setTime(static_cast<float>(within(mRepeatTime + (mBackwards ? -1.0 : 1.0) * (beat - mRepeatBeat) * secondsPerBeat)));
+        if (!locked && playing) mClip->setTime(static_cast<float>(within(mRepeatTime + (mBackwards ? -1.0 : 1.0) * (beat - mRepeatBeat) * secondsPerBeat)));
     }
 
     if (mRepeating) {
-        const double piece = std::max(static_cast<double>(in("repeat_beats")), 0.0625);
-        const double t = mRepeatTime + (mBackwards ? -1.0 : 1.0) * std::fmod(beat - mRepeatBeat, piece) * secondsPerBeat;
-        mClip->place(within(t), mBackwards);
+        if (playing) {
+            const double piece = std::max(static_cast<double>(in("repeat_beats")), 0.0625);
+            const double t = mRepeatTime + (mBackwards ? -1.0 : 1.0) * std::fmod(beat - mRepeatBeat, piece) * secondsPerBeat;
+            mClip->place(within(t), mBackwards);
+        }
     } else if (locked) {
         const double t = placeAtBeat(beat, secondsPerBeat);
-        mClip->place(in("loop") >= 0.5f ? within(t) : std::clamp(t, 0.0, duration), mBackwards);
+        const bool loop = in("loop") >= 0.5f;
+        mOver = !loop && (t < 0.0 || t >= duration);
+        mClip->place(loop ? within(t) : std::clamp(t, 0.0, duration), mBackwards);
     }
     mBeatBefore = beat;
 }
@@ -216,11 +243,21 @@ void TheoraClipNode::showPicture() {
 
 void TheoraClipNode::restartAt(double seconds) {
     if (!mClip) return;
-    mWasLocked = mRepeating = mBackwards = false;       // calée sur le tempo, elle se recale d'elle-même
+    const auto in = [this](const char* port) { return getInputs().at(port)->getValue(); };
+    mWasLocked = mRepeating = mBackwards = mOver = false;       // calée sur le tempo, elle se recale d'elle-même
     mJump = mRepeat = mTurn = {};
+    const auto* time = RootTimeNode::instance();
+    mBeatBefore = time ? time->getExactBeat() : 0.0;            // un geste attend le même temps à chaque export
+    if (mSliced) return;            // sa place vient du découpeur
     mClip->setReverse(false);
-    if (const double duration = mClip->getDuration(); duration > 0.0)
-        mClip->setTime(static_cast<float>(std::fmod(seconds * std::max(0.0f, getInputs().at("speed")->getValue()), duration)));
+    const double duration = mClip->getDuration(), place = seconds * std::max(0.0f, in("speed"));
+    if (duration <= 0.0) return;
+    // Sans boucle, une vidéo plus courte est déjà finie ; sinon elle repart, même arrêtée au bout en direct.
+    const bool over = in("beats") <= 0.0f && in("loop") < 0.5f && place >= duration;
+    mClip->setTime(static_cast<float>(over ? duration : std::fmod(place, duration)));
+    mLastPlay = in("play") >= 0.5f;
+    if (mLastPlay && !over) mClip->resume();
+    else mClip->pause();
 }
 
 void TheoraClipNode::update() {
@@ -235,27 +272,38 @@ void TheoraClipNode::update() {
     const auto in = [this](const char* port) { return getInputs().at(port)->getValue(); };
     const auto out = [this](const char* port, float value) { getOutputs().at(port)->setValue(value); };
 
-    mClip->setLoop(in("loop") >= 0.5f);
-
+    const bool loop = in("loop") >= 0.5f, play = in("play") >= 0.5f;
+    mClip->setLoop(loop);
     // Au changement seulement : une vidéo finie, sans boucle, ne repart pas d'elle-même.
-    const bool play = in("play") >= 0.5f;
     if (play != mLastPlay) play ? mClip->play() : mClip->pause();
+    else if (play && loop && !mLastLoop) mClip->resume();
     mLastPlay = play;
+    mLastLoop = loop;
 
     if (const auto& twin = mSpec.getParam("reverse_filename")->stringVal; twin != mLoadedReverseFile) {
-        mClip->loadReverseStream(twin);
         mLoadedReverseFile = twin;
+        leaveRunning(mTwin);
+        mClip->setTwin(nullptr);
+        setErrorText("");
+        if (!twin.empty()) mTwin = std::async(std::launch::async, [twin] { return TheoraClip::openFile(twin); });
+    }
+    if (mTwin.valid()) {
+        if (auto& preload = Preload::instance(); preload.isAtOnce() || isOver(mTwin)) {
+            try { mClip->setTwin(mTwin.get().reader); }
+            catch (const std::exception& e) { setErrorText(e.what()); }
+        } else preload.noteWaiting();
     }
     const float position = std::max(0.0f, in("time_control"));
     if (std::abs(position - mLastTimeControl) > 0.001f) {
         mClip->setTime(position);
+        if (play) mClip->resume();
         mLastTimeControl = position;
     }
 
     const float speed = std::max(0.0f, in("speed")), beats = std::max(0.0f, in("beats"));
     mClip->setTargetSpeed(speed);
     const auto* time = RootTimeNode::instance();
-    const bool locked = beats > 0.0f && time;
+    const bool sliced = std::exchange(mSliced, false), locked = beats > 0.0f && time && !sliced;
     if (play || !locked) {
         const double perBeat = locked ? static_cast<double>(mClip->getDuration()) / beats * speed : 60.0 / std::max(time ? time->getBPM() : 120.0f, 1.0f) * speed;
         follow(time ? time->getExactBeat() : 0.0, perBeat, locked);
@@ -263,9 +311,9 @@ void TheoraClipNode::update() {
     mClip->frameUpdate(in("dt"));
     showPicture();
 
-    out("playing", mClip->isPlaying());
+    out("playing", mClip->isPlaying() && !mOver);
     out("frame_ready", mClip->isFrameReady());
-    out("material_ready", mClip->isPlaying());
+    out("material_ready", mClip->isPlaying() && !mOver);
     const auto& mean = mClip->getMeanColor();
     out("color.r", mean[0]);
     out("color.g", mean[1]);

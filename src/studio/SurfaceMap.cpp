@@ -48,6 +48,11 @@ void Zone::fromJson(const nlohmann::json& j) {
     if (j.contains("y"))            y            = j["y"].get<float>();
     if (j.contains("width"))        width        = j["width"].get<float>();
     if (j.contains("height"))       height       = j["height"].get<float>();
+    // Une zone reste dans le plan.
+    width  = std::clamp(width, 0.01f, 1.f);
+    height = std::clamp(height, 0.01f, 1.f);
+    x = std::clamp(x, 0.f, 1.f - width);
+    y = std::clamp(y, 0.f, 1.f - height);
     if (j.contains("outputSlotId")) outputSlotId = j["outputSlotId"].get<int>();
     if (const auto saved = j.find("camera"); saved != j.end() && saved->is_object()) {
         camera.emplace();
@@ -94,6 +99,13 @@ void SurfaceMap::removeZone(int id) {
     }
 }
 
+/// Remet une zone retirée, sous son numéro ; elle n'est reliée à aucune sortie.
+void SurfaceMap::putBack(Zone zone) {
+    zone.outputSlotId = -1;
+    const auto after = std::find_if(mZones.begin(), mZones.end(), [&](const Zone& z) { return z.id > zone.id; });
+    mZones.insert(after, std::move(zone));
+}
+
 void SurfaceMap::clear() {
     mZones.clear();
     std::cout << "[SurfaceMap] All zones cleared." << std::endl;
@@ -136,8 +148,8 @@ nlohmann::json SurfaceMap::toJson() const {
 
 void SurfaceMap::fromJson(const nlohmann::json& j) {
     clear();
-    if (j.contains("canvasWidth"))    canvasWidth       = j["canvasWidth"].get<float>();
-    if (j.contains("canvasHeight"))   canvasHeight      = j["canvasHeight"].get<float>();
+    if (j.contains("canvasWidth"))    canvasWidth       = std::clamp(j["canvasWidth"].get<float>(), 0.5f, 100.f);
+    if (j.contains("canvasHeight"))   canvasHeight      = std::clamp(j["canvasHeight"].get<float>(), 0.5f, 50.f);
     if (j.contains("backgroundImage")) backgroundImagePath = j["backgroundImage"].get<std::string>();
 
     if (!j.contains("zones") || !j["zones"].is_array()) return;

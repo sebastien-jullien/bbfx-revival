@@ -9,6 +9,8 @@ local function ok(text, value, detail) return T.check(PAGE .. " | " .. SECTION .
 local function near(text, got, want, tolerance) return T.near(PAGE .. " | " .. SECTION .. " | " .. text, got, want, tolerance or 0.01) end
 local function same(text, got, want) return T.equal(PAGE .. " | " .. SECTION .. " | " .. text, got, want) end
 local function section(name) SECTION = name end
+--- Le début d'un message, dans la langue de l'interface, jusqu'à sa première partie variable.
+local function said(english) return (dbg.tr(english):match("^[^{]+")) end
 local function fresh() dbg.performance_mode(false) dbg.new() T.wait(8) dbg.toast_clear() dbg.editor_camera(true) dbg.mouse(1300, 985, false) T.wait(3) end
 local function page(name, fn)
     local short, asked = name:match("([^/]+)$"), "," .. (ONLY or name) .. ","
@@ -96,7 +98,7 @@ page("guide/graphe", function()
     dbg.collapse("cube", true) T.wait(2) ok("Collapse replie", dbg.is_collapsed("cube")) dbg.collapse("cube", false) T.wait(2) ok("Expand déplie", not dbg.is_collapsed("cube"))
     section("Régler un nœud") local depth = dbg.undo_depth() dbg.ui_set("cube", "position.z", 12) T.wait(3) near("un réglage s'applique", dbg.get("cube", "position.z"), 12)
     dbg.undo() T.wait(3) near("Ctrl+Z le défait", dbg.get("cube", "position.z"), 0) same("en une fois", dbg.undo_depth(), depth)
-    dbg.ui_param("cube", "mesh_file", "absent.mesh") T.wait(5) ok("un maillage absent est dit", dbg.node_error("cube"):find("Mesh not found"), dbg.node_error("cube"))
+    dbg.ui_param("cube", "mesh_file", "absent.mesh") T.wait(5) ok("un maillage absent est dit", dbg.node_error("cube"):find(said("Mesh not found or unreadable: {}"), 1, true), dbg.node_error("cube"))
     section("Faire bouger une entrée") node("LightNode", "lampe") dbg.lua_eval('set("lampe", "position.y", 80)') T.wait(4) near("la console règle une entrée", dbg.get("lampe", "position.y"), 80)
     section("L'horloge") local t = dbg.get("time", "total") T.wait(20) ok("`total` avance", dbg.get("time", "total") > t) dbg.select("time") T.wait(4) dbg.focus_panel("Node Editor") T.wait(5) key("Delete") T.wait(8) same("elle ne se supprime pas", dbg.node_type("time"), "RootTimeNode")
     section("Un effet qui bouge tout seul") node("MapperNode", "echelle", { in_min = -1, in_max = 1, out_min = 20, out_max = 60 })
@@ -122,7 +124,8 @@ page("guide/vue-3d", function()
     local function at() local o = dbg.handle_offset("tete") return o.x or 0, math.abs(o.rx or 0) + math.abs(o.ry or 0) + math.abs(o.rz or 0) end
     ok("G puis la souris déplace, un clic valide", change(function() dbg.press("G", "") T.wait(4) for i = 1, 8 do dbg.mouse(500 + i * 14, 400, false) T.wait(1) end click(612, 400) end, 8) > 0.5)
     dbg.undo() T.wait(5) dbg.mouse(500, 400, false) T.wait(3) stats()
-    local kept = change(function() dbg.press("S", "") T.wait(4) for i = 1, 8 do dbg.mouse(500 + i * 14, 400, false) T.wait(1) end key("Escape") end, 12) ok("Échap annule le geste", kept < 0.4, kept)
+    local size = dbg.get("tete", "scale.x")
+    local kept = change(function() dbg.press("S", "") T.wait(4) for i = 1, 8 do dbg.mouse(500 + i * 14, 400, false) T.wait(1) end key("Escape") end, 12) ok("Échap annule le geste", dbg.get("tete", "scale.x") == size and kept < 0.6, kept)
 end)
 
 page("guide/objets-3d", function()
@@ -220,7 +223,7 @@ page("guide/timeline", function()
     section("Enregistrer ses gestes") for _, replace in ipairs({ false, true }) do
         dbg.new() T.wait(6) object("cube", "cube_1m.mesh") for b = 0, 8 do dbg.keyframe("cube", "position.x", b, 0) end dbg.timeline_paused(false) dbg.record_arm("cube", "position.x", replace) dbg.seek(1.9) dbg.record_start()
         for i = 1, 60 do dbg.record_value("cube", "position.x", i, dbg.playhead()) T.wait(1) end dbg.record_stop() T.wait(3) local beats = dbg.keyframe_beats("cube", "position.x")
-        ok((replace and "RPL" or "OVR") .. " garde les images clés du début", beats[1] == 0, #beats .. " images clés") if replace then ok("Take saved est annoncé", dbg.toast_showing("Take saved")) end
+        ok((replace and "RPL" or "OVR") .. " garde les images clés du début", beats[1] == 0, #beats .. " images clés") if replace then ok("Take saved est annoncé", dbg.toast_showing(said("Take saved. Find it under \"Takes\", next to REC."))) end
     end
     section("Les repères") fresh() dbg.timeline_paused(true) dbg.seek(2) T.wait(3) local cues = dbg.ui_state().cues key("M") dbg.seek(10) T.wait(3) key("M") same("M pose un repère", dbg.ui_state().cues, cues + 2)
     dbg.seek(0) T.wait(3) key("Right", "ctrl") near("Ctrl+→ va au suivant", dbg.playhead(), 2, 0.05) key("Right", "ctrl") near("puis au suivant", dbg.playhead(), 10, 0.05) key("Left", "ctrl") near("Ctrl+← revient", dbg.playhead(), 2, 0.05)
@@ -230,7 +233,7 @@ page("guide/timeline", function()
 end)
 
 page("guide/presets-modeles", function()
-    section("Partir d'un modèle") same("20 modèles", #dbg.list_files("lua/templates", ".lua"), 20) local demos = 0 for _, name in ipairs(dbg.list_files("lua/demos/projects", "_builder.lua")) do if name:match("^demo_") then demos = demos + 1 end end same("10 démos", demos, 10)
+    section("Partir d'un modèle") same("23 modèles", #dbg.list_files("lua/templates", ".lua"), 23) local demos = 0 for _, name in ipairs(dbg.list_files("lua/demos/projects", "_builder.lua")) do if name:match("^demo_") then demos = demos + 1 end end same("10 démos", demos, 10)
     node("MathNode", "travail") T.wait(20) dbg.request("template", "techno") T.wait(8) ok("BBFx propose d'abord d'enregistrer", dbg.asking_to_leave()) dbg.answer_leave("discard") T.wait(25) near("puis ouvre le modèle, à son tempo", dbg.tempo(), 135, 0.1)
     section("La roue") dbg.wheel_add("galaxy") T.wait(2) dbg.performance_mode(true) T.wait(8) local before = #T.nodes() dbg.wheel_fire(0) T.wait(12) ok("elle lance le preset", #T.nodes() > before) dbg.wheel_remove("galaxy")
 end)
@@ -282,7 +285,7 @@ page("guide/sorties-mapping", function()
     section("Raccorder deux projecteurs") flat = dbg.output_state(id) dbg.output_blend(id, 0.15, 0.15, 0, 0, 2.2) T.wait(4) ok("Edge Blend se règle", dbg.output_state(id) ~= flat) dbg.output_blend_reset(id)
     section("Projeter sur plusieurs surfaces") local zone = dbg.zone_add("Mur", 0.1, 0.1, 0.4, 0.6) dbg.zone_assign(zone, id) T.wait(3) same("une zone va sur une sortie", dbg.zone_output(zone), id) dbg.scene_capture("Chorus") T.wait(2) ok("un accord retient les zones", dbg.chord_has_scene("Chorus")) dbg.zone_remove(zone)
     section("Surveiller") key("M", "ctrl+shift") T.wait(6) ok("Ctrl+Shift+M ouvre la Master View", dbg.panel_visible("Master View")) dbg.show_panel("Master View", false) dbg.output_remove(id) T.wait(8) same("Remove la ferme", count(), before)
-    section("Envoyer l'image à un autre logiciel") for _, k in ipairs({ "SpoutOutputNode", "TextureShareOutputNode", "NdiOutputNode" }) do node(k, "n_" .. k) dbg.set("n_" .. k, "enabled", 1) T.wait(6) ok(k .. " existe et dit qu'il n'est pas inclus", tostring(dbg.node_error("n_" .. k)):find("not included"), dbg.node_error("n_" .. k)) end
+    section("Envoyer l'image à un autre logiciel") for _, k in ipairs({ "SpoutOutputNode", "TextureShareOutputNode", "NdiOutputNode" }) do node(k, "n_" .. k) dbg.set("n_" .. k, "enabled", 1) T.wait(6) ok(k .. " existe et dit qu'il n'est pas inclus", tostring(dbg.node_error("n_" .. k)):find(said(k == "NdiOutputNode" and "NDI output is not included in this version of BBFx: nothing is sent" or "Texture sharing is not included in this version of BBFx: nothing is sent"), 1, true), dbg.node_error("n_" .. k)) end
 end)
 
 page("guide/midi", function()
@@ -317,8 +320,9 @@ page("guide/manettes", function()
         for control, i in pairs(m[3]) do
             -- Sur la manette simulée, une gâchette relâchée vaut -1 ; un fader n'est écrit que par un mouvement.
             local stick = control:find("Stick") local rest = stick and 0 or -1 dbg.fader_assign(i, "cube", "position.x")
-            dbg.gamepad_move(control, control:find("Y") and -1 or 1) T.wait(6) local full = select(3, dbg.fader(i))
-            dbg.gamepad_move(control, rest) T.wait(6) local back = select(3, dbg.fader(i))
+            local function part() return (select(3, dbg.fader(i)) + 100) / 200 end      -- le fader montre la valeur de l'entrée, ici de -100 à 100
+            dbg.gamepad_move(control, control:find("Y") and -1 or 1) T.wait(6) local full = part()
+            dbg.gamepad_move(control, rest) T.wait(6) local back = part()
             ok(m[2] .. " : " .. control .. " conduit le fader " .. i + 1 .. ", puis le rend", math.abs(back - (stick and 0.5 or 0)) < 0.06 and full > 0.95, ("%.2f puis %.2f"):format(full, back))
         end
         for _, pad in ipairs({ { "buttonA", 0 }, { "buttonY", 3 }, { m[4], m[5] } }) do
@@ -330,7 +334,12 @@ page("guide/manettes", function()
 end)
 
 page("guide/dmx", function()
-    section("Commander un projecteur") node("ArtnetOutputNode", "boitier", nil, { dest_ip = "127.0.0.1", universe = "3" }) ok("`ch1`, `ch2`, `ch3` sont des entrées", dbg.has_input("boitier", "ch1") and dbg.has_input("boitier", "ch3"))
+    section("Envoyer un canal à la main") node("DmxOutputNode", "fumee", nil, { universe = "7", channel = "10", count = "6" }) ok("une entrée par canal", dbg.has_input("fumee", "ch6") and not dbg.has_input("fumee", "ch7"))
+    dbg.set("fumee", "ch1", 1) dbg.set("fumee", "ch2", 0.5) T.wait(4) same("1 devient 255", dbg.light.value(7, 10), 255) near("0,5 devient 128", dbg.light.value(7, 11), 128, 1)
+    dbg.light.desk { blackout = true } T.wait(6) same("Au noir, d'office : s'éteint", dbg.light.value(7, 10), 0)
+    dbg.ui_param("fumee", "in_dark", "keep") T.wait(6) same("Garde sa valeur", dbg.light.value(7, 10), 255) dbg.light.desk { blackout = false }
+    section("Les projets d'avant") node("ArtnetOutputNode", "boitier", nil, { dest_ip = "127.0.0.1", universe = "3" }) ok("une Sortie Art-Net a toujours ses canaux", dbg.has_input("boitier", "ch1") and dbg.has_input("boitier", "ch3"))
+    dbg.light.allow(true)      -- rien ne part sans accord ; ici vers ce PC seulement
     section("Recevoir d'une console de lumière") if bbfx.artnet.listen() then dbg.set("boitier", "ch1", 1) dbg.set("boitier", "ch2", 0.5) T.wait(25) local c = bbfx.artnet.getChannels(3) near("1 devient 255", c[1] * 255, 255) near("0,5 devient 128", c[2] * 255, 128, 1) bbfx.artnet.stop() else ok("port Art-Net libre", false) end
     node("ArtnetInputNode", "console", nil, { universe = "3" }) dbg.set("boitier", "ch1", 0.2) T.wait(20) local inspect = dbg.node_state("console") ok("chaque canal est une sortie de 0 à 1", pcall(dbg.get, "console", "ch1") and math.abs((dbg.get("console", "ch1") or -1) - 0.2) < 0.02, inspect)
     section("Un mur de LED") node("ArtnetVideoMapperNode", "mur") ok("source_texture, pixel_layout, pixel_format", dbg.has_input("mur", "source_texture") and dbg.get_param("mur", "pixel_layout") and dbg.get_param("mur", "pixel_format"))

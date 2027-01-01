@@ -1,6 +1,7 @@
 #include "MusicPlayer.h"
 #include "../core/SdlSystems.h"
 
+#include <SDL3/SDL_events.h>
 #include <SDL3/SDL_timer.h>
 
 #include <algorithm>
@@ -24,12 +25,17 @@ struct StreamLock {
 } // namespace
 
 MusicPlayer::Span::Place MusicPlayer::Span::at(double sent, double end) const {
-    if (!playing) return {frame, -1.0};
+    if (!playing) return {frame, -1.0, false};
     const double position = frame + std::max(0.0, sent - static_cast<double>(sentAt));
-    if (frame >= leave || position < leave) return {std::min(position, end), -1.0};
-    double since = position - leave;
-    if (land < leave) since = std::fmod(since, leave - land);
-    return {std::min(land + since, end), since};
+    // Un retour prévu après la fin du morceau : la lecture continue jusqu'à lui, en silence.
+    const auto place = [end](double where, double passed, bool goesOn) {
+        return Place{goesOn ? where : std::min(where, end), passed, !goesOn && where >= end};
+    };
+    const bool planned = frame < leave;
+    if (!planned || position < leave) return place(position, -1.0, planned);
+    const bool back = land < leave;
+    const double since = back ? std::fmod(position - leave, leave - land) : position - leave;
+    return place(land + since, since, back);
 }
 
 MusicPlayer::~MusicPlayer() { close(); }
@@ -51,6 +57,8 @@ std::vector<std::string> MusicPlayer::devices() {
 void MusicPlayer::open() {
     close();
     mError.clear();
+    mOpened.clear();
+    mOpenedId = 0;
     if (!mClip) return;
     if (!startSdl(SDL_INIT_AUDIO)) {
         mError = SDL_GetError();
@@ -61,7 +69,10 @@ void MusicPlayer::open() {
         int count = 0;
         if (auto* ids = SDL_GetAudioPlaybackDevices(&count)) {
             for (int i = 0; i < count; ++i)
-                if (const char* name = SDL_GetAudioDeviceName(ids[i]); name && mDevice == name) device = ids[i];
+                if (const char* name = SDL_GetAudioDeviceName(ids[i]); name && mDevice == name) {
+                    device = mOpenedId = ids[i];
+                    mOpened = mDevice;
+                }
             SDL_free(ids);
         }
     }
@@ -85,17 +96,34 @@ void MusicPlayer::close() {
     // À la sortie du programme, SDL s'est arrêté avant nous et a déjà détruit ses flux.
     if (mStream && SDL_WasInit(SDL_INIT_AUDIO)) SDL_DestroyAudioStream(mStream);
     mStream = nullptr;
+    // Les échantillons se recomptent depuis zéro, avec ou sans sortie.
     mSettled = false;
+    mSmoothed = mOutputLatency = 0.0;
+    mSmoothedTime = 0;
 }
 
 void MusicPlayer::setDevice(const std::string& name) {
-    if (name == mDevice) return;
-    const double at = getPosition();
-    const bool playing = mPlaying;
+    if (name == mDevice && (mStream || !mClip)) return;
     mDevice = name;
+    reopen();
+}
+
+void MusicPlayer::reopen() {
+    const double at = getPosition();
     open();
     seek(at);
-    if (playing) play();
+}
+
+void MusicPlayer::noteEvent(const SDL_Event& event) {
+    const bool added = event.type == SDL_EVENT_AUDIO_DEVICE_ADDED;
+    if ((!added && event.type != SDL_EVENT_AUDIO_DEVICE_REMOVED) || event.adevice.recording || !mClip) return;
+    if (!added) {
+        // La sortie choisie est partie : celle du PC prend la suite. SDL déplace déjà de lui-même la sortie d'office.
+        if (mOpenedId && event.adevice.which == mOpenedId) reopen();
+        return;
+    }
+    const char* name = SDL_GetAudioDeviceName(event.adevice.which);
+    if (!mStream || (!mDevice.empty() && mOpened != mDevice && name && mDevice == name)) reopen();
 }
 
 // ── Fil du son ──────────────────────────────────────────────────────────────
@@ -121,7 +149,7 @@ void MusicPlayer::write(float* out, int frames) {
         const float target = mNow.playing ? mTargetGain : 0.0f;
         mGain += std::clamp(target - mGain, -step, step);
         const Span::Place place = mNow.playing ? mNow.at(static_cast<double>(mSent), end)
-                                               : Span::Place{mNow.tail + static_cast<double>(mSent - mNow.sentAt), -1.0};
+                                               : Span::Place{mNow.tail + static_cast<double>(mSent - mNow.sentAt), -1.0, false};
         // Autour d'un saut, l'avant s'efface pendant que l'après arrive.
         const double mix = place.since < 0.0 ? 1.0 : std::min(1.0, place.since * step);
         const auto sample = [&](double at, int side) {
@@ -176,19 +204,22 @@ void MusicPlayer::seek(double seconds) {
         const StreamLock lock(mStream);
         mGain = 0.0f;
     }
-    begin(std::clamp(seconds, 0.0, mClip->duration()) * mClip->sampleRate, mPlaying);
+    // Avec un retour prévu après la fin, une place dans le silence se choisit aussi.
+    const double last = std::max(mClip->duration(), mLeave / mClip->sampleRate);
+    begin(std::clamp(seconds, 0.0, last) * mClip->sampleRate, mPlaying);
     mBefore = mNow;
 }
 
 void MusicPlayer::setJump(double leave, double land) {
     if (!mClip) return;
-    const double rate = mClip->sampleRate;
-    mLeave = leave < 0.0 ? -1.0 : std::min(leave, mClip->duration()) * rate;
+    const double rate = mClip->sampleRate, ear = heard() - mLatency * 0.001 * rate;
+    mLeave = leave < 0.0 ? -1.0 : leave * rate;
     mLand = std::max(0.0, land) * rate;
     const StreamLock lock(mStream);
     const double at = mNow.playing ? mNow.at(static_cast<double>(mSent), static_cast<double>(mClip->frames())).frame : mNow.frame;
-    mBefore = mNow;
-    mNow = {mSent, at, mNow.playing, mLeave, mLand};
+    // Deux changements rapprochés : tant que la dernière suite n'a pas atteint l'oreille, on entend encore celle d'avant.
+    if (ear >= static_cast<double>(mNow.sentAt) || !mBefore.playing) mBefore = mNow;
+    mNow = {mSent, at, mNow.playing, mLeave, mLand, mNow.tail};
 }
 
 void MusicPlayer::setLatency(float milliseconds) { mLatency = std::clamp(milliseconds, -200.0f, 200.0f); }
@@ -238,10 +269,10 @@ double MusicPlayer::getPosition() {
     const auto& span = sent >= static_cast<double>(mNow.sentAt) || !mBefore.playing ? mNow : mBefore;
     const auto place = span.at(sent, end);
     mJumped = place.since >= 0.0;
-    if (mPlaying && place.frame >= end) {
+    if (mPlaying && place.over) {
         mPlaying = false;
         mBefore = mNow;
-        mNow = {mSent, end, false};
+        mNow = {mSent, end, false, -1.0, 0.0, end};
     }
     return place.frame / rate;
 }

@@ -11,6 +11,7 @@ struct MidiMessage {
     uint8_t data1 = 0;          // numéro de note ou de contrôle
     uint8_t data2 = 0;          // force ou valeur
     double timestamp = 0.0;     // secondes, sur l'horloge de l'appareil
+    double arrived = 0.0;       // secondes, à l'horloge du PC (`steady_clock`) ; 0 : inconnue
 
     /// Genre du message, sans son canal.
     uint8_t type() const { return status < System ? status & 0xF0 : status; }

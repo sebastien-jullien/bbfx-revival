@@ -2,7 +2,9 @@
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiMessage.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/Animator.h"
 #include <algorithm>
+#include <utility>
 
 namespace bbfx {
 
@@ -87,9 +89,52 @@ void MidiInputNode::update() {
     outs["clock_beat"]->setValue(0.0f);
 
     const int channel = mSpec.getParam("channel")->intVal;
+    const unsigned long frame = Animator::instance()->getFrame();
+    const bool missed = std::exchange(mSilences, midi->getSilences()) != midi->getSilences();
+    if (const auto before = std::exchange(mSeen, frame); before && (missed || frame > before + 1)) catchUp(channel);
+
+    auto now = std::exchange(mLater, {});
     for (const auto& msg : midi->messages()) {
         if (msg.channel() == 0) receiveSystem(msg);
-        else if (channel == 0 || msg.channel() == channel) receive(msg);
+        else if (channel == 0 || msg.channel() == channel) now.push_back(msg);
+    }
+    // Jouée et relâchée dans la même image, une note dure cette image : son relâchement attend la suivante.
+    std::vector<std::pair<int, int>> struck;
+    for (const auto& msg : now) {
+        const std::pair<int, int> key{msg.channel(), msg.data1};
+        if (msg.isNoteOn()) {
+            struck.push_back(key);
+            std::erase_if(mLater, [&key](const MidiMessage& later) { return later.channel() == key.first && later.data1 == key.second; });
+        } else if (msg.isNoteOff() && std::ranges::find(struck, key) != struck.end()) {
+            mLater.push_back(msg);
+            continue;
+        }
+        receive(msg);
+    }
+}
+
+void MidiInputNode::catchUp(int channel) {
+    const auto& midi = *MidiDeviceManager::instance();
+    auto& outs = getOutputs();
+    mLater.clear();
+    // Seulement relâcher : revenir ne frappe aucune note.
+    const auto held = [&](int note) { return midi.getNoteVelocity(channel, note) > 0.0f; };
+    const int last = static_cast<int>(outs["note"]->getValue());
+    if (!held(last)) {
+        outs["gate"]->setValue(0.0f);
+        outs["velocity"]->setValue(0.0f);
+    }
+    for (int i = 1; i <= 4; ++i) {
+        const std::string trigger = "trig" + std::to_string(i);
+        const int wanted = mSpec.getParam(trigger + "_note")->intVal;
+        if (!held(wanted == -1 ? last : wanted)) outs[trigger]->setValue(0.0f);
+    }
+    outs["transport"]->setValue(midi.isPlaying() ? 1.0f : 0.0f);
+    if (mSpec.getParam("cc_mode")->intVal == 1) return;         // un bouton sans fin n'a pas de place à relire
+    outs["cc_value"]->setValue(midi.getLastCCValue(channel, static_cast<int>(outs["cc_number"]->getValue())));
+    for (int i = 1; i <= 8; ++i) {
+        const std::string output = "cc" + std::to_string(i);
+        if (const int number = mSpec.getParam(output + "_number")->intVal; number >= 0) outs[output]->setValue(midi.getLastCCValue(channel, number));
     }
 }
 
@@ -166,7 +211,7 @@ void MidiInputNode::receiveSystem(const MidiMessage& msg) {
 
     // Tempo moyen des deux derniers battements : les heures d'arrivée sont à une milliseconde près.
     constexpr size_t kWindow = 48, kEnough = 12;
-    if (!mClocks.empty() && msg.timestamp - mClocks.back() > 0.25) mClocks.clear();     // l'horloge s'était arrêtée
+    if (!mClocks.empty() && (msg.timestamp < mClocks.back() || msg.timestamp - mClocks.back() > 0.25)) mClocks.clear();     // arrêtée, ou rebranchée
     mClocks.push_back(msg.timestamp);
     if (mClocks.size() > kWindow + 1) mClocks.pop_front();
     const double elapsed = mClocks.back() - mClocks.front();

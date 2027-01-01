@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.21)
+cmake_minimum_required(VERSION 3.26)      # copy_directory_if_different, plus bas
 
 # ── Numéro de version : une seule source, src/core/Version.h ────────────────
 file(STRINGS "${CMAKE_CURRENT_LIST_DIR}/src/core/Version.h" _bbfx_version_line
@@ -35,23 +35,17 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Default: OpenGL 3+ (cross-platform). Use -DBBFX_USE_D3D11=ON for Direct3D11.
 option(BBFX_USE_D3D11 "Use Direct3D11 renderer instead of OpenGL 3+" OFF)
 
-# ── Optional feature flags (v3.4) ───────────────────────────────────────────
-option(BBFX_HAS_SPOUT  "Enable Spout output (Windows, requires Spout SDK)" OFF)
-option(BBFX_HAS_DMABUF "Enable DMA-BUF texture sharing (Linux, requires EGL + GBM)" OFF)
-if(BBFX_HAS_SPOUT)
-    message(STATUS "BBFx: Spout output enabled — link Spout SDK manually")
-    # target_include_directories(bbfx-studio PRIVATE <path-to-spout-sdk>)
-    # target_link_libraries(bbfx-studio PRIVATE <spout-lib>)
-else()
-    message(STATUS "BBFx: Spout output disabled (BBFX_HAS_SPOUT=OFF)")
+# ── Partage d'image avec un autre programme : préparé, l'envoi reste à écrire ─
+# Ces options compilent ce qui est prêt. Rien n'est envoyé, et BBFx le dit (TextureShareSender.cpp).
+option(BBFX_HAS_SPOUT  "Compiler ce qui prépare Spout (Windows)" OFF)
+option(BBFX_HAS_DMABUF "Compiler ce qui prépare DMA-BUF (Linux, demande EGL et GBM)" OFF)
+if(BBFX_HAS_SPOUT OR BBFX_HAS_DMABUF)
+    message(WARNING "BBFx : le partage d'image n'est pas encore écrit, rien ne sera envoyé.")
 endif()
 if(BBFX_HAS_DMABUF)
-    message(STATUS "BBFx: DMA-BUF texture sharing enabled")
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(EGL REQUIRED egl)
     pkg_check_modules(GBM REQUIRED gbm)
-else()
-    message(STATUS "BBFx: DMA-BUF texture sharing disabled (BBFX_HAS_DMABUF=OFF)")
 endif()
 if(BBFX_USE_D3D11)
     add_compile_definitions(BBFX_USE_D3D11)
@@ -63,8 +57,19 @@ endif()
 # ── MSVC: /bigobj for sol2 heavy template instantiation ──────────────────────
 # /EHsc : sémantiques d'unwinding C++ standard (fiabilise les try/catch — ex.
 # boucle StudioApp::run) et supprime les ~196 warnings C4530 sur <chrono>/STL.
+# /MP : autant de fichiers à la fois que le PC en supporte, un fichier avec sol2 prenant plus de 1 Go.
 if(MSVC)
-    add_compile_options(/bigobj /EHsc)
+    cmake_host_system_information(RESULT _cores QUERY NUMBER_OF_LOGICAL_CORES)
+    cmake_host_system_information(RESULT _memory QUERY TOTAL_PHYSICAL_MEMORY)      # en Mo
+    math(EXPR _at_once "${_memory} / 3072")
+    if(_at_once GREATER _cores)
+        set(_at_once ${_cores})
+    endif()
+    if(_at_once LESS 1)
+        set(_at_once 1)
+    endif()
+    set(BBFX_FILES_AT_ONCE ${_at_once} CACHE STRING "Fichiers compilés à la fois dans un projet Visual Studio")
+    add_compile_options(/bigobj /EHsc /MP${BBFX_FILES_AT_ONCE})
 endif()
 
 # ── Détecteur d'erreurs mémoire (préréglage windows-asan) ─────────────────────
@@ -96,6 +101,7 @@ FetchContent_MakeAvailable(ogre-lua)
 FetchContent_Declare(imgui
     GIT_REPOSITORY https://github.com/ocornut/imgui.git
     GIT_TAG        v1.92.7-docking
+    GIT_SHALLOW    TRUE            # 9 Mo de sources, sans les 127 Mo d'historique
 )
 FetchContent_MakeAvailable(imgui)
 
@@ -161,15 +167,20 @@ FetchContent_MakeAvailable(imgui_node_editor)
 
 # ── Patches imgui-node-editor for ImGui v1.92 compatibility ───────────────────
 # 1) operator*(float, ImVec2) now defined natively in ImGui v1.92 — guard redefinition
+# Une seule fois : récrire ces fichiers à chaque configuration recompilerait tout ce qui les inclut.
 file(READ "${imgui_node_editor_SOURCE_DIR}/imgui_extra_math.inl" _ne_math)
-string(REPLACE
-    "inline ImVec2 operator*(const float lhs, const ImVec2& rhs)\n{\n    return ImVec2(lhs * rhs.x, lhs * rhs.y);\n}"
-    "# if IMGUI_VERSION_NUM < 19200\ninline ImVec2 operator*(const float lhs, const ImVec2& rhs)\n{\n    return ImVec2(lhs * rhs.x, lhs * rhs.y);\n}\n# endif"
-    _ne_math "${_ne_math}")
-file(WRITE "${imgui_node_editor_SOURCE_DIR}/imgui_extra_math.inl" "${_ne_math}")
+string(FIND "${_ne_math}" "# if IMGUI_VERSION_NUM < 19200\ninline ImVec2 operator*(const float lhs" _ne_done)
+if(_ne_done EQUAL -1)
+    string(REPLACE
+        "inline ImVec2 operator*(const float lhs, const ImVec2& rhs)\n{\n    return ImVec2(lhs * rhs.x, lhs * rhs.y);\n}"
+        "# if IMGUI_VERSION_NUM < 19200\ninline ImVec2 operator*(const float lhs, const ImVec2& rhs)\n{\n    return ImVec2(lhs * rhs.x, lhs * rhs.y);\n}\n# endif"
+        _ne_math "${_ne_math}")
+    file(WRITE "${imgui_node_editor_SOURCE_DIR}/imgui_extra_math.inl" "${_ne_math}")
+endif()
 
 # 2) ImRect::Floor() removed in v1.92 — replace 2 in-place calls with manual floor
 file(READ "${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp" _ne_cpp)
+set(_ne_before "${_ne_cpp}")
 string(REPLACE "newBounds.Floor();"
     "newBounds.Min = ImFloor(newBounds.Min); newBounds.Max = ImFloor(newBounds.Max);" _ne_cpp "${_ne_cpp}")
 string(REPLACE "m_NodeRect.Floor();"
@@ -182,7 +193,9 @@ string(REPLACE "m_CurrentPin->m_Bounds.Floor();"
     "m_CurrentPin->m_Bounds.Min = ImFloor(m_CurrentPin->m_Bounds.Min); m_CurrentPin->m_Bounds.Max = ImFloor(m_CurrentPin->m_Bounds.Max);" _ne_cpp "${_ne_cpp}")
 string(REPLACE "m_GroupBounds.Floor();"
     "m_GroupBounds.Min = ImFloor(m_GroupBounds.Min); m_GroupBounds.Max = ImFloor(m_GroupBounds.Max);" _ne_cpp "${_ne_cpp}")
-file(WRITE "${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp" "${_ne_cpp}")
+if(NOT _ne_cpp STREQUAL _ne_before)
+    file(WRITE "${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp" "${_ne_cpp}")
+endif()
 
 # imgui-node-editor creates a target named 'imgui-node-editor'
 # Ensure it can find imgui headers (CMakeLists in the library uses IMGUI_DIR)
@@ -201,22 +214,17 @@ find_package(Lua   REQUIRED)
 find_package(Ogg REQUIRED)
 find_package(nlohmann_json REQUIRED)
 find_package(rtmidi CONFIG REQUIRED)
+find_package(pugixml CONFIG REQUIRED)                  # XML des fiches de lampes
 
 # v3.5 Lot E/F/R dependencies
 find_package(CURL       REQUIRED)                  # HTTP client (Lot E)
 find_package(minizip-ng CONFIG REQUIRED)           # ZIP extraction (Lot F)
-find_package(asio       CONFIG QUIET)              # async I/O — optional
 # v3.5 Lot Q — assimp for 3D model import (OBJ/FBX/glTF/...), stb for
 # multi-frame GIF decoding. Both optional: the factories in
 # src/media/*.cpp fall back to a Null path when the SDK is absent.
 find_package(assimp     CONFIG QUIET)
 find_path(STB_INCLUDE_DIR stb_image.h REQUIRED)
 find_path(DRLIBS_INCLUDE_DIR dr_flac.h REQUIRED)       # WAV, FLAC et MP3
-# websocketpp and fastnoiselite are not in the current vcpkg baseline.
-# - WebSocket: WebSocketClient.cpp ships a clean Unsupported stub; flipping
-#   it on requires a baseline bump or vendoring websocketpp headers.
-# - Noise: Lot N vendors FastNoiseLite.h under extern/ when it lands.
-find_path(FASTNOISELITE_INCLUDE_DIR FastNoiseLite.h)
 find_package(PkgConfig QUIET)
 # libtheora doesn't have a CMake config — use manual find
 find_path(THEORA_INCLUDE_DIR theora/theoradec.h)
@@ -296,6 +304,28 @@ add_library(bbfx-core
     # v3.5 Lot M — Art-Net listener singleton (UDP 6454). Core because the
     # Lua bindings in bbfx-core access it directly.
     src/network/ArtnetInput.cpp
+    src/light/FixtureProfile.cpp
+    src/light/FixtureLibrary.cpp
+    src/light/FixtureImport.cpp
+    src/light/ZipBox.cpp
+    src/light/FixtureDraft.cpp
+    src/light/BodyPieces.cpp
+    src/light/QlcImport.cpp
+    src/light/GdtfImport.cpp
+    src/bindings/fixture_bindings.cpp
+    src/light/LightLayer.cpp
+    src/light/LightBlend.cpp
+    src/light/FixtureSignal.cpp
+    src/light/LampLayout.cpp
+    src/light/Desk.cpp
+    src/light/DmxSocket.cpp
+    src/light/ArtnetWire.cpp
+    src/light/SacnWire.cpp
+    src/light/DmxUniverses.cpp
+    src/light/DmxSender.cpp
+    src/light/DmxReceiver.cpp
+    src/light/DmxTape.cpp
+    src/light/DmxRecorder.cpp
     # v3.5 Lot M — UdpServer + OscMessage + OscBus are dependencies of the
     # bbfx.osc.* bindings in bbfx-core. They are pure network code (no
     # Studio dependency) so it's safe to ship them here — bbfx-studio
@@ -363,6 +393,7 @@ add_library(bbfx-core
     src/video/TheoraClipNode.cpp
     src/video/PictureLook.cpp
     src/fx/Picture.cpp
+    src/fx/SmallPicture.cpp
     src/record/InputRecorder.cpp
     src/record/InputPlayer.cpp
     src/record/VideoExporter.cpp
@@ -432,6 +463,7 @@ target_link_libraries(bbfx-core PUBLIC
     nlohmann_json::nlohmann_json
     CURL::libcurl
     MINIZIP::minizip-ng
+    pugixml::pugixml
     # v3.5 Lot M — MIDI now lives in bbfx-core (bindings reference it).
     RtMidi::rtmidi
 )
@@ -439,12 +471,6 @@ if(WIN32)
     target_link_libraries(bbfx-core PUBLIC opengl32)        # core/Gl.cpp dessine sans passer par OGRE
 else()
     target_link_libraries(bbfx-core PUBLIC OpenGL::GL ${CMAKE_DL_LIBS})
-endif()
-if(TARGET asio::asio)
-    target_link_libraries(bbfx-core PUBLIC asio::asio)
-endif()
-if(FASTNOISELITE_INCLUDE_DIR)
-    target_include_directories(bbfx-core PUBLIC ${FASTNOISELITE_INCLUDE_DIR})
 endif()
 # v3.5 Lot Q — optional assimp + stb
 if(TARGET assimp::assimp)
@@ -537,6 +563,7 @@ add_executable(bbfx-studio
     src/studio/assistant/ToolsBuild.cpp
     src/studio/assistant/ToolsPlay.cpp
     src/studio/assistant/ToolsFiles.cpp
+    src/studio/assistant/ToolsLight.cpp
     src/studio/assistant/Documentation.cpp
     src/studio/assistant/Provider.cpp
     src/studio/assistant/Programs.cpp
@@ -586,9 +613,35 @@ add_executable(bbfx-studio
     src/studio/render/HdrChain.cpp
     src/studio/render/ShadowMaterials.cpp
     src/studio/render/StageLight.cpp
+    src/studio/render/StageField.cpp
+    src/studio/render/FixtureBodies.cpp
     src/studio/render/Surroundings.cpp
     src/studio/nodes/EnvironmentNode.cpp
     src/studio/nodes/LightRigNode.cpp
+    src/studio/nodes/FixtureNode.cpp
+    src/studio/nodes/TrussNode.cpp
+    src/studio/nodes/LightPatternNode.cpp
+    src/studio/nodes/LightPatterns.cpp
+    src/studio/nodes/LightDrawings.cpp
+    src/studio/nodes/LightEar.cpp
+    src/studio/nodes/LitGroup.cpp
+    src/studio/LayerHooks.cpp
+    src/studio/nodes/PictureLightsNode.cpp
+    src/studio/nodes/LightGroupNode.cpp
+    src/studio/nodes/DmxInputNode.cpp
+    src/studio/nodes/DmxOutputNode.cpp
+    src/studio/nodes/DmxTapeNode.cpp
+    src/studio/panels/LightsPanel.cpp
+    src/studio/panels/LightDeskBar.cpp
+    src/studio/panels/DmxTapeBar.cpp
+    src/studio/LightConsent.cpp
+    src/studio/LightRig.cpp
+    src/studio/LightPatch.cpp
+    src/studio/LightLooks.cpp
+    src/studio/LightHooks.cpp
+    src/studio/DmxHooks.cpp
+    src/studio/FixtureHooks.cpp
+    src/studio/FieldProbe.cpp
     src/studio/nodes/SwarmNode.cpp
     src/studio/nodes/GpuParticleNode.cpp
     src/studio/nodes/TextNode.cpp
@@ -739,8 +792,10 @@ if(BBFX_HAS_DMABUF)
     target_link_libraries(bbfx-studio PRIVATE ${EGL_LIBRARIES} ${GBM_LIBRARIES})
     target_include_directories(bbfx-studio PRIVATE ${EGL_INCLUDE_DIRS} ${GBM_INCLUDE_DIRS})
 endif()
+add_subdirectory(cmake/optimized)
 target_link_libraries(bbfx-studio PRIVATE
     bbfx-core
+    bbfx-pictures
     imgui_studio
     nlohmann_json::nlohmann_json
     RtMidi::rtmidi
@@ -807,7 +862,7 @@ if(MSVC AND MSVC_VERSION LESS 1930)
 endif()
 option(BBFX_WARNINGS_AS_ERRORS "Un avertissement arrête la compilation" ${_strict})
 if(MSVC)
-    foreach(_target bbfx-core bbfx bbfx-studio bbfx-mcp)
+    foreach(_target bbfx-core bbfx bbfx-studio bbfx-mcp bbfx-pictures)
         target_compile_definitions(${_target} PRIVATE _CRT_SECURE_NO_WARNINGS)   # fonctions C standard, gardées pour Linux
         target_compile_options(${_target} PRIVATE /W4 /external:anglebrackets /external:W0 $<$<BOOL:${BBFX_WARNINGS_AS_ERRORS}>:/WX>)
         target_include_directories(${_target} SYSTEM PRIVATE ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp ${imgui_node_editor_SOURCE_DIR})
@@ -816,6 +871,26 @@ if(MSVC)
         ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
         ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp
         PROPERTIES COMPILE_OPTIONS "/W0;/WX-")
+endif()
+
+# ── En-tête précompilé ────────────────────────────────────────────────────────
+# Ceux de la bibliothèque standard, d'OGRE, de sol2 et de json sont lus une fois par programme, et non une fois par fichier.
+# Chaque fichier garde ses propres `#include` : compiler avec « OFF » le vérifie.
+option(BBFX_PRECOMPILED_HEADERS "Lire une seule fois les en-têtes des bibliothèques" ON)
+if(BBFX_PRECOMPILED_HEADERS)
+    set(_often
+        <algorithm> <array> <atomic> <chrono> <cmath> <cstdint> <cstdio> <cstdlib> <cstring> <deque> <filesystem> <format> <fstream>
+        <functional> <future> <iostream> <map> <memory> <mutex> <optional> <set> <sstream> <stdexcept> <string> <string_view> <thread>
+        <unordered_map> <utility> <vector>
+        <nlohmann/json.hpp> <sol/sol.hpp>
+        <OgreCamera.h> <OgreEntity.h> <OgreMaterialManager.h> <OgreMeshManager.h> <OgrePass.h> <OgreResourceGroupManager.h> <OgreSceneManager.h>
+        <OgreSceneNode.h> <OgreSubMesh.h> <OgreTechnique.h> <OgreTextureManager.h>)
+    target_precompile_headers(bbfx-core PRIVATE ${_often})
+    target_precompile_headers(bbfx-studio PRIVATE ${_often} <imgui.h>)
+    set_source_files_properties(
+        ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+        ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
@@ -842,19 +917,27 @@ install(TARGETS bbfx-studio bbfx bbfx-mcp RUNTIME DESTINATION "${BBFX_INSTALL_DI
 foreach(_folder lua resources data)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${_folder}" DESTINATION "${BBFX_INSTALL_DIR}"
         PATTERN "CVS" EXCLUDE PATTERN "tests" EXCLUDE PATTERN "dbg_autotest.lua" EXCLUDE
-        # Copies de travail de la vidéo de démonstration : seules bombe.ogg et bombe_reverse.ogg servent.
-        REGEX "/video/(bombe_(clean|intermediate|original|test|with|reverse_).*|.*\\.dll)$" EXCLUDE)
+        REGEX "/video/.*\\.dll$" EXCLUDE)
 endforeach()
 # La documentation en texte : l'assistant y cherche, même sans Internet.
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/docs/documentation" DESTINATION docs FILES_MATCHING PATTERN "*.md"
     PATTERN "site" EXCLUDE PATTERN "outils" EXCLUDE PATTERN "images" EXCLUDE PATTERN "donnees" EXCLUDE PATTERN "_*" EXCLUDE)
-install(FILES resources.cfg LICENSE README.md CHANGELOG.md DESTINATION "${BBFX_INSTALL_DIR}")
+install(FILES resources.cfg LICENSE CHANGELOG.md DESTINATION "${BBFX_INSTALL_DIR}")
+# Le README du paquet : un lien vers une page qui n'est pas livrée mène au dépôt en ligne.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS README.md)
+file(READ README.md _readme)
+string(REGEX REPLACE "\\]\\((docs/documentation/|resources/|LICENSE|CHANGELOG\\.md)" "](\\\\\\1" _readme "${_readme}")      # livrés : mis de côté
+string(REGEX REPLACE "\\]\\(([A-Za-z.][^):]*)\\)" "](https://github.com/sebastien-jullien/bbfx-revival/blob/main/\\1)" _readme "${_readme}")
+string(REPLACE "](\\" "](" _readme "${_readme}")
+string(REGEX REPLACE "/blob/main/([^)]*\\.(jpg|png|gif|webp))\\)" "/raw/main/\\1)" _readme "${_readme}")
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/package/README.md" "${_readme}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/package/README.md" DESTINATION "${BBFX_INSTALL_DIR}")
 # Les licences des bibliothèques livrées avec le programme : la plupart demandent à l'accompagner.
 file(GLOB _licences "${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/share/*/copyright")
 foreach(_licence ${_licences})
     get_filename_component(_library "${_licence}" DIRECTORY)
     get_filename_component(_library "${_library}" NAME)
-    if(NOT _library MATCHES "^vcpkg-")
+    if(NOT _library MATCHES "^(vcpkg-|sdl2$)")        # SDL2 ne sert qu'à une partie d'OGRE qui n'est pas livrée
         install(FILES "${_licence}" DESTINATION "${BBFX_LICENSES_DIR}" RENAME "${_library}.txt")
     endif()
 endforeach()
@@ -900,8 +983,15 @@ else()
         if(_missing)
             message(FATAL_ERROR \"Bibliothèques introuvables : \${_missing}\")
         endif()
-        list(FILTER _found INCLUDE REGEX \"^${VCPKG_INSTALLED_DIR}/\")
-        file(INSTALL \${_plugins} \${_found} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/lib\" FOLLOW_SYMLINK_CHAIN)
+        set(_ours)      # celles de vcpkg, reconnues à leur dossier : son nom peut contenir « + » ou des parenthèses
+        cmake_path(SET _place \"${VCPKG_INSTALLED_DIR}\")
+        foreach(_one IN LISTS _found)
+            cmake_path(IS_PREFIX _place \"\${_one}\" _inside)
+            if(_inside)
+                list(APPEND _ours \"\${_one}\")
+            endif()
+        endforeach()
+        file(INSTALL \${_plugins} \${_ours} DESTINATION \"\${CMAKE_INSTALL_PREFIX}/lib\" FOLLOW_SYMLINK_CHAIN)
     ")
 endif()
 

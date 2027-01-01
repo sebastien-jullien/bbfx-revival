@@ -3,6 +3,7 @@
 #include <deque>
 #include <map>
 #include <queue>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -131,6 +132,8 @@ protected:
     using OperationEvent = Event<Operation, TimeStamp>;
     std::priority_queue<OperationEvent> mPendingOps;
     void executePendingOps();
+    /// Un lien programmé ne doit pas viser un port détruit.
+    void forgetScheduled(const std::set<const AnimationPort*>& dead);
 
     std::unordered_map<AnimationPort*, PortLinks> mPorts;
     unsigned long mNextLink = 0;

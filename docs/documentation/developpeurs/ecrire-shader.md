@@ -27,10 +27,13 @@ void main() {
 
 - `oUv0` : la place du point sur la surface, de 0 à 1.
 - `time` : les secondes écoulées depuis la création du nœud, comptées par BBFx. L'entrée `time` du nœud s'y ajoute ; reliée, elle prend sa place.
+- `time_speed` : le temps multiplié par l'entrée `speed`. Emploie-le à la place de `time * speed` : quand la vitesse change en direct, l'image ne saute pas. BBFx le donne, ce n'est pas un réglage.
+- `cameraPosition`, `lightPosition`, `lightDirection`, `lightDiffuse`, `world`, `view` et `projection` sont donnés aussi, dans les deux programmes.
 - Chaque autre `uniform float` devient une **entrée** du nœud, avec son curseur.
 - `// def 6.0`, sur la même ligne, donne sa valeur de départ. Sans ce commentaire, elle est de 0.
 - N'écris pas `uniform float rings = 6.0;` : BBFx ne verrait pas ce réglage.
 - Un `uniform vec2`, `vec3` ou `vec4` donne une entrée par composante : `offset.x`, `offset.y`… Elles partent de 0.
+- Les noms `enabled`, `dt` et `entity` sont ceux d'entrées du nœud : un réglage ne peut pas les prendre, et le nœud le dit.
 - Les noms `bass`, `mid` et `high` sont réservés au son : sans lien, ils battent au tempo.
 - `uniform sampler2D tex0;` donne l'image de l'objet, celle de sa matière ou d'un `TextureNode`. Lis-la avec `texture(tex0, oUv0)`. Un objet sans image donne du blanc.
 

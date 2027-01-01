@@ -9,14 +9,14 @@ void main() {
     vec2 uv = oUv0 * scale;
     vec2 id = floor(uv);
     vec2 f = fract(uv);
-    float r = hash(id + floor(time * 1.5));
+    float r = hash(id + mod(floor(time * 1.5), 1024.0));
     float d;
     if (r < 0.5)
         d = min(length(f - vec2(0.0, 0.0)), length(f - vec2(1.0, 1.0)));
     else
         d = min(length(f - vec2(1.0, 0.0)), length(f - vec2(0.0, 1.0)));
     float arc = abs(d - 0.5);
-    float line = smoothstep(line_width, line_width * 0.5, arc);
+    float line = 1.0 - smoothstep(line_width * 0.5, max(line_width, 1e-4), arc);
     vec3 col = mix(vec3(0.02), vec3(0.0, 0.8, 1.0), line);
     fragColor = vec4(col, 1.0);
 }

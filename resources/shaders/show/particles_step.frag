@@ -11,7 +11,7 @@ uniform vec4 born;                      // from what, its size, life, speed
 uniform vec3 origin;
 uniform vec4 facing;                    // turn of the whole: x y z of the axis part, then the real part
 uniform vec3 pullTo;
-uniform vec4 air;                       // flow, size of the eddies, their speed, swirl
+uniform vec4 air;                       // flow, size of the eddies, how far they have turned, swirl
 uniform vec4 forces;                    // pull, gravity, blow, drag
 uniform vec4 shaped;                    // hold, passage, foot of the shape
 uniform mat4 shapeFrom;
@@ -109,7 +109,7 @@ void main() {
         v = normalize(chance3(i, turn + 50u) - 0.5 + 1e-4) * born.w * (0.4 + 0.9 * chance(i, turn + 60u));
         age = clock.z > 0.5 ? life * chance(i, 61u) : 0.0;
     }
-    vec3 force = air.x > 0.0 ? current(p / air.y + vec3(0.0, 0.0, clock.y * air.z)) * air.x * 2.0 : vec3(0.0);
+    vec3 force = air.x > 0.0 ? current(p / air.y + vec3(0.0, 0.0, air.z)) * air.x * 2.0 : vec3(0.0);
     vec3 to = pullTo - p;
     float far = max(length(to), 1.0);
     to /= far;

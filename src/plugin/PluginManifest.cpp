@@ -54,6 +54,11 @@ static bool isOneOf(const std::vector<std::string>& all, const std::string& valu
     return std::find(all.begin(), all.end(), value) != all.end();
 }
 
+/// Nombre de caractères d'un texte UTF-8 : « é » en est un, et tient sur deux octets.
+static std::size_t lengthOf(const std::string& text) {
+    return static_cast<std::size_t>(std::count_if(text.begin(), text.end(), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+}
+
 static bool matchesIdPattern(const std::string& id) {
     // ^[a-z0-9-]+\.[a-z0-9-]+$
     static const std::regex re(R"(^[a-z0-9-]+\.[a-z0-9-]+$)");
@@ -124,7 +129,7 @@ std::optional<PluginManifest> PluginManifest::fromJson(const nlohmann::json& j, 
         error = "id does not match pattern '^[a-z0-9-]+\\.[a-z0-9-]+$': " + m.id;
         return std::nullopt;
     }
-    if (m.name.empty() || m.name.size() > 64) {
+    if (m.name.empty() || lengthOf(m.name) > 64) {
         error = "name must be 1..64 characters";
         return std::nullopt;
     }
@@ -136,7 +141,7 @@ std::optional<PluginManifest> PluginManifest::fromJson(const nlohmann::json& j, 
         error = "bbfx_version malformed: " + m.bbfxVersion;
         return std::nullopt;
     }
-    if (m.description.size() > 512) {
+    if (lengthOf(m.description) > 512) {
         error = "description exceeds 512 characters";
         return std::nullopt;
     }

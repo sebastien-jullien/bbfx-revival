@@ -46,10 +46,13 @@ public:
     /// Is a drag currently in progress?
     bool isDragging() const { return mDragging; }
 
+    /// Termine le geste en cours, à la souris ou aux touches : il s'annule alors comme les autres.
+    void settle();
+    /// Le défait : l'objet retrouve sa place d'avant.
+    void cancel();
+
     // ── Keyboard mode (G/R/S) ─────────────────────────────────────────────────
     void startKeyboardTransform(Tool tool);
-    void confirmKeyboardTransform();
-    void cancelKeyboardTransform();
     void constrainAxis(int axis); // 0=X, 1=Y, 2=Z
     bool isInKeyboardMode() const { return mKeyboardMode; }
 
@@ -104,7 +107,8 @@ private:
     void applyRotate(float dx, float dy, bool snap);
     void applyScale(float dx, float dy, bool snap);
 
-    void commitTransform();
+    /// Ferme le geste ; faux s'il n'y en avait pas.
+    bool endGesture();
 };
 
 } // namespace bbfx

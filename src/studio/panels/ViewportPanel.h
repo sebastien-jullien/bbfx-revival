@@ -51,6 +51,8 @@ public:
 
     /// Check if FPS camera mode is active (RMB held, cursor locked).
     bool isFpsCaptured() const { return mFpsCaptured; }
+    /// Rend la souris prise par le bouton droit : la vue n'est plus dessinée.
+    void releaseMouse();
 
     /// Set callback for scene object creation from viewport (Add Object, drag-drop, duplicate).
     using CreateSceneObjectFn = std::function<void(const std::string& meshFile, float x, float y, float z)>;

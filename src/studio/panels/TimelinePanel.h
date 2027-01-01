@@ -4,6 +4,7 @@
 #include "../../core/AutomationData.h"
 #include "../../core/Transport.h"
 #include <imgui.h>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
@@ -21,6 +22,7 @@ class TimelinePanel {
 public:
     TimelinePanel() {
         mScoreTrack.onLoop = [this](double from, double to) { loopOver(from, to); };
+        ScoreTrack::onRename = [this](const std::string& from, const std::string& to) { renameSection(from, to); };
         reset();
     }
 
@@ -42,6 +44,8 @@ public:
     void togglePause();
     /// Un nœud change de nom : ses pistes, les accords et les actions le suivent.
     void renameNode(const std::string& from, const std::string& to);
+    /// Une section a changé de nom : pads, macros et actions de la timeline la suivent.
+    void renameSection(const std::string& from, const std::string& to);
     /// Renomme un accord ; ses clichés le suivent. Annulable.
     void renameChord(size_t index, const std::string& name);
     /// Revient au début, en pause.
@@ -54,6 +58,13 @@ public:
     void setTracks(const std::string& title, std::vector<AutomationLane> lanes, std::vector<TriggerEvent> events);
     void startRecording();
     void stopRecording();
+    /// Un geste sur les pistes. Pendant une prise, ce qu'elle a noté jusque-là devient d'abord une commande : l'historique
+    /// garde l'ordre des gestes, et chacun s'annule seul. `sameRanks` : les images clés choisies gardent leur rang.
+    void edit(std::unique_ptr<Command> command, bool sameRanks = false);
+    /// Dernière commande que l'on ne peut pas annuler sans arrêter d'abord la prise en cours.
+    std::uint64_t commandBefore() const { return mCommandBefore; }
+    /// Termine le glisser en cours d'une image clé ou d'une poignée de Bézier.
+    void endDrag();
 
     const std::vector<bbfx::ChordBlock>& getChordBlocks() const { return mChordBlocks; }
     void setChordBlocks(const std::vector<bbfx::ChordBlock>& blocks) { mChordBlocks = blocks; }
@@ -91,8 +102,19 @@ public:
     bool copyKeyframes();
     bool pasteKeyframes();
     void openQuantize() { mOpenQuantize = true; }
+    /// Cale les images clés choisies, à défaut toutes celles de la piste choisie, sur cette grille en battements.
+    void quantize(float grid);
+    /// Une onde à écrire dans une piste.
+    struct Wave {
+        int lane = -1;
+        int shape = 0;                          // sinus, carré, triangle, dent de scie
+        float start = 0.0f, beats = 4.0f;       // premier temps, durée d'un cycle
+        float amplitude = 1.0f, offset = 0.0f;
+        int cycles = 4;
+    };
+    void generate(const Wave& wave);
     /// Choisit une seule image clé, et sa piste.
-    void selectKeyframe(const std::string& node, const std::string& port, int index);
+    void selectKeyframe(const std::string& node, const std::string& port, int index, int last);
     /// Le panneau avait le clavier à la dernière image.
     bool isFocused() const { return mFocused; }
 
@@ -107,14 +129,19 @@ private:
     float beatX(float beat) const { return mCanvasPos.x + beat * mPixelsPerBeat - mScrollX; }
     float lastBeat() const;
     float beatAtMouse() const { return (ImGui::GetMousePos().x - mCanvasPos.x + mScrollX) / mPixelsPerBeat; }
+    /// Range dans l'historique ce que le menu d'un accord vient de changer : couleur, durée, instantané.
+    void keepChordSettings();
     /// Glisse un accord (`left` et `right`) ou un de ses bords avec le dernier élément dessiné.
     void dragChord(size_t index, bool left, bool right);
     void createKeyframeAtMouse(int lane, float top, float bottom);
     void renderAutomationLanes(float pixelsPerBeat, float currentBeat);
     void renderAudioSpectrum();
     void renderQuantize();
+    /// Remplace d'un seul geste, annulable, les images clés de ces pistes. Rend faux s'il n'y a rien à changer.
+    bool replaceKeyframes(const std::string& title, std::map<int, std::vector<Keyframe>> after);
     bool mOpenQuantize = false;
-    std::vector<Keyframe> mCopiedKeyframes;   // battements comptés depuis le premier copié
+    struct Copied { int lane; Keyframe keyframe; };     // piste comptée depuis la première copiée, battement depuis le premier
+    std::vector<Copied> mCopiedKeyframes;
 
     bool  mFocused = false;
     float mBpmEdit = 120.0f;       // saisie en cours ; le tempo est celui de RootTimeNode
@@ -135,7 +162,9 @@ private:
 
     // Chord editing state
     char mRenameChordBuf[128] = {};
-    int mContextChordIdx = -1;
+    int mContextChordIdx = -1;                      // accord dont le menu est ouvert
+    ChordBlock mChordBefore{};                      // ses réglages à la dernière commande
+    CommandManager::Revision mChordSeen;
 
     // Automation data
     AutomationData mAutomation;
@@ -147,13 +176,18 @@ private:
     std::set<std::pair<int,int>> mSelectedKeyframes;   // piste, rang dans la piste
     const Keyframe* keyframeAt(std::pair<int, int> at) const;
     int mSelectedCue = -1;
+    /// Les rangs choisis ne valent plus quand les pistes ou les repères ont changé par un autre chemin.
+    void followEdits();
+    unsigned mSeenEdits = 0;
+    std::string mSeenLane;              // identifiant de la piste choisie
     char mRenameCueBuf[128] = {};
     std::vector<ImVec2> mLaneSpans;     // haut et bas du tracé de chaque piste, à l'écran
 
     // Keyframe drag state
     bool mDraggingKeyframe = false;
-    int mDragKfLane = -1, mDragKfIdx = -1;
+    int mDragKfLane = -1, mDragKfIdx = -1, mDragKfFrom = -1;    // son rang du moment, et celui d'avant le geste
     float mDragKfOldBeat = 0, mDragKfOldValue = 0;
+    std::vector<Keyframe> mDragBefore;                          // la piste avant le geste
 
     // Box select state
     bool mBoxSelecting = false;
@@ -163,8 +197,7 @@ private:
     bool mDraggingTangent = false;
     bool mDragTangentIsOut = true;  // true = out handle, false = in handle
     int mDragTangentLane = -1, mDragTangentKf = -1;
-    float mDragTangentOldInB = 0, mDragTangentOldInV = 0;
-    float mDragTangentOldOutB = 0, mDragTangentOldOutV = 0;
+    float mDragTangentOldInV = 0, mDragTangentOldOutV = 0;
 
     // Loop drag state
     bool mDraggingLoop = false;
@@ -172,12 +205,14 @@ private:
     LoopRegion mLoopBefore;
 
     // Recording state
-    std::map<PortRef, Keyframe> mLastRecorded;                       // dernier point écrit par la prise en cours
-    std::map<std::string, std::vector<Keyframe>> mLanesBefore;       // pistes telles qu'avant la prise, par identifiant
+    std::map<std::string, Keyframe> mLastRecorded;          // dernier point écrit par la prise, par identifiant de piste
+    std::map<std::string, AutomationLane> mLanesBefore;     // pistes telles qu'avant ce qu'elle note, par identifiant
+    std::uint64_t mCommandBefore = 0;
+    /// Ce que la prise note à partir d'ici formera une commande, écrite par `keepNotes`.
+    void startNotes();
+    void keepNotes();
     static void eraseBetween(AutomationLane& lane, float from, float to);
-
-    // Cue counter
-    int mCueCounter = 1;
+    void eraseSince(AutomationLane& lane, float from, float to) const;
 
     // Trigger event state
     float mPrevBeat = 0.0f;
@@ -190,13 +225,7 @@ private:
 
     // LFO popup state
     bool mShowLFOPopup = false;
-    int mLFOLane = -1;
-    int mLFOWaveform = 0;   // 0=sine, 1=square, 2=triangle, 3=sawtooth
-    float mLFOFreq = 4.0f;  // in beats
-    float mLFOAmplitude = 1.0f;
-    float mLFOOffset = 0.0f;
-    float mLFOStartBeat = 0.0f;
-    int mLFOCycles = 4;
+    Wave mWave;
 };
 
 } // namespace bbfx

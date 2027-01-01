@@ -26,7 +26,9 @@ Prévu pour partager l'image avec les autres logiciels du même ordinateur, comm
 
 ## Sortie Art-Net (ArtnetOutputNode)
 
-Commande des projecteurs DMX par le réseau (Art-Net), au plus 44 fois par seconde.
+Envoie des canaux DMX par le réseau, à partir du canal 1, au plus 40 fois par seconde. Rien ne part sans ton accord dans le panneau Lumières, ni pendant un export.
+
+> **Astuce.** Pour commander un appareil dont BBFx connaît le modèle, prends plutôt un FixtureNode : il compte les canaux pour toi.
 
 ### Entrées du nœud Sortie Art-Net
 
@@ -41,13 +43,13 @@ Commande des projecteurs DMX par le réseau (Art-Net), au plus 44 fois par secon
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Adresse IP | `dest_ip` | texte | `2.0.0.1` | Adresse du boîtier Art-Net. |
-| Univers | `universe` | entier de `0` à `32767` | `0` | Univers envoyé. |
+| Adresse IP | `dest_ip` | texte | (vide) | Adresse du boîtier Art-Net. Vide = un univers du projet, envoyé là où le dit le panneau Lumières. |
+| Univers | `universe` | entier de `0` à `32767` | `1` | Univers envoyé. Avec une adresse : celui du boîtier, à partir de 0. Sans adresse : celui du projet, à partir de 1. |
 | Nombre de canaux | `channel_count` | entier de `1` à `512` | `3` | Nombre de canaux envoyés ; il y a une entrée par canal. |
 
 ## Sortie MIDI (MidiOutputNode)
 
-Envoie des notes, des contrôleurs ou une horloge à un appareil MIDI.
+Envoie des notes, des contrôleurs ou une horloge à un appareil MIDI. Rien ne part pendant un export.
 
 ### Entrées du nœud Sortie MIDI
 
@@ -71,7 +73,8 @@ Envoie des notes, des contrôleurs ou une horloge à un appareil MIDI.
 |---|---|---|---|---|
 | Canal | `channel` | entier de `1` à `16` | `1` | Canal, de 1 à 16. |
 | Mode | `mode` | entier de `0` à `1` | `0` | 0 = notes et contrôleurs, 1 = horloge maître. |
-| Appareil | `output_device` | entier de `0` à `15` | `0` | Numéro de la sortie MIDI, à partir de 0. |
+| Numéro de l'appareil | `output_device` | entier de `0` à `15` | `0` | Numéro de la sortie MIDI, à partir de 0, quand `device` ne nomme pas l'appareil. |
+| Appareil | `device` | choix : Par son numéro (`by_number`) | Par son numéro | Appareil qui reçoit, par son nom : il est retrouvé même branché ailleurs. by_number = celui de `output_device`. |
 
 ## Sortie NDI (NdiOutputNode)
 
@@ -94,7 +97,7 @@ Prévu pour envoyer l'image sur le réseau en NDI. **NDI n'est pas inclus dans B
 
 ## Sortie OSC (OscOutputNode)
 
-Envoie jusqu'à huit valeurs en OSC, quand elles changent.
+Envoie huit valeurs ensemble en OSC, dès que l'une d'elles change. Rien ne part pendant un export.
 
 ### Entrées du nœud Sortie OSC
 
@@ -143,30 +146,32 @@ Prévu pour partager l'image avec les autres logiciels du même ordinateur, par 
 
 ## Vidéo vers LED (Art-Net) (ArtnetVideoMapperNode)
 
-Envoie une image sur un mur ou un ruban de LED, par Art-Net. Chaque univers porte jusqu'à 170 LED RGB.
+Envoie une image sur un mur ou un ruban de LED, par le réseau. Un univers porte jusqu'à 170 LED RGB, ou 128 LED RGBW. Rien ne part sans ton accord dans le panneau Lumières, ni pendant un export.
 
 ### Entrées du nœud Vidéo vers LED (Art-Net)
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| Texture source | `source_texture` | aucun lien | lien | Lien vers le nœud qui produit l'image. |
+| Texture source | `source_texture` | aucun lien | lien | Lien vers le nœud qui produit l'image. Sans image, les LED s'éteignent. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Vidéo vers LED (Art-Net)
 
 | Sortie | Nom technique | Rôle |
 |---|---|---|
-| Paquets envoyés | `packet_count` | Nombre d'univers envoyés pour chaque image. |
+| Univers remplis | `packet_count` | Nombre d'univers remplis. |
 
 ### Réglages du nœud Vidéo vers LED (Art-Net)
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Adresse IP | `target_ip` | texte | `255.255.255.255` | Adresse du contrôleur de LED ; l'adresse d'office parle à tout le réseau. |
-| Premier univers | `start_universe` | entier de `0` à `32767` | `0` | Premier univers utilisé. |
+| Adresse IP | `target_ip` | texte | (vide) | Adresse du boîtier. Vide = des univers du projet, envoyés là où le dit le panneau Lumières. |
+| Premier univers | `start_universe` | entier de `0` à `32767` | `1` | Premier univers. Avec une adresse : celui du boîtier, à partir de 0. Sans adresse : celui du projet, à partir de 1. |
+| Premier canal | `start_channel` | entier de `1` à `512` | `1` | Canal de la première LED dans le premier univers. Les univers suivants commencent au canal 1. |
 | Câblage des LED | `pixel_layout` | choix : Lignes, toutes dans le même sens (`linear_horizontal`), Colonnes, toutes dans le même sens (`linear_vertical`), Lignes en serpentin (`serpentine_horizontal`), Colonnes en serpentin (`serpentine_vertical`), Matrice (`matrix`) | Lignes, toutes dans le même sens | Sens du câblage : en lignes (linear_horizontal), en colonnes (linear_vertical), en zigzag (serpentine_horizontal, serpentine_vertical). matrix fait comme linear_horizontal. |
 | LED en largeur | `pixel_count_x` | entier de `1` à `512` | `16` | Nombre de LED en largeur. |
 | LED en hauteur | `pixel_count_y` | entier de `1` à `512` | `1` | Nombre de LED en hauteur. |
 | Ordre des couleurs | `pixel_format` | choix : `RGB`, `RGBW`, `BGR` | RGB | Ordre des couleurs : RGB, RGBW ou BGR. |
+| Blanc des LED | `white` | choix : Pris aux trois couleurs (`shared`), Ajouté aux trois couleurs (`brightest`) | Pris aux trois couleurs | LED blanche d'un ruban RGBW : shared (elle prend la part commune aux trois couleurs, qui baissent d'autant) ou brightest (elle s'ajoute aux trois couleurs, comme avant la version 3.9). |
 | Gamma | `gamma` | nombre de `0.5` à `3` | `2.2` | Correction de luminosité des LED. |
-| Envois par seconde | `readback_rate_hz` | entier de `1` à `60` | `30` | Nombre d'images envoyées par seconde. |
+| Lectures par seconde | `readback_rate_hz` | entier de `1` à `60` | `30` | Nombre de lectures de l'image par seconde. |

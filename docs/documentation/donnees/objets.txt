@@ -55,6 +55,77 @@ small_tv | Petit téléviseur.
 soft_box | Cube aux bords très arrondis.
 sphere | Boule.
 spiral_shell | Coquille en spirale.
+stage_amp | Ampli de guitare.
+stage_bar_18_base | Barre à dix-huit LED : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_bar_18_head | Barre à dix-huit LED : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_bar_18_yoke | Barre à dix-huit LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_beam_head_base | Lyre à faisceau serré : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_beam_head_head | Lyre à faisceau serré : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_beam_head_yoke | Lyre à faisceau serré : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_blinder_2_base | Blinder à deux lampes : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_blinder_2_head | Blinder à deux lampes : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_blinder_2_yoke | Blinder à deux lampes : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_cable | Guirlande de câble entre deux points d'un pont.
+stage_cable_drop | Câble qui pend de trois mètres sous son accroche.
+stage_clamp | Crochet qui tient une lampe à sa structure.
+stage_dancer | Danseuse, une jambe levée, les bras ouverts.
+stage_dj | Pupitre de DJ : deux platines, une table de mixage, un ordinateur.
+stage_drummer | Batteur assis, sans sa batterie.
+stage_drums | Batterie.
+stage_elidy_big_base | Panneau ELIDY Big : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_big_head | Panneau ELIDY Big : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_big_yoke | Panneau ELIDY Big : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_s_base | Panneau ELIDY S : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_s_head | Panneau ELIDY S : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_s_yoke | Panneau ELIDY S : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_15_base | Barre ELIDY Strip de quinze LED : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_15_head | Barre ELIDY Strip de quinze LED : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_15_yoke | Barre ELIDY Strip de quinze LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_5_base | Barre ELIDY Strip de cinq LED : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_5_head | Barre ELIDY Strip de cinq LED : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_strip_5_yoke | Barre ELIDY Strip de cinq LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_wall_base | Panneau ELIDY Wall : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_elidy_wall_head | Panneau ELIDY Wall : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_floor | Plancher de scène de dix mètres sur huit.
+stage_fogger | Machine à brouillard.
+stage_guitar | Guitare électrique sur son pied.
+stage_guitarist | Guitariste debout.
+stage_keyboard | Clavier sur son pied.
+stage_microphone | Micro sur son pied.
+stage_monitor | Retour de scène, incliné vers le musicien.
+stage_par_led_base | PAR à LED : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_par_led_head | PAR à LED : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_par_led_yoke | PAR à LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_pixelidy_s_head | PIXELIDY S : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_pixelidy_s_yoke | PIXELIDY S : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_profile_base | Découpe : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_profile_head | Découpe : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_profile_yoke | Découpe : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_riser | Praticable de deux mètres sur un, haut de quarante centimètres.
+stage_seated_guitarist | Guitariste assis.
+stage_singer | Personne qui chante.
+stage_spectator_1 | Personne du public, les deux bras levés.
+stage_spectator_2 | Personne du public, un bras levé.
+stage_spectator_3 | Personne du public qui frappe dans ses mains.
+stage_spectator_4 | Personne du public, les bras baissés.
+stage_spot_head_base | Lyre spot : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_spot_head_head | Lyre spot : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_spot_head_yoke | Lyre spot : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_stand | Pied de projecteur à manivelle, de plus de trois mètres.
+stage_stool | Tabouret de bar.
+stage_strobe_base | Stroboscope : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_strobe_head | Stroboscope : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_strobe_yoke | Stroboscope : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
+stage_tube_1m_base | Tube à LED d'un mètre : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_tube_1m_head | Tube à LED d'un mètre : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_tube_2m_base | Tube à LED de deux mètres : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_tube_2m_head | Tube à LED de deux mètres : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_walker_1 | Personne qui marche : le pas ouvert.
+stage_walker_2 | Personne qui marche : le passage.
+stage_walker_3 | Personne qui marche : la poussée.
+stage_wash_head_base | Lyre wash : son embase. Pour les lampes des nœuds `FixtureNode`.
+stage_wash_head_head | Lyre wash : sa tête. Pour les lampes des nœuds `FixtureNode`.
+stage_wash_head_yoke | Lyre wash : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`.
 star3d | Étoile en relief.
 support_arch | Support de projection : une arche en plein cintre.
 support_classic | Support de projection : une façade classique, colonnes et fronton.

@@ -59,12 +59,13 @@ void TextureFeedbackNode::update() {
     const auto& blend = mSpec.getParam("blend_mode")->stringVal;
     mBlendMode = blend == "additive" ? BlendMode::Additive : blend == "max" ? BlendMode::Max : BlendMode::Screen;
     const bool clear = in("clear") > 0.5f;
-    mCleared = (clear && !mWantedClear) || std::exchange(mRestart, false);
+    const bool restart = std::exchange(mRestart, false);
+    mCleared = restart || (clear && !mWantedClear);
     mWantedClear = clear;
 
     const auto source = pictureTexture(linkedPicture(*this, "source_texture"));
     if (source && source != mShown.get()) {
-        const unsigned width = std::clamp(source->getWidth(), kLeast, kMost), height = std::clamp(source->getHeight(), kLeast, kMost);
+        const auto [width, height] = fitted(source->getWidth(), source->getHeight(), kLeast, kMost);
         mShown.ensure(mTextureName, width, height);
     }
     const int width = static_cast<int>(mShown->getWidth()), height = static_cast<int>(mShown->getHeight());
@@ -73,7 +74,7 @@ void TextureFeedbackNode::update() {
     const auto* time = RootTimeNode::instance();
     const float frames = std::clamp(time ? time->getOutputs().at("dt")->getValue() * 60.0f : 1.0f, 0.0f, 6.0f);
     const float turn = in("rotate") * frames, zoom = std::pow(std::max(in("zoom"), 0.01f), frames);
-    const float decay = std::pow(std::clamp(in("decay"), 0.0f, 1.0f), frames);
+    const float decay = std::clamp(in("decay"), 0.0f, 1.0f);
 
     const KeptGlState kept;
     for (auto& echo : mEcho) echo.ensure(width, height, GL_RGBA16F);
@@ -89,7 +90,7 @@ void TextureFeedbackNode::update() {
         mStep.read("beforeTex", before.id()).read("sourceTex", source ? gl::idOf(source) : before.id())
             .set("way", Ogre::Vector4(decay, 1.0f / zoom, std::cos(turn), std::sin(turn)))
             .set("shift", Ogre::Vector4(in("displacement.x") * frames, in("displacement.y") * frames, static_cast<float>(mBlendMode), source ? 1.0f : 0.0f))
-            .set("shape", static_cast<float>(width) / static_cast<float>(height));
+            .set("shape", static_cast<float>(width) / static_cast<float>(height)).set("frames", frames);
         gl::drawScreen();
         mNow = 1 - mNow;
         gl::drawInto(gl::idOf(mShown.get()), width, height);

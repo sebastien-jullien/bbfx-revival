@@ -1,0 +1,25 @@
+{
+  "id": "bbfx/blinder-2",
+  "maker": "BBFx",
+  "model": "Blinder 2",
+  "kind": "blinder",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.47, 0.298, 0.215],
+  "weight": 4.2,
+  "watts": 1300,
+  "beam": {"angle": [60, 60], "softness": 0.8, "lens": 0.08, "lumens": 18000, "temperature": 3000, "warm_up": 0.28},
+  "cells": {"columns": 2, "rows": 1, "step": [0.19, 0], "colored": false},
+  "body": {
+    "base": "stage_blinder_2_base.mesh",
+    "yoke": "stage_blinder_2_yoke.mesh",
+    "head": "stage_blinder_2_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.19,
+    "lens_drop": 0.062
+  },
+  "modes": [
+    {"name": "2 channels", "channels": [{"each_cell": ["cell"]}]},
+    {"name": "1 channel", "channels": ["dimmer"]},
+    {"name": "4 channels", "channels": ["dimmer 16", {"each_cell": ["cell"]}]}
+  ]
+}

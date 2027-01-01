@@ -4,6 +4,8 @@
 #include "../core/KeptGlState.h"
 #include "SurfaceMap.h"
 #include "TextureShareSender.h"
+#include "ToastSystem.h"
+#include "../core/Language.h"
 #include <iterator>
 #include <OgreTextureManager.h>
 #include <OgreHardwarePixelBuffer.h>
@@ -49,6 +51,8 @@ static LRESULT CALLBACK bbfxOutputWndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM
     case WM_CLOSE:
         ShowWindow(hwnd, SW_HIDE);
         return 0; // Don't destroy — managed by OutputManager
+    case WM_MOUSEACTIVATE:
+        return MA_NOACTIVATE;   // le clic arrive, le clavier reste au Studio : raccourcis, pads, et Échap pendant l'étalonnage
     case WM_LBUTTONDOWN:
     case WM_KEYDOWN:
         if (auto* outputs = reinterpret_cast<OutputManager*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA)); outputs && (msg == WM_LBUTTONDOWN || wp == VK_ESCAPE))
@@ -680,10 +684,18 @@ SDL_Rect OutputManager::windowRect(const OutputSlot& slot) {
 void OutputManager::placeWindow(const OutputSlot& slot) {
     SDL_Rect screen{0, 0, 0, 0};
     const bool plugged = monitorBounds(slot.monitorIndex, screen);
-    // Un écran débranché ne fait pas recouvrir l'écran de travail : la sortie reste en fenêtre.
     const bool cover = slot.fullscreen && plugged;
-    const int w = cover ? screen.w : static_cast<int>(slot.width);
-    const int h = cover ? screen.h : static_cast<int>(slot.height);
+    int w = cover ? screen.w : static_cast<int>(slot.width);
+    int h = cover ? screen.h : static_cast<int>(slot.height);
+    if (!plugged && monitorBounds(-1, screen)) {
+        // En petit, dans le coin de l'écran principal : de quoi la voir et la replacer, sans rien cacher du Studio.
+        const float part = std::min({1.0f, screen.w / 3.0f / w, screen.h / 3.0f / h});
+        w = std::max(1, static_cast<int>(w * part));
+        h = std::max(1, static_cast<int>(h * part));
+        screen.x += screen.w - w;
+        screen.y += screen.h - h;
+        ToastSystem::instance().toast(trWith("Output {}: screen {} is not there. It is shown small on the main screen.", slot.id, slot.monitorIndex + 1), ToastSeverity::Warning, 10.0f);
+    }
 #ifdef _WIN32
     if (slot.nativeHWND)
         SetWindowPos(static_cast<HWND>(slot.nativeHWND), HWND_TOP, screen.x, screen.y, w, h, SWP_NOACTIVATE);
@@ -743,11 +755,22 @@ OutputManager::Projection OutputManager::getProjection() const {
     for (const auto& s : mSlots) now.outputs.push_back({s.id, s.warpProfile, s.gridWarpProfile, s.blendProfile, s.warpEnabled, s.gridWarpEnabled, s.blendEnabled});
     if (mSurfaceMap)
         for (const auto& z : mSurfaceMap->getAllZones())
-            now.zones.push_back({z.id, z.warpProfile, z.outputWarp, z.blendProfile, z.outputBlend, z.warpEnabled, z.outputWarpEnabled, z.blendEnabled, z.outputBlendEnabled});
+            now.zones.push_back({z.id, z.outputSlotId, z.warpProfile, z.outputWarp, z.blendProfile, z.outputBlend, z.warpEnabled, z.outputWarpEnabled, z.blendEnabled, z.outputBlendEnabled});
     return now;
 }
 
 void OutputManager::setProjection(const Projection& wanted) {
+    // Les liens d'abord. Écrits tels quels : assignZone rendrait à chaque sortie ses réglages propres, que la suite remet.
+    if (mSurfaceMap)
+        for (const auto& a : wanted.zones) {
+            auto* zone = mSurfaceMap->getZone(a.id);
+            if (!zone || zone->outputSlotId == a.output) continue;
+            if (auto* former = getSlot(zone->outputSlotId); former && former->zoneId == a.id) former->zoneId = -1;
+            auto* slot = getSlot(a.output);
+            if (slot && slot->zoneId >= 0) mSurfaceMap->assignZoneToSlot(slot->zoneId, -1);      // celle qui occupait la sortie
+            mSurfaceMap->assignZoneToSlot(a.id, slot ? a.output : -1);
+            if (slot) slot->zoneId = a.id;
+        }
     for (const auto& o : wanted.outputs)
         if (auto* s = getSlot(o.id))
             std::tie(s->warpProfile, s->gridWarpProfile, s->blendProfile, s->warpEnabled, s->gridWarpEnabled, s->blendEnabled) = std::tie(o.warp, o.grid, o.blend, o.warpOn, o.gridOn, o.blendOn);
@@ -867,39 +890,46 @@ void OutputManager::setZoneBlend(Zone& zone, bool on, const BlendProfile& profil
     slot->blendEnabled = on || zone.outputBlendEnabled;
 }
 
+void OutputManager::tellZones(const Projection& before) {
+    const auto follow = [](bool changed, bool slotOn, auto& slotShape, bool& zoneOn, auto& zoneShape, const auto& ownShape) {
+        if (!zoneOn || !changed) return;
+        if (slotOn) { zoneShape = slotShape; return; }
+        zoneOn = false;             // éteinte sur la sortie : la zone n'a plus la sienne
+        slotShape = ownShape;
+    };
+    for (const auto& was : before.outputs) {
+        auto* slot = getSlot(was.id);
+        auto* zone = slot ? zoneOf(*slot) : nullptr;
+        if (!zone) continue;
+        follow(slot->warpEnabled != was.warpOn || !(slot->warpProfile == was.warp), slot->warpEnabled, slot->warpProfile, zone->warpEnabled, zone->warpProfile, zone->outputWarp);
+        follow(slot->blendEnabled != was.blendOn || !(slot->blendProfile == was.blend), slot->blendEnabled, slot->blendProfile, zone->blendEnabled, zone->blendProfile, zone->outputBlend);
+    }
+}
+
 std::vector<OutputManager::BlendSuggestion> OutputManager::detectAdjacentOutputs() const {
-    std::vector<BlendSuggestion> suggestions;
     int displayCount = 0;
     auto* displays = SDL_GetDisplays(&displayCount);
-    if (!displays) return suggestions;
+    if (!displays) return {};
 
-    // Collect monitor bounds for each slot
-    struct SlotInfo { int id; SDL_Rect bounds; };
-    std::vector<SlotInfo> infos;
-    for (const auto& slot : mSlots) {
-        if (slot.monitorIndex >= 0 && slot.monitorIndex < displayCount) {
-            SDL_Rect r;
-            SDL_GetDisplayBounds(displays[slot.monitorIndex], &r);
-            infos.push_back({slot.id, r});
-        }
-    }
+    std::vector<Screen> screens;
+    for (const auto& slot : mSlots)
+        if (SDL_Rect r; slot.monitorIndex >= 0 && slot.monitorIndex < displayCount && SDL_GetDisplayBounds(displays[slot.monitorIndex], &r))
+            screens.push_back({slot.id, r});
     SDL_free(displays);
+    return sideBySide(screens);
+}
 
-    for (size_t i = 0; i < infos.size(); ++i) {
-        for (size_t k = i + 1; k < infos.size(); ++k) {
-            const auto& a = infos[i].bounds;
-            const auto& b = infos[k].bounds;
-            // Horizontal adjacency: b immediately to the right of a
-            if (a.x + a.w == b.x || b.x + b.w == a.x) {
-                suggestions.push_back({infos[i].id, infos[k].id, true, 0.15f});
-            }
-            // Vertical adjacency: b immediately below a
-            if (a.y + a.h == b.y || b.y + b.h == a.y) {
-                suggestions.push_back({infos[i].id, infos[k].id, false, 0.15f});
-            }
+std::vector<OutputManager::BlendSuggestion> OutputManager::sideBySide(const std::vector<Screen>& screens) {
+    std::vector<BlendSuggestion> pairs;
+    // Chaque paire dans les deux sens : la première est toujours celle de gauche, ou celle du haut. Deux écrans qui ne
+    // se touchent que par un coin ne partagent aucun bord.
+    for (const auto& [a, p] : screens)
+        for (const auto& [b, q] : screens) {
+            if (a == b) continue;
+            if (p.x + p.w == q.x && std::max(p.y, q.y) < std::min(p.y + p.h, q.y + q.h)) pairs.push_back({a, b, true, 0.15f});
+            if (p.y + p.h == q.y && std::max(p.x, q.x) < std::min(p.x + p.w, q.x + q.w)) pairs.push_back({a, b, false, 0.15f});
         }
-    }
-    return suggestions;
+    return pairs;
 }
 
 ImTextureID OutputManager::getTextureID(const OutputSlot& slot) const {
@@ -918,7 +948,7 @@ nlohmann::json OutputManager::toJson() const {
     return arr;
 }
 
-void OutputManager::fromJson(const nlohmann::json& j) {
+void OutputManager::fromJson(const nlohmann::json& j, std::vector<std::string>* problems) {
     // Close existing outputs.
     while (!mSlots.empty()) {
         removeOutput(mSlots.back().id);
@@ -926,14 +956,27 @@ void OutputManager::fromJson(const nlohmann::json& j) {
 
     if (!j.is_array()) return;
 
-    for (const auto& slotJson : j) {
+    for (std::size_t i = 0; i < j.size(); ++i) {
+        const auto& slotJson = j[i];
+        const auto size = [&](const char* name, int otherwise) {
+            const auto it = slotJson.find(name);
+            return it != slotJson.end() && it->is_number() ? it->get<int>() : otherwise;
+        };
         // L'identifiant enregistré est gardé : les zones désignent leur sortie par lui.
-        auto* slot = getSlot(addOutput(slotJson.value("width", 1920), slotJson.value("height", 1080)));
+        auto* slot = getSlot(addOutput(size("width", 1920), size("height", 1080)));
         const int fresh = slot->id;
-        slot->fromJson(slotJson);
+        // Une sortie abîmée garde ce qui a pu être lu ; les suivantes reviennent entières.
+        try { slot->fromJson(slotJson); }
+        catch (const std::exception& e) { if (problems) problems->push_back(trWith("Output {}: {}", i + 1, e.what())); }
         const auto twins = std::count_if(mSlots.begin(), mSlots.end(), [&](const OutputSlot& s) { return s.id == slot->id; });
         if (slot->id < 0 || twins > 1) slot->id = fresh;
         mNextId = std::max(mNextId, slot->id + 1);
+        // La sortie retirée plus haut avait libéré sa zone : le lien se reprend des deux côtés. Les réglages lus sont
+        // déjà ceux de la zone, assignZone les poserait une seconde fois.
+        if (const auto* zone = mSurfaceMap ? mSurfaceMap->getZone(slot->zoneId) : nullptr) {
+            if (!getSlot(zone->outputSlotId)) mSurfaceMap->assignZoneToSlot(zone->id, slot->id);
+            else if (zone->outputSlotId != slot->id) slot->zoneId = -1;
+        }
         if (slot->textureShareEnabled) enableTextureShare(slot->id, slot->textureShareSourceName);
         // La fenêtre naît à la première image, avec sa place, son plein écran et sa visibilité.
     }
@@ -1257,7 +1300,7 @@ void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId, u
     if (locWarpEn >= 0 && sUniform1i)
         sUniform1i(locWarpEn, slot.warpEnabled ? 1 : 0);
     if (slot.warpEnabled) {
-        const float* c = slot.warpProfile.corners;
+        const float* c = slot.shownWarp().corners;
         int loc;
         loc = sGetUniformLoc(mBlitProg, "uWarpTL"); if (loc >= 0 && sUniform2f) sUniform2f(loc, c[0], c[1]);
         loc = sGetUniformLoc(mBlitProg, "uWarpTR"); if (loc >= 0 && sUniform2f) sUniform2f(loc, c[2], c[3]);
@@ -1289,12 +1332,13 @@ void OutputManager::blitToWindow(const OutputSlot& slot, unsigned int glTexId, u
     if (locBlendEn >= 0 && sUniform1i)
         sUniform1i(locBlendEn, slot.blendEnabled ? 1 : 0);
     if (slot.blendEnabled) {
+        const auto& edges = slot.shownBlend();
         int loc;
-        loc = sGetUniformLoc(mBlitProg, "uBlendLeft");   if (loc >= 0 && sUniform1f) sUniform1f(loc, slot.blendProfile.left);
-        loc = sGetUniformLoc(mBlitProg, "uBlendRight");  if (loc >= 0 && sUniform1f) sUniform1f(loc, slot.blendProfile.right);
-        loc = sGetUniformLoc(mBlitProg, "uBlendTop");    if (loc >= 0 && sUniform1f) sUniform1f(loc, slot.blendProfile.top);
-        loc = sGetUniformLoc(mBlitProg, "uBlendBottom"); if (loc >= 0 && sUniform1f) sUniform1f(loc, slot.blendProfile.bottom);
-        loc = sGetUniformLoc(mBlitProg, "uBlendGamma");  if (loc >= 0 && sUniform1f) sUniform1f(loc, slot.blendProfile.gamma);
+        loc = sGetUniformLoc(mBlitProg, "uBlendLeft");   if (loc >= 0 && sUniform1f) sUniform1f(loc, edges.left);
+        loc = sGetUniformLoc(mBlitProg, "uBlendRight");  if (loc >= 0 && sUniform1f) sUniform1f(loc, edges.right);
+        loc = sGetUniformLoc(mBlitProg, "uBlendTop");    if (loc >= 0 && sUniform1f) sUniform1f(loc, edges.top);
+        loc = sGetUniformLoc(mBlitProg, "uBlendBottom"); if (loc >= 0 && sUniform1f) sUniform1f(loc, edges.bottom);
+        loc = sGetUniformLoc(mBlitProg, "uBlendGamma");  if (loc >= 0 && sUniform1f) sUniform1f(loc, edges.gamma);
     }
 
     // ── Draw ─────────────────────────────────────────────────────────────────

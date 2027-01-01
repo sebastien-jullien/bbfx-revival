@@ -49,13 +49,13 @@ Avec **Projetée**, relie une lampe ou un objet à l'entrée **Projecteur** : l'
 |---|---|
 | **Lecture** | 1 joue, 0 met en pause. |
 | **Vitesse** | Vitesse : 0,5 = ralenti, 2 = double. |
-| **Boucle** | 1 recommence à la fin. 0 s'arrête sur la dernière image : pour rejouer, passe **Lecture** à 0, puis à 1. |
+| **Boucle** | 1 recommence à la fin. 0 s'arrête sur la dernière image : pour rejouer, passe **Lecture** à 0, puis à 1. Un saut, la marche arrière ou **Boucle** remise à 1 la relancent aussi. |
 | **Marche arrière** | 1 joue à l'envers. |
 | **Sauter** | Chaque montée saute à l'endroit réglé par **Saut jusqu'à** : 0 pour le début, 1 pour la fin. |
 | **Répéter** | Tant qu'elle vaut 1, le même morceau se répète. **Durée répétée** règle sa durée, en battements. |
 | **Temps conduit** | À chaque changement, saute à cette position, en secondes. La lecture continue ensuite : mets **Lecture** à 0 pour rester sur l'image. 0 revient au début. |
 
-**Calage** fait attendre **Sauter**, **Répéter** et **Marche arrière** jusqu'au prochain battement, ou demi-battement. **Rien** les fait partir tout de suite.
+**Calage** fait attendre **Sauter**, **Répéter** et **Marche arrière** jusqu'au prochain battement, ou à un autre pas, de 1/4 à 8 battements. **Rien** les fait partir tout de suite.
 
 Relie **Snare** d'un nœud [Musique](musique.md#relier-la-musique-au-graphe) à **Sauter** : la vidéo saute à chaque caisse claire.
 
@@ -75,7 +75,7 @@ Relie **Snare** d'un nœud [Musique](musique.md#relier-la-musique-au-graphe) à 
 ffmpeg -i clip.mp4 -vf reverse -c:v libtheora -q:v 7 -g 1 -an clip_reverse.ogv
 ```
 
-Choisis-le dans **Fichier à l'envers**. ffmpeg garde toute la vidéo en mémoire pour l'inverser : une minute en 1920 × 1080 demande plusieurs Go. Si ta vidéo est longue, coupe-la d'abord.
+Choisis-le dans **Fichier à l'envers** ; vide le réglage pour t'en passer. Il doit avoir la même taille que la vidéo : sinon, le nœud le dit et joue sans lui. ffmpeg garde toute la vidéo en mémoire pour l'inverser : une minute en 1920 × 1080 demande plusieurs Go. Si ta vidéo est longue, coupe-la d'abord.
 
 ## Plusieurs vidéos
 

@@ -6,6 +6,7 @@
 #include <fstream>
 #include <iostream>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 namespace bbfx {
@@ -50,6 +51,15 @@ json readFile(const std::filesystem::path& file) {
     if (!in) throw std::runtime_error("cannot read " + file.string());
     return json::parse(in);
 }
+
+/// Le fichier de BBFx pour la langue en cours, gardé lu : un plugin qui arrive ou repart ne le fait pas relire.
+std::pair<std::filesystem::path, json> sBase;
+const json& baseOf(const std::filesystem::path& file) {
+    if (sBase.first != file) sBase = {file, readFile(file)};
+    return sBase.second;
+}
+
+std::set<std::string> sSpeaking;        // plugins dont les textes sont dans la table
 
 } // namespace
 
@@ -116,6 +126,7 @@ Language& Language::instance() {
 
 void Language::find(const std::filesystem::path& folder) {
     mFolder = folder;
+    sBase = {};
     mEnglish.reset();
     mOthers.clear();
     mChoices = {{"en", "English"}};
@@ -160,11 +171,12 @@ bool Language::use(const std::string& code) {
 void Language::rebuild() {
     ++mVersion;
     mTable = nullptr;
+    sSpeaking.clear();
     if (mCode == "en") return;
     auto table = std::make_unique<Table>();
     try {
         const auto file = mFolder / (mCode + ".json");
-        table->read(readFile(file), file.filename().string());
+        table->read(baseOf(file), file.filename().string());
     } catch (const std::exception& e) {
         std::cerr << "[Language] " << mCode << ": " << e.what() << std::endl;
         mCode = "en";
@@ -175,9 +187,17 @@ void Language::rebuild() {
         const auto file = added.folder / (mCode + ".json");
         std::error_code ec;
         if (!std::filesystem::exists(file, ec)) continue;
+        sSpeaking.insert(added.owner);
         try {
             Table own;
             own.read(readFile(file), added.owner);
+            // Un nœud de plugin s'appelle « auteur.plugin.Type » ; le fichier de langue peut n'écrire que « Type ».
+            const auto prefix = added.owner.substr(added.owner.find(' ') + 1) + '.';
+            for (auto* names : {&own.types, &own.typeHelp, &own.portNames, &own.portHelps, &own.ownChoices}) {
+                const Words given = *names;
+                for (const auto& [key, text] : given)
+                    if (!key.starts_with(prefix)) names->try_emplace(prefix + key, text);
+            }
             table->texts.merge(own.texts);
             table->types.merge(own.types);
             table->typeHelp.merge(own.typeHelp);
@@ -197,13 +217,14 @@ void Language::rebuild() {
 void Language::add(const std::string& owner, const std::filesystem::path& folder) {
     std::error_code ec;
     if (!std::filesystem::is_directory(folder, ec)) return;
-    std::erase_if(mAdded, [&](const Added& a) { return a.owner == owner; });
+    remove(owner);
     mAdded.push_back({owner, folder});
-    rebuild();
+    if (std::filesystem::exists(folder / (mCode + ".json"), ec)) rebuild();
 }
 
 void Language::remove(const std::string& owner) {
-    if (std::erase_if(mAdded, [&](const Added& a) { return a.owner == owner; })) rebuild();
+    std::erase_if(mAdded, [&](const Added& a) { return a.owner == owner; });
+    if (sSpeaking.contains(owner)) rebuild();
 }
 
 const char* Language::text(std::string_view english) const {

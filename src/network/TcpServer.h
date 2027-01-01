@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstddef>
 #include <string>
 #include <vector>
@@ -47,6 +48,8 @@ public:
     static constexpr const char* LOCAL_ONLY = "127.0.0.1";
     static constexpr const char* ALL_INTERFACES = "0.0.0.0";
     static constexpr std::size_t MAX_LINE = 64 * 1024;
+    static constexpr std::size_t MAX_WAITING = 100000;      ///< lignes reçues et pas encore lues par `poll()`
+    static constexpr const char* TOO_MANY = "error: too many clients";
 
     /// Port 0 : le système en choisit un de libre, que donne `port()` une fois le serveur démarré.
     explicit TcpServer(int port, int maxClients = 2, const std::string& bindAddress = LOCAL_ONLY);
@@ -65,6 +68,8 @@ public:
     void disconnect(int clientId);
     /// `poll()` donne aussi les arrivées et les départs. À régler avant `start()`.
     void reportVisits(bool on) { mReportVisits = on; }
+    /// Un client qui a fini d'écrire reçoit encore ses réponses, deux secondes au plus. À régler avant `start()`.
+    void waitAnswers(bool on) { mWaitAnswers = on; }
 
     bool isRunning() const { return mRunning.load(); }
     int port() const { return mPort; }
@@ -80,10 +85,19 @@ private:
         std::string outBuffer;      // réponse en cours d'envoi
         bool greeted = false;       // première ligne examinée
         bool closing = false;       // fermer une fois outBuffer envoyé
+        int waiting = 0;            // lignes sans réponse
+        std::chrono::steady_clock::time_point until{};      // a fini d'écrire : ses réponses l'attendent jusque-là
+    };
+
+    struct Leaving {
+        SocketType socket = INVALID_SOCK;
+        std::chrono::steady_clock::time_point until{};
     };
 
     void listenLoop();
-    void closeSocket(SocketType& sock);
+    static void closeSocket(SocketType& sock);
+    void leave(SocketType sock);
+    void drain();
     void acceptClients();
     /// Rend faux quand la connexion doit être fermée.
     bool receive(Client& client);
@@ -95,11 +109,13 @@ private:
     int mMaxClients;
     std::string mBindAddress;
     bool mReportVisits = false;
+    bool mWaitAnswers = false;
     SocketType mListenSocket = INVALID_SOCK;
     std::atomic<bool> mRunning{false};
     std::thread mThread;
 
     std::vector<Client> mClients;   // fil réseau seulement
+    std::vector<Leaving> mLeaving;  // fil réseau seulement : tout leur est dit, ils finissent d'écrire
     int mNextClientId = 1;
     std::atomic<int> mClientCount{0};
 

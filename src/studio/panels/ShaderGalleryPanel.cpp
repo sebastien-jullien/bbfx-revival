@@ -23,7 +23,10 @@ ShaderGalleryPanel::ShaderGalleryPanel() {
 }
 
 void ShaderGalleryPanel::render() {
-    ImGui::Begin(trLabel("Shader Gallery"));
+    if (!ImGui::Begin(trLabel("Shader Gallery"))) {      // derrière un autre onglet, les aperçus ne tournent pas
+        ImGui::End();
+        return;
+    }
 
     if (!mRenderer || !mRenderer->isInitialized()) {
         ImGui::TextDisabled(tr("Preview renderer not available"));

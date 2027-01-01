@@ -1,7 +1,11 @@
 #include "PluginAuthoringDialog.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 
+#include <algorithm>
+#include <cfloat>
 #include <cstdio>
+#include <utility>
 
 #include <imgui.h>
 
@@ -20,7 +24,7 @@ void PluginAuthoringDialog::open(Mode mode, nlohmann::json content, std::string 
     mOrigin = std::move(origin);
     mWritten.clear();
     mLastError.clear();
-    mOverwrite = false;
+    mOverwrite = mIdEdited = false;
     mOpenRequested = true;   // ouverte ici, elle appartiendrait au menu et se fermerait avec lui
 }
 
@@ -37,10 +41,11 @@ std::string PluginAuthoringDialog::blocker() const {
 
 void PluginAuthoringDialog::render() {
     if (std::exchange(mOpenRequested, false)) ImGui::OpenPopup(kPopup);
-    ImGui::SetNextWindowSize({640, 0}, ImGuiCond_Appearing);
+    const float width = std::max(640.0f, 40.0f * ImGui::GetFontSize());
+    ImGui::SetNextWindowSizeConstraints({width, 0.0f}, {width, FLT_MAX});      // la hauteur suit ce qui s'y écrit
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     bool keepOpen = true;
-    if (!ImGui::BeginPopupModal(trLabel(kPopup), &keepOpen)) return;
+    if (!ImGui::BeginPopupModal(trLabel(kPopup), &keepOpen, ImGuiWindowFlags_AlwaysAutoResize)) return;
 
     static const char* const kTitles[] = {trLater("Export Subgraph as Plugin"), trLater("Export Scene Preset Plugin"), trLater("Export Output Template Plugin")};
     ImGui::TextColored({0.3f, 0.9f, 1.0f, 1.0f}, "%s", tr(kTitles[static_cast<int>(mMode)]));
@@ -63,6 +68,7 @@ void PluginAuthoringDialog::render() {
         return;
     }
 
+    ImGui::PushItemWidth(width * 0.65f);
     ImGui::InputText(trLabel("Name"), mName, sizeof(mName));
     ImGui::InputText(trLabel("Author"), mAuthor, sizeof(mAuthor));
     if (!mIdEdited)
@@ -80,6 +86,8 @@ void PluginAuthoringDialog::render() {
     if (PluginAuthoringBackend::exists(mId))
         ImGui::Checkbox(trLabel("Replace the installed plugin (the current one is kept aside)"), &mOverwrite);
 
+    ImGui::PopItemWidth();
+
     ImGui::Separator();
     const auto why = blocker();
     ImGui::BeginDisabled(!why.empty());
@@ -87,10 +95,7 @@ void PluginAuthoringDialog::render() {
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button(trLabel("Cancel"))) ImGui::CloseCurrentPopup();
-    if (!why.empty()) {
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", why.c_str());
-    }
+    if (!why.empty()) quietText(why.c_str());
     if (!mLastError.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(1.0f, 0.4f, 0.4f, 1.0f));
         ImGui::TextWrapped(tr("Failed: %s"), mLastError.c_str());
@@ -116,7 +121,6 @@ void PluginAuthoringDialog::generate() {
     const auto dir = write(meta, mContent, &mLastError);
     if (dir.empty()) return;
     mWritten = dir.string();
-    mIdEdited = false;
     ToastSystem::instance().toast(trWith("Plugin exported: {}", meta.id), ToastSeverity::Info, 5.0f);
 }
 

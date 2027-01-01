@@ -4,11 +4,14 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
-#include <iostream>
-
 #include <cstring>
+#include <deque>
+#include <format>
+#include <iostream>
+#include <map>
 
 #include <OgreHardwarePixelBuffer.h>
+#include <OgreMaterialManager.h>
 #include <OgrePixelFormat.h>
 #include <OgreTexture.h>
 #include <OgreTextureManager.h>
@@ -33,6 +36,16 @@ Perm makePermutation(int seed) {
     }
     for (int i = 0; i < 512; ++i) p[i] = base[i & 255];
     return p;
+}
+
+/// La table d'un tirage, gardée par fil : les mille points d'une image emploient la même.
+/// Elle vaut jusqu'à la demande suivante ; qui en emploie plusieurs les copie.
+const Perm& permutationOf(int seed) {
+    struct Kept { int seed; Perm table; };
+    thread_local std::deque<Kept> kept;
+    for (const auto& one : kept) if (one.seed == seed) return one.table;
+    if (kept.size() >= 8) kept.pop_front();
+    return kept.emplace_back(Kept{seed, makePermutation(seed)}).table;
 }
 
 // Gradient lookups for simplex ----------------------------------------------
@@ -249,16 +262,13 @@ float worley3Core(float x, float y, float z, int seed) {
 // ── Public API ─────────────────────────────────────────────────────────────
 
 float NoiseGenerator::simplex2D(float x, float y, int seed) {
-    Perm p = makePermutation(seed);
-    return simplex2Core(x, y, p);
+    return simplex2Core(x, y, permutationOf(seed));
 }
 float NoiseGenerator::simplex3D(float x, float y, float z, int seed) {
-    Perm p = makePermutation(seed);
-    return simplex3Core(x, y, z, p);
+    return simplex3Core(x, y, z, permutationOf(seed));
 }
 float NoiseGenerator::simplex4D(float x, float y, float z, float w, int seed) {
-    Perm p = makePermutation(seed);
-    return simplex4Core(x, y, z, w, p);
+    return simplex4Core(x, y, z, w, permutationOf(seed));
 }
 float NoiseGenerator::worley2D(float x, float y, int seed) {
     return worley2Core(x, y, seed);
@@ -270,7 +280,7 @@ float NoiseGenerator::worley3D(float x, float y, float z, int seed) {
 void NoiseGenerator::curl2D(float x, float y, int seed, float& outX, float& outY) {
     // ∂ψ/∂y and -∂ψ/∂x approximated by finite differences on simplex2D.
     const float eps = 0.01f;
-    Perm p = makePermutation(seed);
+    const Perm& p = permutationOf(seed);
     float dy = (simplex2Core(x, y + eps, p) - simplex2Core(x, y - eps, p)) / (2.0f * eps);
     float dx = (simplex2Core(x + eps, y, p) - simplex2Core(x - eps, y, p)) / (2.0f * eps);
     outX =  dy;
@@ -280,9 +290,7 @@ void NoiseGenerator::curl2D(float x, float y, int seed, float& outX, float& outY
 void NoiseGenerator::curl3D(float x, float y, float z, int seed,
                               float& outX, float& outY, float& outZ) {
     const float eps = 0.01f;
-    Perm pA = makePermutation(seed);
-    Perm pB = makePermutation(seed + 101);
-    Perm pC = makePermutation(seed + 211);
+    const Perm pA = permutationOf(seed), pB = permutationOf(seed + 101), pC = permutationOf(seed + 211);
     auto psiA = [&](float X, float Y, float Z) { return simplex3Core(X, Y, Z, pA); };
     auto psiB = [&](float X, float Y, float Z) { return simplex3Core(X, Y, Z, pB); };
     auto psiC = [&](float X, float Y, float Z) { return simplex3Core(X, Y, Z, pC); };
@@ -300,7 +308,7 @@ void NoiseGenerator::curl3D(float x, float y, float z, int seed,
 
 float NoiseGenerator::fbm2D(float x, float y, const FbmOptions& opts) {
     float amp = 1.0f, freq = 1.0f, sum = 0.0f, norm = 0.0f;
-    Perm p = makePermutation(opts.seed);
+    const Perm& p = permutationOf(opts.seed);
     int octaves = std::max(1, opts.octaves);
     for (int i = 0; i < octaves; ++i) {
         sum  += amp * simplex2Core(x * freq, y * freq, p);
@@ -314,7 +322,7 @@ float NoiseGenerator::fbm2D(float x, float y, const FbmOptions& opts) {
 void NoiseGenerator::fillTexture2D(std::vector<float>& out, int w, int h,
                                      float scale, int seed) {
     out.assign(static_cast<size_t>(w) * h, 0.0f);
-    Perm p = makePermutation(seed);
+    const Perm& p = permutationOf(seed);
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
             float x = (i + 0.5f) / w * scale;
@@ -324,20 +332,56 @@ void NoiseGenerator::fillTexture2D(std::vector<float>& out, int w, int h,
     }
 }
 
+namespace {
+
+/// Un réglage, une image : le nom porte tous les réglages. Déjà faite, elle est rendue telle quelle.
+bool isMade(const std::string& name) { return Ogre::TextureManager::getSingleton().resourceExists(name, Ogre::RGN_DEFAULT); }
+
+/// Pose une image calculée. Au-delà de 32 par genre, la plus ancienne part, avec la matière de `texturedMaterial` :
+/// un script qui change un réglage à chaque image ne remplit pas la carte. Un objet qui la montre la garde.
+std::string keepTexture(const std::string& kind, const std::string& name, int w, int h, Ogre::PixelFormat format, const std::vector<uint8_t>& data) {
+    static std::map<std::string, std::deque<std::string>> made;
+    try {
+        auto& textures = Ogre::TextureManager::getSingleton();
+        auto tex = textures.createManual(name, Ogre::RGN_DEFAULT, Ogre::TEX_TYPE_2D, w, h, 0, format, Ogre::TU_DEFAULT);
+        auto buf = tex->getBuffer();
+        buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
+        std::memcpy(buf->getCurrentLock().data, data.data(), data.size());
+        buf->unlock();
+        auto& names = made[kind];
+        names.push_back(name);
+        for (; names.size() > 32; names.pop_front()) {
+            if (textures.resourceExists(names.front(), Ogre::RGN_DEFAULT)) textures.remove(names.front(), Ogre::RGN_DEFAULT);
+            auto& materials = Ogre::MaterialManager::getSingleton();
+            const std::string shown = "textured/" + names.front();
+            if (materials.resourceExists(shown, Ogre::RGN_DEFAULT)) materials.remove(shown, Ogre::RGN_DEFAULT);
+        }
+        return name;
+    } catch (const std::exception& e) {
+        std::cerr << "[NoiseGenerator] " << name << " failed: " << e.what() << std::endl;
+        return {};
+    }
+}
+
+} // anonymous
+
 std::string NoiseGenerator::generateTexture(int w, int h, const std::string& kind,
                                                 float scale, int octaves, int seed) {
+    if (w <= 0 || h <= 0) return {};
     std::string lk;
     lk.reserve(kind.size());
-    for (char c : kind) lk.push_back(static_cast<char>(std::tolower(c)));
+    for (char c : kind) lk.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c))));
+    const std::string name = std::format("bbfx_noise_{}_{}_{}x{}_{}_{}", lk, seed, w, h, scale, octaves);
+    if (isMade(name)) return name;
 
     std::vector<uint8_t> data(static_cast<size_t>(w) * h);
-    Perm p = makePermutation(seed);
+    const Perm p = permutationOf(seed);
     for (int j = 0; j < h; ++j) {
         for (int i = 0; i < w; ++i) {
             float x = (i + 0.5f) / w * scale;
             float y = (j + 0.5f) / h * scale;
             float v = 0.0f;
-            if      (lk == "worley")  v = 1.0f - worley2Core(x, y, seed);
+            if      (lk == "worley")  v = 1.0f - 2.0f * worley2Core(x, y, seed);     // une distance, de 0 à 1
             else if (lk == "fbm")     {
                 FbmOptions o; o.seed = seed; o.octaves = std::max(1, octaves);
                 v = fbm2D(x, y, o);
@@ -348,28 +392,7 @@ std::string NoiseGenerator::generateTexture(int w, int h, const std::string& kin
             data[static_cast<size_t>(j) * w + i] = static_cast<uint8_t>(n * 255.0f);
         }
     }
-
-    try {
-        std::string name = "bbfx_noise_" + kind + "_" + std::to_string(seed) +
-                            "_" + std::to_string(w) + "x" + std::to_string(h);
-        auto& tm = Ogre::TextureManager::getSingleton();
-        if (auto existing = tm.getByName(name, "General"); existing) {
-            tm.remove(existing);
-        }
-        auto tex = tm.createManual(name, "General",
-                                    Ogre::TEX_TYPE_2D,
-                                    w, h, 0, Ogre::PF_L8,
-                                    Ogre::TU_DEFAULT);
-        auto buf = tex->getBuffer();
-        buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-        Ogre::PixelBox box = buf->getCurrentLock();
-        std::memcpy(box.data, data.data(), data.size());
-        buf->unlock();
-        return name;
-    } catch (const std::exception& e) {
-        std::cerr << "[NoiseGenerator] generateTexture failed: " << e.what() << std::endl;
-        return {};
-    }
+    return keepTexture("noise", name, w, h, Ogre::PF_L8, data);
 }
 
 namespace {
@@ -411,27 +434,6 @@ void colorize(const std::string& scheme, float t, uint8_t& r, uint8_t& g, uint8_
     b = static_cast<uint8_t>(std::round(fb * 255.0f));
 }
 
-std::string writeRGBATexture(const std::string& name, int w, int h,
-                                 const std::vector<uint8_t>& rgba) {
-    try {
-        auto& tm = Ogre::TextureManager::getSingleton();
-        if (auto existing = tm.getByName(name); existing) tm.remove(existing);
-        auto tex = tm.createManual(name,
-                     Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME,
-                     Ogre::TEX_TYPE_2D, w, h, 0,
-                     Ogre::PF_A8R8G8B8, Ogre::TU_DEFAULT);
-        auto buf = tex->getBuffer();
-        buf->lock(Ogre::HardwareBuffer::HBL_DISCARD);
-        auto box = buf->getCurrentLock();
-        std::memcpy(box.data, rgba.data(), rgba.size());
-        buf->unlock();
-        return name;
-    } catch (const std::exception& e) {
-        std::cerr << "[NoiseGenerator] writeRGBATexture failed: " << e.what() << std::endl;
-        return {};
-    }
-}
-
 } // anonymous
 
 std::string NoiseGenerator::mandelbrotTexture(int w, int h,
@@ -439,6 +441,8 @@ std::string NoiseGenerator::mandelbrotTexture(int w, int h,
                                                      double zoom, int maxIter,
                                                      const std::string& scheme) {
     if (w <= 0 || h <= 0 || zoom <= 0) return {};
+    const std::string name = std::format("bbfx_mandelbrot_{}x{}_{}_{}_{}_{}_{}", w, h, maxIter, centerX, centerY, zoom, scheme);
+    if (isMade(name)) return name;
     std::vector<uint8_t> data(static_cast<size_t>(w) * h * 4);
     double span = 4.0 / zoom;
     double minX = centerX - span * 0.5;
@@ -464,9 +468,7 @@ std::string NoiseGenerator::mandelbrotTexture(int w, int h,
             data[o+0] = cb8; data[o+1] = cg8; data[o+2] = cr8; data[o+3] = 255;
         }
     }
-    std::string name = "bbfx_mandelbrot_" + std::to_string(w) + "x" + std::to_string(h)
-                       + "_" + std::to_string(maxIter);
-    return writeRGBATexture(name, w, h, data);
+    return keepTexture("mandelbrot", name, w, h, Ogre::PF_A8R8G8B8, data);
 }
 
 std::string NoiseGenerator::juliaTexture(int w, int h,
@@ -474,6 +476,8 @@ std::string NoiseGenerator::juliaTexture(int w, int h,
                                                 double zoom, int maxIter,
                                                 const std::string& scheme) {
     if (w <= 0 || h <= 0 || zoom <= 0) return {};
+    const std::string name = std::format("bbfx_julia_{}x{}_{}_{}_{}_{}_{}", w, h, maxIter, cReal, cImag, zoom, scheme);
+    if (isMade(name)) return name;
     std::vector<uint8_t> data(static_cast<size_t>(w) * h * 4);
     double span = 3.0 / zoom;
     double minX = -span * 0.5;
@@ -499,9 +503,7 @@ std::string NoiseGenerator::juliaTexture(int w, int h,
             data[o+0] = cb8; data[o+1] = cg8; data[o+2] = cr8; data[o+3] = 255;
         }
     }
-    std::string name = "bbfx_julia_" + std::to_string(w) + "x" + std::to_string(h)
-                       + "_" + std::to_string(maxIter);
-    return writeRGBATexture(name, w, h, data);
+    return keepTexture("julia", name, w, h, Ogre::PF_A8R8G8B8, data);
 }
 
 } // namespace bbfx

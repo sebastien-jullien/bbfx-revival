@@ -2,6 +2,7 @@
 -- Ported from 2006 production code (prog/workspace/bbfx/bbfx/src/lua/0.1/sync.lua)
 
 require 'sequencer'
+require 'logger'
 
 Sync = {}
 
@@ -19,75 +20,55 @@ function Sync:new(song)
     return o
 end
 
+--- Temps qui restent jusqu'au prochain temps, à la prochaine mesure ou au prochain cycle ; nil après la fin du morceau.
+function Sync:untilNext(flag)
+    if flag == "beat" then return 1 end
+    self:follow()
+    local bar = self.nextBar
+    if flag == "cycle" then bar = self.map.bar[self.nextCycle] elseif flag ~= "bar" then return nil end
+    local beat = bar and self.map.beat[bar]
+    return beat and beat - self.sequencer:getTime()
+end
+
 -- Schedule a chord state event
 function Sync:scheduleState(flag, chord, state)
-    local time = self.sequencer:getTime()
-    if flag == "beat" then
-        chord:send(state, self, time + 1)
-    elseif flag == "bar" then
-        if self.map.beat[self.nextBar] then
-            chord:send(state, self, self.map.beat[self.nextBar])
-        end
-    elseif flag == "cycle" then
-        local barPos = self.map.bar[self.nextCycle]
-        if barPos and self.map.beat[barPos] then
-            chord:send(state, self, self.map.beat[barPos])
-        end
-    end
+    local wait = self:untilNext(flag)
+    if wait then chord:send(state, self, wait) end
 end
 
 -- Schedule a single note
 function Sync:scheduleNote(flag, note, duration, speed)
-    local time = self.sequencer:getTime()
-    local tblNote = {{note = note, duration = duration, speed = speed}}
-    if flag == "beat" then
-        self.sequencer:scheduleNote(time + 1, tblNote)
-    elseif flag == "bar" then
-        if self.map.beat[self.nextBar] then
-            self.sequencer:scheduleNote(self.map.beat[self.nextBar], tblNote)
-        end
-    elseif flag == "cycle" then
-        local barPos = self.map.bar[self.nextCycle]
-        if barPos and self.map.beat[barPos] then
-            self.sequencer:scheduleNote(self.map.beat[barPos], tblNote)
-        end
-    end
+    local wait = self:untilNext(flag)
+    if wait then self.sequencer:scheduleNote(wait, {{note = note, duration = duration, speed = speed}}) end
 end
 
--- Create the song mapping (beat → bar → cycle)
+--- La carte du morceau : `beat`, le temps où commence chaque mesure ; `bar`, la mesure qui suit chaque cycle. La fin du
+--- morceau y est aussi. Un morceau sans partie en compte une.
 function Sync:createMap()
-    local map = {beat = {}, bar = {}}
-    local beat = 0
-    local bar = 1
-    local rootBar = self.song.bar or 4
-    local rootCycle = self.song.cycle or 16
-
-    for i, part in ipairs(self.song) do
-        local partBar = part.bar or rootBar
-        local partCycle = part.cycle or rootCycle
-        for iBar = 1, partBar do
+    local map, beat = {beat = {}, bar = {}}, 0
+    for _, part in ipairs(self.song[1] and self.song or {{}}) do
+        for _ = 1, part.cycle or self.song.cycle or 16 do
             table.insert(map.beat, beat)
-            beat = beat + partBar
+            beat = beat + (part.bar or self.song.bar or 4)
         end
-        bar = bar + partCycle
-        table.insert(map.bar, bar)
+        table.insert(map.bar, #map.beat + 1)
     end
+    table.insert(map.beat, beat)
     return map
+end
+
+--- Place `nextBar` et `nextCycle` après le temps en cours.
+function Sync:follow()
+    local now, map = self.sequencer:getTime(), self.map
+    self.beat = now
+    while map.beat[self.nextBar] and map.beat[self.nextBar] <= now do self.nextBar = self.nextBar + 1 end
+    while map.bar[self.nextCycle] and map.bar[self.nextCycle] < self.nextBar do self.nextCycle = self.nextCycle + 1 end
 end
 
 -- Beat step callback
 function Sync:step()
-    self.beat = self.beat + 1
-    if self.map.beat[self.nextBar] then
-        if self.beat > self.map.beat[self.nextBar] then
-            self.nextBar = self.nextBar + 1
-        end
-    end
-    if self.map.bar[self.nextCycle] then
-        if self.nextBar > self.map.bar[self.nextCycle] then
-            self.nextCycle = self.nextCycle + 1
-        end
-    end
+    self:follow()
+    self.sequencer.beatDuration = 60.0 / (self:getEffectiveBPM() or self.sequencer.bpm)
 end
 
 -- v2.7: Auto-mode — use BPM from audio analysis

@@ -1,7 +1,7 @@
 -- v370_other.lua — le second BBFx de la suite « answers » : ce qui se passe quand BBFx se ferme, bien ou mal
 --
 -- BBFX_OTHER = « write » : une conversation, puis une fermeture ordinaire ; « read » : la reprend ; « killed » : BBFx s'arrête
--- d'un coup pendant une réponse. Le premier BBFx relit ce que celui-ci écrit dans BBFX_OTHER_NOTE.
+-- d'un coup pendant une réponse ; « find » : dit où il trouve Claude Code, sans le lancer. Le premier BBFx relit ce que celui-ci écrit dans BBFX_OTHER_NOTE.
 -- BBFX_FAKE_PROGRAM : le faux programme qui répond ; sans lui, une réponse écrite d'avance.
 package.path = "lua/?.lua;" .. package.path
 local T = require 'tests.harness'
@@ -32,6 +32,8 @@ T.run { { "other", function()
         A.ask("Tu te souviens ?") T.wait(2) over()
         note(table.concat({ found.id == id and "liste" or "absente", tostring(opened), #now.messages, now.messages[1].text, now.messages[2].text,
                             A.state().asked:find("Le graphe est vide", 1, true) and "redit" or "su", #A.state().messages }, "|"))
+    elseif part == "find" then
+        note(A.find("claude"))
     elseif part == "killed" then
         A.settings { enabled = true, warned = true, provider = "claude", choice = "claude", program = os.getenv("BBFX_FAKE_PROGRAM"), checked = true }
         A.ask("sans fin")

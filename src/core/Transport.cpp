@@ -7,7 +7,7 @@
 
 namespace bbfx {
 
-// En deçà, le son de la mesure suivante est déjà parti vers la carte son.
+// Préavis d'un saut, en plus de l'avance avec laquelle le son part : plus tard, celui de la mesure suivante est déjà envoyé.
 static constexpr double kShortestNotice = 0.15;     // secondes
 // Horloge d'ailleurs : au-delà de cet écart la lecture s'y place, en deçà elle la rejoint sans saut.
 static constexpr double kJumpBeyond = 0.25, kCatchUp = 0.2;     // secondes
@@ -32,13 +32,19 @@ void Transport::jump(double beat, int beatsPerBar) {
     if (!time) return;
     if (mPaused) {
         mPending.reset();
+        if (mLoop && beat >= mLoop->leave) mLoopWish = false;
         time->seekToBeat(static_cast<float>(beat));
         return;
     }
-    const double now = time->getExactBeat();
+    const double now = time->getExactBeat(), notice = kShortestNotice + Music::instance().getLead();
     double leave = (std::floor(now / beatsPerBar) + 1.0) * beatsPerBar;
-    if ((leave - now) * 60.0 / time->getBPM() < kShortestNotice) leave += beatsPerBar;
-    mPending = Jump{leave, beat, false};
+    while ((leave - now) * 60.0 / time->getBPM() < notice) leave += beatsPerBar;
+    ask({leave, beat, false});
+}
+
+void Transport::ask(const Jump& jump) {
+    mPending = jump;
+    if (const auto* time = RootTimeNode::instance()) mPlaces = time->getSeeks();
 }
 
 std::optional<Transport::Step> Transport::advanceWith(RootTimeNode& time, const OutsideClock::Now& told) {
@@ -69,13 +75,15 @@ std::optional<Transport::Step> Transport::advanceWith(RootTimeNode& time, const 
     return step;
 }
 
-std::optional<Transport::Step> Transport::advance(RootTimeNode& time) {
+std::optional<Transport::Step> Transport::play(RootTimeNode& time) {
     // Un export garde son pas exact : aucune horloge du dehors ne le presse.
     if (mOutside && time.getFixedStep() <= 0.0f) {
         if (const auto told = mOutside->now(); told && told->bpm > 0.0) return advanceWith(time, *told);
     }
     mFollowing = false;
     mLast = std::chrono::steady_clock::now();
+    // Une place choisie à la main depuis la demande annule l'attente.
+    if (mPending && time.getSeeks() != mPlaces) mPending.reset();
     // Un saut demandé passe avant la boucle, sauf si celle-ci revient au début plus tôt.
     const Jump* jump = mLoop ? &*mLoop : nullptr;
     if (mPending && (!jump || mPending->leave <= jump->leave)) jump = &*mPending;
@@ -95,13 +103,19 @@ std::optional<Transport::Step> Transport::advance(RootTimeNode& time) {
         double over = step.now - step.leave;
         if (jump->repeat) over = std::fmod(over, step.leave - step.land);
         step.now = step.land + over;
-        // La lecture était dans la boucle : le son a déjà fait ce retour. Sinon, elle s'y place.
-        if (step.before < step.leave) time.continueAt(step.now);
+        // La lecture était avant le départ et le son a déjà fait ce saut. Sinon, elle s'y place, et le son avec elle.
+        if (step.before < step.leave && !music.missedJump()) time.continueAt(step.now);
         else time.seekToBeat(static_cast<float>(step.now));
-        if (!jump->repeat) mPending.reset();
+        if (jump->repeat) {
+            // Le saut demandé attend toujours autant de battements joués.
+            if (mPending) mPending->leave += step.land - step.leave;
+        } else {
+            mPending.reset();
+            // Placée avant la section demandée, la boucle y ramènerait aussitôt.
+            if (mLoop && step.land >= mLoop->leave) mLoopWish = false;
+        }
     }
-    // Une position choisie à la main au-delà du départ prévu annule l'attente.
-    if (mPending && step.now > mPending->leave) mPending.reset();
+    mPlaces = time.getSeeks();
     return step;
 }
 

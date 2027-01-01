@@ -69,6 +69,7 @@ GamepadNode::GamepadNode(const std::string& name) : AnimationNode(name) {
 }
 
 void GamepadNode::update() {
+    if (sDeaf) return;
     auto* im = InputManager::instance();
     if (mDbgFirstUpdate) {
         BBFX_DLOG("[GP-DEBUG] '" << getName() << "' first update — InputManager="

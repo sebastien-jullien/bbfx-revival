@@ -85,7 +85,7 @@ function build(graph_table)
     local animator = bbfx.Animator.instance()
     for _, link in ipairs(links_spec) do
         local function parse_spec(s)
-            local nname, pname = s:match("^(.+)%.(.+)$")
+            local nname, pname = s:match("^([^.]+)%.(.+)$")      -- une entrée peut avoir un point : lune.position.y
             assert(nname and pname, "declarative link bad spec: " .. tostring(s))
             return nname, pname
         end

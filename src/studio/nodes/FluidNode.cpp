@@ -1,5 +1,6 @@
 #include "FluidNode.h"
 #include "../../core/KeptGlState.h"
+#include "../../core/Meter.h"
 #include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../fx/Picture.h"
@@ -93,6 +94,7 @@ void FluidNode::restartAt(double) {
     mDone = 0;
     mCentred = mReading = mWatching = false;
     mJets.fill(Jet{});
+    for (const char* name : {"movement", "ink"}) mOutputs.at(name)->setValue(0.0f);         // la feuille est vide : ce qui les lit repart de là
 }
 
 void FluidNode::prepare() {
@@ -324,7 +326,7 @@ void FluidNode::readMovement() {
         give("ink", read[1] / static_cast<float>(mWide * mHigh));
     }
     glReadBuffer(GL_COLOR_ATTACHMENT0);
-    glReadPixels(0, 0, 1, 1, GL_RG, GL_FLOAT, nullptr);
+    Meter::instance().readBack(1, 1, GL_RG, GL_FLOAT);
     gl::BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     mReading = true;
 }
@@ -344,10 +346,7 @@ void FluidNode::update() {
     if (!film.id) mWatching = false;
     const auto& words = mSpec.getParam("words")->stringVal;
     const bool written = !words.empty() && mWords.draw(words, mSpec.getParam("font")->stringVal, mWide, mHigh, in("words_size"));
-    if (mTold != mWords.getError()) {
-        mTold = mWords.getError();
-        if (!mTold.empty()) std::cerr << "[" << getName() << "] " << mTold << std::endl;
-    }
+    setErrorText(words.empty() ? std::string() : mWords.getError());
     glDisable(GL_SCISSOR_TEST);
     if (steps > 0) {
         gl::drawInto(mSolid);

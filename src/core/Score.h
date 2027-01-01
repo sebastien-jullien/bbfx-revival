@@ -68,10 +68,12 @@ public:
     // Édition. Chacune garde l'ordre et l'absence de chevauchement.
     /// Ajoute une section ; celles qui la gênent sont repoussées. Rend son rang.
     int insert(ScoreSection section);
-    /// Copie une section juste après elle.
-    int duplicate(int index);
+    /// Copie une section juste après elle, ou à cette mesure, avec cette longueur.
+    int duplicate(int index, int bar = -1, int bars = 0);
     /// Place et longueur possibles entre les voisines, au plus près de ce qui est demandé.
     void place(int index, int bar, int bars);
+    /// Remet une section à cette mesure ; celles qui la gênent sont repoussées. Ses tops la suivent. Rend son rang.
+    int move(int index, int bar, int bars);
     void rename(int index, const std::string& name);
     void erase(int index);
     /// Nom libre dérivé de celui-ci.

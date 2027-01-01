@@ -25,5 +25,6 @@ Joue une animation enregistrée dans un fichier 3D à squelette (`ninja.mesh`, `
 |---|---|---|---|---|
 | Animation | `animation_name` | texte | (vide) | Nom de l'animation ; vide = la première. |
 | Boucle | `loop` | case | coché | Recommence à la fin. |
+| Objets animés | `animated_objects` | choix : Tous les objets reliés (`all`), Le premier seulement (`first`) | Tous les objets reliés | Objets animés quand plusieurs sont reliés : all (tous, chacun à son rythme) ou first (le premier seulement). Un projet d'avant la 3.9 garde first, pour montrer la même image. |
 | Objets reliés | `target_entity` | texte | *(lecture seule)* | Les objets reliés, affichés pour information. |
 | Animations du modèle | `available_animations` | texte | *(lecture seule)* | Animations trouvées dans l'objet relié. |

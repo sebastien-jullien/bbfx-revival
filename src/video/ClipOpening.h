@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TheoraClip.h"
+#include <atomic>
 #include <future>
 #include <memory>
 #include <string>
@@ -25,6 +26,7 @@ public:
 
 private:
     std::future<TheoraClip::Opened> mOpened;
+    std::shared_ptr<std::atomic<bool>> mDropped;      // levé quand personne n'attend plus la vidéo
 };
 
 } // namespace bbfx

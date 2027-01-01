@@ -13,7 +13,7 @@ Une **sortie** est une fenêtre pour un projecteur ou un écran. BBFx peut en ou
 ![La fenêtre Sorties, avec deux sorties.](../images/p_output_manager.webp)
 *La fenêtre Sorties, avec deux sorties.*
 
-**F11** met aussi en plein écran, mais seulement la première sortie de la liste. **720p**, **1080p** et **4K** donnent la taille de la fenêtre quand elle n'est pas en plein écran.
+**F11** met aussi en plein écran, mais seulement la première sortie de la liste. Sans sortie ouverte, il met BBFx lui-même en plein écran. **720p**, **1080p** et **4K** donnent la taille de la fenêtre quand elle n'est pas en plein écran.
 
 ### La taille de l'image
 
@@ -71,7 +71,7 @@ Chaque projecteur montre une moitié de l'image, avec une bande commune au milie
 
 Avec **W** et **H** égaux, l'image garde ses proportions. **Haut** et **Bas** servent quand un projecteur est au-dessus de l'autre.
 
-**Bords fondus automatiques** met ces bords à 0,15 pour deux sorties placées sur des écrans voisins. Choisis d'abord l'écran de chacune sous **Écran**. La sortie de gauche doit être la première de la liste : sinon, les mauvais bords sont adoucis. Il ne crée pas les zones. **Annuler les bords fondus** remet les bords d'une sortie à zéro.
+**Bords fondus automatiques** met ces bords à 0,15 pour deux sorties placées sur des écrans voisins. Choisis d'abord l'écran de chacune sous **Écran**. Il ne crée pas les zones. **Annuler les bords fondus** remet les bords d'une sortie à zéro.
 
 ## Projeter sur plusieurs surfaces
 
@@ -91,10 +91,12 @@ Une zone placée en haut du plan montre le haut de l'image. La fenêtre [Toutes 
 
 Plus bas, deux autres réglages concernent la zone. Ils n'ont d'effet que si elle a une sortie :
 
-- **Warp de la zone** : coche **Allumer** et place les quatre coins. 0 et 1 sont les bords de la sortie ; un coin peut aller de -0,5 à 1,5. Cette déformation prend la place de celle de la sortie, qui revient quand tu décoches ;
+- **Warp de la zone** : coche **Allumer** et place les quatre coins. 0 et 1 sont les bords de la sortie ; un coin peut aller de -0,5 à 1,5. Cette déformation prend la place de celle de la sortie, qui revient quand tu décoches. Régler le warp de cette sortie dans la fenêtre Sorties change alors celui de la zone ;
 - **Bords fondus de la zone** : la même chose pour les bords.
 
-**Retirer la zone** supprime la zone choisie. **Tout réinitialiser** les supprime toutes, après confirmation. **Ctrl+Z** annule un déplacement, un changement de taille, de nom, de déformation, de bords ou de caméra.
+**Retirer la zone** supprime la zone choisie. **Tout réinitialiser** les supprime toutes, après confirmation. **Ctrl+Z** annule un ajout, une suppression, un déplacement, un changement de taille, de nom, de sortie, de déformation, de bords ou de caméra, ainsi que l'image de fond et la taille du plan.
+
+Si l'écran d'une sortie n'est pas branché à l'ouverture du projet, BBFx le dit et montre cette sortie en petit sur l'écran principal.
 
 ### Donner sa caméra à une zone
 
@@ -110,7 +112,9 @@ BBFx dessine la scène une fois de plus pour chaque zone qui a sa caméra : surv
 
 ### Retenir les réglages des zones
 
-Un pad d'accord du [mode Performance](performance.md#donner-une-action-à-un-pad) peut rappeler la déformation et les bords propres à chaque zone (**Warp de la zone** et **Bords fondus de la zone**), avec la place et l'angle de vue de la caméra. Clic droit sur le pad, puis **Prendre la scène**.
+Un pad d'accord du [mode Performance](performance.md#donner-une-action-à-un-pad) peut rappeler la déformation et les bords propres à chaque zone (**Warp de la zone** et **Bords fondus de la zone**), avec la place, la direction et l'angle de vue de la caméra. Clic droit sur le pad, puis **Prendre la scène**.
+
+Si un nœud **Caméra** allumé ou un [plan](cameras.md) conduit déjà la caméra, c'est lui qui décide : le pad ne la déplace pas.
 
 La place, la taille et la sortie des zones ne sont pas retenues.
 

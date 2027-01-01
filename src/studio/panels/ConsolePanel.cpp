@@ -1,5 +1,6 @@
 #include "ConsolePanel.h"
 #include "../../core/Language.h"
+#include "../Debugger.h"
 #include "../NodeTypeRegistry.h"
 #include "../ResourceEnumerator.h"
 #include "../../core/Animator.h"
@@ -9,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <regex>
 #include <sstream>
 #include "../../core/UserPaths.h"
@@ -88,6 +90,9 @@ ConsolePanel::ConsolePanel(sol::state& lua) : mLua(lua) {
     });
 }
 
+/// Maj+Entrée vient d'être frappé.
+static bool isRunKey() { return ImGui::GetIO().KeyShift && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter)); }
+
 void ConsolePanel::render() {
     ImGui::SetNextWindowSizeConstraints({300, 200}, {2000, 1000});
     if (!ImGui::Begin(trLabel("Console"))) {
@@ -136,10 +141,12 @@ void ConsolePanel::render() {
 
     if (mMultiMode) {
         // Multi-line REPL (do...end blocks etc.)
-        ImGui::InputTextMultiline("##console_input_multi", mMultiBuf, sizeof(mMultiBuf),
-                                  ImVec2(-1, kBlockHeight));
-        if (ImGui::Button(trLabel("Execute")) || (ImGui::IsKeyDown(ImGuiMod_Shift)
-                                        && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
+        // Maj+Entrée lance le bloc, depuis ce champ seulement, sans y ajouter de ligne.
+        const auto filter = [](ImGuiInputTextCallbackData* data) { return data->EventChar == '\n' && isRunKey() ? 1 : 0; };
+        ImGui::InputTextMultiline("##console_input_multi", mMultiBuf, sizeof(mMultiBuf), ImVec2(-1, kBlockHeight),
+                                  ImGuiInputTextFlags_CallbackCharFilter, filter);
+        const bool asked = ImGui::IsItemActive() && isRunKey();
+        if (ImGui::Button(trLabel("Execute")) || asked) {
             std::string cmd(mMultiBuf);
             // Trim trailing whitespace
             while (!cmd.empty() && (cmd.back() == '\n' || cmd.back() == ' ' || cmd.back() == '\t')) {
@@ -154,6 +161,8 @@ void ConsolePanel::render() {
                 if (!containsSecret(cmd)) appendPersistentHistory(cmd);
             }
             mMultiBuf[0] = '\0';
+            // Un champ qui a le clavier garde son propre texte : il doit relire celui-ci, vidé.
+            if (auto* field = ImGui::GetInputTextState(ImGui::GetID("##console_input_multi"))) field->ReloadUserBufAndMoveToEnd();
         }
         ImGui::SameLine();
         ImGui::TextDisabled(tr("(Shift+Enter to execute)"));
@@ -234,7 +243,12 @@ void ConsolePanel::addLog(const std::string& text) {
 }
 
 void ConsolePanel::executeCommand(const std::string& cmd) {
-    auto result = mLua.safe_script(cmd, sol::script_pass_on_error);
+    Debugger::typed = true;
+    // Comme l'interpréteur Lua : une expression d'abord, pour en montrer la valeur, sinon des instructions.
+    const std::string value = "return " + cmd;
+    const bool isValue = mLua.load(value).valid();          // à part : en s'effaçant, cette lecture décalerait le résultat sur la pile
+    auto result = mLua.safe_script(isValue ? value : cmd, sol::script_pass_on_error);
+    Debugger::typed = false;
     if (result.valid()) {
         if (result.get_type() != sol::type::none &&
             result.get_type() != sol::type::lua_nil) {
@@ -316,12 +330,16 @@ bool ConsolePanel::containsSecret(const std::string& cmd) {
     return std::regex_search(cmd, re);
 }
 
+/// Un bloc tient sur une ligne du fichier : ses fins de ligne y deviennent ce caractère, qu'aucun code Lua n'écrit.
+static constexpr char kLineBreak = '\x1e';
+
 void ConsolePanel::loadPersistentHistory() {
     std::ifstream f(getHistoryPath());
     if (!f.is_open()) return;
     std::string line;
     while (std::getline(f, line)) {
         if (line.empty()) continue;
+        std::replace(line.begin(), line.end(), kLineBreak, '\n');
         mInputHistory.push_back(line);
         if (mInputHistory.size() > kMaxHistory) mInputHistory.pop_front();
     }
@@ -330,10 +348,9 @@ void ConsolePanel::loadPersistentHistory() {
 void ConsolePanel::appendPersistentHistory(const std::string& cmd) {
     std::ofstream f(getHistoryPath(), std::ios::app);
     if (!f.is_open()) return;
-    // Single-line storage: replace newlines with spaces for portability.
     std::string flat = cmd;
-    std::replace(flat.begin(), flat.end(), '\n', ' ');
-    std::replace(flat.begin(), flat.end(), '\r', ' ');
+    std::erase(flat, '\r');
+    std::replace(flat.begin(), flat.end(), '\n', kLineBreak);
     f << flat << '\n';
 }
 

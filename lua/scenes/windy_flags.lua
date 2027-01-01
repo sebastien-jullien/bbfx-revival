@@ -1,7 +1,7 @@
 -- Des fanions de toile dans le vent, chacun un morceau de la même vidéo.
 local st, stage = require("show").stage("Windy Flags", { about = "Rows of flags share one picture and turn over with the music", colors = { "sunset", "ocean", "acid", "rose" }, start = { density = 1 } })
 stage:add("EnvironmentNode", "plain", { surroundings = "venice_sunset", strength = 0.95, background = 1, background_blur = 0.1, rotation = 150, floor = "Wet Asphalt", floor_height = -62, floor_size = 900, floor_mirror = 0.8 })
-stage:add("FogNode", "evening", { fog_type = "exp2", density = 0.0005 })
+stage:add("FogNode", "evening", { fog_type = "exp", density = 0.0005 })
 stage:add("TheoraClipNode", "video", { filename = "resources/pack/video/stripes.ogg", quantize = "1" })
 stage:add("SwarmNode", "front", { mesh = "pennant.mesh", layout = "wall", count = 60, columns = 12, size = 260, copy_size = 26, position = { 0, 6, 0 }, order = "columns", moves = "lift", wave_repeats = 1.5, wave_speed = 0.5, spin_offset = 0.25, picture_place = "the swarm" })
 stage:add("SwarmNode", "back", { mesh = "pennant.mesh", layout = "wall", count = 60, columns = 12, size = 260, copy_size = 26, position = { 11, 12, -40 }, order = "columns", moves = "lift", wave_repeats = 1.5, wave_speed = 0.5, spin_offset = 0.25, material = "Matter/White Ceramic", gradient = "order" })
@@ -20,7 +20,7 @@ st:drive("controls.light", "sunset.power", 6, 0.3)
 st:drive("controls.light", "front.screen", 2.6, 0.2)
 st:drive("controls.deform", "front.wave", 0.5)
 st:drive("controls.deform", "back.wave", 0.5)
-st:hit("music.snare", "controls.surprise", "front.spin", 0.5)
+st:hit("music.snare", "controls.surprise", "front.angle", 0.5)       -- un demi-tour, puis retour
 st:tint("colors.main", "back.color", "sunset.diffuse")
 st:tint("colors.accent", "back.second")
 st:tint("colors.deep", "evening.color")

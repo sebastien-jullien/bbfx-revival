@@ -30,12 +30,6 @@ local updateNode = bbfx.LuaAnimationNode("test", function(self)
     frameCount = frameCount + 1
     headObj.node:yaw(Ogre.Radian(0.01))
     st.azimuth = st.azimuth + 0.003
-    local cosEl = math.cos(st.elevation)
-    st.camNode:setPosition(Ogre.Vector3(
-        st.distance * cosEl * math.cos(st.azimuth),
-        st.distance * math.sin(st.elevation),
-        st.distance * cosEl * math.sin(st.azimuth)))
-    st.camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 
     if frameCount == 30 then
         rw:writeContentsToFile(shot())

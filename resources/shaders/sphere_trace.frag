@@ -1,5 +1,6 @@
 #version 330 core
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform float morph; // def 0.5
 uniform float rotation_speed; // def 3.0
 in vec2 oUv0;
@@ -16,7 +17,7 @@ void main() {
     vec3 col = vec3(0.0);
     for (int i = 0; i < 64; i++) {
         vec3 p = ro + rd * t;
-        p = rotY(time * rotation_speed) * p;
+        p = rotY(time_speed) * p;
         float d1 = sdSphere(p, 0.8);
         float d2 = sdBox(p, vec3(0.6));
         float d3 = sdTorus(p, vec2(0.7, 0.25));

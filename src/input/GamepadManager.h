@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -60,6 +61,13 @@ public:
     float getAxisValue(int index, int axis) const;
     bool  isButtonDown(int index, int button) const;
     int   getCount() const;
+    /// Vrai si cet appareil de SDL est la manette de cette place.
+    bool  isAt(int index, SDL_JoystickID id) const;
+
+    /// Gestes rejoués par une prise, à la première place, avec ou sans manette branchée.
+    void playAxis(int axis, float value) { mPlayedAxes[axis] = value; }
+    void playButton(int button, bool down) { mPlayedButtons[button] = down; }
+    void releasePlayed() { mPlayedAxes.clear(); mPlayedButtons.clear(); }
 
     // --- Lot J additions --------------------------------------------------
     Type        getType(int index) const;
@@ -164,6 +172,8 @@ private:
     Entry*       entryMut(int index);
 
     std::vector<Entry> mEntries;
+    std::map<int, float> mPlayedAxes;
+    std::map<int, bool> mPlayedButtons;
 
     // Kalman noise model (same for all axes and all gamepads).
     float mProcessNoise     = 0.01f;

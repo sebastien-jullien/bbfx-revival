@@ -167,27 +167,30 @@ local function sending()
     T.equal("CTL-090 une note part sur la première sortie", table.concat(dbg.midi_sent(), "|"), "Synthé: 90 3C 64|Synthé: 80 3C 00")
     dbg.set_param("sortie", "output_device", tostring(1))
     -- Un message part au milieu d'une image : son heure est comprise entre deux relevés.
-    local asked = dbg.steady()
-    dbg.set("sortie", "bpm", 240); dbg.set_param("sortie", "mode", tostring(1)); T.wait(1)
-    local started, slowest = dbg.steady(), 0
-    local last, before = started, started
-    while last - started <= 2 do
+    local asked, started, before, stopped, sent
+    -- 32 messages au plus par image : au-delà de 0,3 s, le retard se rattrape ensuite.
+    local steady = T.sampled("CTL-093 au tempo de l'entrée bpm", 0.3, function()
+        dbg.midi_sent()
+        asked = dbg.steady()
+        dbg.set("sortie", "bpm", 240); dbg.set_param("sortie", "mode", tostring(1)); T.wait(1)
+        started = dbg.steady()
+        before = started
+        local last, slowest = started, 0
+        while last - started <= 2 do
+            T.wait(1)
+            local now = dbg.steady()
+            before, last, slowest = last, now, math.max(slowest, now - last)
+        end
+        dbg.set_param("sortie", "mode", tostring(0)); T.wait(1)
+        stopped = dbg.steady()
         T.wait(1)
-        local now = dbg.steady()
-        before, last, slowest = last, now, math.max(slowest, now - last)
-    end
-    dbg.set_param("sortie", "mode", tostring(0)); T.wait(1)
-    local stopped = dbg.steady()
-    T.wait(1)
-    local sent = dbg.midi_sent()
+        sent = dbg.midi_sent()
+        return slowest
+    end)
     T.equal("CTL-091 l'horloge commence par un départ, sur la sortie choisie", sent[1], "Boîte: FA")
     T.equal("CTL-092 et finit par un arrêt", sent[#sent], "Boîte: FC")
     local ticks, least, most = #sent - 2, (before - started) * 96 - 2, (stopped - asked) * 96 + 2   -- 240 battements par minute, 24 par temps
-    if slowest < 0.3 then
-        T.check("CTL-093 au tempo de l'entrée bpm", ticks >= least and ticks <= most, string.format("%d messages, entre %.0f et %.0f", ticks, least, most))
-    else   -- 32 messages au plus par image : le retard se rattrape ensuite
-        print(string.format("  note : une image de %.2f s, CTL-093 non mesuré", slowest))
-    end
+    if steady then T.check("CTL-093 au tempo de l'entrée bpm", ticks >= least and ticks <= most, string.format("%d messages, entre %.0f et %.0f", ticks, least, most)) end
     plug({}, { "Boîte" }); T.wait(40)
     dbg.midi_sent(); dbg.set("sortie", "send_note", 1); T.wait(3)
     T.equal("CTL-094 la sortie suit son appareil", dbg.midi_sent()[1], "Boîte: 90 3C 64")
@@ -300,7 +303,15 @@ local function gamepad()
     T.equal("CTL-141 débranchée, elle disparaît", dbg.gamepad_count(), before)
 end
 
-return function()
-    readers(); hot_plug(); received_clock(); sending(); osc(); ranges(); gamepad()
-    dbg.midi_clear_bindings(); dbg.midi_ports(); T.wait(3)
-end
+return T.parts({
+    { "Lecteurs", readers },
+    { "Branchements", hot_plug },
+    { "Horloge reçue", received_clock },
+    { "Sorties MIDI", timed = true, sending },      -- sur un PC chargé, CTL-093 ne se mesure pas
+    { "OSC", osc },
+    { "Bornes", ranges },
+    { "Manette", function()
+        gamepad()
+        dbg.midi_clear_bindings(); dbg.midi_ports(); T.wait(3)
+    end },
+})

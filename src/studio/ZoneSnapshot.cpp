@@ -33,8 +33,9 @@ void ZoneSceneEntry::fromJson(const nlohmann::json& j) {
 
 ZoneSnapshot::ZoneSnapshot() = default;
 
-void ZoneSnapshot::capture(const SurfaceMap& map, const Ogre::Camera* cam) {
+void ZoneSnapshot::capture(const SurfaceMap& map, const Ogre::Camera* cam, const std::string& scene) {
     mEntries.clear();
+    mScene = scene;
     for (const auto& zone : map.getAllZones()) {
         ZoneSceneEntry entry;
         entry.zoneId      = zone.id;
@@ -46,11 +47,8 @@ void ZoneSnapshot::capture(const SurfaceMap& map, const Ogre::Camera* cam) {
     }
 
     if (cam) {
-        auto pos = cam->getDerivedPosition();
-        mCamPosX = pos.x;
-        mCamPosY = pos.y;
-        mCamPosZ = pos.z;
-        mCamFov  = cam->getFOVy().valueDegrees();
+        mCamera = ZoneCamera::of(*cam);
+        mAimed = true;
     }
 }
 
@@ -141,24 +139,17 @@ void ZoneSnapshot::apply(const ZoneSnapshot& a, const ZoneSnapshot& b, float t,
         }
     }
 
-    // Camera interpolation
     if (cam) {
-        float cx, cy, cz, cfov;
-        if (tClamped <= 0.f) {
-            cx = a.mCamPosX; cy = a.mCamPosY; cz = a.mCamPosZ; cfov = a.mCamFov;
-        } else if (tClamped >= 1.f) {
-            cx = b.mCamPosX; cy = b.mCamPosY; cz = b.mCamPosZ; cfov = b.mCamFov;
-        } else {
-            cx = lerp(a.mCamPosX, b.mCamPosX, tClamped);
-            cy = lerp(a.mCamPosY, b.mCamPosY, tClamped);
-            cz = lerp(a.mCamPosZ, b.mCamPosZ, tClamped);
-            cfov = lerp(a.mCamFov, b.mCamFov, tClamped);
+        const auto& from = a.mCamera;
+        const auto& to = b.mCamera;
+        if (auto* node = cam->getParentSceneNode()) {
+            node->setPosition(lerp(from.position[0], to.position[0], tClamped), lerp(from.position[1], to.position[1], tClamped),
+                              lerp(from.position[2], to.position[2], tClamped));
+            // Un projet d'avant ne connaît pas la direction : elle reste celle du moment.
+            if (a.mAimed && b.mAimed) node->setOrientation(Ogre::Quaternion::Slerp(tClamped, from.orientation(), to.orientation(), true));
+            else if (const auto& closest = tClamped < 0.5f ? a : b; closest.mAimed) node->setOrientation(closest.mCamera.orientation());
         }
-        cfov = clampf(cfov, 5.f, 170.f);
-
-        auto* node = cam->getParentSceneNode();
-        if (node) node->setPosition(Ogre::Vector3(cx, cy, cz));
-        cam->setFOVy(Ogre::Degree(cfov));
+        cam->setFOVy(Ogre::Degree(clampf(lerp(from.fov, to.fov, tClamped), 5.f, 170.f)));
     }
 }
 
@@ -167,13 +158,19 @@ void ZoneSnapshot::apply(const ZoneSnapshot& a, const ZoneSnapshot& b, float t,
 nlohmann::json ZoneSnapshot::toJson() const {
     nlohmann::json entriesArr = nlohmann::json::array();
     for (const auto& e : mEntries) entriesArr.push_back(e.toJson());
-    return {
+    nlohmann::json j{
         {"entries", entriesArr},
-        {"camPosX", mCamPosX},
-        {"camPosY", mCamPosY},
-        {"camPosZ", mCamPosZ},
-        {"camFov",  mCamFov}
+        {"camPosX", mCamera.position[0]},
+        {"camPosY", mCamera.position[1]},
+        {"camPosZ", mCamera.position[2]},
+        {"camFov",  mCamera.fov}
     };
+    if (mAimed) {
+        j["camYaw"] = mCamera.yaw;
+        j["camPitch"] = mCamera.pitch;
+    }
+    if (mScene) j["scene"] = *mScene;
+    return j;
 }
 
 void ZoneSnapshot::fromJson(const nlohmann::json& j) {
@@ -185,10 +182,10 @@ void ZoneSnapshot::fromJson(const nlohmann::json& j) {
             mEntries.push_back(e);
         }
     }
-    mCamPosX = j.value("camPosX", 0.f);
-    mCamPosY = j.value("camPosY", 5.f);
-    mCamPosZ = j.value("camPosZ", 10.f);
-    mCamFov  = j.value("camFov", 60.f);
+    mCamera = {{j.value("camPosX", 0.f), j.value("camPosY", 5.f), j.value("camPosZ", 10.f)}, j.value("camYaw", 0.f), j.value("camPitch", 0.f), j.value("camFov", 60.f)};
+    mAimed = j.contains("camYaw");
+    mScene.reset();
+    if (const auto scene = j.find("scene"); scene != j.end() && scene->is_string()) mScene = scene->get<std::string>();
 }
 
 } // namespace bbfx

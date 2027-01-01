@@ -3,6 +3,8 @@
 #include <string>
 #include <fstream>
 #include <atomic>
+#include <map>
+#include <set>
 
 namespace bbfx {
 
@@ -18,9 +20,16 @@ public:
     bool isRecording() const { return mRecording.load(); }
 
     void advanceTime(float dt) { mTime += dt; }
+    /// Les prises en cours : InputManager leur donne chaque geste.
+    static const std::set<InputRecorder*>& recording() { return sRecording; }
+    static bool isAnyRecording() { return !sRecording.empty(); }
 
     void recordKey(int code, const std::string& state);   // "press"/"release"
+    /// Un tremblement de moins d'un centième de la course n'est pas un geste.
     void recordAxis(int axis, float value);
+    void recordButton(int button, const std::string& state);
+    /// Touche qui conduit l'enregistrement lui-même : elle n'entre pas dans la prise.
+    void ignore(int code) { mIgnored.insert(code); }
     void recordBeat();
 
     // v3.2 Studio events
@@ -34,6 +43,9 @@ private:
     std::ofstream mFile;
     std::atomic<bool> mRecording{false};
     float mTime = 0.0f;
+    std::set<int> mIgnored;
+    std::map<int, float> mAxes;
+    static std::set<InputRecorder*> sRecording;
 };
 
 } // namespace bbfx

@@ -6,13 +6,11 @@ Logger._file = nil
 Logger._level_names = {INFO = "INFO", WARN = "WARN", ERROR = "ERROR"}
 
 function Logger.init(filename)
-    if Logger._file then
-        Logger._file:close()
-    end
     local f, err = io.open(filename, "a")
     if f then
+        Logger.close()
         Logger._file = f
-    else
+    else      -- le journal d'avant continue
         print("[Logger] Cannot open log file: " .. tostring(err))
     end
 end

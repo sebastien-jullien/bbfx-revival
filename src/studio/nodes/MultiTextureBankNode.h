@@ -3,7 +3,7 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
-#include <random>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -23,8 +23,10 @@ public:
     ~MultiTextureBankNode() override = default;
 
     void update() override;
-    /// Le saut jusqu'au départ d'un export ne compte pas pour des battements passés.
-    void restartAt(double) override { mBeatGrid.restart(); }
+    /// Un export part de la place demandée par `preset_index` ; le direct retrouve ensuite la sienne.
+    void restartAt(double) override;
+    void holdCount() override;
+    void giveCountBack() override;
     std::string getTypeName() const override { return "MultiTextureBankNode"; }
 
     int  getPresetIndex() const { return mPresetIndex; }
@@ -50,12 +52,12 @@ private:
 
     BeatGrid mBeatGrid;
 
-    std::mt19937 mRng;
-    bool  mRngInit = false;
+    long long mLuck = 0, mDraws = 0;    // tirages : le nom du nœud, puis leur nombre
+    std::optional<int> mHeld;           // place du direct, gardée pendant un export
 
     void parsePresetsIfChanged();
-    void seedRngIfNeeded();
     int  pickRandomNext();
+    int  startPlace() const;
     void writeMirrors();
 };
 

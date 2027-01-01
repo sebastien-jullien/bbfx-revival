@@ -20,6 +20,8 @@ public:
     /// Montre l'avancement d'un export lancé ailleurs.
     void follow() { mOpen = mStarted = true; }
     void render(StudioEngine& engine);
+    /// Ce qui est écrit dans la case du fichier ou du dossier.
+    const std::string& getTarget() const { return mTarget; }
     /// Battement où finit le show : sa partition, ou son morceau s'il est plus long. Zéro sans l'un ni l'autre.
     static double showEnd();
 
@@ -32,6 +34,9 @@ private:
 
     ShowExporter& mExporter;
     bool mOpen = false, mStarted = false;
+    bool mRefused = false;      // le dernier départ a échoué : sa raison est montrée
+    bool mEncoder = false;      // ffmpeg est là, cherché à l'ouverture
+    bool mListOpen = false;     // une liste est dépliée : Échap la referme, pas la fenêtre
     bool mVideo = true, mLoop = false;
     int mWidth = 1920, mHeight = 1080, mFps = 60;
     Part mPart = Part::Playhead;

@@ -19,6 +19,8 @@ Au départ, les 16 pads sont des accords : Intro, Couplet, Refrain… Un accord 
 
 Clic droit sur un pad vide, puis **Aller à la scène** ou **Aller à la section**. La section part à la fin de la mesure. Pour les [scènes](scenes-partition.md), la liste au-dessus des pads dit quand elles entrent : **aussitôt** tout de suite, **au battement** au prochain battement, **à la mesure** à la prochaine mesure, **toutes les 4 mesures** toutes les quatre mesures. Elle n'apparaît que si le projet a des scènes.
 
+Le pad est allumé tant que sa scène est à l'image, ou que sa section joue. Chaque appui la lance : l'image ne revient pas en arrière.
+
 ### Donner une action à un pad
 
 ![Clic droit sur un pad.](../images/performance_menu_pad.webp)
@@ -30,15 +32,16 @@ Clic droit sur un pad vide, puis **Aller à la scène** ou **Aller à la section
 | **Allumer ou éteindre un effet** | Allume ou éteint un effet d'image. |
 | **Fixer un réglage** | Donne une valeur à une entrée : choisis-la, écris la valeur, clique sur **Attribuer**. Le deuxième appui rend celle d'avant. |
 | **Accord** | Fait du pad un accord : choisis-le dans la liste, ou écris un nom neuf puis **Entrée**. |
-| **Charger un preset** | Ajoute un preset, et donne ses réglages principaux aux faders libres, quatre au plus. Le deuxième appui le retire. Une couleur ou une déformation se pose sur l'objet choisi : choisis-le avant d'entrer en mode Performance. |
+| **Lumières** | Rappelle un [état lumineux](regie-lumiere.md#les-états-lumineux), ou commande **Noir**, **Figer** ou **Plein feu** sur les appareils de lumière. |
+| **Charger un preset** | Ajoute un preset, et donne ses réglages principaux aux faders libres, quatre au plus. Un effet qui a ses propres commandes prête celles-ci aux faders libres à la place. Le deuxième appui le retire. Une couleur ou une déformation se pose sur l'objet choisi : choisis-le avant d'entrer en mode Performance. |
 | **Changer la macro** | [Enchaîne plusieurs actions](#écrire-une-macro). |
-| **Prendre un instantané** | Retient la valeur de toutes les entrées du graphe, mais pas les choix comme une forme ou une texture. Un appui les rappelle ; le suivant remet toute la scène comme avant tes gestes, faders compris. Seulement sur un pad d'accord. |
+| **Prendre un instantané** | Retient la valeur de toutes les entrées du graphe, mais pas les choix comme une forme ou une texture. Un appui les rappelle ; le suivant remet toute la scène comme avant tes gestes, faders compris ; un autre accord encore allumé garde son effet. Seulement sur un pad d'accord. |
 | **Effacer l'instantané** | Prend la place de la ligne précédente quand le pad a un instantané. L'oublie, et remet la scène comme avant tes gestes : refais ton réglage avant de capturer à nouveau. |
-| **Prendre la scène** | Retient la déformation et les bords propres à chaque [zone](sorties-mapping.md#projeter-sur-plusieurs-surfaces) de projection, avec la place et l'angle de vue de la caméra. **Effacer la scène** l'oublie. Seulement sur un pad d'accord. |
+| **Prendre la scène** | Retient la déformation et les bords propres à chaque [zone](sorties-mapping.md#projeter-sur-plusieurs-surfaces) de projection, avec la place, la direction et l'angle de vue de la caméra. **Effacer la scène** l'oublie. Seulement sur un pad d'accord. |
 | **MIDI Learn** | [Relie un bouton](midi.md#relier-un-bouton) de ton contrôleur à cette place. Il joue le pad de même place sur la page affichée. **Effacer le MIDI** défait la liaison. |
 | **Teinte** | Couleur du pad. |
 | **Tant qu'on appuie** | L'action dure tant que tu appuies : souris, clavier, MIDI ou manette. |
-| **Effacer** | Vide le pad. |
+| **Effacer** | Vide le pad. S'il est allumé, il retire d'abord ce qu'il avait lancé. |
 
 ### Écrire une macro
 
@@ -49,7 +52,7 @@ Une macro est une liste d'actions, lancées dans l'ordre.
 3. Remplace son texte par une des actions du tableau.
 4. Recommence pour chaque action. **X** retire une ligne.
 
-Le pad affiche **M:** et le nombre d'actions. Pour lui donner autre chose à faire, vide-le d'abord avec **Effacer**.
+Le pad affiche **M:** et le nombre d'actions. Une autre action choisie dans son menu remplace la macro.
 
 | Action | Effet |
 |---|---|
@@ -61,9 +64,12 @@ Le pad affiche **M:** et le nombre d'actions. Pour lui donner autre chose à fai
 | `set_param:cube.scale.x=2` | Donne une valeur. |
 | `reset:cube.position.y` | Remet la valeur d'avant tes gestes. |
 | `compositor:Bloom` | Allume ou éteint l'effet d'image du nœud `Bloom`. Écris le nom du nœud, pas celui de l'effet. |
+| `look:Refrain` | Rappelle un état lumineux. `look:Refrain@8` : en huit battements. |
+| `blackout` / `freeze` | Fait le noir sur les appareils de lumière, ou les fige ; la fois suivante, l'arrête. |
+| `flash` | Met tous les appareils de lumière au maximum pendant un battement. |
 | `wait:4` | Attend quatre battements. La lecture doit être en marche (**Espace**). |
 
-Un deuxième appui retire seulement les presets ajoutés par la macro. Pour défaire le reste, écris une autre macro ou utilise **PANIC**. Une seule macro tourne à la fois : la dernière lancée arrête la précédente.
+Un deuxième appui arrête la macro si elle tourne encore, et retire les presets qu'elle a ajoutés, rien d'autre. Pour défaire le reste, écris une autre macro ou utilise **PANIC**. Une seule macro tourne à la fois : la dernière lancée arrête la précédente.
 
 ## Les faders
 
@@ -104,7 +110,7 @@ En bas à gauche, cinq barres donnent le niveau du son, des graves (**Infra**) a
 
 **PANIC** remet la scène comme elle était avant tes gestes : pads, faders, fondu et presets lancés par la roue.
 
-**Ctrl+Maj+1** (**PANIC ALL**) remet aussi à plat les sorties et met à zéro les [canaux DMX](dmx.md) sans lien ni piste.
+**Ctrl+Maj+1** (**PANIC ALL**) remet aussi à plat les sorties, arrête le partage de l'image avec d'autres programmes et met à zéro les [canaux DMX](dmx.md) sans lien ni piste. Il éteint aussi les lumières de scène, et arrête **Figer** et **Plein feu**. **Noir** les rallume.
 
 Les deux s'annulent avec **Ctrl+Z**.
 

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/AnimationNode.h"
+#include "../../core/Pace.h"
 #include "../../core/ParamSpec.h"
 #include "../../fx/Picture.h"
 #include "../../video/TextureCrossfader.h"
@@ -21,6 +22,7 @@ public:
     ~VideoCrossfadeNode() override = default;
 
     void update() override;
+    void restartAt(double) override { mTurns.restart(); }
     void cleanup() override;
     std::string getTypeName() const override { return "VideoCrossfadeNode"; }
 
@@ -40,6 +42,8 @@ private:
     std::unique_ptr<MaterialPicture> mPicture;
     std::string mPrevTexA, mPrevTexB;
     float mPrevBeta = -1.0f; // -1 forces first apply
+    bool mFromClips = false;            // l'image vient de vidéos reliées
+    Pace mTurns;                        // allers et retours du fondu automatique
 
     static int sCounter;
 

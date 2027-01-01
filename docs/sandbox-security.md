@@ -1,7 +1,7 @@
 # BBFx plugin sandbox — security model
 
 This document describes the sandbox that isolates every Lua plugin in
-BBFx, as it is in v3.8.0. It is the canonical reference for plugin developers and
+BBFx, as it is in v3.9.0. It is the canonical reference for plugin developers and
 security researchers.
 
 ## Goals
@@ -10,7 +10,8 @@ security researchers.
    contents of BBFx and in `Documents\BBFx` (on Linux, the folder `BBFx` of your
    documents), nowhere else.
 2. **A plugin cannot open arbitrary sockets.** Network access is
-   permission-gated and confined to `bbfx.http` and `bbfx.assets`.
+   permission-gated and confined to `bbfx.http` and `bbfx.assets`. OSC and
+   Art-Net have their own permissions, `osc` and `artnet`.
 3. **A plugin cannot import arbitrary modules.** `require` is
    whitelisted ; `dofile` and `loadfile` are path-confined, and nothing
    runs compiled code.
@@ -115,6 +116,7 @@ with `.\bbfx-tests -Only safety,plugins`.
 | Write arbitrary FS              | `fs` or `network` permission, plugin directory only |
 | Exfiltrate via network          | `network` permission (explicit)          |
 | Exfiltrate via OSC              | `osc` permission (explicit)              |
+| Light or move real lamps        | `artnet` permission, and nothing leaves until the user turns sending on in the panel Lights; the desk, its looks and its flash limit are not given |
 | Replace code in a node of the scene | The engine and its nodes are not given |
 | Execute subprocess              | No `os.execute`, no FFI                  |
 | Inject C code                   | No FFI, no `package.loadlib`             |

@@ -15,6 +15,7 @@ local DEMOS = {
     "demo_studio_base", "demo_mesh_morph", "demo_particle_garden",
     "demo_texture_set", "demo_video_wall", "demo_audio_reactive",
     "demo_shader_lab", "demo_vj_full", "demo_projection_mapping",
+    "demo_anim_joystick",
 }
 
 -- Per-demo timeline (frames): 0 = dbg.clear()  ; 3 = run builder

@@ -38,8 +38,11 @@ public:
 
     /// Reçoit le message appris à la place d'une liaison.
     using Captured = std::function<void(const MidiMessage&)>;
-    void startLearn(const MidiLearnTarget& target, Captured captured = nullptr);
+    /// Rend le numéro de cet apprentissage.
+    unsigned startLearn(const MidiLearnTarget& target, Captured captured = nullptr);
     void cancelLearn();
+    /// N'arrête que cet apprentissage-là, s'il est encore le présent.
+    void cancelLearn(unsigned one) { if (one == mLearnNumber) cancelLearn(); }
     bool isLearning() const { return mLearning; }
     bool isLearning(const MidiLearnTarget& target) const { return mLearning && mLearnTarget == target; }
     const MidiLearnTarget& getLearnTarget() const { return mLearnTarget; }
@@ -61,7 +64,9 @@ public:
     const MidiBinding* find(const MidiLearnTarget& target) const;
 
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j);
+    /// Remplace les liaisons ; lève une erreur sans rien changer si la liste est mal faite.
+    void fromJson(const nlohmann::json& j) { mBindings = read(j); }
+    static std::vector<MidiBinding> read(const nlohmann::json& j);
 
 private:
     MidiLearnManager() = default;
@@ -69,6 +74,7 @@ private:
     bool capture(const MidiMessage& message);
 
     bool mLearning = false;
+    unsigned mLearnNumber = 0;
     MidiLearnTarget mLearnTarget;
     Captured mCaptured;
     std::vector<MidiBinding> mBindings;

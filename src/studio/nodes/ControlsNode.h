@@ -3,6 +3,7 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -22,14 +23,22 @@ public:
     bool restsWhenStill() const override { return true; }
 
     struct Knob { std::string id, label; float value; };
-    /// Lit la liste ; lève std::runtime_error si un nom revient ou si elle est trop longue.
-    static std::vector<Knob> read(const std::string& knobs);
+    /// Lit la liste sans jamais lever : les boutons justes sont pris, `wrong` dit la première faute.
+    static std::vector<Knob> read(const std::string& knobs, std::string& wrong);
     const std::vector<Knob>& getKnobs() const { return mKnobs; }
 
+    /// Réouverture : valeur enregistrée d'un bouton qui n'est plus dans la liste, puis ce bouton, si un lien le tient encore.
+    void remember(const std::string& id, float value) { mGone[id] = value; }
+    void keep(const std::string& id);
+
 private:
+    void add(const Knob& knob);
+
     ParamSpec mSpec;
     std::string mBuilt;             // liste dont les boutons sont faits
+    std::string mWrong;             // ce qui n'y est pas juste
     std::vector<Knob> mKnobs;
+    std::map<std::string, float> mGone;
 };
 
 } // namespace bbfx

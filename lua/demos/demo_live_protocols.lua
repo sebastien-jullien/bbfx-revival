@@ -39,7 +39,7 @@ if bbfx.artnet.listen() then
         end
     end)
 else
-    print("Art-Net listen failed (port 6454 probably in use)")
+    print("Art-Net listen failed (the network of the lamps is off on this PC)")
 end
 
 -- ── Texture sharing ─────────────────────────────────────────────────────

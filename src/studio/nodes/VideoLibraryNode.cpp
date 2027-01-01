@@ -1,7 +1,7 @@
 #include "VideoLibraryNode.h"
 #include "../../core/PrimitiveNodes.h"
+#include "../../core/WrittenList.h"
 #include <iostream>
-#include <sstream>
 #include <utility>
 #include <algorithm>
 #include <cmath>
@@ -37,6 +37,7 @@ VideoLibraryNode::VideoLibraryNode(const std::string& name)
     ParamDef nameMir;
     nameMir.name = "current_name"; nameMir.label = "Current";
     nameMir.type = ParamType::STRING; nameMir.stringVal = "";
+    nameMir.readOnly = true;
     mSpec.addParam(nameMir);
 
     ParamDef matMir;
@@ -72,7 +73,7 @@ VideoLibraryNode::VideoLibraryNode(const std::string& name)
     setPortTooltip("index",          "Direct integer index into the clip array (overrides next/prev).");
     setPortTooltip("next",           "Trigger to advance to the next clip in the bank.");
     setPortTooltip("prev",           "Trigger to go to the previous clip.");
-    setPortTooltip("goto_index",     "Floored integer target. -1 = no request.");
+    setPortTooltip("goto_index",     "Nearest whole number: the clip to show. -1 = no request.");
     setPortTooltip("play",           "Trigger play/resume on the active clip.");
     setPortTooltip("pause",          "Trigger pause on the active clip.");
     setPortTooltip("stop",           "Trigger stop + rewind on the active clip.");
@@ -102,10 +103,7 @@ void VideoLibraryNode::parseClipsIfChanged() {
     auto before = std::exchange(mClips, {});
     mPrevClipsCsv = clipsParam->stringVal;
 
-    std::istringstream iss(mPrevClipsCsv);
-    std::string token;
-    while (std::getline(iss, token, ';')) {
-        if (token.empty()) continue;
+    for (const auto& token : writtenList(mPrevClipsCsv)) {
         const std::size_t place = mClips.size();
         if (place < before.size() && before[place].fullPath == token) {
             mClips.push_back(std::move(before[place]));
@@ -114,10 +112,19 @@ void VideoLibraryNode::parseClipsIfChanged() {
         ClipEntry e;
         e.fullPath = token;
         e.filename = basename(token);
-        e.opening.start(token);
+        // Revenue avant que l'autre soit ouverte : elle n'est jamais partie.
+        if (mLeaving && place == mLeavingPlace && mLeaving->getFilename() == token) {
+            e.clip = std::move(mLeaving);
+            e.loaded = true;
+        } else {
+            e.opening.start(token);
+        }
         mClips.push_back(std::move(e));
     }
-    if (const auto shown = static_cast<std::size_t>(mCurrentIndex); shown < before.size() && before[shown].clip) mLeaving = std::move(before[shown].clip);
+    if (const auto shown = static_cast<std::size_t>(mCurrentIndex); shown < before.size() && before[shown].clip) {
+        mLeaving = std::move(before[shown].clip);
+        mLeavingPlace = shown;
+    }
     if (mCurrentIndex >= (int)mClips.size()) mCurrentIndex = 0;
 }
 
@@ -131,6 +138,7 @@ void VideoLibraryNode::receive() {
             e.loaded = e.clip != nullptr;
             if (e.loaded && mStartOnArrival && static_cast<int>(i) == mCurrentIndex) e.clip->play();
         } catch (const std::exception& problem) {
+            e.error = problem.what();
             std::cerr << "[VideoLibraryNode] Failed to load clip: " << e.fullPath << " (" << problem.what() << ") - entry kept as placeholder" << std::endl;
         }
     }
@@ -181,14 +189,32 @@ bool VideoLibraryNode::isCurrentPlaying() const {
     return mClips[mCurrentIndex].clip->isPlaying();
 }
 
-/// La vidéo choisie reste choisie ; elle reprend sa place de ce moment, comme un TheoraClipNode.
+/// Un export part de la vidéo que demandent les entrées, pas de celle que le direct a atteinte.
+void VideoLibraryNode::holdCount() {
+    if (!mHeld) mHeld = Held{mCurrentIndex, isCurrentPlaying()};
+    if (!mClips.empty()) switchTo(std::clamp(mPrevGotoIndex >= 0 ? mPrevGotoIndex : mPrevIndexInput, 0, static_cast<int>(mClips.size()) - 1));
+}
+
+void VideoLibraryNode::giveCountBack() {
+    const auto held = std::exchange(mHeld, std::nullopt);
+    if (!held || held->index == mCurrentIndex) return;
+    switchTo(held->index);
+    if (!held->playing && isCurrentPlaying()) mClips[mCurrentIndex].clip->pause();
+}
+
+/// La vidéo montrée reprend sa place de ce moment, comme un TheoraClipNode.
 void VideoLibraryNode::restartAt(double seconds) {
     mBeatGrid.restart();
     auto* clip = mClips.empty() ? nullptr : mClips[mCurrentIndex].clip.get();
     const double duration = clip ? clip->getDuration() : 0.0;
-    if (duration <= 0.0 || !clip->isPlaying()) return;
+    if (duration <= 0.0) return;
+    const bool once = mPlayMode == PlayMode::Once;
+    if (!clip->isPlaying() && !(mStartOnArrival && once)) return;       // en pause ou arrêtée ; finie, elle repart
+    const bool over = once && seconds >= duration;
     clip->setReverse(false);
-    clip->setTime(static_cast<float>(std::fmod(seconds, duration)));
+    clip->setTime(static_cast<float>(over ? duration : std::fmod(seconds, duration)));
+    if (over) clip->pause();
+    else clip->resume();
 }
 
 void VideoLibraryNode::update() {
@@ -219,10 +245,13 @@ void VideoLibraryNode::update() {
     // External index port (delta-detected to avoid stuck-at-0 reset)
     int requestedIdx = static_cast<int>(std::lround(getf("index", 0.0f)));
     if (requestedIdx != mPrevIndexInput) {
+        // Un numéro demandé avant que la liste soit assez longue n'est pas oublié.
         if (requestedIdx >= 0 && requestedIdx < (int)mClips.size()) {
             switchTo(requestedIdx);
+            mPrevIndexInput = requestedIdx;
+        } else if (requestedIdx <= 0) {
+            mPrevIndexInput = requestedIdx;
         }
-        mPrevIndexInput = requestedIdx;
     }
 
     // Edge-detected triggers
@@ -244,6 +273,7 @@ void VideoLibraryNode::update() {
         switchTo(gIdx);
         mPrevGotoIndex = gIdx;
     }
+    if (gIdx < 0) mPrevGotoIndex = -1;      // la demande est finie : la même peut revenir
     if (edge(getf("play", 0.0f), mPrevPlayState)) {
         mStartOnArrival = true;
         if (!mClips.empty() && mClips[mCurrentIndex].clip) mClips[mCurrentIndex].clip->play();
@@ -263,6 +293,7 @@ void VideoLibraryNode::update() {
             mPrevSeek = seek;
         }
     }
+    if (seek < 0.0f) mPrevSeek = -1.0f;
 
     // Vidéo suivante au tempo : une toutes les deux temps.
     if (mBpmSync && !mClips.empty()) {
@@ -298,9 +329,9 @@ void VideoLibraryNode::update() {
         if (out.count("duration")) out.at("duration")->setValue(dur);
         if (out.count("progress")) out.at("progress")->setValue(dur > 0.0f ? std::clamp(t / dur, 0.0f, 1.0f) : 0.0f);
     } else {
-        if (out.count("duration")) out.at("duration")->setValue(0.0f);
-        if (out.count("progress")) out.at("progress")->setValue(0.0f);
+        for (const char* port : {"time", "is_playing", "duration", "progress"}) out.at(port)->setValue(0.0f);
     }
+    setErrorText(mClips.empty() ? std::string() : mClips[mCurrentIndex].error);
 
     auto* nameMir = mSpec.getParam("current_name");
     if (nameMir) nameMir->stringVal = getCurrentName();

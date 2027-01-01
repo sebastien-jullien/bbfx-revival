@@ -17,12 +17,14 @@ namespace bbfx {
 
 class PluginEnableCommand : public Command {
 public:
-    explicit PluginEnableCommand(std::string id) : mId(std::move(id)) {}
+    /// `restored` : la scène ouverte reste, un plugin de scène ne pose pas la sienne.
+    explicit PluginEnableCommand(std::string id, bool restored = false) : mId(std::move(id)), mRestored(restored) {}
     void execute() override;
     void undo() override;
     std::string description() const override { return trWith("Enable plugin {}", mId); }
 private:
     std::string mId;
+    bool mRestored;
     std::vector<std::string> mStarted;   // lui, et ceux dont il a besoin
 };
 

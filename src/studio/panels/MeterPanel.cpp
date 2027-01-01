@@ -79,7 +79,7 @@ void MeterPanel::render() {
         std::sort(lines.begin(), lines.end(), [&](const Meter::Line* a, const Meter::Line* b) {
             const auto key = [&](const Meter::Line* l) { return column == 2 ? l->cpu : column == 3 ? l->gpu : column == 0 ? static_cast<float>(l->track) : 0.0f; };
             if (key(a) != key(b)) return down ? key(a) > key(b) : key(a) < key(b);
-            return a->name < b->name;
+            return column == 1 && down && !mFrozen ? a->name > b->name : a->name < b->name;
         });
         // Seules les lignes visibles se dessinent : le panneau pesait autant que ce qu'il mesure.
         ImGuiListClipper visible;

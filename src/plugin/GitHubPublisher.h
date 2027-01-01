@@ -50,6 +50,9 @@ public:
 
     GitHubPublisher() = default;
 
+    /// Adresse de GitHub. Pendant les essais (`BBFX_USER_DIR`), `BBFX_GITHUB_API` la remplace.
+    static std::string api(const char* real = "https://api.github.com");
+
     /// Begin an OAuth device flow. Returns user_code + verification URL
     /// so the UI can show them to the user.
     DeviceCode beginDeviceFlow();
@@ -58,7 +61,7 @@ public:
     /// until `result.pending` flips to false.
     TokenResult pollDeviceFlow(const DeviceCode& code);
 
-    /// Persist (scrambled) + cache the access token for future calls.
+    /// Persist (scrambled) + cache the access token for future calls. Sans `login`, il est demandé à GitHub.
     void storeToken(const std::string& token, const std::string& login = "");
 
     /// Restore the access token from settings (handles the scramble).
@@ -79,7 +82,7 @@ public:
 
     /// POST /repos/<user>/<repo>/git/refs with a new branch pointed at
     /// `fromSha`. Returns true iff the branch was created (or already
-    /// present).
+    /// present) ; faux si le point de départ est inconnu.
     bool ensureBranch(const std::string& branch, const std::string& fromSha);
 
     /// PUT /repos/<user>/<repo>/contents/<path> with `content` body

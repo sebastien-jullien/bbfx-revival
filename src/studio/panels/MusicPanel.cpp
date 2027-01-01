@@ -1,4 +1,5 @@
 #include "MusicPanel.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 
 #include "ScoreTrack.h"
@@ -8,6 +9,7 @@
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/Transport.h"
 
+#include <nlohmann/json.hpp>
 #include <imgui.h>
 
 #include <algorithm>
@@ -18,15 +20,17 @@
 namespace bbfx {
 
 void MusicPanel::correct(const char* title, double bpm, double firstBeat) {
-    auto& music = Music::instance();
-    const auto& map = music.getMap();
+    if (bpm < 20.0 || bpm > 400.0) return;
     CommandManager::instance().execute(std::make_unique<LambdaCommand>(title,
         [bpm, firstBeat] { Music::instance().setGrid(bpm, firstBeat); },
-        [bpm = map.bpm, first = map.firstBeat] { Music::instance().setGrid(bpm, first); }));
+        [before = Music::instance().getGrid()] { Music::instance().putGrid(before); }));
 }
 
 void MusicPanel::tap(double seconds) {
-    if (!mTaps.empty() && (seconds <= mTaps.back() || seconds - mTaps.back() > 2.5)) mTaps.clear();
+    if (!mTaps.empty() && (seconds <= mTaps.back() || seconds - mTaps.back() > 2.5)) {
+        mTaps.clear();
+        mTapped.reset();
+    }
     mTaps.push_back(seconds);
     if (mTaps.size() < 4) return;
     // Droite la plus proche des coups : un seul coup mal placé ne fausse pas le tempo.
@@ -38,7 +42,12 @@ void MusicPanel::tap(double seconds) {
     }
     const double beat = (n * sumIT - sumI * sumT) / (n * sumII - sumI * sumI);
     const double bar = 4.0 * beat, first = std::fmod((sumT - beat * sumI) / n, bar);
+    // Une série de coups, une seule annulation : la correction du coup d'avant laisse sa place.
+    auto& history = CommandManager::instance();
+    if (mTapped && history.revision() == mTapped->second) history.withdraw(mTapped->first);
+    const auto before = history.revision();
     correct(tr("Tapped tempo"), 60.0 / beat, first < 0.0 ? first + bar : first);
+    mTapped.emplace(before, history.revision());
 }
 
 /// « verse » devient « Verse », le nom que portera la section.
@@ -113,16 +122,16 @@ void MusicPanel::render() {
     const auto& map = music.getMap();
     const double at = music.getSeconds(), beat = map.beatAt(at);
     auto& transport = Transport::instance();
-    if (ImGui::Button(transport.isPaused() ? trLabel("Play") : trLabel("Pause"), {60, 0})) transport.setPaused(!transport.isPaused());
+    if (wideButton(transport.isPaused() ? trLabel("Play") : trLabel("Pause"), 60.0f)) transport.setPaused(!transport.isPaused());
     ImGui::SameLine();
     ImGui::Text("%d:%05.2f / %d:%02d", static_cast<int>(std::max(0.0, at)) / 60, std::fmod(std::max(0.0, at), 60.0),
                 static_cast<int>(map.duration) / 60, static_cast<int>(map.duration) % 60);
 
-    ImGui::SetNextItemWidth(-90.0f);
+    ImGui::SetNextItemWidth(-wideEnough(tr("Delay (ms)"), 90.0f));
     float volume = player.getVolume();
     if (ImGui::SliderFloat(trLabel("Volume"), &volume, 0.0f, 1.0f, "%.2f")) player.setVolume(volume);
     touched();
-    ImGui::SetNextItemWidth(-90.0f);
+    ImGui::SetNextItemWidth(-wideEnough(tr("Delay (ms)"), 90.0f));
     float latency = player.getLatency();
     if (ImGui::SliderFloat(trLabel("Delay (ms)"), &latency, -200.0f, 200.0f, "%.0f")) player.setLatency(latency);
     touched();
@@ -130,6 +139,7 @@ void MusicPanel::render() {
         ImGui::SetTooltip(tr("Positive: the picture waits for the sound (large hall, slow speakers).\nNegative: the picture comes first (slow projector).\nSound card: about %.0f ms, already counted."), player.getOutputLatency());
 
     ImGui::SeparatorText(tr("Grid"));
+    ImGui::BeginDisabled(music.isLoading());        // la vraie grille arrive avec l'analyse
     // Quatre lampes au rythme de la grille : elles doivent battre avec le morceau.
     auto* draw = ImGui::GetWindowDrawList();
     const ImVec2 lamps = ImGui::GetCursorScreenPos();
@@ -145,31 +155,41 @@ void MusicPanel::render() {
     ImGui::Text(tr("Bar %d"), beat < 0.0 ? 0 : static_cast<int>(beat) / 4 + 1);
 
     static double bpm = 120.0;
-    ImGui::SetNextItemWidth(110.0f);
+    ImGui::SetNextItemWidth(wideEnough("400.00", 0.0f) + 2.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x));
     ImGui::InputDouble("BPM", &bpm, 0.1, 1.0, "%.2f");
     if (ImGui::IsItemDeactivatedAfterEdit() && bpm >= 20.0 && bpm <= 400.0) correct(tr("Tempo of the track"), bpm, map.firstBeat);
     else if (!ImGui::IsItemActive()) bpm = map.bpm;
-    ImGui::SameLine();
+    sameLineIfFits("x2");
+    // Un tempo va de 20 à 400 ; en pause, les coups tombent tous au même endroit du morceau.
+    ImGui::BeginDisabled(map.bpm > 200.0);
     if (ImGui::Button("x2")) correct(tr("Double the tempo"), map.bpm * 2.0, map.firstBeat);
-    ImGui::SameLine();
+    ImGui::EndDisabled();
+    sameLineIfFits("/2");
+    ImGui::BeginDisabled(map.bpm < 40.0);
     if (ImGui::Button("/2")) correct(tr("Halve the tempo"), map.bpm / 2.0, map.firstBeat);
-    ImGui::SameLine();
+    ImGui::EndDisabled();
+    sameLineIfFits(trLabel("Tap"));
+    ImGui::BeginDisabled(transport.isPaused());
     if (ImGui::Button(trLabel("Tap"))) tap(at);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Tap along, starting on the first beat of a bar.\nThe grid follows from the fourth tap."));
+    ImGui::EndDisabled();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip(tr("Tap along, starting on the first beat of a bar.\nThe grid follows from the fourth tap."));
 
     const double length = 60.0 / map.bpm;
     const auto shift = [&](const char* label, double seconds, const char* tip) {
         if (ImGui::Button(trLabel(label))) correct(tr("Move the grid"), map.bpm, map.firstBeat + seconds);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(tip));
-        ImGui::SameLine();
     };
     shift(trLater("-1 beat"), -length, trLater("Every beat of the grid comes one beat earlier"));
+    sameLineIfFits("-10 ms");
     shift("-10 ms", -0.01, trLater("The grid comes a little earlier"));
+    sameLineIfFits("+10 ms");
     shift("+10 ms", 0.01, trLater("The grid comes a little later"));
+    sameLineIfFits(trLabel("+1 beat"));
     shift(trLater("+1 beat"), length, trLater("Every beat of the grid comes one beat later"));
-    ImGui::NewLine();
     if (ImGui::Button(trLabel("The first bar starts here"))) correct(tr("First bar of the track"), map.bpm, at);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Puts the first beat of bar 1 where the track is now"));
+
+    ImGui::EndDisabled();
 
     ImGui::SeparatorText(tr("Parts of the track"));
     if (map.sections.empty()) {

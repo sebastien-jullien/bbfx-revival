@@ -40,7 +40,7 @@ Sinon, ouvre le panneau avec le menu **Affichage**, **Connecter**, **Projection*
 ### Je ne vois rien, ou tout est noir
 
 1. Reprends la caméra : clique sur le bouton **Plan :** en haut de la vue 3D, s'il est là, et coche **Affichage > Caméra de l'éditeur**. S'il y a un nœud **Caméra**, éteins-le aussi.
-2. Clique dans la vue 3D et appuie sur **Home**.
+2. Clique dans la vue 3D et appuie sur **Début**.
 3. Vérifie qu'il y a une lampe ou [un lieu](../guide/rendu.md#éclairer-avec-un-lieu). Une matière `Matter/…` ne montre rien sans lumière.
 4. Ouvre **Affichage > Chaîne d'effets** et éteins les effets un par un.
 5. Regarde si un nœud affiche **[ERREUR]** ou **[ÉTEINT]**.
@@ -84,6 +84,49 @@ Ouvre **Connecter > Performances** : il montre [ce qui coûte le plus](../guide/
 4. ferme les sorties inutiles ;
 5. depuis le dépôt de développement seulement, lance la version Release (`.\bbfx-studio -Release`).
 
+## La lumière de scène
+
+Pour les [appareils de lumière](../guide/lumiere-scene.md), à l'écran. Pour de vraies lampes, voir [quand rien ne s'allume](../guide/dmx.md#quand-rien-ne-sallume).
+
+### Aucun appareil ne s'allume
+
+1. Ouvre **Connecter > Lumières** (Ctrl+Maj+D). Une barre rouge à côté de **Général** veut dire **Noir**, ou 0 % : relâche **Noir**, puis fais un clic droit sur la barre.
+2. Choisis les appareils. Dans l'Inspecteur, **Allumé** doit être coché et **Intensité** au-dessus de 0. S'ils sont reliés à un **Groupe d'appareils**, regarde aussi la sienne.
+3. Regarde **Commandé par**. Sur **Le réseau**, ils attendent une console. Remets **BBFx**.
+4. Un **Motif de lumière** conduit par **Le son**, **Les coups** ou **Les notes** reste éteint tant que rien ne joue. Lance un morceau, ou choisis **Le tempo**.
+
+### Je ne vois pas les faisceaux
+
+- Le projet est en rendu classique : dans **Connecter > Look**, mets **Image** sur **HDR**. Toute l'image change un peu.
+- **Faisceau** est à 0 dans l'Inspecteur des appareils, ou **Poussière** est à 0 dans un nœud **Brume**.
+- Les faisceaux sont vus de côté : penche-les vers le public, ou monte **Faisceau**.
+- Le fond est trop clair : baisse la **Force** du nœud **Lieu**.
+
+### La lampe est allumée, mais mon objet reste sombre
+
+Sa matière est classique : elle ne reçoit pas la lumière des appareils. Donne-lui une matière `Matter/…`. S'il n'y a pas de sol, choisis-en un dans un nœud **Lieu**.
+
+### La scène est trop sombre, ou tout est blanc
+
+- Trop sombre : monte un peu la **Force** du nœud **Lieu**, ou l'**Exposition** dans **Connecter > Look**. Un **Zoom** étroit donne une lumière plus forte.
+- Tout est blanc : trop de panneaux ou de blinders regardent la caméra. Baisse leur **Intensité** vers 0,3, puis leur **Faisceau**.
+
+### Une lyre ne va pas au bout de son mouvement
+
+Son moteur a la vitesse d'un vrai. Baisse **Vitesse** ou **Ampleur**.
+
+### Le stroboscope est plus lent que demandé
+
+La [limite d'éclats](../guide/regie-lumiere.md#la-limite-déclats) le tient à quatre par seconde, pour protéger le public.
+
+### Un appareil a été remplacé par une lampe simple
+
+Le nœud affiche « Aucun appareil ne s'appelle … » : la fiche n'est pas sur ce PC. [Importe-la](../guide/fiches-appareils.md#importer-une-fiche), ou choisis un autre **Modèle**.
+
+### Il manque des appareils
+
+Une scène en porte 500 au plus. Les suivants ne sont pas montrés. Retires-en, ou répartis-les dans plusieurs scènes.
+
 ## Le son
 
 ### Le morceau ne s'entend pas
@@ -95,14 +138,14 @@ Ouvre **Connecter > Performances** : il montre [ce qui coûte le plus](../guide/
 
 Si tout est décalé pareil, règle **Délai (ms)** dans **Connecter > Musique**. Si seuls les coups tombent à côté, [corrige le tempo](../guide/musique.md#corriger-le-tempo).
 
-### `Son : OFF`
+### `Entrée son : OFF`
 
 Aucun nœud n'écoute l'entrée son. Ce n'est pas un souci pour un show sur un morceau. Pour écouter le micro, coche **Écouter le micro** dans **Connecter > Musique**.
 
 ### Le micro est là, mais rien ne bouge
 
 - Vérifie l'entrée par défaut dans les réglages de son du système. Sous Windows, c'est dans **Paramètres > Système > Son** ; regarde aussi l'autorisation du micro dans **Paramètres > Confidentialité > Microphone**.
-- `Son : ON` dit qu'un nœud écoute, pas que le son arrive. Un micro branché après coup s'entend tout seul. Si tu viens de l'autoriser, enregistre, puis rouvre le projet.
+- `Entrée son : ON` dit qu'un nœud écoute, pas que le son arrive. Un micro branché après coup s'entend tout seul. Si tu viens de l'autoriser, enregistre, puis rouvre le projet.
 - Baisse **Entrée : maximum** du nœud **Conversion de plage**.
 - Essaie une autre [bande](../guide/son-tempo.md#les-bandes-de-fréquences) : **Bande 1** pour la grosse caisse, **Niveau moyen** pour tout le son.
 

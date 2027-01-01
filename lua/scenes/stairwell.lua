@@ -1,7 +1,7 @@
 -- Des escaliers sans haut ni bas, dans une lumière de matin.
 local st, stage = require("show").stage("Stairwell", { about = "Stairs with no up and no down, in morning light", colors = { "peach", "sunset", "paper", "poster" }, start = { light = 0.6, deform = 0.3, density = 0.5 } })
 stage:add("EnvironmentNode", "morning", { surroundings = "photo_studio", strength = 0.5, ambient = { 0.12, 0.12, 0.14 } })
-stage:add("FogNode", "haze", { fog_type = "exp2", density = 0.0009, dust = 0.6 })
+stage:add("FogNode", "haze", { fog_type = "exp", density = 0.0009, dust = 0.6 })
 stage:add("LightNode", "sun", { light_type = "directional", direction = { 0.45, -0.75, -0.5 }, diffuse = { 1, 0.86, 0.68 }, reach = 900 })
 stage:add("WorldNode", "stairs", { world = "stairs", position = { 0, 0, 200 }, size = 110, form = 0.25, detail = 0.6, bend = 0.5, bend_length = 14, sight = 13, material = "Matter/White Ceramic", color = { 0.96, 0.93, 0.88 }, mix = 0.8, shine = 0.6 })
 stage:add("ShotNode", "camera", { kind = "fixed", from = { 0, 0, 200 }, look = { 0, 0, 0 }, lens = 70, wobble = 0.12, punch_size = 0.08, shutter = 0.3 })

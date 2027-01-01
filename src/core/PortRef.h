@@ -48,6 +48,9 @@ void renameNode(PortValues& values, const std::string& from, const std::string& 
 /// Un nœud change de nom dans une action de pad ou de timeline : « enable:nœud », « set_param:nœud.entrée=1 »…
 void renameNodeInAction(std::string& action, const std::string& from, const std::string& to);
 
+/// Vrai si cette entrée choisit dans une liste : elle ne se mélange pas, elle bascule.
+bool isChoice(const PortRef& ref);
+
 /// Écrit chaque valeur sur son entrée. Une entrée absente est ignorée.
 void applyValues(const PortValues& values);
 
@@ -60,6 +63,11 @@ public:
     /// Avance d'autant de temps et pose les valeurs intermédiaires.
     void advance(float beats);
     void stop() { mTarget.clear(); }
+    /// Un nœud change de nom pendant le fondu.
+    void renameNode(const std::string& from, const std::string& to) {
+        bbfx::renameNode(mFrom, from, to);
+        bbfx::renameNode(mTarget, from, to);
+    }
 
 private:
     PortValues mFrom, mTarget;

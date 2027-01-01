@@ -1,4 +1,5 @@
 #include "LookPanel.h"
+#include "../render/HdrChain.h"
 #include "../../core/Language.h"
 
 #include "../StudioEngine.h"
@@ -80,7 +81,9 @@ void LookPanel::render(StudioEngine& engine) {
             else if (mTable != look.table)
                 change(engine, tr("Choose a color table"), [&](StudioEngine& e) { e.getLook().table = mTable; });
         }
-        if (ImGui::BeginPopup("NoTable")) { ImGui::TextUnformatted(tr("This file is not in the project's folders")); ImGui::EndPopup(); }
+        if (ImGui::BeginPopup("NoTable")) { ImGui::TextUnformatted(tr("BBFx does not find this file. Copy it into resources/materials/textures,\nnext to the program, then start BBFx again.")); ImGui::EndPopup(); }
+        if (look.table != mChecked) { mChecked = look.table; mProblem = HdrChain::tableProblem(mChecked); }
+        if (!mProblem.empty()) ImGui::TextWrapped("%s", trWith("This color table cannot be used: {}", mProblem).c_str());
     }
     if (ImGui::Button(trLabel("Reset everything"))) change(engine, tr("Reset the look"), [](StudioEngine& e) { e.getLook() = Look{}; });
     ImGui::TextDisabled(tr("A scene with its own Look effect uses that one instead."));

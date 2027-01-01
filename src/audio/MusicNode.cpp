@@ -5,6 +5,8 @@
 #include "../core/Score.h"
 #include "../core/Transport.h"
 
+#include <utility>
+
 namespace bbfx {
 
 MusicNode::MusicNode(const std::string& name) : AnimationNode(name) {
@@ -58,11 +60,13 @@ bool MusicNode::changed(const char* input, float& value) {
 void MusicNode::update() {
     auto& music = Music::instance();
     auto& transport = Transport::instance();
+    // Les valeurs rendues par un projet ou une annulation ne sont pas des commandes.
+    const bool first = std::exchange(mFirst, false);
     float value;
-    if (changed("play", value)) transport.setPaused(value < 0.5f);
-    if (changed("seek", value))
+    if (changed("play", value) && !first) transport.setPaused(value < 0.5f);
+    if (changed("seek", value) && !first)
         if (auto* time = RootTimeNode::instance()) time->seekToBeat(value);
-    if (changed("loop", value)) transport.askLoop(value >= 0.5f);
+    if (changed("loop", value) && !first) transport.askLoop(value >= 0.5f);
     if (changed("volume", value)) music.getPlayer().setVolume(value);
 
     mSpec.getParam("track")->stringVal = music.getPath();
@@ -75,14 +79,14 @@ void MusicNode::update() {
     set("position", music.isReady() ? static_cast<float>(at) : 0.0f);
     // Pas de morceau à l'écoute : le micro, s'il est ouvert.
     const auto& sound = Sound::instance();
-    const bool live = !sounding && sound.isLive();
+    const bool live = !sounding && (sound.isLive() || sound.isRecalled());      // le micro, ou celui d'une prise
     set("low", sounding ? map.levelAt(0, at) : live ? sound.low() : 0.0f);
     set("mid", sounding ? map.levelAt(1, at) : live ? sound.mid() : 0.0f);
     set("high", sounding ? map.levelAt(2, at) : live ? sound.high() : 0.0f);
     set("kick", sounding ? TrackMap::pulse(map.kicks, at, fall("kick_fall")) : live ? Sound::pulse(sound.kick(), fall("kick_fall")) : 0.0f);
     set("snare", sounding ? TrackMap::pulse(map.snares, at, fall("snare_fall")) : live ? Sound::pulse(sound.snare(), fall("snare_fall")) : 0.0f);
     set("hat", sounding ? TrackMap::pulse(map.hats, at, fall("hat_fall")) : live ? Sound::pulse(sound.hat(), fall("hat_fall")) : 0.0f);
-    set("energy", music.isReady() ? map.energyAt(at) : live ? sound.energy() : 0.0f);
+    set("energy", sounding ? map.energyAt(at) : live ? sound.energy() : music.isReady() ? map.energyAt(at) : 0.0f);
 
     const auto& score = Score::instance();
     const double beat = RootTimeNode::instance() ? RootTimeNode::instance()->getExactBeat() : 0.0;

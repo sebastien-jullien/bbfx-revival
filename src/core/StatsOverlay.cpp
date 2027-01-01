@@ -1,6 +1,8 @@
 #include "StatsOverlay.h"
-#include <sstream>
+#include <OgreResourceGroupManager.h>
 #include <iomanip>
+#include <sstream>
+#include <utility>
 
 namespace bbfx {
 
@@ -65,6 +67,7 @@ void StatsOverlay::toggle() {
 
 void StatsOverlay::show() {
     mVisible = true;
+    if (mFpsText) mFpsText->setFontName(overlayFont());
     if (mOverlay) mOverlay->show();
 }
 
@@ -77,12 +80,14 @@ bool StatsOverlay::isVisible() const {
     return mVisible;
 }
 
-void StatsOverlay::update(float dt) {
-    if (!mVisible) return;
+void StatsOverlay::update() {
+    const auto now = std::chrono::steady_clock::now();
+    const float seconds = std::chrono::duration<float>(now - std::exchange(mBefore, now)).count();
+    if (!mVisible || seconds > 5.0f) return;        // cachée, ou première image
 
-    mAccumTime += dt;
+    mAccumTime += seconds;
     mFrameCount++;
-    mLastFrameTime = dt;
+    mLastFrameTime = seconds;
 
     // Update display at least every second
     if (mAccumTime >= 1.0f) {
@@ -98,6 +103,22 @@ void StatsOverlay::update(float dt) {
             mFpsText->setCaption(ss.str());
         }
     }
+}
+
+const std::string& overlayFont() {
+    static const std::string name = "BBFx/Overlay";
+    const auto& group = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
+    auto& fonts = Ogre::FontManager::getSingleton();
+    if (!fonts.getByName(name, group)) {
+        const auto font = fonts.create(name, group);
+        font->setType(Ogre::FT_TRUETYPE);
+        font->setSource("SpaceGrotesk.ttf");      // resources/pack/fonts, nommé par resources.cfg
+        font->setTrueTypeSize(24);
+        font->setTrueTypeResolution(96);
+        font->addCodePointRange({32, 126});
+        font->addCodePointRange({160, 255});
+    }
+    return name;
 }
 
 } // namespace bbfx

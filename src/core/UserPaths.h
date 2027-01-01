@@ -34,6 +34,8 @@ public:
     /// Met en place un fichier écrit à côté : il est d'abord posé sur le disque, puis il prend la place de
     /// l'autre. Une coupure de courant laisse l'ancien ou le nouveau, jamais un fichier vide.
     static void putInPlace(const std::filesystem::path& draft, const std::filesystem::path& file);
+    /// Écrit un fichier entier à côté, puis le met en place. Faux si le disque l'a refusé : l'ancien reste alors intact.
+    static bool writeWhole(const std::filesystem::path& file, const std::string& content);
 
     /// Dossier du programme, où se trouvent `lua`, `resources` et `data`. On n'y écrit jamais.
     static std::filesystem::path programDir();

@@ -2,6 +2,7 @@
 -- Ported from 2006 production code, adapted to use LuaAnimationNode instead of C++ bbfx.Sequencer
 
 require 'helpers'
+require 'logger'
 
 Sequencer = {
     map = {}
@@ -20,7 +21,8 @@ function Sequencer:new(song, stepCallback)
     o.currentBeat = 0
     o.accumTime = 0.0
     o.stepCallback = stepCallback
-    o.scheduledNotes = {} -- {beat = N, callback = function}
+    o.scheduledNotes = {} -- {beat = N, note = Note, ending = bool, rank = N, callback = function}
+    o.rank = 0            -- numéro du dernier événement demandé
     o.sequence = {}
 
     -- Create a LuaAnimationNode that drives the beat
@@ -34,17 +36,10 @@ function Sequencer:new(song, stepCallback)
             o.accumTime = o.accumTime - o.beatDuration
             o.currentBeat = o.currentBeat + 1
 
-            -- Execute scheduled note events for this beat
-            local toRemove = {}
-            for i, event in ipairs(o.scheduledNotes) do
-                if event.beat <= o.currentBeat then
-                    event.callback()
-                    toRemove[#toRemove + 1] = i
-                end
-            end
-            -- Remove executed events (reverse order)
-            for i = #toRemove, 1, -1 do
-                table.remove(o.scheduledNotes, toRemove[i])
+            -- Une note en erreur est dite au journal ; les autres sont jouées.
+            for _, event in ipairs(o:takeDue()) do
+                local ok, err = pcall(event.callback)
+                if not ok then Logger.error("[sequencer] " .. tostring(err)) end
             end
 
             -- Call step callback
@@ -65,25 +60,46 @@ function Sequencer:new(song, stepCallback)
     return o
 end
 
+--- Retire et rend ce qui est échu : par temps, une fin avant un début, puis dans l'ordre des demandes.
+function Sequencer:takeDue()
+    local due, later = {}, {}
+    for _, event in ipairs(self.scheduledNotes) do
+        table.insert(event.beat <= self.currentBeat and due or later, event)
+    end
+    self.scheduledNotes = later
+    table.sort(due, function(a, b)
+        if a.beat ~= b.beat then return a.beat < b.beat end
+        if a.ending ~= b.ending then return a.ending end
+        return a.rank < b.rank
+    end)
+    return due
+end
+
+local function plan(sequencer, beat, note, ending, callback)
+    sequencer.rank = sequencer.rank + 1
+    table.insert(sequencer.scheduledNotes, { beat = beat, note = note, ending = ending, rank = sequencer.rank, callback = callback })
+end
+
 -- Schedule a note on/off at specific beats
 function Sequencer:scheduleNote(time, notes)
     for _, noteEntry in pairs(notes) do
         local note = noteEntry.note
         local duration = noteEntry.duration or 1
         local speed = noteEntry.speed or 1.0
-
-        -- Schedule note ON
-        table.insert(self.scheduledNotes, {
-            beat = self.currentBeat + time,
-            callback = function() note:on(speed) end
-        })
-
-        -- Schedule note OFF
-        table.insert(self.scheduledNotes, {
-            beat = self.currentBeat + time + duration,
-            callback = function() note:off() end
-        })
+        plan(self, self.currentBeat + time, note, false, function() note:on(speed) end)
+        plan(self, self.currentBeat + time + duration, note, true, function() note:off() end)
     end
+end
+
+--- Oublie ce qui attend pour cette note et, si elle est allumée, l'éteint dans `time` temps.
+function Sequencer:stopNote(note, time)
+    local others, lit = {}, 0
+    for _, event in ipairs(self.scheduledNotes) do
+        if event.note ~= note then table.insert(others, event)
+        else lit = lit + (event.ending and 1 or -1) end      -- une fin sans début en attente : la note est allumée
+    end
+    self.scheduledNotes = others
+    if lit > 0 then plan(self, self.currentBeat + time, note, true, function() note:off() end) end
 end
 
 -- Schedule a full sequence at an offset
@@ -102,4 +118,5 @@ end
 -- Delete
 function Sequencer:delete()
     Sequencer.map[self.song] = nil
+    bbfx.Animator.instance():removeNode(self.beatNode)
 end

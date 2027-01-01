@@ -21,7 +21,7 @@ public:
     explicit LiveCameraNode(const std::string& name);
     ~LiveCameraNode() override;
     void update() override;
-    void restartAt(double seconds) override { mFilmTime = seconds; }
+    void restartAt(double seconds) override;
     void cleanup() override;
     std::string getTypeName() const override { return "LiveCameraNode"; }
 
@@ -72,6 +72,8 @@ private:
     ClipOpening mOpening;
     std::string mFilm;
     double mFilmTime = 0.0;
+    double mFilmAt = 0.0;               // place montrée du film, tenue par l'arrêt sur image ; à part de l'heure de la caméra
+    bool mFilmSet = true;               // faux : à reprendre, même arrêté
 
     Drawn mDrawn;
     Showing mShowing = Showing::Nothing;

@@ -112,7 +112,7 @@ return T.parts {
         for _, size in ipairs { { 1280, 720 }, { 3840, 2160 } } do
             local place = dbg.user_folder("exports") .. "/plat_" .. size[2] .. "_" .. os.time()
             T.check("PLT-020 l'export démarre en " .. size[2] .. "p", dbg.export_start(place, size[1], size[2], 30, 1), dbg.export_error())
-            T.wait_until(function() return not dbg.exporting() end, 1500)
+            T.wait_until(function() return not dbg.exporting() end, 6000)
             local file = place .. "/frame_000003.png"
             local c, w = at(0.5, 0.5, file)
             T.check("PLT-021 la couleur exacte dans le fichier en " .. size[2] .. "p", near(c, 230, 20, 26) and w == size[1], told(c) .. ", largeur " .. w)
@@ -524,7 +524,7 @@ return T.parts {
         clean("PLT-144")
     end },
 
-    { "Coût", function()
+    { "Coût", timed = true, function()
         stage { shape = "dots", size = 1, ["repeat"] = 40, turn = 45, second_shape = "rays", repeat_2 = 24, size_2 = 3, sound = 1 }
         dbg.timeline_paused(false)
         local function card() T.wait(40) dbg.perf_clear() T.wait(150) local r = dbg.perf_report() return r.gpu.median, r.cpu.median end

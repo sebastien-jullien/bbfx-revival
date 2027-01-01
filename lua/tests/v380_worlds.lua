@@ -242,7 +242,7 @@ local parts = {
         T.check("WLD-063 rallumé, il revient", gap(see(10), whole) < 1, gap(see(1), whole))
         clean("WLD-064")
     end },
-    { "Coût", function()
+    { "Coût", timed = true, function()
         for _, name in ipairs(WORLDS) do
             stage({ world = name, speed = 0.5, sound = 0.5 })
             dbg.timeline_paused(false)
@@ -266,6 +266,7 @@ local parts = {
 for _, name in ipairs(WORLDS) do
     table.insert(parts, { "Passage " .. name, function()
         local long = os.getenv("BBFX_LONG") ~= nil
+        dbg.setting("viewportScale", tonumber(os.getenv("BBFX_SCALE")) or 0.25)         -- on lit la place libre, calculée à part : l'image n'y compte pas
         for _, form in ipairs(long and { 0.3 } or { 0.3, 1 }) do
             stage { world = name, speed = long and 0.5 or 4, form = form, detail = 1, bend = 1, sound = 1, hits = 1, bend_length = 6 }
             dbg.music_load("resources/pack/music/ignition.ogg")
@@ -282,6 +283,7 @@ for _, name in ipairs(WORLDS) do
             dbg.replay()
             clean("WLD-011 " .. name)
         end
+        dbg.setting("viewportScale", 1)
     end })
 end
 return T.parts(parts)

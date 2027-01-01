@@ -80,6 +80,22 @@ float percentile(std::vector<float> values, double part) {
     return values[k];
 }
 
+constexpr int kUsualRate = 44100;       // fenêtres, pas et empreintes sont réglés pour ce taux
+
+/// Le morceau ramené au taux habituel : chaque valeur gardée est la moyenne de ce qu'elle couvre.
+std::vector<float> atUsualRate(const std::vector<float>& x, int sampleRate) {
+    const double step = static_cast<double>(sampleRate) / kUsualRate;
+    std::vector<float> out(static_cast<std::size_t>(static_cast<double>(x.size()) / step));
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        const double from = static_cast<double>(i) * step, to = from + step;
+        double sum = 0.0;
+        for (auto k = static_cast<std::size_t>(from); k < x.size() && static_cast<double>(k) < to; ++k)
+            sum += x[k] * (std::min(static_cast<double>(k) + 1.0, to) - std::max(static_cast<double>(k), from));
+        out[i] = static_cast<float>(sum / step);
+    }
+    return out;
+}
+
 Flux measure(const std::vector<float>& samples, int sampleRate, std::atomic<float>* progress, const std::atomic<bool>* cancel) {
     Flux f;
     f.rate = static_cast<double>(sampleRate) / kHop;
@@ -170,7 +186,7 @@ namespace {
 
 /// Tempo : la pulsation qui explique le mieux les attaques, à l'octave près, puis l'octave que
 /// donnent les caisses claires, posées un temps sur deux.
-double findTempo(const Flux& f, const std::vector<float>& onsets, const std::vector<float>& snare) {
+double findTempo(const Flux& f, const std::vector<float>& onsets, const std::vector<float>& snare, const std::atomic<bool>* cancel) {
     // Les attaques de tout le morceau, à basse résolution, pour un premier balayage.
     const auto strength = [&](double bpm) {
         const double hz = bpm / 60.0;
@@ -180,6 +196,7 @@ double findTempo(const Flux& f, const std::vector<float>& onsets, const std::vec
     const double step = std::min(0.5, 15.0 / std::max(length, 10.0));   // la moitié de la largeur d'un sommet
     double best = 120.0, top = -1.0;
     for (double bpm = 70.0; bpm < 180.0; bpm += step) {
+        if (cancel && cancel->load()) return best;
         const double x = std::log2(bpm / 125.0), score = strength(bpm) * std::exp(-0.35 * x * x);
         if (score > top) { top = score; best = bpm; }
     }
@@ -194,6 +211,7 @@ double findTempo(const Flux& f, const std::vector<float>& onsets, const std::vec
     // Affinage : le sommet exact, sur tout le morceau.
     double width = step;
     for (int pass = 0; pass < 26; ++pass) {
+        if (cancel && cancel->load()) return best;
         const double a = strength(best - width), b = strength(best), c = strength(best + width);
         if (a > b && a >= c) best -= width;
         else if (c > b) best += width;
@@ -229,9 +247,9 @@ public:
         bool brief;               // son bref et sans corps : seules les attaques sont candidates
     };
 
-    HitFinder(const TrackMap& map, const Flux& flux, const std::vector<float>& curve)
+    HitFinder(const TrackMap& map, const Flux& flux, const std::vector<float>& curve, const std::atomic<bool>* cancel)
         : mMap(map), mFlux(flux), mCount(static_cast<int>(flux.bands.size())),
-          mAttacks(peaks(curve, flux, 0.028, 0.10f * percentile(curve, 0.995))) {}
+          mAttacks(peaks(curve, flux, 0.028, 0.10f * percentile(curve, 0.995))), mCancel(cancel) {}
 
     /// `under` : coups qui se superposent à cette famille et peuvent la contrefaire.
     std::vector<TrackHit> find(const Family& family, const std::vector<TrackHit>* under = nullptr) const {
@@ -240,6 +258,7 @@ public:
         Patch model{};
         std::vector<float> score(static_cast<std::size_t>(mCount));
         for (int pass = 0; pass < 4; ++pass) {
+            if (abandoned()) return {};
             model = learn(good, family.typical);
             compare(model, good, family, score);
             good.clear();
@@ -268,6 +287,9 @@ private:
     const Flux& mFlux;
     int mCount;
     std::vector<Peak> mAttacks;
+    const std::atomic<bool>* mCancel;
+
+    bool abandoned() const { return mCancel && mCancel->load(); }
 
     int index(double time) const { return std::clamp(static_cast<int>(std::lround((time - mFlux.offset) * mFlux.rate)), 0, mCount - 1); }
 
@@ -429,6 +451,7 @@ private:
         }
         const double bar = 240.0 / mMap.bpm;
         for (int round = 0; round < 6; ++round) {
+            if (abandoned()) return certainty;
             const auto weights = train<features>(x, certainty);
             std::vector<float> alone(count);
             for (std::size_t i = 0; i < count; ++i) {
@@ -488,11 +511,11 @@ private:
 };
 
 /// Trouve grosses caisses, caisses claires et charlestons.
-void findHits(TrackMap& map, const Flux& f, const std::vector<float>& high, const std::vector<float>& onsets) {
+void findHits(TrackMap& map, const Flux& f, const std::vector<float>& high, const std::vector<float>& onsets, const std::atomic<bool>* cancel) {
     std::vector<float> curve(onsets.size());
     const float top = std::max(1e-6f, percentile(high, 0.99));
     for (std::size_t i = 0; i < curve.size(); ++i) curve[i] = onsets[i] + 0.6f * std::min(1.5f, high[i] / top);
-    const HitFinder finder(map, f, curve);
+    const HitFinder finder(map, f, curve, cancel);
     map.snares = finder.find({5, 19, 12, 19, false, 1, 2, 0.5f, 1.0f, 0.60f, 0.50f, 0.07, false});
     map.kicks = finder.find({2, 11, 5, 10, true, 0, 4, 0.3f, 0.88f, 0.53f, 0.35f, 0.07, false}, &map.snares);
     map.hats = finder.find({15, kBands, 17, kBands, false, -1, 1, 0.4f, 0.90f, 0.50f, 0.50f, 0.05, true});
@@ -687,7 +710,8 @@ TrackMap analyzeTrack(const std::vector<float>& samples, int sampleRate, std::at
     TrackMap map;
     if (sampleRate <= 0 || samples.empty()) return map;
     map.duration = static_cast<double>(samples.size()) / sampleRate;
-    Flux f = measure(samples, sampleRate, progress, cancel);
+    map.analysis = 2;
+    Flux f = sampleRate > kUsualRate ? measure(atUsualRate(samples, sampleRate), kUsualRate, progress, cancel) : measure(samples, sampleRate, progress, cancel);
     if (f.low.empty()) return map;
     const auto report = [&](float part) { if (progress) progress->store(part); return cancel && cancel->load(); };
 
@@ -697,11 +721,12 @@ TrackMap analyzeTrack(const std::vector<float>& samples, int sampleRate, std::at
     const float lowTop = std::max(1e-6f, percentile(low, 0.995)), midTop = std::max(1e-6f, percentile(mid, 0.995)), allTop = std::max(1e-6f, percentile(all, 0.995));
     for (std::size_t i = 0; i < onsets.size(); ++i)
         onsets[i] = std::min(1.5f, low[i] / lowTop) + 0.7f * std::min(1.5f, mid[i] / midTop) + 0.5f * std::min(1.5f, all[i] / allTop);
-    map.bpm = findTempo(f, onsets, mid);
+    map.bpm = findTempo(f, onsets, mid, cancel);
     if (report(0.8f)) return {};
     placeGrid(map, f, low, mid, onsets);
     if (report(0.85f)) return {};
-    findHits(map, f, high, onsets);
+    findHits(map, f, high, onsets, cancel);
+    if (report(0.9f)) return {};
     const Beats beats = perBeat(map, f, onsets);
     map.energy = beats.energy;
     if (report(0.95f)) return {};

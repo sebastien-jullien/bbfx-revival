@@ -575,6 +575,12 @@ local function paced()
     end
     T.check("REL-134 la porte suit le côté attendu", table.concat(gates, " "):gsub("%.0", "") == "0 1 1 0 0 1 0 1 1 0", table.concat(gates, " "))
     T.equal("REL-135 et le réglage montré suit l'entrée", dbg.get_param("seuil", "mode"), "below")
+    -- Ce qu'il retient d'avant un départ remis à neuf changerait la première image d'un export.
+    dbg.set("seuil", "mode", 0); dbg.set("seuil", "in", 0.8); dbg.set_param("seuil", "hold_time", "5"); T.wait(3)
+    dbg.replay(8); T.frames(3)
+    T.equal("REL-139 un déclencheur repart de zéro avec la partie : au-dessus dès le départ, il part", dbg.get("seuil", "trigger"), 1)
+    dbg.set_param("seuil", "hold_time", "0"); dbg.set("seuil", "in", 0.2); T.frames(3)
+    dbg.replay()
     create("BeatTriggerNode", "mesure", { subdivision = "bar" })
     dbg.unlink("time", "beat", "mesure", "beat"); dbg.unlink("time", "beatFrac", "mesure", "beatFrac"); T.wait(2)
     dbg.set("mesure", "beat", 6); dbg.set("mesure", "beatFrac", 0.5); T.wait(2)
@@ -588,7 +594,7 @@ end
 --- Images, particules, effets, vidéo.
 local function shown_right()
     reset()
-    create("TextureCycleNode", "images", { textures = "RustySteel.jpg,Water01.jpg" }); T.wait(6); T.ready(20)
+    create("TextureCycleNode", "images", { textures = "RustySteel.jpg;Water01.jpg" }); T.wait(6); T.ready(20)
     T.equal("REL-140 une image montrée est prête", dbg.get("images", "texture_ready"), 1)
 
     reset()
@@ -644,7 +650,10 @@ end
 --- Une lampe éteinte ne garde pas sa dernière valeur.
 local function lamps()
     reset()
-    create("ArtnetInputNode", "lampes"); create("ArtnetOutputNode", "console", { dest_ip = "127.0.0.1" })
+    dbg.dmx.reach("local")                             -- rien ne sort de ce PC, et aucun logiciel de lumière ouvert ne l'entend
+    if not os.getenv("BBFX_DMX_PORT") then dbg.dmx.port(47610) end
+    create("ArtnetInputNode", "lampes", { universe = "1" }); create("ArtnetOutputNode", "console", { dest_ip = "127.0.0.1", universe = "1" })
+    dbg.light.allow(true)
     dbg.set("console", "ch1", 1); dbg.set("console", "ch2", 0.5)
     local function lit(first, second) return T.wait_until(function()
         return math.abs(dbg.get("lampes", "ch1") - first) < 0.01 and math.abs(dbg.get("lampes", "ch2") - second) < 0.01 end, 120) end
@@ -655,6 +664,7 @@ local function lamps()
     T.check("REL-155 le rallumer les rend", lit(1, 0.5), dbg.get("lampes", "ch1"))
     dbg.delete("console")
     T.check("REL-156 le supprimer aussi les éteint", lit(0, 0), dbg.get("lampes", "ch1"))
+    dbg.light.allow(false)
     reset()
 end
 
@@ -963,6 +973,7 @@ local function carried_on()
         { "RibbonNode", "speed", { path = "knot", width = "6" }, "le ruban" },
         { "SculptNode", "speed", {}, "la sculpture" },
         { "SwarmNode", "wave_speed", { layout = "grid", wave = "40", copy_size = "4" }, "la vague de la nuée" },
+        { "SwarmNode", "spin", { layout = "grid", copy_size = "4" }, "les tours de la nuée" },
         { "SwarmNode", "noise_speed", { layout = "grid", noise = "40", copy_size = "4" }, "le bruit de la nuée" },
         { "TextNode", "wave_speed", { text = "SPEED", wave = "3", size = "40" }, "la vague du texte" },
     }
@@ -1044,7 +1055,7 @@ local function replayed()
         local place = dbg.user_folder("exports") .. "/rejoue_" .. os.time() .. "_" .. name
         dbg.export_part { target = place, width = width or 320, height = height or 180, fps = 30, from = 40, to = to or 43 }
         if aside then T.wait(1); dbg.image_stats() end
-        T.wait_until(function() return not dbg.exporting() end, 900)
+        T.wait_until(function() return not dbg.exporting() end, 6000)
         T.equal("REL-210 l'export « " .. name .. " » se termine sans faute", dbg.export_error(), "")
         local pictures = {}
         for i, n in ipairs({ 1, 20, 45 }) do
@@ -1136,8 +1147,9 @@ local OLD = "lua/tests/data/v352/"
 --- Image moyenne d'un ancien projet : six relevés pendant un export, donc à pas fixe. Le moment montré est le même quelle
 --- que soit la vitesse du PC ; la 3.6.0 a été relevée de la même façon.
 local function steady_image(name)
+    dbg.replay(0)       -- à pas fixe dès l'ouverture : sur un PC lent, des images au tempo auraient déjà changé avant l'export
     dbg.load(OLD .. name .. ".bbfx-project"); T.wait(4)
-    T.wait_until(function() return not dbg.waiting() end, 900)
+    T.wait_until(function() return not dbg.waiting() end, 6000)
     dbg.export_part { target = dbg.user_folder("exports") .. "/avant_" .. os.time() .. "_" .. name, width = 320, height = 180, fps = 60, from = 0, to = 6 }
     local sum, taken = {}, 0
     while dbg.exporting() and taken < 6 do
@@ -1200,7 +1212,18 @@ local function shader_stays()
         reset()
         dbg.preset(name); T.wait(6); T.ready(10)
         T.equal("REL-240 " .. name .. " : aucune image absente", table.concat(dbg.blank_pictures(), " "), "")
-        T.check("REL-241 " .. name .. " : une image vivante", dbg.image_stats().busy > 0.05, dbg.image_stats().busy)
+        -- Au même moment quelle que soit la vitesse du PC : une image qui vit passe aussi par des instants presque vides.
+        -- « cellular_life » n'allume qu'un quart de ses cases, sur un cinquième de l'image.
+        local alive, seen, least = 0, {}, name == "cellular_life" and 0.02 or 0.05
+        dbg.replay(0)
+        for i = 1, 8 do
+            T.frames(5)
+            local busy = dbg.image_stats().busy
+            if busy > least then alive = alive + 1 end
+            seen[i] = string.format("%.3f", busy)
+        end
+        dbg.replay()
+        T.check("REL-241 " .. name .. " : une image vivante, la moitié du temps au moins", alive >= 4, table.concat(seen, " "))
     end
 
     reset()

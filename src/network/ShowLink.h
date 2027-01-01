@@ -81,6 +81,8 @@ public:
     const std::string& getName() const { return mName; }
     /// Coupe ou rétablit le réseau de celui qui mène, comme un câble débranché (essais).
     void cut(bool on);
+    /// Celui qui mène ne donne plus l'heure, la liaison restant ouverte (essais).
+    void hush(bool on);
     /// Se présente sous une autre version (essais).
     void setVersion(const std::string& version) { mVersion = version; }
 
@@ -103,10 +105,12 @@ private:
     void fail(const std::string& why);
     nlohmann::json clockLine() const;
     bool openPorts();
+    bool startClock();
 
     Role mRole = Role::Alone;
     std::string mIdentity, mName, mVersion, mCode, mError;
     std::map<std::string, Friend> mFriends, mLeaders;   // par identité : ceux qui suivent, ceux qui mènent
+    std::map<std::string, std::vector<nlohmann::json>> mShut;   // ceux dont la clé ne s'ouvre pas aujourd'hui : rendus tels quels
 
     // Mener
     std::unique_ptr<TcpServer> mServer;
@@ -125,6 +129,8 @@ private:
     std::string mAddress, mTypedCode, mLeaderId, mLeaderName;
     bool mByCode = false, mLinked = false, mWasLinked = false;
     std::optional<Told> mHeard;
+    std::optional<Told> mNext;                          // reçue avant que l'écart des horloges soit connu
+    std::optional<double> mShift;                       // écart qui va avec `mHeard`
     double mReported = 0.0, mReportedAt = 0.0;
 };
 

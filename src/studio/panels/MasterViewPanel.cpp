@@ -5,7 +5,10 @@
 #include "../OutputManager.h"
 #include "../SurfaceMap.h"
 #include "../../network/ShowLink.h"
+#include "../commands/CommandManager.h"
 #include <imgui.h>
+#include <algorithm>
+#include <memory>
 
 namespace bbfx {
 
@@ -75,20 +78,18 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
             ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.35f);
         }
 
-        // Thumbnail — zone-cropped to show what the output actually displays
-        ImTextureID texId = mgr->getTextureID(slot);
+        // La partie d'image que montre la sortie, à ses proportions, au milieu de sa case.
+        const ImTextureID texId = mgr->getTextureID(slot);
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::Dummy({tileW, tileH});
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(at, {at.x + tileW, at.y + tileH}, hidden ? IM_COL32(30, 30, 30, 200) : IM_COL32(0, 0, 0, 255));
         if (texId && !hidden) {
+            const float w = static_cast<float>(std::max(1, static_cast<int>(slot.width))), h = static_cast<float>(std::max(1, static_cast<int>(slot.height)));
+            const float scale = std::min(tileW / w, tileH / h);
+            const ImVec2 from{at.x + (tileW - w * scale) * 0.5f, at.y + (tileH - h * scale) * 0.5f};
             const auto part = mgr->shownPart(slot);
-            ImGui::Image(texId, ImVec2(tileW, tileH), part.from, part.to);
-        } else {
-            // Hidden or no texture: dark placeholder
-            ImVec2 cursor = ImGui::GetCursorScreenPos();
-            ImGui::Dummy(ImVec2(tileW, tileH));
-            if (hidden) {
-                ImGui::GetWindowDrawList()->AddRectFilled(
-                    cursor, ImVec2(cursor.x + tileW, cursor.y + tileH),
-                    IM_COL32(30, 30, 30, 200));
-            }
+            draw->AddImage(texId, from, {from.x + w * scale, from.y + h * scale}, part.from, part.to);
         }
 
         // Overlay: Out N + resolution
@@ -130,7 +131,9 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
         ImGui::PushID(slot.id);
         const char* toggleLabel = slot.visible ? trLabel("Hide") : trLabel("Show");
         if (ImGui::SmallButton(toggleLabel)) {
-            mgr->setOutputVisible(slot.id, !slot.visible);
+            const auto show = [mgr, id = slot.id](bool on) { return [mgr, id, on] { mgr->setOutputVisible(id, on); }; };
+            CommandManager::instance().execute(std::make_unique<LambdaCommand>(
+                trWith("Out {}", slot.id) + ": " + tr(slot.visible ? "Hide" : "Show"), show(!slot.visible), show(slot.visible)));
         }
         ImGui::PopID();
 
@@ -138,19 +141,19 @@ void MasterViewPanel::renderOutputTiles(OutputManager* mgr) {
         // Check the image rect, not the button
         ImVec2 rectMin = overlayPos;
         ImVec2 rectMax = ImVec2(overlayPos.x + tileW, overlayPos.y + tileH);
-        if (ImGui::IsMouseHoveringRect(rectMin, rectMax)) {
+        if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(rectMin, rectMax)) {
             ImGui::BeginTooltip();
             ImGui::Text(tr("Output %d - %ux%u"), slot.id, slot.width, slot.height);
             ImGui::Text(tr("Visible: %s"), slot.visible ? tr("Yes") : tr("No"));
             ImGui::Text(tr("Warp: %s"), slot.warpEnabled ? tr("ON") : tr("OFF"));
             if (slot.warpEnabled) {
-                const auto& c = slot.warpProfile.corners;
+                const auto& c = slot.shownWarp().corners;
                 ImGui::Text(tr("  TL(%.2f,%.2f) TR(%.2f,%.2f)"), c[0], c[1], c[2], c[3]);
                 ImGui::Text(tr("  BL(%.2f,%.2f) BR(%.2f,%.2f)"), c[4], c[5], c[6], c[7]);
             }
             ImGui::Text(tr("Blend: %s"), slot.blendEnabled ? tr("ON") : tr("OFF"));
             if (slot.blendEnabled) {
-                const auto& b = slot.blendProfile;
+                const auto& b = slot.shownBlend();
                 ImGui::Text("  L=%.2f R=%.2f T=%.2f B=%.2f G=%.1f",
                     b.left, b.right, b.top, b.bottom, b.gamma);
             }

@@ -224,14 +224,15 @@ local function tutorials()
     dbg.keyframe("cube", "rotation.y", 0, 0); dbg.keyframe("cube", "rotation.y", 4, 360)
     dbg.seek(0); T.wait(3)
     local before = dbg.image_stats()
-    dbg.seek(1); T.wait(3)
+    -- Un temps et demi : à un quart de tour juste, un cube a la même image qu'au départ.
+    dbg.seek(1.5); T.wait(3)
     -- Un quart de tour par temps ; la lecture a pu avancer pendant ces trois images.
     local angle, beat = dbg.get("cube", "rotation.y"), dbg.get("time", "beat")
-    T.check("TUT-010 le cube tourne d'un quart de tour par temps", beat >= 1 and math.abs(angle - math.min(beat, 4) * 90) < 5,
+    T.check("TUT-010 le cube tourne d'un quart de tour par temps", beat >= 1.5 and math.abs(angle - math.min(beat, 4) * 90) < 5,
         string.format("%.1f degrés au temps %.2f", angle, beat))
     local change = 0
     for i, v in ipairs(dbg.image_stats().thumb) do change = change + math.abs(v - before.thumb[i]) end
-    T.check("TUT-011 et l'image le montre", change > 1, change)
+    T.check("TUT-011 et l'image le montre", change > 300, change)
 
     -- 2. Sphère qui grossit avec les graves (le son est joué à la place du micro).
     reset(); object("sphere.mesh", "sphere")

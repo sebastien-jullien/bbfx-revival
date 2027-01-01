@@ -1,5 +1,6 @@
 #include "ParamSpec.h"
 
+#include <nlohmann/json.hpp>
 #include <algorithm>
 
 namespace bbfx {

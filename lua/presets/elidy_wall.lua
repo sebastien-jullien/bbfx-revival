@@ -1,0 +1,17 @@
+-- Un mur de panneaux ELIDY derrière le sujet : un soleil de LED qui bat avec les basses, et un anneau à chaque coup.
+local fx = require("show").new("ELIDY Sun", { about = "A wall of LED panels behind the subject: a warm sun beats with the bass in the haze, every kick sends a ring out of it" })
+fx:knobs { { "Power", 0.85 }, { "Size", 0.45 }, { "Kick", 0.7 }, { "Blinds", 0 } }
+fx:add("MusicNode", "music")
+fx:add("TrussNode", "frame", { shape = "frame", length = 7.2, height = 4.7, position = { 0, 16, -92 }, finish = "black" })
+fx:add("LightPatternNode", "sun", { pattern = "discs", drive = "sound", band = "low", tail = 0.1, amount = 0.35 })
+fx:add("LightPatternNode", "blinds", { pattern = "bars", turn = 90, number = 9, size = 0.5, tail = 0, speed = 0.25 })
+fx:add("LightPatternNode", "ring", { pattern = "discs", ring = true, drive = "hit", hit_by = "kick", blend = "add", speed = 0.75, tail = 0.2, fall = 0.6 })
+fx:add("FixtureNode", "wall", { profile = "ereimul/elidy-wall", layout = "wall", facing = "front", count = 28, columns = 7, position = { 0, 16, -92 }, spacing = 0.92, row_spacing = 0.97, air = 0.28, shadow = true })
+fx:link("sun.light", "wall.light")
+fx:link("blinds.light", "wall.light")
+fx:link("ring.light", "wall.light")
+fx:drive("controls.power", "wall.dimmer")
+fx:drive("controls.size", "sun.size", 0.95, 0.12)
+fx:drive("controls.kick", "ring.level")
+fx:drive("controls.blinds", "blinds.level")
+return fx:pack("Light", { "light", "elidy", "led panel", "backlight" })

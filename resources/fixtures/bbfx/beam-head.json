@@ -1,0 +1,299 @@
+{
+  "id": "bbfx/beam-head",
+  "maker": "BBFx",
+  "model": "Beam Head",
+  "kind": "beam",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.34, 0.515, 0.25],
+  "weight": 15,
+  "watts": 470,
+  "beam": {"angle": [2, 8], "softness": 0.12, "lens": 0.065, "lumens": 9800, "temperature": 7200},
+  "moves": {"pan": 540, "tilt": 270, "pan_seconds": 2.45, "tilt_seconds": 1.4},
+  "body": {
+    "base": "stage_beam_head_base.mesh",
+    "yoke": "stage_beam_head_yoke.mesh",
+    "head": "stage_beam_head_head.mesh",
+    "yoke_drop": 0.115,
+    "head_drop": 0.215,
+    "lens_drop": 0.185
+  },
+  "wheel": [
+    "#ffffff",
+    "#ff1010",
+    "#ff7a00",
+    "#ffd000",
+    "#30d030",
+    "#00b890",
+    "#18b8ff",
+    "#1038ff",
+    "#7a28ff",
+    "#ff20c0",
+    "#ff9ac8",
+    "#ffc890",
+    "#b8ff60",
+    "#2a00a0"
+  ],
+  "gobos": ["dots", "bars", "foliage", "stained_glass", "rays", "spiral"],
+  "modes": [
+    {
+      "name": "16 channels",
+      "channels": [
+        {
+          "does": "color_wheel",
+          "ranges": [
+            {"dmx": [0, 11], "is": "color", "value": [0, 0], "label": "Open"},
+            {"dmx": [12, 23], "is": "color", "value": [1, 1], "color": "#ff1010", "label": "Red"},
+            {"dmx": [24, 35], "is": "color", "value": [2, 2], "color": "#ff7a00", "label": "Orange"},
+            {"dmx": [36, 47], "is": "color", "value": [3, 3], "color": "#ffd000", "label": "Yellow"},
+            {"dmx": [48, 59], "is": "color", "value": [4, 4], "color": "#30d030", "label": "Green"},
+            {"dmx": [60, 71], "is": "color", "value": [5, 5], "color": "#00b890", "label": "Turquoise"},
+            {"dmx": [72, 83], "is": "color", "value": [6, 6], "color": "#18b8ff", "label": "Light blue"},
+            {"dmx": [84, 95], "is": "color", "value": [7, 7], "color": "#1038ff", "label": "Blue"},
+            {"dmx": [96, 107], "is": "color", "value": [8, 8], "color": "#7a28ff", "label": "Violet"},
+            {"dmx": [108, 119], "is": "color", "value": [9, 9], "color": "#ff20c0", "label": "Magenta"},
+            {"dmx": [120, 131], "is": "color", "value": [10, 10], "color": "#ff9ac8", "label": "Pink"},
+            {"dmx": [132, 143], "is": "color", "value": [11, 11], "color": "#ffc890", "label": "Warm"},
+            {"dmx": [144, 155], "is": "color", "value": [12, 12], "color": "#b8ff60", "label": "Lime"},
+            {"dmx": [156, 167], "is": "color", "value": [13, 13], "color": "#2a00a0", "label": "Deep blue"},
+            {"dmx": [168, 217], "is": "turn", "value": [-1, -0.05], "label": "Turn backwards"},
+            {"dmx": [218, 222], "is": "stop"},
+            {"dmx": [223, 255], "is": "turn", "value": [0.05, 1], "label": "Turn"}
+          ]
+        },
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "dimmer",
+        {
+          "does": "gobo",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 31], "is": "gobo", "value": [1, 1], "label": "Dots"},
+            {"dmx": [32, 47], "is": "gobo", "value": [2, 2], "label": "Bars"},
+            {"dmx": [48, 63], "is": "gobo", "value": [3, 3], "label": "Foliage"},
+            {"dmx": [64, 79], "is": "gobo", "value": [4, 4], "label": "Stained glass"},
+            {"dmx": [80, 95], "is": "gobo", "value": [5, 5], "label": "Rays"},
+            {"dmx": [96, 111], "is": "gobo", "value": [6, 6], "label": "Spiral"},
+            {"dmx": [112, 127], "is": "other", "label": "Dots shake"},
+            {"dmx": [128, 143], "is": "other", "label": "Bars shake"},
+            {"dmx": [144, 159], "is": "other", "label": "Foliage shake"},
+            {"dmx": [160, 175], "is": "other", "label": "Stained glass shake"},
+            {"dmx": [176, 191], "is": "other", "label": "Rays shake"},
+            {"dmx": [192, 207], "is": "other", "label": "Spiral shake"},
+            {"dmx": [208, 230], "is": "turn", "value": [-1, -0.05], "label": "Wheel turns backwards"},
+            {"dmx": [231, 235], "is": "stop"},
+            {"dmx": [236, 255], "is": "turn", "value": [0.05, 1], "label": "Wheel turns"}
+          ]
+        },
+        {
+          "does": "prism",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 135], "is": "value", "value": [8, 8], "label": "8 facets"},
+            {"dmx": [136, 255], "is": "value", "value": [3, 3], "label": "3 facets"}
+          ]
+        },
+        {
+          "does": "prism_turn",
+          "ranges": [
+            {"dmx": [0, 127], "is": "value", "value": [0, 360], "label": "Angle"},
+            {"dmx": [128, 189], "is": "turn", "value": [-2, -0.05]},
+            {"dmx": [190, 193], "is": "stop"},
+            {"dmx": [194, 255], "is": "turn", "value": [0.05, 2]}
+          ]
+        },
+        {"does": "effect", "label": "Movement macros"},
+        "frost",
+        "focus",
+        "pan 16",
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        "zoom",
+        {"does": "fixed", "label": "Lamp, fans, reset"}
+      ]
+    },
+    {
+      "name": "24 channels",
+      "channels": [
+        "pan 16",
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        {"does": "fixed", "label": "Lamp, fans, reset"},
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        {
+          "does": "color_wheel",
+          "ranges": [
+            {"dmx": [0, 11], "is": "color", "value": [0, 0], "label": "Open"},
+            {"dmx": [12, 23], "is": "color", "value": [1, 1], "color": "#ff1010", "label": "Red"},
+            {"dmx": [24, 35], "is": "color", "value": [2, 2], "color": "#ff7a00", "label": "Orange"},
+            {"dmx": [36, 47], "is": "color", "value": [3, 3], "color": "#ffd000", "label": "Yellow"},
+            {"dmx": [48, 59], "is": "color", "value": [4, 4], "color": "#30d030", "label": "Green"},
+            {"dmx": [60, 71], "is": "color", "value": [5, 5], "color": "#00b890", "label": "Turquoise"},
+            {"dmx": [72, 83], "is": "color", "value": [6, 6], "color": "#18b8ff", "label": "Light blue"},
+            {"dmx": [84, 95], "is": "color", "value": [7, 7], "color": "#1038ff", "label": "Blue"},
+            {"dmx": [96, 107], "is": "color", "value": [8, 8], "color": "#7a28ff", "label": "Violet"},
+            {"dmx": [108, 119], "is": "color", "value": [9, 9], "color": "#ff20c0", "label": "Magenta"},
+            {"dmx": [120, 131], "is": "color", "value": [10, 10], "color": "#ff9ac8", "label": "Pink"},
+            {"dmx": [132, 143], "is": "color", "value": [11, 11], "color": "#ffc890", "label": "Warm"},
+            {"dmx": [144, 155], "is": "color", "value": [12, 12], "color": "#b8ff60", "label": "Lime"},
+            {"dmx": [156, 167], "is": "color", "value": [13, 13], "color": "#2a00a0", "label": "Deep blue"},
+            {"dmx": [168, 217], "is": "turn", "value": [-1, -0.05], "label": "Turn backwards"},
+            {"dmx": [218, 222], "is": "stop"},
+            {"dmx": [223, 255], "is": "turn", "value": [0.05, 1], "label": "Turn"}
+          ]
+        },
+        {"does": "effect", "label": "Color speed"},
+        {
+          "does": "gobo",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 31], "is": "gobo", "value": [1, 1], "label": "Dots"},
+            {"dmx": [32, 47], "is": "gobo", "value": [2, 2], "label": "Bars"},
+            {"dmx": [48, 63], "is": "gobo", "value": [3, 3], "label": "Foliage"},
+            {"dmx": [64, 79], "is": "gobo", "value": [4, 4], "label": "Stained glass"},
+            {"dmx": [80, 95], "is": "gobo", "value": [5, 5], "label": "Rays"},
+            {"dmx": [96, 111], "is": "gobo", "value": [6, 6], "label": "Spiral"},
+            {"dmx": [112, 127], "is": "other", "label": "Dots shake"},
+            {"dmx": [128, 143], "is": "other", "label": "Bars shake"},
+            {"dmx": [144, 159], "is": "other", "label": "Foliage shake"},
+            {"dmx": [160, 175], "is": "other", "label": "Stained glass shake"},
+            {"dmx": [176, 191], "is": "other", "label": "Rays shake"},
+            {"dmx": [192, 207], "is": "other", "label": "Spiral shake"},
+            {"dmx": [208, 230], "is": "turn", "value": [-1, -0.05], "label": "Wheel turns backwards"},
+            {"dmx": [231, 235], "is": "stop"},
+            {"dmx": [236, 255], "is": "turn", "value": [0.05, 1], "label": "Wheel turns"}
+          ]
+        },
+        {
+          "does": "gobo_turn",
+          "ranges": [
+            {"dmx": [0, 127], "is": "value", "value": [0, 360], "label": "Angle"},
+            {"dmx": [128, 189], "is": "turn", "value": [-2, -0.05]},
+            {"dmx": [190, 193], "is": "stop"},
+            {"dmx": [194, 255], "is": "turn", "value": [0.05, 2]}
+          ]
+        },
+        {"does": "effect", "label": "Gobo speed"},
+        {
+          "does": "prism",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 135], "is": "value", "value": [8, 8], "label": "8 facets"},
+            {"dmx": [136, 255], "is": "value", "value": [3, 3], "label": "3 facets"}
+          ]
+        },
+        {
+          "does": "prism_turn",
+          "ranges": [
+            {"dmx": [0, 127], "is": "value", "value": [0, 360], "label": "Angle"},
+            {"dmx": [128, 189], "is": "turn", "value": [-2, -0.05]},
+            {"dmx": [190, 193], "is": "stop"},
+            {"dmx": [194, 255], "is": "turn", "value": [0.05, 2]}
+          ]
+        },
+        "frost",
+        "zoom 16",
+        "focus 16",
+        {"does": "effect", "label": "Movement macros"},
+        {"does": "effect", "label": "Macro speed"},
+        "fixed"
+      ]
+    },
+    {
+      "name": "8 channels",
+      "channels": [
+        "pan",
+        "tilt",
+        "dimmer",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        {
+          "does": "color_wheel",
+          "ranges": [
+            {"dmx": [0, 11], "is": "color", "value": [0, 0], "label": "Open"},
+            {"dmx": [12, 23], "is": "color", "value": [1, 1], "color": "#ff1010", "label": "Red"},
+            {"dmx": [24, 35], "is": "color", "value": [2, 2], "color": "#ff7a00", "label": "Orange"},
+            {"dmx": [36, 47], "is": "color", "value": [3, 3], "color": "#ffd000", "label": "Yellow"},
+            {"dmx": [48, 59], "is": "color", "value": [4, 4], "color": "#30d030", "label": "Green"},
+            {"dmx": [60, 71], "is": "color", "value": [5, 5], "color": "#00b890", "label": "Turquoise"},
+            {"dmx": [72, 83], "is": "color", "value": [6, 6], "color": "#18b8ff", "label": "Light blue"},
+            {"dmx": [84, 95], "is": "color", "value": [7, 7], "color": "#1038ff", "label": "Blue"},
+            {"dmx": [96, 107], "is": "color", "value": [8, 8], "color": "#7a28ff", "label": "Violet"},
+            {"dmx": [108, 119], "is": "color", "value": [9, 9], "color": "#ff20c0", "label": "Magenta"},
+            {"dmx": [120, 131], "is": "color", "value": [10, 10], "color": "#ff9ac8", "label": "Pink"},
+            {"dmx": [132, 143], "is": "color", "value": [11, 11], "color": "#ffc890", "label": "Warm"},
+            {"dmx": [144, 155], "is": "color", "value": [12, 12], "color": "#b8ff60", "label": "Lime"},
+            {"dmx": [156, 167], "is": "color", "value": [13, 13], "color": "#2a00a0", "label": "Deep blue"},
+            {"dmx": [168, 217], "is": "turn", "value": [-1, -0.05], "label": "Turn backwards"},
+            {"dmx": [218, 222], "is": "stop"},
+            {"dmx": [223, 255], "is": "turn", "value": [0.05, 1], "label": "Turn"}
+          ]
+        },
+        {
+          "does": "gobo",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 31], "is": "gobo", "value": [1, 1], "label": "Dots"},
+            {"dmx": [32, 47], "is": "gobo", "value": [2, 2], "label": "Bars"},
+            {"dmx": [48, 63], "is": "gobo", "value": [3, 3], "label": "Foliage"},
+            {"dmx": [64, 79], "is": "gobo", "value": [4, 4], "label": "Stained glass"},
+            {"dmx": [80, 95], "is": "gobo", "value": [5, 5], "label": "Rays"},
+            {"dmx": [96, 111], "is": "gobo", "value": [6, 6], "label": "Spiral"},
+            {"dmx": [112, 127], "is": "other", "label": "Dots shake"},
+            {"dmx": [128, 143], "is": "other", "label": "Bars shake"},
+            {"dmx": [144, 159], "is": "other", "label": "Foliage shake"},
+            {"dmx": [160, 175], "is": "other", "label": "Stained glass shake"},
+            {"dmx": [176, 191], "is": "other", "label": "Rays shake"},
+            {"dmx": [192, 207], "is": "other", "label": "Spiral shake"},
+            {"dmx": [208, 230], "is": "turn", "value": [-1, -0.05], "label": "Wheel turns backwards"},
+            {"dmx": [231, 235], "is": "stop"},
+            {"dmx": [236, 255], "is": "turn", "value": [0.05, 1], "label": "Wheel turns"}
+          ]
+        },
+        {
+          "does": "prism",
+          "ranges": [
+            {"dmx": [0, 15], "is": "open"},
+            {"dmx": [16, 135], "is": "value", "value": [8, 8], "label": "8 facets"},
+            {"dmx": [136, 255], "is": "value", "value": [3, 3], "label": "3 facets"}
+          ]
+        },
+        "zoom"
+      ]
+    }
+  ]
+}

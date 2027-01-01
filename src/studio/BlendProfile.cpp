@@ -1,4 +1,6 @@
 #include "BlendProfile.h"
+#include "ReadNumber.h"
+#include <algorithm>
 
 namespace bbfx {
 
@@ -14,11 +16,12 @@ nlohmann::json BlendProfile::toJson() const {
 }
 
 void BlendProfile::fromJson(const nlohmann::json& j) {
-    left   = j.value("left",   0.0f);
-    right  = j.value("right",  0.0f);
-    top    = j.value("top",    0.0f);
-    bottom = j.value("bottom", 0.0f);
-    gamma  = j.value("gamma",  2.2f);
+    const auto side = [&j](const char* name) { return std::clamp(numberIn(j, name, 0.0f), 0.0f, 0.5f); };
+    left   = side("left");
+    right  = side("right");
+    top    = side("top");
+    bottom = side("bottom");
+    gamma  = std::clamp(numberIn(j, "gamma", 2.2f), 1.0f, 3.0f);
     if (!j.contains("from")) *this = flipped();
 }
 

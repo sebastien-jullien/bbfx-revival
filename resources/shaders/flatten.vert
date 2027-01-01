@@ -14,7 +14,7 @@ void main() {
     pos.y = mix(pos.y, 0.0, flatness);
     gl_Position = worldViewProj * pos;
     oUv0 = uv0;
-    vec3 n = normal;
-    n.y = mix(n.y, 0.0, flatness);
-    oNormal = mat3(world) * normalize(n);
+    float k = 1.0 - flatness;
+    vec3 n = vec3(normal.x * k, normal.y, normal.z * k);        // the flatter, the more it faces up or down
+    oNormal = mat3(world) * (dot(n, n) > 1e-8 ? normalize(n) : normal);
 }

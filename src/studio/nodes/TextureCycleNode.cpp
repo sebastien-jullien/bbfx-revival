@@ -1,17 +1,19 @@
 #include "TextureCycleNode.h"
+#include "../../core/Language.h"
 #include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
+#include "../../core/WrittenList.h"
 #include <algorithm>
 #include <cmath>
-#include <chrono>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 namespace bbfx {
 
 
 TextureCycleNode::TextureCycleNode(const std::string& name)
-    : AnimationNode(name)
+    : AnimationNode(name), mFade(name + "/fade")
 {
     // ParamSpec
     ParamDef texturesDef;
@@ -31,6 +33,7 @@ TextureCycleNode::TextureCycleNode(const std::string& name)
     tDef.type = ParamType::FLOAT;
     tDef.floatVal = 1.0f; tDef.minVal = 0.0f; tDef.maxVal = 10.0f;
     mSpec.addParam(tDef);
+    mSpec.addParam(PictureFade::setting());
 
     ParamDef bpmDef;
     bpmDef.name = "auto_advance_bpm"; bpmDef.label = "Auto-Advance (xBPM)";
@@ -59,6 +62,13 @@ TextureCycleNode::TextureCycleNode(const std::string& name)
     nxtTexDef.tooltip = "Read-only: name of the upcoming texture (target of next transition).";
     mSpec.addParam(nxtTexDef);
 
+    ParamDef outDef;
+    outDef.name = "texture_out"; outDef.label = "Texture (out)";
+    outDef.type = ParamType::STRING;
+    outDef.readOnly = true;
+    outDef.tooltip = "The picture made of the two during a fade. Empty the rest of the time.";
+    mSpec.addParam(outDef);
+
     setParamSpec(&mSpec);
 
     // Input ports
@@ -79,8 +89,8 @@ TextureCycleNode::TextureCycleNode(const std::string& name)
     setPortTooltip("index",                "Direct integer index of the current texture (overrides next/prev when changed).");
     setPortTooltip("next",                 "Trigger (rising edge) advances to the next texture using transition_time.");
     setPortTooltip("prev",                 "Trigger (rising edge) goes back to the previous texture.");
-    setPortTooltip("goto_index",           "Floored integer target. -1 = no request, otherwise jumps and starts a transition.");
-    setPortTooltip("beat",                 "Audio-triggered mode only: each rising edge requests a next() if cooldown elapsed.");
+    setPortTooltip("goto_index",           "Nearest whole number. -1 = no request, otherwise jumps and starts a transition.");
+    setPortTooltip("beat",                 "Audio-triggered mode only: each rising edge requests a next().");
     setPortTooltip("current_index",        "Active index (output). Useful to drive other cycles in lock-step.");
     setPortTooltip("next_index",           "Index that we are transitioning to (during fade); equals current_index when idle.");
     setPortTooltip("transition_progress",  "Fade progress 0..1 (0 = idle on current_index, 1 = arrived on next_index).");
@@ -98,8 +108,7 @@ void TextureCycleNode::setTextures(const std::vector<std::string>& list) {
         if (i) oss << ';';
         oss << list[i];
     }
-    auto* p = mSpec.getParam("textures");
-    if (p) p->stringVal = oss.str();
+    mSpec.getParam("textures")->stringVal = mRead = oss.str();
 }
 
 const std::string& TextureCycleNode::getCurrentTexture() const {
@@ -120,12 +129,10 @@ void TextureCycleNode::seedRngIfNeeded() {
     if (mRngInitialized) return;
     auto* sp = mSpec.getParam("random_seed");
     int seed = (sp ? sp->intVal : 0);
-    if (seed > 0) {
-        mRng.seed(static_cast<uint32_t>(seed));
-    } else {
-        auto t = std::chrono::high_resolution_clock::now().time_since_epoch().count();
-        mRng.seed(static_cast<uint32_t>(t) ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this)));
-    }
+    // Sans numéro, le tirage vient du nom du nœud : deux suites diffèrent, deux exports de la même sont pareils.
+    std::uint32_t luck = static_cast<std::uint32_t>(std::max(seed, 0));
+    if (!luck) for (const char c : getName()) luck = luck * 31u + static_cast<unsigned char>(c);
+    mRng.seed(luck);
     mRandomSeed = seed;
     mRngInitialized = true;
 }
@@ -186,28 +193,28 @@ void TextureCycleNode::triggerGoto(int idx) {
     mTransitionProgress = 0.0f;
 }
 
+/// Un export part de l'image que demandent les entrées, avec les mêmes tirages à chaque fois.
+void TextureCycleNode::holdCount() {
+    if (!mHeld) mHeld = Held{mCurrentIndex, mNextIndex, mTransitionProgress, mRng, mRngInitialized};
+    mCurrentIndex = mNextIndex = std::clamp(mPrevGotoIndex >= 0 ? mPrevGotoIndex : mPrevIndexInput, 0, std::max(static_cast<int>(mTextures.size()) - 1, 0));
+    mTransitionProgress = 0.0f;
+    mRngInitialized = false;
+}
+
+void TextureCycleNode::giveCountBack() {
+    if (!mHeld) return;
+    mCurrentIndex = mHeld->current;
+    mNextIndex = mHeld->next;
+    mTransitionProgress = mHeld->progress;
+    mRng = mHeld->rng;
+    mRngInitialized = mHeld->seeded;
+    mHeld.reset();
+}
+
 void TextureCycleNode::update() {
     if (!mEnabled) return;
 
-    // Parse textures CSV from ParamSpec if it changed.
-    auto* texParam = mSpec.getParam("textures");
-    if (texParam) {
-        // Cheap change detection: compare with the cached oss form via getTextures.
-        std::ostringstream cur;
-        for (size_t i = 0; i < mTextures.size(); ++i) {
-            if (i) cur << ';';
-            cur << mTextures[i];
-        }
-        if (cur.str() != texParam->stringVal) {
-            std::vector<std::string> parsed;
-            std::istringstream iss(texParam->stringVal);
-            std::string tok;
-            while (std::getline(iss, tok, ';')) {
-                if (!tok.empty()) parsed.push_back(tok);
-            }
-            setTextures(parsed);
-        }
-    }
+    if (const auto& written = mSpec.getParam("textures")->stringVal; written != mRead) setTextures(writtenList(written));
 
     // Sync ParamSpec -> internal state
     auto* modeParam = mSpec.getParam("mode");
@@ -218,7 +225,7 @@ void TextureCycleNode::update() {
         else                                                mMode = Mode::Sequential;
     }
     auto* tParam = mSpec.getParam("transition_time");
-    if (tParam) mTransitionTime = (tParam->floatVal > 0.0f) ? tParam->floatVal : 1.0f;
+    if (tParam) mTransitionTime = std::max(tParam->floatVal, 0.0f);
     auto* bpmParam = mSpec.getParam("auto_advance_bpm");
     if (bpmParam) mAutoAdvanceBpm = bpmParam->floatVal;
     auto* seedParam = mSpec.getParam("random_seed");
@@ -240,8 +247,10 @@ void TextureCycleNode::update() {
                 mCurrentIndex = requested;
                 mNextIndex = requested;
                 mTransitionProgress = 0.0f;
+                mPrevIndexInput = requested;
+            } else if (requested <= 0) {
+                mPrevIndexInput = requested;        // au-delà de la liste, il attend qu'elle soit assez longue
             }
-            mPrevIndexInput = requested;
         }
     }
 
@@ -270,6 +279,8 @@ void TextureCycleNode::update() {
                 triggerGoto(g);
                 mPrevGotoIndex = g;
             }
+        } else {
+            mPrevGotoIndex = -1;        // la demande est finie : la même peut revenir
         }
     }
     if (mMode == Mode::AudioTriggered) {
@@ -294,7 +305,7 @@ void TextureCycleNode::update() {
         float dt = 0.0f;
         auto itDt = in.find("dt");
         if (itDt != in.end()) dt = itDt->second->getValue();
-        mTransitionProgress += dt / mTransitionTime;
+        mTransitionProgress += mTransitionTime > 0.0f ? dt / mTransitionTime : 1.0f;
         if (mTransitionProgress >= 1.0f) {
             mCurrentIndex = mNextIndex;
             mTransitionProgress = 0.0f;
@@ -314,8 +325,12 @@ void TextureCycleNode::update() {
     if (curMir) Preload::instance().follow(curMir->stringVal, getCurrentTexture());
     if (const auto ready = out.find("texture_ready"); curMir && ready != out.end())
         ready->second->setValue(!curMir->stringVal.empty() && curMir->stringVal == getCurrentTexture() ? 1.0f : 0.0f);
+    const auto& wanted = getCurrentTexture();
+    setErrorText(wanted.empty() || Preload::instance().exists(wanted) ? "" : trWith("texture not found: {}", wanted));
     auto* nxtMir = mSpec.getParam("next_texture");
     if (nxtMir) Preload::instance().follow(nxtMir->stringVal, getNextTexture());
+    mSpec.getParam("texture_out")->stringVal = mSpec.getParam("transition")->stringVal == "cut" || !curMir || !nxtMir
+        ? std::string() : mFade.between(curMir->stringVal, nxtMir->stringVal, mTransitionProgress);
     // Celle d'après se lit d'avance : elle sera prête à son tour.
     if (!mTextures.empty()) Preload::instance().readyPicture(mTextures[static_cast<std::size_t>(mNextIndex + 1) % mTextures.size()]);
 }

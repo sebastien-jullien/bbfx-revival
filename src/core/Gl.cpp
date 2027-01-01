@@ -1,4 +1,6 @@
 #include "Gl.h"
+#include "ContentPlace.h"
+#include "PrimitiveNodes.h"
 #include "ShaderCache.h"
 
 #include <OgreResourceGroupManager.h>
@@ -15,9 +17,11 @@ extern "C" void (*glXGetProcAddressARB(const GLubyte*))(void);
 #endif
 
 #include <algorithm>
+#include <cstring>
 #include <iostream>
 #include <regex>
 #include <stdexcept>
+#include <utility>
 #include <vector>
 
 namespace bbfx::gl {
@@ -30,6 +34,8 @@ PFNGLPROGRAMBINARYPROC ProgramBinary = nullptr;
 PFNGLPROGRAMPARAMETERIPROC ProgramParameteri = nullptr;
 
 static GLuint sFramebuffer = 0, sNoVertices = 0;
+static int sWide = 0, sHigh = 0, sWideBefore = 0, sHighBefore = 0;     // la passe en cours et la précédente
+static int sGrown = 0, sCutAt = 0;
 
 /// Le Studio reçoit son contexte de SDL ; le moteur seul, d'OGRE : SDL n'y connaît alors rien.
 static void* addressOf(const char* name) {
@@ -41,6 +47,20 @@ static void* addressOf(const char* name) {
 #endif
 }
 
+static PFNGLMAPBUFFERRANGEPROC sMapRange = nullptr;
+static PFNGLUNMAPBUFFERPROC sUnmap = nullptr;
+static PFNGLGETBUFFERSUBDATAPROC sDriverRead = nullptr;
+
+/// La lecture d'un tampon, sans vider la file de la carte. Celle du pilote AMD attend tout ce qui est en cours : 43 ms en
+/// moyenne quand d'autres programmes occupent la carte, même pour un tampon rempli depuis longtemps. Ouvert en lecture, le
+/// même tampon se recopie en 0,05 ms et n'attend que ce qui le remplit.
+static void APIENTRY readBuffer(GLenum target, GLintptr offset, GLsizeiptr size, void* data) {
+    if (const void* seen = size > 0 ? sMapRange(target, offset, size, GL_MAP_READ_BIT) : nullptr) {
+        std::memcpy(data, seen, static_cast<std::size_t>(size));
+        sUnmap(target);
+    } else sDriverRead(target, offset, size, data);
+}
+
 void load() {
     if (UseProgram) return;
 #define BBFX_GL_FETCH(type, name) \
@@ -48,6 +68,10 @@ void load() {
     if (!(name)) throw std::runtime_error("the graphics driver lacks gl" #name);
     BBFX_GL_CALLS(BBFX_GL_FETCH)
 #undef BBFX_GL_FETCH
+    sMapRange = reinterpret_cast<PFNGLMAPBUFFERRANGEPROC>(addressOf("glMapBufferRange"));
+    sUnmap = reinterpret_cast<PFNGLUNMAPBUFFERPROC>(addressOf("glUnmapBuffer"));
+    sDriverRead = GetBufferSubData;
+    if (sMapRange && sUnmap) GetBufferSubData = &readBuffer;
     GetProgramBinary = reinterpret_cast<PFNGLGETPROGRAMBINARYPROC>(addressOf("glGetProgramBinary"));
     ProgramBinary = reinterpret_cast<PFNGLPROGRAMBINARYPROC>(addressOf("glProgramBinary"));
     ProgramParameteri = reinterpret_cast<PFNGLPROGRAMPARAMETERIPROC>(addressOf("glProgramParameteri"));
@@ -75,7 +99,8 @@ int compilerThreads() {
 
 static std::string sourceOf(const std::string& file, int depth = 0) {
     if (depth > 8) throw std::runtime_error(file + ": too many nested includes");
-    const auto stream = Ogre::ResourceGroupManager::getSingleton().openResource(file, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
+    const auto [group, name] = contentPlace(file);
+    const auto stream = Ogre::ResourceGroupManager::getSingleton().openResource(name, group);
     const std::string text = stream->getAsString();
     static const std::regex include(R"(#include\s*[<"]([^>"]+)[>"])");
     std::string result;
@@ -136,7 +161,8 @@ bool Program::use() {
             // Réglages et textures communs à tout le décor, toujours aux mêmes places (StageLight).
             UseProgram(mId);
             if (const GLuint block = GetUniformBlockIndex(mId, "BbfxScene"); block != GL_INVALID_INDEX) UniformBlockBinding(mId, block, 2);
-            for (const auto& [name, unit] : {std::pair{"aroundTex", 10}, std::pair{"shadowTex", 11}, std::pair{"mirrorTex", 12}})
+            for (const auto& [name, unit] : {std::pair{"aroundTex", 10}, std::pair{"shadowTex", 11}, std::pair{"mirrorTex", 12},
+                                             std::pair{"fieldTex", 14}, std::pair{"fieldPictures", 15}})
                 if (const GLint place = GetUniformLocation(mId, name); place >= 0) Uniform1i(place, unit);
         } catch (const std::exception& problem) {
             std::cerr << "[Image] " << problem.what() << std::endl;
@@ -180,14 +206,16 @@ bool Texture::ensure(int width, int height, GLint format, int levels, GLint filt
     if (!mId) glGenTextures(1, &mId);
     mWidth = width; mHeight = height; mFormat = format; mLevels = levels;
     glBindTexture(GL_TEXTURE_2D, mId);
+    const bool depth = format == GL_DEPTH_COMPONENT16;
     for (int level = 0; level < levels; ++level)
-        glTexImage2D(GL_TEXTURE_2D, level, format, this->width(level), this->height(level), 0, GL_RGBA, GL_FLOAT, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, level, format, this->width(level), this->height(level), 0, depth ? GL_DEPTH_COMPONENT : GL_RGBA, GL_FLOAT, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, levels - 1);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, levels > 1 ? GL_LINEAR_MIPMAP_LINEAR : filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     glBindTexture(GL_TEXTURE_2D, 0);
+    if (depth) return true;
     const float black[4] = {};
     for (int level = 0; level < levels; ++level) { drawInto(*this, level); ClearBufferfv(GL_COLOR, 0, black); }
     return true;
@@ -214,12 +242,46 @@ void drawInto(GLuint texture, int width, int height, int level) {
     BindFramebuffer(GL_FRAMEBUFFER, sFramebuffer);
     FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, level);
     glViewport(0, 0, width, height);
+    sWide = width;
+    sHigh = height;
+}
+
+void drawNothing() {
+    if (!sNoVertices) GenVertexArrays(1, &sNoVertices);
+    BindVertexArray(sNoVertices);
+}
+
+static void drawOnce() {
+    const bool cut = sCutAt > 0 && sGrown == sCutAt;
+    if (cut) {
+        sCutAt = 0;
+        glEnable(GL_SCISSOR_TEST);
+        glScissor(0, 0, sWideBefore, sHighBefore);
+    }
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    if (cut) glDisable(GL_SCISSOR_TEST);
 }
 
 void drawScreen() {
-    if (!sNoVertices) GenVertexArrays(1, &sNoVertices);
-    BindVertexArray(sNoVertices);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
+    drawNothing();
+    const bool grows = sWide > sWideBefore || sHigh > sHighBefore;
+    if (grows) ++sGrown;
+    drawOnce();
+    // Compter les points écrits pour ne refaire que les passes coupées attendrait la carte dix fois par image.
+    const auto* time = RootTimeNode::instance();
+    if (grows && time && time->getFixedStep() > 0.0f && !glIsEnabled(GL_BLEND)) drawOnce();
+    sWideBefore = sWide;
+    sHighBefore = sHigh;
+}
+
+void drawnBefore(int width, int height) {
+    sWideBefore = width;
+    sHighBefore = height;
+}
+
+int cutGrowingPass(int rank) {
+    sCutAt = rank;
+    return std::exchange(sGrown, 0);
 }
 
 GLuint idOf(const Ogre::TexturePtr& texture) {

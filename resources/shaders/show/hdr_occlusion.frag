@@ -23,7 +23,7 @@ void main() {
     vec3 normal = normalize(cross(along, across));
     if (dot(normal, here) > 0.0) normal = -normal;
 
-    float radius = min(reach * scale / -here.z, 160.0);
+    float radius = min(reach * scale / -here.z, 160.0 * max(1.0, 1.0 / (1080.0 * texel.y)));     // same share of the picture above 1080 lines
     float turn = pixelNoise(gl_FragCoord.xy) * 2.0 * PI, hidden = 0.0;
     if (radius > 1.0)
         for (int i = 0; i < 12; ++i) {

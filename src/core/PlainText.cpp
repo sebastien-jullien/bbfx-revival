@@ -19,6 +19,7 @@ std::string withoutAccents(std::string_view text) {
         const int letter = (lead & 0x1F) << 6 | (next & 0x3F);
         ++i;
         if (letter == 0x152 || letter == 0x153) out += letter == 0x152 ? "OE" : "oe";
+        else if (letter == 0x132 || letter == 0x133) out += letter == 0x132 ? "IJ" : "ij";
         else if (letter < 0x100) out += kLatin[letter - 0xC0];
         else out += kMore[static_cast<std::size_t>(letter - 0x100)];
     }

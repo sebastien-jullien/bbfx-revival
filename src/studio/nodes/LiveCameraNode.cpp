@@ -11,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 #include <format>
+#include <utility>
 
 namespace bbfx {
 
@@ -123,10 +124,17 @@ CameraMode LiveCameraNode::asked() const {
     return mode;
 }
 
+void LiveCameraNode::restartAt(double seconds) {
+    mFilmTime = seconds;
+    // Arrêté à la main, le film garde son image ; arrêté par un lien, il la reprend au départ de la partie.
+    auto* animator = Animator::instance();
+    mFilmSet = animator && animator->getSourcePorts(getInputs().at("freeze")).empty();
+}
+
 LiveCameraNode::Picture LiveCameraNode::choose(const std::shared_ptr<CameraFeed>& feed) {
     auto newest = feed ? feed->latest() : nullptr;
-    if (!newest) {
-        mPast.clear();
+    if (!newest) {      // pendant une relecture ou un export, l'image arrêtée du direct attend son retour
+        if (const auto* time = RootTimeNode::instance(); !time || time->getFixedStep() <= 0.0f) mPast.clear();
         return nullptr;
     }
     const bool still = in("freeze") >= 0.5f && !mPast.empty();
@@ -144,8 +152,10 @@ bool LiveCameraNode::playFilm(float dt) {
     if (const auto& wanted = mSpec.getParam("film")->stringVal; wanted != mFilm) {
         mFilm = wanted;
         mOpening.cancel();
-        if (wanted.empty()) mClip.reset();
-        else mOpening.start(wanted);
+        if (wanted.empty()) {
+            mClip.reset();
+            setErrorText("");
+        } else mOpening.start(wanted);
     }
     if (mOpening.isActive()) {
         try {
@@ -163,11 +173,11 @@ bool LiveCameraNode::playFilm(float dt) {
     if (!mClip) return false;
     const auto* time = RootTimeNode::instance();
     const double length = std::max(static_cast<double>(mClip->getDuration()), 1e-3), beats = std::clamp(in("film_beats"), 0.0f, 1024.0f);
-    if (in("freeze") < 0.5f) {
+    if (const bool set = std::exchange(mFilmSet, true); in("freeze") < 0.5f || !set) {
         mFilmTime += dt;
-        mUntil = beats > 0.0 && time ? time->getExactBeat() / beats * length : mFilmTime;
+        mFilmAt = beats > 0.0 && time ? time->getExactBeat() / beats * length : mFilmTime;
     }
-    const double at = std::fmod(mUntil - std::clamp(in("delay"), 0.0f, 2.0f), length);
+    const double at = std::fmod(mFilmAt - std::clamp(in("delay"), 0.0f, 2.0f), length);
     mClip->place(at < 0.0 ? at + length : at, false);
     mClip->frameUpdate(dt);
     return true;

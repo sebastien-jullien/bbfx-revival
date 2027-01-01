@@ -39,7 +39,7 @@ end
 -- ── Le téléviseur ── Une pièce noire ; la seule lumière vient de l'image.
 local room = show:scene("room")
 room:add("EnvironmentNode", "den", { surroundings = "studio_rim", strength = 0.12, ambient = { 0.004, 0.004, 0.005 }, floor = "Polished Concrete", floor_height = -26, floor_size = 420, floor_mirror = 0.6 })
-room:add("FogNode", "smoke", { fog_type = "exp2", color = { 0.02, 0.02, 0.018 }, density = 0.0016, dust = 1.2 })
+room:add("FogNode", "smoke", { fog_type = "exp", color = { 0.02, 0.02, 0.018 }, density = 0.0016, dust = 1.2 })
 room:add("TheoraClipNode", "reel", { filename = FILM, quantize = "none", screen = "tube", screen_lines = 220 })
 room:add("SceneObjectNode", "television", { mesh_file = "crt_tv.mesh", scale = { 6, 6, 6 }, picture_part = 4, screen = 2 })
 show:link("reel.material_ready", "television.material_source")
@@ -53,7 +53,7 @@ room:add("ShotNode", "tube", { kind = "travel", from = { 6, 2, 96 }, to = { 0, 1
 -- ── La rupture ── La même vidéo portée par trois mille cubes ; la grosse caisse les chasse, l'image tient bon.
 local burst = show:scene("burst")
 burst:add("EnvironmentNode", "black", { surroundings = "studio_rim", strength = 0.25, floor = "Black Mirror", floor_height = -58, floor_size = 520, floor_mirror = 0.9 })
-burst:add("FogNode", "haze", { fog_type = "exp2", color = { 0.05, 0.03, 0.012 }, density = 0.0011, dust = 1.2 })
+burst:add("FogNode", "haze", { fog_type = "exp", color = { 0.05, 0.03, 0.012 }, density = 0.0011, dust = 1.2 })
 burst:add("TheoraClipNode", "blast", { filename = FILM, quantize = "none" })
 burst:add("SwarmNode", "wall", { mesh = "cube.mesh", layout = "wall", second_layout = "sphere", count = 3456, columns = 72, size = 176, copy_size = 2.3, order = "random", moves = "lift", sound = 0.6,
     picture_place = "the swarm", screen = 1.7, material = "Matter/Matte Black" })
@@ -74,7 +74,7 @@ show:link("music.kick", "impact.shake", "impact.punch", "side.punch", "ball.punc
 -- chaque fanion porte un morceau du film, et la rangée se retourne quand la musique le demande.
 local fair = show:scene("fair")
 fair:add("EnvironmentNode", "plain", { surroundings = "venice_sunset", strength = 0.55, background = 0.9, background_blur = 0.12, rotation = 150, floor = "Wet Asphalt", floor_height = -62, floor_size = 900, floor_mirror = 0.8 })
-fair:add("FogNode", "evening", { fog_type = "exp2", color = { 0.3, 0.16, 0.09 }, density = 0.0005, dust = 0.6 })
+fair:add("FogNode", "evening", { fog_type = "exp", color = { 0.3, 0.16, 0.09 }, density = 0.0005, dust = 0.6 })
 fair:add("TheoraClipNode", "film a", { filename = FILM, quantize = "none" })
 fair:add("TheoraClipNode", "film b", { filename = "resources/pack/video/stripes.ogg", beats = 16 })
 for i, row in ipairs({ { 0, "film a", 0 }, { -34, "film b", 11 }, { -120, "film a", -40 }, { -160, "film b", -29 } }) do
@@ -84,7 +84,7 @@ for i, row in ipairs({ { 0, "film a", 0 }, { -34, "film b", 11 }, { -120, "film 
         order = "columns", moves = "lift", wave = 0.16, wave_repeats = 1.5, wave_speed = 0.5, noise = 0.1, noise_size = 40, sound = 0.2, spin_offset = 0.25,
         picture_place = "the swarm", screen = 0.8 })
     show:link(film .. ".material_ready", id .. ".material_source")
-    show:curve(id .. ".spin", { { 25, 0 }, { 28, 0, "smooth" }, { 29, 1 }, { 32, 1, "smooth" }, { 33, 2 }, { 36, 2, "smooth" }, { 37, 3 }, { 40, 3, "smooth" }, { 41, 4 } })
+    show:curve(id .. ".angle", { { 25, 0 }, { 28, 0, "smooth" }, { 29, 1 }, { 32, 1, "smooth" }, { 33, 2 }, { 36, 2, "smooth" }, { 37, 3 }, { 40, 3, "smooth" }, { 41, 4 } })
 end
 cuts("film a", 25, 8, { PALMS, FIREBALL, TITLE, STORM, MUSHROOM, ZEBRA, DOME, COLUMN })
 fair:add("LightNode", "sunset", { light_type = "directional", direction = { -0.5, -0.45, -0.7 }, power = 1.4, diffuse = { 1, 0.66, 0.4 }, shadow = true })
@@ -95,7 +95,7 @@ show:link("music.kick", "walk.punch", "between.punch")
 -- ── Le hachage ── Trois écrans courbes et un visage de 2006 ; la caisse claire renverse le film.
 local chop = show:scene("chop")
 chop:add("EnvironmentNode", "booth", { surroundings = "studio_rim", strength = 0.3, floor = "Black Mirror", floor_height = -48, floor_size = 420, floor_mirror = 1 })
-chop:add("FogNode", "booth air", { fog_type = "exp2", color = { 0.02, 0.022, 0.03 }, density = 0.0012, dust = 0.5 })
+chop:add("FogNode", "booth air", { fog_type = "exp", color = { 0.02, 0.022, 0.03 }, density = 0.0012, dust = 0.5 })
 chop:add("TheoraClipNode", "scratch", { filename = FILM, quantize = "none", screen = "diodes", screen_lines = 144, screen_strength = 0.8 })
 for i, x in ipairs({ -92, 0, 92 }) do
     local id = "screen " .. i
@@ -122,7 +122,7 @@ show:link("music.kick", "booth_wide.punch", "booth_face.punch", "booth_low.punch
 -- ── Le double ── Le même visage, il y a vingt ans et aujourd'hui.
 local both = show:scene("both")
 both:add("EnvironmentNode", "now", { surroundings = "burning_sky", strength = 0.5, floor = "Black Mirror", floor_height = -42, floor_size = 480, floor_mirror = 1 })
-both:add("FogNode", "now air", { fog_type = "exp2", color = { 0.05, 0.028, 0.02 }, density = 0.001, dust = 1.2 })
+both:add("FogNode", "now air", { fog_type = "exp", color = { 0.05, 0.028, 0.02 }, density = 0.001, dust = 1.2 })
 both:add("TheoraClipNode", "then film", { filename = FILM, quantize = "none", screen = "tube", screen_lines = 160 })
 both:add("TheoraClipNode", "now film", { filename = FILM, quantize = "none" })
 both:add("SceneObjectNode", "then screen", { mesh_file = "bbfx_plane.mesh", position = { -62, 14, -46 }, rotation = { 90, 0, 0 }, scale = { 104, 1, 75 }, screen = 0.9 })

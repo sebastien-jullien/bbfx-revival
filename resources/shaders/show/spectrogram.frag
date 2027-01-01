@@ -3,6 +3,7 @@
 uniform sampler2D levelsTex;            // a ring of columns
 uniform int newest;
 uniform int scale;                      // 0 linear, 1 log, 2 mel
+uniform int narrow;                     // 1: low notes squeezed, as before BBFx 3.9
 uniform int intensity;                  // 0 linear, 1 log, 2 decibels
 uniform int colors;                     // 0 grey, 1 viridis, 2 plasma, 3 magma
 out vec4 fragColor;
@@ -12,7 +13,10 @@ float log10(float x) { return log(x) / 2.302585; }
 void main() {
     ivec2 size = textureSize(levelsTex, 0), at = ivec2(gl_FragCoord.xy);
     float note = float(at.y) / float(max(size.y - 1, 1));
-    if (scale > 0) note = log10(1.0 + 9.0 * note) * (scale == 2 ? 0.91 : 1.0);
+    // Which note this line shows: low notes take most of the height.
+    if (narrow == 1) { if (scale > 0) note = log10(1.0 + 9.0 * note) * (scale == 2 ? 0.91 : 1.0); }
+    else if (scale == 1) note = (pow(10.0, note) - 1.0) / 9.0;
+    else if (scale == 2) note = (pow(32.5, note) - 1.0) / 31.5;         // 32.5 = 1 + 22050 / 700
     float level = texelFetch(levelsTex, ivec2((newest + 1 + at.x) % size.x, int(round(note * float(size.y - 1)))), 0).r;
     if (intensity == 1) level = log10(1.0 + 9.0 * level);
     else if (intensity == 2) level = clamp((20.0 * log10(max(level, 1e-4)) + 60.0) / 60.0, 0.0, 1.0);

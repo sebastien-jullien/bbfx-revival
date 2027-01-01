@@ -54,6 +54,8 @@
 
 **v3.8.0 "New Worlds"** opens six directions for the picture: tunnels lined with films, worlds without end, fluids, point clouds, flat graphics, and projection on volumes. A live camera, off until you say yes, goes anywhere a video goes. Two shows, fifteen scenes, twenty effects and three project templates come with them.
 
+**v3.9.0 "Limelight"** is about stage lighting. Moving heads, washes, LED panels, tubes, bars, blinders and trusses light the scene, with their beams in the haze; patterns and pictures play on them in time with the music. A new panel holds a light desk with its looks, the addresses, the 512 channels of each universe and the boxes of the network. The same show drives the real lamps by Art-Net and sACN, only after your agreement; a lighting desk can drive BBFx in return, and be recorded. A library gives about 2,000 models, and GDTF, MVR, QLC+ and Open Fixture Library files can be read. One show, fifteen scenes, fifteen effects and three project templates come with it. This version is a tribute to EREIMUL, a lighting maker in Rennes, and to its ELIDY and PIXELIDY panels. When it came out, the sending had been checked on the network of one computer, not on a real lamp.
+
 ## In detail
 
 ### The engine, before the Studio (v2.0 to v2.9)

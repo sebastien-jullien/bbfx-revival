@@ -107,19 +107,25 @@ local ch = bbfx.artnet.getChannels(0)
 check("M-021", "artnet.getChannels(0) returns 512-entry table",
       type(ch) == "table" and #ch == 512 and ch[1] == 0 and ch[512] == 0)
 
--- send() with an unreachable broadcast should still return true (UDP is
--- fire-and-forget). We use 127.0.0.1 to guarantee the socket accepts.
-check("M-022", "artnet.send(127.0.0.1, 0, 1, 255) returns true",
+-- Since 3.9 nothing leaves before the user agrees: send() then returns false and says why. Everything stays on this PC.
+dbg.dmx.reach("local")
+if dbg.dmx.port() == 6454 then dbg.dmx.port(47720) end
+dbg.light.allow(false)
+local sent, why = bbfx.artnet.send("127.0.0.1", 0, 1, 255)
+check("M-022.asks", "nothing leaves before the user agrees, and it says why",
+      sent == false and type(why) == "string" and why ~= "")
+dbg.light.allow(true)
+check("M-022", "agreed, artnet.send(127.0.0.1, 0, 1, 255) returns true",
       bbfx.artnet.send("127.0.0.1", 0, 1, 255) == true)
-check("M-023", "artnet.sendBulk round-trip returns true",
-      bbfx.artnet.sendBulk("127.0.0.1", 0, 1,
-          { 100, 200, 50, 25, 10 }) == true)
+check("M-023", "artnet.sendBulk too",
+      bbfx.artnet.sendBulk("127.0.0.1", 0, 1, { 100, 200, 50, 25, 10 }) == true)
 
--- Invalid universe / channel rejected.
+-- Invalid universe / channel rejected, even once agreed.
 check("M-024", "artnet.send rejects universe > 32767",
       bbfx.artnet.send("127.0.0.1", 32768, 1, 255) == false)
 check("M-025", "artnet.send rejects channel = 0",
       bbfx.artnet.send("127.0.0.1", 0, 0, 255) == false)
+dbg.light.allow(false)
 
 -- ── TextureShare bindings (I-1418..I-1421) ───────────────────────────────
 for _, fn in ipairs({"createReceiver","listSources","backend"}) do

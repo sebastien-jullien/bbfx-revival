@@ -4,11 +4,14 @@
 
 #include <SDL3/SDL_audio.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
+
+union SDL_Event;
 
 namespace bbfx {
 
@@ -48,6 +51,8 @@ public:
     float getLatency() const { return mLatency; }
     /// Retard estimé de la sortie, en millisecondes.
     float getOutputLatency() const { return static_cast<float>(mOutputLatency * 1000.0); }
+    /// Ce qui est déjà parti vers l'oreille, en secondes : retard de la sortie et réglage Délai.
+    double getLead() const { return std::max(0.0, mOutputLatency + mLatency * 0.001); }
 
     void setVolume(float volume);
     float getVolume() const { return mVolume; }
@@ -57,6 +62,11 @@ public:
     static std::vector<std::string> devices();
     void setDevice(const std::string& name);
     const std::string& getDevice() const { return mDevice; }
+    /// À donner à chaque évènement du PC : une sortie branchée ou débranchée fait rouvrir la bonne.
+    void noteEvent(const SDL_Event& event);
+    bool isOpen() const { return mStream != nullptr; }
+    /// Ferme la sortie. Le morceau reste chargé ; il ne s'entend plus jusqu'à la prochaine ouverture.
+    void close();
     /// Pourquoi la sortie n'a pas pu s'ouvrir ; vide si tout va bien. Le temps avance quand même.
     const std::string& getError() const { return mError; }
 
@@ -71,20 +81,23 @@ private:
         bool playing = false;
         double leave = -1.0, land = 0.0;
         double tail = 0.0;           ///< ce qui se jouait juste avant, pendant que le volume descend
-        struct Place { double frame; double since; };   ///< `since` : échantillons depuis le saut, ou -1
+        /// `since` : échantillons depuis le saut, ou -1 ; `over` : fin du morceau, sans retour prévu après elle.
+        struct Place { double frame; double since; bool over; };
         Place at(double sent, double end) const;
     };
 
     static void SDLCALL feed(void* self, SDL_AudioStream* stream, int additional, int total);
     void write(float* out, int frames);          // fil du son
     void open();
-    void close();
+    void reopen();                               // même place, même lecture, sur la sortie du moment
     void begin(double frame, bool playing);      // nouvelle suite, à partir du prochain échantillon
     double heard();                              // échantillons entendus, lissés
 
     std::shared_ptr<const AudioClip> mClip;
     SDL_AudioStream* mStream = nullptr;
     std::string mDevice, mError;
+    std::string mOpened;                         // sortie choisie, si c'est bien elle qui joue
+    SDL_AudioDeviceID mOpenedId = 0;
     double mOutputLatency = 0.0;                 // secondes
     float mLatency = 0.0f;
     float mVolume = 1.0f;

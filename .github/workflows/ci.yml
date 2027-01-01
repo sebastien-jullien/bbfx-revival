@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Un nouvel envoi arrête la tâche du précédent : seul le dernier compte.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 # Les bibliothèques compilées se gardent dans un dossier, rendu d'une exécution à l'autre : vcpkg ne parle
 # plus au cache de GitHub lui-même.
 env:
@@ -21,12 +26,6 @@ jobs:
         with:
           path: bbfx-revival
 
-      - name: Checkout ogre-lua
-        uses: actions/checkout@v5
-        with:
-          repository: ${{ github.repository_owner }}/ogre-lua
-          path: ogre-lua
-
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
@@ -39,29 +38,37 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: vcpkg-cache
-          key: vcpkg-windows-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-windows-release-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
-            vcpkg-windows-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-
-            vcpkg-windows-
+            vcpkg-windows-release-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-
+            vcpkg-windows-release-
 
       - name: Configure
-        # Le préréglage nomme Visual Studio 2019, celui du poste de travail ; la machine de GitHub a la version 2022.
+        # Une seule version est compilée ici : les bibliothèques n'ont pas besoin de la leur pour Debug.
         # Un site de sources refuse parfois une machine automatique : trois essais, qui reprennent où le précédent s'est arrêté.
         run: |
+          New-Item -ItemType File ../restored.txt | Out-Null
           foreach ($try in 1..3) {
-            cmake --preset windows-release -G "Visual Studio 17 2022"
+            cmake --preset windows-release -DVCPKG_TARGET_TRIPLET=x64-windows-release -DVCPKG_HOST_TRIPLET=x64-windows-release
             if ($LASTEXITCODE -eq 0) { break }
             if ($try -lt 3) { Start-Sleep -Seconds 60 }
           }
         working-directory: bbfx-revival
 
-      - name: Keep the compiled libraries
-        # Même après un échec : l'exécution suivante ne recompile que ce qui manque.
+      - name: Look for newly compiled libraries
+        id: libraries
         if: always()
+        run: |
+          $since = (Get-Item restored.txt).LastWriteTime
+          if (Get-ChildItem vcpkg-cache -Recurse -File | Where-Object LastWriteTime -gt $since) { "new=true" >> $env:GITHUB_OUTPUT }
+
+      - name: Keep the compiled libraries
+        # Même après un échec : l'exécution suivante ne recompile que ce qui manque. Rien de neuf : la copie d'avant suffit.
+        if: always() && steps.libraries.outputs.new == 'true'
         uses: actions/cache/save@v5
         with:
           path: vcpkg-cache
-          key: vcpkg-windows-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          key: vcpkg-windows-release-${{ hashFiles('bbfx-revival/vcpkg.json', 'bbfx-revival/vcpkg-ports/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Build
         run: cmake --build --preset windows-release 2>&1 | Tee-Object build/windows-release/build.log
@@ -71,11 +78,28 @@ jobs:
         run: ctest --preset windows-release --output-on-failure 2>&1 | Tee-Object build/windows-release/test.log
         working-directory: bbfx-revival
 
+      - name: Package, then the Studio and the bridge from it
+        # Pas d'OpenGL 3.3 sur ces machines : « --list-plugins » s'arrête avant la fenêtre, et prouve que toutes les bibliothèques sont là.
+        env:
+          BBFX_USER_DIR: ${{ github.workspace }}/user
+          SDL_AUDIO_DRIVER: dummy
+          BBFX_MIDI: "off"
+          BBFX_CAMERA: "off"
+        run: |
+          cmake --build --preset windows-release --target package 2>&1 | Tee-Object build/windows-release/package.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Expand-Archive (Get-Item build/windows-release/BBFx-Studio-*.zip).FullName ../out
+          $folder = Split-Path (Get-Item ../out/*/bbfx-studio.exe).FullName
+          & "$folder/bbfx-studio.exe" --list-plugins 2>&1 | Tee-Object -Append build/windows-release/package.log
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -B tests/mcp_bridge.py "$folder/bbfx-mcp.exe" "$folder/docs/documentation" 2>&1 | Tee-Object -Append build/windows-release/package.log
+        working-directory: bbfx-revival
+
       - name: Say why it failed
         # Le journal complet demande un compte GitHub ; ces lignes se lisent sur la page de l'exécution.
         if: failure()
         run: |
-          foreach ($name in "vcpkg-manifest-install.log", "build.log", "test.log") {
+          foreach ($name in "vcpkg-manifest-install.log", "build.log", "test.log", "package.log") {
             $log = "build/windows-release/$name"
             if (-not (Test-Path $log)) { continue }
             $lines = Select-String -Path $log -Pattern "error|fail|not found" | Select-Object -Last 15 -ExpandProperty Line
@@ -121,6 +145,7 @@ jobs:
       - name: Configure
         # Un site de sources refuse parfois une machine automatique : trois essais, qui reprennent où le précédent s'est arrêté.
         run: |
+          touch ../restored.txt
           for try in 1 2 3; do
             cmake --preset linux-release && exit 0
             [ $try = 3 ] || sleep 60
@@ -128,9 +153,14 @@ jobs:
           exit 1
         working-directory: bbfx-revival
 
-      - name: Keep the compiled libraries
-        # Même après un échec : l'exécution suivante ne recompile que ce qui manque.
+      - name: Look for newly compiled libraries
+        id: libraries
         if: always()
+        run: '[ -z "$(find vcpkg-cache -type f -newer restored.txt)" ] || echo "new=true" >> "$GITHUB_OUTPUT"'
+
+      - name: Keep the compiled libraries
+        # Même après un échec : l'exécution suivante ne recompile que ce qui manque. Rien de neuf : la copie d'avant suffit.
+        if: always() && steps.libraries.outputs.new == 'true'
         uses: actions/cache/save@v5
         with:
           path: vcpkg-cache
@@ -149,11 +179,34 @@ jobs:
           xvfb-run -a -s "-screen 0 1920x1080x24" ctest --preset linux-release --output-on-failure 2>&1 | tee build/linux-release/test.log
         working-directory: bbfx-revival
 
+      - name: Texts and documentation
+        run: |
+          set -o pipefail
+          python3 -B tools/lang/check.py 2>&1 | tee build/linux-release/texts.log
+          python3 -B docs/documentation/outils/verifier.py . 2>&1 | tee -a build/linux-release/texts.log
+        working-directory: bbfx-revival
+
+      - name: Package, then the Studio, the bridge and the engine from it
+        env:
+          BBFX_USER_DIR: ${{ github.workspace }}/user
+          SDL_AUDIO_DRIVER: dummy
+          BBFX_MIDI: "off"
+          BBFX_CAMERA: "off"
+        run: |
+          set -o pipefail
+          cmake --build build/linux-release --target package 2>&1 | tee build/linux-release/package.log
+          mkdir ../out
+          tar xf build/linux-release/BBFx-Studio-*.tar.gz -C ../out --strip-components=1
+          ../out/bbfx-studio --list-plugins 2>&1 | tee -a build/linux-release/package.log
+          python3 -B tests/mcp_bridge.py "$PWD/../out/bbfx-mcp" "$PWD/../out/docs/documentation" 2>&1 | tee -a build/linux-release/package.log
+          BBFX_DEMO=lua/demos/demo_geosphere.lua xvfb-run -a -s "-screen 0 1280x720x24" ../out/bbfx "$PWD/tests/lua/engine.lua" 2>&1 | tee -a build/linux-release/package.log
+        working-directory: bbfx-revival
+
       - name: Say why it failed
         # Le journal complet demande un compte GitHub ; ces lignes se lisent sur la page de l'exécution.
         if: failure()
         run: |
-          for name in vcpkg-manifest-install.log build.log test.log; do
+          for name in vcpkg-manifest-install.log build.log test.log texts.log package.log; do
             log="build/linux-release/$name"
             [ -f "$log" ] || continue
             lines=$(grep -E "error|fail|not found" -i "$log" | tail -15 | sed -e 's/%/%25/g' | awk '{ printf "%s%%0A", $0 }')

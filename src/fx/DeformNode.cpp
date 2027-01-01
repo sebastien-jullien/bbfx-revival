@@ -43,7 +43,7 @@ Vector3 deform(const Vector3& q, const Vector3& n, const DeformNode::Shape& s, f
     }
     case Melt: {
         // Le haut coule le long du corps, plus vite par endroits, et s'étale au pied.
-        const float vein = 0.5f + 0.5f * softNoise(q.x * s.detail * 0.5f + 7.0f, q.y * 0.7f + s.time * 0.4f, q.z * s.detail * 0.5f);
+        const float vein = 0.5f + 0.5f * softNoise(q.x * s.detail * 0.5f + 7.0f, q.y * 0.7f + s.time * 0.4f, q.z * s.detail * 0.5f, s.creased);
         const float gone = std::clamp(amount + s.jolt * 0.08f, 0.0f, 1.0f) * (0.45f + 0.75f * vein);
         const float left = 1.0f - std::min(gone, 0.97f);
         const float height = high * left, puddle = 1.0f + gone * 1.1f * std::pow(1.0f - height, 6.0f);
@@ -66,7 +66,7 @@ Vector3 deform(const Vector3& q, const Vector3& n, const DeformNode::Shape& s, f
         return heart + turn * (q - heart) + (heart * 0.9f + away * 1.1f) * force;
     }
     case Breathe: {
-        const float bump = 0.5f + 0.5f * softNoise(q.x * s.detail * 0.5f + s.time * 0.5f, q.y * s.detail * 0.5f, q.z * s.detail * 0.5f - s.time * 0.3f);
+        const float bump = 0.5f + 0.5f * softNoise(q.x * s.detail * 0.5f + s.time * 0.5f, q.y * s.detail * 0.5f, q.z * s.detail * 0.5f - s.time * 0.3f, s.creased);
         return q + n * ((0.5f + 0.5f * std::sin(s.time * 6.2832f)) * 0.35f + bump * 0.65f) * amount * 0.4f + n * (note * 0.35f * bump + s.jolt * 0.12f);
     }
     default: {
@@ -86,6 +86,23 @@ public:
         if (!clonedMesh) return;
         if (mParts.empty()) learn();
         for (auto& part : mParts) bend(part);
+    }
+
+protected:
+    void posed() override {
+        if (mParts.empty()) learn();
+        std::size_t next = 0;
+        std::vector<const VertexData*> seen;
+        for (std::size_t s = 0; s < clonedMesh->getNumSubMeshes(); ++s) {       // même ordre que `learn`
+            const auto* sub = clonedMesh->getSubMesh(s);
+            const auto* data = sub->useSharedVertices ? clonedMesh->sharedVertexData : sub->vertexData;
+            if (!data || std::find(seen.begin(), seen.end(), data) != seen.end()) continue;
+            seen.push_back(data);
+            auto& rest = mParts[next++].places;
+            const auto& places = mSubMeshCpuData[s].positions;
+            for (std::size_t i = 0; i < rest.size() && (data->vertexStart + i) * 3 + 2 < places.size(); ++i)
+                rest[i] = (Vector3(places.data() + (data->vertexStart + i) * 3) - mCentre) / mUnit;
+        }
     }
 
 private:
@@ -174,7 +191,8 @@ DeformNode::DeformNode(const std::string& name) : MeshFxNode(name, "sphere.mesh"
         .number("detail", "Detail", 4.0f, 1.0f, 24.0f, "Number of slices, of pieces, of waves")
         .number("speed", "Speed", 0.25f, -4.0f, 4.0f, "Of its own movement: turns per beat")
         .number("sound", "Sound", 0.5f, 0.0f, 3.0f, "Every height of the object follows its own note. No link needed")
-        .number("hits", "Hits", 0.5f, 0.0f, 3.0f, "Jumps on every kick");
+        .number("hits", "Hits", 0.5f, 0.0f, 3.0f, "Jumps on every kick")
+        .choice("noise", "Noise", "smooth", {"smooth", "creased"}, "smooth: even bumps.\ncreased: with folds, as in the projects made before BBFx 3.9.");
     declareTarget();
 }
 
@@ -195,6 +213,7 @@ void DeformNode::update() {
     shape.kind = static_cast<int>(std::find(kKinds.begin(), kKinds.end(), mSpec.getParam("kind")->stringVal) - kKinds.begin());
     shape.amount = valueOf(*this, "amount");
     shape.detail = valueOf(*this, "detail");
+    shape.creased = mSpec.getParam("noise")->stringVal == "creased";
     shape.time = static_cast<float>(mTime);
     shape.jolt = Sound::pulse(sound.kick(), 0.25f) * valueOf(*this, "hits");
     const float loud = valueOf(*this, "sound");
@@ -204,6 +223,7 @@ void DeformNode::update() {
         shape.bands[i] = (bands[i > 1 ? i - 2 : 0] + 2.0f * bands[i > 0 ? i - 1 : 0] + 3.0f * bands[i] + 2.0f * bands[std::min(i + 1, last)] + bands[std::min(i + 2, last)]) / 9.0f * loud;
     }
     for (auto& [target, clone] : mClones) {
+        if (!clone.shown) continue;
         auto& shader = static_cast<DeformShader&>(*clone.shader);
         shader.shape = shape;
         shader.renderOneFrame(0.0f);

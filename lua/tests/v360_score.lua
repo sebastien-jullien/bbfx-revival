@@ -117,7 +117,7 @@ return T.parts({
         T.equal("SCO-016 cinq Ctrl+Z rendent la partition d'avant", dbg.score_text(), before)
     end },
 
-    { "Motifs", function()
+    { "Motifs", timed = true, function()
         start()
         dbg.create("StepSequencerNode", "motifs")
         T.wait(4)

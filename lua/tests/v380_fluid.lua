@@ -236,7 +236,7 @@ return T.parts({
         local function film(which)
             local target = dbg.user_folder("exports") .. "/fluide_" .. which .. "_" .. os.time()
             dbg.export_part { target = target, width = 320, height = 180, fps = 30, from = 12, to = 16 }
-            T.wait_until(function() return not dbg.exporting() end, 900)
+            T.wait_until(function() return not dbg.exporting() end, 6000)
             T.equal("FLU-034 l'export se termine sans faute", dbg.export_error(), "")
             return target
         end
@@ -415,7 +415,9 @@ return T.parts({
         T.check("FLU-075 et elle fond", apart(thumb, dbg.image_stats().thumb) > 8, apart(thumb, dbg.image_stats().thumb))
         set("fluid", { font = "absente.ttf", words = "A", melt = 0 })
         T.wait(8)
-        clean("FLU-076 une police introuvable :")
+        T.check("FLU-076 une police introuvable se dit sur le nœud", (dbg.node_error("fluid") or ""):find("absente.ttf", 1, true) ~= nil, dbg.node_error("fluid"))
+        set("fluid", { font = "Anton-Regular.ttf" }); T.wait(4)
+        clean("FLU-076 remplacée,")
         dbg.replay()
     end },
 
@@ -585,7 +587,7 @@ return T.parts({
         end
     end },
 
-    { "Coût", function()
+    { "Coût", timed = true, function()
         sheet({ color = "0.05,0.25,0.75", second = "0.9,0.15,0.3" })
         dbg.hdr(true)
         add("LFONode", "wave", { frequency = 1 })

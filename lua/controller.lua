@@ -5,6 +5,15 @@ require 'helpers'
 
 Controller = {}
 
+--- Inscrit le nœud et le relie à ce qu'on a donné ; une extrémité absente reste à relier à la main.
+local function wire(node, inputPort, outputPort)
+    local animator = bbfx.Animator.instance()
+    animator:addNode(node)
+    if inputPort then animator:addPort(inputPort:getNode(), inputPort:getName(), node, "in") end
+    if outputPort then animator:addPort(node, "out", outputPort:getNode(), outputPort:getName()) end
+    return node
+end
+
 -- Linear mapping: output = min + input * (max - min)
 function Controller.linear(inputPort, outputPort, min, max)
     min = min or 0.0
@@ -19,18 +28,10 @@ function Controller.linear(inputPort, outputPort, min, max)
     end)
     node:addInput("in")
     node:addOutput("out")
-
-    -- Connect ports
-    local animator = bbfx.Animator.instance()
-    animator:addNode(node)
-    if inputPort then
-        animator:addPort(inputPort:getNode(), inputPort:getName(), node, "in")
-    end
-
-    return node
+    return wire(node, inputPort, outputPort)
 end
 
--- Smooth mapping: exponential smoothing
+-- Smooth mapping: exponential smoothing (factor: part of the way covered in a sixtieth of a second)
 function Controller.smooth(inputPort, outputPort, factor)
     factor = factor or 0.1
     local currentVal = 0.0
@@ -39,17 +40,14 @@ function Controller.smooth(inputPort, outputPort, factor)
         local out = self:getOutput("out")
         if inp and out then
             local target = inp:getValue()
-            currentVal = currentVal + (target - currentVal) * factor
+            currentVal = target + (currentVal - target) * (1.0 - factor) ^ (self:getInput("dt"):getValue() * 60)
             out:setValue(currentVal)
         end
     end)
+    node:addInput("dt")
     node:addInput("in")
     node:addOutput("out")
-
-    local animator = bbfx.Animator.instance()
-    animator:addNode(node)
-
-    return node
+    return wire(node, inputPort, outputPort)
 end
 
 -- Slide mapping: ramp towards target at fixed speed
@@ -76,9 +74,5 @@ function Controller.slide(inputPort, outputPort, min, max, speed)
     node:addInput("dt")
     node:addInput("in")
     node:addOutput("out")
-
-    local animator = bbfx.Animator.instance()
-    animator:addNode(node)
-
-    return node
+    return wire(node, inputPort, outputPort)
 end

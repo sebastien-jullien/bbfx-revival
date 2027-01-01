@@ -9,6 +9,7 @@
 
 #include <array>
 #include <memory>
+#include <utility>
 
 namespace bbfx {
 
@@ -37,6 +38,9 @@ public:
     static bool isMeshReady(const std::string& mesh);
     /// Maillage affiché : celui du nœud relié à `mesh_source`, sinon le réglage `mesh_file`.
     std::string getMeshName() const { return mCurrentMesh; }
+
+    /// Marque sur un nœud OGRE accroché à l'objet : faux quand le nœud à qui il est le veut caché.
+    static constexpr const char* kShownMark = "bbfx_shown";
 
     // ── Attache (réglage `parent_node`, seule source) ─────────────────────
     /// L'objet qui porte celui-ci. nullptr : aucun, absent, dans un autre décor, ou porté lui-même par celui-ci.
@@ -77,7 +81,9 @@ public:
 
     /// FX override: hides the original entity while an FX clone replaces it.
     /// Separate from mUserVisible so isNodeVisible() still returns the intended state.
-    void setFxHidden(bool h) { mFxHidden = h; }
+    void setFxHidden(bool h) {
+        if (std::exchange(mFxHidden, h) != h && mSceneNode) show(isNodeVisible());      // à l'image même
+    }
 
 private:
     Ogre::SceneManager* mScene;
@@ -120,7 +126,8 @@ private:
     struct Offsets { Ogre::Vector3 pos, rot, scale; };
     Offsets effectiveOffsets() const;
     void followCarrier();
-    /// Montre ou cache l'objet et ce qui y est accroché ; les objets portés se cachent eux-mêmes.
+    /// Montre ou cache l'objet et ce qui y est accroché ; les objets portés se cachent eux-mêmes. Une copie déformée
+    /// remplace l'objet, pas ce qu'il porte.
     void show(bool visible);
     void createDefaultObject();
     std::string wantedMesh() const;

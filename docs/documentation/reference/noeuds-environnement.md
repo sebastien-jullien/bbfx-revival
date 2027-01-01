@@ -29,7 +29,7 @@ De l'air dans l'image : un brouillard qui cache les objets lointains, une brume 
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Sorte de brume | `fog_type` | choix : Aucune (`none`), Linéaire (`linear`), Exponentielle (`exp`), Exponentielle forte (`exp2`) | Aucune | Genre : none (aucun brouillard, le choix d'office), linear (entre `start` et `end`), exp et exp2 (de plus en plus dense). |
+| Sorte de brume | `fog_type` | choix : Aucune (`none`), Linéaire (`linear`), Exponentielle (`exp`), Exponentielle forte (`exp2`) | Aucune | Genre : none (aucun brouillard, le choix d'office), linear (entre `start` et `end`), exp (elle épaissit régulièrement) et exp2 (claire de près, puis vite épaisse). |
 | Couleur | `color` | couleur | `0.5 0.5 0.5 1` | Couleur du brouillard. |
 | Densité | `density` | nombre de `0` à `0.1` | `0.001` | Épaisseur, pour exp et exp2. |
 | Début | `start` | nombre de `0` à `1000` | `50` | Distance où il commence, pour linear. |
@@ -99,3 +99,4 @@ Un lieu autour de la scène : il l'éclaire, se reflète dans les matières et p
 | Reflet du sol | `floor_mirror` | nombre de `0` à `1` | `1` | Force du reflet de la scène dans le sol. |
 | Brillant du sol | `floor_gloss` | nombre de `0` à `2` | `1` | Poli du sol : 0 = mat, 1 = celui de la matière, 2 = parfaitement lisse. |
 | Relief du sol | `floor_relief` | nombre de `0` à `3` | `1` | Force de ses bosses. |
+| Éclats du sol | `floor_shine` | choix : À leur place (`in_place`), Décalés (`shifted`) | À leur place | Où le sol montre les éclats des lampes : in_place (à leur place) ou shifted (un peu à côté). Un projet d'avant la 3.9 garde shifted, pour montrer la même image. |

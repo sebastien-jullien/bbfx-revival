@@ -5,6 +5,7 @@ uniform float speed;          // def 1.5
 uniform float warp_strength;  // def 1.0
 uniform float octaves;        // def 4.0
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform sampler2D tex0;
 in vec2 oUv0;
 out vec4 fragColor;
@@ -36,7 +37,7 @@ float fbm(vec2 p, int oct) {
 
 void main() {
     vec2 p = oUv0 * scale;
-    float t = time * speed;
+    float t = time_speed;
     // Domain warping
     vec2 q = vec2(fbm(p + t, int(octaves)), fbm(p + vec2(5.2, 1.3) + t, int(octaves)));
     vec2 r = vec2(fbm(p + warp_strength * q + vec2(1.7, 9.2) + t * 0.15, int(octaves)),

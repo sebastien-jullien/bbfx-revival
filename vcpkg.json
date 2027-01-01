@@ -1,12 +1,13 @@
 {
   "name": "bbfx",
-  "version": "3.8.0",
+  "version": "3.9.0",
   "builtin-baseline": "ff8f729804f07747ee5dae7d40a4a885066f9204",
   "dependencies": [
     {
       "name": "ogre",
       "version>=": "14.5.0",
-      "features": ["overlay"]
+      "default-features": false,
+      "features": ["overlay", "zip"]
     },
     { "name": "sol2",           "version>=": "3.3.0" },
     { "name": "lua",            "version>=": "5.4.7" },
@@ -17,6 +18,7 @@
         { "name": "dbus", "platform": "linux" }
       ]
     },
+    { "name": "dbus", "default-features": false, "platform": "linux" },
     { "name": "libogg"                               },
     { "name": "libtheora"                            },
     { "name": "nlohmann-json",  "version>=": "3.11.2"},
@@ -27,7 +29,7 @@
 
     { "name": "curl"                                 },
     { "name": "minizip-ng"                           },
-    { "name": "asio"                                 },
+    { "name": "pugixml"                              },
 
     { "name": "assimp"                               },
     { "name": "stb"                                  },

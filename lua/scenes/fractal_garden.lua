@@ -1,7 +1,7 @@
 -- Une fleur fractale et ses pollens.
 local st, stage = require("show").stage("Fractal Garden", { about = "A three-dimensional fractal opens like a flower among its pollen", colors = { "copper", "aurora", "violet", "rose" } })
 stage:add("EnvironmentNode", "dusk", { surroundings = "city_river_night", strength = 2.4, ambient = { 0.004, 0.003, 0.006 }, background = 0.3, background_blur = 0.5, floor = "Black Mirror", floor_height = -62, floor_size = 520, floor_mirror = 0.9 })
-stage:add("FogNode", "warm", { fog_type = "exp2", density = 0.0013 })
+stage:add("FogNode", "warm", { fog_type = "exp", density = 0.0013 })
 stage:add("SculptNode", "flower", { shape = "bulb", size = 118, detail = 0.6, material = "Matter/Gold", gradient = 0.18, glow = 0.2 })
 stage:add("GpuParticleNode", "pollen", { count = 90000, birth = "sphere", birth_size = 170, life = 6, speed = 2, flow = 9, flow_size = 44, grain = 0.2, look = "light", color_by = "chance", glow = 1.3 })
 stage:add("LightNode", "sun", { light_type = "spot", position = { 90, 120, 100 }, direction = { -0.7, -0.95, -0.75 }, diffuse = { 1, 0.85, 0.72 }, angle = 38, softness = 0.6, beam = 0.05, reach = 420, shadow = true })

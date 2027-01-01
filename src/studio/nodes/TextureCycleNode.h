@@ -3,6 +3,8 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/ParamSpec.h"
+#include "PictureFade.h"
+#include <optional>
 #include <random>
 #include <string>
 #include <vector>
@@ -32,6 +34,9 @@ public:
     void update() override;
     /// Le saut jusqu'au départ d'un export ne compte pas pour des battements passés.
     void restartAt(double) override { mBeatGrid.restart(); }
+    void holdCount() override;
+    void giveCountBack() override;
+    void cleanup() override { mFade.release(); }
     std::string getTypeName() const override { return "TextureCycleNode"; }
 
     // Lua/UI accessors used by tests and the Inspector.
@@ -50,7 +55,9 @@ public:
 
 private:
     ParamSpec mSpec;
+    PictureFade mFade;
     std::vector<std::string> mTextures;
+    std::string mRead;                  // la liste telle qu'écrite, déjà lue
     int  mCurrentIndex = 0;
     int  mNextIndex = 0;
     float mTransitionProgress = 0.0f;
@@ -70,6 +77,9 @@ private:
 
     // BPM accumulator
     BeatGrid mBeatGrid;
+
+    struct Held { int current, next; float progress; std::mt19937 rng; bool seeded; };
+    std::optional<Held> mHeld;          // où en est le direct, pendant un export
 
     int  pickRandomNext();
     void seedRngIfNeeded();

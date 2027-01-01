@@ -35,11 +35,10 @@ void MapperNode::update() {
     if (pClamp && pClamp->boolVal) t = std::clamp(t, 0.0f, 1.0f);
 
     switch (curve) {
-        case 1: t = t * t * (3.0f - 2.0f * t); break; // smooth (smoothstep)
-        case 2: t = t * t; break; // exponential (ease-in / power²)
-        // logarithmic (ease-out / racine) — garde anti-NaN : si clamp=false et
-        // val<in_min, t peut être négatif → std::sqrt(<0) = NaN qui se propage.
-        case 3: t = std::sqrt(std::max(0.0f, t)); break;
+        // Hors de la plage, sans « Clamp », la courbe continue dans le même sens.
+        case 1: if (t > 0.0f && t < 1.0f) t = t * t * (3.0f - 2.0f * t); break;         // smooth
+        case 2: t *= std::abs(t); break;                                                // exponential
+        case 3: t = std::copysign(std::sqrt(std::abs(t)), t); break;                    // logarithmic
         default: break; // linear
     }
     getOutputs().at("out")->setValue(outMin + t * (outMax - outMin));

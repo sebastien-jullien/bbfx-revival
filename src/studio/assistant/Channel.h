@@ -2,6 +2,7 @@
 
 #include "Catalogue.h"
 
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -56,7 +57,10 @@ public:
 
     int port() const { return mPort; }
     const std::string& key() const { return mKey; }
+    /// L'adresse et la clé, pour un autre programme d'IA. Avec deux BBFx ouverts, ce sont celles du dernier ouvert.
     std::filesystem::path file() const { return mFolder / "canal.json"; }
+    /// Les mêmes, pour l'assistant de ce BBFx : deux BBFx ouverts ont chacun le leur.
+    std::filesystem::path ownFile() const { return mFolder / ("canal-" + std::to_string(mPort) + ".json"); }
     std::filesystem::path pictures() const { return mFolder / "pictures"; }
 
     /// Une fois par image : lit les demandes et les passe, dans l'ordre.
@@ -89,6 +93,7 @@ private:
     void send(int client, const nlohmann::json& line);
     void leave(int client);
     void note(const std::string& client, const std::string& tool, const std::string& outcome);
+    bool publish(const std::filesystem::path& to) const;
 
     std::filesystem::path mFolder;
     std::unique_ptr<TcpServer> mServer;
@@ -97,6 +102,8 @@ private:
     int mPort = 0;
     std::map<int, Guest> mGuests;
     std::deque<Entry> mJournal;
+    std::chrono::steady_clock::time_point mLooked;              // dernier contrôle des deux fichiers
+    std::vector<std::string> mGiven;                            // photos rendues par ce BBFx, à effacer en partant
 };
 
 } // namespace bbfx::assistant

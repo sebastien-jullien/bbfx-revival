@@ -10,6 +10,7 @@
 #include "../../core/PortRef.h"
 #include "../../core/Score.h"
 #include "../../input/InputManager.h"
+#include "../../light/Desk.h"
 #include "../../midi/MidiDeviceManager.h"
 #include "../../video/Cameras.h"
 
@@ -29,6 +30,7 @@ Tools::Tools(StudioApp& app, sol::state& lua, Channel& channel) : mApp(app), mLu
     addBuilding(mWorks);
     addPlaying(mWorks);
     addFiling(mWorks);
+    addLighting(mWorks);
 }
 
 Tools::~Tools() = default;
@@ -95,13 +97,17 @@ void Tools::run(Call call) {
         const Desk desk{mApp, mLua, *this, asked};
         return work.run(desk, asked.args);
     };
-    if ((nature == Nature::Build || nature == Nature::Play) && work.tell && asksWhilePlaying && mApp.isPerformanceMode()) {
+    // Des gens peuvent être sous de vraies lampes, et n'importe quel nœud peut en conduire une : une image, un lien, une scène.
+    // Le réglage n'y change rien. Seul le noir va tout de suite, il ne met personne en danger.
+    const bool real = light::Desk::instance().isSending() && !(call.name == "light_desk" && call.args == nlohmann::json{{"blackout", true}});
+    if ((nature == Nature::Build || nature == Nature::Play) && work.tell && (real || (asksWhilePlaying && mApp.isPerformanceMode()))) {
         const Desk desk{mApp, mLua, *this, call};
         Told told;
         try { told = work.tell(desk, call.args); }
         catch (const std::exception& e) { return call.answer(Reply::refused("invalid", e.what())); }
         if (!told.title.empty()) {
             Request request{std::move(told.title), std::move(told.lines), {}, {}, tr("Do it"), {}};
+            if (real) request.lines.push_back(tr("The real lamps are on, and may change too"));
             request.act = [act, call] { return act(call); };
             return ask(std::move(call), std::move(group), std::move(request));
         }
@@ -115,7 +121,8 @@ void Tools::run(Call call) {
 
 void Tools::settle(Call call, Group group, Outcome outcome) {
     if (auto* reply = std::get_if<Reply>(&outcome.is)) {
-        if (reply->ok && call.tool->nature == Nature::Build && call.conversation.empty() && CommandManager::instance().placeOf(group.key) == CommandManager::Place::Top)
+        // Tout geste entré dans l'historique se défait, quelle que soit la sorte d'outil.
+        if (reply->ok && call.conversation.empty() && !group.key.empty() && CommandManager::instance().placeOf(group.key) == CommandManager::Place::Top)
             mKeys[call.client].push_back(group.key);
         call.answer(std::move(*reply));
     } else if (auto* later = std::get_if<Later>(&outcome.is)) {
@@ -186,7 +193,8 @@ Tools::Undone Tools::undoLast(const Call& call) {
     const auto undo = [&](const std::string& key) {
         const auto place = commands.placeOf(key);
         if (place == CommandManager::Place::Nowhere) return Undone::Nothing;
-        return commands.undoGroup(key) ? Undone::Yes : Undone::Covered;
+        if (!commands.undoGroup(key)) return Undone::Covered;
+        return commands.placeOf(key) == CommandManager::Place::Nowhere ? Undone::Yes : Undone::Part;     // l'utilisateur a agi pendant la réponse
     };
     if (!call.conversation.empty() && groupOf)
         if (const auto group = groupOf(call)) return undo(group->key);
@@ -195,7 +203,7 @@ Tools::Undone Tools::undoLast(const Call& call) {
         const auto done = undo(keys.back());
         if (done == Undone::Covered) return done;
         keys.pop_back();
-        if (done == Undone::Yes) return done;
+        if (done == Undone::Yes || done == Undone::Part) return done;
     }
     return Undone::Nothing;
 }

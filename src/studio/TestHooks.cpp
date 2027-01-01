@@ -1,11 +1,23 @@
 #include "TestHooks.h"
+#include "FileDialogs.h"
+#include "TextureThumbnailCache.h"
+#include "../audio/BeatDetector.h"
+#include "render/HdrChain.h"
 #include "NodeTypeRegistry.h"
+#include "PictureStats.h"
+#include "LayerHooks.h"
+#include "FieldProbe.h"
+#include "FixtureHooks.h"
+#include "DmxHooks.h"
+#include "LightHooks.h"
 #include "panels/PanelText.h"
+#include "dialogs/PermissionPromptDialog.h"
 #include "../core/Language.h"
 
 #include "Debugger.h"
 #include "PresetLoader.h"
 #include "StudioApp.h"
+#include "../core/AssetManifest.h"
 #include "SettingsManager.h"
 #include "SurfaceMap.h"
 #include "AssistantHooks.h"
@@ -18,6 +30,7 @@
 #include "ToastSystem.h"
 #include "commands/CommandManager.h"
 #include "commands/AutomationCommands.h"
+#include "commands/BindingCommands.h"
 #include "commands/EditCommands.h"
 #include "commands/GraphCommands.h"
 #include "dialogs/PluginInstall.h"
@@ -38,8 +51,10 @@
 #include "nodes/ParticleNode.h"
 #include "panels/ViewportPanel.h"
 #include "commands/LinkCommands.h"
+#include "commands/NodeCommands.h"
 #include "commands/TransformCommands.h"
 #include "../audio/AudioCapture.h"
+#include "../audio/Music.h"
 #include "../bindings/LuaJson.h"
 #include "../core/MeshNormals.h"
 #include "../core/Animator.h"
@@ -49,6 +64,7 @@
 #include "../midi/MidiLearnManager.h"
 #include "../network/ArtnetInput.h"
 #include "../network/UdpServer.h"
+#include "../osc/OscReceiver.h"
 #include "../plugin/CommunityIndex.h"
 #include "../plugin/PluginErrorLog.h"
 #include "nodes/PostProcessNode.h"
@@ -57,14 +73,18 @@
 #include "../core/Version.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <string>
+#include <thread>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -82,6 +102,8 @@
 #include <OgreSubEntity.h>
 #include <OgreSubMesh.h>
 #include <OgreTextureManager.h>
+#include "../core/Gl.h"
+#include "../core/LuaAnimationNode.h"
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_opengl.h>
 #include <imgui.h>
@@ -134,8 +156,9 @@ SDL_Joystick* gTestGamepad = nullptr;       ///< manette virtuelle des essais
 /// Appareils MIDI d'essai : les tests branchent, débranchent, envoient et relisent ce qui sort.
 struct TestMidi {
     std::vector<std::string> inputs, outputs;
-    std::unordered_map<int, MidiDriver::Receive> receivers;    // ports d'entrée ouverts
+    std::unordered_map<int, std::shared_ptr<MidiDriver::Receive>> receivers;    // ports d'entrée ouverts
     std::vector<std::string> sent;
+    bool refuse = false;        // les entrées sont prises par un autre programme
 };
 
 class TestMidiDriver : public MidiDriver {
@@ -144,8 +167,14 @@ public:
     std::vector<std::string> inputs() override { return mMidi.inputs; }
     std::vector<std::string> outputs() override { return mMidi.outputs; }
     std::shared_ptr<void> openInput(int port, Receive receive) override {
-        mMidi.receivers[port] = std::move(receive);
-        return {&mMidi, [port](TestMidi* midi) { midi->receivers.erase(port); }};
+        if (mMidi.refuse) return nullptr;
+        const auto mine = std::make_shared<Receive>(std::move(receive));
+        mMidi.receivers[port] = mine;
+        // Un appareil en remplace un autre sur le même port : le premier se ferme après l'ouverture du second.
+        return {&mMidi, [port, mine](TestMidi* midi) {
+            const auto it = midi->receivers.find(port);
+            if (it != midi->receivers.end() && it->second == mine) midi->receivers.erase(it);
+        }};
     }
     std::shared_ptr<Output> openOutput(int port) override {
         struct Sent : Output {
@@ -171,6 +200,17 @@ private:
 
 TestMidi sMidi;
 bool sMidiTest = false;
+
+/// Un appareil d'essai qui bat dans son propre fil, comme celui d'un vrai pilote.
+struct TestMidiBeat {
+    std::atomic<bool> stop{false};
+    std::thread thread;
+    ~TestMidiBeat() {
+        stop = true;
+        if (thread.joinable()) thread.join();
+    }
+};
+std::unique_ptr<TestMidiBeat> sMidiBeat;
 
 std::string sWindowShot;    // image de la fenêtre demandée par un test
 
@@ -273,7 +313,7 @@ void TestHooks::noteFrameError(const char* what) {
 
 /// Souris d'un essai. Redite à chaque image : ni la vraie souris, ni une autre fenêtre qui prend le focus au
 /// milieu d'un glissement ne la dérangent. Sans nouvel ordre, elle rend la main après `frames` images.
-static struct { float x = 0.0f, y = 0.0f; bool down = false; int frames = 0; } sMouse;
+static struct { float x = 0.0f, y = 0.0f; bool down = false; int frames = 0, button = 0; } sMouse;
 
 /// Un essai est en cours ; ses propres touches portent cette marque.
 static bool sTesting = false;
@@ -284,16 +324,63 @@ bool TestHooks::isStray(const SDL_Event& event) {
     return sTesting && (typed || moved) && event.common.reserved != kFromTest;
 }
 
+static std::string sShownText;
+static bool sReading = false;
+
+void TestHooks::readText() {
+    ImGuiContextHook hook;
+    hook.Type = ImGuiContextHookType_NewFramePost;
+    hook.Callback = [](ImGuiContext* context, ImGuiContextHook* self) {
+        ImGui::RemoveContextHook(context, self->HookId);
+        sReading = !context->LogEnabled;
+        if (sReading) ImGui::LogToBuffer();
+    };
+    ImGui::AddContextHook(ImGui::GetCurrentContext(), &hook);
+    hook.Type = ImGuiContextHookType_EndFramePre;
+    hook.Callback = [](ImGuiContext* context, ImGuiContextHook* self) {
+        if (!std::exchange(sReading, false)) return;            // demandé au milieu d'une image : la suivante
+        ImGui::RemoveContextHook(context, self->HookId);
+        sShownText = context->LogBuffer.c_str();
+        ImGui::LogFinish();
+    };
+    ImGui::AddContextHook(ImGui::GetCurrentContext(), &hook);
+}
+
+const std::string& TestHooks::shownText() { return sShownText; }
+
+static SDL_Window* mainWindow() {
+    return SDL_GetWindowFromID(static_cast<SDL_WindowID>(reinterpret_cast<std::intptr_t>(ImGui::GetMainViewport()->PlatformHandle)));
+}
+
+std::string TestHooks::screenState() {
+    const auto& context = *ImGui::GetCurrentContext();
+    int wide = 0, high = 0;
+    auto* window = mainWindow();
+    if (window) SDL_GetWindowSize(window, &wide, &high);
+    const auto flags = window ? SDL_GetWindowFlags(window) : 0;
+    std::string said = std::format("interface {:.0f} x {:.0f}, window {} x {}{}{}{}, mouse {:.0f} {:.0f} over {}, popups {}, drawn:", context.IO.DisplaySize.x, context.IO.DisplaySize.y, wide, high,
+                                   flags & SDL_WINDOW_MINIMIZED ? " minimized" : "", flags & SDL_WINDOW_OCCLUDED ? " covered" : "", flags & SDL_WINDOW_INPUT_FOCUS ? "" : " without focus",
+                                   context.IO.MousePos.x, context.IO.MousePos.y, context.HoveredWindow ? context.HoveredWindow->Name : "nothing", context.OpenPopupStack.Size);
+    for (const auto* one : context.Windows) if (one->Active && !(one->Flags & ImGuiWindowFlags_ChildWindow)) said += std::string(" [") + one->Name + "]";
+    return said;
+}
+
 void TestHooks::beforeInterface() {
+    auto& io = ImGui::GetIO();
+    // Quelqu'un réduit la fenêtre d'un essai : ImGui la croit sans taille, ne dessine plus rien, et aucun clic ne trouve plus son but.
+    if (sTesting && (io.DisplaySize.x <= 0.0f || io.DisplaySize.y <= 0.0f)) {
+        int wide = 0, high = 0;
+        if (auto* window = mainWindow()) SDL_GetWindowSize(window, &wide, &high);
+        if (wide > 0 && high > 0) io.DisplaySize = {static_cast<float>(wide), static_cast<float>(high)};
+    }
     if (sMouse.frames <= 0) return;
     --sMouse.frames;
-    auto& io = ImGui::GetIO();
     // Un double-clic d'essai se compte en images : sur un PC chargé, deux images durent plus que son délai.
     constexpr float kDoubleClick = 0.3f;
     io.MouseDoubleClickTime = sMouse.frames > 0 ? std::max(kDoubleClick, io.DeltaTime * 4.0f) : kDoubleClick;
     io.AddFocusEvent(true);
     io.AddMousePosEvent(sMouse.x, sMouse.y);
-    io.AddMouseButtonEvent(0, sMouse.down);
+    io.AddMouseButtonEvent(sMouse.button, sMouse.down);
 }
 
 void TestHooks::runFrame(sol::state& lua) {
@@ -371,6 +458,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
             d["max"] = p.maxVal;
             d["choices"] = sol::as_table(p.choices);
             d["read_only"] = p.readOnly;
+            d["hidden"] = p.hidden;
             out.add(d);
         }
         return out;
@@ -458,8 +546,6 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         std::sort(names.begin(), names.end());
         return sol::as_table(names);
     };
-    // Résumé de l'image de la scène : `busy` = part des pixels qui se détachent de la couleur
-    // la plus répandue, `mean` = luminosité moyenne, `colors` = teintes occupant plus de 1/500 de l'image, `thumb` = vignette 16×9 (RVB, 0 à 255).
     // Ce que le programme garde en mémoire : octets privés, et ressources graphiques par genre.
     dbg["resources"] = [&lua]() {
         sol::table out = lua.create_table();
@@ -533,11 +619,10 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         static std::vector<unsigned char> last;
         int width = 0, height = 0;
         auto pixels = app->getEngine()->readFrame(width, height);
-        double sum = 0.0;
         const bool comparable = !pixels.empty() && pixels.size() == last.size();
-        for (std::size_t i = 0; comparable && i < pixels.size(); ++i) sum += std::abs(int(pixels[i]) - int(last[i]));
+        const double change = comparable ? PictureStats::change(pixels.data(), last.data(), pixels.size()) : 255.0;
         last = std::move(pixels);
-        return comparable ? sum / static_cast<double>(last.size()) : 255.0;
+        return change;
     };
     // Couleurs exactes de l'image, ou d'un fichier d'image, à ces places : { { x, y }, … } de 0 à 1, depuis le haut à gauche.
     // Rend { { r, g, b }, … } puis la largeur et la hauteur.
@@ -565,41 +650,18 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         }
         return std::make_tuple(out, width, height);
     };
+    // Résumé de l'image de la scène : voir PictureStats.
+    // Coupe la n-ième passe d'image qui grandit, comme le pilote AMD le fait parfois sur un PC chargé ; rend le nombre de ces passes depuis l'appel d'avant.
+    dbg["cut_pass"] = [](sol::optional<int> rank) { return gl::cutGrowingPass(rank.value_or(0)); };
     dbg["image_stats"] = [&lua, app]() -> sol::object {
         int width = 0, height = 0;
         const auto pixels = app && app->getEngine() ? app->getEngine()->readFrame(width, height)
                                                     : std::vector<unsigned char>{};
         if (pixels.empty()) return sol::lua_nil;
-        std::unordered_map<unsigned, size_t> colors;
-        double sum = 0.0;
-        for (size_t i = 0; i < pixels.size(); i += 3) {
-            ++colors[(pixels[i] / 8u << 10) | (pixels[i + 1] / 8u << 5) | pixels[i + 2] / 8u];
-            sum += (pixels[i] + pixels[i + 1] + pixels[i + 2]) / 3.0;
-        }
-        size_t most = 0;
-        const size_t total = pixels.size() / 3;
-        int shown = 0;
-        for (const auto& [color, count] : colors) {
-            most = std::max(most, count);
-            if (count * 500 > total) ++shown;
-        }
-        constexpr int columns = 16, rows = 9;
-        std::vector<int> thumb;
-        for (int row = 0; row < rows; ++row)
-            for (int column = 0; column < columns; ++column) {
-                size_t acc[3] = {}, n = 0;
-                for (int y = row * height / rows; y < (row + 1) * height / rows; ++y)
-                    for (int x = column * width / columns; x < (column + 1) * width / columns; ++x, ++n)
-                        for (int c = 0; c < 3; ++c) acc[c] += pixels[(static_cast<size_t>(y) * width + x) * 3 + c];
-                for (const size_t value : acc) thumb.push_back(n ? static_cast<int>(value / n) : 0);
-            }
-        // Une trame ou un grain : l'écart de chaque point avec ses voisins de gauche et de droite. Un dégradé n'en a pas.
-        double grain = 0.0;
-        const auto light = [&](size_t i) { return pixels[i * 3] + pixels[i * 3 + 1] + pixels[i * 3 + 2]; };
-        for (size_t i = 2; i + 2 < total; ++i) grain += std::abs(2 * light(i) - light(i - 2) - light(i + 2)) / 6.0;
+        const auto stats = PictureStats::of(pixels.data(), width, height);
         return sol::make_object(lua, lua.create_table_with(
-            "width", width, "height", height, "busy", double(total - most) / double(total),
-            "mean", sum / double(total), "colors", shown, "grain", grain / double(total), "thumb", sol::as_table(thumb)));
+            "width", width, "height", height, "busy", stats.busy, "mean", stats.mean, "colors", stats.colors,
+            "grain", stats.grain, "thumb", sol::as_table(stats.thumb)));
     };
 
     dbg["update_count"] = [](const std::string& name) -> double {
@@ -621,6 +683,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["graph_ms"] = []() { return Animator::instance()->getLastPassMs(); };
 
     // ── Presets ────────────────────────────────────────────────────────
+    dbg["preset_save"] = [app](const std::string& preset, const std::string& node) { return app->getNodeEditorPanel()->savePreset(preset, node); };
     dbg["load_preset"] = [](const std::string& name) { return Debugger::queuePreset(name); };
     dbg["unload_preset"] = [](int id) { Debugger::queuePresetUnload(id); };
     dbg["preset_info"] = [&lua](int id) -> sol::object {
@@ -639,6 +702,52 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["window_title"] = [app] { return std::string(SDL_GetWindowTitle(app->getEngine()->getSDLWindow())); };
     dbg["load_problems"] = [app] { return sol::as_table(app->loadProblems()); };
     dbg["toast_clear"] = [] { ToastSystem::instance().clear(); };
+    dbg["toast"] = [](const std::string& text, sol::optional<std::string> kind) {
+        ToastSystem::instance().toast(text, kind.value_or("") == "error" ? ToastSeverity::Error : ToastSeverity::Info, 20.0f);
+    };
+    // La fenêtre dessinée par-dessus toutes les autres : son nom, puis ses bords gauche et droit, comptés depuis celui de BBFx.
+    dbg["front_window"] = [] {
+        const auto& windows = ImGui::GetCurrentContext()->Windows;
+        for (int i = windows.Size - 1; i >= 0; --i)
+            if (const auto* one = windows[i]; one->WasActive && !(one->Flags & ImGuiWindowFlags_ChildWindow)) {
+                const float left = ImGui::GetMainViewport()->Pos.x;
+                return std::make_tuple(std::string(one->Name), one->Pos.x - left, one->Pos.x + one->Size.x - left);
+            }
+        return std::make_tuple(std::string(), 0.0f, 0.0f);
+    };
+    dbg["named_as"] = [](const std::string& path, const std::string& masks) { return namedAs(path, masks); };
+    // La caméra à l'image, comme après un geste de la souris.
+    dbg["move_view"] = [app](float x, float y, float z, float yaw, float pitch) {
+        const ZoneCamera place{{x, y, z}, yaw, pitch, 45.0f};
+        auto* node = app->getEngine()->getShownCamera()->getParentSceneNode();
+        node->setPosition(x, y, z);
+        node->setOrientation(place.orientation());
+    };
+    dbg["file_name"] = [](const std::string& name) { return StudioApp::asFileName(name); };
+    dbg["find_track"] = [app] { app->findTrack(); };
+    dbg["trigger_action"] = [app](const std::string& action) { app->getPerformanceModePanel()->executeTriggerAction(action); };
+    dbg["lane_mute"] = [app](const std::string& node, const std::string& port, bool on) {
+        for (auto& lane : app->getTimelinePanel()->getAutomation().lanes)
+            if (lane.nodeName == node && lane.portName == port) lane.muted = on;
+    };
+    dbg["texture_id"] = [](const std::string& name) {
+        const auto texture = Ogre::TextureManager::getSingleton().getByName(name, Ogre::RGN_AUTODETECT);
+        return texture ? static_cast<double>(gl::idOf(texture)) : 0.0;
+    };
+    dbg["surface_picture"] = [app](const std::string& path) { app->getSurfaceMap()->backgroundImagePath = path; };
+    dbg["surface_width"] = [app](sol::optional<float> meters) {
+        if (meters) app->getSurfaceMap()->canvasWidth = *meters;
+        return app->getSurfaceMap()->canvasWidth;
+    };
+    // La vignette d'une image : son numéro, et celui du damier.
+    dbg["thumbnail"] = [app](const std::string& name) {
+        auto& shown = app->getThumbCache();
+        return std::make_tuple(static_cast<double>(shown.getThumbnail(name)), static_cast<double>(shown.placeholder()));
+    };
+    dbg["panel_front"] = [](const std::string& panel) {           // vu, et non caché derrière un onglet
+        const auto* window = ImGui::FindWindowByName(StudioApp::windowOf(panel).c_str());
+        return window && window->WasActive && !window->Hidden && !window->SkipItems;
+    };
     dbg["toast_showing"] = [](const std::string& text) { return ToastSystem::instance().isShowing(text); };
     // Geste de l'utilisateur, par le même chemin que le menu.
     dbg["request"] = [app](const std::string& gesture, sol::optional<std::string> what) {
@@ -664,6 +773,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["choose_file"] = [app](const std::string& path) { app->setNextFileChoice(path); };
     dbg["file_dialogs"] = [app] { return app->fileDialogCount(); };
     dbg["autosave"] = [app] { app->autoSaveNow(); };
+    dbg["autosave_due"] = [app] { app->hurryAutoSave(); };
     dbg["own_session"] = [app](bool own) { app->ownSession(own); };
     dbg["recoverable"] = [app] { return app->recoverableFile(); };
     dbg["held_code"] = [app] {
@@ -683,6 +793,24 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         entry.sha256 = sha256;
         return PluginInstall::refusal(entry);
     };
+    // Pose la question d'une installation pour un plugin de ce nom, sans rien installer. Rend celui dont on parle.
+    dbg["install_question"] = [](sol::optional<std::string> name) {
+        auto& questions = PermissionPromptDialog::instance();
+        if (name) {
+            PluginManifest plugin;
+            plugin.name = *name;
+            questions.open(plugin, {}, {});
+        }
+        return questions.asked();
+    };
+    // Ajoute un contenu aux favoris de l'Asset Browser, ou l'en retire. Rend leur fichier.
+    dbg["favorite"] = [app](const std::string& type, const std::string& name) {
+        AssetInfo one;
+        one.type = type;
+        one.name = name;
+        app->getAssetBrowserPanel()->toggleFavorite(one);
+        return app->getAssetBrowserPanel()->favoritesFile();
+    };
     // Un arrêt brutal, dans un Studio d'essai lancé pour cela.
     // Les deux façons de tomber : une adresse interdite, une vérification qui échoue.
     dbg["fault"] = [](const std::string& kind) {
@@ -701,7 +829,10 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         };
         ImGui::AddContextHook(ImGui::GetCurrentContext(), &hook);
     };
-    dbg["recover"] = [app] { app->recover(); };
+    // Les textes que montre l'interface : demander, laisser passer deux images, lire.
+    dbg["read_text"] = [] { TestHooks::readText(); };
+    dbg["shown_text"] = [] { return TestHooks::shownText(); };
+    dbg["recover"] = [app](sol::optional<bool> wanted) { wanted.value_or(true) ? app->recover() : app->ignoreRecovery(); };
     dbg["is_running"] = [app] { return app->isRunning(); };
     // Renomme un nœud comme l'inspecteur.
     dbg["rename"] = [](const std::string& from, const std::string& to) {
@@ -735,18 +866,24 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         if (const sol::optional<std::string> take = t["take"]) job.take = std::make_shared<const Take>(Take::read(*take));
         return app->getExporter().start(*app->getEngine(), job);
     };
-    // Rejoue depuis un battement comme un export : pas fixe de 1/30 s, horloges des effets remises à zéro. Deux passages
-    // identiques donnent la même image. Sans battement : retour au direct.
+    // Rejoue depuis un battement comme un export : pas fixe de 1/30 s, horloges des effets remises à zéro, sans attendre
+    // l'écran. Deux passages identiques donnent la même image. Sans battement : retour au direct.
     dbg["replay"] = [app](sol::optional<double> beat, sol::optional<int> perSecond) {
         auto& engine = *app->getEngine();
         if (beat) {
-            engine.setOfflineMode(std::clamp(perSecond.value_or(30), 1, 240));
+            engine.playFixed(std::clamp(perSecond.value_or(30), 1, 240));
             auto* time = RootTimeNode::instance();
             time->startAt(*beat);
             engine.startEffects(time->getTotalTime());
-        } else engine.setOnlineMode();
+        } else engine.playLive();
         app->getTimelinePanel()->setPaused(!beat);
     };
+    dbg["table_problem"] = [](const std::string& file) { return HdrChain::tableProblem(file); };
+    // Une estimation du tempo, comme si le premier détecteur venait de l'entendre.
+    dbg["hear_tempo"] = [](float bpm) {
+        if (const auto& all = Animator::instance()->nodesOf<BeatDetectorNode>(); !all.empty()) all.front()->getOutputs().at("bpm")->setValue(bpm);
+    };
+    dbg["replaying"] = [app] { return app->getEngine()->isOfflineMode(); };
     dbg["export_total"] = [app] { return app->getExporter().getTotal(); };
     dbg["ffmpeg"] = [] { return VideoEncoder::findFFmpeg(); };
     dbg["export_stop"] = [app] { app->getExporter().stop(*app->getEngine()); };
@@ -830,6 +967,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         }
         return missing;
     };
+    dbg["font_size"] = [] { return ImGui::GetStyle().FontSizeBase; };
     dbg["user_folder"] = [](const std::string& name) { return UserPaths::documentsDir(name).generic_string(); };
     dbg["setting"] = [app](const std::string& name, float value) {
         auto settings = SettingsManager::instance().get();
@@ -907,7 +1045,11 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         out["cues"] = timeline.cueMarkers.size();
         out["loop"] = timeline.loopRegion.active;
         out["tool"] = static_cast<int>(view->getToolbar().getTool());
+        out["full_screen"] = app->isFullScreen();
         out["gizmo_target"] = view->getGizmo()->hasTarget();
+        out["gizmo_node"] = view->getGizmo()->getNode() ? view->getGizmo()->getNode()->getName() : std::string();
+        out["gizmo_dragging"] = view->getGizmo()->isDragging();
+        out["fps"] = view->isFpsCaptured();
         out["gizmo_keyboard"] = view->getGizmo()->isInKeyboardMode();
         out["trigger_page"] = app->getPerformanceModePanel()->getCurrentTriggerPage();
         out["midi_learn"] = MidiLearnManager::instance().isLearning();
@@ -922,9 +1064,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         j["keyBindings"][node] = SDL_GetKeyFromName(key.c_str());
         app->getEffectRackPanel()->fromJson(j);
     };
-    // Choisit une image clé, ou crée d'abord sa piste : select_keyframe(noeud, entrée, rang).
-    dbg["select_keyframe"] = [app](const std::string& node, const std::string& port, int index) {
-        app->getTimelinePanel()->selectKeyframe(node, port, index);
+    // Choisit une image clé, ou crée d'abord sa piste : select_keyframe(noeud, entrée, rang). Avec un dernier rang : toutes jusqu'à lui.
+    dbg["select_keyframe"] = [app](const std::string& node, const std::string& port, int index, sol::optional<int> last) {
+        app->getTimelinePanel()->selectKeyframe(node, port, index, last.value_or(index));
+    };
+    dbg["quantize"] = [app](float grid) { app->getTimelinePanel()->quantize(grid); };
+    // Attend un contenu `patience` secondes au plus, comme bbfx.assets.download sans fonction ; rend le chemin et l'erreur.
+    dbg["asset_wait"] = [](const std::string& url, const std::string& hash, int patience) {
+        std::string error;
+        const std::string path = AssetManifest::downloadToCache(url, hash, error, patience);
+        return std::tuple{path, error};
     };
     dbg["keyframe_beats"] = [app](const std::string& node, const std::string& port) {
         std::vector<float> beats;
@@ -947,6 +1096,11 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         e.drop.windowID = window();
         e.drop.data = dropped.c_str();
         SDL_PushEvent(&e);
+    };
+    // La question affichée par-dessus tout le reste : le nom de sa fenêtre, vide s'il n'y en a pas.
+    dbg["question"] = [] {
+        const auto* window = ImGui::GetTopMostPopupModal();
+        return std::string(window ? window->Name : "");
     };
     dbg["popup_open"] = [] { return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel); };
     dbg["performance_mode"] = [app](sol::optional<bool> on) {
@@ -1002,11 +1156,16 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["card_patience"] = [app](int seconds) { app->getTools().cards().patience = std::chrono::seconds(seconds); };
     dbg["channel"] = [app](sol::this_state lua) {
         const auto& channel = app->getChannel();
-        return sol::state_view(lua).create_table_with("open", channel.isOpen(), "port", channel.port(), "key", channel.key(), "file", channel.file().string(),
+        return sol::state_view(lua).create_table_with("open", channel.isOpen(), "port", channel.port(), "key", channel.key(), "file", channel.file().string(), "own", channel.ownFile().string(),
                                                       "pictures", channel.pictures().string(), "journal", channel.journalFile().string(), "visitors", channel.visitors());
     };
     installAssistantHooks(dbg, app);
     installCameraHooks(dbg, app);
+    addLightHooks(lua, dbg, *app);
+    addDmxHooks(lua, dbg);
+    addFixtureHooks(lua, dbg);
+    addLayerHooks(lua, dbg);
+    addFieldHooks(lua, dbg, app);
 
     // Image de la fenêtre entière, panneaux compris, prise à la prochaine image dessinée.
     dbg["window_shot"] = [](const std::string& path) { sWindowShot = path; };
@@ -1041,8 +1200,25 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         message.status = static_cast<uint8_t>(status);
         std::vector<uint8_t> bytes{message.status, static_cast<uint8_t>(data1), static_cast<uint8_t>(data2)};
         bytes.resize(message.size());
-        it->second(elapsed, bytes);
+        (*it->second)(elapsed, bytes);
         return true;
+    };
+    // Cet appareil bat à ce tempo jusqu'à l'appel suivant ; 0 l'arrête. Rend l'instant de son premier temps (`dbg.steady`).
+    dbg["midi_beat"] = [](int port, double bpm) {
+        const auto now = [] { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); };
+        sMidiBeat.reset();
+        const auto it = sMidi.receivers.find(port);
+        if (bpm <= 0.0 || it == sMidi.receivers.end()) return 0.0;
+        sMidiBeat = std::make_unique<TestMidiBeat>();
+        const double step = 60.0 / bpm / 24.0, first = now() + 0.05;
+        sMidiBeat->thread = std::thread([receive = it->second, stop = &sMidiBeat->stop, now, step, first] {
+            (*receive)(1.0, {MidiMessage::Start});       // après un silence
+            for (int i = 0; !*stop; ++i) {
+                if (const double left = first + i * step - now(); left > 0.0) SDL_DelayPrecise(static_cast<Uint64>(left * 1.0e9));
+                (*receive)(step, {MidiMessage::Clock});
+            }
+        });
+        return first;
     };
     dbg["midi_sent"] = [] { return sol::as_table(std::exchange(sMidi.sent, {})); };
     dbg["midi_device"] = [](int id) { return MidiDeviceManager::instance()->getInputDeviceName(id); };
@@ -1052,6 +1228,10 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     dbg["midi_bindings_json"] = [](sol::optional<std::string> text) {
         if (text) MidiLearnManager::instance().fromJson(nlohmann::json::parse(*text));
         return MidiLearnManager::instance().toJson().dump();
+    };
+    // « Load Mapping Preset », sans le menu : annulable.
+    dbg["midi_replace"] = [](const std::string& text) {
+        changeBindings(trLater("Load Mapping Preset"), MidiLearnManager::read(nlohmann::json::parse(text)));
     };
     // Un entier OSC : bbfx.osc.send n'envoie que des décimaux.
     dbg["osc_send_int"] = [](int port, const std::string& address, int value) {
@@ -1154,6 +1334,12 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
     };
     // Les entrées que montre le graphe pour un nœud, et les bornes d'une entrée.
     dbg["shown_pins"] = [app](const std::string& name) { return sol::as_table(app->getNodeEditorPanel()->shownInputs(name)); };
+    dbg["shown_names"] = [app](const std::string& name) { return sol::as_table(app->getNodeEditorPanel()->shownNames(name)); };
+    dbg["group_titles"] = [app] {
+        std::vector<std::string> titles;
+        for (const auto& group : app->getNodeEditorPanel()->getNodeGroups()) titles.push_back(NodeEditorPanel::shownTitle(group));
+        return sol::as_table(titles);
+    };
     dbg["input_range"] = [](const std::string& name, const std::string& port) {
         const auto* node = findNode(name);
         const auto range = node ? node->inputRange(port) : std::pair{0.0f, 0.0f};
@@ -1253,10 +1439,25 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         return SDL_PushEvent(&e);
 #endif
     };
+    /// Les paires d'écrans que **Bords fondus automatiques** relie : `{ { numéro, x, y, large, haut }, … }`, dans cet ordre.
+    dbg["blend_pairs"] = [&lua](const sol::table& given) {
+        std::vector<OutputManager::Screen> screens;
+        for (std::size_t i = 1; i <= given.size(); ++i) {
+            const sol::table s = given[i];
+            screens.push_back({s[1], SDL_Rect{s[2], s[3], s[4], s[5]}});
+        }
+        auto pairs = lua.create_table();
+        for (const auto& pair : OutputManager::sideBySide(screens)) pairs.add(lua.create_table_with("a", pair.slotA, "b", pair.slotB));
+        return pairs;
+    };
     dbg["calibrating"] = [app] { return app->getWarpWizard().isActive() ? app->getWarpWizard().getNumClicked() : -1; };
     dbg["output_state"] = [app](int id) {
         const auto* slot = app->getEngine()->getOutputManager()->getSlot(id);
-        return slot ? slot->toJson().dump() : std::string();
+        if (!slot) return std::string();
+        auto state = slot->toJson();
+        state["warp"] = slot->shownWarp().toJson();         // ce qui se voit, nœuds compris
+        state["blend"] = slot->shownBlend().toJson();
+        return state.dump();
     };
 
     // ── Timeline ───────────────────────────────────────────────────────
@@ -1314,8 +1515,20 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         Keyframe keyframe;
         keyframe.beat = beat;
         keyframe.value = value;
-        CommandManager::instance().execute(std::make_unique<AddKeyframeCommand>(
-            &timeline.getAutomation(), static_cast<int>(lane - lanes.begin()), keyframe));
+        timeline.edit(std::make_unique<AddKeyframeCommand>(&timeline.getAutomation(), static_cast<int>(lane - lanes.begin()), keyframe));
+    };
+
+    // Valeurs des images clés d'une entrée, dans l'ordre de `keyframe_beats`.
+    dbg["keyframe_values"] = [app](const std::string& node, const std::string& port) {
+        std::vector<float> values;
+        for (const auto& lane : app->getTimelinePanel()->getAutomation().lanes)
+            if (lane.nodeName == node && lane.portName == port)
+                for (const auto& keyframe : lane.keyframes) values.push_back(keyframe.value);
+        return sol::as_table(values);
+    };
+    // Onde écrite dans une piste, comptée depuis 1 : 0 sinus, 1 carré, 2 triangle, 3 dent de scie.
+    dbg["wave"] = [app](int lane, int shape, float start, float beats, int cycles, float amplitude, float offset) {
+        app->getTimelinePanel()->generate({lane - 1, shape, start, beats, amplitude, offset, cycles});
     };
     // Image envoyée aux sorties, et image montrée : les deux portent le même nom.
     dbg["shown_images"] = [app]() {
@@ -1394,7 +1607,8 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
             if (chord.name == name) return std::tuple{chord.startBeat, chord.endBeat};
         return sol::nullopt;
     };
-    dbg["loop_region"] = [app] {
+    dbg["loop_region"] = [app](sol::optional<double> from, sol::optional<double> to) {
+        if (from && to) app->getTimelinePanel()->loopOver(*from, *to);
         const auto& loop = app->getTimelinePanel()->getAutomation().loopRegion;
         return std::tuple{loop.active, loop.startBeat, loop.endBeat};
     };
@@ -1442,10 +1656,11 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         CameraNode::sEditorCameraActive = on;
         app->getViewportPanel()->getCameraController()->setMode(on ? ViewportCameraController::Mode::Editor : ViewportCameraController::Mode::DAGDriven);
     };
-    // Caméra de la vue : distance et centre visé.
+    // Caméra de la vue : distance et centre visé, et si elle suit un objet.
     dbg["camera_state"] = [app, &lua] {
-        const auto orbit = app->getViewportPanel()->getCameraController()->getOrbitState();
-        return lua.create_table_with("distance", orbit.distance, "x", orbit.center.x, "y", orbit.center.y, "z", orbit.center.z);
+        const auto* camera = app->getViewportPanel()->getCameraController();
+        const auto orbit = camera->getOrbitState();
+        return lua.create_table_with("distance", orbit.distance, "x", orbit.center.x, "y", orbit.center.y, "z", orbit.center.z, "locked", camera->getLockTarget() != nullptr);
     };
     // Caméra d'un CameraNode : distance au centre du décor, et inclinaison de l'horizon en degrés.
     dbg["camera_node"] = [&lua](const std::string& name) {
@@ -1463,7 +1678,7 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         if (!gizmo->isInKeyboardMode()) return false;
         gizmo->constrainAxis(axis);
         gizmo->handleMouseMove(0.5f, 0.5f, dx, dy, false);
-        gizmo->confirmKeyboardTransform();
+        gizmo->settle();
         return true;
     };
     // Vue 3D : place à l'écran d'un point du décor, et point du décor où un dépôt fait là poserait un objet.
@@ -1519,8 +1734,17 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         const auto* panel = ImGui::FindWindowByName(name.c_str());
         return panel && panel->WasActive && panel->InnerClipRect.Contains({x, y});
     };
+    // Range un panneau en onglet à côté d'un autre, ou à une place déjà rendue ; sans rien, le détache. Rend la place qu'il avait.
+    dbg["dock"] = [app](const std::string& panel, sol::optional<std::string> beside, sol::optional<unsigned> place) {
+        const auto placeOf = [](const std::string& name) { const auto* found = ImGui::FindWindowByName(name.c_str()); return found ? found->DockId : ImGuiID{0}; };
+        const ImGuiID before = placeOf(panel), after = beside && !beside->empty() ? placeOf(*beside) : place.value_or(0);
+        app->later([panel, after] { ImGui::DockBuilderDockWindow(panel.c_str(), after); });
+        return before;
+    };
     dbg["hold_shift"] = [](bool down) { ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, down); };
-    dbg["mouse"] = [](float x, float y, bool down) { sMouse = {x, y, down, 120}; };
+    // Bouton 0 (gauche) d'office, 1 pour le droit.
+    dbg["mouse"] = [](float x, float y, bool down, sol::optional<int> button) { sMouse = {x, y, down, 120, button.value_or(0)}; };
+    dbg["type_text"] = [](const std::string& text) { ImGui::GetIO().AddInputCharactersUTF8(text.c_str()); };      // au champ qui a la main
     dbg["mouse_wheel"] = [](float steps) { ImGui::GetIO().AddMouseWheelEvent(0.0f, steps); };
     // Position de la souris et fenêtre survolée, telles que l'interface les a vues à cette image.
     dbg["mouse_state"] = [] {
@@ -1585,6 +1809,9 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
         editor->autoLayoutNodes(list);
         return true;
     };
+    dbg["select_link"] = [app](const std::string& from, const std::string& out, const std::string& to, const std::string& in) {
+        return app->getNodeEditorPanel()->selectLink(from, out, to, in);
+    };
     dbg["node_rect"] = [app](const std::string& name, sol::this_state lua) -> std::optional<sol::table> {
         float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
         const auto* editor = app->getNodeEditorPanel();
@@ -1597,6 +1824,127 @@ void TestHooks::install(sol::state& lua, StudioApp* app) {
                 if (pos.name == name) return {true, pos.x, pos.y};
         return {false, 0.0f, 0.0f};
     };
+
+    // ── OSC : paquets bruts, file d'attente et port tenu par un autre ──
+    dbg["osc_send_raw"] = [](int port, const std::string& bytes) {
+        return ArtnetInput::sendRaw("127.0.0.1", port, std::vector<uint8_t>(bytes.begin(), bytes.end()));
+    };
+    dbg["osc_waiting"] = [](int port) { return static_cast<int>(OscReceiver::waiting(port)); };
+    dbg["udp_port_hold"] = [](int port) {       // 0 le rend
+        static std::unique_ptr<UdpServer> sHeld;
+        sHeld.reset();
+        if (port <= 0) return true;
+        sHeld = std::make_unique<UdpServer>();
+        return sHeld->start(port);
+    };
+
+    // ── Réseau et MIDI ─────────────────────────────────────────────────
+    // Les entrées d'essai refusent de s'ouvrir, comme prises par un autre programme.
+    dbg["midi_refuse"] = [](bool on) { sMidi.refuse = on; };
+    dbg["midi_steady_name"] = [](const std::string& name) { return MidiDriver::steadyName(name); };
+    // Ce que le show partagé garde dans les réglages ; avec un texte, le relit.
+    dbg["link_settings"] = [app](const sol::optional<std::string>& text) {
+        auto& link = app->getSharedShow().getLink();
+        if (text) link.fromJson(nlohmann::json::parse(*text));
+        return link.toJson().dump();
+    };
+    // Celui qui mène ne donne plus l'heure, la liaison restant ouverte.
+    dbg["link_hush"] = [app](bool on) { app->getSharedShow().getLink().hush(on); };
+    // L'accueil d'un serveur est-il acceptable ?
+    dbg["greeting_read"] = [](const std::string& line) { return Visitor::parse(line).has_value(); };
+    // La sortie du morceau : la fermer (« off »), ou faire comme si l'on venait de la brancher (« plugged ») ou de la
+    // débrancher (« unplugged »). Rend vrai si elle est ouverte.
+    dbg["speaker"] = [](sol::optional<std::string> what) {
+        auto& player = Music::instance().getPlayer();
+        if (what == "off") player.close();
+        if (what == "plugged" || what == "unplugged") {
+            SDL_Event event{};
+            event.type = what == "plugged" ? SDL_EVENT_AUDIO_DEVICE_ADDED : SDL_EVENT_AUDIO_DEVICE_REMOVED;
+            if (auto* ids = SDL_GetAudioPlaybackDevices(nullptr)) {
+                for (const auto* id = ids; *id; ++id)
+                    if (const char* name = SDL_GetAudioDeviceName(*id); name && player.getDevice() == name) event.adevice.which = *id;
+                SDL_free(ids);
+            }
+            SDL_PushEvent(&event);
+        }
+        return player.isOpen();
+    };
+    // Sorties son de ce PC. Avec un nom, choisit celle du morceau ; un nom vide rend celle du système.
+    dbg["music_device"] = [](sol::optional<std::string> name) {
+        if (name) Music::instance().getPlayer().setDevice(*name);
+        return sol::as_table(MusicPlayer::devices());
+    };
+    // Appuie sur un bouton ou une case d'un panneau, d'après son libellé anglais. `inside` : la ligne où il est.
+    dbg["push_item"] = [](const std::string& panel, const std::string& item, sol::optional<std::string> inside) {
+        const auto* window = ImGui::FindWindowByName(trLabel(panel).c_str());
+        if (!window) return false;
+        ImGuiID at = window->ID;
+        if (inside) at = ImGui::GetIDWithSeed(inside->c_str(), nullptr, at);
+        ImGui::ActivateItemByID(ImGui::GetIDWithSeed(trLabel(item).c_str(), nullptr, at));
+        return true;
+    };
+    // Le cadenas de la liste des objets, annulable. Rend l'état du nœud, après l'avoir changé si on le demande.
+    dbg["ui_lock"] = [](const std::string& name, sol::optional<bool> toggle) {
+        if (toggle.value_or(false)) toggleNodesLocked({name});
+        const auto* node = findNode(name);
+        return node && node->isLocked();
+    };
+    // Les cinq barres de niveau du mode Performance, de l'infra à l'air.
+    dbg["level_bars"] = [app] {
+        const auto& bars = app->getPerformanceModePanel()->getLevels();
+        return sol::as_table(std::vector<float>(bars.begin(), bars.end()));
+    };
+    // Place du plan des surfaces à l'écran : x, y, largeur, hauteur.
+    dbg["surface_plan"] = [app] {
+        const auto at = app->getSurfaceEditorPanel()->getPlanRect();
+        return std::make_tuple(at.x, at.y, at.z, at.w);
+    };
+    // Set Editor : enregistrer dans un fichier, et choisir où la liste est gardée ; sans argument, à sa place habituelle.
+    dbg["set_save"] = [app](const std::string& path) { return app->getSetEditorPanel()->saveSet(path); };
+    dbg["set_keep"] = [app](sol::optional<std::string> path) { app->getSetEditorPanel()->keepIn(path.value_or(UserPaths::settingsFile("set.json").string())); };
+    // Les gestes des boutons du plan des surfaces, et le plan en JSON.
+    dbg["surface_add"] = [app](float x, float y, float w, float h) { app->getSurfaceEditorPanel()->addZone(x, y, w, h); };
+    dbg["surface_reset"] = [app] { app->getSurfaceEditorPanel()->removeAllZones(); };
+    dbg["surface_background"] = [app](const std::string& path) { app->getSurfaceEditorPanel()->setPicture(path); };
+    dbg["surface_json"] = [app] { return app->getSurfaceMap()->toJson().dump(); };
+    // Donne une action à un pad comme le fait son menu ; un texte vide l'efface.
+    dbg["trigger_give"] = [app](int page, int idx, const std::string& action) {
+        auto& panel = *app->getPerformanceModePanel();
+        panel.give(panel.getTriggerPages().at(static_cast<std::size_t>(page)).at(static_cast<std::size_t>(idx)), action, action);
+    };
+    // Matières écrites dans l'essai : le texte d'un fichier .material.
+    dbg["material_script"] = [](std::string script) {
+        Ogre::DataStreamPtr stream(new Ogre::MemoryDataStream(script.data(), script.size(), false, true));
+        Ogre::MaterialManager::getSingleton().parseScript(stream, Ogre::RGN_DEFAULT);
+    };
+    // Pose un contenu, ou un nœud de cette sorte, sur un objet, comme le fait un dépôt.
+    dbg["content_add"] = [app](const std::string& type, const std::string& value, sol::optional<std::string> object) { app->addContent(type, value, object.value_or("")); };
+    // Un coup du bouton Tap, à cet instant du morceau.
+    dbg["music_tap"] = [app](double seconds) { app->getMusicPanel().tap(seconds); };
+    // Taille d'une texture connue d'OGRE ; rien si elle n'existe pas.
+    dbg["texture_size"] = [](const std::string& name) -> std::tuple<unsigned, unsigned> {
+        const auto texture = Ogre::TextureManager::getSingleton().getByName(name, Ogre::RGN_AUTODETECT);
+        return {texture ? texture->getWidth() : 0u, texture ? texture->getHeight() : 0u};
+    };
+    // Un dossier de plus où chercher images et shaders, le temps de l'essai.
+    dbg["resource_folder"] = [](const std::string& folder) { Ogre::ResourceGroupManager::getSingleton().addResourceLocation(folder, "FileSystem", "essais"); };
+    // Instantané des valeurs dans un accord, comme « Prendre un instantané », et mot écrit sur un pad.
+    dbg["chord_capture"] = [app](const std::string& chord) { app->getPerformanceModePanel()->captureChordSnapshot(chord); };
+    dbg["trigger_label"] = [app](int page, int idx) { return app->getPerformanceModePanel()->getTriggerPages().at(static_cast<std::size_t>(page)).at(static_cast<std::size_t>(idx)).label; };
+    // Le Rack attend une touche pour ce nœud, comme **K** ; attend-il encore quelque chose ?
+    dbg["rack_learn_key"] = [app](const std::string& node) { app->getEffectRackPanel()->learnKey(node); };
+    dbg["rack_learning"] = [app] { return app->getEffectRackPanel()->isLearning(); };
+    // Exécute une ligne dans la console et rend ce qu'elle a écrit en dernier.
+    /// Exécute une ligne dans la console à l'image suivante : l'essai qui la demande tient déjà Lua. Sans argument, ce qu'elle a écrit en dernier.
+    dbg["console_run"] = [app](const sol::optional<std::string>& line) {
+        if (line) app->later([app, line = *line] {
+            app->getConsolePanel()->addLog("");
+            app->getConsolePanel()->executeCommand(line);
+        });
+        return app->getConsolePanel()->lastLine();
+    };
+    // Un texte tel qu'il s'écrit dans une adresse.
+    dbg["in_address"] = [](const std::string& text) { return inAddress(text); };
 }
 
 } // namespace bbfx

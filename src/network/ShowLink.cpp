@@ -2,9 +2,11 @@
 #include "../core/Language.h"
 #include "Secret.h"
 #include "../core/Version.h"
+#include "../light/DmxSocket.h"
 
 #include <cmath>
 #include <iostream>
+#include <utility>
 
 namespace bbfx {
 
@@ -82,7 +84,11 @@ bool ShowLink::lead() {
 bool ShowLink::openPorts() {
     mServer = std::make_unique<TcpServer>(kPort, kMostGuests + 4, TcpServer::ALL_INTERFACES);
     mServer->reportVisits(true);
-    return mServer->start() && mClockServer.start(kClockPort, firstWord(mVersion) + ' ' + std::to_string(kPort) + ' ' + mIdentity + ' ' + mName);
+    return mServer->start() && startClock();
+}
+
+bool ShowLink::startClock() {
+    return mClockServer.start(kClockPort, firstWord(mVersion) + ' ' + std::to_string(kPort) + ' ' + mIdentity + ' ' + mName);
 }
 
 void ShowLink::cut(bool on) {
@@ -92,6 +98,13 @@ void ShowLink::cut(bool on) {
     for (const auto& [client, guest] : mGuests) mDoor->leave(client);
     mGuests.clear();
     if (!on) openPorts();
+}
+
+void ShowLink::hush(bool on) {
+    if (mRole != Role::Leader) return;
+    mClockServer.stop();
+    if (on || !startClock()) return;
+    for (const auto& [client, guest] : mGuests) mClockServer.setKey(client, mDoor->sessionKey(client));
 }
 
 std::vector<ShowLink::Guest> ShowLink::getGuests() const {
@@ -158,7 +171,7 @@ void ShowLink::pollLeader() {
         const auto reading = message.kind == TcpServer::Kind::Arrived ? mDoor->arrive(message.clientId, message.address)
                                                                      : mDoor->read(message.clientId, message.text);
         if (!reading.answer.empty()) mServer->send(message.clientId, reading.answer);
-        if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, reading.why));
+        if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, spokenRefusal(reading.why)));
         if (reading.close) mServer->disconnect(message.clientId);
         if (!reading.text) continue;
         const auto line = nlohmann::json::parse(*reading.text, nullptr, false);
@@ -214,12 +227,14 @@ void ShowLink::look(bool on) {
 
 void ShowLink::join(const std::string& address, const std::string& code) {
     stop();
-    mAddress = address;
+    const auto place = light::readEndpoint(address, static_cast<std::uint16_t>(kPort));
+    if (!place) return fail(tr("This is not a network address"));
+    mAddress = place->address();
     mTypedCode = plain(code);
     mRole = Role::Follower;
     mStep = Step::Greeting;
     mError.clear();
-    mClient.start(address, kPort);
+    mClient.start(mAddress, kPort);
 }
 
 void ShowLink::pollFollower() {
@@ -244,7 +259,9 @@ void ShowLink::pollFollower() {
         }
         if (mStep == Step::Greeting) {
             const auto greeting = Visitor::parse(event.text);
-            if (!greeting) return give(event.text.rfind("NO ", 0) == 0 ? trWith("Refused: {}.", event.text.substr(3)) : tr("This address does not lead a BBFx show."));
+            if (!greeting) return give(event.text.rfind("NO ", 0) == 0 ? trWith("Refused: {}.", spokenRefusal(event.text.substr(3)))
+                                       : event.text == TcpServer::TOO_MANY ? tr("Too many PCs are connected to the one that leads. Try again in a moment.")
+                                       : tr("This address does not lead a BBFx show."));
             if (greeting->version != mVersion) return give(trWith("This PC runs BBFx {}, the show runs {}. Install the same version on both.", mVersion, greeting->version));
             mLeaderId = greeting->identity;
             // Après une première entrée, la clé échangée suffit : le code peut avoir changé.
@@ -256,7 +273,7 @@ void ShowLink::pollFollower() {
         } else if (mStep == Step::Key) {
             if (!mVisitor.settle(event.text)) {
                 const std::string why = mVisitor.getRefusal();
-                if (mByCode) return give(why == "wrong key" ? tr("Wrong code.") : trWith("Refused: {}.", why));
+                if (mByCode) return give(why == "wrong key" ? tr("Wrong code.") : trWith("Refused: {}.", spokenRefusal(why)));
                 mLeaders.erase(mLeaderId);
                 if (onFriends) onFriends();
                 return give(tr("The leader no longer knows this PC. Type its code."));
@@ -284,13 +301,21 @@ void ShowLink::pollFollower() {
                 mSearch.stop();
                 news(trWith("Following {}", mLeaderName));
             } else if (const auto clock = line.find("clock"); clock != line.end() && clock->is_object()) {
-                mHeard = Told{clock->value("beat", 0.0), clock->value("at", 0.0), clock->value("bpm", 0.0), clock->value("playing", false),
-                              {clock->value("section", ""), clock->value("start", 0.0)}};
+                const Told told{clock->value("beat", 0.0), clock->value("at", 0.0), clock->value("bpm", 0.0), clock->value("playing", false),
+                                {clock->value("section", ""), clock->value("start", 0.0)}};
+                if (mClock.isSet()) {
+                    mHeard = told;
+                    mNext.reset();
+                } else {
+                    mNext = told;
+                }
             } else if (onOrder) {
                 onOrder(line);
             }
         }
     }
+    // Le meneur répond quatre fois par seconde, même pendant un chargement : trois secondes de silence, le câble est parti.
+    if (mLinked && mClock.isSet() && mClock.getSilence() > 3.0) mClient.drop();
     if (mLinked && LinkClock::now() - mReportedAt > 1.0) {
         mReportedAt = LinkClock::now();
         say({{"state", {{"error", mReported}, {"trip", mClock.getRoundTrip()}}}});
@@ -298,9 +323,15 @@ void ShowLink::pollFollower() {
 }
 
 std::optional<OutsideClock::Now> ShowLink::now() {
-    // Coupé, il continue sur sa lancée : dernier tempo, dernière heure commune.
-    if (mRole != Role::Follower || !mHeard || mHeard->bpm <= 0.0 || !(mClock.isSet() || (mWasLinked && mClock.getOffset() != 0.0))) return std::nullopt;
-    const double since = LinkClock::now() + mClock.getOffset() - mHeard->at;
+    if (mRole != Role::Follower) return std::nullopt;
+    // Coupé, il continue sur sa lancée : dernier tempo, dernière heure commune. Au retour, l'ancienne heure garde son ancien
+    // écart jusqu'à ce que le nouveau soit connu : l'autre PC a pu redémarrer, et son horloge avec lui.
+    if (mClock.isSet()) {
+        mShift = mClock.getOffset();
+        if (mNext) mHeard = std::exchange(mNext, std::nullopt);
+    }
+    if (!mShift || !mHeard || mHeard->bpm <= 0.0) return std::nullopt;
+    const double since = LinkClock::now() + *mShift - mHeard->at;
     const auto here = mHeard->section.name.empty() || !onSection ? std::nullopt : onSection(mHeard->section.name);
     const double shift = here ? *here - mHeard->section.start : 0.0;
     const double beat = mHeard->beat + shift + (mHeard->playing ? since * mHeard->bpm / 60.0 : 0.0);
@@ -319,6 +350,8 @@ void ShowLink::stop() {
     mDoor.reset();
     mGuests.clear();
     mHeard.reset();
+    mNext.reset();
+    mShift.reset();
     mLinked = mWasLinked = false;
     mCode.clear();
     mLeaderName.clear();
@@ -331,19 +364,25 @@ void ShowLink::poll() {
 }
 
 nlohmann::json ShowLink::toJson() const {
-    const auto list = [](const std::map<std::string, Friend>& all) {
+    const auto list = [this](const char* key, const std::map<std::string, Friend>& all) {
         nlohmann::json out = nlohmann::json::array();
         for (const auto& [id, one] : all)
             if (const auto kept = secret::lock(one.root); !kept.empty()) out.push_back({{"id", id}, {"name", one.name}, {"key", kept}});
+        if (const auto shut = mShut.find(key); shut != mShut.end())
+            for (const auto& one : shut->second)
+                if (!all.contains(one.value("id", ""))) out.push_back(one);
         return out;
     };
-    return {{"identity", mIdentity}, {"followers", list(mFriends)}, {"leaders", list(mLeaders)}};
+    return {{"identity", mIdentity}, {"host", hostName()}, {"followers", list("followers", mFriends)}, {"leaders", list("leaders", mLeaders)}};
 }
 
 void ShowLink::fromJson(const nlohmann::json& j) {
     if (!j.is_object()) return;
+    // Des réglages copiés d'un autre PC : la même identité sur deux PC les ferait se chasser l'un l'autre.
+    if (const auto host = j.value("host", std::string()); !host.empty() && host != hostName()) return;
     if (const auto id = j.value("identity", ""); id.size() == 16) mIdentity = id;
-    const auto read = [&j](const char* key, std::map<std::string, Friend>& all) {
+    mShut.clear();
+    const auto read = [this, &j](const char* key, std::map<std::string, Friend>& all) {
         all.clear();
         const auto list = j.find(key);
         if (list == j.end() || !list->is_array()) return;
@@ -351,6 +390,7 @@ void ShowLink::fromJson(const nlohmann::json& j) {
             if (!one.is_object()) continue;
             const std::string root = secret::unlock(one.value("key", "")), id = one.value("id", "");
             if (root.size() == 32 && !id.empty()) all[id] = {one.value("name", ""), root};
+            else if (!id.empty() && secret::isLocked(one.value("key", ""))) mShut[key].push_back(one);
         }
     };
     read("followers", mFriends);
@@ -360,6 +400,7 @@ void ShowLink::fromJson(const nlohmann::json& j) {
 void ShowLink::forgetAll() {
     mFriends.clear();
     mLeaders.clear();
+    mShut.clear();
     if (onFriends) onFriends();
 }
 

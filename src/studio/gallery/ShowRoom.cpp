@@ -7,7 +7,9 @@
 #include "../commands/CommandManager.h"
 #include "../commands/LinkCommands.h"
 #include "../nodes/SceneNode.h"
+#include "../panels/PanelText.h"
 #include "../panels/ScoreTrack.h"
+#include "../PresetLoader.h"
 #include "../ToastSystem.h"
 #include "../../audio/Music.h"
 #include "../../bindings/LuaJson.h"
@@ -17,12 +19,13 @@
 #include "../../core/Transport.h"
 #include "../../core/UserPaths.h"
 
-#include <imgui.h>
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <iostream>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -36,6 +39,11 @@ constexpr float kMusicPatience = 12.0f;             // au-delà, le show commenc
 constexpr const char* kHouseTrack = "resources/pack/music/regie.ogg";
 
 std::string stem(const std::string& path) { return std::filesystem::path(path).stem().string(); }
+
+/// Le nom d'un projet livré, dans la barre de titre.
+std::string heading(const Content& content) {
+    return trWith(content.kind == Content::Kind::Show ? trLater("show: {}") : content.kind == Content::Kind::Template ? trLater("template: {}") : trLater("demo: {}"), content.title);
+}
 
 /// Liens qui partent d'une sortie de ce type de nœud.
 int linksFrom(const std::string& type, const std::set<std::string>& ports, const std::string& target = "") {
@@ -78,8 +86,13 @@ ShowRoom::ShowRoom(StudioApp& app, sol::state& lua) : mApp(app), mLua(lua), mGal
     actions.listen = [this] { listen(); };
     actions.tour = [this] { tour(); };
     actions.showcase = [this] { showcase(); };
-    actions.newProject = [this] { mApp.leaveProject([this] { mApp.newProject(); mGallery.show(false); }); };
-    actions.openProject = [this](const std::string& path) { mApp.leaveProject([this, path] { if (mApp.loadProject(path)) mGallery.show(false); }); };
+    actions.newProject = [this] { mApp.leaveProject([this] { mApp.setPerformanceMode(false); mApp.newProject(); mGallery.show(false); }); };
+    actions.openProject = [this](const std::string& path) {
+        mApp.leaveProject([this, path] {
+            mApp.setPerformanceMode(false);
+            if (mApp.loadProject(path)) mGallery.show(false);
+        });
+    };
     actions.openFile = [this] {
         mApp.later([this] { if (const auto path = mApp.chooseFile(false); !path.empty()) mGallery.actions.openProject(path); });
     };
@@ -91,14 +104,19 @@ ShowRoom::ShowRoom(StudioApp& app, sol::state& lua) : mApp(app), mLua(lua), mGal
         SettingsManager::instance().save();
     };
 
-    mGuide.onShowPanel = [this](const std::string& name) {
-        mApp.showPanel(name, true);
-        mApp.later([name] { ImGui::SetWindowFocus(name.c_str()); });
+    mGuide.onShowPanel = [this](const std::string& place) {
+        const auto name = place.substr(0, place.find('/'));
+        static const std::map<std::string, LightsPanel::Tab> kTabs = {{"Lights/Rig", LightsPanel::Tab::rig}, {"Lights/DMX map", LightsPanel::Tab::map}, {"Lights/Boxes", LightsPanel::Tab::boxes}};
+        if (const auto tab = kTabs.find(place); tab != kTabs.end()) mApp.getLightsPanel().show(tab->second);
+        const auto* window = ImGui::FindWindowByName(StudioApp::windowOf(name).c_str());
+        const bool closed = !window || !window->WasActive;
+        mApp.bringForward(name);
+        return closed;
     };
+    mGuide.onHidePanel = [this](const std::string& name) { mApp.showPanel(name, false); };
     mGuide.onShowNodes = [this](const std::vector<std::string>& nodes) {
-        mApp.showPanel("Node Editor", true);
+        mApp.bringForward("Node Editor");
         mApp.getNodeEditorPanel()->showNodes({nodes.begin(), nodes.end()});
-        ImGui::SetWindowFocus("Node Editor");
     };
 }
 
@@ -115,6 +133,9 @@ void ShowRoom::play(const Content& content) {
 }
 
 void ShowRoom::prepare(Content content) {
+    // Le projet que l'essai remplace, à rouvrir si l'on garde l'effet. D'un essai à l'autre, c'est toujours le même.
+    if (!mTrial || !mApp.mProjectPath.empty()) mBefore = mApp.mProjectPath;
+    mTrial = true;
     Transport::instance().setPaused(true);
     mGallery.show(false);
     mGuide.close();
@@ -123,6 +144,7 @@ void ShowRoom::prepare(Content content) {
     mError.clear();
     mFramesBefore = 3;
     mNext = std::move(content);
+    mByEar = false;
     mStaged = true;
     mBare = true;
     mStill = 0.0f;
@@ -135,10 +157,11 @@ void ShowRoom::openNext() {
     mStart = mEnd = 0.0;
     mRepeats = false;
     bool opened = false;
-    if (content.kind == Content::Kind::Show || content.kind == Content::Kind::Example) {
+    mOpening = true;
+    if (content.kind != Content::Kind::Scene && content.kind != Content::Kind::Effect) {
         // Sans personne aux commandes, un show joué en direct se donne une partition.
         mLua["bbfx"]["unattended"] = mShowcase;
-        opened = mApp.openSceneScript(content.file, (content.kind == Content::Kind::Show ? "show: " : "demo: ") + content.title);
+        opened = mApp.openSceneScript(content.file, heading(content));
         mLua["bbfx"]["unattended"] = false;
         if (content.live && !mShowcase) mBare = false;      // celui-là se joue : ses commandes sont là d'emblée
         else if (const auto& sections = Score::instance().sections; !sections.empty()) mEnd = sections.back().start() + sections.back().length();
@@ -146,6 +169,7 @@ void ShowRoom::openNext() {
         opened = openAlone(content);
         mRepeats = true;
     }
+    mOpening = false;
     if (!opened) {
         mError = trWith("\"{}\" cannot be opened", content.title);
         // La vitrine ne s'arrête pas pour un show abîmé, sauf s'ils le sont tous.
@@ -154,9 +178,20 @@ void ShowRoom::openNext() {
         return;
     }
     mFailures = 0;
+    if (std::exchange(mByEar, false)) hear();
     Transport::instance().setPaused(true);
     mWaiting = true;
     mWaited = 0.0f;
+}
+
+/// Le micro prend la place du morceau livré : un morceau qui joue passerait avant lui.
+void ShowRoom::hear() {
+    auto& music = Music::instance();
+    music.unload();
+    music.setLive(true);
+    const auto why = music.getLiveError();
+    ToastSystem::instance().toast(why.empty() ? std::string(tr("BBFx listens to the microphone. Keys 1 to 8: the scenes.")) : trWith("No microphone: {}", why),
+                                  why.empty() ? ToastSeverity::Info : ToastSeverity::Warning, 8.0f);
 }
 
 bool ShowRoom::openAlone(const Content& content) {
@@ -218,6 +253,20 @@ void ShowRoom::leaveStage() {
     mGallery.show(true);
 }
 
+void ShowRoom::forget() {
+    if (mOpening) return;
+    mGuide.close();             // ses pages parlent du projet qui part
+    mNext.reset();
+    mTrial = false;
+    if (!mStaged) return;
+    mWaiting = mStaged = mShowcase = mRepeats = false;
+    mStart = mEnd = 0.0;
+    mTitle.clear();
+    mAbout.clear();
+    mApp.setPerformanceMode(false);
+    mApp.setFullScreen(false);
+}
+
 void ShowRoom::finish() {
     if (mRepeats) raise();
     else if (mShowcase) skip(1);
@@ -259,9 +308,29 @@ void ShowRoom::toggleControls() {
 }
 
 void ShowRoom::add(const Content& content) {
-    Debugger::queuePreset(content.key);
+    if (mTrial && mApp.mProjectPath.empty() && !mApp.isModified()) {       // rien n'a été fait dans l'essai
+        mApp.later([this, content, before = mBefore] {
+            if (before.empty() || !mApp.loadProject(before)) mApp.newProject();
+            addHere(content);
+        });
+        return;
+    }
+    addHere(content);
+}
+
+void ShowRoom::addHere(const Content& content) {
+    mAdded.emplace(Debugger::queuePreset(content.key), content.title);
     mGallery.show(false);
-    ToastSystem::instance().toast(trWith("{} is in your project", content.title), ToastSeverity::Info, 4.0f);
+}
+
+void ShowRoom::tellAdded() {
+    std::erase_if(mAdded, [](const auto& one) {
+        const auto* made = PresetLoader::find(one.first);
+        if (made && made->state == PresetLoader::State::Pending) return false;
+        if (made && made->state == PresetLoader::State::Loaded)
+            ToastSystem::instance().toast(trWith("{} was added to the open project. Space: play.", one.second), ToastSeverity::Info, 6.0f);
+        return true;
+    });
 }
 
 void ShowRoom::listen() {
@@ -269,6 +338,7 @@ void ShowRoom::listen() {
         if (const auto* live = mGallery.getContents().find(Content::Kind::Show, "regie")) {
             mShowcase = false;
             prepare(*live);
+            mByEar = true;
         }
     });
 }
@@ -279,6 +349,7 @@ void ShowRoom::compose(const std::string& track) {
     mApp.leaveProject([this, track] {
         mApp.newProject();
         mComposing = track;
+        mAway = false;
         mError.clear();
         Music::instance().load(track);
         mGallery.show(GalleryPanel::Page::Music);
@@ -287,6 +358,7 @@ void ShowRoom::compose(const std::string& track) {
 
 void ShowRoom::followComposition() {
     if (mComposing.empty()) return;
+    mAway |= !mGallery.isShown();
     auto& music = Music::instance();
     const std::string name = stem(mComposing);
     const auto stop = [this] { mComposing.clear(); mGallery.setProgress("", 0.0f); };
@@ -321,7 +393,14 @@ void ShowRoom::followComposition() {
     const sol::protected_function write = mLua.safe_script("return require('gallery').compose").get<sol::protected_function>();
     auto made = write(track);
     if (!made.valid()) return mApp.reportUnopened(name, luaErrorText(made));
-    if (!mApp.openSceneTable(made.get<sol::table>(), file, name)) return;
+    const sol::table document = made.get<sol::table>();
+    // La galerie a été quittée pendant l'écoute : on a pu travailler, la question se pose.
+    if (mAway) mApp.leaveProject([this, document, file, name] { stageWritten(document, file, name); });
+    else stageWritten(document, file, name);
+}
+
+void ShowRoom::stageWritten(const sol::table& document, const std::string& file, const std::string& name) {
+    if (!mApp.openSceneTable(document, file, name)) return;
     mTitle = name;
     mAbout = trLater("Written by BBFx for this track.");
     mShowcase = mRepeats = false;
@@ -340,28 +419,40 @@ void ShowRoom::followComposition() {
 
 void ShowRoom::explain(const Content& content) {
     mApp.leaveProject([this, content] {
-        const bool show = content.kind == Content::Kind::Show;
-        if (!mApp.openSceneScript(content.file, (show ? "show: " : "demo: ") + content.title)) return;
-        mGallery.show(false);
-        mGuide.close();
-        if (!show) return;      // une démo technique s'explique dans sa description
-        Transport::instance().rewind();
-        Transport::instance().setPaused(true);
-        for (const char* panel : {"Node Editor", "Timeline", "Viewport", "Inspector"}) mApp.showPanel(panel, true);
-        std::vector<GuidePage> pages;
-        pages.push_back({content.title, tr(content.about) + "\n\n" + tr("This is the real project, the one you have just seen: press Space to play it, stop it anywhere, change what you like. The original stays safe."), {}, ""});
-        if (!Score::instance().sections.empty())
-            pages.push_back({tr("The score"), tr("Each colored band at the top of the Timeline is a section: it names a scene, the way it comes in, and its camera shots. "
-                             "The curves below move the settings from bar to bar. Double-click a section to jump there."), {}, "Timeline"});
-        for (const auto& group : content.groups) pages.push_back({tr(group.title), tr(group.comment), group.nodes, ""});
-        int number = 0;
-        for (const auto& one : content.tries) pages.push_back({trWith("Try it, {}", ++number), tr(one.text), one.nodes, ""});
-        mGuide.open(content.title, std::move(pages));
+        mApp.setPerformanceMode(false);
+        present(content);
     });
+}
+
+void ShowRoom::openTemplate(const std::string& name) { present(Contents::readTemplate(mLua, name)); }
+
+void ShowRoom::present(const Content& content) {
+    if (!mApp.openSceneScript(content.file, heading(content))) return;
+    mGallery.show(false);
+    if (!content.isExplained()) return;     // une démo technique s'explique dans sa description
+    const bool show = content.kind == Content::Kind::Show;
+    Transport::instance().rewind();
+    Transport::instance().setPaused(show);  // un modèle joue tout de suite : ses lampes bougent
+    for (const char* panel : {"Node Editor", "Timeline", "Viewport", "Inspector"}) mApp.showPanel(panel, true);
+    std::vector<GuidePage> pages;
+    pages.push_back({content.title, tr(content.about) + "\n\n" + tr(show ? "This is the real project, the one you have just seen: press Space to play it, stop it anywhere, change what you like. The original stays safe."
+                                                                       : "It plays already: Space stops it, and starts it again. Change what you like, the original stays safe."), {}, ""});
+    for (const auto& step : content.guide) {
+        pages.push_back({tr(step.title), tr(step.text), step.nodes, step.panel});
+        pages.back().atOnce = !step.panel.empty();
+    }
+    if (!Score::instance().sections.empty())
+        pages.push_back({tr("The score"), tr("Each colored band at the top of the Timeline is a section: it names a scene, the way it comes in, and its camera shots. "
+                         "The curves below move the settings from bar to bar. Double-click a section to jump there."), {}, "Timeline"});
+    for (const auto& group : content.groups) pages.push_back({tr(group.title), tr(group.comment), group.nodes, ""});
+    int number = 0;
+    for (const auto& one : content.tries) pages.push_back({trWith("Try it, {}", ++number), tr(one.text), one.nodes, ""});
+    mGuide.open(content.title, std::move(pages));
 }
 
 void ShowRoom::tour() {
     mApp.leaveProject([this] {
+        mApp.setPerformanceMode(false);
         mApp.newProject();
         mGallery.show(false);
         for (const char* panel : {"Node Editor", "Timeline", "Viewport", "Inspector", "Preset Browser"}) mApp.showPanel(panel, true);
@@ -382,6 +473,7 @@ void ShowRoom::tour() {
                          tr("Shake the camera"), [run] {
                              const std::string music = firstNode("MusicNode"), camera = firstNode("ShotNode");
                              if (!music.empty() && !camera.empty()) run(std::make_unique<CreateLinkCommand>(music, "kick", camera, "shake"));
+                             else ToastSystem::instance().toast(tr("Add a scene first: go back one step"), ToastSeverity::Info, 5.0f);
                          }});
         pages.push_back({tr("Put a video on an object"), tr("Any video can dress any object. Select an object, then drop a video file on the window: MP4, MOV and WebM are converted for you.\n\n"
                          "The link goes from 'material_ready' of the video to 'material_source' of the object."), {}, "Asset Browser",
@@ -413,11 +505,15 @@ void ShowRoom::tour() {
 void ShowRoom::update(float dt) {
     mGallery.update(dt);
     const bool exporting = mApp.getExporter().isExporting();
-    if (mExporting && !exporting && mApp.getExporter().getError().empty()) ++mExports;
+    if (const auto& exporter = mApp.getExporter(); mExporting && !exporting && exporter.getError().empty() && exporter.getFrameCount() == exporter.getTotal()) ++mExports;
     mExporting = exporting;
     followComposition();
+    tellAdded();
 
-    if (mNext && --mFramesBefore <= 0) openNext();
+    if (mNext) {            // jusque-là, le temps et la fin sont encore ceux du précédent
+        if (--mFramesBefore <= 0) openNext();
+        return;
+    }
     if (!mStaged) return;
     if (mWaiting) {
         const auto& music = Music::instance();
@@ -461,7 +557,7 @@ void ShowRoom::drawPicture() {
         if (const ImTextureID image = mApp.getEngine()->getRenderTextureID()) ImGui::Image(image, view->Size);
         const bool paused = Transport::instance().isPaused();
         const float alpha = paused ? 1.0f : std::clamp((kTitleFor - mStill) / kFade, 0.0f, 1.0f);
-        if (alpha > 0.0f) drawTitle(paused ? "PAUSED" : "", alpha);
+        if (alpha > 0.0f) drawTitle(paused ? tr("PAUSED") : "", alpha);
         else ImGui::SetMouseCursor(ImGuiMouseCursor_None);
     }
     ImGui::End();
@@ -480,10 +576,17 @@ void ShowRoom::drawTitle(const char* above, float alpha) {
     float y = bottom - ImGui::GetTextLineHeight();
     text(left, y, shade(190, 0.8f), mShowcase ? tr("Esc  stop      Left, Right  other show      Space  pause") : tr("Esc  back to the gallery      F5  controls      Space  pause"));
     y -= ImGui::GetTextLineHeight() * 1.6f;
-    if (!mAbout.empty()) text(left, y, shade(225, 0.95f), tr(mAbout.c_str()));
-    ImGui::PushFont(nullptr, base * 3.6f);
+    const float room = view->Size.x * 0.91f;
+    if (!mAbout.empty()) text(left, y, shade(225, 0.95f), fitText(tr(mAbout.c_str()), room).c_str());
+    // Un titre long se dessine plus petit, jusqu'à la moitié ; au-delà, il est coupé.
+    float size = base * 3.6f;
+    ImGui::PushFont(nullptr, size);
+    const float wide = ImGui::CalcTextSize(mTitle.c_str()).x;
+    ImGui::PopFont();
+    if (wide > room) size = std::max(base * 1.8f, size * room / wide);
+    ImGui::PushFont(nullptr, size);
     y -= ImGui::GetTextLineHeight() * 1.12f;
-    text(left, y, shade(255, 1.0f), mTitle.c_str());
+    text(left, y, shade(255, 1.0f), fitText(mTitle, room).c_str());
     ImGui::PopFont();
     if (*above) text(left, y - ImGui::GetTextLineHeight() * 1.2f, IM_COL32(0, 229, 229, static_cast<int>(255.0f * alpha)), above);
 }

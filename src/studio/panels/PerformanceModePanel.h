@@ -3,14 +3,18 @@
 #include <vector>
 #include <array>
 #include <functional>
+#include <list>
 #include <map>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <imgui.h>
 #include <sol/forward.hpp>
 #include "../DagSnapshot.h"
+#include "../LightRig.h"
 #include <nlohmann/json.hpp>
 #include "../ZoneSnapshot.h"
+#include "LightDeskBar.h"
 
 namespace Ogre { class Camera; }
 namespace bbfx { class StudioEngine; class SurfaceMap; class OutputManager; class CompoundCommand; }
@@ -29,6 +33,8 @@ struct FaderInput {
 /// Performance Mode (F5): fullscreen viewport, trigger grid, faders, VU meters, BPM overlay, panic.
 class PerformanceModePanel {
 public:
+    /// Vrai si une piste de la timeline conduit cette entrée en ce moment.
+    std::function<bool(const std::string& node, const std::string& port)> isDriven;
     explicit PerformanceModePanel(sol::state& lua);
 
     /// `beside` : largeur laissée libre à droite, pour une fenêtre posée à côté.
@@ -46,7 +52,8 @@ public:
     void setRecordingState(bool rec, float beat) { mIsRecording = rec; mCurrentBeat = beat; }
 
     /// À chaque image, mode Performance affiché ou non : macros, presets attendus et fondu A/B.
-    void update(float beat);
+    /// `played` : battements joués par cette image, zéro en pause.
+    void update(float beat, float played);
 
     /// Mémorise la scène comme état de repos, celui que PANIC rend (OBJ-353-501).
     void captureRest();
@@ -86,16 +93,13 @@ private:
     static std::string midiSource(const MidiLearnTarget& target);
     static void toggleFaderLearn(int index);
     void writeFader(const FaderSlot& fader, bool record);
-    static FaderInput faderInput(AnimationNode& node, const std::string& port, float value);
     /// Entrées d'un nœud qu'on a envie de pousser en direct.
     static std::vector<FaderInput> mainInputs(AnimationNode& node);
-    static void assign(FaderSlot& fader, const std::string& node, const FaderInput& input);
     RecordValueCb mRecordValueCb;
     bool mIsRecording = false;
     float mCurrentBeat = 0.0f;
 
-    float mRMS = 0.0f;
-    float mBands[3] = {}; // low, mid, high
+    std::array<float, 5> mBands{};      ///< les barres de niveau, de l'infra à l'air, de 0 à 1
 
     struct TriggerSlot {
         std::string label;
@@ -106,6 +110,8 @@ private:
         std::vector<int> presetInstances; // copies de presets chargées par ce déclencheur
         std::vector<std::string> macroActions; // v3.2.5: multi-action sequence (empty = single action)
         bool held = false;      // tenu par un contrôleur
+        bool mine = false;      // allumé par l'appui en cours sur ce pad : lui seul l'éteint quand on le lâche
+        int drawn = -1;         // dernière image d'ImGui où il a été dessiné
         PortValues before;      // valeurs que ce pad a remplacées, rendues au deuxième appui
     };
 
@@ -113,22 +119,30 @@ private:
     struct MacroRunner {
         std::vector<std::string> pendingActions;
         int currentIndex = 0;
-        float targetBeat = 0.0f;
+        float left = 0.0f;          // battements à attendre avant la ligne suivante
         bool running = false;
         int page = -1, slot = -1;   // déclencheur qui a lancé la macro
+        LightRig::By by = LightRig::By::person;     // et qui l'a pressé
         void start(const std::vector<std::string>& actions, int fromPage, int fromSlot) {
             page = fromPage;
             slot = fromSlot;
             pendingActions = actions;
             currentIndex = 0;
             running = true;
-            targetBeat = 0.0f;
+            left = 0.0f;
+            by = LightRig::instance().getBy();
         }
         void cancel() { running = false; pendingActions.clear(); currentIndex = 0; }
     };
     MacroRunner mMacroRunner;
 
 public:
+    LightDeskBar& getLightDesk() { return mLightDesk; }
+    /// Pose ces actions sur les pads libres, de la page montrée puis des suivantes, et en ajoute une s'il le faut : un projet neuf a sa
+    /// première page pleine. Un seul Ctrl+Z les retire. Rend la page où se trouve la première, comptée depuis 1, et la montre.
+    int putOnFreePads(const std::vector<std::string>& actions);
+    bool isOnPad(const std::string& action) const;          ///< sur n'importe quelle page
+
     // Auto-assign (v3.2.5)
     void autoAssignFaders(const std::vector<std::string>& nodeNames);
     /// Auto-assign all DAG nodes' heuristic ports to empty faders
@@ -140,35 +154,48 @@ private:
     int mWheelSelection = 0;
     std::vector<int> mWheelInstances;   ///< copies chargées par la roue, que PANIC retire
     void renderPresetWheel();
+    LightDeskBar mLightDesk;
+    void lightMenu(TriggerSlot& trig);
+    /// Un pad qui rend compte d'un état le montre à chaque image, d'où que vienne le geste.
+    void followStates();
     std::vector<std::array<TriggerSlot, 16>> mTriggerPages;
     int mCurrentTriggerPage = 0;
 
     /// Presets demandés dont on attend l'arrivée pour leur donner des faders.
     std::vector<int> mAwaitedPresets;
     void followAwaitedPresets();
+    void press(TriggerSlot& trig, bool pressed);
+    void strike(TriggerSlot& trig);                     // l'appui sur un pad qui n'est pas « Momentary »
+    static bool isLight(const TriggerSlot& trig);       // il commande le pupitre, et rien d'autre
     void activateTrigger(TriggerSlot& trig);
     void deactivateTrigger(TriggerSlot& trig);
 
     std::function<void()> mPanicFn;
-    void advanceMacro();
+    void advanceMacro(float played);
 
     DagSnapshot mRestSnapshot;      ///< état de repos, vide tant qu'aucune scène n'est chargée
+    bool mFadeAtRest = false;       ///< le fondu était allumé quand le repos a été relevé, à la place mRestFade
+    float mRestFade = 0.0f;
 
     // Chord snapshots: chord name → DAG state
     std::map<std::string, DagSnapshot> mChordSnapshots;
+    std::vector<std::string> mChordOrder;       ///< accords allumés, dans l'ordre où ils sont venus
+    void leaveChord(const std::string& name);
 
     // Zone snapshots: chord name → zone warp/blend + camera state (v3.4 Lot O)
     std::map<std::string, ZoneSnapshot> mChordZoneSnapshots;
-    /// Surfaces telles qu'elles étaient juste avant que le spectacle les déplace.
-    ZoneSnapshot mRestZoneSnapshot;
-    bool mZonesMoved = false;
+    /// Surfaces et caméra telles qu'elles étaient avant que le spectacle les déplace, une fois par scène touchée ; vide : rien n'a bougé.
+    std::list<ZoneSnapshot> mRestZones;
     struct Stage {
         SurfaceMap* map = nullptr;
         OutputManager* outputs = nullptr;
         Ogre::Camera* camera = nullptr;
         explicit operator bool() const { return map != nullptr; }
     };
-    Stage stage() const;
+    /// Les surfaces, et la caméra de cette scène ; un nom vide : celle du décor commun.
+    Stage stage(const std::string& scene) const;
+    /// Le repos de cette scène, relevé la première fois qu'on y touche.
+    const ZoneSnapshot& restOf(const std::string& scene);
     void moveZones(const ZoneSnapshot& a, const ZoneSnapshot& b, float t);
     void restZones();
 
@@ -187,20 +214,19 @@ private:
     float mAppliedPos = -1.0f;  ///< dernière position posée sur la scène (-1 : à reposer)
     bool mCrossfadeActive = false;
     void captureSide(FadeSide& side, const FadeSide& other);
-    void advanceCrossfade();
+    void advanceCrossfade(float played);
     void applyCrossfade();
 
     /// Tout ce que le spectacle a changé : de quoi annuler un PANIC.
     struct LiveState {
         DagSnapshot dag;
-        ZoneSnapshot zones, restZones;
-        bool zonesMoved = false;
+        std::list<ZoneSnapshot> zones, restZones;
         std::vector<std::array<std::pair<bool, std::vector<int>>, 16>> triggers;
-        std::vector<std::string> chords;
+        std::vector<std::string> chords, chordOrder;
         std::vector<int> wheel;
         FadeSide sides[2];
         float crossfade = 0.0f;
-        bool crossfadeActive = false;
+        bool crossfadeActive = false, fadeAtRest = false;
     };
     LiveState liveState() const;
     void backToRest();
@@ -209,7 +235,7 @@ private:
     std::vector<int> livePresets() const;
     // Auto-crossfade
     bool mAutoFading = false;
-    float mAutoStartBeat = 0.0f;
+    float mAutoDone = 0.0f;         ///< battements joués depuis le début du fondu
     float mAutoDurationBeats = 4.0f;
     float mAutoStartPos = 0.0f;
     float mAutoTargetPos = 1.0f;
@@ -225,12 +251,15 @@ private:
 public:
     /// Emplacement de chaque élément dessiné à la dernière image : x0, y0, x1, y1 en pixels.
     const std::vector<std::pair<std::string, ImVec4>>& getLayout() const { return mLayout; }
+    const std::array<float, 5>& getLevels() const { return mBands; }
 
 public:
 
     /// Un contrôleur pousse un fader (0 à 1) ou appuie sur un pad de la page affichée.
     void moveFader(int index, float part);
     void holdTrigger(int slot, bool pressed);
+    /// Fin d'image : un pad tenu à la souris qui n'est plus dessiné (page tournée, mode Performance quitté) est lâché.
+    void letGo();
 
     /// Chord snapshot management (for ChordSystem → DagSnapshot connection)
     void captureChordSnapshot(const std::string& chordName);
@@ -245,11 +274,8 @@ public:
     void captureChordZoneSnapshot(const std::string& chordName, const SurfaceMap& map, const Ogre::Camera* cam);
     void applyChordZoneSnapshot(const std::string& chordName);
     void removeChordZoneSnapshot(const std::string& chordName);
-    /// Vrai si l'accord a une scène de surfaces à appliquer.
-    bool hasChordZoneSnapshot(const std::string& chordName) const {
-        const auto it = mChordZoneSnapshots.find(chordName);
-        return it != mChordZoneSnapshots.end() && !it->second.empty();
-    }
+    /// Vrai si l'accord a une scène à rappeler ; sans zone, il reste la caméra.
+    bool hasChordZoneSnapshot(const std::string& chordName) const { return mChordZoneSnapshots.count(chordName) > 0; }
     /// Exécute l'action d'un pad ou de la timeline. Rend le numéro du preset demandé, ou 0.
     int executeTriggerAction(const std::string& action);
     bool isChordActive(const std::string& name) const;
@@ -257,6 +283,10 @@ public:
     void renameNode(const std::string& from, const std::string& to);
     /// L'accord change de nom sur la timeline : ses clichés et les pads qui l'appellent suivent.
     void renameChord(const std::string& from, const std::string& to);
+    /// Une section change de nom : les pads et les macros qui y mènent suivent.
+    void renameSection(const std::string& from, const std::string& to);
+    /// Un look de lumière change de nom : les pads qui le rappellent suivent.
+    void renameLook(const std::string& from, const std::string& to);
     void setEngine(StudioEngine* engine) { mCurrentEngine = engine; }
     auto& getChordZoneSnapshots() { return mChordZoneSnapshots; }
     const auto& getChordZoneSnapshots() const { return mChordZoneSnapshots; }
@@ -287,6 +317,9 @@ public:
     /// Au clavier : passe au fader voisin, ou pousse le fader choisi d'une part de sa course.
     void chooseFader(int step) { mChosenFader = (mChosenFader + step + 8) % 8; }
     void nudgeFader(float part);
+    /// La course et la valeur d'une entrée, telles qu'un fader les prend, et le fader qui la prend.
+    static FaderInput faderInput(AnimationNode& node, const std::string& port, float value);
+    static void assign(FaderSlot& fader, const std::string& node, const FaderInput& input);
     auto& getFaders() { return mFaders; }
     const auto& getFaders() const { return mFaders; }
     auto& getWheelPresets() { return mWheelPresets; }
@@ -296,7 +329,7 @@ public:
     void setCrossfadePos(float pos) { mCrossfadePos = pos; mCrossfadeActive = true; }
     void startAutoCrossfade(float beats) {
         mAutoFading = true; mAutoDurationBeats = beats;
-        mAutoStartBeat = mCurrentBeat; mAutoStartPos = mCrossfadePos;
+        mAutoDone = 0.0f; mAutoStartPos = mCrossfadePos;
         mAutoTargetPos = (mCrossfadePos < 0.5f) ? 1.0f : 0.0f;
         mCrossfadeActive = true;
     }
@@ -326,6 +359,12 @@ public:
     void loadPresetOnSide(bool sideB, const std::string& preset);
     /// Clic sur un déclencheur : l'allume, ou l'éteint s'il l'est déjà.
     void clickTrigger(int page, int slot);
+    /// Un pad de scène ou de section se lance à chaque appui : il n'a rien à éteindre.
+    static bool launches(const TriggerSlot& trig);
+    /// Ce que montre un pad qui rend compte d'un état (accord, scène, section, lumière) ; rien pour les autres.
+    std::optional<bool> shownState(const TriggerSlot& trig) const;
+    /// Donne une autre action à un pad, qui rend d'abord ce qu'il tenait ; une scène ou une lumière reste comme elle est.
+    void give(TriggerSlot& trig, const std::string& action, const std::string& label);
     void setCurrentTriggerPage(int page) {
         if (page >= 0 && page < static_cast<int>(mTriggerPages.size())) mCurrentTriggerPage = page;
     }

@@ -37,6 +37,7 @@ public:
 
     bool isLive() const { return mLive; }       ///< c'est le micro qu'on entend
     bool isHeard() const { return mHeard; }     ///< quelque chose est écouté
+    bool isRecalled() const { return mRecalled.size() == kBands; }      ///< c'est le micro d'une prise qu'on réentend
 
     /// Remplace l'écoute par un son donné ; vide : reprend l'écoute (essais).
     void imitate(std::vector<float> samples, int sampleRate);

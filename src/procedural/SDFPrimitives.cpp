@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
 #include <vector>
 
 #include "ManualMesh.h"
@@ -121,6 +122,7 @@ std::string SDFPrimitives::toMesh(const std::string& meshName,
                                          float x1, float y1, float z1,
                                          int resolution) {
     if (meshName.empty() || !field || resolution < 2) return {};
+    if (resolution > 256) throw std::runtime_error("sdf.toMesh: the resolution goes up to 256");      // au-delà, des gigaoctets
     float dx = (x1 - x0) / resolution;
     float dy = (y1 - y0) / resolution;
     float dz = (z1 - z0) / resolution;

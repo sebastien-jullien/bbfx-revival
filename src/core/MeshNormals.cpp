@@ -15,7 +15,7 @@ namespace bbfx {
 
 namespace {
 
-constexpr std::array<std::string_view, 3> kTurned = {"cube.mesh", "geosphere4500.mesh", "geosphere8000.mesh"};
+constexpr std::array<std::string_view, 4> kTurned = {"cube.mesh", "geosphere4500.mesh", "geosphere8000.mesh", "star3d.mesh"};
 
 /// Les sommets d'un modèle ou d'une de ses parties, avec les faces qui s'y rapportent.
 struct Skin {
@@ -88,6 +88,21 @@ float agreementOf(const std::vector<Skin>& skins) {
     return whole > 0.0f ? sum / whole : std::numeric_limits<float>::quiet_NaN();
 }
 
+/// Les sommets d'origine. Ceux ajoutés depuis, à une couture d'image, reprennent la normale du sommet de même place.
+std::vector<unsigned char> restored(const Skin& skin, const std::vector<unsigned char>& before) {
+    if (before.size() > skin.bytes.size() || before.size() % skin.stride) return {};
+    auto bytes = skin.bytes;
+    std::copy(before.begin(), before.end(), bytes.begin());
+    const std::size_t known = before.size() / skin.stride;
+    for (std::size_t i = known; i < skin.count; ++i)
+        for (std::size_t k = 0; k < known; ++k)
+            if (skin.at(skin.place, k) == skin.at(skin.place, i)) {
+                std::memcpy(bytes.data() + i * skin.stride + skin.normal, before.data() + k * skin.stride + skin.normal, sizeof(float) * 3);
+                break;
+            }
+    return bytes;
+}
+
 } // namespace
 
 MeshNormals& MeshNormals::instance() {
@@ -110,7 +125,7 @@ void MeshNormals::straighten(bool on) {
         if (before == mBefore.end()) continue;
         const auto skins = skinsOf(mesh);
         for (std::size_t i = 0; i < std::min(skins.size(), before->second.size()); ++i)
-            if (skins[i].bytes.size() == before->second[i].size()) skins[i].buffer->writeData(0, before->second[i].size(), before->second[i].data());
+            if (auto bytes = restored(skins[i], before->second[i]); !bytes.empty()) skins[i].buffer->writeData(0, bytes.size(), bytes.data());
     }
     if (!on) mBefore.clear();
 }

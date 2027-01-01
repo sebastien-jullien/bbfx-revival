@@ -20,7 +20,7 @@ public:
     ~VideoSlicerNode() override = default;
 
     void update() override;
-    void restartAt(double seconds) override { mInternalPlayhead = 0.0f; mCarry = static_cast<float>(seconds); }
+    void restartAt(double seconds) override;
     std::string getTypeName() const override { return "VideoSlicerNode"; }
 
     float getInternalPlayhead() const { return mInternalPlayhead; }
@@ -28,7 +28,7 @@ public:
 
 private:
     ParamSpec mSpec;
-    AnimationNode* mPrevClipNode = nullptr;
+    TheoraClipNode* mPrevClipNode = nullptr;
     TheoraClip* mClip = nullptr;
     float mInPoint = 0.0f;
     float mOutPoint = 1.0f;
@@ -40,6 +40,7 @@ private:
     std::string mLastMaterialName;
 
     void resolveClip();
+    void place(float dt);
 };
 
 } // namespace bbfx

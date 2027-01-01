@@ -50,7 +50,6 @@ private:
     OwnedTexture mTexture;
     std::string mName, mShown[3];                               // images reliées en cours : fondue, film, obstacle
     WordPicture mWords;
-    std::string mTold;                                          // erreur de police déjà dite
 
     int mWide = 0, mHigh = 0, mBorders = -1;                    // points de l'encre
     float mShape = 16.0f / 9.0f;

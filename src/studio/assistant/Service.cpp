@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <utility>
@@ -207,11 +208,15 @@ private:
     void keepReply(const Waiting& one) {
         const auto& reply = one.reply;
         mMessages.push_back({{"role", "tool"}, {"tool_call_id", one.asked.id}, {"content", (reply.ok ? "" : reply.code + ": ") + reply.text + (mBlind && !reply.picture.empty() ? "\n[This model cannot read pictures. Use measure instead.]" : "")}});
-        if (reply.picture.empty() || mBlind) return;
+        if (reply.picture.empty()) return;
         // La réponse d'un outil n'est que du texte : la photo suit, comme un message.
-        std::ifstream in(mAccess.pictures / std::filesystem::path(reply.picture).filename(), std::ios::binary);
+        const auto file = mAccess.pictures / std::filesystem::path(reply.picture).filename();
+        std::ifstream in(file, std::ios::binary);
         const std::string bytes(std::istreambuf_iterator<char>(in), {});
-        if (bytes.empty()) return;
+        in.close();
+        std::error_code ec;
+        std::filesystem::remove(file, ec);                      // elle part avec la question suivante : elle n'a plus à rester ici
+        if (mBlind || bytes.empty()) return;
         const auto kind = reply.picture.ends_with(".png") ? "image/png" : "image/jpeg";
         mShown.push_back({{"role", "user"}, {"content", json::array({{{"type", "text"}, {"text", "[Given by BBFx: the picture asked for with " + one.asked.name + "]"}},
                                                                      {{"type", "image_url"}, {"image_url", {{"url", std::string("data:") + kind + ";base64," + secret::base64(bytes)}}}}})}});

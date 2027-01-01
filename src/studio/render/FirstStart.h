@@ -1,5 +1,6 @@
 #pragma once
 
+#include <sol/forward.hpp>
 #include <functional>
 
 namespace sol { class state; }

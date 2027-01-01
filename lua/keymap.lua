@@ -17,11 +17,11 @@ end
 -- Poll all registered bindings
 function Keymap.poll()
     if not keyboard then return end
+    local pressed = {}      -- à part : une touche peut en inscrire une autre
     for keycode, callback in pairs(Keymap.bindings) do
-        if keyboard:wasKeyPressed(keycode) then
-            callback()
-        end
+        if keyboard:wasKeyPressed(keycode) then pressed[#pressed + 1] = callback end
     end
+    for _, callback in ipairs(pressed) do callback() end
 end
 
 -- Convenience: register F-keys for chord state switching
@@ -38,7 +38,7 @@ function Keymap.registerChordStates(chord, sync, keys)
     for keycode, stateIndex in pairs(keys) do
         Keymap.register(keycode, function()
             print("[keymap] Chord state: " .. stateIndex)
-            chord:send(stateIndex, sync, 0, "beat")
+            chord:switch(stateIndex, sync)
         end)
     end
 end

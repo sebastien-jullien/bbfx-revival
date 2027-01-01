@@ -3,6 +3,7 @@
 #include "../core/AnimationNode.h"
 #include "AudioAnalyzer.h"
 #include <deque>
+#include <utility>
 
 namespace bbfx {
 
@@ -24,15 +25,15 @@ public:
 private:
     AudioAnalyzerNode* findAnalyzer() const;
 
-    // Energy history for moving average
-    std::deque<float> mEnergyHistory;
-    static constexpr int HISTORY_SIZE = 43; // ~0.7s at 60fps
+    // Niveaux des 0,7 dernières secondes, avec la durée de chacun : la moyenne ne dépend pas du nombre d'images.
+    std::deque<std::pair<float, float>> mEnergyHistory;
+    double mSpan = 0.0;
+    static constexpr double HISTORY_SECONDS = 0.7;
 
-    // Beat timing for BPM estimation
-    std::deque<float> mBeatTimes; // timestamps of recent beats (seconds)
-    float mTime = 0.0f;
-    float mLastBeatTime = -1.0f;
-    static constexpr float MIN_BEAT_INTERVAL = 0.2f; // 300 BPM max
+    std::deque<float> mBeatTimes;                       // secondes entre deux battements
+    double mTime = 0.0, mLastBeatTime = -1.0;           // en simple précision, l'heure se dégrade après quelques heures
+    static constexpr double MIN_BEAT_INTERVAL = 0.2;    // 300 battements par minute
+    static constexpr double MAX_BEAT_INTERVAL = 1.5;    // 40 : au-delà, c'est un silence
 
     float mCurrentBPM = 0.0f;
 };

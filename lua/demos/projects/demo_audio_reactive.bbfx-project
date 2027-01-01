@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:49Z",
+  "created": "2026-12-31T10:32:15Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -166,7 +167,7 @@
         ],
         "ports": {
           "audio": 0.0,
-          "dt": 0.023356599733233452,
+          "dt": 0.025211000815033913,
           "enabled": 1.0,
           "sensitivity": 0.5
         },
@@ -298,6 +299,9 @@
           "saturation"
         ],
         "outputNames": [],
+        "params": {
+          "scope": "linked"
+        },
         "ports": {
           "brightness": 1.399999976158142,
           "enabled": 1.0,
@@ -408,11 +412,13 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {},
+        "params": {
+          "noise": "smooth"
+        },
         "ports": {
           "density": 5.0,
           "displacement": 0.25,
-          "dt": 0.023356599733233452,
+          "dt": 0.025211000815033913,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.0
@@ -445,6 +451,7 @@
         "params": {
           "enabled": true,
           "rate_zero": "stops",
+          "size_zero": "counts",
           "template": "BBFx/SparkBurst"
         },
         "ports": {
@@ -484,6 +491,7 @@
           "frequency_scale": "log",
           "height": 128,
           "intensity_scale": "db",
+          "low_notes": "wide",
           "width": 256
         },
         "ports": {
@@ -559,7 +567,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:49Z",
+  "modified": "2026-12-31T10:32:15Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -719,5 +727,5 @@
     "bpm": 90.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

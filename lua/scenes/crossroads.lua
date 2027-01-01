@@ -1,7 +1,7 @@
 -- Un réseau de galeries, la nuit : à chaque carrefour, la musique choisit.
 local st, stage = require("show").stage("Crossroads", { about = "A maze of galleries at night: at every crossroads, the music picks the way", colors = { "ember", "neon", "acid", "ice" }, start = { speed = 0.5, light = 0.55, density = 0.4 } })
 stage:add("EnvironmentNode", "outside", { surroundings = "studio_neon", strength = 0.12, ambient = { 0.01, 0.01, 0.014 } })
-stage:add("FogNode", "air", { fog_type = "exp2", density = 0.002, dust = 1.2 })
+stage:add("FogNode", "air", { fog_type = "exp", density = 0.002, dust = 1.2 })
 stage:add("TunnelNode", "gallery", { section = "corridor", second_section = "square", size = 120, ring = 44, length = 34, path = "chance", bend = 0.35, bend_length = 20, fork_every = 40, fork_by = "music", material = "Matter/Wet Asphalt", slabs = "whole picture", slabs_around = 4, gap = 0.03, slab_sound = 0, joints = 1, ahead = 5 })
 -- Une lampe marche devant, une autre reste près de la vue.
 stage:add("LightNode", "torch", { light_type = "point", reach = 330 })

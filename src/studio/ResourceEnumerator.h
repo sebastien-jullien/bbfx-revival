@@ -18,6 +18,8 @@ public:
     static const std::vector<std::string>& listPresets();
     /// Fichier d'un preset : livré (`lua/presets`, `lua/scenes`), sinon enregistré ou écrit par l'utilisateur.
     static std::string presetFile(const std::string& name);
+    /// Ce nom est celui d'une scène de l'utilisateur, écrite ou gardée dans un fichier.
+    static bool isMyScene(const std::string& name);
     /// Le nom sous lequel ce fichier de l'utilisateur se demande.
     static std::string nameOfPreset(const std::string& file);
     /// Où enregistrer un preset : `Documents\BBFx\presets`.
@@ -30,6 +32,8 @@ public:
 
     /// Invalidate all caches (call after resource reload)
     static void invalidateCache();
+    /// Avance à chaque ressource ajoutée ou retirée.
+    static int version();
 };
 
 } // namespace bbfx

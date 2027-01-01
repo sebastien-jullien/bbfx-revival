@@ -6,10 +6,10 @@
 #include <nlohmann/json_fwd.hpp>
 
 #include <atomic>
+#include <future>
 #include <memory>
 #include <mutex>
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace bbfx {
@@ -29,12 +29,14 @@ public:
     /// Charge un fichier. Rend la main aussitôt : `isLoading()` puis `isReady()`.
     void load(const std::string& path);
     void unload();
+    /// Rend tout ce qui appartient au projet : morceau, micro, volume, délai.
+    void reset();
     bool isLoading() const { return mLoading; }
     /// Le morceau peut être joué. Sa carte arrive un peu après la première fois.
     bool isReady() const { return mPlayer.getClip() != nullptr; }
     bool isAnalyzed() const { return mAnalyzed; }
     /// Avancement de l'analyse, de 0 à 1.
-    float getProgress() const { return mProgress.load(std::memory_order_relaxed); }
+    float getProgress() const { return mWork->progress.load(std::memory_order_relaxed); }
     /// Chemin demandé, même si le fichier manque ; vide sans morceau.
     const std::string& getPath() const { return mPath; }
     const std::string& getError() const { return mError; }
@@ -53,6 +55,11 @@ public:
     const TrackMap& getMap() const { return mMap; }
     /// Grille corrigée à la main : tempo, et premier temps en secondes (OBJ-360-114).
     void setGrid(double bpm, double firstBeat);
+    /// Grille corrigée à la main ; un tempo de 0 : celle de l'analyse.
+    struct Grid { double bpm = 0.0, first = 0.0; };
+    Grid getGrid() const { return {mGridBpm, mGridFirst}; }
+    /// Rend une grille relevée par `getGrid`.
+    void putGrid(const Grid& grid);
     /// Double (2) ou divise (0,5) le tempo ; le premier temps reste en place.
     void scaleTempo(double factor) { setGrid(mMap.bpm * factor, mMap.firstBeat); }
     /// Compteur qui avance à chaque changement de morceau ou de carte.
@@ -66,6 +73,10 @@ public:
     /// Arrivée au battement `leave`, la lecture continue à `land` ; `leave` négatif : aucun saut.
     /// Le son le fait de lui-même, l'horloge le suit (Transport).
     void setJump(double leave, double land);
+    /// La lecture a passé le départ prévu sans que le son ait sauté : il était déjà parti vers la carte son.
+    bool missedJump() const { return mPlayer.isPlaying() && !mPlayer.hasJumped(); }
+    /// Avance avec laquelle le son part vers l'oreille, en secondes ; 0 sans morceau.
+    double getLead() const { return isReady() ? mPlayer.getLead() : 0.0; }
     /// Instant du morceau au battement affiché, en secondes, lecture en cours ou non.
     double getSeconds() const { return mSeconds; }
     /// Le morceau s'entend en ce moment (ou s'exporte).
@@ -85,12 +96,13 @@ private:
         bool analyzed = false;
     };
 
-    Music() = default;
+    Music();
     void poll();                        // reprend ce que le fil a fini
+    void regrid();                      // refait la carte en service depuis celle de l'analyse
     static std::string mapFile(const std::string& hash);
 
     MusicPlayer mPlayer;
-    TrackMap mMap;
+    TrackMap mMap, mHeard;              // en service ; telle que l'analyse l'a entendue
     std::string mPath, mHash, mError;
     bool mLive = false;
     std::shared_ptr<AudioCapture> mMicrophone;  // tenu tant que le projet écoute le micro
@@ -102,11 +114,15 @@ private:
     double mGridBpm = 0.0, mGridFirst = 0.0;    // grille corrigée, reposée sur la carte de l'analyse
     unsigned mSeeks = 0, mDrivenRevision = 0;
 
-    std::mutex mMutex;                          // garde mResults
-    std::vector<Loaded> mResults;
-    std::atomic<float> mProgress{0.0f};
-    std::atomic<bool> mCancel{false};
-    std::thread mWorker;
+    /// Un chargement, partagé avec son fil : abandonné, il finit de son côté et personne ne lit ce qu'il donne.
+    struct Work {
+        std::mutex mutex;                       // garde results
+        std::vector<Loaded> results;
+        std::atomic<float> progress{0.0f};
+        std::atomic<bool> cancel{false};
+    };
+    std::shared_ptr<Work> mWork;
+    std::future<void> mWorker;
     void stopWorker();
 
 public:

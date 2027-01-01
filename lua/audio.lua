@@ -59,15 +59,17 @@ function Audio:start(params)
         local rawMid  = (b3 + b4 + b5) / 3.0
         local rawHigh = (b6 + b7) / 2.0
 
-        -- Exponential smoothing
-        low  = low  * SMOOTH + rawLow  * (1.0 - SMOOTH)
-        mid  = mid  * SMOOTH + rawMid  * (1.0 - SMOOTH)
-        high = high * SMOOTH + rawHigh * (1.0 - SMOOTH)
+        -- Exponential smoothing : SMOOTH est ce qui reste après un soixantième de seconde
+        local keep = SMOOTH ^ (self:getInput("dt"):getValue() * 60)
+        low  = low  * keep + rawLow  * (1.0 - keep)
+        mid  = mid  * keep + rawMid  * (1.0 - keep)
+        high = high * keep + rawHigh * (1.0 - keep)
 
         self:getOutput("low"):setValue(low)
         self:getOutput("mid"):setValue(mid)
         self:getOutput("high"):setValue(high)
     end)
+    o._bandNode:addInput("dt")
     o._bandNode:addOutput("low")
     o._bandNode:addOutput("mid")
     o._bandNode:addOutput("high")

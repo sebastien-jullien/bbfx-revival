@@ -1,4 +1,5 @@
 #include "TcpServer.h"
+#include "../core/OwnSocket.h"
 #include <iostream>
 #include <cstring>
 #include <algorithm>
@@ -15,6 +16,7 @@
 #include <fcntl.h>
 #include <errno.h>
 #define closesocket close
+#define SD_SEND SHUT_WR
 #endif
 
 namespace bbfx {
@@ -105,7 +107,7 @@ bool TcpServer::start() {
     }
 
     // Create listening socket
-    mListenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    mListenSocket = ownSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (mListenSocket == INVALID_SOCK) {
         std::cerr << "[TcpServer] Failed to create socket" << std::endl;
         return false;
@@ -153,17 +155,38 @@ void TcpServer::stop() {
     { std::lock_guard<std::mutex> lock(mOutMutex); mOutQueue = {}; }
 }
 
+/// Tout est dit de notre côté. Fermée net, la liaison perdrait ce dernier message si le client écrit encore.
+void TcpServer::leave(SocketType sock) {
+    constexpr std::size_t kLeaving = 32;
+    if (mLeaving.size() >= kLeaving) return closeSocket(sock);
+    ::shutdown(sock, SD_SEND);
+    mLeaving.push_back({sock, std::chrono::steady_clock::now() + std::chrono::seconds(1)});
+}
+
+/// Vide ce que les partants écrivent encore, et ferme quand ils ont fini ou au bout d'une seconde.
+void TcpServer::drain() {
+    std::erase_if(mLeaving, [](Leaving& one) {
+        char buf[4096];
+        int n = 1;
+        for (int i = 0; i < 1024 && n > 0; ++i) n = static_cast<int>(recv(one.socket, buf, sizeof(buf), 0));
+        if ((n > 0 || (n < 0 && wouldBlock())) && std::chrono::steady_clock::now() < one.until) return false;
+        closeSocket(one.socket);
+        return true;
+    });
+}
+
 void TcpServer::acceptClients() {
     for (;;) {
         sockaddr_in from{};
         socklen_t length = sizeof(from);
         SocketType sock = accept(mListenSocket, reinterpret_cast<sockaddr*>(&from), &length);
         if (sock == INVALID_SOCK) return;
+        keepOurs(sock);
         setNonBlocking(sock);
         if (static_cast<int>(mClients.size()) >= mMaxClients) {
-            static const std::string refusal = "error: too many clients\n";
+            static const std::string refusal = std::string(TOO_MANY) + '\n';
             ::send(sock, refusal.data(), static_cast<int>(refusal.size()), 0);
-            closeSocket(sock);
+            leave(sock);
             std::cout << "[TcpServer] Client refused: " << mMaxClients << " already connected" << std::endl;
             continue;
         }
@@ -207,6 +230,12 @@ void TcpServer::queueLines(Client& client) {
             }
         }
         std::lock_guard<std::mutex> lock(mInMutex);
+        if (mInQueue.size() >= MAX_WAITING) {
+            client.outBuffer += "error: too many lines at once\n";
+            client.closing = true;
+            break;
+        }
+        if (!line.empty()) ++client.waiting;
         mInQueue.push({client.id, std::move(line), client.address});
     }
     client.lineBuffer.erase(0, begin);
@@ -214,10 +243,17 @@ void TcpServer::queueLines(Client& client) {
 
 bool TcpServer::receive(Client& client) {
     char buf[4096];
-    for (;;) {
+    // Une part par tour : les autres clients et l'arrêt n'attendent pas. Celle d'un client refusé est plus grande : vidé, il lit pourquoi.
+    for (std::size_t got = 0; mRunning && got < (client.closing ? std::size_t{4096} : std::size_t{64}) * 1024;) {
         const int n = static_cast<int>(recv(client.socket, buf, sizeof(buf), 0));
-        if (n == 0) return false;               // le client est parti
+        if (n == 0) {                           // il a fini d'écrire, pas forcément de lire
+            if (!mWaitAnswers || (client.waiting == 0 && client.outBuffer.empty())) return false;
+            const auto now = std::chrono::steady_clock::now();
+            if (client.until == std::chrono::steady_clock::time_point{}) client.until = now + std::chrono::seconds(2);
+            return now < client.until;
+        }
         if (n < 0) return wouldBlock();         // rien à lire pour l'instant
+        got += static_cast<std::size_t>(n);
         if (client.closing) continue;           // la suite ne compte plus
         client.lineBuffer.append(buf, static_cast<size_t>(n));
         queueLines(client);
@@ -227,6 +263,7 @@ bool TcpServer::receive(Client& client) {
         }
         if (client.closing) client.lineBuffer.clear();
     }
+    return true;
 }
 
 bool TcpServer::flush(Client& client) {
@@ -251,18 +288,24 @@ void TcpServer::listenLoop() {
                 for (auto& client : mClients)
                     if (client.id == msg.clientId) {
                         if (msg.kind == Kind::Left) client.closing = true;
-                        else client.outBuffer += msg.text + "\n";
+                        else {
+                            client.outBuffer += msg.text + "\n";
+                            client.waiting = std::max(0, client.waiting - 1);
+                        }
                     }
             }
         }
 
         for (auto it = mClients.begin(); it != mClients.end(); ) {
-            if (receive(*it) && flush(*it)) { ++it; continue; }
+            const bool here = receive(*it);
+            if (here && flush(*it)) { ++it; continue; }
             std::cout << "[TcpServer] Client " << it->id << " disconnected" << std::endl;
             report(*it, Kind::Left);
-            closeSocket(it->socket);
+            if (here && it->outBuffer.empty()) leave(it->socket);
+            else closeSocket(it->socket);
             it = mClients.erase(it);
         }
+        drain();
         mClientCount.store(static_cast<int>(mClients.size()));
 
         // Sleep briefly to avoid busy-waiting
@@ -270,7 +313,9 @@ void TcpServer::listenLoop() {
     }
 
     for (auto& client : mClients) closeSocket(client.socket);
+    for (auto& one : mLeaving) closeSocket(one.socket);
     mClients.clear();
+    mLeaving.clear();
     mClientCount.store(0);
 }
 

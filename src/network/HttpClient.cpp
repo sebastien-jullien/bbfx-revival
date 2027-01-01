@@ -1,12 +1,15 @@
 #include "network/HttpClient.h"
+#include "core/UserPaths.h"
 #include "core/Version.h"
 
 #include <cctype>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <memory>
 #include <sstream>
 #include <vector>
 
@@ -147,6 +150,7 @@ static size_t headerCb(char* ptr, size_t size, size_t nmemb, void* ud) {
     auto* map = static_cast<std::map<std::string, std::string>*>(ud);
     size_t total = size * nmemb;
     std::string line(ptr, total);
+    if (line.starts_with("HTTP/")) map->clear();        // après un renvoi, seuls comptent ceux de la dernière réponse
     auto colon = line.find(':');
     if (colon != std::string::npos) {
         std::string key   = line.substr(0, colon);
@@ -156,42 +160,42 @@ static size_t headerCb(char* ptr, size_t size, size_t nmemb, void* ud) {
             value.pop_back();
         while (!value.empty() && (value.front() == ' ' || value.front() == '\t'))
             value.erase(value.begin());
+        // Chaque serveur a sa façon de les écrire : rangés en minuscules.
+        for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
         (*map)[key] = value;
     }
     return total;
 }
 
-// La progression et la fin d'un téléchargement passent au fil principal : progressCbLinked pousse une fonction dans
-// la file de HttpClient, atteinte par ProgressLink.
+// La progression et la fin d'un téléchargement passent au fil principal, par la file de HttpClient. Les fonctions
+// données peuvent tenir du Lua : la demande passe d'une file à l'autre sans que le fil du réseau les copie.
 
 namespace detail {
 struct ProgressLink {
-    HttpClient* client;
-    std::function<void(size_t, size_t)> onProgress;
+    std::shared_ptr<HttpDownloadRequest> request;
     std::mutex* mainMtx;
     std::queue<std::function<void()>>* mainQueue;
-    std::atomic<size_t> lastReported{0};
+    size_t lastReported = 0;
 };
 } // namespace detail
 
+/// BBFx se ferme : tout échange en cours s'arrête là où il en est.
+static std::atomic<bool> sStopping{false};
+
+static int stopWhenLeaving(void*, curl_off_t, curl_off_t, curl_off_t, curl_off_t) { return sStopping ? 1 : 0; }
+
 static int progressCbLinked(void* clientp, curl_off_t dltotal, curl_off_t dlnow,
                              curl_off_t /*ult*/, curl_off_t /*uln*/) {
+    if (sStopping) return 1;
     auto* link = static_cast<detail::ProgressLink*>(clientp);
-    if (!link || !link->onProgress) return 0;
-    size_t d = dlnow < 0 ? 0 : size_t(dlnow);
-    size_t t = dltotal < 0 ? 0 : size_t(dltotal);
-    // Throttle: only report every ~256 KB to avoid flooding the main queue.
-    size_t lastReported = link->lastReported.load(std::memory_order_relaxed);
-    if (d - lastReported < (256 * 1024) && (t == 0 || d < t)) return 0;
-    link->lastReported.store(d, std::memory_order_relaxed);
-
-    auto cb = link->onProgress;
-    auto* mtx = link->mainMtx;
-    auto* q = link->mainQueue;
-    if (mtx && q) {
-        std::lock_guard<std::mutex> lk(*mtx);
-        q->push([cb, d, t]() { cb(d, t); });
-    }
+    if (!link->request->onProgress) return 0;
+    const size_t d = dlnow < 0 ? 0 : size_t(dlnow), t = dltotal < 0 ? 0 : size_t(dltotal);
+    // Au plus une nouvelle tous les 256 Ko.
+    if (d - link->lastReported < (256 * 1024) && (t == 0 || d < t)) return 0;
+    if (d == link->lastReported) return 0;
+    link->lastReported = d;
+    std::lock_guard<std::mutex> lk(*link->mainMtx);
+    link->mainQueue->push([kept = link->request, d, t] { kept->onProgress(d, t); });
     return 0;
 }
 
@@ -202,7 +206,10 @@ HttpClient& HttpClient::instance() {
     return inst;
 }
 
+bool HttpClient::sStarted = false;
+
 HttpClient::HttpClient() {
+    sStarted = true;
     curl_global_init(CURL_GLOBAL_DEFAULT);
     mRunning = true;
     mWorker = std::thread([this] { workerLoop(); });
@@ -214,6 +221,7 @@ HttpClient::~HttpClient() {
 }
 
 void HttpClient::shutdown() {
+    sStopping = true;
     {
         std::lock_guard<std::mutex> lk(mWorkerMtx);
         mRunning = false;
@@ -260,6 +268,11 @@ void HttpClient::pumpMainThread() {
     }
 }
 
+void HttpClient::later(std::function<void()> action) {
+    std::lock_guard<std::mutex> lk(mMainMtx);
+    mMainQueue.push(std::move(action));
+}
+
 bool HttpClient::waitIdle(int timeoutSeconds) {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(timeoutSeconds);
     while (mInFlight.load(std::memory_order_acquire) > 0 ||
@@ -286,67 +299,37 @@ static CURL* openWeb() {
     if (!c) return nullptr;
     curl_easy_setopt(c, CURLOPT_PROTOCOLS_STR, "http,https");
     curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 15L);
+    curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+    curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, stopWhenLeaving);
     return c;
 }
 
-static HttpResponse doGetSync(const std::string& url, int timeoutSeconds) {
-    HttpResponse r;
-    CURL* c = openWeb();
-    if (!c) { r.error = "curl_easy_init failed"; return r; }
-    curl_easy_setopt(c, CURLOPT_URL, url.c_str());
-    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(c, CURLOPT_TIMEOUT, long(timeoutSeconds));
-    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeToString);
-    curl_easy_setopt(c, CURLOPT_WRITEDATA,     &r.body);
-    curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
-    curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
-    CURLcode rc = curl_easy_perform(c);
-    if (rc != CURLE_OK) r.error = curl_easy_strerror(rc);
-    long status = 0;
-    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
-    r.status = int(status);
-    r.bytes = r.body.size();
-    curl_easy_cleanup(c);
-    return r;
-}
-
-HttpResponse HttpClient::getSync(const std::string& url, int timeoutSeconds) {
-    return doGetSync(url, timeoutSeconds);
-}
-
-static HttpResponse doMethodBodySync(const std::string& method,
-                                          const std::string& url,
-                                          const std::string& body,
-                                          const std::map<std::string, std::string>& headers,
-                                          int timeoutSeconds) {
+/// Un échange complet avec le Web, sur place. Le corps ne part qu'avec POST et PUT.
+static HttpResponse exchange(const std::string& method, const std::string& url, const std::string& body,
+                             const std::map<std::string, std::string>& headers, int timeoutSeconds) {
     HttpResponse r;
     CURL* c = openWeb();
     if (!c) { r.error = "curl_easy_init failed"; return r; }
     curl_slist* hdrs = nullptr;
     curl_easy_setopt(c, CURLOPT_URL, url.c_str());
-    if (method == "POST") {
+    if (method != "GET") {
         curl_easy_setopt(c, CURLOPT_POST, 1L);
-    } else {
-        curl_easy_setopt(c, CURLOPT_CUSTOMREQUEST, method.c_str());
+        if (method != "POST") curl_easy_setopt(c, CURLOPT_CUSTOMREQUEST, method.c_str());
+        curl_easy_setopt(c, CURLOPT_POSTFIELDS, body.c_str());
+        curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(body.size()));
     }
-    curl_easy_setopt(c, CURLOPT_POSTFIELDS,    body.c_str());
-    curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(body.size()));
     curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-    curl_easy_setopt(c, CURLOPT_TIMEOUT,        long(timeoutSeconds));
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, long(timeoutSeconds));
     curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION,  writeToString);
-    curl_easy_setopt(c, CURLOPT_WRITEDATA,      &r.body);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeToString);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &r.body);
     curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
-    curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-    curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
-    for (const auto& [k, v] : headers) {
-        std::string h = k + ": " + v;
-        hdrs = curl_slist_append(hdrs, h.c_str());
-    }
+    curl_easy_setopt(c, CURLOPT_HEADERDATA, &r.headers);
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "bbfx/" BBFX_VERSION_STRING);
+    for (const auto& [k, v] : headers) hdrs = curl_slist_append(hdrs, (k + ": " + v).c_str());
     if (hdrs) curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
-    CURLcode rc = curl_easy_perform(c);
+    const CURLcode rc = curl_easy_perform(c);
     if (rc != CURLE_OK) r.error = curl_easy_strerror(rc);
     long status = 0;
     curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
@@ -357,155 +340,112 @@ static HttpResponse doMethodBodySync(const std::string& method,
     return r;
 }
 
-HttpResponse HttpClient::postSync(const std::string& url,
-                                       const std::string& body,
-                                       const std::map<std::string, std::string>& headers,
-                                       int timeoutSeconds) {
-    return doMethodBodySync("POST", url, body, headers, timeoutSeconds);
+HttpResponse HttpClient::getSync(const std::string& url, int timeoutSeconds, const std::map<std::string, std::string>& headers) {
+    return exchange("GET", url, {}, headers, timeoutSeconds);
 }
 
-HttpResponse HttpClient::putSync(const std::string& url,
-                                      const std::string& body,
-                                      const std::map<std::string, std::string>& headers,
-                                      int timeoutSeconds) {
-    return doMethodBodySync("PUT", url, body, headers, timeoutSeconds);
+HttpResponse HttpClient::postSync(const std::string& url, const std::string& body,
+                                  const std::map<std::string, std::string>& headers, int timeoutSeconds) {
+    return exchange("POST", url, body, headers, timeoutSeconds);
 }
 
-void HttpClient::get(const std::string& url,
-                     std::function<void(HttpResponse)> cb,
-                     int timeoutSeconds) {
+HttpResponse HttpClient::putSync(const std::string& url, const std::string& body,
+                                 const std::map<std::string, std::string>& headers, int timeoutSeconds) {
+    return exchange("PUT", url, body, headers, timeoutSeconds);
+}
+
+void HttpClient::queue(std::function<void()> run) {
     mInFlight.fetch_add(1, std::memory_order_acq_rel);
-    WorkItem item;
-    item.run = [this, url, cb, timeoutSeconds]() {
-        HttpResponse r = doGetSync(url, timeoutSeconds);
-        std::lock_guard<std::mutex> lk(mMainMtx);
-        mMainQueue.push([cb, r]() { cb(r); });
-    };
     {
         std::lock_guard<std::mutex> lk(mWorkerMtx);
-        mWorkerQueue.push(std::move(item));
+        mWorkerQueue.push({std::move(run)});
     }
     mWorkerCv.notify_one();
 }
 
-void HttpClient::post(const std::string& url,
-                      const std::string& body,
-                      const std::map<std::string, std::string>& headers,
-                      std::function<void(HttpResponse)> cb,
-                      int timeoutSeconds) {
-    mInFlight.fetch_add(1, std::memory_order_acq_rel);
-    WorkItem item;
-    item.run = [this, url, body, headers, cb, timeoutSeconds]() {
-        HttpResponse r;
-        CURL* c = openWeb();
-        if (!c) { r.error = "curl_easy_init failed"; }
-        curl_slist* hdrs = nullptr;
-        if (c) {
-            curl_easy_setopt(c, CURLOPT_URL, url.c_str());
-            curl_easy_setopt(c, CURLOPT_POST, 1L);
-            curl_easy_setopt(c, CURLOPT_POSTFIELDS, body.c_str());
-            curl_easy_setopt(c, CURLOPT_POSTFIELDSIZE_LARGE, curl_off_t(body.size()));
-            curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-            curl_easy_setopt(c, CURLOPT_TIMEOUT, long(timeoutSeconds));
-            curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
-            curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeToString);
-            curl_easy_setopt(c, CURLOPT_WRITEDATA,     &r.body);
-            curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, headerCb);
-            curl_easy_setopt(c, CURLOPT_HEADERDATA,     &r.headers);
-            curl_easy_setopt(c, CURLOPT_USERAGENT,      "bbfx/" BBFX_VERSION_STRING);
-            for (const auto& [k, v] : headers) {
-                std::string h = k + ": " + v;
-                hdrs = curl_slist_append(hdrs, h.c_str());
-            }
-            if (hdrs) curl_easy_setopt(c, CURLOPT_HTTPHEADER, hdrs);
-            CURLcode rc = curl_easy_perform(c);
-            if (rc != CURLE_OK) r.error = curl_easy_strerror(rc);
-            long status = 0;
-            curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
-            r.status = int(status);
-            r.bytes = r.body.size();
-            curl_slist_free_all(hdrs);
-            curl_easy_cleanup(c);
-        }
+void HttpClient::queueExchange(const std::string& method, const std::string& url, const std::string& body,
+                               const std::map<std::string, std::string>& headers, std::function<void(HttpResponse)> cb, int timeoutSeconds) {
+    // La fonction peut tenir du Lua : le fil du réseau la transmet, sans jamais la copier ni la rendre.
+    auto kept = std::make_shared<std::function<void(HttpResponse)>>(std::move(cb));
+    queue([this, method, url, body, headers, kept = std::move(kept), timeoutSeconds]() mutable {
+        HttpResponse r = exchange(method, url, body, headers, timeoutSeconds);
         std::lock_guard<std::mutex> lk(mMainMtx);
-        mMainQueue.push([cb, r]() { cb(r); });
+        mMainQueue.push([kept = std::move(kept), r = std::move(r)] { if (*kept) (*kept)(r); });
+    });
+}
+
+void HttpClient::get(const std::string& url, std::function<void(HttpResponse)> cb, int timeoutSeconds) {
+    queueExchange("GET", url, {}, {}, std::move(cb), timeoutSeconds);
+}
+
+void HttpClient::post(const std::string& url, const std::string& body, const std::map<std::string, std::string>& headers,
+                      std::function<void(HttpResponse)> cb, int timeoutSeconds) {
+    queueExchange("POST", url, body, headers, std::move(cb), timeoutSeconds);
+}
+
+/// Vide si le fichier a l'empreinte demandée, ou si aucune ne l'est ; sinon, l'écart.
+static std::string mismatch(const HttpDownloadRequest& asked, const std::string& file) {
+    if (asked.expectedSha256.empty()) return {};
+    // Un manifest peut donner l'empreinte en majuscules.
+    const auto lower = [](std::string s) {
+        for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
     };
-    {
-        std::lock_guard<std::mutex> lk(mWorkerMtx);
-        mWorkerQueue.push(std::move(item));
-    }
-    mWorkerCv.notify_one();
+    const std::string got = HttpClient::sha256File(file);
+    return lower(got) == lower(asked.expectedSha256) ? std::string() : "SHA-256 mismatch: got " + got + ", expected " + asked.expectedSha256;
+}
+
+/// Remplit `draft`, vérifié. Rend la raison d'un échec, ou un texte vide.
+static std::string fetchInto(const std::string& draft, detail::ProgressLink& link) {
+    const HttpDownloadRequest& asked = *link.request;
+    std::ofstream file(draft, std::ios::binary | std::ios::trunc);
+    if (!file) return "cannot open destination for write: " + asked.destPath;
+    CURL* c = openWeb();
+    if (!c) return "curl_easy_init failed";
+    curl_easy_setopt(c, CURLOPT_URL, asked.url.c_str());
+    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L);       // une page d'erreur n'est pas le fichier demandé
+    curl_easy_setopt(c, CURLOPT_TIMEOUT, long(asked.timeoutSeconds));
+    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeToFile);
+    curl_easy_setopt(c, CURLOPT_WRITEDATA, &file);
+    curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progressCbLinked);
+    curl_easy_setopt(c, CURLOPT_XFERINFODATA, &link);
+    curl_easy_setopt(c, CURLOPT_USERAGENT, "bbfx/" BBFX_VERSION_STRING);
+    if (asked.maxBytes) curl_easy_setopt(c, CURLOPT_MAXFILESIZE_LARGE, static_cast<curl_off_t>(asked.maxBytes));
+    const CURLcode rc = curl_easy_perform(c);
+    long status = 0;
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_cleanup(c);
+    if (rc == CURLE_HTTP_RETURNED_ERROR) return "HTTP " + std::to_string(status);
+    if (rc != CURLE_OK) return curl_easy_strerror(rc);
+    file.close();                                       // les derniers octets partent ici : un disque plein se voit là
+    if (!file) return "the file could not be written to the disk";
+    return mismatch(asked, draft);
 }
 
 void HttpClient::download(HttpDownloadRequest req) {
-    mInFlight.fetch_add(1, std::memory_order_acq_rel);
-    WorkItem item;
-    HttpClient* self = this;
-    item.run = [self, req]() {
-        std::string error;
-        bool ok = false;
-        {
-            std::ofstream f(req.destPath, std::ios::binary);
-            if (!f.is_open()) {
-                error = "cannot open destination for write: " + req.destPath;
-            } else {
-                detail::ProgressLink link;
-                link.client = self;
-                link.onProgress = req.onProgress;
-                link.mainMtx = &self->mMainMtx;
-                link.mainQueue = &self->mMainQueue;
-
-                CURL* c = openWeb();
-                if (!c) {
-                    error = "curl_easy_init failed";
-                } else {
-                    curl_easy_setopt(c, CURLOPT_URL, req.url.c_str());
-                    curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
-                    curl_easy_setopt(c, CURLOPT_TIMEOUT, long(req.timeoutSeconds));
-                    curl_easy_setopt(c, CURLOPT_SSL_VERIFYPEER, 1L);
-                    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, writeToFile);
-                    curl_easy_setopt(c, CURLOPT_WRITEDATA,     &f);
-                    curl_easy_setopt(c, CURLOPT_NOPROGRESS, req.onProgress ? 0L : 1L);
-                    curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progressCbLinked);
-                    curl_easy_setopt(c, CURLOPT_XFERINFODATA, &link);
-                    curl_easy_setopt(c, CURLOPT_USERAGENT, "bbfx/" BBFX_VERSION_STRING);
-                    CURLcode rc = curl_easy_perform(c);
-                    if (rc != CURLE_OK) {
-                        error = curl_easy_strerror(rc);
-                    } else {
-                        ok = true;
-                    }
-                    curl_easy_cleanup(c);
-                }
-            }
-        } // f closed
-
-        if (ok && !req.expectedSha256.empty()) {
-            // Comparaison insensible à la casse : un manifest peut fournir le hash
-            // en MAJUSCULES, sha256File() le produit en minuscules → sinon faux négatif.
-            auto toLower = [](std::string s) {
-                for (char& ch : s) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-                return s;
-            };
-            std::string got = sha256File(req.destPath);
-            if (toLower(got) != toLower(req.expectedSha256)) {
-                ok = false;
-                error = "SHA-256 mismatch: got " + got + ", expected " + req.expectedSha256;
-                std::remove(req.destPath.c_str());
+    queue([this, kept = std::make_shared<HttpDownloadRequest>(std::move(req))]() mutable {
+        const std::string draft = kept->destPath + ".part";     // l'ancien fichier reste entier jusqu'au bout
+        detail::ProgressLink link{kept, &mMainMtx, &mMainQueue};
+        // Déjà là, avec l'empreinte demandée : rien à redemander.
+        std::error_code ec;
+        const bool there = !kept->expectedSha256.empty() && std::filesystem::exists(kept->destPath, ec) && mismatch(*kept, kept->destPath).empty();
+        std::string error = there ? std::string() : fetchInto(draft, link);
+        if (error.empty() && !there) {
+            try {
+                UserPaths::putInPlace(draft, kept->destPath);
+            } catch (const std::exception& e) {
+                error = e.what();
             }
         }
-
-        std::lock_guard<std::mutex> lk(self->mMainMtx);
-        auto cb = req.onComplete;
-        self->mMainQueue.push([cb, ok, path = req.destPath, error]() {
-            if (cb) cb(ok, path, error);
+        if (!error.empty()) std::filesystem::remove(draft, ec);
+        link.request.reset();       // la demande n'est jamais rendue dans ce fil : ses fonctions tiennent du Lua
+        std::lock_guard<std::mutex> lk(mMainMtx);
+        mMainQueue.push([kept = std::move(kept), error] {
+            if (kept->onComplete) kept->onComplete(error.empty(), kept->destPath, error);
         });
-    };
-    {
-        std::lock_guard<std::mutex> lk(mWorkerMtx);
-        mWorkerQueue.push(std::move(item));
-    }
-    mWorkerCv.notify_one();
+    });
 }
 
 } // namespace bbfx

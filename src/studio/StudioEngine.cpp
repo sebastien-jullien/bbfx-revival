@@ -3,6 +3,7 @@
 #include "../core/KeptGlState.h"
 #include "../core/MeshNormals.h"
 #include "../core/Meter.h"
+#include "../core/Preload.h"
 #include "ShowCamera.h"
 #include "SurfaceMap.h"
 #include "nodes/ParticleNode.h"
@@ -112,6 +113,19 @@ void StudioEngine::lockRenderSize(uint32_t width, uint32_t height) {
     mLockedHeight = height;
 }
 
+void StudioEngine::playFixed(int fps) {
+    setOfflineMode(fps);
+    SDL_GL_MakeCurrent(mWindow, mGLContext);
+    SDL_GL_SetSwapInterval(0);
+}
+
+void StudioEngine::playLive() {
+    for (auto* node : Animator::instance()->nodesOf<AnimationNode>()) node->giveCountBack();
+    setOnlineMode();
+    SDL_GL_MakeCurrent(mWindow, mGLContext);
+    SDL_GL_SetSwapInterval(1);
+}
+
 void StudioEngine::setHdr(bool on) {
     mHdr = on;
     ParticleNode::setBounded(on);
@@ -141,7 +155,10 @@ bool StudioEngine::setImageEffect(const std::string& name, bool on) {
     if (!Ogre::MaterialManager::getSingleton().resourceExists(material, Ogre::RGN_AUTODETECT))
         return setCompositor(mSight.images[0].scene ? mSight.images[0].scene.target() : nullptr, name, on);     // un effet ajouté par un script
     if (!on) return mPostProcessStack->removeEffect(key), true;
-    return mPostProcessStack->findEffect(key) || mPostProcessStack->addEffect(key, material);
+    if (mPostProcessStack->findEffect(key)) return true;
+    if (!mPostProcessStack->addEffect(key, material)) return false;
+    mPostProcessStack->findEffect(key)->params = PostProcessStack::settings(material);      // les siens, pas ceux qu'un nœud a laissés dans la passe
+    return true;
 }
 
 void StudioEngine::saveFrame(const std::string& path) {
@@ -174,13 +191,19 @@ Ogre::Camera* StudioEngine::getShownCamera() const {
 
 StudioEngine::StageImage& StudioEngine::imageOf(Sight& sight, const std::shared_ptr<Stage>& stage, const StageImage* other) {
     const auto shows = [&](const StageImage& image) { return stage ? !image.common && image.stage.lock() == stage : image.common; };
+    const auto forget = [](StageImage& image) {
+        image.buffers.remember({});         // les traînées d'un autre décor, ou d'un autre moment, ne le suivent pas
+        image.history.fresh = true;
+    };
     for (auto& image : sight.images)
-        if (&image != other && shows(image)) return image;
+        if (&image != other && shows(image)) {
+            if (image.drawn + 1 < sight.composed) forget(image);        // il revient après une absence
+            return image;
+        }
     auto& image = &sight.images[0] == other ? sight.images[1] : sight.images[0];
     image.stage = stage;
     image.common = !stage;
-    image.buffers.remember({});         // les traînées d'un autre décor ne le suivent pas
-    image.history.fresh = true;
+    forget(image);
     return image;
 }
 
@@ -224,15 +247,17 @@ Ogre::TexturePtr StudioEngine::drawStage(const std::shared_ptr<Stage>& stage, St
     const HdrChain::View view{*scene, *camera, viewport->getBackgroundColour(), look, setting.air, setting.lens, mTime, mDt, keep};
     if (mHdr) {
         if (!chain.beforeScene) {
-            chain.beforeScene = [this](const HdrChain::View& v, uint32_t w, uint32_t h) { mStageLight.prepare(v, w, h); };
+            chain.beforeScene = [this](const HdrChain::View& v, uint32_t w, uint32_t h) { mStageLight.prepare(v, w, h, false); };
             chain.haze = [this](const HdrChain::View& v, const HdrChain::Buffers& b) { return mStageLight.haze(v, b); };
+            chain.beams = [this](const HdrChain::View& v, const HdrChain::Buffers& b) { return mStageLight.beams(v, b); };
+            chain.shine = [this](const HdrChain::View& v, const HdrChain::Buffers& b, const gl::Texture& picture) { mStageLight.shine(v, b, picture); };
             chain.afterHaze = [this] { mStageLight.mistIsLaid(); };
         }
         chain.draw(view, image.history, image.scene);
     } else {
         auto& meter = Meter::instance();
         meter.mark(Meter::Steps, "Shadows and mirror");
-        mStageLight.prepare(view, width, height);       // les matières physiques lisent aussi ces lumières
+        mStageLight.prepare(view, width, height, true);         // les matières physiques lisent aussi ces lumières
         meter.mark(Meter::Steps, "Scene");
         image.scene.target()->update();
         meter.stop(Meter::Objects);
@@ -248,8 +273,13 @@ Ogre::TexturePtr StudioEngine::mixStages(OwnedTexture& mixed, const std::string&
     const auto& kinds = transitionNames();
     const auto kind = std::find(kinds.begin(), kinds.end(), mix.how.kind) - kinds.begin();
     auto& textures = Ogre::TextureManager::getSingleton();
-    const std::string mask = mix.how.mask.empty() ? "transition_mask.png" : mix.how.mask;
     const auto& group = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
+    // Un masque absent, ou encore en route, laisse la place à celui d'office : jamais une image sautée.
+    const auto usable = [&](const std::string& name) {
+        return !name.empty() && (textures.getByName(name, group) || Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(name))
+            && Preload::instance().readyPicture(name);
+    };
+    const std::string mask = usable(mix.how.mask) ? mix.how.mask : "transition_mask.png";
     const auto shape = textures.resourceExists(mask, group) ? textures.getByName(mask, group) : textures.load(mask, group);
     Meter::instance().mark(Meter::Steps, "Transition");
     makeDrawable(mixed, name, width, height);
@@ -277,9 +307,14 @@ Ogre::TexturePtr StudioEngine::compose(Sight& sight, uint32_t width, uint32_t he
     Ogre::TexturePtr shown;
     const auto& mix = Stages::instance().getMix();
     const StageImage* last = nullptr;       // le dernier décor dessiné : les effets communs prennent ses distances
+    if (keep) ++sight.composed;
+    const auto draw = [&](const std::shared_ptr<Stage>& stage, StageImage& image) {
+        if (keep) image.drawn = sight.composed;
+        return drawStage(stage, image, sight.chain, width, height, keep);
+    };
     if (mix.part() >= 1.0f) {
         auto& image = imageOf(sight, mix.to, nullptr);
-        shown = drawStage(mix.to, image, sight.chain, width, height, keep);
+        shown = draw(mix.to, image);
         last = &image;
     } else {
         // Certains passages ne montrent qu'une des deux scènes à la fois : l'autre n'est pas dessinée (voir stage_transition.frag).
@@ -287,11 +322,11 @@ Ogre::TexturePtr StudioEngine::compose(Sight& sight, uint32_t width, uint32_t he
         const float part = mix.part();
         const bool leaves = kind != "flash" && !(kind == "fade_black" && part >= 0.5f) && !(kind == "zoom" && part >= 0.75f);
         const bool comes = !(kind == "fade_black" && part < 0.5f) && !(kind == "zoom" && part <= 0.35f);
-        auto& coming = imageOf(sight, mix.to, nullptr);
-        auto* leaving = leaves ? &imageOf(sight, mix.from, &coming) : nullptr;
-        const auto before = leaving ? drawStage(mix.from, *leaving, sight.chain, width, height, keep) : nullptr;
+        auto* leaving = leaves ? &imageOf(sight, mix.from, nullptr) : nullptr;     // celle qui part garde sa place
+        auto& coming = imageOf(sight, mix.to, leaving);
+        const auto before = leaving ? draw(mix.from, *leaving) : nullptr;
         last = comes ? &coming : leaving;
-        const auto after = comes ? drawStage(mix.to, coming, sight.chain, width, height, keep) : before;
+        const auto after = comes ? draw(mix.to, coming) : before;
         shown = mixStages(sight.mixed, sight.name + "MixedTexture", mix, before ? before : after, after);
     }
     return mPostProcessStack->apply(shown, sight.master, keep, last->measured);
@@ -367,7 +402,10 @@ void StudioEngine::startEffects(float seconds) {
     mTime = seconds;
     Ogre::ControllerManager::getSingleton().setElapsedTime(seconds);
     restartChance();    // les particules d'OGRE y tirent leur place
-    for (auto* node : Animator::instance()->nodesOf<AnimationNode>()) node->restartAt(seconds);
+    for (auto* node : Animator::instance()->nodesOf<AnimationNode>()) {
+        node->holdCount();
+        node->restartAt(seconds);
+    }
     Sound::instance().restart();
     ShowCamera::instance().restartAt(RootTimeNode::instance()->getExactBeat());
     mPostProcessStack->startAt(seconds);

@@ -33,23 +33,21 @@ end
 -- Link two internal nodes: "node_a.port_x" -> "node_b.port_y"
 function SubgraphNode:link(from_spec, to_spec)
     local function parse(spec)
-        local node_name, port_name = spec:match("^(.+)%.(.+)$")
+        local node_name, port_name = spec:match("^([^.]+)%.(.+)$")      -- une entrée peut avoir un point : lune.position.y
         assert(node_name and port_name, "SubgraphNode:link bad spec: " .. tostring(spec))
         return node_name, port_name
     end
     local fn, fp = parse(from_spec)
     local tn, tp = parse(to_spec)
-    table.insert(self._links, {fn=fn, fp=fp, tn=tn, tp=tp})
-
-    -- Apply immediately if both nodes exist and have an Animator
     local from_node = self._nodes[fn]
     local to_node   = self._nodes[tn]
-    if from_node and to_node then
-        local from_n = (type(from_node) == "table" and from_node._node) or from_node
-        local to_n   = (type(to_node)   == "table" and to_node._node)   or to_node
-        local animator = bbfx.Animator.instance()
-        animator:addPort(from_n, fp, to_n, tp)
-    end
+    assert(from_node, "SubgraphNode:link: no node is called '" .. fn .. "', add it first")
+    assert(to_node,   "SubgraphNode:link: no node is called '" .. tn .. "', add it first")
+    table.insert(self._links, {fn=fn, fp=fp, tn=tn, tp=tp})
+
+    local from_n = (type(from_node) == "table" and from_node._node) or from_node
+    local to_n   = (type(to_node)   == "table" and to_node._node)   or to_node
+    bbfx.Animator.instance():addPort(from_n, fp, to_n, tp)
     return self
 end
 

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../light/DmxUniverses.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -41,6 +43,8 @@ struct Settings {
     // v3.5 Lot D: plugin persistence
     std::vector<std::string> enabledPlugins;   // ids auto-enabled at startup
     std::vector<std::string> cameraProjects;   // empreintes des projets qui peuvent allumer une caméra (CameraConsent)
+    std::vector<std::string> lightProjects;    // empreintes des projets qui peuvent envoyer aux vraies lampes (LightConsent)
+    std::vector<light::Route> lightRoutes;     // où part chaque univers DMX : le câblage de ce PC, pas du projet
     int64_t pluginsLastScanAt = 0;             // unix epoch seconds
     int communityCacheTTL = 3600;              // secondes : âge maximal de la liste en ligne
 
@@ -84,11 +88,17 @@ public:
 
     void load(const std::string& path = "");
     void save() const;
+    /// Copie du fichier de réglages que `load` n'a pas pu lire ; vide s'il était bon.
+    const std::string& getDamaged() const { return mDamaged; }
+    /// Réglages que `load` n'a pas compris : ils gardent leur valeur d'office.
+    const std::vector<std::string>& getProblems() const { return mProblems; }
 
 private:
     SettingsManager() = default;
     Settings mSettings;
     std::string mPath;
+    std::string mDamaged;
+    std::vector<std::string> mProblems;
 };
 
 } // namespace bbfx

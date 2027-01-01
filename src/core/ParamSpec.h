@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 #include <optional>
-#include <nlohmann/json.hpp>
+#include <nlohmann/json_fwd.hpp>
 
 namespace bbfx {
 

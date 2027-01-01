@@ -14,6 +14,7 @@ function M.texts(content)
         if type(text) == "string" and text:find("%a%a") and not seen[text] then seen[text] = true; out[#out + 1] = text end
     end
     keep(content.about); keep(content.description); keep(content.category)
+    for _, step in ipairs(content.guide or {}) do keep(step.title) keep(step.text) end
     local editor = content.extra and content.extra.nodeEditor or {}
     for _, group in ipairs(editor.groups or {}) do
         keep(group.name)

@@ -2,6 +2,7 @@
 #include "AudioCapture.h"
 #include "Music.h"
 #include "kiss_fft.h"
+#include "../core/PrimitiveNodes.h"
 
 #include <algorithm>
 #include <cmath>
@@ -114,7 +115,7 @@ void Sound::update(float dt) {
     auto& music = Music::instance();
     mLive = mHeard = false;
 
-    if (mRecalled.size() == kBands) {
+    if (isRecalled() && !(music.isSounding() && music.getClip())) {      // le morceau passe devant, comme à l'enregistrement
         mHeard = true;
         for (int b = 0; b < kBands; ++b) mLevels[b] = std::clamp(static_cast<float>(mRecalled[b] - '0') / 63.0f, 0.0f, 1.0f);
         hear(dt);
@@ -144,7 +145,10 @@ void Sound::update(float dt) {
         else findHits(dt);
         return;
     }
-    if (const auto capture = AudioCapture::open(); capture && capture->isRunning()) {
+    // Un export n'écoute pas le micro : deux exports de la même partie doivent se ressembler.
+    const auto* time = RootTimeNode::instance();
+    const bool exporting = time && time->getFixedStep() > 0.0f;
+    if (const auto capture = exporting ? nullptr : AudioCapture::open(); capture && capture->isRunning()) {
         mHeard = mLive = true;
         if (std::vector<float> fresh; capture->poll(fresh, mSeen)) {
             fresh.insert(fresh.begin(), kSamples > fresh.size() ? kSamples - fresh.size() : 0, 0.0f);

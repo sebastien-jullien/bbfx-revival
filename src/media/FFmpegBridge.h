@@ -39,6 +39,8 @@ public:
     bool open(const std::string& source, int width, int height, double fps);
 
     void close();
+    /// Retire la texture d'OGRE. Une matière qui la montre garde la dernière image.
+    void releaseTexture();
     bool isOpen() const { return mOpen; }
 
     // Transport
@@ -101,6 +103,7 @@ private:
     // Platform-specific handles kept opaque (uintptr_t on Windows for
     // PROCESS_INFORMATION-derived handles, -1 on POSIX).
     uintptr_t mProcessHandle = 0;
+    uintptr_t mJob = 0;             ///< Windows : ffmpeg et ce qu'il lance, arrêtés ensemble
     uintptr_t mStdoutRead    = 0;
 };
 

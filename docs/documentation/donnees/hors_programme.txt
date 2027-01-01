@@ -12,6 +12,7 @@ Avec `>` à droite
 Avec `>` à gauche
 BBFX_DOC_OUT
 BBFX_DOC_PART
+BBFX_DOC_TYPES
 Bande
 Bandes de fréquences
 Bar 1
@@ -37,6 +38,7 @@ Copier, coller
 Ctrl + molette
 Ctrl+←
 Ctrl+→
+DATA
 DBBFX_WARNINGS_AS_ERRORS
 Dans `resources/shaders
 Dans un plugin
@@ -123,9 +125,11 @@ Son, micro
 Spout et NDI ne sont pas inclus dans BBFx
 Squelettes et animations
 Séquenceur de pas
+Tile
 Tirer un lien et le lâcher dans le vide
 Titres en relief
 Toujours annulable
+Utility
 Vitesse de l'image
 Z Q S D
 Zones de projection
@@ -183,3 +187,30 @@ Instantanés (snapshots)
 Noms techniques
 Traduire BBFx
 Deux langues
+Informations complémentaires
+Exécuter quand même
+Adresses DMX
+Appareils de scène
+Boîtier Art-Net ou sACN
+Console de lumière
+Éclats (limite d')
+ELIDY, PIXELIDY
+Fiches d'appareils
+Formes plates
+GDTF, MVR, QLC+
+Mondes sans fin
+Motifs de lumière
+Mur de panneaux
+Noir (lumière)
+Ponts, structures
+Pupitre de lumière
+Vidéo sur des lampes
+Volumes, façades
+État 1
+État lumineux
+Faisceaux
+Gobos
+Lyres
+Elidy
+Subnet
+Profil

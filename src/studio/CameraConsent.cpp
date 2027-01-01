@@ -37,20 +37,24 @@ static void remember(const std::string& path) {
 void CameraConsent::reset() {
     mAnswer = Answer::None;
     mShow = false;
+    mPath.clear();
     Cameras::instance().allow(false);
 }
 
 void CameraConsent::opened(const std::string& path) {
+    mPath = path;
     if (isKnown(path)) answer(true);
 }
 
 void CameraConsent::saved(const std::string& path) {
+    mPath = path;
     if (mAnswer == Answer::Yes) remember(path);
 }
 
 void CameraConsent::answer(bool yes) {
     mAnswer = yes ? Answer::Yes : Answer::No;
     mShow = false;
+    if (yes) remember(mPath);
     Cameras::instance().allow(yes);
     std::cout << "[Studio] Camera " << (yes ? "allowed" : "off") << " for this project" << std::endl;
 }
@@ -80,7 +84,10 @@ void CameraConsent::follow(bool performing, bool exporting) {
 
 void CameraConsent::renderDialog() {
     static const char* const kTitle = trLater("Turn On the Camera?");
-    if (std::exchange(mShow, false)) ImGui::OpenPopup(kTitle);
+    if (mShow && !ImGui::GetTopMostPopupModal()) {       // une question à la fois : celle-ci attend
+        mShow = false;
+        ImGui::OpenPopup(kTitle);
+    }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     mOnScreen = ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (!mOnScreen) return;

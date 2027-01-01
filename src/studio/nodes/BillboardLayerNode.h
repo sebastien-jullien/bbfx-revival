@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MaterialOpacity.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 #include <OgreSceneManager.h>
@@ -35,7 +36,9 @@ private:
     Ogre::BillboardSet* mBillboardSet = nullptr;
     Ogre::MaterialPtr   mClonedMaterial;
     std::string         mClonedMaterialName;
-    bool                mOwnsClone = false;   // D13 — false = alias direct d'un producteur live
+    bool                mOwnsClone = false;   // faux : la matière d'un mélange, montrée telle quelle
+    Ogre::ResourceHandle mSourceHandle = 0;     ///< la matière d'origine : refaite sous le même nom, elle se recopie
+    std::vector<std::string> mWraps;            ///< matières faites ici pour montrer une texture
 
     ParamSpec mSpec;
     std::string mCurrentMaterialName;
@@ -43,15 +46,17 @@ private:
     float mCurrentHeight = 576.0f;
     bool  mFaceCamera = true;
     bool  mPrevFaceCamera = true;
-    float mPrevAlpha = -1.0f;
+    float mShownWide = -1.0f, mShownHigh = -1.0f;      ///< taille posée
+    Fade mFade;
     bool mOpenGround = false;               ///< l'image reliée n'a pas de fond : ce qui est derrière se voit
 
     static int sCounter;
 
     void rebuildBillboard();
     void destroyBillboard();
-    void applyMaterial(const std::string& name, bool live);
-    std::string resolveMaterialFromSource(bool& outLive);  // v3.5.2 Sprint S8 Lot AC — Pattern 3 consumer
+    void applyMaterial(const Ogre::MaterialPtr& base, bool live);
+    /// Comme celui de FullscreenOverlayNode.
+    std::string resolveMaterialFromSource(bool& outLive, bool& linked);
 };
 
 } // namespace bbfx

@@ -1,6 +1,7 @@
 #include "NodeEditorPanel.h"
 #include "PanelText.h"
 #include "../../core/Language.h"
+#include "../../core/UserPaths.h"
 #include "../ResourceEnumerator.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
@@ -28,6 +29,7 @@
 #include <imgui.h>
 #include <imgui_node_editor.h>
 #include <imgui_node_editor_internal.h>
+#include <imgui_stdlib.h>
 #include <sol/sol.hpp>
 #include <iostream>
 #include <fstream>
@@ -35,6 +37,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cmath>
+#include <cstdio>
 #include <functional>
 #include <set>
 #include <tuple>
@@ -70,6 +73,11 @@ static const std::map<std::string, ImVec4> kNodeColors = {
     {"TheoraClipNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
     {"LiveCameraNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
     {"SilhouetteNode",          {1.00f, 0.00f, 0.00f, 1.0f}},
+    {"FixtureNode",             {0.98f, 0.72f, 0.25f, 1.0f}}, // ambre (lumière de scène)
+    {"LightPatternNode",        {0.98f, 0.72f, 0.25f, 1.0f}},
+    {"PictureLightsNode",       {0.98f, 0.72f, 0.25f, 1.0f}},
+    {"LightGroupNode",          {0.98f, 0.72f, 0.25f, 1.0f}},
+    {"DmxTapeNode",             {0.98f, 0.72f, 0.25f, 1.0f}},
     {"SubgraphNode",            {0.53f, 0.53f, 0.53f, 1.0f}}, // grey
     {"AccumulatorNode",         {0.40f, 0.40f, 0.40f, 1.0f}},
     // v3.4 Stage nodes
@@ -97,12 +105,12 @@ int NodeEditorPanel::categoryColumn(const std::string& typeName) const {
     static const std::set<std::string> kInputs = {
         "GamepadNode", "MidiInputNode", "OscInputNode", "AudioCaptureNode",
         "BeatDetectorNode", "JoystickRouterNode",
-        "BandSplitNode", "AudioAnalyzerNode"
+        "BandSplitNode", "AudioAnalyzerNode", "DmxInputNode", "DmxTapeNode"
     };
     static const std::set<std::string> kScene = {
         "SceneObjectNode", "BillboardLayerNode", "FullscreenOverlayNode",
         "MaterialBridgeNode", "MaterialNode", "TextureNode", "FacesNode",
-        "CameraNode", "ShotNode", "LightNode", "LightRigNode", "EnvironmentNode", "SkyboxNode", "FogNode", "ParticleNode",
+        "CameraNode", "ShotNode", "LightNode", "LightRigNode", "FixtureNode", "TrussNode", "EnvironmentNode", "SkyboxNode", "FogNode", "ParticleNode",
         "SwarmNode", "GpuParticleNode", "TextNode", "RibbonNode", "SculptNode", "TunnelNode", "WorldNode", "GraphicNode",
         "VideoCrossfadeNode", "TheoraClipNode", "VideoLibraryNode", "VideoSlicerNode"
     };
@@ -332,11 +340,11 @@ void NodeEditorPanel::autoLayoutNodes(const std::vector<std::string>& newNames, 
 }
 
 bool NodeEditorPanel::wantedPosition(const std::string& name, float& x, float& y) const {
-    auto it = mNodes.find(name);
-    if (it == mNodes.end()) return false;
     for (auto pp = mPendingPositions.rbegin(); pp != mPendingPositions.rend(); ++pp) {
         if (pp->name == name) { x = pp->x; y = pp->y; return true; }
     }
+    const auto it = mNodes.find(name);
+    if (it == mNodes.end()) return false;       // panneau encore jamais dessiné, ou nœud inconnu
     EditorScope scope(mEditorContext);
     const ImVec2 pos = ned::GetNodePosition(it->second.id);
     if (pos.x == FLT_MAX) return false;   // pas encore dessiné
@@ -513,9 +521,48 @@ void NodeEditorPanel::forgetNode(const std::string& name) {
     std::erase_if(mPendingPositions, [&](const NodePosition& np) { return np.name == name; });
 }
 
+nlohmann::json NodeEditorPanel::takeAnnotations(const std::string& name) {
+    nlohmann::json kept = nlohmann::json::object(), groups = nlohmann::json::array();
+    for (std::size_t i = 0; i < mNodeGroups.size();) {
+        auto& group = mNodeGroups[i];
+        const auto place = std::find(group.memberNames.begin(), group.memberNames.end(), name);
+        if (place == group.memberNames.end()) { ++i; continue; }
+        groups.push_back({{"id", group.id}, {"at", i}, {"rank", place - group.memberNames.begin()}, {"name", group.name}, {"hue", group.hue}, {"typed", group.typed}});
+        group.memberNames.erase(place);
+        if (group.memberNames.empty()) mNodeGroups.erase(mNodeGroups.begin() + static_cast<std::ptrdiff_t>(i));
+        else ++i;
+    }
+    kept["groups"] = std::move(groups);
+    if (const auto note = mNodeComments.extract(name); !note.empty()) kept["comment"] = note.mapped();
+    if (mTypedNotes.erase(name) > 0) kept["typed"] = true;
+    if (mCollapsedNodes.erase(name) > 0) kept["collapsed"] = true;
+    return kept;
+}
+
+void NodeEditorPanel::giveAnnotations(const std::string& name, const nlohmann::json& kept) {
+    if (!kept.is_object()) return;
+    const auto& groups = kept.at("groups");
+    for (auto one = groups.rbegin(); one != groups.rend(); ++one) {      // à rebours : chaque rang retrouve son sens
+        const int id = one->at("id").get<int>();
+        auto group = std::find_if(mNodeGroups.begin(), mNodeGroups.end(), [id](const NodeGroup& g) { return g.id == id; });
+        if (group == mNodeGroups.end()) {
+            const auto at = std::min(one->at("at").get<std::size_t>(), mNodeGroups.size());
+            group = mNodeGroups.insert(mNodeGroups.begin() + static_cast<std::ptrdiff_t>(at),
+                                       NodeGroup{one->at("name").get<std::string>(), one->at("hue").get<float>(), {}, id, one->at("typed").get<bool>()});
+        }
+        auto& members = group->memberNames;
+        const auto rank = std::min(one->at("rank").get<std::size_t>(), members.size());
+        members.insert(members.begin() + static_cast<std::ptrdiff_t>(rank), name);
+    }
+    if (kept.contains("comment")) mNodeComments[name] = kept.at("comment").get<std::string>();
+    if (kept.contains("typed")) mTypedNotes.insert(name);
+    if (kept.contains("collapsed")) mCollapsedNodes.insert(name);
+}
+
 void NodeEditorPanel::renameNode(const std::string& from, const std::string& to) {
     const auto move = [&](auto& byName) {
         auto entry = byName.extract(from);
+        byName.erase(to);       // ce qui restait d'un nœud parti sous ce nom
         if (entry.empty()) return;
         if constexpr (requires { entry.key(); }) entry.key() = to;
         else entry.value() = to;
@@ -525,6 +572,7 @@ void NodeEditorPanel::renameNode(const std::string& from, const std::string& to)
     if (const auto it = mNodes.find(to); it != mNodes.end()) it->second.name = to;
     move(mCachedNodeRects);
     move(mNodeComments);
+    move(mTypedNotes);
     move(mPressedPositions);
     move(mCollapsedNodes);
     move(mSelectedNodes);
@@ -542,7 +590,7 @@ void NodeEditorPanel::renameNode(const std::string& from, const std::string& to)
 void NodeEditorPanel::syncPins(const AnimationNode& node, NodeData& shown) {
     const auto follow = [this](const AnimationNode::Ports& ports, auto& names, auto& pins) {
         const auto same = [](const std::string& name, const auto& port) { return name == port.first; };
-        if (names.size() == ports.size() && std::equal(names.begin(), names.end(), ports.begin(), same)) return;
+        if (names.size() == ports.size() && std::equal(names.begin(), names.end(), ports.begin(), same)) return false;
         const auto oldNames = std::exchange(names, {});
         const auto oldPins = std::exchange(pins, {});
         for (const auto& [name, port] : ports) {
@@ -550,9 +598,15 @@ void NodeEditorPanel::syncPins(const AnimationNode& node, NodeData& shown) {
             names.push_back(name);
             pins.push_back(place == oldNames.end() ? ned::PinId(allocId()) : oldPins[place - oldNames.begin()]);
         }
+        return true;
     };
-    follow(node.getInputs(), shown.inputNames, shown.inputPins);
-    follow(node.getOutputs(), shown.outputNames, shown.outputPins);
+    const bool inputs = follow(node.getInputs(), shown.inputNames, shown.inputPins);
+    const bool outputs = follow(node.getOutputs(), shown.outputNames, shown.outputPins);
+    if (inputs || outputs) {        // même en nombre égal, les noms qu'on lit sont à refaire
+        shown.inputShown.clear();
+        shown.outputShown.clear();
+        shown.widths.clear();
+    }
 }
 
 void NodeEditorPanel::syncFromDAG() {
@@ -689,8 +743,10 @@ void NodeEditorPanel::syncLinksFromDAG() {
 // ── Render ────────────────────────────────────────────────────────────────────
 
 void NodeEditorPanel::render() {
-    ImGui::Begin(trLabel("Node Editor"), nullptr,
+    const bool inFront = ImGui::Begin(trLabel("Node Editor"), nullptr,
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    mFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    mDrawnAt = ImGui::GetFrameCount();
 
     if (!mEditorContext) {
         ImGui::TextDisabled(tr("(Node editor context not initialized)"));
@@ -762,6 +818,7 @@ void NodeEditorPanel::render() {
 
     // ── Draw nodes ────────────────────────────────────────────────────────────
     const std::string* technical = nullptr;      // nom technique de ce que montre la souris
+    std::string effects;                         // effets de l'objet dont elle montre le compte
     for (auto& entry : mNodes) {
         const std::string& name = entry.first;
         auto& nd = entry.second;
@@ -853,9 +910,7 @@ void NodeEditorPanel::render() {
                 if (fxCount > 0) {
                     ImGui::SameLine();
                     ImGui::TextColored({0.5f, 1.0f, 0.5f, 1.0f}, tr("FX:%d"), fxCount);
-                    if (ImGui::IsItemHovered() && !fxTooltip.empty()) {
-                        ImGui::SetTooltip("%s", fxTooltip.c_str());
-                    }
+                    if (ImGui::IsItemHovered()) effects = fxTooltip;
                 }
             }
         });
@@ -928,9 +983,10 @@ void NodeEditorPanel::render() {
         if (!nodeEnabled) ned::PopStyleColor(); // NodeBg
     }
 
-    if (technical) {
+    // Une bulle est une fenêtre à part : elle se place hors du repère du graphe.
+    if (technical || !effects.empty()) {
         ned::Suspend();
-        ImGui::SetTooltip("%s", technical->c_str());
+        ImGui::SetTooltip("%s", technical ? technical->c_str() : effects.c_str());
         ned::Resume();
     }
 
@@ -970,7 +1026,7 @@ void NodeEditorPanel::render() {
     // ── Ajout rapide : double-clic dans le vide de l'éditeur ─────────────────
     mHovered = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_RootWindow);
     if (ImGui::IsMouseDoubleClicked(0) && mHovered && !ned::GetHoveredNode() && !ned::GetHoveredLink() && !ned::GetHoveredPin())
-        openQuickAdd();
+        openQuickAddAt(ImGui::GetMousePos());       // pendant le dessin, la souris est déjà dans le repère du graphe
 
     // ── Auto-fit view after nodes are drawn (delay 3 frames for layout) ────
     if (mFitViewIn > 0 && !mNodes.empty() && --mFitViewIn == 0) ned::NavigateToContent(0.5f);
@@ -1032,18 +1088,24 @@ void NodeEditorPanel::render() {
         auto nsz = ned::GetNodeSize(nd.id);
         mCachedNodeRects[name] = {npos.x, npos.y, nsz.x, nsz.y};
     }
-    // Un nœud déplacé à la souris modifie le projet.
+    // Un nœud déplacé à la souris modifie le projet, et s'annule.
     if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
         mPressedPositions.clear();
         for (const auto& [name, rect] : mCachedNodeRects) mPressedPositions[name] = {rect.x, rect.y};
     }
     if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+        std::vector<NodePosition> before, after;
         for (const auto& [name, from] : mPressedPositions) {
             const auto it = mCachedNodeRects.find(name);
             if (it == mCachedNodeRects.end() || (it->second.x == from.x && it->second.y == from.y)) continue;
-            CommandManager::instance().touch();
-            break;
+            // Une place en attente vient du programme (Aligner, une annulation), pas de la souris.
+            if (std::any_of(mPendingPositions.begin(), mPendingPositions.end(), [&it](const NodePosition& np) { return np.name == it->first; })) continue;
+            before.push_back({name, from.x, from.y});
+            after.push_back({name, it->second.x, it->second.y});
         }
+        if (!after.empty())
+            CommandManager::instance().keep(std::make_unique<LambdaCommand>(tr("Move nodes"),
+                [this, after] { setNodePositions(after); }, [this, before] { setNodePositions(before); }));
         mPressedPositions.clear();
     }
     // Cache screen→canvas transformation for use after ned::End
@@ -1090,14 +1152,15 @@ void NodeEditorPanel::render() {
     for (const auto& group : mNodeGroups) {
         ImVec2 p1, p2;
         if (frameAround(group.memberNames, p1, p2))
-            drawFrame(p1, p2, group.hue, 1.0f, tr(group.name), "(" + std::to_string(group.memberNames.size()) + ")");
+            drawFrame(p1, p2, group.hue, 1.0f, shownTitle(group), "(" + std::to_string(group.memberNames.size()) + ")");
     }
     drawScenes();
 
     drawNotes();
 
     // ── Minimap (interactive overview in bottom-right corner) ──────────────
-    if (!mNodes.empty() && mCachedNodeRects.size() >= 2) {
+    // Une fenêtre à part : derrière un autre onglet, elle couvrirait celui-ci.
+    if (inFront && !mNodes.empty() && mCachedNodeRects.size() >= 2) {
         // 1. Compute global bounds of ALL nodes (canvas coords)
         float gMinX = FLT_MAX, gMinY = FLT_MAX, gMaxX = -FLT_MAX, gMaxY = -FLT_MAX;
         for (auto& [name, rect] : mCachedNodeRects) {
@@ -1234,6 +1297,7 @@ void NodeEditorPanel::render() {
     if (mShowSavePresetDialog) {
         ImGui::OpenPopup("Save as Preset");
         mShowSavePresetDialog = false;
+        mPresetSaveFailed = false;
     }
     if (ImGui::BeginPopupModal(trLabel("Save as Preset"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text(tr("Preset name:"));
@@ -1241,7 +1305,8 @@ void NodeEditorPanel::render() {
         if (ImGui::InputText("##preset_name", mPresetNameBuf, sizeof(mPresetNameBuf))) mPresetSaveFailed = false;
         const std::string presetName(mPresetNameBuf);
         const bool taken = !presetName.empty() && presetNameTaken(presetName);
-        if (taken) ImGui::TextColored({1.0f, 0.6f, 0.2f, 1.0f}, tr("A delivered preset already has this name."));
+        if (taken) ImGui::TextColored({1.0f, 0.6f, 0.2f, 1.0f}, ResourceEnumerator::isMyScene(presetName)
+            ? tr("One of your scenes already has this name.") : tr("A delivered preset already has this name."));
         else if (mPresetSaveFailed) ImGui::TextColored({1.0f, 0.4f, 0.3f, 1.0f}, tr("This preset could not be saved."));
 
         ImGui::Separator();
@@ -1426,7 +1491,7 @@ void NodeEditorPanel::drawNotes() const {
     constexpr ImU32 kPaper = IM_COL32(205, 184, 60, 235), kEdge = IM_COL32(140, 122, 25, 255), kInk = IM_COL32(20, 18, 5, 255);
     for (const auto& entry : mNodeComments) {
         // Les notes et les titres d'un contenu livré se lisent dans la langue choisie ; le projet garde l'anglais.
-        const std::string &name = entry.first, note = tr(entry.second);
+        const std::string &name = entry.first, note = shownNote(name);
         const auto it = mCachedNodeRects.find(name);
         if (it == mCachedNodeRects.end()) continue;
         const ImVec2 corner{(it->second.x - mCanvasRef0.x) * zoom, (it->second.y - mCanvasRef0.y) * zoom};
@@ -1552,16 +1617,11 @@ bool NodeEditorPanel::savePreset(const std::string& presetName, const std::strin
     if (presetNameTaken(presetName)) return false;
     // Un preset enregistré par une version d'avant, dans `lua/presets`, est mis à jour sur place.
     const std::string path = ResourceEnumerator::presetFile(presetName);
-    std::ofstream ofs(path);
-    if (!ofs.is_open()) {
-        std::cout << "[NodeEditor] Failed to write preset file: " << path << std::endl;
-        return false;
-    }
-
     nlohmann::json state = captureNode(*node);
     state.erase("id");
     state.erase("scene");
-    ofs << kSavedPreset << "\n"
+    std::ostringstream code;
+    code << kSavedPreset << "\n"
         << "return {\n"
         << "    name = " << luaLiteral(presetName) << ", version = 2, category = \"My presets\",\n"
         << "    description = " << luaLiteral(node->getTypeName() + " saved from the Studio") << ",\n"
@@ -1569,12 +1629,10 @@ bool NodeEditorPanel::savePreset(const std::string& presetName, const std::strin
         << "        return { state = " << luaLiteral(state, 8) << " }\n"
         << "    end\n"
         << "}\n";
-    ofs.close();
-    if (!ofs) {
-        std::cerr << "[NodeEditor] Failed to write preset file: " << path << std::endl;
-        return false;
-    }
+    if (!UserPaths::writeWhole(path, code.str())) return false;
     std::cout << "[NodeEditor] Saved preset to " << path << std::endl;
+    ResourceEnumerator::invalidateCache();          // les listes de presets le montrent
+    if (onPresetSaved) onPresetSaved(presetName);
     return true;
 }
 
@@ -1654,20 +1712,14 @@ void NodeEditorPanel::handleLinkCreation() {
                 for (size_t i = 0; i < nd.outputPins.size(); ++i) {
                     if (nd.outputPins[i] == newNodePinId) {
                         mPendingDragLink = {name, nd.outputNames[i], true, true};
-                        mShowQuickAdd = true;
-                        mQuickAddPos = ned::ScreenToCanvas(ImGui::GetMousePos());
-                        std::memset(mQuickAddBuf, 0, sizeof(mQuickAddBuf));
-                        mQuickAddSelection = 0;
+                        openQuickAddAt(ImGui::GetMousePos());
                         goto endCreate;
                     }
                 }
                 for (size_t i = 0; i < nd.inputPins.size(); ++i) {
                     if (nd.inputPins[i] == newNodePinId) {
                         mPendingDragLink = {name, nd.inputNames[i], false, true};
-                        mShowQuickAdd = true;
-                        mQuickAddPos = ned::ScreenToCanvas(ImGui::GetMousePos());
-                        std::memset(mQuickAddBuf, 0, sizeof(mQuickAddBuf));
-                        mQuickAddSelection = 0;
+                        openQuickAddAt(ImGui::GetMousePos());
                         goto endCreate;
                     }
                 }
@@ -1716,29 +1768,26 @@ void NodeEditorPanel::handleDeletion() {
 void NodeEditorPanel::showNodeContextMenu() {
     ned::Suspend();
 
-    // Static state for group context menu
-    static int sGrpCtxIdx = -1;
-    static char sGrpRenameBuf[128] = {};
     static std::string sSceneMenu;      // scène dont le cadre est sous la souris
 
     if (ned::ShowBackgroundContextMenu()) {
         mCreateMenuPos = ImGui::GetMousePos();
-        // Check if right-click is on a group title bar
-        sGrpCtxIdx = -1;
+        mGroupMenu = 0;
         const auto under = [this](const std::vector<std::string>& names, float around = 0.0f) {
             ImVec2 p1, p2;
             return frameAround(names, p1, p2, around) && mCreateMenuPos.x >= p1.x && mCreateMenuPos.x <= p2.x &&
                    mCreateMenuPos.y >= p1.y && mCreateMenuPos.y <= p2.y;
         };
-        for (int gi = 0; gi < static_cast<int>(mNodeGroups.size()) && sGrpCtxIdx < 0; ++gi) {
-            if (!under(mNodeGroups[gi].memberNames)) continue;
-            sGrpCtxIdx = gi;
-            std::strncpy(sGrpRenameBuf, tr(mNodeGroups[gi].name).c_str(), sizeof(sGrpRenameBuf) - 1);
+        for (const auto& group : mNodeGroups) {
+            if (!under(group.memberNames)) continue;
+            mGroupMenu = group.id;
+            std::snprintf(mGroupNameBuf, sizeof(mGroupNameBuf), "%s", shownTitle(group).c_str());
+            break;
         }
         sSceneMenu.clear();
         for (const auto& [name, nd] : mNodes)
             if (nd.typeName == "SceneNode" && under(SceneNode::members(name), kSceneMargin)) sSceneMenu = name;
-        if (sGrpCtxIdx >= 0) {
+        if (mGroupMenu != 0) {
             ImGui::OpenPopup("GroupContextMenu");
         } else {
             ImGui::OpenPopup("NodeCreationMenu");
@@ -1842,9 +1891,10 @@ void NodeEditorPanel::showNodeContextMenu() {
             ned::SelectNode(contextNodeId);
             if (mSelectionCallback) mSelectionCallback(contextName);
         }
-        // Ensure primary is set for context menu operations
-        if (!contextName.empty() && mSelectedNodes.size() <= 1) {
+        // Le menu vise le nœud cliqué ; le choix entier reste, pour les gestes sur plusieurs.
+        if (!contextName.empty() && mSelectedNode != contextName) {
             mSelectedNode = contextName;
+            if (mSelectionCallback) mSelectionCallback(contextName);
         }
         ImGui::OpenPopup("NodeContextMenu");
     }
@@ -1924,10 +1974,7 @@ void NodeEditorPanel::showNodeContextMenu() {
             if (ImGui::MenuItem(hasComment ? trLabel("Edit Comment") : trLabel("Add Comment"))) {
                 mShowCommentPopup = true;
                 mCommentTarget = mSelectedNode;
-                std::memset(mCommentBuf, 0, sizeof(mCommentBuf));
-                if (hasComment) {
-                    std::strncpy(mCommentBuf, tr(mNodeComments[mSelectedNode]).c_str(), sizeof(mCommentBuf) - 1);
-                }
+                mCommentText = shownNote(mSelectedNode);
             }
             if (hasComment && ImGui::MenuItem(trLabel("Remove Comment"))) setNodeComment(mSelectedNode, "");
         }
@@ -1943,10 +1990,8 @@ void NodeEditorPanel::showNodeContextMenu() {
                 auto& grp = mNodeGroups[gi];
                 auto it = std::find(grp.memberNames.begin(), grp.memberNames.end(), mSelectedNode);
                 if (it != grp.memberNames.end()) {
-                    std::string menuLabel = trWith("Remove from \"{}\"", tr(grp.name)) + "###Remove from " + grp.name;
-                    if (ImGui::MenuItem(menuLabel.c_str())) {
-                        grp.memberNames.erase(it);
-                    }
+                    std::string menuLabel = trWith("Remove from \"{}\"", shownTitle(grp)) + "###Remove from " + grp.name;
+                    if (ImGui::MenuItem(menuLabel.c_str())) changeGroups(tr("Edit group"), [&] { grp.memberNames.erase(it); });
                     break; // a node can only be in one group
                 }
             }
@@ -1957,10 +2002,11 @@ void NodeEditorPanel::showNodeContextMenu() {
         // Collapse/Expand toggle
         if (!mSelectedNode.empty()) {
             bool collapsed = mCollapsedNodes.count(mSelectedNode) > 0;
-            if (ImGui::MenuItem(collapsed ? trLabel("Expand") : trLabel("Collapse"))) {
-                if (collapsed) mCollapsedNodes.erase(mSelectedNode);
-                else mCollapsedNodes.insert(mSelectedNode);
-            }
+            if (ImGui::MenuItem(collapsed ? trLabel("Expand") : trLabel("Collapse")))
+                changeGroups(collapsed ? tr("Expand") : tr("Collapse"), [&] {
+                    if (collapsed) mCollapsedNodes.erase(mSelectedNode);
+                    else mCollapsedNodes.insert(mSelectedNode);
+                });
         }
 
         // Align / Distribute — uses mCachedNodeRects (safe) + mPendingPositions (deferred apply)
@@ -2069,73 +2115,11 @@ void NodeEditorPanel::showNodeContextMenu() {
     }
 
     // ── Group context menu popup ────────────────────────────────────────────
-    if (ImGui::BeginPopup("GroupContextMenu") && sGrpCtxIdx >= 0 &&
-        sGrpCtxIdx < static_cast<int>(mNodeGroups.size())) {
-        auto& grp = mNodeGroups[sGrpCtxIdx];
-
-        ImGui::TextDisabled(tr("Group: %s (%d nodes)"), tr(grp.name).c_str(),
-                            static_cast<int>(grp.memberNames.size()));
-        ImGui::Separator();
-
-        // Rename
-        ImGui::SetNextItemWidth(150);
-        if (ImGui::InputText(trLabel("Name"), sGrpRenameBuf, sizeof(sGrpRenameBuf),
-                             ImGuiInputTextFlags_EnterReturnsTrue)) {
-            if (tr(grp.name) != sGrpRenameBuf) grp.name = sGrpRenameBuf;
-        }
-
-        // Color
-        ImGui::SliderFloat(trLabel("Color"), &grp.hue, 0.0f, 1.0f);
-        ImGui::SameLine();
-        ImVec4 preview = ImColor::HSV(grp.hue, 0.5f, 0.7f);
-        ImGui::ColorButton("##hue", preview);
-
-        ImGui::Separator();
-
-        if (ImGui::MenuItem(trLabel("Select all members"))) {
-            ned::ClearSelection();
-            for (auto& name : grp.memberNames) {
-                auto it = mNodes.find(name);
-                if (it != mNodes.end()) ned::SelectNode(it->second.id, true);
-            }
-            mSelectedNodes.clear();
-            for (auto& name : grp.memberNames) mSelectedNodes.insert(name);
-            mSelectedNode = mSelectedNodes.empty() ? "" : *mSelectedNodes.begin();
-            if (mSelectionCallback) mSelectionCallback(mSelectedNode);
-        }
-
-        if (mSelectedNodes.size() > 0 && ImGui::MenuItem(trLabel("Add selection to group"))) {
-            for (auto& name : mSelectedNodes) {
-                if (std::find(grp.memberNames.begin(), grp.memberNames.end(), name) == grp.memberNames.end())
-                    grp.memberNames.push_back(name);
-            }
-        }
-
-        ImGui::Separator();
-
-        if (ImGui::MenuItem(trLabel("Ungroup (keep nodes)"))) {
-            mNodeGroups.erase(mNodeGroups.begin() + sGrpCtxIdx);
-            sGrpCtxIdx = -1;
-            ImGui::CloseCurrentPopup();
-        }
-
-        if (ImGui::MenuItem(trLabel("Delete group + all nodes"))) {
-            auto compound = std::make_unique<CompoundCommand>(trWith("Delete group {}", tr(grp.name)));
-            for (auto& name : grp.memberNames) {
-                if (mNodes.count(name))
-                    compound->add(std::make_unique<DeleteNodeCommand>(name, mLua));
-            }
-            CommandManager::instance().execute(std::move(compound));
-            mNodeGroups.erase(mNodeGroups.begin() + sGrpCtxIdx);
-            sGrpCtxIdx = -1;
-            mSelectedNodes.clear();
-            mSelectedNode.clear();
-            ImGui::CloseCurrentPopup();
-        }
-
+    if (ImGui::BeginPopup("GroupContextMenu")) {
+        const auto aimed = std::find_if(mNodeGroups.begin(), mNodeGroups.end(), [this](const NodeGroup& g) { return g.id == mGroupMenu; });
+        if (aimed == mNodeGroups.end()) ImGui::CloseCurrentPopup();     // il est parti pendant que le menu était ouvert
+        else groupMenu(*aimed);
         ImGui::EndPopup();
-    } else if (!ImGui::IsPopupOpen("GroupContextMenu")) {
-        sGrpCtxIdx = -1; // reset when popup closed
     }
 
     // ── Comment edit popup (outside ned scope) ─────────────────────────────
@@ -2146,11 +2130,10 @@ void NodeEditorPanel::showNodeContextMenu() {
     if (ImGui::BeginPopupModal(trLabel("EditComment"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::Text(tr("Comment for: %s"), mCommentTarget.c_str());
         ImGui::SetNextItemWidth(300);
-        ImGui::InputTextMultiline("##commentText", mCommentBuf, sizeof(mCommentBuf), {300, 100});
+        ImGui::InputTextMultiline("##commentText", &mCommentText, {300, 100});
         ImGui::Separator();
         if (wideButton(trLabel("OK"), 80.0f)) {
-            const auto known = mNodeComments.find(mCommentTarget);
-            if (known == mNodeComments.end() || tr(known->second) != mCommentBuf) setNodeComment(mCommentTarget, mCommentBuf);
+            if (shownNote(mCommentTarget) != mCommentText) setNodeComment(mCommentTarget, mCommentText);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -2161,6 +2144,72 @@ void NodeEditorPanel::showNodeContextMenu() {
     }
 
     ned::Resume();
+}
+
+/// Le menu d'un groupe, ouvert par un clic droit dans son cadre.
+void NodeEditorPanel::groupMenu(NodeGroup& grp) {
+    ImGui::TextDisabled(tr("Group: %s (%d nodes)"), shownTitle(grp).c_str(), static_cast<int>(grp.memberNames.size()));
+    ImGui::Separator();
+
+    // Rename
+    ImGui::SetNextItemWidth(150);
+    if (ImGui::InputText(trLabel("Name"), mGroupNameBuf, sizeof(mGroupNameBuf), ImGuiInputTextFlags_EnterReturnsTrue))
+        if (shownTitle(grp) != mGroupNameBuf)
+            changeGroups(tr("Edit group"), [&] { grp.name = mGroupNameBuf; grp.typed = true; });
+
+    // Color : un glissé compte pour un geste.
+    const float hue = grp.hue;
+    ImGui::SliderFloat(trLabel("Color"), &grp.hue, 0.0f, 1.0f);
+    if (ImGui::IsItemActivated()) mHueBefore = hue;
+    if (ImGui::IsItemDeactivatedAfterEdit()) {
+        const auto put = [this, id = grp.id](float value) { for (auto& group : mNodeGroups) if (group.id == id) group.hue = value; };
+        CommandManager::instance().keep(std::make_unique<LambdaCommand>(tr("Edit group"),
+            [put, now = grp.hue] { put(now); }, [put, was = mHueBefore] { put(was); }));
+    }
+    ImGui::SameLine();
+    ImVec4 preview = ImColor::HSV(grp.hue, 0.5f, 0.7f);
+    ImGui::ColorButton("##hue", preview);
+
+    ImGui::Separator();
+
+    if (ImGui::MenuItem(trLabel("Select all members"))) {
+        ned::ClearSelection();
+        for (auto& name : grp.memberNames) {
+            auto it = mNodes.find(name);
+            if (it != mNodes.end()) ned::SelectNode(it->second.id, true);
+        }
+        mSelectedNodes.clear();
+        for (auto& name : grp.memberNames) mSelectedNodes.insert(name);
+        mSelectedNode = mSelectedNodes.empty() ? "" : *mSelectedNodes.begin();
+        if (mSelectionCallback) mSelectionCallback(mSelectedNode);
+    }
+
+    if (mSelectedNodes.size() > 0 && ImGui::MenuItem(trLabel("Add selection to group"))) {
+        changeGroups(tr("Edit group"), [&] {
+            leaveGroups(mSelectedNodes, grp.id);
+            for (const auto& name : mSelectedNodes)
+                if (std::find(grp.memberNames.begin(), grp.memberNames.end(), name) == grp.memberNames.end()) grp.memberNames.push_back(name);
+        });
+    }
+
+    ImGui::Separator();
+
+    // Ces deux gestes retirent le groupe : `grp` ne vaut plus rien après eux.
+    const auto dissolve = [this, gone = grp.id] { std::erase_if(mNodeGroups, [gone](const NodeGroup& g) { return g.id == gone; }); };
+    if (ImGui::MenuItem(trLabel("Ungroup (keep nodes)"))) {
+        changeGroups(tr("Ungroup"), dissolve);
+        ImGui::CloseCurrentPopup();
+        return;
+    }
+
+    if (ImGui::MenuItem(trLabel("Delete group + all nodes"))) {
+        const auto names = grp.memberNames;     // copiés : la suppression touche au groupe
+        deleteNodes(names, mLua);               // une scène du groupe part avec tous ses nœuds
+        dissolve();                             // l'horloge, qui reste, le gardait
+        mSelectedNodes.clear();
+        mSelectedNode.clear();
+        ImGui::CloseCurrentPopup();
+    }
 }
 
 void NodeEditorPanel::enableNodes(bool on) {
@@ -2200,13 +2249,56 @@ void NodeEditorPanel::quickAdd(const std::string& type) {
 void NodeEditorPanel::setNodeComment(const std::string& node, const std::string& text) {
     const auto known = mNodeComments.find(node);
     const std::string before = known == mNodeComments.end() ? "" : known->second;
-    if (text == before) return;
-    const auto write = [this, node](const std::string& content) {
+    const bool typed = mTypedNotes.count(node) > 0;
+    if (text == before && (typed || text.empty())) return;
+    const auto write = [this, node](const std::string& content, bool byUser) {
         if (content.empty()) mNodeComments.erase(node);
         else mNodeComments[node] = content;
+        if (byUser) mTypedNotes.insert(node);
+        else mTypedNotes.erase(node);
     };
     CommandManager::instance().execute(std::make_unique<LambdaCommand>(text.empty() ? tr("Remove comment") : tr("Edit comment"),
-        [write, text] { write(text); }, [write, before] { write(before); }));
+        [write, text] { write(text, !text.empty()); }, [write, before, typed] { write(before, typed); }));
+}
+
+std::string NodeEditorPanel::shownTitle(const NodeGroup& group) { return group.typed ? group.name : tr(group.name); }
+
+std::string NodeEditorPanel::shownNote(const std::string& node) const {
+    const auto it = mNodeComments.find(node);
+    if (it == mNodeComments.end()) return {};
+    return mTypedNotes.count(node) > 0 ? it->second : tr(it->second);
+}
+
+void NodeEditorPanel::leaveGroups(const std::set<std::string>& names, int except) {
+    for (auto& group : mNodeGroups)
+        if (group.id != except) std::erase_if(group.memberNames, [&names](const std::string& name) { return names.count(name) > 0; });
+}
+
+void NodeEditorPanel::changeGroups(const std::string& title, const std::function<void()>& gesture) {
+    const auto groups = mNodeGroups;        // les numéros des groupes sont gardés
+    const auto folded = mCollapsedNodes;
+    gesture();
+    if (groups == mNodeGroups && folded == mCollapsedNodes) return;
+    const auto put = [this](const std::vector<NodeGroup>& wanted, const std::set<std::string>& closed) {
+        mNodeGroups = wanted;
+        mCollapsedNodes = closed;
+    };
+    CommandManager::instance().keep(std::make_unique<LambdaCommand>(title,
+        [put, now = mNodeGroups, closed = mCollapsedNodes] { put(now, closed); }, [put, groups, folded] { put(groups, folded); }));
+}
+
+void NodeEditorPanel::moveNodes(const std::string& title, const std::vector<NodePosition>& places) {
+    std::vector<NodePosition> before;
+    bool moved = false;
+    for (const auto& one : places) {
+        NodePosition was{one.name, 0.0f, 0.0f};
+        if (!wantedPosition(one.name, was.x, was.y)) continue;
+        moved = moved || was.x != one.x || was.y != one.y;
+        before.push_back(was);
+    }
+    if (!moved) return;
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(title,
+        [this, places] { setNodePositions(places); }, [this, before] { setNodePositions(before); }));
 }
 
 void NodeEditorPanel::alignSelection(Edge edge) {
@@ -2222,11 +2314,13 @@ void NodeEditorPanel::alignSelection(Edge edge) {
         right = std::max(right, r.x + r.w);
         bottom = std::max(bottom, r.y + r.h);
     }
+    std::vector<NodePosition> places;
     for (const auto& [name, r] : nodes) {
         const float x = edge == Edge::Left ? box.x : edge == Edge::Right ? right - r.w : r.x;
         const float y = edge == Edge::Top ? box.y : edge == Edge::Bottom ? bottom - r.h : r.y;
-        mPendingPositions.push_back({name, x, y});
+        places.push_back({name, x, y});
     }
+    moveNodes(tr("Align"), places);
 }
 
 void NodeEditorPanel::distributeSelection(bool column) {
@@ -2244,22 +2338,58 @@ void NodeEditorPanel::distributeSelection(bool column) {
     });
     const float gap = column ? 20.0f : 30.0f;
     float next = column ? nodes.front().second.y : nodes.front().second.x;
+    std::vector<NodePosition> places;
     for (const auto& [name, r] : nodes) {
-        mPendingPositions.push_back(column ? NodePosition{name, shared, next} : NodePosition{name, next, shared});
+        places.push_back(column ? NodePosition{name, shared, next} : NodePosition{name, next, shared});
         next += (column ? r.h : r.w) + gap;
     }
+    moveNodes(tr("Distribute"), places);
 }
 
 void NodeEditorPanel::groupSelection(std::string name) {
     if (mSelectedNodes.empty()) return;
+    const bool typed = !name.empty();
     const auto taken = [this](const std::string& n) {
         return std::any_of(mNodeGroups.begin(), mNodeGroups.end(), [&](const NodeGroup& g) { return g.name == n; });
     };
     int number = static_cast<int>(mNodeGroups.size()) + 1;
     if (name.empty())
         while (taken(name = trWith("Group {}", number))) ++number;
-    mNodeGroups.push_back({name, static_cast<float>(number % 10) / 10.0f,
-                           {mSelectedNodes.begin(), mSelectedNodes.end()}});
+    changeGroups(tr("Group nodes"), [&] {
+        leaveGroups(mSelectedNodes, 0);
+        std::erase_if(mNodeGroups, [](const NodeGroup& g) { return g.memberNames.empty(); });
+        NodeGroup group;
+        group.name = name;
+        group.hue = static_cast<float>(number % 10) / 10.0f;
+        group.memberNames.assign(mSelectedNodes.begin(), mSelectedNodes.end());
+        group.typed = typed;
+        mNodeGroups.push_back(std::move(group));
+    });
+}
+
+bool NodeEditorPanel::aimsAtLink() const {
+    if (!mFocused) return false;
+    EditorScope scope(mEditorContext);
+    std::vector<ned::LinkId> chosen(static_cast<std::size_t>(std::max(1, ned::GetSelectedObjectCount())));
+    return ned::GetSelectedLinks(chosen.data(), static_cast<int>(chosen.size())) > 0;
+}
+
+bool NodeEditorPanel::selectLink(const std::string& from, const std::string& out, const std::string& to, const std::string& in) {
+    const auto link = std::find_if(mLinks.begin(), mLinks.end(), [&](const LinkData& l) { return l.fromNode == from && l.fromPort == out && l.toNode == to && l.toPort == in; });
+    if (link == mLinks.end()) return false;
+    EditorScope scope(mEditorContext);
+    ned::SelectLink(link->id);
+    return true;
+}
+
+void NodeEditorPanel::setSelection(std::set<std::string> names) {
+    mWantedSelection = names;
+    mWantedFor = 0;
+    // Panneau fermé : rien ne dessinera ce choix, mais le geste d'après doit porter sur lui.
+    if (ImGui::GetFrameCount() - mDrawnAt <= 1) return;
+    mSelectedNodes = std::move(names);
+    mSelectedNode = mSelectedNodes.empty() ? "" : *mSelectedNodes.begin();
+    if (mSelectionCallback) mSelectionCallback(mSelectedNode);
 }
 
 void NodeEditorPanel::clearSelection() {
@@ -2289,54 +2419,33 @@ void NodeEditorPanel::duplicate(const std::vector<std::string>& names) {
 }
 
 void NodeEditorPanel::copySelection() {
-    if (mSelectedNodes.empty()) return;
-    EditorScope scope(mEditorContext);
     auto* anim = Animator::instance();
+    if (mSelectedNodes.empty() || !anim) return;
     mClipboard = {};
+    mPastes = 0;
 
-    // Une scène emporte ses nœuds.
+    // Une scène emporte ses nœuds. L'horloge est unique : elle n'est pas copiée, mais ses liens le sont.
     const auto names = withSceneMembers({mSelectedNodes.begin(), mSelectedNodes.end()});
     const std::set<std::string> copied(names.begin(), names.end());
-
-    // Compute centroid of selected nodes
-    float cx = 0, cy = 0;
-    int cnt = 0;
-    for (auto& name : names) {
-        auto it = mNodes.find(name);
-        if (it != mNodes.end()) {
-            auto pos = ned::GetNodePosition(it->second.id);
-            cx += pos.x; cy += pos.y; cnt++;
-        }
-    }
-    if (cnt > 0) { cx /= cnt; cy /= cnt; }
-
-    // Serialize each selected node
-    for (auto& name : names) {
-        auto it = mNodes.find(name);
-        if (it == mNodes.end()) continue;
+    float cx = 0.0f, cy = 0.0f;
+    int count = 0;
+    for (const auto& name : names) {
+        const auto* node = anim->getRegisteredNode(name);
+        if (!node || node->getTypeName() == "RootTimeNode") continue;
         NodeSnapshot snap;
         snap.name = name;
-        snap.typeName = it->second.typeName;
-        auto pos = ned::GetNodePosition(it->second.id);
-        snap.relX = pos.x - cx;
-        snap.relY = pos.y - cy;
-
-        if (anim) {
-            auto* node = anim->getRegisteredNode(name);
-            if (node) snap.state = captureNode(*node);
-        }
+        snap.typeName = node->getTypeName();
+        snap.placed = wantedPosition(name, snap.relX, snap.relY);
+        if (snap.placed) { cx += snap.relX; cy += snap.relY; ++count; }
+        snap.state = captureNode(*node);
         mClipboard.nodes.push_back(std::move(snap));
     }
+    if (count > 0)
+        for (auto& snap : mClipboard.nodes) { snap.relX -= cx / static_cast<float>(count); snap.relY -= cy / static_cast<float>(count); }
 
     // Serialize internal links (both endpoints in selection)
-    if (anim) {
-        auto dagLinks = anim->getLinks();
-        for (auto& dl : dagLinks) {
-            if (copied.count(dl.fromNode) && copied.count(dl.toNode)) {
-                mClipboard.links.push_back({dl.fromNode, dl.fromPort, dl.toNode, dl.toPort});
-            }
-        }
-    }
+    for (const auto& dl : anim->getLinks())
+        if (copied.count(dl.fromNode) && copied.count(dl.toNode)) mClipboard.links.push_back({dl.fromNode, dl.fromPort, dl.toNode, dl.toPort});
 
     std::cout << "[NodeEditor] Copied " << mClipboard.nodes.size()
               << " nodes, " << mClipboard.links.size() << " links" << std::endl;
@@ -2372,32 +2481,29 @@ void NodeEditorPanel::paste() {
         if (auto params = state.find("params"); params != state.end() && params->is_object())
             if (const auto carrier = nameMap.find(params->value("parent_node", std::string())); carrier != nameMap.end())
                 (*params)["parent_node"] = carrier->second;
-        compound->add(std::make_unique<CreateNodeCommand>(snap->typeName, nameMap[snap->name], mLua, std::move(state)));
+        auto create = std::make_unique<CreateNodeCommand>(snap->typeName, nameMap[snap->name], mLua, std::move(state));
+        // Sa source de son est copiée avec lui : ne pas lui en chercher une autre.
+        if (std::any_of(mClipboard.links.begin(), mClipboard.links.end(), [&](const LinkSnapshot& l) { return l.toNode == snap->name && l.toPort == "audio"; }))
+            create->alone();
+        compound->add(std::move(create));
     }
 
-    // Create internal links (using remapped names)
-    for (auto& lk : mClipboard.links) {
-        auto fromIt = nameMap.find(lk.fromNode);
-        auto toIt = nameMap.find(lk.toNode);
-        if (fromIt != nameMap.end() && toIt != nameMap.end()) {
-            compound->add(std::make_unique<CreateLinkCommand>(
-                fromIt->second, lk.fromPort, toIt->second, lk.toPort));
-        }
+    // Les liens entre nœuds copiés ; ceux de l'horloge partent de l'horloge elle-même.
+    const auto* rootTime = RootTimeNode::instance();
+    for (const auto& lk : mClipboard.links) {
+        const auto from = nameMap.find(lk.fromNode), to = nameMap.find(lk.toNode);
+        const bool fromClock = rootTime && lk.fromNode == rootTime->getName();
+        if (to == nameMap.end() || (from == nameMap.end() && !fromClock)) continue;
+        compound->add(std::make_unique<CreateLinkCommand>(from == nameMap.end() ? lk.fromNode : from->second, lk.fromPort, to->second, lk.toPort));
     }
 
     CommandManager::instance().execute(std::move(compound));
 
-    // Au centre de la vue, décalé à chaque collage.
+    // Au centre de la vue, un peu plus décalé à chaque collage de la même copie.
     const ImVec2 viewCenter{(mViewRect[0] + mViewRect[2]) * 0.5f, (mViewRect[1] + mViewRect[3]) * 0.5f};
-    float offsetX = 100.0f * sCopyCounter;
-    float offsetY = 50.0f * sCopyCounter;
-    for (auto& snap : mClipboard.nodes) {
-        mPendingPositions.push_back({
-            nameMap[snap.name],
-            viewCenter.x + snap.relX + offsetX,
-            viewCenter.y + snap.relY + offsetY
-        });
-    }
+    const float shift = 40.0f * static_cast<float>(1 + mPastes++ % 8);
+    for (const auto& snap : mClipboard.nodes)
+        if (snap.placed) mPendingPositions.push_back({nameMap[snap.name], viewCenter.x + snap.relX + shift, viewCenter.y + snap.relY + shift});
 
     std::set<std::string> pastedNodes;
     for (const auto& [orig, pasted] : nameMap) pastedNodes.insert(pasted);
@@ -2418,6 +2524,13 @@ void NodeEditorPanel::wireSelection() {
         for (const auto& [out, outPort] : source->getOutputs())
             for (const auto& [in, inPort] : target->getInputs())
                 if (out == in || (out == "out" && (in == "in" || in == "amplitude"))) {
+                    const auto links = animator->getLinks();
+                    if (std::any_of(links.begin(), links.end(), [&](const auto& l) { return l.fromNode == from && l.fromPort == out && l.toNode == to && l.toPort == in; }))
+                        return true;        // déjà reliés
+                    if (out == "entity" && in == "entity" && !canShareEntity(*source, *target)) {
+                        ToastSystem::instance().toast(tr("These two nodes are not in the same scene:\na 3D object cannot be shared. Move one of them first."), ToastSeverity::Warning);
+                        return true;
+                    }
                     CommandManager::instance().execute(std::make_unique<CreateLinkCommand>(from, out, to, in));
                     return true;
                 }
@@ -2430,8 +2543,12 @@ void NodeEditorPanel::wireSelection() {
 void NodeEditorPanel::openQuickAdd() {
     EditorScope scope(mEditorContext);
     const ImVec2 centre{(mViewRect[0] + mViewRect[2]) * 0.5f, (mViewRect[1] + mViewRect[3]) * 0.5f};
+    openQuickAddAt(mHovered ? ned::ScreenToCanvas(ImGui::GetMousePos()) : centre);
+}
+
+void NodeEditorPanel::openQuickAddAt(ImVec2 place) {
     mShowQuickAdd = true;
-    mQuickAddPos = mHovered ? ned::ScreenToCanvas(ImGui::GetMousePos()) : centre;
+    mQuickAddPos = place;
     std::memset(mQuickAddBuf, 0, sizeof(mQuickAddBuf));
     mQuickAddSelection = 0;
 }
@@ -2454,6 +2571,7 @@ void NodeEditorPanel::reset() {
     mSelectedNodes.clear();
     mNodeGroups.clear();
     mNodeComments.clear();
+    mTypedNotes.clear();
     mCollapsedNodes.clear();
     mPendingPositions.clear();
     mPressedPositions.clear();
@@ -2463,15 +2581,21 @@ void NodeEditorPanel::reset() {
 
 nlohmann::json NodeEditorPanel::annotationsToJson() const {
     nlohmann::json groups = nlohmann::json::array();
-    for (const auto& g : mNodeGroups) groups.push_back({{"name", g.name}, {"hue", g.hue}, {"nodes", g.memberNames}});
-    return {{"groups", groups}, {"comments", mNodeComments}, {"collapsed", mCollapsedNodes}};
+    for (const auto& g : mNodeGroups) {
+        groups.push_back({{"name", g.name}, {"hue", g.hue}, {"nodes", g.memberNames}});
+        if (g.typed) groups.back()["typed"] = true;
+    }
+    return {{"groups", groups}, {"comments", mNodeComments}, {"typed", mTypedNotes}, {"collapsed", mCollapsedNodes}};
 }
 
 void NodeEditorPanel::annotationsFromJson(const nlohmann::json& j) {
     mNodeGroups.clear();
-    for (const auto& g : j.value("groups", nlohmann::json::array()))
+    for (const auto& g : j.value("groups", nlohmann::json::array())) {
         mNodeGroups.push_back({g.value("name", ""), g.value("hue", 0.5f), g.value("nodes", std::vector<std::string>{})});
+        mNodeGroups.back().typed = g.value("typed", false);
+    }
     mNodeComments = j.value("comments", std::map<std::string, std::string>{});
+    mTypedNotes = j.value("typed", std::set<std::string>{});
     mCollapsedNodes = j.value("collapsed", std::set<std::string>{});
 }
 

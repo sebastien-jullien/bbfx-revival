@@ -73,10 +73,15 @@ int prepare(StudioEngine& engine, sol::state& lua, const std::function<bool(int,
     for (const char* mesh : {"cube_1m.mesh", "marble_bust.mesh"}) steps.emplace_back(mesh, node(engine, lua, "SceneObjectNode", {{"mesh_file", mesh}}));
     for (const char* type : {"LightRigNode", "GpuParticleNode", "RibbonNode", "EnvironmentNode", "SkyboxNode", "TextureFeedbackNode", "TextureBlendNode"})
         steps.emplace_back(type, node(engine, lua, type));
+    // La lumière de scène : une structure, puis une sorte d'appareil par sorte de source.
+    steps.emplace_back("TrussNode", node(engine, lua, "TrussNode"));
+    for (const char* lamp : {"bbfx/spot-head", "ereimul/elidy-s", "bbfx/tube-1m"})
+        steps.emplace_back(lamp, node(engine, lua, "FixtureNode", {{"profile", lamp}, {"count", 2}, {"shadow", true}}));
     for (const char* file : {"picture_look.frag", "video.frag", "noise.frag", "pattern.frag", "spectrogram.frag", "grayscale.frag",
                              "fluid_move.frag", "fluid_curl.frag", "fluid_push.frag", "fluid_spread.frag", "fluid_press.frag", "fluid_even.frag", "fluid_carry.frag",
                              "fluid_sum.frag", "fluid_pour.frag", "fluid_solid.frag", "fluid_watch.frag", "fluid_look.frag",
-                             "camera.frag", "person_learn.frag", "person_apart.frag", "person_clean.frag", "person_look.frag", "person_small.frag"})
+                             "camera.frag", "person_learn.frag", "person_apart.frag", "person_clean.frag", "person_look.frag", "person_small.frag",
+                             "picture_lights.frag", "picture_lights_soften.frag"})
         steps.emplace_back(file, program(file));
     for (const auto& one : getAvailableEffects()) steps.emplace_back(one.name, effect(engine, one.name, one.materialName));
 

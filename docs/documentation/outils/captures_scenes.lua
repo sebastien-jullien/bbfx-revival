@@ -1,6 +1,6 @@
 -- captures_scenes.lua — met en scène chaque tâche décrite par la documentation et la photographie.
 -- Variables : BBFX_DOC_SHOTS = dossier des images ; BBFX_DOC_SCENE = noms de scènes séparés par des
--- virgules (toutes si absent) ; BBFX_DOC_TOOLS = dossier de ce script (pour les clics droits et le texte).
+-- virgules (toutes si absent) ; BBFX_DOC_TOOLS = dossier de ce script.
 package.path = "lua/?.lua;" .. package.path
 local T = require "tests.harness"
 local OUT, TOOLS = os.getenv("BBFX_DOC_SHOTS") or ".", os.getenv("BBFX_DOC_TOOLS") or "."
@@ -9,7 +9,8 @@ local ONLY = os.getenv("BBFX_DOC_SCENE")
 -- Avec le titre anglais d'une fenêtre, sa place est notée dans cadres.txt : images.py recadre d'après elle, dans toutes les langues.
 -- Un panneau dont la fenêtre porte un autre nom que le menu.
 local TITLES = { ["Learn Panel"] = "Learn Bindings", ["Plugin Manager"] = "Plugin Manager##v35", ["Community Browser"] = "Community Browser##v35",
-    ["Plugin Errors"] = "Plugin Errors##pmgr_err", Gamepad = "Gamepad##gp_panel", About = "About BBFx Studio", Shortcuts = "Keyboard Shortcuts" }
+    ["Plugin Errors"] = "Plugin Errors##pmgr_err", Gamepad = "Gamepad##gp_panel", About = "About BBFx Studio", Shortcuts = "Keyboard Shortcuts",
+    ["Mon panneau"] = "###plugin//Mon panneau" }
 local function shot(name, title)
     dbg.window_shot(OUT .. "/" .. name .. ".png") T.wait(3)
     if not title then return end
@@ -33,28 +34,8 @@ local function drag(x0, y0, x1, y1, drop)
     for i = 1, 12 do dbg.mouse(x0 + (x1 - x0) * i / 12, y0 + (y1 - y0) * i / 12, true) T.wait(1) end
     if drop ~= false then dbg.mouse(x1, y1, false) T.wait(6) end
 end
--- Pendant un essai, le Studio ignore les gestes venus du PC. Il relit `dbg._each_frame` à chaque image : une valeur absente lève
--- ce filtre. Le clic droit ou le texte part alors d'un autre programme, puis l'essai reprend quand le geste est reçu.
-local function helper(rest, x, y)
-    if x then dbg.mouse(x, y, false) end T.wait(6)
-    local signal, since, turn, after = OUT .. "/geste_fait.txt", os.time(), 0, 0
-    local step = rawget(dbg, "_each_frame")
-    os.remove(signal)
-    setmetatable(dbg, { __index = function(_, key)
-        if key ~= "_each_frame" then return nil end
-        turn = turn + 1 if x then dbg.mouse(x, y, false) end      -- sinon la vraie souris reprend la main
-        if turn == 2 then
-            os.execute(('start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "%s/geste.ps1" -Dossier "%s" -Signal "%s" %s >nul 2>&1')
-                :format(TOOLS, os.getenv("BBFX_DOC_STUDIO") or ".", signal, rest))
-        end
-        local seen = io.open(signal) if seen then seen:close() after = after + 1 end
-        if after < 15 and os.time() - since < 40 then return nil end
-        setmetatable(dbg, nil) rawset(dbg, "_each_frame", step) return step
-    end })
-    rawset(dbg, "_each_frame", nil) T.wait(1) os.remove(signal) T.wait(4)
-end
-local function right(x, y) helper(("-X %d -Y %d"):format(math.floor(x), math.floor(y)), x, y) end
-local function type_text(text) helper(('-Texte "%s"'):format(text)) end
+local function right(x, y) dbg.mouse(x, y, false, 1) T.wait(6) dbg.mouse(x, y, true, 1) T.wait(2) dbg.mouse(x, y, false, 1) T.wait(20) end
+local function type_text(text) T.wait(6) dbg.type_text(text) T.wait(15) end
 -- Une touche simulée laisse Ctrl et Maj appuyés pour l'interface : F24 seule les relâche.
 local function release() dbg.press("F24", "") T.wait(2) end
 local function close() dbg.press("Escape") T.wait(4) dbg.press("Escape") T.wait(4) hover(1300, 985) end

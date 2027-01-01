@@ -7,6 +7,7 @@
 #include <initializer_list>
 #include <memory>
 #include <string>
+#include <utility>
 
 namespace bbfx {
 
@@ -25,9 +26,15 @@ std::string pictureOf(const AnimationNode& node);
 /// autre, le premier de ces réglages qui n'est pas vide.
 std::string offeredBy(const AnimationPort& output, std::initializer_list<const char*> settings);
 
+/// Vrai si un nœud fait cette matière et en bouge les couches : elle se montre telle quelle, une copie resterait figée.
+bool isMovingMixture(const Ogre::MaterialPtr& material);
+
 /// La texture de ce nom, chargée si elle ne l'était pas : déjà connue d'OGRE, fichier des ressources
 /// ou chemin d'une image. Nulle si elle n'existe pas.
 Ogre::TexturePtr pictureTexture(const std::string& name);
+
+/// Taille voisine dont chaque côté tient entre ces bornes, aux mêmes proportions. Une image très allongée passe sous la plus petite.
+std::pair<unsigned, unsigned> fitted(unsigned width, unsigned height, unsigned least, unsigned most);
 
 /// Une matière à plusieurs couches rendue à plat dans une texture : ce qui ne sait lire qu'une image
 /// peut ainsi montrer un mélange ou un fondu.

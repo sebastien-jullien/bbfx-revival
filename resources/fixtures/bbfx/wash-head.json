@@ -1,0 +1,111 @@
+{
+  "id": "bbfx/wash-head",
+  "maker": "BBFx",
+  "model": "Wash Head",
+  "kind": "wash",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.41, 0.496, 0.31],
+  "weight": 13.3,
+  "watts": 600,
+  "beam": {"angle": [5, 55], "softness": 0.75, "lens": 0.145, "lumens": 11000, "temperature": 6500},
+  "moves": {"pan": 540, "tilt": 220, "pan_seconds": 2.9, "tilt_seconds": 1.6},
+  "body": {
+    "base": "stage_wash_head_base.mesh",
+    "yoke": "stage_wash_head_yoke.mesh",
+    "head": "stage_wash_head_head.mesh",
+    "yoke_drop": 0.105,
+    "head_drop": 0.235,
+    "lens_drop": 0.09
+  },
+  "modes": [
+    {
+      "name": "16 channels",
+      "channels": [
+        "pan 16",
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        "dimmer",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "red",
+        "green",
+        "blue",
+        "white",
+        {"does": "temperature", "ranges": [{"dmx": [0, 255], "is": "value", "value": [6500, 2700]}]},
+        "zoom",
+        {"does": "effect", "label": "Movement macros"},
+        {"does": "effect", "label": "Macro speed"},
+        {"does": "fixed", "label": "Lamp, fans, reset"}
+      ]
+    },
+    {
+      "name": "24 channels",
+      "channels": [
+        "pan 16",
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        {"does": "fixed", "label": "Lamp, fans, reset"},
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "red 16",
+        "green 16",
+        "blue 16",
+        "white 16",
+        {"does": "temperature", "ranges": [{"dmx": [0, 255], "is": "value", "value": [6500, 2700]}]},
+        "zoom 16",
+        {"does": "effect", "label": "Movement macros"},
+        {"does": "effect", "label": "Macro speed"},
+        {"does": "effect", "label": "Color macros"},
+        "fixed"
+      ]
+    },
+    {
+      "name": "8 channels",
+      "channels": [
+        "pan",
+        "tilt",
+        "dimmer",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "red",
+        "green",
+        "blue",
+        "white"
+      ]
+    }
+  ]
+}

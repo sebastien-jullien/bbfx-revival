@@ -33,20 +33,23 @@ bool openLink(const std::string& url) {
     return false;
 }
 
+std::string inAddress(std::string_view text, std::string_view kept) {
+    static constexpr char hex[] = "0123456789ABCDEF";
+    std::string out;
+    for (const char one : text) {
+        const auto c = static_cast<unsigned char>(one);
+        if (std::isalnum(c) || kept.find(one) != std::string_view::npos) out += one;
+        else { out += '%'; out += hex[c >> 4]; out += hex[c & 15]; }
+    }
+    return out;
+}
+
 bool openFolder(const std::filesystem::path& folder) {
     std::error_code ec;
     if (!std::filesystem::is_directory(folder, ec)) return false;
     const auto path = std::filesystem::absolute(folder, ec).generic_u8string();
-    std::string url = "file:///";
-    for (const auto byte : path) {
-        const auto c = static_cast<unsigned char>(byte);
-        if (std::isalnum(c) || std::string("/:-_.~").find(static_cast<char>(c)) != std::string::npos) url += static_cast<char>(c);
-        else {
-            static const char hex[] = "0123456789ABCDEF";
-            url += '%'; url += hex[c >> 4]; url += hex[c & 15];
-        }
-    }
-    return openUrl(url);
+    const std::string text(path.begin(), path.end());
+    return openUrl("file:///" + inAddress(text, "/:-_.~"));
 }
 
 } // namespace bbfx

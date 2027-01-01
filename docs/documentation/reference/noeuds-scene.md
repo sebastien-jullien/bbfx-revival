@@ -2,13 +2,13 @@
 
 Catégorie **Scène** du menu **Créer un nœud**. [Retour à tous les nœuds](noeuds.md).
 
-Dans cette page : [Animation de matière](#animation-de-matière-materialanimnode), [Banque de textures](#banque-de-textures-multitexturebanknode), [Billboard](#billboard-billboardlayernode), [Caméra](#caméra-cameranode), [Essaim](#essaim-swarmnode), [Forme sculptée](#forme-sculptée-sculptnode), [Formes à plat](#formes-à-plat-graphicnode), [Grains](#grains-gpuparticlenode), [Image plein écran](#image-plein-écran-fullscreenoverlaynode), [Images par face](#images-par-face-facesnode), [Lumière](#lumière-lightnode), [Matière](#matière-materialnode), [Monde sans fin](#monde-sans-fin-worldnode), [Objet 3D](#objet-3d-sceneobjectnode), [Particules](#particules-particlenode), [Plan de caméra](#plan-de-caméra-shotnode), [Pose d'une matière](#pose-dune-matière-materialbridgenode), [Rampe de lampes](#rampe-de-lampes-lightrignode), [Rubans](#rubans-ribbonnode), [Scène](#scène-scenenode), [Set de textures](#set-de-textures-texturesetnode), [Suite de textures](#suite-de-textures-texturecyclenode), [Texte 3D](#texte-3d-textnode), [Texture](#texture-texturenode), [Tunnel](#tunnel-tunnelnode).
+Dans cette page : [Animation de matière](#animation-de-matière-materialanimnode), [Appareils de lumière](#appareils-de-lumière-fixturenode), [Banque de textures](#banque-de-textures-multitexturebanknode), [Billboard](#billboard-billboardlayernode), [Caméra](#caméra-cameranode), [Essaim](#essaim-swarmnode), [Forme sculptée](#forme-sculptée-sculptnode), [Formes à plat](#formes-à-plat-graphicnode), [Grains](#grains-gpuparticlenode), [Image plein écran](#image-plein-écran-fullscreenoverlaynode), [Images par face](#images-par-face-facesnode), [Lumière](#lumière-lightnode), [Matière](#matière-materialnode), [Monde sans fin](#monde-sans-fin-worldnode), [Objet 3D](#objet-3d-sceneobjectnode), [Particules](#particules-particlenode), [Plan de caméra](#plan-de-caméra-shotnode), [Pose d'une matière](#pose-dune-matière-materialbridgenode), [Rampe de lampes](#rampe-de-lampes-lightrignode), [Rubans](#rubans-ribbonnode), [Scène](#scène-scenenode), [Set de textures](#set-de-textures-texturesetnode), [Structure](#structure-trussnode), [Suite de textures](#suite-de-textures-texturecyclenode), [Texte 3D](#texte-3d-textnode), [Texture](#texture-texturenode), [Tunnel](#tunnel-tunnelnode).
 
 ## Animation de matière (MaterialAnimNode)
 
 Fait défiler, tourner ou changer de taille la texture d'une matière, sur tous les objets 3D qui la portent. Il règle aussi sa transparence. La matière reprend son allure quand tu éteins ou supprimes le nœud.
 
-> **Astuce.** Il n'agit pas sur la matière choisie dans **Matière** d'un FullscreenOverlayNode ou d'un BillboardLayerNode : ils en affichent une copie.
+> **Astuce.** Il n'agit pas sur la matière choisie dans **Matière** d'un FullscreenOverlayNode ou d'un BillboardLayerNode, ni sur une matière `Matter/…` posée par un MaterialNode, ni sur celle des particules : ils en affichent une copie.
 
 ### Entrées du nœud Animation de matière
 
@@ -30,6 +30,100 @@ Fait défiler, tourner ou changer de taille la texture d'une matière, sur tous 
 | Matière animée | `target_material` | matière | (vide) | Matière à animer. |
 | Couche | `layer_index` | entier de `0` à `7` | `0` | Numéro de la couche de texture, à partir de 0. Si la matière n'a pas de texture à ce numéro, le nœud ne fait rien, pas même la transparence. |
 
+## Appareils de lumière (FixtureNode)
+
+Des appareils de lumière du même modèle : lyres, PAR, découpes, barres, tubes, panneaux. BBFx montre leur corps, leur faisceau et la lumière qu'ils posent sur le décor, et compte leurs canaux DMX. Leur lumière demande le rendu à grande dynamique. Rien ne part vers de vrais appareils tant que tu ne l'as pas accordé dans le panneau Lumières.
+
+> **Astuce.** Relie la sortie `light` d'un LightPatternNode, d'un PictureLightsNode ou d'un LightGroupNode à l'entrée `light`. Un mètre vaut 20 unités de la scène. L'Inspecteur cache les réglages que le modèle n'a pas.
+
+### Entrées du nœud Appareils de lumière
+
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
+|---|---|---|---|---|
+| Rémanence | `afterglow` | `0` | `0` à `3` | Temps que met un appareil à s'éteindre, en secondes, à l'image comme en vrai. 0 = aussi vite qu'il peut. |
+| Faisceau | `air` | `1` | `0` à `4` | Force du faisceau vu dans l'air. 0 = caché. |
+| Couleur : bleu | `color.b` | `1` | `0` à `1` | Bleu de la couleur, de 0 à 1. |
+| Couleur : vert | `color.g` | `1` | `0` à `1` | Vert de la couleur, de 0 à 1. |
+| Couleur : rouge | `color.r` | `1` | `0` à `1` | Rouge de la couleur, de 0 à 1. |
+| Intensité | `dimmer` | `1` | `0` à `1` | Intensité de la lumière : 0 = éteint, 1 = pleine force. |
+| Éventail | `fan` | `0` | `-180` à `180` | Ouvre les faisceaux en éventail, du premier appareil au dernier, en degrés. |
+| Ampleur | `figure_size` | `20` | `0` à `90` | Ampleur du mouvement, en degrés de chaque côté. |
+| Mise au point | `focus` | `0.5` | `0` à `1` | Mise au point : 0,5 = net. |
+| Diffuseur | `frost` | `0` | `0` à `1` | Rend doux le bord du faisceau, de 0 à 1. |
+| Gobo | `gobo` | `0` | `0` à `16` | Numéro du gobo placé dans le faisceau. 0 = aucun. |
+| Rotation du gobo | `gobo_turn` | `0` | `-2` à `2` | Rotation du gobo, en tours par seconde. |
+| Lumière | `light` | aucun lien | lien | Lien vers les motifs, les images et les groupes qui colorent ces appareils. Ils s'appliquent dans l'ordre des liaisons. |
+| Panoramique | `pan` | `0` | `-270` à `270` | Rotation vers la gauche ou la droite, en degrés. Un appareil sans moteur est orienté d'avance, et rien n'est envoyé. |
+| Phase | `phase` | `0` | `0` à `1` | Avance le mouvement de cette part de tour : relie un LFO ou un séquenceur. |
+| Place X | `position.x` | `0` | `-100` à `100` | Place de l'installation sur l'axe horizontal. |
+| Place Y | `position.y` | `60` | `-100` à `100` | Hauteur de l'installation. |
+| Place Z | `position.z` | `0` | `-100` à `100` | Place en profondeur (positif = vers la caméra). |
+| Prisme | `prism` | `0` | `0` à `2` | Numéro du prisme, qui multiplie le faisceau. 0 = aucun. |
+| Rotation prisme | `prism_turn` | `0` | `-2` à `2` | Rotation du prisme, en tours par seconde. |
+| Rotation X | `rotation.x` | `0` | `-360` à `360` | Fait tourner toute l'installation autour de l'axe horizontal, en degrés. |
+| Rotation Y | `rotation.y` | `0` | `-360` à `360` | Fait tourner toute l'installation autour de l'axe vertical, en degrés. |
+| Rotation Z | `rotation.z` | `0` | `-360` à `360` | Fait tourner toute l'installation autour de l'axe de profondeur, en degrés. |
+| Écart des rangées | `row_spacing` | `0` | `0` à `10` | Distance d'une rangée à la suivante, en mètres, dans une grille ou un mur. 0 = comme `spacing`. |
+| Écart | `spacing` | `1` | `-10` à `10` | Distance d'un appareil au suivant, en mètres. 0 = bord à bord. Négatif = numérotés dans l'autre sens. |
+| Vitesse | `speed` | `0.25` | `0` à `4` | Vitesse du mouvement, en figures par battement. Les lyres ne tournent jamais plus vite que les vraies. |
+| Décalage | `spread` | `1` | `0` à `4` | Décalage du mouvement entre les appareils. 0 = tous font la même chose en même temps, 1 = une figure entière répartie sur l'ensemble. |
+| Stroboscope | `strobe` | `0` | `0` à `25` | Nombre d'éclats par seconde. 0 = lumière continue. La limite d'éclats du panneau Lumières passe avant. |
+| Cible | `target` | aucun lien | lien | Lien vers un objet : tous les appareils le visent. |
+| Inclinaison | `tilt` | `0` | `-135` à `135` | Inclinaison, en degrés. Un appareil dirigé vers le bas s'incline vers le public ; un appareil dirigé vers le public se relève. |
+| Torsion | `twist` | `0` | `-180` à `180` | Tourne chaque appareil d'autant de degrés de plus que le précédent, autour de la ligne de l'installation. |
+| Zoom | `zoom` | `0.25` | `0` à `1` | Ouverture du faisceau : 0 = la plus étroite, 1 = la plus large. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Appareils de lumière
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Canaux | `channels` | Nombre de canaux DMX pris par ces appareils. |
+| Niveau | `level` | Lumière des appareils à cet instant, de 0 à 1. |
+
+### Réglages du nœud Appareils de lumière
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Modèle | `profile` | choix : Barre de 18 faisceaux (`bbfx/bar-18`), Lyre beam (`bbfx/beam-head`), Blinder à deux lampes (`bbfx/blinder-2`), PAR à LED (`bbfx/par-led`), Tube à pixels, 1 m (`bbfx/tube-1m`), Tube à pixels, 2 m (`bbfx/tube-2m`), Découpe (`bbfx/profile`), Lyre spot (`bbfx/spot-head`), Stroboscope (`bbfx/strobe`), Lyre wash (`bbfx/wash-head`), ELIDY Big (`ereimul/elidy-big`), ELIDY S (`ereimul/elidy-s`), ELIDY Strip 15 (`ereimul/elidy-strip-15`), ELIDY Strip 5 (`ereimul/elidy-strip-5`), ELIDY Wall (`ereimul/elidy-wall`), PIXELIDY S (`ereimul/pixelidy-s`) | Lyre beam | Modèle des appareils de ce nœud. Ceux de BBFx et d'EREIMUL viennent en tête, puis ceux de la bibliothèque. Un modèle introuvable est remplacé par un projecteur simple à 4 canaux. |
+| Mode | `mode` | choix : 16 canaux (`16 channels`), 24 canaux (`24 channels`), 8 canaux (`8 channels`) | 16 canaux | Mode DMX du modèle. Choisis celui qui est réglé sur le vrai appareil. |
+| Nombre | `count` | entier de `1` à `128` | `6` | Nombre d'appareils, de 1 à 128. Une scène en porte 500 au plus. |
+| Disposition | `layout` | choix : Ligne (`line`), Cercle (`circle`), Grille (`grid`), Arche (`arch`), Colonne (`column`), Éventail (`fan`), Mur (`wall`) | Ligne | Façon de les ranger : line (ligne), circle (cercle) et grid (grille) à plat, arch (arche) et wall (mur) debout, column (colonne) ou fan (éventail). |
+| Orientation | `facing` | choix : Vers le bas (`down`), Vers le public (`front`), Vers le haut (`up`), Vers le centre (`inward`), Vers l'extérieur (`outward`) | Vers le bas | Direction des appareils au repos : down (vers le bas), front (vers le public), up (vers le haut), inward (vers le centre) ou outward (vers l'extérieur). |
+| Debout | `on_end` | case | décoché | Coché, chaque appareil fait un quart de tour autour de son faisceau : les tubes et les barres se dressent. |
+| Colonnes | `columns` | entier de `0` à `64` | `0` | Nombre de colonnes d'une grille ou d'un mur. 0 = au plus près du carré. |
+| Écart | `spacing` | nombre de `-10` à `10` | `1` | Distance d'un appareil au suivant, en mètres. 0 = bord à bord. Négatif = numérotés dans l'autre sens. |
+| Ordre | `order` | choix : Dans l'ordre (`forward`), À l'envers (`backward`), Des bouts vers le milieu (`mirror`), Du milieu vers les bouts (`center`), Au hasard (`random`) | Dans l'ordre | Appareil qui commence, pour les motifs, les mouvements et les éclats qui passent de l'un à l'autre : forward (dans l'ordre), backward (à l'envers), mirror (des bouts vers le milieu), center (du milieu vers les bouts) ou random (au hasard). |
+| Écart des rangées | `row_spacing` | nombre de `0` à `10` | `0` | Distance d'une rangée à la suivante, en mètres, dans une grille ou un mur. 0 = comme `spacing`. |
+| Intensité | `dimmer` | nombre de `0` à `1` | `1` | Intensité de la lumière : 0 = éteint, 1 = pleine force. |
+| Couleur | `color` | couleur | `1 1 1 1` | Couleur de la lumière. Un appareil qui ne mélange pas ses couleurs montre la plus proche qu'il ait. |
+| Panoramique | `pan` | nombre de `-270` à `270` | `0` | Rotation vers la gauche ou la droite, en degrés. Un appareil sans moteur est orienté d'avance, et rien n'est envoyé. |
+| Inclinaison | `tilt` | nombre de `-135` à `135` | `0` | Inclinaison, en degrés. Un appareil dirigé vers le bas s'incline vers le public ; un appareil dirigé vers le public se relève. |
+| Éventail | `fan` | nombre de `-180` à `180` | `0` | Ouvre les faisceaux en éventail, du premier appareil au dernier, en degrés. |
+| Torsion | `twist` | nombre de `-180` à `180` | `0` | Tourne chaque appareil d'autant de degrés de plus que le précédent, autour de la ligne de l'installation. |
+| Mouvement | `figure` | choix : Aucun (`none`), Balayage (`sweep`), Cercle (`circle`), Huit (`eight`), Vague (`wave`), Au hasard (`random`) | Aucun | Mouvement des lyres : none (aucun), sweep (balayage), circle (cercle), eight (huit), wave (un salut qui passe d'un appareil au suivant) ou random (au hasard). |
+| Ampleur | `figure_size` | nombre de `0` à `90` | `20` | Ampleur du mouvement, en degrés de chaque côté. |
+| Vitesse | `speed` | nombre de `0` à `4` | `0.25` | Vitesse du mouvement, en figures par battement. Les lyres ne tournent jamais plus vite que les vraies. |
+| Décalage | `spread` | nombre de `0` à `4` | `1` | Décalage du mouvement entre les appareils. 0 = tous font la même chose en même temps, 1 = une figure entière répartie sur l'ensemble. |
+| Phase | `phase` | nombre de `0` à `1` | `0` | Avance le mouvement de cette part de tour : relie un LFO ou un séquenceur. |
+| Zoom | `zoom` | nombre de `0` à `1` | `0.25` | Ouverture du faisceau : 0 = la plus étroite, 1 = la plus large. |
+| Mise au point | `focus` | nombre de `0` à `1` | `0.5` | Mise au point : 0,5 = net. |
+| Stroboscope | `strobe` | nombre de `0` à `25` | `0` | Nombre d'éclats par seconde. 0 = lumière continue. La limite d'éclats du panneau Lumières passe avant. |
+| Gobo | `gobo` | nombre de `0` à `16` | `0` | Numéro du gobo placé dans le faisceau. 0 = aucun. |
+| Rotation du gobo | `gobo_turn` | nombre de `-2` à `2` | `0` | Rotation du gobo, en tours par seconde. |
+| Prisme | `prism` | nombre de `0` à `2` | `0` | Numéro du prisme, qui multiplie le faisceau. 0 = aucun. |
+| Rotation prisme | `prism_turn` | nombre de `-2` à `2` | `0` | Rotation du prisme, en tours par seconde. |
+| Diffuseur | `frost` | nombre de `0` à `1` | `0` | Rend doux le bord du faisceau, de 0 à 1. |
+| Faisceau | `air` | nombre de `0` à `4` | `1` | Force du faisceau vu dans l'air. 0 = caché. |
+| Rémanence | `afterglow` | nombre de `0` à `3` | `0` | Temps que met un appareil à s'éteindre, en secondes, à l'image comme en vrai. 0 = aussi vite qu'il peut. |
+| Ombre | `shadow` | case | décoché | Coché, les faisceaux les plus forts de la scène font des ombres. |
+| Commandé par | `source` | choix : BBFx (`show`), Le réseau (`network`) | BBFx | Qui commande ces appareils : show (BBFx) ou network (une console de lumière ou un autre logiciel, en DMX). |
+| Univers | `universe` | entier de `1` à `63999` | `1` | Univers DMX du projet, à partir de 1. |
+| Premier canal | `channel` | entier de `0` à `512` | `0` | Premier canal du premier appareil. 0 = à la suite des autres appareils. |
+| Adresses | `addresses` | texte | *(lecture seule)* | Canaux pris par ces appareils, écrits univers.canal. Affiché pour information. |
+| Signal | `signal` | texte | *(lecture seule)* | Ce qui arrive du réseau pour ces appareils. Affiché pour information, quand une console les commande. |
+| Noir du pupitre | `blackout` | texte | *(lecture seule)* | Ce que le noir du pupitre fait à ces appareils. Affiché pour information, quand leur modèle ne peut pas tout éteindre. |
+
 ## Banque de textures (MultiTextureBankNode)
 
 Plusieurs bancs de 1 à 4 textures, dont on change d'un coup. Chaque place a sa sortie, à relier à un nœud qui prend une image.
@@ -41,8 +135,8 @@ Plusieurs bancs de 1 à 4 textures, dont on change d'un coup. Chaque place a sa 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Durée de l'image | `dt` | reliée d'office à `time.dt` | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
-| Aller au numéro | `goto_index` | `-1` | `-1` à `2` | Va à ce banc ; -1 = sans effet. |
-| Jeu suivant | `next_preset` | `0` | `0` à `1` | Le passage de 0 à 1 passe au banc suivant. |
+| Aller au numéro | `goto_index` | `-1` | `-1` à `2` | Va à ce banc ; -1 = sans effet. Repasse par -1 pour redemander le même. |
+| Jeu suivant | `next_preset` | `0` | `0` à `1` | Le passage de 0 à 1 passe au banc suivant. En mode random, il en tire un au hasard. |
 | Numéro du jeu | `preset_index` | `0` | `0` à `1` | Numéro du banc choisi, à partir de 0. |
 | Jeu précédent | `prev_preset` | `0` | `0` à `1` | Le passage de 0 à 1 revient au banc précédent. En mode random, il en tire un au hasard. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
@@ -52,22 +146,22 @@ Plusieurs bancs de 1 à 4 textures, dont on change d'un coup. Chaque place a sa 
 | Sortie | Nom technique | Rôle |
 |---|---|---|
 | Jeu en cours | `current_preset_index` | Numéro du banc en cours. |
-| Place 0 | `slot_0` | Texture de la place 1, à relier à `material_source`, `tex_a_source`… Vaut 1 quand la place a une texture. |
-| Place 1 | `slot_1` | Texture de la place 2, de la même façon. |
-| Place 2 | `slot_2` | Texture de la place 3, de la même façon. |
-| Place 3 | `slot_3` | Texture de la place 4, de la même façon. |
+| Place 1 | `slot_0` | Texture de la place 1, à relier à `material_source`, `tex_a_source`… Vaut 1 quand la place a une texture. |
+| Place 2 | `slot_1` | Texture de la place 2, de la même façon. |
+| Place 3 | `slot_2` | Texture de la place 3, de la même façon. |
+| Place 4 | `slot_3` | Texture de la place 4, de la même façon. |
 
 ### Réglages du nœud Banque de textures
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Presets | `presets` | texte | (vide) | Bancs séparés par `;`, textures d'un banc séparées par `\|`. Exemple : `a.jpg\|b.jpg;c.jpg\|d.jpg`. |
+| Presets | `presets` | texte | (vide) | Bancs séparés par `;`, textures d'un banc séparées par `\|`. Exemple : `a.jpg\|b.jpg;c.jpg\|d.jpg`. `a.jpg\|\|c.jpg` laisse la deuxième place vide. |
 | Nombre de places | `slot_count` | entier de `1` à `4` | `2` | Nombre de textures par banc. |
 | Mode | `mode` | choix : À la suite (`sequential`), Au hasard (`random`), Au tempo (`bpm_synced`) | À la suite | Ordre des bancs : sequential (à la suite), random (au hasard), bpm_synced (un banc par battement). |
-| Texture de la place 0 | `slot_0_texture` | texte | *(lecture seule)* | Texture en cours dans la place 1. |
-| Texture de la place 1 | `slot_1_texture` | texte | *(lecture seule)* | Texture en cours dans la place 2. |
-| Texture de la place 2 | `slot_2_texture` | texte | *(lecture seule)* | Texture en cours dans la place 3. |
-| Texture de la place 3 | `slot_3_texture` | texte | *(lecture seule)* | Texture en cours dans la place 4. |
+| Texture de la place 1 | `slot_0_texture` | texte | *(lecture seule)* | Texture en cours dans la place 1. |
+| Texture de la place 2 | `slot_1_texture` | texte | *(lecture seule)* | Texture en cours dans la place 2. |
+| Texture de la place 3 | `slot_2_texture` | texte | *(lecture seule)* | Texture en cours dans la place 3. |
+| Texture de la place 4 | `slot_3_texture` | texte | *(lecture seule)* | Texture en cours dans la place 4. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Texture de la place 1, pour un lien parti d'une autre sortie. |
 
 ## Billboard (BillboardLayerNode)
@@ -79,7 +173,7 @@ Un panneau plat dans la scène 3D, qui peut rester tourné vers la caméra.
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Opacité | `alpha` | `1` | `0` à `2` | Opacité : 1 = opaque, 0 = invisible. |
-| Source de la matière | `material_source` | aucun lien | lien | Lien vers un nœud qui produit une matière ou une texture : son résultat est affiché ici. |
+| Source de la matière | `material_source` | aucun lien | lien | Lien vers un nœud qui produit une matière ou une texture : son résultat est affiché ici. Éteint ou sans image, il laisse la place à `material` ; si tu n'y as rien choisi, le panneau disparaît. |
 | Place X | `position.x` | `0` | `-100` à `100` | Position sur l'axe horizontal. |
 | Place Y | `position.y` | `0` | `-100` à `100` | Position en hauteur. |
 | Place Z | `position.z` | `0` | `-100` à `100` | Position en profondeur (positif = vers la caméra). |
@@ -164,19 +258,20 @@ Des milliers de copies d'un même objet, rangées en grille, en sphère, en tunn
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
+| Angle | `angle` | `0` | `-100` à `100` | Angle de chaque copie, en tours, ajouté à spin. Avec un nombre entier, chaque copie est droite. |
 | Part apparue | `appeared` | `1` | `0` à `1` | Arrivée des copies, l'une après l'autre : 0 = aucune, 1 = toutes. |
 | Éclatement | `burst` | `0` | `0` à `300` | Projette les copies loin du centre. |
 | Couleur : bleu | `color.b` | `1` | `0` à `1` | Bleu de la couleur, de 0 à 1. |
 | Couleur : vert | `color.g` | `1` | `0` à `1` | Vert de la couleur, de 0 à 1. |
 | Couleur : rouge | `color.r` | `1` | `0` à `1` | Rouge de la couleur, de 0 à 1. |
-| Hauteur des copies | `copy_height` | `0` | `0` à `200` | Hauteur d'une copie au repos. 0 = les proportions de l'objet. |
+| Hauteur des copies | `copy_height` | `0` | `0` à `400` | Hauteur d'une copie au repos. 0 = les proportions de l'objet. |
 | Taille des copies | `copy_size` | `2` | `0.01` à `60` | Taille d'une copie. |
-| Rotation des copies X | `copy_turn.x` | `0` | `0` à `1` | Inclinaison de chaque copie autour de l'axe horizontal, en degrés. |
-| Rotation des copies Y | `copy_turn.y` | `0` | `0` à `1` | Rotation de chaque copie autour de l'axe vertical, en degrés. |
-| Rotation des copies Z | `copy_turn.z` | `0` | `0` à `1` | Rotation de chaque copie autour de l'axe de profondeur, en degrés. |
+| Rotation des copies X | `copy_turn.x` | `0` | `-360` à `360` | Inclinaison de chaque copie autour de l'axe horizontal, en degrés. |
+| Rotation des copies Y | `copy_turn.y` | `0` | `-360` à `360` | Rotation de chaque copie autour de l'axe vertical, en degrés. |
+| Rotation des copies Z | `copy_turn.z` | `0` | `-360` à `360` | Rotation de chaque copie autour de l'axe de profondeur, en degrés. |
 | Halo | `glow` | `1` | `0` à `10` | Lumière des copies : 1 = celle de la matière. Au-dessus, toute matière brille. |
 | Halo selon le mouvement | `glow_moves` | `0` | `0` à `10` | Allume les copies là où elles bougent. |
-| Longueur | `length` | `80` | `0` à `1000` | Hauteur de la spirale et de l'anneau, profondeur du tunnel. |
+| Longueur | `length` | `80` | `0` à `1000` | Hauteur de l'hélice et de l'anneau, profondeur du tunnel. |
 | Source de la matière | `material_source` | aucun lien | lien | Lien vers un nœud qui produit une matière ou une texture : son résultat est affiché ici. |
 | Bruit | `noise` | `0` | `0` à `40` | Force d'un mouvement irrégulier. |
 | Taille du bruit | `noise_size` | `20` | `1` à `200` | Largeur de ce mouvement. |
@@ -198,7 +293,7 @@ Des milliers de copies d'un même objet, rangées en grille, en sphère, en tunn
 | Rotation | `spin` | `0` | `-4` à `4` | Tours par battement de chaque copie sur elle-même. |
 | Décalage de la rotation | `spin_offset` | `0` | `0` à `4` | Décalage entre la première copie et la dernière, en tours. |
 | Rotation au son | `spin_sound` | `0` | `0` à `2` | Rotation ajoutée par le son. |
-| Tours | `turns` | `4` | `0.5` à `40` | Nombre de tours de la spirale. |
+| Tours | `turns` | `4` | `0.5` à `40` | Nombre de tours de l'hélice. |
 | Variété | `variety` | `0` | `0` à `1` | Différence de taille entre les copies. |
 | Vague | `wave` | `0` | `0` à `40` | Force d'une vague qui traverse les copies. |
 | Répétitions de la vague | `wave_repeats` | `2` | `0` à `20` | Nombre de vagues à la fois. |
@@ -222,17 +317,18 @@ Des milliers de copies d'un même objet, rangées en grille, en sphère, en tunn
 | Seconde disposition | `second_layout` | choix : Grille (`grid`), Mur (`wall`), Sphère (`sphere`), Hélice (`helix`), Tunnel (`tunnel`), Anneau (`ring`), Nuage (`cloud`), Modèle 3D (`model`), Texte (`text`), Image (`picture`) | Sphère | Disposition où vont les copies quand `passage` monte. |
 | Passage | `passage` | nombre de `0` à `1` | `0` | Passage de la première disposition (0) à la seconde (1). |
 | Taille | `size` | nombre de `1` à `500` | `80` | Largeur de l'ensemble. |
-| Longueur | `length` | nombre de `0` à `1000` | `80` | Hauteur de la spirale et de l'anneau, profondeur du tunnel. |
-| Tours | `turns` | nombre de `0.5` à `40` | `4` | Nombre de tours de la spirale. |
+| Longueur | `length` | nombre de `0` à `1000` | `80` | Hauteur de l'hélice et de l'anneau, profondeur du tunnel. |
+| Tours | `turns` | nombre de `0.5` à `40` | `4` | Nombre de tours de l'hélice. |
 | Surface | `surface` | objet 3D | `knot.mesh` | Avec la disposition `model` : objet dont les copies couvrent la surface. |
 | Mots | `words` | texte | `BBFX` | Avec la disposition `text` : le mot que forment les copies. |
 | Police | `font` | texte | `Anton-Regular.ttf` | Police du mot : une police du pack, ou le chemin d'un fichier .ttf ou .otf. |
 | Image de la forme | `shape_picture` | texture | (vide) | Avec la disposition `picture` : image dont les copies occupent les parties claires. |
 | Échelle | `scale` | nombre de `0` à `10` | `1` | Taille de l'ensemble, copies comprises. |
 | Taille des copies | `copy_size` | nombre de `0.01` à `60` | `2` | Taille d'une copie. |
-| Hauteur des copies | `copy_height` | nombre de `0` à `200` | `0` | Hauteur d'une copie au repos. 0 = les proportions de l'objet. |
+| Hauteur des copies | `copy_height` | nombre de `0` à `400` | `0` | Hauteur d'une copie au repos. 0 = les proportions de l'objet. |
 | Variété | `variety` | nombre de `0` à `1` | `0` | Différence de taille entre les copies. |
 | Rotation | `spin` | nombre de `-4` à `4` | `0` | Tours par battement de chaque copie sur elle-même. |
+| Angle | `angle` | nombre de `-100` à `100` | `0` | Angle de chaque copie, en tours, ajouté à spin. Avec un nombre entier, chaque copie est droite. |
 | Axe de rotation | `spin_around` | choix : Hauteur (`height`), Profondeur (`front`) | Hauteur | Axe de cette rotation : height (sa hauteur) ou front (ce qui sort de sa face avant). |
 | Décalage de la rotation | `spin_offset` | nombre de `0` à `4` | `0` | Décalage entre la première copie et la dernière, en tours. |
 | Rotation au son | `spin_sound` | nombre de `0` à `2` | `0` | Rotation ajoutée par le son. |
@@ -257,7 +353,7 @@ Des milliers de copies d'un même objet, rangées en grille, en sphère, en tunn
 | Halo selon le mouvement | `glow_moves` | nombre de `0` à `10` | `0` | Allume les copies là où elles bougent. |
 | Place du halo | `glow_place` | choix : Copies entières (`whole copies`), Leurs pointes (`their tips`) | Copies entières | Cette lumière prend toute la copie (whole copies) ou seulement le bout (their tips). |
 | Ombre | `shadow` | case | coché | Les copies font de l'ombre. |
-| Part affichée | `drawn` | entier de `0` à `1` | *(lecture seule)* | Nombre de copies dessinées, plus petit que demandé quand l'objet est lourd. |
+| Nombre affiché | `drawn` | entier | *(lecture seule)* | Nombre de copies dessinées, plus petit que demandé quand l'objet est lourd. |
 
 ## Forme sculptée (SculptNode)
 
@@ -321,7 +417,7 @@ Une forme calculée, qui n'existe dans aucun fichier : gouttes de métal, corail
 
 Des formes nettes à plat : disques, anneaux, rayures, damiers, points, triangles, rayons, grilles. Deux formes se superposent, et leurs couleurs s'inversent là où elles se croisent.
 
-> **Astuce.** Pour des couleurs exactes, monte **Couleurs exactes** dans le panneau **Look** : l'image affichée a alors les valeurs choisies ici. Le réglage `material_source` fait d'un film une trame de points.
+> **Astuce.** Pour des couleurs exactes, monte **Couleurs exactes** dans le panneau **Look** : l'image affichée a alors les valeurs choisies ici. Relie un film à l'entrée `material_source` pour en faire une trame de points.
 
 ### Entrées du nœud Formes à plat
 
@@ -343,7 +439,7 @@ Des formes nettes à plat : disques, anneaux, rayures, damiers, points, triangle
 | Place X | `position.x` | `0` | `-100` à `100` | Position sur l'axe horizontal. |
 | Place Y | `position.y` | `0` | `-100` à `100` | Position en hauteur. |
 | Place Z | `position.z` | `0` | `-100` à `100` | Position en profondeur (positif = vers la caméra). |
-| Autre dessin | `redraw` | `0` | `0` à `1` | Chaque montée fait un autre dessin : relie un coup de la musique. |
+| Autre dessin | `redraw` | `0` | `0` à `1` | Chaque montée fait un autre dessin : relie un coup de la musique. Le film exporté garde le dessin choisi à la main ; relié, il refait la même suite à chaque export. |
 | Nouveau dessin tous les | `renew` | `0` | `0` à `64` | En battements : un autre arrangement de formes prend la place de celui réglé plus haut. 0 = jamais. |
 | Répétitions | `repeat` | `1` | `1` à `60` | Nombre de répétitions dans cette taille : cercles, rayures, rangées de points, rayons. |
 | Répétitions 2 | `repeat_2` | `1` | `1` à `60` | Répétitions de la seconde forme. |
@@ -423,7 +519,7 @@ Des formes nettes à plat : disques, anneaux, rayures, damiers, points, triangle
 | Seconde couleur | `second` | couleur | `1 1 1 1` | Couleur de la seconde forme. |
 | Fond | `ground` | couleur | `0 0 0 1` | Couleur du fond, visible aussi là où les formes se croisent. |
 | Nouveau dessin tous les | `renew` | nombre de `0` à `64` | `0` | En battements : un autre arrangement de formes prend la place de celui réglé plus haut. 0 = jamais. |
-| Autre dessin | `redraw` | nombre de `0` à `1` | `0` | Chaque montée fait un autre dessin : relie un coup de la musique. |
+| Autre dessin | `redraw` | nombre de `0` à `1` | `0` | Chaque montée fait un autre dessin : relie un coup de la musique. Le film exporté garde le dessin choisi à la main ; relié, il refait la même suite à chaque export. |
 | Nouvelles couleurs | `renew_colors` | choix : Gardées (`keep`), Changent de place (`take turns`), Une de côté (`leave one out`) | Gardées | À chaque nouveau dessin : keep (les couleurs restent), take turns (elles changent de place) ou leave one out (les formes en prennent une, le fond une autre, et la troisième sort par `spare.r`, `spare.g` et `spare.b`). |
 | Zoom | `zoom` | nombre de `0.05` à `10` | `1` | Agrandit tout le dessin. |
 | Sans fond | `see_through` | case | décoché | Sans fond : seules les formes sont dessinées. |
@@ -536,7 +632,7 @@ Jusqu'à 500 000 particules, calculées par la carte graphique : fumée, étince
 | Son | `sound` | nombre de `0` à `5` | `0` | Les particules grossissent avec le son, chacune avec sa note. |
 | Nuage de points | `cloud` | texte | `resources/pack/clouds/nave.ply` | Nuage de points de la première forme : un fichier .ply, avec ses couleurs. Au-delà de 500 000 points, une part régulière en est gardée. |
 | Second nuage de points | `second_cloud` | texte | `resources/pack/clouds/street.ply` | Nuage de points de la seconde forme. |
-| Part affichée | `drawn` | entier de `0` à `1` | *(lecture seule)* | Nombre de particules dessinées en ce moment. |
+| Nombre affiché | `drawn` | entier | *(lecture seule)* | Nombre de particules dessinées en ce moment. |
 
 ## Image plein écran (FullscreenOverlayNode)
 
@@ -548,7 +644,7 @@ Affiche une matière, une texture ou une vidéo sur tout l'écran, par-dessus la
 |---|---|---|---|---|
 | Opacité | `alpha` | `1` | `0` à `2` | Opacité : 1 = opaque, 0 = invisible. |
 | Distance | `distance` | `100` | `0.5` à `2000` | Avec camera_locked : ce qui est plus près que cette distance cache l'image. |
-| Source de la matière | `material_source` | aucun lien | lien | Lien vers un nœud qui produit une matière ou une texture : son résultat est affiché ici. |
+| Source de la matière | `material_source` | aucun lien | lien | Lien vers un nœud qui produit une matière ou une texture : son résultat est affiché ici. Éteint ou sans image, il laisse la place à `material` ; si tu n'y as rien choisi, la scène se voit. |
 | Taille | `size` | `1` | `0.01` à `4` | Avec camera_locked : taille de l'image. 1 = toute la vue. |
 | Visible | `visible` | `1` | `0` à `2` | Affiche (1) ou cache (0). |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
@@ -579,11 +675,11 @@ Donne à chaque face d'un objet sa propre image : un cube, une façade, un déco
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Avancer tous les | `beats` | `0` | `0` à `32` | En battements : les images avancent d'une face. 0 = elles restent. |
-| Profondeur de la pièce | `depth` | `0` | `0` à `4` | profondeur de la pièce qui semble s'ouvrir derrière chaque face, en hauteurs de face. L'image est sur son mur du fond et se prolonge sur les côtés. 0 : l'image est sur la face. |
+| Profondeur de la pièce | `depth` | `0` | `0` à `4` | Profondeur de la pièce qui semble s'ouvrir derrière chaque face, en hauteurs de face. L'image est sur son mur du fond et se prolonge sur les côtés. 0 : l'image est sur la face. Sans effet avec une seule image sur tout l'objet (`whole object`). |
 | Couleur des arêtes : bleu | `edge.b` | `1` | `0` à `1` | part de bleu des arêtes, de 0 à 1. |
 | Couleur des arêtes : vert | `edge.g` | `1` | `0` à `1` | part de vert des arêtes, de 0 à 1. |
 | Couleur des arêtes : rouge | `edge.r` | `1` | `0` à `1` | part de rouge des arêtes, de 0 à 1. |
-| Lumière des arêtes | `edges` | `0` | `0` à `10` | lumière des arêtes, autour de chaque face et dans les coins de sa pièce. Pour des faces rectangulaires. |
+| Lumière des arêtes | `edges` | `0` | `0` à `10` | Lumière des arêtes, autour de chaque face et dans les coins de sa pièce. Pour des faces rectangulaires. Sans effet avec une seule image sur tout l'objet (`whole object`). |
 | Objet | `entity` | aucun lien | lien | Relie un objet 3D : chacune de ses parties est une face. |
 | Face 1 | `face_1` | aucun lien | lien | Relie une vidéo, une texture ou un dessin. S'il y a moins d'images que de faces, elles reviennent. |
 | Face 2 | `face_2` | aucun lien | lien | Deuxième image. |
@@ -610,9 +706,9 @@ Donne à chaque face d'un objet sa propre image : un cube, une façade, un déco
 | Avancer tous les | `beats` | nombre de `0` à `32` | `0` | En battements : les images avancent d'une face. 0 = elles restent. |
 | Pose de l'image | `laid` | choix : Automatique (`automatic`), Selon le modèle (`as the model says`), À plat (`flat`) | Automatique | as the model says (l'image suit les coordonnées du modèle), flat (posée droit sur chaque face, vue de devant) ou automatic (celles du modèle s'il pose une image entière sur la face, sinon à plat). |
 | Ajustement | `fit` | choix : Remplir (`fill`), Étirer (`stretch`) | Remplir | fill (l'image garde ses proportions, ce qui dépasse est coupé) ou stretch (elle est là tout entière, étirée à la forme de la face). |
-| Profondeur de la pièce | `depth` | nombre de `0` à `4` | `0` | profondeur de la pièce qui semble s'ouvrir derrière chaque face, en hauteurs de face. L'image est sur son mur du fond et se prolonge sur les côtés. 0 : l'image est sur la face. |
-| Lumière des arêtes | `edges` | nombre de `0` à `10` | `0` | lumière des arêtes, autour de chaque face et dans les coins de sa pièce. Pour des faces rectangulaires. |
-| Couleur des arêtes | `edge` | couleur | `1 1 1 1` | couleur des arêtes. |
+| Profondeur de la pièce | `depth` | nombre de `0` à `4` | `0` | Profondeur de la pièce qui semble s'ouvrir derrière chaque face, en hauteurs de face. L'image est sur son mur du fond et se prolonge sur les côtés. 0 : l'image est sur la face. Sans effet avec une seule image sur tout l'objet (`whole object`). |
+| Lumière des arêtes | `edges` | nombre de `0` à `10` | `0` | Lumière des arêtes, autour de chaque face et dans les coins de sa pièce. Pour des faces rectangulaires. Sans effet avec une seule image sur tout l'objet (`whole object`). |
+| Couleur des arêtes | `edge` | couleur | `1 1 1 1` | Couleur des arêtes. |
 | Lumière de l'image | `screen` | nombre de `0` à `10` | `1.2` | Lumière de l'image : 0 = peinte sur l'objet, plus haut = il brille comme un écran. |
 | Son | `sound` | nombre de `0` à `2` | `0` | Chaque face s'éclaire avec sa propre part du son, la première avec les basses. |
 | Taille de l'image | `picture_size` | nombre de `0` à `500` | `0` | Pour une image sur tout l'objet. 0 = la taille de l'objet. |
@@ -633,16 +729,16 @@ Une lampe. Voir [les lumières](../guide/lumieres.md).
 | Couleur : bleu | `diffuse.b` | `1` | `0` à `1` | Bleu de la lumière, de 0 à 1. |
 | Couleur : vert | `diffuse.g` | `1` | `0` à `1` | Vert de la lumière, de 0 à 1. |
 | Couleur : rouge | `diffuse.r` | `1` | `0` à `1` | Rouge de la lumière, de 0 à 1. |
-| Direction X | `direction.x` | `0` | `0` à `1` | Direction d'un spot ou d'un soleil, sur l'axe horizontal. |
-| Direction Y | `direction.y` | `-1` | `-1` à `2` | Direction d'un spot ou d'un soleil, en hauteur : -1 = vers le bas. |
-| Direction Z | `direction.z` | `0` | `0` à `1` | Direction d'un spot ou d'un soleil, en profondeur. |
+| Direction X | `direction.x` | `0` | `-1` à `1` | Direction d'un spot ou d'un soleil, sur l'axe horizontal. |
+| Direction Y | `direction.y` | `-1` | `-1` à `1` | Direction d'un spot ou d'un soleil, en hauteur : -1 = vers le bas. |
+| Direction Z | `direction.z` | `0` | `-1` à `1` | Direction d'un spot ou d'un soleil, en profondeur. |
 | Place X | `position.x` | `0` | `-100` à `100` | Position sur l'axe horizontal. |
 | Place Y | `position.y` | `10` | `-100` à `100` | Position en hauteur. |
 | Place Z | `position.z` | `0` | `-100` à `100` | Position en profondeur (positif = vers la caméra). |
 | Puissance | `power` | `1` | `0` à `10` | Puissance. |
 | Portée | `reach` | `0` | `0` à `1000` | Distance où la lumière s'arrête. 0 = jamais. |
 | Douceur | `softness` | `0.333` | `0` à `1` | Pour un spot : d'un bord net à une lumière qui s'éteint depuis son centre. |
-| Cible | `target` | aucun lien | lien | Lien vers un objet : la lampe le suit. |
+| Cible | `target` | aucun lien | lien | Lien vers un objet : un spot ou un soleil reste tourné vers lui, quoi que dise `direction`. La lampe ne bouge pas. Sans effet sur une ampoule. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Lumière
@@ -655,7 +751,7 @@ Une lampe. Voir [les lumières](../guide/lumieres.md).
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Sorte de lampe | `light_type` | choix : Point (`point`), Soleil (`directional`), Spot (`spot`) | Point | point (ampoule), directional (soleil ; sa position ne change rien) ou spot (projecteur). |
+| Sorte de lampe | `light_type` | choix : Point (`point`), Soleil (`directional`), Spot (`spot`) | Point | point (ampoule), directional (soleil : sans `target` relié, sa position ne change rien) ou spot (projecteur). |
 | Couleur | `diffuse` | couleur | `1 1 1 1` | Couleur de la lumière. |
 | Puissance | `power` | nombre de `0` à `10` | `1` | Puissance. |
 | Angle | `angle` | nombre de `1` à `160` | `45` | Pour un spot : largeur du faisceau, en degrés. |
@@ -804,7 +900,7 @@ Un décor sans fin qu'on traverse : arcades, escaliers, canyon fractal, grottes,
 
 Un objet 3D dans la scène. C'est à lui que l'on relie les effets, les textures et les matières, par sa sortie `entity`.
 
-> **Astuce.** À la création, l'objet est mis à une taille d'environ 40 unités, quel que soit son fichier.
+> **Astuce.** Un objet trop petit ou trop grand est mis à environ 80 unités de large. Un modèle qui fait déjà entre 20 et 100 unités garde sa taille.
 
 ### Entrées du nœud Objet 3D
 
@@ -841,7 +937,7 @@ Un objet 3D dans la scène. C'est à lui que l'on relie les effets, les textures
 | Modèle 3D | `mesh_file` | objet 3D | `geosphere4500.mesh` | Fichier 3D affiché : un modèle livré, ou le chemin de ton propre fichier (.obj, .glb, .fbx…). |
 | Matière | `material` | matière | (vide) | Matière posée sur l'objet ; vide = celle du fichier. |
 | Visible | `visible` | case | coché | Affiche ou cache l'objet. |
-| Attaché à | `parent_node` | texte | (vide) | Nom de l'objet auquel celui-ci est attaché. L'écrire ici ne suffit pas : attache l'objet dans [la liste des objets](../guide/objets-3d.md#la-liste-des-objets). |
+| Attaché à | `parent_node` | texte | (vide) | Objet qui porte celui-ci : il en suit les mouvements, les rotations et la taille. Choisi dans l'Inspecteur, l'objet garde sa place à l'image ; écrit par un script, sa place se compte aussitôt depuis le porteur. Tu peux aussi l'attacher dans [la liste des objets](../guide/objets-3d.md#la-liste-des-objets). |
 | Partie de l'image | `picture_part` | entier de `0` à `32` | `0` | Partie de l'objet qui reçoit l'image : 0 = tout l'objet, 1, 2… = cette partie seulement, comme l'écran d'une télévision. |
 | Pose de l'image | `picture_place` | choix : Celle du modèle (`model`), Projetée (`projected`), Enroulée (`wrapped`) | Celle du modèle | Pose de l'image : model (comme le veut le fichier 3D), projected (projetée, comme par un projecteur) ou wrapped (enroulée autour). |
 | Taille de l'image | `picture_size` | nombre de `0` à `500` | `0` | Taille de l'image projetée ou enroulée. 0 = celle de l'objet. |
@@ -850,7 +946,7 @@ Un objet 3D dans la scène. C'est à lui que l'on relie les effets, les textures
 
 ## Particules (ParticleNode)
 
-Un petit système de particules : fumée, feu, neige, étincelles… Pour de grandes quantités, prends un [GpuParticleNode](noeuds-scene.md#grains-gpuparticlenode). Une entrée à -1 prend la valeur du modèle : voir [les particules](../guide/particules.md#les-régler-en-direct).
+Un petit système de particules : fumée, feu, neige, étincelles… Pour de grandes quantités, prends un [GpuParticleNode](noeuds-scene.md#grains-gpuparticlenode). La couleur, l'opacité, le débit, la taille, la vitesse de départ et la durée de vie prennent celles du modèle quand leur entrée vaut -1 : voir [les particules](../guide/particules.md#les-régler-en-direct).
 
 > **Astuce.** Pour un jet à chaque battement, relie l'`envelope` d'un BeatTriggerNode à un MapperNode, puis à `emission_rate`.
 
@@ -880,6 +976,7 @@ Un petit système de particules : fumée, feu, neige, étincelles… Pour de gra
 | Modèle de particules | `template` | particules | `Examples/Smoke` | Modèle de particules. |
 | Allumé | `enabled` | case | coché | Allume ou éteint les particules. |
 | Débit à zéro | `rate_zero` | choix : Arrête l'émission (`stops`), Ignoré (`ignored`) | Arrête l'émission | Ce que fait `emission_rate` à 0 : stops (plus aucune nouvelle particule) ou ignored (le dernier débit continue). Un projet d'avant la 3.6.1 garde ignored, pour montrer la même image. |
+| Taille, vitesse et durée à 0 | `size_zero` | choix : Pris en compte (`counts`), Ignoré (`ignored`) | Pris en compte | Ce que font `particle_size`, `velocity` et `lifetime` à 0 : counts (0 compte : aucune taille, aucun élan, une vie qui s'arrête aussitôt) ou ignored (la valeur du modèle). Un projet d'avant la 3.9 garde ignored, pour montrer la même image. |
 | Objets reliés | `target_entity` | texte | *(lecture seule)* | Les objets reliés, affichés pour information. |
 
 ## Plan de caméra (ShotNode)
@@ -905,12 +1002,12 @@ Un plan de caméra : une place, un mouvement et une durée calée sur la musique
 | Hauteur d'arrivée | `height_end` | `25` | `-500` à `500` | Hauteur à la fin, pour orbit et crane. |
 | Objectif | `lens` | `45` | `10` à `100` | Angle de vue vertical, en degrés : petit = rapproche, grand = montre plus large. |
 | Objectif d'arrivée | `lens_end` | `0` | `0` à `100` | Angle à la fin du mouvement. 0 = ne change pas. |
-| Aspect X | `look.x` | `0` | `0` à `1` | Point regardé, sur l'axe horizontal. Avec une cible reliée : décalage par rapport à elle. |
-| Aspect Y | `look.y` | `0` | `0` à `1` | Point regardé, en hauteur. Avec une cible reliée : décalage par rapport à elle. |
-| Aspect Z | `look.z` | `0` | `0` à `1` | Point regardé, en profondeur. Avec une cible reliée : décalage par rapport à elle. |
+| Regard X | `look.x` | `0` | `-100` à `100` | Point regardé, sur l'axe horizontal. Avec une cible reliée : décalage par rapport à elle. |
+| Regard Y | `look.y` | `0` | `-100` à `100` | Point regardé, en hauteur. Avec une cible reliée : décalage par rapport à elle. |
+| Regard Z | `look.z` | `0` | `-100` à `100` | Point regardé, en profondeur. Avec une cible reliée : décalage par rapport à elle. |
 | Coup de zoom | `punch` | `0` | `0` à `1` | Coup de zoom : relie une grosse caisse. Il revient tout seul. |
 | Retombée du zoom | `punch_fall` | `0.25` | `0.02` à `3` | Durée du retour, en secondes. |
-| Force du zoom | `punch_size` | `0.18` | `0` à `0.8` | Force d'un coup entier, en proportion de l'angle. |
+| Force du zoom | `punch_size` | `0.18` | `0` à `0.8` | Force d'un coup entier, en part de l'angle de vue (`lens`). |
 | Rayon | `radius` | `150` | `5` à `1000` | Distance au point regardé. |
 | Roulis | `roll` | `0` | `-180` à `180` | Penche l'horizon, en degrés. |
 | Secousse | `shake` | `0` | `0` à `1` | Secousse : relie une grosse caisse ou un niveau. |
@@ -939,7 +1036,7 @@ Un plan de caméra : une place, un mouvement et une durée calée sur la musique
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Sorte | `kind` | choix : Fixe (`fixed`), Orbite (`orbit`), Travelling (`travel`), Grue (`crane`), À l'épaule (`shoulder`), Vu du dessus (`top`), Trajet (`path`) | Orbite | Le mouvement : fixed (fixe), orbit (tourne autour), travel (va d'un endroit à un autre), crane (monte ou descend), shoulder (à l'épaule), top (d'en haut) ou path (suit un chemin). |
+| Sorte | `kind` | choix : Fixe (`fixed`), Orbite (`orbit`), Travelling (`travel`), Grue (`crane`), À l'épaule (`shoulder`), Vu du dessus (`top`), Trajet (`path`) | Orbite | Le mouvement : fixed (fixe), orbit (tourne autour), travel (va d'un endroit à un autre), crane (monte ou descend autour du point regardé), shoulder (à l'épaule), top (d'en haut) ou path (suit un chemin). |
 | Objectif | `lens` | nombre de `10` à `100` | `45` | Angle de vue vertical, en degrés : petit = rapproche, grand = montre plus large. |
 | Objectif d'arrivée | `lens_end` | nombre de `0` à `100` | `0` | Angle à la fin du mouvement. 0 = ne change pas. |
 | Battements | `beats` | nombre de `0.25` à `128` | `16` | Durée du mouvement, en battements. |
@@ -955,7 +1052,7 @@ Un plan de caméra : une place, un mouvement et une durée calée sur la musique
 | Caméra à l'épaule | `wobble` | nombre de `0` à `1` | `0` | Fait bouger la caméra comme à la main. |
 | Éviter | `avoid` | case | coché | Avance la caméra quand un objet allait l'avaler. |
 | Coup de zoom | `punch` | nombre de `0` à `1` | `0` | Coup de zoom : relie une grosse caisse. Il revient tout seul. |
-| Force du zoom | `punch_size` | nombre de `0` à `0.8` | `0.18` | Force d'un coup entier, en proportion de l'angle. |
+| Force du zoom | `punch_size` | nombre de `0` à `0.8` | `0.18` | Force d'un coup entier, en part de l'angle de vue (`lens`). |
 | Retombée du zoom | `punch_fall` | nombre de `0.02` à `3` | `0.25` | Durée du retour, en secondes. |
 | Secousse | `shake` | nombre de `0` à `1` | `0` | Secousse : relie une grosse caisse ou un niveau. |
 | Force de la secousse | `shake_size` | nombre de `0` à `10` | `1.5` | Force d'une secousse entière, en degrés. |
@@ -1004,7 +1101,7 @@ Une rampe de projecteurs, jusqu'à seize, qui balaient et s'allument tour à tou
 | Dégradé | `gradient` | `1` | `0` à `1` | Dégradé de la première couleur à la seconde. 0 = toutes de la première. |
 | Taille des lampes | `lamp_size` | `3` | `0` à `20` | Taille du point lumineux de chaque lampe. 0 = caché. |
 | Panoramique | `pan` | `0` | `-180` à `180` | Orientation de gauche à droite, en degrés. |
-| Phase | `phase` | `0` | `0` à `1` | S'ajoute à la vitesse : relie un LFO ou un séquenceur. |
+| Phase | `phase` | `0` | `0` à `1` | Avance le balancement et la course de cette part de tour : relie un LFO ou un séquenceur. |
 | Place X | `position.x` | `0` | `-100` à `100` | Position sur l'axe horizontal. |
 | Place Y | `position.y` | `40` | `-100` à `100` | Position en hauteur. |
 | Place Z | `position.z` | `0` | `-100` à `100` | Position en profondeur (positif = vers la caméra). |
@@ -1018,7 +1115,7 @@ Une rampe de projecteurs, jusqu'à seize, qui balaient et s'allument tour à tou
 | Vitesse | `speed` | `0.25` | `0` à `4` | Vitesse du balancement et de la course, en tours par battement. |
 | Écart | `spread` | `1` | `0` à `4` | Décalage d'une lampe à la suivante. 0 = toutes font la même chose en même temps. |
 | Balayage | `sweep` | `0` | `0` à `90` | Amplitude du balancement, en degrés. |
-| Cible | `target` | aucun lien | lien | Lien vers un objet : toutes les lampes le visent. |
+| Cible | `target` | aucun lien | lien | Lien vers un objet : toutes les lampes le visent. `pan`, `tilt` et `fan` n'ont alors plus d'effet. |
 | Inclinaison | `tilt` | `0` | `-120` à `120` | Inclinaison : 0 = vers le bas, 90 = vers l'avant. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
@@ -1047,7 +1144,7 @@ Une rampe de projecteurs, jusqu'à seize, qui balaient et s'allument tour à tou
 | Largeur du chenillard | `chase_width` | nombre de `0.05` à `1` | `0.35` | Largeur de cette lumière qui court. |
 | Écart | `spread` | nombre de `0` à `4` | `1` | Décalage d'une lampe à la suivante. 0 = toutes font la même chose en même temps. |
 | Vitesse | `speed` | nombre de `0` à `4` | `0.25` | Vitesse du balancement et de la course, en tours par battement. |
-| Phase | `phase` | nombre de `0` à `1` | `0` | S'ajoute à la vitesse : relie un LFO ou un séquenceur. |
+| Phase | `phase` | nombre de `0` à `1` | `0` | Avance le balancement et la course de cette part de tour : relie un LFO ou un séquenceur. |
 | Taille des lampes | `lamp_size` | nombre de `0` à `20` | `3` | Taille du point lumineux de chaque lampe. 0 = caché. |
 
 ## Rubans (RibbonNode)
@@ -1101,8 +1198,8 @@ Des rubans de lumière qui suivent un chemin, un objet ou des particules. Voir [
 | Longueur | `length` | nombre de `0.05` à `16` | `2` | Longueur, en battements, de la tête à la queue. |
 | Largeur | `width` | nombre de `0.01` à `200` | `0.8` | Largeur d'un ruban. |
 | Affinage | `taper` | nombre de `0` à `1` | `1` | 1 = la queue finit en pointe, 0 = même largeur partout. |
-| Couleur | `color` | couleur | `0.2 0.8 1 1` | Couleur. |
-| Seconde couleur | `second` | couleur | `1 0.2 0.7 1` | Seconde couleur. |
+| Couleur | `color` | couleur | `0.2 0.8 1 1` | Couleur de la tête. |
+| Seconde couleur | `second` | couleur | `1 0.2 0.7 1` | Couleur de la queue. |
 | Halo | `glow` | nombre de `0` à `10` | `1.5` | Force de leur lumière. |
 | Opacité | `opacity` | nombre de `0` à `1` | `0.8` | Opacité. |
 | Pulsation | `pulse` | nombre de `0` à `1` | `0` | Des grains de lumière courent le long des rubans. |
@@ -1159,7 +1256,7 @@ Des couples « image grise + image couleur + facteur », faits pour nourrir un T
 | Sortie | Nom technique | Rôle |
 |---|---|---|
 | Numéro en cours | `current_index` | Numéro du couple en cours. |
-| Dosage | `factor` | Facteur en cours, à relier à `factor` d'un TextureBlendNode. |
+| Facteur de vitesse | `factor` | Facteur en cours, à relier à `factor` d'un TextureBlendNode. |
 | Texture A prête | `texture_a_ready` | Vaut 1 quand l'image grise est chargée et affichée. À relier à `tex_a_source` d'un TextureBlendNode. |
 | Texture B prête | `texture_b_ready` | Vaut 1 quand l'image couleur est chargée et affichée. À relier à `tex_b_source`. |
 | Avancée de la transition | `transition_progress` | Avancement du fondu, de 0 à 1. |
@@ -1169,11 +1266,63 @@ Des couples « image grise + image couleur + facteur », faits pour nourrir un T
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
 | Presets | `presets` | texte | (vide) | Couples `gris\|couleur\|facteur` séparés par `;`. Le facteur multiplie la vitesse de la couche B ; négatif = sens opposé. |
-| Durée de la transition | `transition_time` | nombre de `0` à `10` | `1` | Durée du fondu entre deux couples, en secondes. |
-| Paire en cours | `current_index_param` | entier de `0` à `999` | *(lecture seule)* | Numéro du couple en cours. |
+| Durée de la transition | `transition_time` | nombre de `0` à `10` | `1` | Durée du passage d'un couple à l'autre, en secondes. |
+| Transition | `transition` | choix : Fondu (`crossfade`), Coupe (`cut`) | Fondu | Passage : crossfade (les images fondent dans les suivantes) ou cut (les suivantes les remplacent d'un coup, à la fin de la durée). |
+| Paire en cours | `current_index_param` | entier | *(lecture seule)* | Numéro du couple en cours. |
 | Texture A en cours | `current_texture_a` | texte | *(lecture seule)* | Image grise en cours. |
 | Texture B en cours | `current_texture_b` | texte | *(lecture seule)* | Image couleur en cours. |
-| Dosage en cours | `current_factor` | nombre de `0` à `1` | *(lecture seule)* | Facteur en cours. |
+| Facteur de vitesse en cours | `current_factor` | nombre | *(lecture seule)* | Facteur en cours. |
+| Texture A produite | `texture_out_a` | texte | *(lecture seule)* | Image grise mêlée à la suivante pendant un fondu, vide le reste du temps. |
+| Texture B produite | `texture_out_b` | texte | *(lecture seule)* | Image couleur mêlée à la suivante pendant un fondu, vide le reste du temps. |
+
+## Structure (TrussNode)
+
+Une structure de scène en tubes d'aluminium : pont, arche, cercle, mât, gril ou cadre. Les appareils de lumière s'y placent à la main. Un mât et une arche sont posés sur leur pied ; les autres formes sont centrées.
+
+> **Astuce.** Toutes les mesures sont en mètres. Un mètre vaut 20 unités de la scène.
+
+### Entrées du nœud Structure
+
+| Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
+|---|---|---|---|---|
+| Part du cercle | `arc` | `360` | `20` à `360` | Part du cercle, en degrés. En dessous de 360, le cercle est ouvert vers l'arrière. |
+| Courbure | `bend` | `0` | `-1` à `1` | Relève le milieu d'un pont, ou le creuse en dessous de 0. Arrondit les angles d'une arche ou d'un cadre. |
+| Profondeur | `depth` | `6` | `0.5` à `40` | Profondeur d'un gril, de l'avant à l'arrière, en mètres. |
+| Hauteur | `height` | `5` | `0.5` à `20` | Hauteur d'une arche, d'un mât ou d'un cadre, en mètres. |
+| Longueur | `length` | `8` | `0.5` à `60` | Longueur, en mètres. Pour un cercle : son diamètre. |
+| Place X | `position.x` | `0` | `-100` à `100` | Position sur l'axe horizontal. |
+| Place Y | `position.y` | `0` | `-100` à `100` | Position en hauteur. |
+| Place Z | `position.z` | `0` | `-100` à `100` | Position en profondeur (positif = vers la caméra). |
+| Roulis | `roll` | `0` | `-180` à `180` | Tourne la structure sur elle-même, en degrés : un triangle peut avoir sa pointe en bas. |
+| Rotation X | `rotation.x` | `0` | `-360` à `360` | Rotation autour de l'axe horizontal, en degrés. |
+| Rotation Y | `rotation.y` | `0` | `-360` à `360` | Rotation autour de l'axe vertical, en degrés. |
+| Rotation Z | `rotation.z` | `0` | `-360` à `360` | Rotation autour de l'axe de profondeur, en degrés. |
+| Largeur | `width` | `0.29` | `0.1` à `1` | Largeur de la structure, en mètres. 0,29 est la plus courante. |
+| Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Sorties du nœud Structure
+
+| Sortie | Nom technique | Rôle |
+|---|---|---|
+| Objet | `entity` | Donne la structure au nœud relié, pour y poser une matière ou une image. |
+
+### Réglages du nœud Structure
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Forme | `shape` | choix : Pont (`bridge`), Arche (`arch`), Cercle (`circle`), Mât (`mast`), Gril (`grid`), Cadre (`frame`) | Pont | Forme : bridge (pont), arch (arche), circle (cercle), mast (mât), grid (gril) ou frame (cadre). |
+| Section | `section` | choix : Carré (`square`), Triangle (`triangle`), Échelle (`ladder`) | Carré | Nombre de tubes : square (quatre tubes), triangle (trois tubes) ou ladder (deux tubes). |
+| Longueur | `length` | nombre de `0.5` à `60` | `8` | Longueur, en mètres. Pour un cercle : son diamètre. |
+| Hauteur | `height` | nombre de `0.5` à `20` | `5` | Hauteur d'une arche, d'un mât ou d'un cadre, en mètres. |
+| Profondeur | `depth` | nombre de `0.5` à `40` | `6` | Profondeur d'un gril, de l'avant à l'arrière, en mètres. |
+| Traverses | `inner` | entier de `0` à `12` | `1` | Nombre de ponts qui traversent le gril de l'avant à l'arrière, en plus du tour. |
+| Largeur | `width` | nombre de `0.1` à `1` | `0.29` | Largeur de la structure, en mètres. 0,29 est la plus courante. |
+| Courbure | `bend` | nombre de `-1` à `1` | `0` | Relève le milieu d'un pont, ou le creuse en dessous de 0. Arrondit les angles d'une arche ou d'un cadre. |
+| Part du cercle | `arc` | nombre de `20` à `360` | `360` | Part du cercle, en degrés. En dessous de 360, le cercle est ouvert vers l'arrière. |
+| Roulis | `roll` | nombre de `-180` à `180` | `0` | Tourne la structure sur elle-même, en degrés : un triangle peut avoir sa pointe en bas. |
+| Finition | `finish` | choix : Aluminium (`aluminium`), Noir (`black`) | Aluminium | Couleur du métal : aluminium ou black (noir). |
+| Embases | `plates` | case | coché | Plaques d'acier sous un mât et sous une arche. |
+| Ombre | `shadow` | case | coché | La structure fait des ombres. |
 
 ## Suite de textures (TextureCycleNode)
 
@@ -1188,7 +1337,7 @@ Une liste de textures qui défile, à la main, au tempo ou au son.
 | Aller au numéro | `goto_index` | `-1` | `-1` à `2` | Va à cette texture, avec le passage en douceur ; -1 = sans effet. |
 | Numéro | `index` | `0` | `0` à `1` | Numéro de la texture choisie, à partir de 0. Le changement est immédiat. |
 | Suivant | `next` | `0` | `0` à `1` | Le passage de 0 à 1 passe à la suivante. |
-| Précédent | `prev` | `0` | `0` à `1` | Le passage de 0 à 1 revient à la précédente. |
+| Précédent | `prev` | `0` | `0` à `1` | Le passage de 0 à 1 revient à la précédente (en mode random, une texture au hasard). |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Suite de textures
@@ -1207,10 +1356,12 @@ Une liste de textures qui défile, à la main, au tempo ou au son.
 | Textures | `textures` | texte | (vide) | Fichiers image, séparés par des points-virgules. |
 | Mode | `mode` | choix : À la suite (`sequential`), Au hasard (`random`), Au tempo (`bpm_synced`), Au son (`audio_triggered`) | À la suite | Avance : sequential (à la suite), random (au hasard), bpm_synced (au tempo), audio_triggered (à chaque impulsion sur `beat`). |
 | Durée de la transition | `transition_time` | nombre de `0` à `10` | `1` | Durée du passage d'une texture à l'autre, en secondes. |
+| Transition | `transition` | choix : Fondu (`crossfade`), Coupe (`cut`) | Fondu | Passage : crossfade (la texture fond dans la suivante) ou cut (la suivante la remplace d'un coup, à la fin de la durée). |
 | Avance au tempo | `auto_advance_bpm` | nombre de `0` à `4` | `0` | En mode bpm_synced, nombre de textures par battement ; 0 = pas d'avance automatique. |
-| Tirage | `random_seed` | entier de `0` à `1000000` | `0` | Numéro du tirage au hasard. |
+| Tirage | `random_seed` | entier de `0` à `1000000` | `0` | Numéro du tirage au hasard. 0 : tirage propre à ce nœud, le même à chaque export. |
 | Texture en cours | `current_texture` | texte | *(lecture seule)* | Texture affichée. |
 | Texture suivante | `next_texture` | texte | *(lecture seule)* | Prochaine texture. |
+| Texture produite | `texture_out` | texte | *(lecture seule)* | Image faite des deux textures pendant un fondu, vide le reste du temps. |
 
 ## Texte 3D (TextNode)
 

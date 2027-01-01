@@ -28,6 +28,10 @@ public:
 
     /// Le SceneNode de ce nom, ou nul.
     static SceneNode* find(const std::string& name);
+    /// Nom de la scène à l'image, vide si c'est le décor commun.
+    static std::string shownName();
+    /// La remet à l'image, si elle existe et si aucune autre n'y est : une annulation qui la recrée la montre comme avant.
+    static void showAgain(const std::string& name);
     /// Nœuds d'une scène, sans elle.
     static std::vector<std::string> members(const std::string& scene);
 

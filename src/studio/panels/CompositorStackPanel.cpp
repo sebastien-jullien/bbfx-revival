@@ -1,4 +1,5 @@
 #include "CompositorStackPanel.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 
 #include "../../core/Animator.h"
@@ -62,17 +63,27 @@ void CompositorStackPanel::move(const std::string& name, int rank) {
 
 void CompositorStackPanel::solo(const std::string& name) {
     const auto names = getStackOrder();
-    auto wanted = std::exchange(mBeforeSolo, {});
-    if (wanted.empty())
-        for (const auto& other : names) {
-            mBeforeSolo.emplace_back(other, effectNode(mAnimator, other)->isEnabled());
-            wanted.emplace_back(other, other == name);
+    // Une annulation, un œil cliqué : le solo n'est encore en cours que si l'image le montre.
+    const bool going = !mSolo.empty() && std::all_of(names.begin(), names.end(), [this](const std::string& other) {
+        return effectNode(mAnimator, other)->isEnabled() == (other == mSolo);
+    });
+    std::vector<std::pair<std::string, bool>> wanted;
+    if (going && mSolo == name) {
+        wanted = std::exchange(mBeforeSolo, {});
+        mSolo.clear();
+    } else {
+        if (!going) {
+            mBeforeSolo.clear();
+            for (const auto& other : names) mBeforeSolo.emplace_back(other, effectNode(mAnimator, other)->isEnabled());
         }
+        mSolo = name;
+        for (const auto& other : names) wanted.emplace_back(other, other == name);
+    }
     auto command = std::make_unique<CompoundCommand>(trWith("Solo {}", name));
     for (const auto& [other, on] : wanted)
         if (auto* node = effectNode(mAnimator, other); node && node->isEnabled() != on)
             command->add(std::make_unique<SetEnabledCommand>(other, !on, on));
-    CommandManager::instance().execute(std::move(command));
+    if (!command->empty()) CommandManager::instance().execute(std::move(command));
 }
 
 void CompositorStackPanel::render() {
@@ -90,7 +101,7 @@ void CompositorStackPanel::render() {
         const auto& language = Language::instance();
         ImGui::PushID(name.c_str());
 
-        ImGui::Button("::", {20, 0});
+        ImGui::Button("::", {wideEnough("::", 20.0f), 0});
         if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None)) {
             ImGui::SetDragDropPayload("COMP_REORDER", name.c_str(), name.size() + 1);
             ImGui::Text(tr("Move: %s"), language.choiceName("PostProcessNode", effect).c_str());
@@ -114,7 +125,7 @@ void CompositorStackPanel::render() {
         if (!enabled) ImGui::PopStyleColor();
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", name.c_str());
 
-        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 20);
+        ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - wideEnough("X", 0.0f));
         const bool removed = ImGui::SmallButton("X##del");
 
         // Un curseur laisse sa place au nom le plus long.

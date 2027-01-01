@@ -17,12 +17,10 @@ local show = require("show").new("Cathédrale", {
     look = { exposure = 1.1, bloom = 0.55, bloom_radius = 0.85, grade = "cathedrale", mood_amount = 0.75, vignette = 0.45, grain = 0.14, occlusion = 0.9, contrast = 1.08 },
 })
 
-show:add("MusicNode", "music", { kick_fall = 0.5 })
-
 -- ── La nef ── Une enfilade d'ogives de trente mètres, deux rangs d'arcades, quatre statues sur leur socle.
 local nave = show:scene("nave")
 nave:add("EnvironmentNode", "stone", { surroundings = "gothic_church", strength = 0.3, ambient = { 0.012, 0.013, 0.018 }, floor = "Black Marble", floor_height = 0, floor_size = 900, floor_mirror = 0.45 })
-nave:add("FogNode", "dusty", { fog_type = "exp2", color = { 0.05, 0.06, 0.085 }, density = 0.0011, ground = 0.0025, ground_height = 12, patches = 0.7, drift = 0.5, dust = 1.3 })
+nave:add("FogNode", "dusty", { fog_type = "exp", color = { 0.05, 0.06, 0.085 }, density = 0.0011, ground = 0.0025, ground_height = 12, patches = 0.7, drift = 0.5, dust = 1.3 })
 nave:add("SwarmNode", "vaults", { mesh = "gothic_arch.mesh", layout = "grid", count = 9, columns = 1, size = 150, copy_size = 430, position = { 0, 0, -225 }, material = "Matter/Polished Concrete", color = { 0.8, 0.76, 0.7 } })
 nave:add("SwarmNode", "arcades", { mesh = "gothic_arch.mesh", layout = "grid", count = 18, columns = 9, size = 1200, copy_size = 300, position = { 0, 0, -300 }, rotation = { 0, 90, 0 }, material = "Matter/Polished Concrete", color = { 0.7, 0.67, 0.62 } })
 
@@ -66,7 +64,7 @@ nave:add("ShotNode", "guardian_shot", { kind = "travel", from = { 28, 58, -112 }
 -- ── La poussière ── Le marbre s'efface au moment où ses grains prennent la relève.
 local dust = show:scene("dust")
 dust:add("EnvironmentNode", "void", { surroundings = "studio_rim", strength = 0.5, ambient = { 0.004, 0.004, 0.006 }, floor = "Black Mirror", floor_height = -44, floor_size = 420, floor_mirror = 0.7 })
-dust:add("FogNode", "veil", { fog_type = "exp2", color = { 0.035, 0.03, 0.025 }, density = 0.0012, dust = 1.2 })
+dust:add("FogNode", "veil", { fog_type = "exp", color = { 0.035, 0.03, 0.025 }, density = 0.0012, dust = 1.2 })
 dust:add("SceneObjectNode", "bust", { mesh_file = "marble_bust.mesh", scale = { 8, 8, 8 } })
 dust:add("SceneObjectNode", "lion", { mesh_file = "lion_head.mesh", scale = { 8, 8, 8 }, material = "Matter/Gold", visible = false })
 dust:add("GpuParticleNode", "grains", {
@@ -90,7 +88,7 @@ dust:add("ShotNode", "lion_shot", { kind = "travel", from = { -46, -14, 104 }, t
 -- ── La rosace ── Un vitrail peint par une vidéo, et la lumière qui passe au travers.
 local rose = show:scene("rose")
 rose:add("EnvironmentNode", "choir", { surroundings = "gothic_church", strength = 0.26, ambient = { 0.01, 0.008, 0.01 }, floor = "Black Marble", floor_height = -52, floor_size = 700, floor_mirror = 0.8 })
-rose:add("FogNode", "incense", { fog_type = "exp2", color = { 0.05, 0.034, 0.03 }, density = 0.0004, ground = 0.0014, ground_height = 16, dust = 1.6 })
+rose:add("FogNode", "incense", { fog_type = "exp", color = { 0.05, 0.034, 0.03 }, density = 0.0004, ground = 0.0014, ground_height = 16, dust = 1.6 })
 rose:add("TheoraClipNode", "stained", { filename = "resources/pack/video/kaleido.ogg", beats = 32 })
 rose:add("SceneObjectNode", "window", { mesh_file = "rose_window.mesh", position = { 0, 62, -120 }, scale = { 19, 19, 19 }, picture_part = 1, picture_place = "projected", screen = 0 })
 show:link("stained.material_ready", "window.material_source")

@@ -67,7 +67,7 @@ Ne joue qu'un morceau d'une vidéo, ou suit une position donnée par une manette
 |---|---|---|---|---|
 | Vidéo | `clip` | aucun lien | lien | Lien vers le TheoraClipNode à découper. |
 | Durée de l'image | `dt` | reliée d'office à `time.dt` | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
-| Position (s) | `playhead` | `-1` | `-1` à `2` | Position dans le morceau, de 0 (début) à 1 (fin). Ne compte que si cette entrée est reliée. |
+| Position voulue (0 à 1) | `playhead` | `-1` | `-1` à `2` | Position dans le morceau, de 0 (début) à 1 (fin). Ne compte que si cette entrée est reliée. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Découpe de vidéo
@@ -209,7 +209,7 @@ Lit une vidéo (.ogv ou .ogg) et en fait une matière. Voir [la vidéo](../guide
 | Couleur : vert | `color.g` | Vert moyen de l'image, de 0 à 1. |
 | Couleur : rouge | `color.r` | Rouge moyen de l'image, de 0 à 1. À relier à une lampe. |
 | Image prête | `frame_ready` | Vaut 1 quand une nouvelle image vient d'être affichée. |
-| Matière prête | `material_ready` | Vaut 1 quand la matière est prête. |
+| Matière prête | `material_ready` | Vaut 1 pendant la lecture, 0 en pause ou à la fin. |
 | En lecture | `playing` | Vaut 1 pendant la lecture. |
 
 ### Réglages du nœud Vidéo
@@ -269,6 +269,6 @@ Une liste de vidéos dont on change en direct.
 | Vidéos | `clips` | texte | (vide) | Fichiers vidéo, séparés par des points-virgules. |
 | Mode de lecture | `play_mode` | choix : Boucle (`loop`), Une fois (`once`), Aller-retour (`ping_pong`) | Boucle | À la fin d'une vidéo : loop (recommence), once (s'arrête) ou ping_pong (repart à l'envers, puis à l'endroit). |
 | Calée sur le tempo | `bpm_sync` | case | décoché | Passe à la vidéo suivante tous les deux battements. |
-| Vidéo en cours | `current_name` | texte | (vide) | Nom de la vidéo en cours. |
+| Vidéo en cours | `current_name` | texte | *(lecture seule)* | Nom de la vidéo en cours. |
 | Matière produite | `material_out` | texte | *(lecture seule)* | Nom de la matière produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de la texture produite, affiché pour information. MaterialBridgeNode la lit tout seul. |

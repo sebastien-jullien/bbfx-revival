@@ -18,7 +18,16 @@
 # Ajoutées par la 3.6.1 : safety (code Lua et plugins), files (projets, copies, arrêts), projection (image des sorties),
 #          arrivals (ce qu'on ajoute n'arrête pas l'image, premier démarrage), rate (Release : cadence des shows, et avec zéro, une et deux sorties).
 # Ajoutées par la 3.7.0 : texts (traductions, glossaire), language (deux langues), ui-fr, shortcuts-fr et studio-fr (les mêmes suites en français),
-#          assistant (les 44 outils), answers et answers-fr (l'assistant, avec de faux programmes et un faux service), bridge (le pont, seul puis devant un vrai BBFx).
+#          assistant (ses outils), answers et answers-fr (l'assistant, avec de faux programmes et un faux service), bridge (le pont, seul puis devant un vrai BBFx).
+# Ajoutées par la 3.8.0 : tunnel, worlds, fluid, points, graphic, volumes (les nouveaux mondes), camera et camera-fr (caméra en direct, avec une fausse).
+# Ajoutées par la 3.9.0 : field, bodies, library, dmx, fixture, layers, desk, desk-fr, tools, tape (la lumière, jusqu'aux paquets, avec un faux boîtier),
+#          welcome (l'accueil), et celles qui commencent par « mend » (défauts corrigés dans le code d'avant).
+#
+# Python 3 est nécessaire : le pont, les textes, le paquet et les faux programmes s'en servent.
+#
+# Plusieurs essais tournent à la fois. Ce qui juge une vitesse passe seul, à la fin : des suites entières ($Alone) ou, dans une suite,
+# les parties marquées `timed = true` ; harness.lua refuse un essai de vitesse mené avec d'autres. Une étape jouée en plusieurs
+# passages n'a qu'une ligne au rapport : ses contrôles et ses durées s'ajoutent, et chaque partie doit avoir été jouée une fois.
 #
 # Aucun son, et rien n'est écrit dans « Documents\BBFx » ni dans « AppData\BBFx » : chaque Studio
 # lancé reçoit son propre dossier de réglages. Journaux et rapport : build\tests\<date>.
@@ -28,10 +37,12 @@ param(
     [ValidateSet("Both", "Debug", "Release")] [string]$Config = "Both",
     [string[]]$Only = @(),
     [switch]$Build,
-    [int]$Parallel = 3,
+    [int]$Parallel = 5,        # essais menés en même temps ; ceux qui jugent une vitesse passent seuls, à la fin
     [int]$Limit = 5400,        # durée maximale d'une suite, en secondes : « matrix » en prend 2 100 en Debug
     [string]$BuildDir = "",    # dossier de compilation commun, à la place de build\windows-*
-    [string]$OutDir = ""
+    [string]$OutDir = "",
+    [string]$Within = "",      # réservé à la recette : fichier où une étape menée à côté des autres rend ses résultats
+    [int]$FirstPort = 33300
 )
 
 $ErrorActionPreference = "Stop"
@@ -43,15 +54,37 @@ $Suites361 = "safety", "files", "projection", "arrivals", "rate", "repaired"
 $Suites362 = "picture", "keyboard"
 $Suites370 = "language", "assistant", "answers"
 $Suites380 = "tunnel", "fluid", "camera", "points", "worlds", "graphic", "volumes"
-$French  = "ui", "shortcuts", "studio", "answers", "camera"       # rejouées avec l'interface en français, sous le nom « ui-fr »
-$Alone   = @("scene", "clips", "video", "clock", "speed", "arrivals", "rate", "camera")       # ces suites mesurent des durées : rien d'autre ne tourne en même temps
-$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + $Suites370 + $Suites380 + @($French | ForEach-Object { "$_-fr" }) + @("texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact")
+$Suites390 = "field", "bodies", "library", "dmx", "fixture", "layers", "desk", "tools", "welcome", "tape", "mend_core",
+             "mend_nodes", "mend_panels", "mend_plugins", "mend_studio", "mend_stage", "mend_console", "construction",
+             "contenus_avant", "effets_1_a", "effets_1_b", "lumiere_contenus", "lumiere_depart", "lumiere_essais",
+             "lumiere_motifs", "lumiere_rendu", "noeuds_2_a", "noeuds_2_b", "noeuds_3", "noyau_2_a", "noyau_2_b", "panneaux_1_a",
+             "panneaux_1_b", "panneaux_2_a", "panneaux_2_b", "panneaux_3_a", "panneaux_3_b", "panneaux_4_a", "panneaux_4_b",
+             "panneaux_4_c", "plugins_1_a", "plugins_1_b", "plugins_3_a", "plugins_3_b", "reseau_a", "reseau_b", "shaders_1",
+             "son_video_1_a", "son_video_1_b"
+$French  = "ui", "shortcuts", "studio", "answers", "camera", "desk", "lumiere_depart"       # rejouées avec l'interface en français, sous le nom « ui-fr »
+$Alone   = "take", "video", "clock", "speed", "arrivals", "rate"         # jouées en direct ou jugeant des durées : rien d'autre ne tourne en même temps
+# Ailleurs, quelques parties seulement jugent une vitesse (`timed = true` dans la suite) : elles passent à part, seules. Le reste
+# tourne avec les autres. Une partie oubliée des deux côtés se voit : le compte des parties jouées n'y est plus.
+$Timed   = "graph", "controllers", "gallery", "scene", "clips", "music", "score", "light", "many", "fluid", "camera", "points", "worlds", "graphic", "tunnel", "field", "bodies", "library", "dmx", "fixture", "layers", "tape", "mend_plugins", "desk", "lumiere_depart", "son_video_1_a", "son_video_1_b"
+$Shares  = "matrix:6", "worlds:3", "tunnel:3"         # les plus longues, jouées en autant de parts à la fois
+$Long    = "matrix", "worlds", "repaired", "tunnel", "points", "demos", "reported", "fluid", "shortcuts", "ui", "camera", "answers", "light", "clips", "graphic", "many", "music", "assistant", "export", "presets", "graph"       # commencées d'abord
+$Beside  = "engine", "demos", "startup", "port", "bridge", "nomic", "package"       # étapes en plusieurs lancements, menées à côté des suites
+$Stages  = @("regression", "engine", "demos", "autotest") + $Suites + $Suites36 + $Suites361 + $Suites362 + $Suites370 + $Suites380 + $Suites390 + @($French | ForEach-Object { "$_-fr" }) + @("texts", "link", "bridge", "secondstart", "nomic", "startup", "port", "package", "intact")
 $Only    = @($Only | ForEach-Object { $_ -split "," } | Where-Object { $_ })
 foreach ($name in $Only) {
     if ($Stages -notcontains $name) { Write-Host "Étape inconnue : $name. Étapes : $($Stages -join ', ')"; exit 1 }
 }
 function Test-Wanted($stage) { return $Only.Count -eq 0 -or $Only -contains $stage }
 
+# Ces étapes passent par Python. Le dire maintenant : sans lui, la recette s'arrêterait à la fin, sans rapport.
+$asking = @("bridge", "texts", "package", "dmx", "tape", "fixture", "mend_core", "mend_plugins", "answers", "answers-fr" | Where-Object { Test-Wanted $_ })
+if ($asking) {
+    $version = try { "$(& python --version)" } catch { "" }
+    if ($version -notmatch "^Python 3") { Write-Host "Python 3 est nécessaire pour : $($asking -join ', '). L'installer, ou choisir d'autres étapes avec -Only."; exit 1 }
+}
+
+# Les essais partent du dossier du programme : un chemin court ne voudrait plus rien dire là-bas.
+$BuildDir, $OutDir = $BuildDir, $OutDir | ForEach-Object { if ($_) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($_) } else { "" } }
 if (-not $OutDir) { $OutDir = Join-Path $Project ("build\tests\" + (Get-Date -Format "yyyy-MM-dd_HH-mm-ss")) }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $Configs = if ($Config -eq "Both") { "Debug", "Release" } else { , $Config }
@@ -72,6 +105,7 @@ function Get-BinDir($cfg) {
 }
 
 $script:lastPort = 0
+$Started = New-Object System.Collections.ArrayList
 # Lance un programme dans un dossier de réglages à lui. Rend un objet à passer à Wait-Run.
 function Start-Run($cfg, $name, $exe, $arguments, $environment = @{}, $userDir = "", $workDir = "") {
     $folder = Join-Path $OutDir "$cfg\$name"
@@ -84,14 +118,28 @@ function Start-Run($cfg, $name, $exe, $arguments, $environment = @{}, $userDir =
     $info.UseShellExecute = $false
     $info.CreateNoWindow = $true
     if (-not $userDir) { $userDir = Join-Path $folder "user" }
-    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; BBFX_CAMERA = "off"; BBFX_LANGUAGE = "en"; TEMP = $folder; TMP = $folder }
+    $values = @{ BBFX_USER_DIR = $userDir; BBFX_REPO = $Project; BBFX_CONFIG = $cfg; SDL_AUDIO_DRIVER = "dummy"; BBFX_MIDI = "off"; BBFX_CAMERA = "off"; BBFX_DMX = "local"; BBFX_LANGUAGE = "en"; TEMP = $folder; TMP = $folder }
     # Chaque essai a son port de commande : ni un Studio ouvert ni un autre essai ne le gênent. L'étape « port » contrôle le vrai.
-    $script:lastPort = 33300 + ($script:lastPort + 1) % 200
-    $values.BBFX_COMMAND_PORT = if ($name -eq "port") { 33195 } else { $script:lastPort }
+    $script:lastPort = ($script:lastPort + 1) % $(if ($Within) { 12 } else { 200 })
+    $values.BBFX_COMMAND_PORT = if ($name -eq "port") { 33195 } else { $FirstPort + $script:lastPort }
+    # Les paquets des lampes restent sur ce PC, et chaque essai a ses ports : Art-Net, puis sACN et ceux du faux boîtier.
+    $values.BBFX_DMX_PORT = 40000 + 10 * ($FirstPort - 33300 + $script:lastPort)
+    $values.BBFX_GITHUB_API = "http://127.0.0.1:$(38000 + $values.BBFX_COMMAND_PORT - 33000)"      # jamais le vrai GitHub : tests/fake_web.py
     foreach ($key in $environment.Keys) { $values[$key] = $environment[$key] }
     foreach ($key in $values.Keys) { $info.EnvironmentVariables[$key] = [string]$values[$key] }
-    return [pscustomobject]@{ Config = $cfg; Name = $name; Log = $log; Watch = [Diagnostics.Stopwatch]::StartNew()
-                              Process = [Diagnostics.Process]::Start($info) }
+    $process = [Diagnostics.Process]::Start($info)
+    [void]$Started.Add($process)
+    return [pscustomobject]@{ Config = $cfg; Name = $name; Log = $log; Watch = [Diagnostics.Stopwatch]::StartNew(); Process = $process }
+}
+
+function Stop-Run($process) {
+    & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $process.Id 2>$null | Out-Null
+    $process.WaitForExit(5000) | Out-Null
+}
+# Une étape qui s'arrête sur une erreur ne laisse aucun BBFx ouvert : il garderait son port et son programme, qu'on ne pourrait plus compiler.
+trap {
+    foreach ($process in $Started) { if (-not $process.HasExited) { Stop-Run $process } }
+    break
 }
 
 # Lit un journal même si l'antivirus ou un programme en train de se fermer le tient encore.
@@ -106,7 +154,7 @@ function Read-Lines($path) {
 function Wait-Run($run, $limit) {
     $left = [Math]::Max(1000, $limit * 1000 - $run.Watch.ElapsedMilliseconds)
     $ended = $run.Process.WaitForExit([int]$left)
-    if (-not $ended) { & "$env:SystemRoot\System32\taskkill.exe" /T /F /PID $run.Process.Id 2>$null | Out-Null; $run.Process.WaitForExit(5000) | Out-Null }
+    if (-not $ended) { Stop-Run $run.Process }
     $lines = @(Read-Lines $run.Log)
     return [pscustomobject]@{ Ended = $ended; Lines = $lines; Seconds = $run.Watch.Elapsed.TotalSeconds
                               Code = $(if ($ended) { $run.Process.ExitCode } else { -1 }) }
@@ -130,6 +178,88 @@ function Complete-Run($run, $limit) {
     Add-Result $run.Config $run.Name ($failures.Count -eq 0) $text $failures $end.Seconds
 }
 
+# ── Les suites : une étape peut se jouer en plusieurs passages ──
+# Un passage : `Share` vaut « 2/6 » (une part, avec d'autres essais autour), « timed » (ce qui juge une vitesse, seul) ou rien (la suite entière).
+function New-Pass($stage, $share, $alone, $script, $values = @{}, $name = $stage) {
+    if ($share) { $values = $values + @{ BBFX_SHARE = $share } }
+    # « ui » mène un spectacle et « projects » contrôle que personne n'en mène : un seul BBFx le peut par PC.
+    # Une suite et sa reprise en français ne tournent jamais ensemble non plus : elles se servent des mêmes ports.
+    $lock = $stage -replace "-fr$", ""
+    if ($lock -eq "ui") { $lock = "projects" }
+    if ($share -match "/" -and $share -notmatch "/1$") { $lock = "" }
+    return [pscustomobject]@{ Stage = $stage; Name = $name; Share = $share; Alone = $alone; Script = $script; Values = $values; Lock = $lock; Beside = "" }
+}
+
+function Get-Passes($suite, $runner) {
+    $count = 1
+    foreach ($share in $Shares) { if ($share -like "${suite}:*") { $count = [int]($share -split ":")[1] } }
+    foreach ($language in @("") + @(if ($French -contains $suite) { "-fr" })) {
+        $stage = "$suite$language"
+        if (-not (Test-Wanted $stage)) { continue }
+        $values = @{ BBFX_TESTS = $suite }
+        if ($language) { $values.BBFX_LANGUAGE = "fr" }
+        if ($Alone -contains $suite) { New-Pass $stage "" $true $runner $values; continue }
+        for ($i = 1; $i -le $count; $i++) { New-Pass $stage "$i/$count" $false $runner $values $(if ($count -gt 1) { "$stage\$i" } else { $stage }) }
+        if ($Timed -contains $suite) { New-Pass $stage "timed" $true $runner $values "$stage\timed" }
+    }
+}
+
+# Un passage fini attend les autres de son étape : elle n'a qu'une ligne au rapport, avec la somme de ses contrôles et de ses durées.
+$script:ended = @{}
+function Complete-Pass($pass, $run, $limit, $expected) {
+    if ($pass.Stage -eq "autotest") { Complete-Run $run $limit; return }
+    if (-not $script:ended.ContainsKey($pass.Stage)) { $script:ended[$pass.Stage] = New-Object System.Collections.ArrayList }
+    $all = $script:ended[$pass.Stage]
+    [void]$all.Add([pscustomobject]@{ Share = $pass.Share; End = (Wait-Run $run $limit) })
+    if ($all.Count -lt $expected) { return }
+    $sum = 0, 0, 0; $failures = @(); $skipped = 0; $seconds = 0; $played = 0; $parts = 0
+    foreach ($one in $all) {
+        $said = if ($all.Count -gt 1) { "passage $($one.Share) : " } else { "" }
+        $failures += @(Get-Failures $one.End | ForEach-Object { "$said$_" })
+        $skipped += @($one.End.Lines | Where-Object { $_ -match "^\s*NON JUG" }).Count
+        $seconds += $one.End.Seconds
+        $result = @($one.End.Lines | Where-Object { $_ -match "=== Results: \d+ PASS, \d+ FAIL, \d+ connus" }) | Select-Object -Last 1
+        if ($result) { $numbers = [regex]::Matches($result, "\d+"); for ($i = 0; $i -lt 3; $i++) { $sum[$i] += [int]$numbers[$i].Value } }
+        else { $failures += "${said}pas de résultat : le programme s'est arrêté avant la fin" }
+        if ($one.Share -and $result) {
+            $count = @($one.End.Lines | Where-Object { $_ -match "=== Share \S+: \d+ of \d+ ===" }) | Select-Object -Last 1
+            if ($count -match ": (\d+) of (\d+)") { $played += [int]$Matches[1]; $parts = [Math]::Max($parts, [int]$Matches[2]) }
+            else { $failures += "${said}le nombre de parties jouées n'est pas dit" }
+        }
+    }
+    if ($played -ne $parts) { $failures += "$played parties ou contenus joués sur $parts : la suite n'est pas couverte (listes Timed et Shares)" }
+    $text = "Results: $($sum[0]) PASS, $($sum[1]) FAIL, $($sum[2]) connus"
+    if ($skipped) { $text += ", $skipped non jugés (PC occupé)" }
+    Add-Result $run.Config $pass.Stage ($failures.Count -eq 0) $text $failures $seconds
+}
+
+# Une étape en plusieurs lancements, menée par une autre recette dans le même dossier : elle rend ses lignes dans un fichier.
+function New-BesidePass($cfg, $stage) {
+    $file = Join-Path $OutDir "$cfg\stages\$stage.json"
+    if (Test-Path -LiteralPath $file) { Remove-Item -LiteralPath $file }        # celui d'un passage précédent
+    $script = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Config ' + $cfg + ' -Only ' + $stage + ' -Limit ' + $Limit +
+              ' -OutDir "' + $OutDir + '" -Within "' + $file + '" -FirstPort ' + (33210 + 12 * [Array]::IndexOf($Beside, $stage))
+    if ($BuildDir) { $script += ' -BuildDir "' + $BuildDir + '"' }
+    $pass = New-Pass $stage "" $false $script @{} "stages\$stage"
+    $pass.Beside = $file
+    return $pass
+}
+
+function Complete-Beside($pass, $run, $limit) {
+    $end = Wait-Run $run $limit
+    if (-not (Test-Path -LiteralPath $pass.Beside)) { Add-Result $run.Config $pass.Stage $false "aucun résultat" @("voir $($run.Log)") $end.Seconds; return }
+    $json = Get-Content -LiteralPath $pass.Beside -Raw -Encoding UTF8 | ConvertFrom-Json
+    $rows = @($json | ForEach-Object { $_ })
+    if (-not $rows.Count) { Add-Result $run.Config $pass.Stage $false "aucun résultat" @("voir $($run.Log)") $end.Seconds; return }
+    foreach ($row in $rows) { Add-Result $row.Config $row.Stage $row.Ok $row.Summary @($row.Failures) $row.Seconds }
+    if (-not $end.Ended -or ($end.Code -ne 0 -and -not @($rows | Where-Object { -not $_.Ok }))) {
+        Add-Result $run.Config $pass.Stage $false "arrêtée avant la fin (code $($end.Code))" @("voir $($run.Log)") $end.Seconds
+    }
+}
+
+# Un PC déjà plein ne reçoit pas un programme de plus : sa mémoire irait au disque, et tout ralentirait.
+function Test-Room { return (Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory -gt 1.5MB }        # en Ko
+
 # ── Démarrage, arrêt brutal, récupération : une suite de lancements qui se partagent leurs réglages ──
 function Invoke-Startup($cfg, $studio) {
     $watch = [Diagnostics.Stopwatch]::StartNew()
@@ -146,7 +276,15 @@ function Invoke-Startup($cfg, $studio) {
         if ($end.Code -ne $expected) { $state.Failures += "étape $name : code $($end.Code), attendu $expected" }
     }
     $named = Join-Path $folder "Été à Orléans — scène.bbfx-project"
+    $command = {        # une ligne de commande sans script d'essai : son code, et rien de plus
+        param($name, $arguments, $expected, $workDir = "")
+        $end = Wait-Run (Start-Run $cfg "startup\$name" $studio $arguments @{} $user $workDir) 180
+        if ($end.Code -eq $expected) { $state.Pass += 1 } else { $state.Failures += "$name ($arguments) : code $($end.Code), attendu $expected" }
+    }
+    $last = { ([IO.File]::ReadAllText((Join-Path $user "settings\settings.json")) -split "`n" | Where-Object { $_ -match "lastProjectPath" }) }
     & $step "unnamed_crash" 3
+    & $step "unnamed_wait"
+    & $step "second_recover"
     & $step "unnamed_recover"
     & $step "named_crash" 3
     & $step "named_recover"
@@ -166,10 +304,28 @@ function Invoke-Startup($cfg, $studio) {
         $bytes = [IO.File]::ReadAllBytes($named)
         [IO.File]::WriteAllBytes($named, $bytes[0..([int]($bytes.Length / 2) - 1)])
         & $step "broken"
+        # Un rendu impossible rend 1, sans film ni changement du dernier projet ; un rendu réussi n'en change pas non plus.
+        $before = & $last
+        & $command "render_broken" ('--render "' + $named + '" "' + (Join-Path $folder "coupe") + '" --seconds 1') 1
+        if (Test-Path (Join-Path $folder "coupe")) { $state.Failures += "un projet illisible a donné des images" }
+        New-Item -ItemType Directory -Force (Join-Path $folder "ailleurs\vertige") | Out-Null       # un dossier du même nom que le show
+        & $command "render_show" ('--render vertige "' + (Join-Path $folder "images") + '" --size 160x90 --seconds 1') 0 (Join-Path $folder "ailleurs")
+        if (@(Get-ChildItem (Join-Path $folder "images") -Filter *.png -ErrorAction SilentlyContinue).Count -lt 30) { $state.Failures += "le show n'a pas été rendu" }
+        if ((& $last) -ne $before) { $state.Failures += "un rendu a changé le dernier projet" }
+        foreach ($line in "--render", "--render vertige", "--show", "--size 320x180") { & $command "incomplete" $line 1 }
+        & $step "unknown_show" 0 "--show ignitoin"
         [IO.File]::Delete($named)
         & $step "missing"
         & $step "plugin_on"           # plugin activé, puis relancement
         & $step "plugin_back"
+        & $step "recent" 0 "--show ignition"
+        & $step "fullscreen" 0 "--fullscreen"
+        & $step "fullscreen"
+        $text = [IO.File]::ReadAllText($settings)
+        [IO.File]::WriteAllText($settings, $text.Substring(0, $text.LastIndexOf("}")))       # réglages coupés
+        & $step "broken_settings"
+        [IO.File]::WriteAllText($settings, ($text -replace '"fontSize": \d+', '"fontSize": 140'))
+        & $step "wild_settings"
     }
     else { $state.Failures += "le projet d'essai n'existe pas" }
     Add-Result $cfg "startup" ($state.Failures.Count -eq 0) "$($state.Pass) PASS, $($state.Failures.Count) FAIL" $state.Failures $watch.Elapsed.TotalSeconds
@@ -178,15 +334,22 @@ function Invoke-Startup($cfg, $studio) {
 # ── Port de commande : le Studio tourne, on l'attaque de l'extérieur ──
 function Invoke-Port($cfg, $studio) {
     $run = Start-Run $cfg "port" $studio "--deep-link bbfx://enable/example-plasma-wave"
-    $ready = $false
-    for ($i = 0; $i -lt 120 -and -not $ready -and -not $run.Process.HasExited; $i++) {
+    $ready = $taken = $false
+    for ($i = 0; $i -lt 120 -and -not $ready -and -not $taken -and -not $run.Process.HasExited; $i++) {
         Start-Sleep -Milliseconds 500
-        $ready = (Test-Path $run.Log) -and [bool](Select-String -LiteralPath $run.Log -Pattern "Listening" -Quiet)
+        $said  = @(Read-Lines $run.Log)
+        $ready = [bool]($said -match "\[TcpServer\] Listening on 127\.0\.0\.1:33195")
+        $taken = [bool]($said -match "port 33195 is not available")
     }
     $lines = @()
-    if ($ready) { $lines = @(& (Join-Path $Project "tests\command_port.ps1")) }
+    $limit = 300
+    if ($ready) {
+        try { & (Join-Path $Project "tests\command_port.ps1") | ForEach-Object { $lines += $_ } }
+        catch { $lines += "FAIL: les contrôles se sont arrêtés sur une erreur — $_"; $limit = 1 }
+    }
+    elseif ($taken) { $lines += "FAIL: le port 33195 est déjà pris (un BBFx ouvert ?) : le fermer, puis .\bbfx-tests -Only port" }
     else { $lines += "FAIL: le port de commande ne s'est pas ouvert" }
-    $end = Wait-Run $run 90
+    $end = Wait-Run $run $(if ($taken) { 1 } else { $limit })
     $failures = @($lines | Where-Object { $_ -match "^FAIL" }) + @(Get-Failures $end)
     Set-Content -LiteralPath (Join-Path (Split-Path $run.Log) "checks.log") -Value $lines -Encoding UTF8
     Add-Result $cfg "port" ($failures.Count -eq 0) "$(@($lines | Where-Object { $_ -match '^PASS' }).Count) PASS, $($failures.Count) FAIL" $failures $end.Seconds
@@ -285,6 +448,7 @@ function Invoke-Package($cfg, $binary) {
     $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
     & icacls $target /deny "${who}:(OI)(CI)(WD,AD)" /q | Out-Null       # comme « Program Files »
     $path = $env:PATH
+    $python = (Get-Command python -CommandType Application | Select-Object -First 1).Source
     $before = @(Get-ChildItem $target -Recurse -File).Count
     try {
         $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
@@ -297,6 +461,8 @@ function Invoke-Package($cfg, $binary) {
         $run = Start-Run $cfg "package\engine" (Join-Path $target "bbfx.exe") $script @{ BBFX_DEMO = "lua/demos/demo_geosphere.lua" } "" $env:SystemRoot
         $engineEnd = Wait-Run $run 90
         $failures += @(Get-Failures $engineEnd | ForEach-Object { "moteur : $_" })
+        $said = @(& $python -B (Join-Path $Project "tests\mcp_bridge.py") (Join-Path $target "bbfx-mcp.exe") (Join-Path $target "docs\documentation") | ForEach-Object { "$_" })
+        if ($LASTEXITCODE -ne 0) { $failures += @($said -match "^\s*FAIL" | ForEach-Object { "pont : $($_.Trim())" }) + "pont : code $LASTEXITCODE" }
     }
     finally {
         $env:PATH = $path
@@ -305,6 +471,9 @@ function Invoke-Package($cfg, $binary) {
     # Les réglages du ZIP et de l'installateur se relisent sans avertissement : aucun texte mal échappé.
     $said = & cmd /c "`"$CMake`" -P `"$(Join-Path $binary "CPackConfig.cmake")`" 2>&1"
     if ($LASTEXITCODE -ne 0 -or $said) { $failures += "réglages du paquet : $(@($said)[0])" }
+    foreach ($link in [regex]::Matches([IO.File]::ReadAllText((Join-Path $target "README.md")), '\]\((?!https?:|#)([^)#]+)')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $target $link.Groups[1].Value))) { $failures += "README : lien vers un fichier absent : $($link.Groups[1].Value)" }
+    }
     $licenses = @(Get-ChildItem (Join-Path $target "licenses") -Filter *.txt -ErrorAction SilentlyContinue).BaseName
     $failures += @("ogre", "sdl3", "assimp", "lua", "curl", "libtheora", "imgui" | Where-Object { $licenses -notcontains $_ } | ForEach-Object { "licence absente : $_" })
     if (@(Get-ChildItem $target -Recurse -File).Count -ne $before) { $failures += "un fichier a été écrit dans le dossier du programme" }
@@ -360,10 +529,10 @@ if ($Build) {
     foreach ($cfg in $Configs) {
         Write-Host "Compilation $cfg…"
         $binary = Split-Path (Get-BinDir $cfg)
-        if (-not (Test-Path (Join-Path $binary "CMakeCache.txt"))) {
+        if (-not (Test-Path (Join-Path $binary "bbfx-studio.vcxproj"))) {       # écrit à la fin d'une configuration réussie
             if (-not $env:VCPKG_ROOT) { $env:VCPKG_ROOT = "C:/vcpkg" }
             Push-Location $Project
-            try { & $CMake --preset ("windows-" + $cfg.ToLower()) } finally { Pop-Location }
+            try { & $CMake --preset ("windows-" + $cfg.ToLower()) -B $binary } finally { Pop-Location }
             if ($LASTEXITCODE -ne 0) { Write-Host "Configuration en échec."; exit 1 }
         }
         & $CMake --build $binary --config $cfg --target bbfx-studio bbfx bbfx-mcp bbfx-fake-claude bbfx-fake-codex test_runner -- -v:minimal -nologo
@@ -371,7 +540,8 @@ if ($Build) {
     }
 }
 
-$before = Get-UserState
+$began = [Diagnostics.Stopwatch]::StartNew()
+$before = if ($Within) { @() } else { Get-UserState }
 Write-Host "Recette BBFx — $(Get-Date -Format 'dd/MM/yyyy HH:mm') — $OutDir"
 foreach ($cfg in $Configs) {
     $bin = Get-BinDir $cfg
@@ -387,52 +557,68 @@ foreach ($cfg in $Configs) {
         else { Add-Result $cfg "regression" $false "test_runner.exe absent" @("compiler la cible test_runner") }
     }
 
-    if (Test-Wanted "engine") { Invoke-Engine $cfg (Join-Path $bin "bbfx.exe") }
-    if (Test-Wanted "demos") { Invoke-Demos $cfg (Join-Path $bin "bbfx.exe") }
-
-    # Les suites sont indépendantes : quelques-unes à la fois. Celles qui mesurent des durées passent seules, à la fin.
-    # Une suite et sa reprise en français ne tournent jamais ensemble : elles se servent des mêmes ports (un seul BBFx mène un spectacle par PC).
-    $waiting = New-Object System.Collections.Generic.List[object]
-    if (Test-Wanted "autotest") { $waiting.Add(@("autotest", "lua/dbg_autotest.lua", @{})) }
-    foreach ($suite in @(@($Suites) + $Suites36 + $Suites361 + $Suites362 + $Suites370 + $Suites380 | Where-Object { $Alone -notcontains $_ }) + $Alone) {
-        if ($suite -in "speed", "rate" -and $cfg -eq "Debug") { continue }        # une version Debug est lente par nature
-        $runner = if ($Suites380 -contains $suite) { "lua/tests/run_v380.lua" } elseif ($Suites370 -contains $suite) { "lua/tests/run_v370.lua" } elseif ($Suites362 -contains $suite) { "lua/tests/run_v362.lua" } elseif ($Suites361 -contains $suite) { "lua/tests/run_v361.lua" } elseif ($Suites36 -contains $suite) { "lua/tests/run_v360.lua" } else { "lua/tests/run_v353.lua" }
-        if (Test-Wanted $suite) { $waiting.Add(@($suite, $runner, @{ BBFX_TESTS = $suite })) }
-        if ($French -contains $suite -and (Test-Wanted "$suite-fr")) { $waiting.Add(@("$suite-fr", $runner, @{ BBFX_TESTS = $suite; BBFX_LANGUAGE = "fr" })) }
+    # Les suites sont indépendantes : plusieurs à la fois, les longues d'abord. Ce qui juge une vitesse passe seul, à la fin.
+    $runners = [ordered]@{ "lua/tests/run_v353.lua" = $Suites; "lua/tests/run_v360.lua" = $Suites36; "lua/tests/run_v361.lua" = $Suites361
+                           "lua/tests/run_v362.lua" = $Suites362; "lua/tests/run_v370.lua" = $Suites370; "lua/tests/run_v380.lua" = $Suites380; "lua/tests/run_v390.lua" = $Suites390 }
+    $passes = @()
+    if (-not $Within) { $passes += @($Beside | Where-Object { (Test-Wanted $_) -and -not ($_ -eq "package" -and $cfg -eq "Debug") } | ForEach-Object { New-BesidePass $cfg $_ }) }
+    if (Test-Wanted "autotest") { $passes += New-Pass "autotest" "" $false "lua/dbg_autotest.lua" }
+    foreach ($runner in $runners.Keys) {
+        foreach ($suite in $runners[$runner]) {
+            if ($suite -in "speed", "rate" -and $cfg -eq "Debug") { continue }        # une version Debug est lente par nature
+            $passes += @(Get-Passes $suite $runner)
+        }
     }
+    $expected = @{}
+    foreach ($pass in $passes) { $expected[$pass.Stage] = 1 + [int]$expected[$pass.Stage] }
+    $script:ended = @{}
+    $together = @($passes | Where-Object { -not $_.Alone })
+    $calm = @($passes | Where-Object { $_.Alone })
+    $waiting = New-Object System.Collections.Generic.List[object]
+    foreach ($name in $Long) { $together | Where-Object { ($_.Stage -replace "-fr$", "") -eq $name } | ForEach-Object { $waiting.Add($_) } }
+    $together | Where-Object { $Long -notcontains ($_.Stage -replace "-fr$", "") } | ForEach-Object { $waiting.Add($_) }
+    $calm | Where-Object { $Alone -notcontains $_.Stage } | ForEach-Object { $waiting.Add($_) }
+    foreach ($name in $Alone) { $calm | Where-Object { $_.Stage -eq $name } | ForEach-Object { $waiting.Add($_) } }
     # La suite « answers » a de faux programmes et un faux service en ligne : un service par passage, chacun relit ce que le sien a reçu.
     $services = @()
     $port = Get-Random -Minimum 34000 -Maximum 34900
     $running = @()
     while ($waiting.Count -or $running.Count) {
         while ($true) {
-            $busy = @($running | ForEach-Object { $_.Name -replace "-fr$", "" })
+            $busy = @($running | ForEach-Object { $_.Pass.Lock } | Where-Object { $_ })
             $place = 0
-            while ($place -lt $waiting.Count -and $busy -contains ($waiting[$place][0] -replace "-fr$", "")) { $place++ }
-            if ($place -ge $waiting.Count -or $running.Count -ge $(if ($Alone -contains $waiting[$place][0]) { 1 } else { $Parallel })) { break }
+            while ($place -lt $waiting.Count -and $busy -contains $waiting[$place].Lock) { $place++ }
+            if ($place -ge $waiting.Count -or $running.Count -ge $(if ($waiting[$place].Alone) { 1 } else { $Parallel })) { break }
+            if ($running.Count -and -not (Test-Room)) { break }
             $next = $waiting[$place]
             $waiting.RemoveAt($place)
-            if ($next[0] -like "answers*") {
+            if ($next.Stage -like "answers*") {
                 if (@("claude", "codex" | Where-Object { -not (Test-Path (Join-Path $bin "bbfx-fake-$_.exe")) }).Count) {
-                    Add-Result $cfg $next[0] $false "faux programmes absents" @("compiler les cibles bbfx-fake-claude et bbfx-fake-codex, ou relancer avec -Build")
+                    Add-Result $cfg $next.Stage $false "faux programmes absents" @("compiler les cibles bbfx-fake-claude et bbfx-fake-codex, ou relancer avec -Build")
                     continue
                 }
                 $port++
-                $play, $requests = "json", "requests.json" | ForEach-Object { Join-Path $OutDir "$cfg\$($next[0]).$_" }
+                $play, $requests = "json", "requests.json" | ForEach-Object { Join-Path $OutDir "$cfg\$($next.Stage).$_" }
                 $services += Start-Process python -ArgumentList "-B", "`"$(Join-Path $Project 'tests\fake_service.py')`"", $port, "`"$requests`"" -PassThru -WindowStyle Hidden
-                $next[2] += @{ BBFX_FAKE_FOLDER = $bin -replace "\\", "/"; BBFX_FAKE_SERVICE = "$port"; BBFX_FAKE_REQUESTS = $requests -replace "\\", "/"; BBFX_FAKE_AGENT = $play -replace "\\", "/" }
+                $next.Values += @{ BBFX_FAKE_FOLDER = $bin -replace "\\", "/"; BBFX_FAKE_SERVICE = "$port"; BBFX_FAKE_REQUESTS = $requests -replace "\\", "/"; BBFX_FAKE_AGENT = $play -replace "\\", "/" }
             }
-            $running += Start-Run $cfg $next[0] $studio $next[1] $next[2]
+            $exe = if ($next.Beside) { "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" } else { $studio }
+            $running += [pscustomobject]@{ Pass = $next; Run = (Start-Run $cfg $next.Name $exe $next.Script $next.Values) }
         }
         Start-Sleep -Milliseconds 300
-        $done = @($running | Where-Object { $_.Process.HasExited -or $_.Watch.Elapsed.TotalSeconds -gt $Limit })
-        foreach ($run in $done) { Complete-Run $run $Limit }
+        $done = @($running | Where-Object { $_.Run.Process.HasExited -or $_.Run.Watch.Elapsed.TotalSeconds -gt $Limit })
+        foreach ($one in $done) {
+            if ($one.Pass.Beside) { Complete-Beside $one.Pass $one.Run $Limit } else { Complete-Pass $one.Pass $one.Run $Limit $expected[$one.Pass.Stage] }
+        }
         $running = @($running | Where-Object { $done -notcontains $_ })
     }
     foreach ($service in $services) { Stop-Process -Id $service.Id -ErrorAction SilentlyContinue }
     if (Test-Wanted "link") { Invoke-Link $cfg $studio }
-    if (Test-Wanted "bridge") { Invoke-Bridge $cfg $studio }
     if ($cfg -eq "Release" -and (Test-Wanted "secondstart")) { Invoke-SecondStart $cfg (Split-Path $bin) }
+    if (-not $Within) { continue }
+    if (Test-Wanted "engine") { Invoke-Engine $cfg (Join-Path $bin "bbfx.exe") }
+    if (Test-Wanted "demos") { Invoke-Demos $cfg (Join-Path $bin "bbfx.exe") }
+    if (Test-Wanted "bridge") { Invoke-Bridge $cfg $studio }
     if (Test-Wanted "nomic") {
         $run = Start-Run $cfg "nomic" $studio "lua/tests/run_v353.lua" @{ BBFX_TESTS = "nomic"; SDL_AUDIO_DRIVER = "aucun" }
         Complete-Run $run $Limit
@@ -445,9 +631,11 @@ foreach ($cfg in $Configs) {
 }
 
 if (Test-Wanted "texts") {
-    $found = @(& python -B (Join-Path $Project "tools\lang\check.py") | ForEach-Object { "$_" })
-    $ok = $LASTEXITCODE -eq 0
-    Add-Result "—" "texts" $ok "textes de l'interface dans les deux langues" $(if (-not $ok) { $found })
+    foreach ($one in @(@("tools\lang\check.py", "textes de l'interface dans les deux langues"), @("docs\documentation\outils\verifier.py", "documentation : pages, liens, images, noms"))) {
+        $found = @(& python -B (Join-Path $Project $one[0]) $Project | ForEach-Object { "$_" })
+        $ok = $LASTEXITCODE -eq 0
+        Add-Result "—" "texts" $ok $one[1] $(if (-not $ok) { $found })
+    }
 }
 
 if (Test-Wanted "intact") {
@@ -457,10 +645,15 @@ if (Test-Wanted "intact") {
     Add-Result "—" "intact" ($changes.Count + $locks.Count -eq 0) "dossiers personnels et association bbfx://" @($changes + $locks | ForEach-Object { "modifié : $_" })
 }
 
+if ($Within) {
+    [IO.File]::WriteAllText($Within, (ConvertTo-Json -InputObject @($Results) -Depth 4), (New-Object Text.UTF8Encoding $false))
+    exit $(if (@($Results | Where-Object { -not $_.Ok }).Count) { 1 } else { 0 })
+}
+
 # ── Rapport ──
 $failed = @($Results | Where-Object { -not $_.Ok })
 $verdict = if ($Results.Count -gt 0 -and $failed.Count -eq 0) { "RECETTE RÉUSSIE" } else { "RECETTE EN ÉCHEC ($($failed.Count) étape(s))" }
-$report = @("# $verdict", "", "$(Get-Date -Format 'dd/MM/yyyy HH:mm') — $($Results.Count) étapes", "",
+$report = @("# $verdict", "", "$(Get-Date -Format 'dd/MM/yyyy HH:mm') — $($Results.Count) étapes en $([int]$began.Elapsed.TotalMinutes) minutes, $Parallel essais à la fois", "",
             "| Version | Étape | Verdict | Résultat | Durée |", "|---|---|---|---|---|")
 $report += $Results | ForEach-Object { "| $($_.Config) | $($_.Stage) | $(if ($_.Ok) { 'réussie' } else { '**échec**' }) | $($_.Summary) | $($_.Seconds) s |" }
 foreach ($result in $failed) { $report += @("", "## $($result.Config) — $($result.Stage)", "") + @($result.Failures | ForEach-Object { "- $_" }) }

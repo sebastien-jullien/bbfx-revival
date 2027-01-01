@@ -1,5 +1,6 @@
 #include "Score.h"
 #include "Language.h"
+#include "PortRef.h"
 #include "../audio/Music.h"
 
 #include <nlohmann/json.hpp>
@@ -87,10 +88,20 @@ int Score::insert(ScoreSection section) {
     return static_cast<int>(index);
 }
 
-int Score::duplicate(int index) {
+int Score::duplicate(int index, int bar, int bars) {
     ScoreSection copy = sections.at(index);
-    copy.bar += copy.bars;
-    return insert(std::move(copy));
+    const std::string from = copy.name;
+    copy.bar = bar >= 0 ? bar : copy.bar + copy.bars;
+    if (bars > 0) copy.bars = bars;
+    const int at = insert(std::move(copy));
+    // Ses tops la suivent, comme ses plans et ses motifs.
+    for (std::size_t i = 0, count = cues.size(); i < count; ++i)
+        if (cues[i].section == from) {
+            ScoreCue cue = cues[i];
+            cue.section = sections[at].name;
+            cues.push_back(std::move(cue));
+        }
+    return at;
 }
 
 void Score::place(int index, int bar, int bars) {
@@ -117,8 +128,19 @@ void Score::place(int index, int bar, int bars) {
 void Score::rename(int index, const std::string& name) {
     const std::string before = sections.at(index).name;
     sections[index].name = freeName(name, index);
-    for (auto& cue : cues)
-        if (cue.section == before) cue.section = sections[index].name;
+    const std::string now = sections[index].name;
+    for (auto& cue : cues) {
+        if (cue.section == before) cue.section = now;
+        if (cue.action == "section:" + before) cue.action = "section:" + now;
+    }
+}
+
+int Score::move(int index, int bar, int bars) {
+    auto section = sections.at(index);
+    sections.erase(sections.begin() + index);       // et non `erase` : ses tops restent les siens
+    section.bar = bar;
+    section.bars = bars;
+    return insert(std::move(section));
 }
 
 void Score::erase(int index) {
@@ -133,13 +155,7 @@ void Score::renameNode(const std::string& from, const std::string& to) {
         for (auto& shot : s.shots) if (shot.node == from) shot.node = to;
         for (auto& pattern : s.patterns) if (pattern.node == from) pattern.node = to;
     }
-    // Une action nomme son nœud après les deux points : « scene:Nom », « shot:Nom ».
-    for (auto& cue : cues)
-        if (const auto colon = cue.action.find(':'); colon != std::string::npos) {
-            const auto end = cue.action.find(':', colon + 1);
-            if (cue.action.substr(colon + 1, end == std::string::npos ? end : end - colon - 1) == from)
-                cue.action = cue.action.substr(0, colon + 1) + to + (end == std::string::npos ? "" : cue.action.substr(end));
-        }
+    for (auto& cue : cues) renameNodeInAction(cue.action, from, to);
 }
 
 // ── Fichier ─────────────────────────────────────────────────────────────────

@@ -1,4 +1,6 @@
 #include "EditCommands.h"
+#include "../nodes/SceneNode.h"
+#include "../LightLooks.h"
 #include "../ShownNames.h"
 #include "../../core/Animator.h"
 #include "../../core/ParamSpec.h"
@@ -92,14 +94,18 @@ void SetEnabledCommand::execute() {
     auto* animator = Animator::instance();
     if (!animator) return;
     auto* node = animator->getRegisteredNode(mNodeName);
-    if (node) node->setEnabled(mNewEnabled);
+    if (!node) return;
+    mWasShown = SceneNode::shownName() == mNodeName;
+    node->setEnabled(mNewEnabled);
 }
 
 void SetEnabledCommand::undo() {
     auto* animator = Animator::instance();
     if (!animator) return;
     auto* node = animator->getRegisteredNode(mNodeName);
-    if (node) node->setEnabled(mOldEnabled);
+    if (!node) return;
+    node->setEnabled(mOldEnabled);
+    if (mWasShown && mOldEnabled) SceneNode::showAgain(mNodeName);
 }
 
 std::string SetEnabledCommand::description() const {
@@ -117,6 +123,18 @@ std::function<void(const std::string&, const std::string&)> RenameNodeCommand::s
 void RenameNodeCommand::rename(const std::string& from, const std::string& to) {
     auto* animator = Animator::instance();
     if (animator && animator->renameNode(from, to) && sFollow) sFollow(from, to);
+}
+
+void RenameNodeCommand::execute() {
+    auto& looks = LightLooks::instance();
+    mLooksBack = nullptr;
+    if (looks.knowsNode(mNewName)) mLooksBack = [&looks, before = looks.save()] { looks.load(before); };
+    rename(mOldName, mNewName);
+}
+
+void RenameNodeCommand::undo() {
+    rename(mNewName, mOldName);
+    if (mLooksBack) mLooksBack();
 }
 
 std::string RenameNodeCommand::description() const {

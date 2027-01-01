@@ -125,8 +125,8 @@ void AudioAnalyzerNode::update() {
     const int specSize = static_cast<int>(spectrum.size());
     const float hertz = static_cast<float>(capture->getSampleRate()) / N;    // largeur d'une raie
     for (int b = 0; b < NUM_BANDS; ++b) {
-        const int first = std::max(1, static_cast<int>(std::ceil(kEdges[b] / hertz)));
-        const int last = std::clamp(static_cast<int>(std::ceil(kEdges[b + 1] / hertz)), first + 1, specSize);
+        const int first = std::min(std::max(1, static_cast<int>(std::ceil(kEdges[b] / hertz))), specSize);
+        const int last = std::clamp(static_cast<int>(std::ceil(kEdges[b + 1] / hertz)), std::min(first + 1, specSize), specSize);
         float energy = 0.0f;
         for (int i = first; i < last; ++i) energy += spectrum[i] * spectrum[i];
         // 2,31 rend la valeur efficace d'un son pur, que la fenêtre et la moitié du spectre réduisent.

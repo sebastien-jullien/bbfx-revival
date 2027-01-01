@@ -1,0 +1,15 @@
+-- Le spectre en tubes de lumière, sur deux étages : les graves au milieu, les aigus aux bords. Chaque colonne luit, et sa barre monte.
+local fx = require("show").new("Spectrum Tubes", { about = "Tall tubes of light play the spectrum of the music: the lows in the middle, the highs at the edges" })
+fx:knobs { { "Height", 1 }, { "Glow", 0.6 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.25 })
+fx:add("TrussNode", "bridge", { shape = "bridge", section = "triangle", roll = 180, length = 9, finish = "black", position = { 0, 74.7, -58 } })
+fx:add("LightPatternNode", "shine", { pattern = "spectrum", direction = "width", mirror = "halves" })
+fx:add("LightPatternNode", "rise", { pattern = "spectrum", direction = "width", upright = true, mirror = "halves", blend = "brightest" })
+fx:add("FixtureNode", "tubes", { profile = "bbfx/tube-2m", count = 34, layout = "wall", columns = 2, facing = "front", rotation = { 0, 0, 90 }, position = { 0, 30, -58 }, spacing = 2.06, row_spacing = 0.52 })
+fx:link("shine.light", "tubes.light")
+fx:link("rise.light", "tubes.light")
+fx:drive("controls.glow", "tubes.air", 4)
+fx:drive("controls.height", "rise.amount", 0.5, 0.5)
+fx:hit("music.kick", "controls.kick", "shine.amount", 0.6, 0.4)
+fx:colors({ "ember", "neon", "aurora", "violet" }, { main = { "shine.color" }, accent = { "rise.color" } })
+return fx:pack("Light", { "light", "tubes", "spectrum", "equalizer", "music" })

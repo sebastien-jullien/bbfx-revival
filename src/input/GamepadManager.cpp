@@ -304,6 +304,7 @@ GamepadManager::PowerState GamepadManager::getBatteryState(int index) const {
 // ── Legacy API ─────────────────────────────────────────────────────────────
 
 float GamepadManager::getAxisValue(int index, int axis) const {
+    if (const auto played = mPlayedAxes.find(axis); index == 0 && played != mPlayedAxes.end()) return played->second;
     const auto* e = entry(index);
     if (!e) return 0.0f;
     if (e->gamepad) {
@@ -318,6 +319,7 @@ float GamepadManager::getAxisValue(int index, int axis) const {
 }
 
 bool GamepadManager::isButtonDown(int index, int button) const {
+    if (const auto played = mPlayedButtons.find(button); index == 0 && played != mPlayedButtons.end()) return played->second;
     const auto* e = entry(index);
     if (!e) return false;
     if (e->gamepad) {
@@ -330,7 +332,13 @@ bool GamepadManager::isButtonDown(int index, int button) const {
 }
 
 int GamepadManager::getCount() const {
-    return static_cast<int>(mEntries.size());
+    const bool played = !mPlayedAxes.empty() || !mPlayedButtons.empty();
+    return std::max(static_cast<int>(mEntries.size()), played ? 1 : 0);
+}
+
+bool GamepadManager::isAt(int index, SDL_JoystickID id) const {
+    const auto* e = entry(index);
+    return e && e->id == id;
 }
 
 // ── Lot J additions ────────────────────────────────────────────────────────

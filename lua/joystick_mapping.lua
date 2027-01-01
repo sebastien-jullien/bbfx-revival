@@ -11,9 +11,10 @@ Joystick.__index = Joystick
 
 -- Open a joystick by index (0-based)
 function Joystick:open(index)
+    index = index or 0
     local o = {}
     setmetatable(o, self)
-    o.index = index or 0
+    o.index = index
     o.joyMgr = bbfx.InputManager.instance():getJoystick()
     o.axisBindings = {}
     o.buttonBindings = {}
@@ -51,7 +52,7 @@ function Joystick:poll()
 
     -- Update axis bindings
     for axisIndex, target in pairs(self.axisBindings) do
-        local value = self.joyMgr:getAxisValue(0, axisIndex)
+        local value = self.joyMgr:getAxisValue(self.index, axisIndex)
         -- getAxisValue returns -1..1, remap to 0..1
         local normalized = (value + 1.0) * 0.5
         if type(target) == "function" then
@@ -63,7 +64,7 @@ function Joystick:poll()
 
     -- Update button bindings (trigger on press)
     for btnIndex, callback in pairs(self.buttonBindings) do
-        local pressed = self.joyMgr:isButtonDown(0, btnIndex)
+        local pressed = self.joyMgr:isButtonDown(self.index, btnIndex)
         local wasPressed = self.buttonState[btnIndex] or false
         if pressed and not wasPressed then
             if type(callback) == "function" then

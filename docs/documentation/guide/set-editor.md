@@ -31,7 +31,7 @@ Glisse les étapes pour changer l'ordre. **Supprimer** retire une étape tout de
 ## Le jouer
 
 1. **<< Précédent** et **Suivant >>** choisissent l'étape, écrite en jaune.
-2. **Jouer le set** la lance, puis les suivantes. Si ton projet a changé, BBFx propose d'abord de l'enregistrer. **<< Précédent** et **Suivant >>** changent d'étape quand tu veux.
+2. **Jouer le set** la lance, puis les suivantes. Si le set ouvre des projets et que le tien a changé, BBFx propose d'abord de l'enregistrer. **<< Précédent** et **Suivant >>** changent d'étape quand tu veux.
 3. Après la dernière, le set s'arrête et reste sur cette étape : pour tout rejouer, reviens à la première avec **<< Précédent**. La scène reste à l'image. Si cette dernière étape finit par **Fondu de sortie**, l'image reste noire : **Arrêter** rend la main.
 
 ![Le set pendant la lecture.](../images/p_set_editor_lecture.webp)
@@ -39,6 +39,6 @@ Glisse les étapes pour changer l'ordre. **Supprimer** retire une étape tout de
 
 Le set continue quand tu fermes le panneau ou passes en mode Performance (F5). **Espace** met la timeline en pause, et le set avec elle.
 
-Le set est gardé d'une fois sur l'autre. **Enregistrer sous...** en fait un fichier `.bbfx-set`, **Ouvrir...** le relit.
+Le set est gardé d'une fois sur l'autre. **Enregistrer sous...** en fait un fichier `.bbfx-set`, **Ouvrir...** le relit et remplace la liste en place : BBFx demande d'abord si elle n'est dans aucun fichier.
 
 > Joue le set en entier avant le spectacle : c'est le moyen de repérer un projet lourd à ouvrir.

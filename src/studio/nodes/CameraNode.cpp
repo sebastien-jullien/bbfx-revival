@@ -122,9 +122,13 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
         try {
             mCamera = mScene->getCamera("MainCamera");
             mScriptPlace = mCamera->getParentSceneNode();
-            for (const auto* other : Animator::instance()->nodesOf<CameraNode>())
-                if (other != this && other->mOwnNode == mScriptPlace) mScriptPlace = other->mScriptPlace;     // ce support part avec cet autre nœud
             mOriginalFov = mCamera->getFOVy().valueDegrees();
+            for (const auto* other : Animator::instance()->nodesOf<CameraNode>())
+                if (other != this && other->mOwnNode == mScriptPlace) {     // ce support et cet angle partent avec cet autre nœud
+                    mScriptPlace = other->mScriptPlace;
+                    mOriginalFov = other->mOriginalFov;
+                    break;
+                }
             std::string id = std::to_string(++sCamCounter);
             mOwnNode = mScene->getRootSceneNode()->createChildSceneNode("camctrl_" + id);
             // L'horizon reste droit : sans cela, chaque changement de direction garde un peu d'inclinaison.
@@ -137,8 +141,9 @@ CameraNode::CameraNode(const std::string& name, Ogre::SceneManager* scene)
 void CameraNode::giveBack() {
     if (!mCamera || !mOwnNode || mCamera->getParentSceneNode() != mOwnNode) return;
     mOwnNode->detachObject(mCamera);
-    if (auto* place = mScene->hasSceneNode(Engine::kEditorPlace) ? mScene->getSceneNode(Engine::kEditorPlace) : mScriptPlace) place->attachObject(mCamera);
-    mCamera->setFOVy(Ogre::Degree(mOriginalFov));
+    const bool editor = mScene->hasSceneNode(Engine::kEditorPlace);
+    if (auto* place = editor ? mScene->getSceneNode(Engine::kEditorPlace) : mScriptPlace) place->attachObject(mCamera);
+    mCamera->setFOVy(Ogre::Degree(editor ? 45.0f : mOriginalFov));      // celui de l'éditeur, comme le rend ShowCamera
 }
 
 void CameraNode::setEnabled(bool en) {
@@ -162,7 +167,7 @@ void CameraNode::update() {
     float dt = in.at("dt")->getValue();
     mTime += dt;
 
-    float fov = in.at("fov")->getValue();
+    float fov = std::clamp(in.at("fov")->getValue(), 1.0f, 170.0f);     // à 0 ou 180, plus rien à voir
 
     // Read mode from ParamSpec
     std::string mode = "orbit";
@@ -240,12 +245,13 @@ void CameraNode::update() {
             mOwnNode->attachObject(mCamera);
         }
         mCamera->setFOVy(Ogre::Degree(fov));
-    }
+    } else giveBack();          // la caméra de l'éditeur a été redemandée
 }
 
 std::optional<Ogre::Vector3> CameraNode::middleOfObject() const {
+    // Un sol et le contour d'une sélection ne se choisissent pas à la souris : ils ne se visent pas non plus.
     for (const auto& [name, object] : mScene->getMovableObjects("Entity"))
-        if (object->isAttached() && object->isVisible() && object->getBoundingBox().isFinite())
+        if (object->getQueryFlags() && object->isAttached() && object->isVisible() && object->getBoundingBox().isFinite())
             return object->getWorldBoundingBox(true).getCenter();
     return std::nullopt;
 }
@@ -269,7 +275,7 @@ void CameraNode::updateOrbit(float radius, float speed, float height) {
 }
 
 void CameraNode::updateFlyThrough(float dt, float speed, int axis) {
-    mFlyPos += dt * speed * mFlyDir;
+    mFlyPos += dt * std::abs(speed) * mFlyDir;
 
     // Ping-pong at limits (±100 units)
     const float limit = 100.0f;
@@ -291,9 +297,10 @@ void CameraNode::updateShake(float intensity) {
     mShakeDecay = intensity;
 
     Ogre::Vector3 pos = mOwnNode->getPosition();
-    float offsetX = noise1D(mTime * 30.0f) * mShakeDecay * 2.0f;
-    float offsetY = noise1D(mTime * 30.0f + 100.0f) * mShakeDecay * 2.0f;
-    float offsetZ = noise1D(mTime * 30.0f + 200.0f) * mShakeDecay * 2.0f;
+    const float moment = static_cast<float>(std::fmod(mTime, 3600.0) * 30.0);
+    float offsetX = noise1D(moment) * mShakeDecay * 2.0f;
+    float offsetY = noise1D(moment + 100.0f) * mShakeDecay * 2.0f;
+    float offsetZ = noise1D(moment + 200.0f) * mShakeDecay * 2.0f;
     pos += Ogre::Vector3(offsetX, offsetY, offsetZ);
     mOwnNode->setPosition(pos);
 }
@@ -308,12 +315,14 @@ float CameraNode::updateDollyZoom(float speed, float targetDist, float fov) {
 }
 
 void CameraNode::updateTrack(float dt, float damping, float distance) {
-    const Ogre::Vector3 target = middleOfObject().value_or(Ogre::Vector3::ZERO);
+    const auto middle = middleOfObject();
+    const Ogre::Vector3 target = middle.value_or(Ogre::Vector3::ZERO);
 
-    // Derrière et un peu au-dessus
-    const Ogre::Vector3 wanted = target + Ogre::Vector3(0, 0.4f, 1.0f) * distance;
-    const Ogre::Vector3 now = mOwnNode->getPosition();
-    mOwnNode->setPosition(now + (wanted - now) * (1.0f - std::pow(damping, dt * 60.0f)));
+    // Derrière et un peu au-dessus ; d'un coup au premier objet, comme la visée des autres modes.
+    const Ogre::Vector3 wanted = target + Ogre::Vector3(0, 0.4f, 1.0f) * distance, now = mOwnNode->getPosition();
+    const float part = mTracked ? 1.0f - std::pow(std::clamp(damping, 0.0f, 1.0f), dt * 60.0f) : 1.0f;
+    mTracked = mTracked || middle;
+    mOwnNode->setPosition(now + (wanted - now) * part);
     mOwnNode->lookAt(target, Ogre::Node::TS_WORLD);
 }
 

@@ -44,8 +44,8 @@ bbfx.log
 # FetchContent downloads (auto-fetched by CMake)
 _deps/
 
-# CMake bundlé — doc offline inutile dans le repo
-extern/cmake/doc/
+# CMake du poste de l'auteur : un clone emploie celui du PC (tools/find-cmake.ps1, tools/launch.sh)
+extern/cmake/
 
 # Documentation : site et PDF refaits par docs/documentation/outils
 docs/documentation/site/

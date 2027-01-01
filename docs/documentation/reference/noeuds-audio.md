@@ -14,14 +14,14 @@ Mesure le son : niveau général et huit bandes de fréquences. Un AudioCaptureN
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| Son | `audio` | aucun lien | lien | Lien vers le son à mesurer. |
+| Son | `audio` | relié tout seul à un AudioCaptureNode | lien | Lien vers le son : l'entrée reçoit celui à mesurer ; la sortie le donne à un BeatDetectorNode ou à un SpectrogramTextureNode. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Analyse du son
 
 | Sortie | Nom technique | Rôle |
 |---|---|---|
-| Son | `audio` | Lien vers le son à mesurer. |
+| Son | `audio` | Lien vers le son : l'entrée reçoit celui à mesurer ; la sortie le donne à un BeatDetectorNode ou à un SpectrogramTextureNode. |
 | Bande 0 | `band_0` | Niveau de 20 à 60 Hz, de 0 à 1. |
 | Bande 1 | `band_1` | Niveau de 60 à 150 Hz, de 0 à 1. |
 | Bande 2 | `band_2` | Niveau de 150 à 400 Hz, de 0 à 1. |
@@ -49,6 +49,7 @@ Résume les huit bandes de l'analyseur en trois niveaux adoucis : graves, médiu
 | Bande 5 | `band_5` | reliée d'office à l'analyse du son | libre | Bande 5 de l'analyseur. |
 | Bande 6 | `band_6` | reliée d'office à l'analyse du son | libre | Bande 6 de l'analyseur. |
 | Bande 7 | `band_7` | reliée d'office à l'analyse du son | libre | Bande 7 de l'analyseur. |
+| Durée de l'image | `dt` | reliée d'office à `time.dt` | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
 | Objet | `entity` | aucun lien | lien | Sans effet sur ce nœud : laisse-la libre. |
 | Lissage | `smoothing` | `0.3` | `0` à `1` | Adoucissement, de 0 (immédiat) à 0,99 (très lent). |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
@@ -69,7 +70,7 @@ Repère les battements dans le son et mesure le tempo. Un analyseur et une captu
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| Son | `audio` | aucun lien | lien | Lien vers un AudioAnalyzerNode. |
+| Son | `audio` | relié tout seul à un AudioAnalyzerNode | lien | Lien vers un AudioAnalyzerNode. |
 | Durée de l'image | `dt` | reliée d'office à `time.dt` | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
 | Sensibilité | `sensitivity` | `0.5` | `0` à `1` | De 0 à 1. Bas : seuls les coups francs comptent. Haut : les coups légers aussi. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
@@ -79,7 +80,7 @@ Repère les battements dans le son et mesure le tempo. Un analyseur et une captu
 | Sortie | Nom technique | Rôle |
 |---|---|---|
 | Battement | `beat` | Vaut 1 sur l'image d'un battement. |
-| Tempo (BPM) | `bpm` | Tempo mesuré, entre 40 et 300. |
+| Tempo (BPM) | `bpm` | Tempo mesuré, entre 40 et 300. Reste à 0 tant que deux temps n'ont pas été trouvés. |
 
 ## Entrée du son (AudioCaptureNode)
 
@@ -106,7 +107,7 @@ Repère les battements dans le son et mesure le tempo. Un analyseur et une captu
 
 ## Musique (MusicNode)
 
-Le morceau du projet, en nombres : ses coups, ses niveaux, ses sections. Voir [relier la musique au graphe](../guide/musique.md#relier-la-musique-au-graphe).
+Le morceau du projet, en nombres : ses coups, ses niveaux, ses sections. Quand aucun morceau ne joue, les coups et les niveaux viennent du micro, s'il est ouvert. Voir [relier la musique au graphe](../guide/musique.md#relier-la-musique-au-graphe).
 
 > **Astuce.** Relie `kick` à un MapperNode, puis à une taille ou à une lumière.
 

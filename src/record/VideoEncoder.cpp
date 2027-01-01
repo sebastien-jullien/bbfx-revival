@@ -84,16 +84,18 @@ void VideoEncoder::start(const std::string& target, const Format& format) {
     startup.dwFlags = STARTF_USESTDHANDLES;
     startup.hStdInput = readEnd;
     startup.hStdOutput = startup.hStdError = log;
-    PROCESS_INFORMATION process{};
-    const BOOL started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &startup, &process);
+    HANDLE process = nullptr;
+    const HANDLE job = startTogether(line.data(), BELOW_NORMAL_PRIORITY_CLASS, startup, process);
     CloseHandle(readEnd);
     if (log != INVALID_HANDLE_VALUE) CloseHandle(log);
-    if (!started) {
+    if (!job) {
         CloseHandle(writeEnd);
+        std::error_code ec;
+        fs::remove(mLog, ec);           // vide : rien ne s'est lancé
         throw std::runtime_error(tr("ffmpeg cannot be started"));
     }
-    CloseHandle(process.hThread);
-    mProcess = reinterpret_cast<std::uintptr_t>(process.hProcess);
+    mJob = reinterpret_cast<std::uintptr_t>(job);
+    mProcess = reinterpret_cast<std::uintptr_t>(process);
     mPipe = reinterpret_cast<std::uintptr_t>(writeEnd);
 #else
     int ends[2];
@@ -172,13 +174,16 @@ int VideoEncoder::closeProcess(bool kill) {
     int code = 0;
 #ifdef _WIN32
     const HANDLE process = reinterpret_cast<HANDLE>(mProcess);
-    if (kill) TerminateProcess(process, 1);     // débloque l'écriture en cours
+    const HANDLE job = reinterpret_cast<HANDLE>(mJob);
+    if (kill) stopTogether(job);                // débloque l'écriture en cours
     if (mWriter.joinable()) mWriter.join();
     CloseHandle(reinterpret_cast<HANDLE>(mPipe));
     WaitForSingleObject(process, INFINITE);
     DWORD result = 0;
     GetExitCodeProcess(process, &result);
     CloseHandle(process);
+    CloseHandle(job);
+    mJob = 0;
     code = static_cast<int>(result);
 #else
     if (kill) ::kill(static_cast<pid_t>(mProcess), SIGKILL);
@@ -196,7 +201,7 @@ std::string VideoEncoder::reason() const {
     std::ifstream log(mLog);
     std::string line, last;
     while (std::getline(log, line)) if (!line.empty()) last = line;
-    return last.empty() ? "ffmpeg stopped" : "ffmpeg: " + last;
+    return last.empty() ? tr("ffmpeg stopped") : "ffmpeg: " + last;
 }
 
 void VideoEncoder::finish() {

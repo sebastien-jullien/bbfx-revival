@@ -48,6 +48,52 @@ scene("lumieres", function()
     dbg.hdr(true) add("SceneObjectNode", "tete", { mesh_file = "marble_bust.mesh", material = "Matter/White Ceramic" }) add("EnvironmentNode", "lieu", { floor = "Black Mirror" }, { strength = 0.1, background = 0, floor_height = -45 }) add("FogNode", "brume", { fog_type = "exp" }, { density = 0.002, dust = 1 })
     add("LightRigNode", "rampe", { layout = "line", color = "1,0.15,0.55", second = "0.1,0.7,1" }, { ["position.y"] = 110, ["position.z"] = -40, count = 8, fan = 40, tilt = 18, size = 150, beam = 1.6, power = 9, reach = 260, angle = 13, gradient = 1, lamp_size = 5 }) dbg.performance_mode(true) look("tete", 290, 5) T.wait(60) image("rampe")
 end)
+-- La page « Les appareils de lumière » : un chanteur de 1,80 m donne l'échelle, le sol est à -20.
+local function plateau(strength) dbg.hdr(true) dbg.reset_look() dbg.tempo(120) dbg.timeline_paused(false) add("EnvironmentNode", "lieu", { floor = "Polished Concrete" }, { strength = strength or 0.3 }) add("SceneObjectNode", "chanteur", { mesh_file = "stage_singer.mesh" }, { ["scale.x"] = 20, ["scale.y"] = 20, ["scale.z"] = 20, ["position.y"] = -20 }) T.ready(10) end
+local function place(x, y, z, ax, ay, az, lens) if not T.exists("plan") then add("ShotNode", "plan", { kind = "fixed" }) end set("plan", {}, { ["from.x"] = x, ["from.y"] = y, ["from.z"] = z, ["look.x"] = ax, ["look.y"] = ay, ["look.z"] = az, lens = lens, wobble = 0 }) dbg.free_camera(false) dbg.editor_camera(false) dbg.shot_play("plan") T.wait(8) end
+scene("appareils_premier", function()
+    plateau(0.15) add("FixtureNode", "lyre", { count = 1 }) dbg.focus_panel("Node Editor") dbg.select("lyre") T.wait(20) dbg.mouse(1000, 640, false) T.wait(5) dbg.press("F") T.wait(40) away() shot("appareils_premier")
+end)
+scene("appareils_brume", function()
+    plateau(0.3) add("FixtureNode", "lyre", { count = 1 }, { zoom = 0.3 }) add("FogNode", "brume") dbg.performance_mode(true) T.wait(10) place(0, 22, 140, 0, 22, 0, 42)
+    for i, dust in ipairs({ 0, 1, 3 }) do dbg.set("brume", "dust", dust) T.wait(20) image("appareils_brume_" .. i) end
+end)
+scene("appareils_sortes", function()
+    plateau(0.3) set("chanteur", {}, { ["position.x"] = -32, ["position.z"] = -5 }) dbg.performance_mode(true) T.wait(10) place(0, 25, 150, 0, 22, 0, 42)
+    for i, one in ipairs({
+        { { profile = "bbfx/beam-head", color = "0.4,0.7,1" }, { zoom = 0.1 } }, { { profile = "bbfx/spot-head", color = "1,0.8,0.5" }, { zoom = 0.5, gobo = 3 } },
+        { { profile = "bbfx/wash-head", color = "1,0.2,0.6" }, { zoom = 0.7 } }, { { profile = "bbfx/par-led", color = "0.2,0.5,1" }, { zoom = 0.6 } }, { { profile = "bbfx/profile" }, { zoom = 0.3 } },
+        { { profile = "bbfx/bar-18", color = "0.2,1,0.7" }, { zoom = 0, tilt = 30, air = 4 } }, { { profile = "bbfx/tube-1m", color = "1,0.5,0.1", on_end = "1", facing = "front", count = 3 }, { ["position.y"] = 30, spacing = 0.6 } },
+        { { profile = "bbfx/blinder-2", facing = "front" }, { ["position.y"] = 40, dimmer = 0.5 } }, { { profile = "bbfx/strobe", facing = "front" }, { ["position.y"] = 40, dimmer = 0.4 } },
+        { { profile = "ereimul/elidy-wall", facing = "front", count = 4, columns = 2, layout = "wall" }, { ["position.y"] = 25, spacing = 0, dimmer = 0.35, air = 0.3 } } }) do
+        local params, ports = { count = 1 }, { ["position.x"] = 12, ["position.y"] = 62 } for k, v in pairs(one[1]) do params[k] = v end for k, v in pairs(one[2]) do ports[k] = v end
+        add("FixtureNode", "lampe", params, ports) if i == 10 then add("LightPatternNode", "motif", { pattern = "drawing", drawing = "heart" }) dbg.link("motif", "light", "lampe", "light") end
+        T.wait(25) image(("appareils_sorte_%02d"):format(i)) dbg.delete("lampe") T.wait(5)
+    end
+end)
+scene("appareils_rangs", function()
+    plateau(0.3) dbg.performance_mode(true) T.wait(10) place(-90, 95, 215, 0, 22, 0, 40) add("FixtureNode", "lyres", { count = 8, color = "0.35,0.65,1" }, { zoom = 0.1 })
+    for i, one in ipairs({ { {} , {} }, { { layout = "circle" }, {} }, { { layout = "grid", columns = 4 }, { spacing = 1.8 } }, { { layout = "fan" }, {} }, { { layout = "arch" }, { ["position.y"] = 25 } },
+        { { layout = "wall", facing = "front", columns = 4 }, { ["position.y"] = 30, spacing = 1.2, tilt = -20 } }, { { layout = "column", facing = "front" }, { ["position.y"] = 45, tilt = -20 } }, { { layout = "circle", facing = "inward" }, { ["position.y"] = 60, tilt = -30 } } }) do
+        set("lyres", { layout = "line", facing = "down", columns = 0 }, { spacing = 1, ["position.y"] = 80, tilt = 0 }) set("lyres", one[1], one[2]) T.wait(60) image("appareils_rang_" .. i)
+    end
+end)
+scene("appareils_pont", function()
+    plateau(0.12) add("TrussNode", "pont", { shape = "arch" }, { length = 9, height = 5, ["position.y"] = -20 }) add("FixtureNode", "lyres", { count = 6, color = "0.1,0.35,1", figure = "wave" }, { ["position.y"] = 76.7, spacing = 1.4, zoom = 0.1 })
+    add("FixtureNode", "face", { profile = "bbfx/profile", count = 1 }, { ["position.y"] = 90, ["position.z"] = 110, tilt = -53, zoom = 0.2, air = 0.2, ["color.g"] = 0.85, ["color.b"] = 0.65 }) dbg.performance_mode(true) T.wait(10) place(-55, 6, 205, 0, 31, 0, 45) T.wait(90) image("appareils_pont")
+end)
+scene("appareils_motifs", function()
+    plateau(0.12) set("chanteur", {}, { ["position.x"] = -45 }) add("FixtureNode", "mur", { profile = "ereimul/elidy-wall", count = 24, layout = "wall", columns = 8, facing = "front" }, { spacing = 0, ["position.y"] = 18, ["position.z"] = -40, air = 0.2, dimmer = 0.3 }) dbg.performance_mode(true) T.wait(10) place(-20, 12, 150, -3, 13, -20, 45)
+    add("LightPatternNode", "motif") dbg.link("motif", "light", "mur", "light")
+    for i, one in ipairs({ { { pattern = "wave" }, { number = 3 } }, { { pattern = "drops" }, { number = 1 } }, { { pattern = "fire" }, {} }, { { pattern = "drawing" }, {} } }) do set("motif", one[1], one[2]) T.wait(60) image("appareils_motif_" .. i) end
+    dbg.delete("motif") add("TheoraClipNode", "film", { filename = PACK .. "video/dancer.ogg" }) add("PictureLightsNode", "image", { fit = "contain" }, { contrast = 1.5 }) dbg.link("film", "material_ready", "image", "picture") dbg.link("image", "light", "mur", "light") dbg.set("mur", "dimmer", 0.6) T.ready(20) T.wait(120) image("appareils_film")
+end)
+scene("appareils_panneau", function()
+    plateau(0.2) dbg.light.show_tab("library") T.wait(30) shot("appareils_bibliotheque") dbg.press("Escape") T.wait(6)
+    add("FixtureNode", "Lyres de fond", { count = 6, color = "0.15,0.4,1" }, { tilt = 20 }) add("FixtureNode", "Washes", { profile = "bbfx/wash-head", count = 4, color = "1,0.3,0.1" }, { ["position.z"] = -40, spacing = 2, dimmer = 0 }) T.wait(20) dbg.light.store_look("Couplet") T.wait(6)
+    dbg.set("Washes", "dimmer", 1) dbg.set("Lyres de fond", "fan", 60) dbg.set("Lyres de fond", "color.r", 1) T.wait(20) dbg.light.store_look("Refrain") T.wait(10)
+    panel("Lights", "appareils_etats", 20)
+end)
 scene("sol", function() stage("Black Mirror", -32) add("SceneObjectNode", "tete", { mesh_file = "ogrehead.mesh", material = "Matter/Chrome" }) look("tete", 200, 30) T.wait(30) image("sol_miroir") end)
 scene("essaim", function() stage() add("SwarmNode", "essaim", { mesh = "cube.mesh", layout = "sphere", count = 1600, order = "random", moves = "height", material = "Matter/Chrome", color = "0,0.6,1", second = "1,0.1,0.6", gradient = "movement" }, { size = 30, copy_size = 0.7, copy_height = 3.5, variety = 0.35, wave = 0.8, wave_repeats = 2, glow_moves = 1.5 }) look(nil, 105, 20) T.wait(80) image("essaim") end)
 scene("particules", function() stage() add("GpuParticleNode", "grains", { count = 200000, birth = "spiral", look = "light", color_by = "age", color = "0.45,0.15,1", second = "0.2,0.8,1" }, { birth_size = 130, life = 5, speed = 0.8, ["rotation.x"] = 38, ["rotation.z"] = 14, pull = 1.5, flow = 1.5, flow_size = 22, drag = 0.8, grain = 0.2, opacity = 0.7, swirl = 6, glow = 4 }) T.wait(400) image("galaxie") end)
@@ -55,13 +101,13 @@ scene("titre", function() stage("Black Mirror", -26, "studio_softbox") add("Text
 scene("rubans", function() stage() add("RibbonNode", "rubans", { path = "knot" }, { count = 12, size = 90 }) T.wait(200) image("rubans") end)
 scene("sculpture", function() stage() add("SculptNode", "forme", { shape = "drops", material = "Matter/Chrome" }) look(nil, 62, 5) T.wait(80) image("sculpture") end)
 scene("deforme", function() stage() add("SceneObjectNode", "tete", { mesh_file = "marble_bust.mesh", material = "Matter/White Marble" }) add("DeformNode", "torsion", { kind = "slices" }, { amount = 0.6 }) dbg.link("tete", "entity", "torsion", "entity") look("tete", 262, 5, -25) T.wait(60) image("deforme") end)
--- Les deux exemples de la page « Écrire un preset », tels que le lecteur les recopie. BBFX_DOC_PAGES = dossier docs/documentation.
-for file, title in pairs({ mon_essaim = "Mon essaim", ma_grotte = "Ma grotte" }) do scene(file, function()
+-- Trois exemples de la page « Écrire un effet, une scène ou un show », tels que le lecteur les recopie. BBFX_DOC_PAGES = dossier docs/documentation.
+for file, title in pairs({ mon_essaim = "Mon essaim", ma_grotte = "Ma grotte", mes_lyres = "Mes lyres" }) do scene(file, function()
     local page = assert(io.open(os.getenv("BBFX_DOC_PAGES") .. "/developpeurs/ecrire-preset.md", "rb")) local text = page:read("a"):gsub("\r\n", "\n") page:close()
     for code in text:gmatch("```lua\n(.-)\n```") do if code:find('"' .. title .. '"', 1, true) then
         local out = assert(io.open(os.getenv("BBFX_USER_DIR") .. "/documents/presets/" .. file .. ".lua", "wb")) out:write(code) out:close()
     end end
-    dbg.hdr(true) dbg.reset_look() dbg.load_preset(file) T.wait(8) T.ready(60) dbg.performance_mode(true) if file == "ma_grotte" then dbg.free_camera(false) dbg.editor_camera(false) end
+    dbg.hdr(true) dbg.reset_look() dbg.load_preset(file) T.wait(8) T.ready(60) dbg.performance_mode(true) if file ~= "mon_essaim" then dbg.free_camera(false) dbg.editor_camera(false) end
     if file == "mon_essaim" then dbg.music_load(PACK .. "music/neon.ogg") T.wait_until(function() return dbg.music_info().analyzed end, 3600) dbg.seek(128) dbg.music_play() dbg.timeline_paused(false) end
     T.wait(120) image(file)
 end) end

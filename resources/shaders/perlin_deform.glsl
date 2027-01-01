@@ -13,6 +13,7 @@ uniform float time;
 uniform float displacement;
 uniform float frequency;
 uniform float speed;
+uniform float time_speed;     // time x speed, kept smooth when the speed changes
 
 in vec4 vertex;
 in vec3 normal;
@@ -93,7 +94,7 @@ void main() {
     vec3 n = normalize(normal);
 
     // Perlin displacement along normal
-    float noise = snoise(pos * frequency + vec3(time * speed));
+    float noise = snoise(pos * frequency + vec3(time_speed));
     pos += n * noise * displacement;
 
     gl_Position = worldViewProj * vec4(pos, 1.0);

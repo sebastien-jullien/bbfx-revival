@@ -10,6 +10,7 @@ uniform float temperature, tint, contrast, saturation;
 uniform vec3 shadows, mids, lights;
 uniform float moodContrast, moodSaturation, fade;
 uniform float tableAmount;
+uniform vec3 tableLow, tableHigh;       // colors at both ends of the table
 uniform float exact;                    // 1: colours exactly as painted, without exposure, film curve, mood nor vignette
 in vec2 uv;
 out vec4 fragColor;
@@ -51,7 +52,7 @@ void main() {
     color = color * (1.0 - fade) + fade;
     if (tableAmount > 0.0) {
         float size = float(textureSize(tableTex, 0).x);
-        color = mix(color, texture(tableTex, clamp(color, 0.0, 1.0) * (size - 1.0) / size + 0.5 / size).rgb, tableAmount);
+        color = mix(color, texture(tableTex, clamp((color - tableLow) / (tableHigh - tableLow), 0.0, 1.0) * (size - 1.0) / size + 0.5 / size).rgb, tableAmount);
     }
     fragColor = vec4(mix(color, toScreen(min(painted, vec3(1.0))), exact), 1.0);
 }

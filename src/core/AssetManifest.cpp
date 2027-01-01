@@ -2,19 +2,19 @@
 #include "Sha256.h"
 #include "UserPaths.h"
 #include "../network/HttpClient.h"
-#include <OgreTextureManager.h>
+#include <OgreDataStream.h>
 #include <OgreException.h>
-#include <atomic>
+#include <OgreImage.h>
+#include <OgreTextureManager.h>
+#include <algorithm>
+#include <cctype>
 #include <chrono>
-#include <condition_variable>
 #include <cstdint>
-#include <cstdlib>
-#include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
-#include <mutex>
-#include <sstream>
+#include <memory>
+#include <set>
 #include <string>
 #include <thread>
 #include <sol/sol.hpp>
@@ -49,59 +49,58 @@ std::string AssetManifest::getCacheRoot() {
     return root;
 }
 
-std::string AssetManifest::getCachePath(const std::string& hash) {
-    if (hash.size() < 2) return std::string();
-    std::string root = getCacheRoot();
-    std::string sub = root + "/" + hash.substr(0, 2);
-    std::error_code ec;
-    std::filesystem::create_directories(sub, ec);
-    return sub + "/" + hash;
+/// Une empreinte devient un chemin : 64 chiffres hexadécimaux, et rien d'autre. Vide sinon.
+static std::string asHash(std::string text) {
+    if (text.size() != 64 || !std::ranges::all_of(text, [](unsigned char c) { return std::isxdigit(c) != 0; })) return {};
+    for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return text;
+}
+
+std::string AssetManifest::getCachePath(const std::string& given) {
+    const auto hash = asHash(given);
+    return hash.empty() ? std::string() : getCacheRoot() + "/" + hash.substr(0, 2) + "/" + hash;
 }
 
 bool AssetManifest::isCached(const std::string& hash) {
-    if (hash.empty()) return false;
+    const auto path = getCachePath(hash);
     std::error_code ec;
-    return std::filesystem::exists(getCachePath(hash), ec);
+    return !path.empty() && std::filesystem::exists(path, ec);
 }
 
 std::string AssetManifest::resolve(const std::string& name) const {
-    // v3.5.2 Sprint S7 Lot Y: return the OGRE-friendly filename so consumers
-    // can pass it directly to TextureManager / TextureUnitState. The pipeline
-    // copies the source file under that name into the recursive ResourceGroup
-    // "AssetCache" registered by Engine::loadResources, so OGRE finds it.
-    //
-    // For consumers that need the actual on-disk path (unusual — most VJ
-    // workflows want OGRE-loadable names), use `getCachePath(entry.hash)`.
-    auto it = mEntries.find(name);
-    if (it == mEntries.end()) return std::string();
-    return it->second.filename;
+    const auto* entry = getEntry(name);
+    return entry ? entry->filename : std::string();
 }
 
 std::string AssetManifest::resolveAndLoad(const std::string& name) const {
-    // Resolves the logical name to its OGRE filename AND ensures the texture
-    // is actually loaded into OGRE's TextureManager. If the cache is populated
-    // and the recursive ResourceLocation is registered, OGRE will find the
-    // file by name automatically. If not, this is a graceful no-op.
-    std::string filename = resolve(name);
-    if (filename.empty()) return std::string();
-
+    const auto* entry = getEntry(name);
+    if (!entry || entry->filename.empty()) return {};
+    const std::string& filename = entry->filename;
     auto& tm = Ogre::TextureManager::getSingleton();
-    if (!tm.getByName(filename).get()) {
-        try {
+    if (tm.getByName(filename)) return filename;
+    const bool cached = isCached(entry->hash);
+    try {
+        if (cached) {
+            // Le cache range un fichier sous son empreinte : son nom et son genre sont ceux du catalogue.
+            std::ifstream file(getCachePath(entry->hash), std::ios::binary);
+            auto kind = std::filesystem::path(filename).extension().string();
+            if (!kind.empty()) kind.erase(0, 1);
+            Ogre::Image picture;
+            picture.load(Ogre::DataStreamPtr(OGRE_NEW Ogre::FileStreamDataStream(filename, &file, false)), kind);
+            tm.loadImage(filename, "AssetCache", picture);
+        } else {
             tm.load(filename, "AssetCache");
-        } catch (const Ogre::Exception& e) {
-            // Resource not in AssetCache yet (cache miss / pipeline not run).
-            // Caller can decide what to do — we return the filename anyway
-            // so the chain continues with a known-bad reference (visible OGRE
-            // warning rather than silent empty string).
-            (void)e;
         }
+    } catch (const std::exception& e) {
+        // Pas encore téléchargée : l'appelant prend une image livrée. Déjà là, mais illisible : le journal le dit.
+        if (cached) std::cerr << "[AssetManifest] " << filename << ": " << e.what() << std::endl;
     }
     return filename;
 }
 
 void AssetManifest::addEntry(const Entry& e) {
     mEntries[e.name] = e;
+    ++mChanges;
 }
 
 const AssetManifest::Entry* AssetManifest::getEntry(const std::string& name) const {
@@ -109,101 +108,59 @@ const AssetManifest::Entry* AssetManifest::getEntry(const std::string& name) con
     return (it == mEntries.end()) ? nullptr : &it->second;
 }
 
-void AssetManifest::clearAll() { mEntries.clear(); }
+void AssetManifest::clearAll() { mEntries.clear(); ++mChanges; }
 
-// ── HTTPS download (uses HttpClient under the hood) ──────────────────────
-namespace {
-    std::atomic<size_t> sMaxDownloadBytes{500ull * 1024ull * 1024ull}; // 500 MB default
-}
+// ── Téléchargement ─────────────────────────────────────────────────────────
 
-std::string AssetManifest::downloadToCache(const std::string& url,
-                                            const std::string& expectedHash,
-                                            std::string& outError) {
-    outError.clear();
-    if (url.rfind("https://", 0) != 0) {
-        outError = "Refused: URL must use HTTPS (got: " + url + ")";
-        return std::string();
+/// Contenus dont l'empreinte a déjà été contrôlée depuis le lancement : un gros fichier met du temps à relire.
+static std::set<std::string> sChecked;
+
+void AssetManifest::fetch(const std::string& url, const std::string& expectedHash, std::function<void(const std::string& path, const std::string& error)> done) {
+    constexpr std::uint64_t kMostBytes = 500ull * 1024 * 1024;
+    const auto hash = asHash(expectedHash);
+    std::string error;
+    if (url.rfind("https://", 0) != 0) error = "Refused: URL must use HTTPS (got: " + url + ")";
+    else if (hash.empty()) error = "Refused: expectedHash must be the 64 hexadecimal digits of a SHA-256";
+    const auto path = getCachePath(hash);
+    if (!error.empty() || (sChecked.contains(hash) && isCached(hash))) {
+        HttpClient::instance().later([done = std::move(done), path = error.empty() ? path : std::string(), error] { done(path, error); });
+        return;
     }
-    if (expectedHash.size() != 64) {
-        outError = "Refused: expectedHash must be 64-char SHA-256 hex digest";
-        return std::string();
-    }
-
-    std::string cachePath = getCachePath(expectedHash);
-    if (cachePath.empty()) {
-        outError = "Could not derive cache path";
-        return std::string();
-    }
-
-    // Already in cache? Fast path.
     std::error_code ec;
-    if (std::filesystem::exists(cachePath, ec)) {
-        return cachePath;
-    }
-
-    // Synchronous download via HttpClient. The completion callback is
-    // dispatched on the main thread by `pumpMainThread()`. We poll with
-    // atomics to avoid grabbing any user-mutex from the callback (which
-    // would deadlock against this very loop, since pumpMainThread is
-    // called inline and would run the callback while we hold the mutex).
-    std::atomic<bool> done{false};
-    std::atomic<bool> success{false};
-    std::string finalError;
-    std::mutex errMtx;
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path(), ec);
 
     HttpDownloadRequest req;
     req.url = url;
-    req.destPath = cachePath;
-    req.expectedSha256 = expectedHash;
+    req.destPath = path;
+    req.expectedSha256 = hash;
     req.timeoutSeconds = 120;
-    req.onProgress = [](size_t /*downloaded*/, size_t total) {
-        if (total > sMaxDownloadBytes.load()) {
-            // We can't actually abort from inside curl progress here without
-            // a non-zero return; HttpClient handles size guards if needed.
-        }
+    req.maxBytes = kMostBytes;
+    req.onComplete = [done = std::move(done), hash](bool ok, const std::string& file, const std::string& why) {
+        std::error_code failed;
+        if (ok) sChecked.insert(hash);
+        else if (computeFileHash(file) != hash) std::filesystem::remove(file, failed);      // resté d'un transfert coupé, par une version d'avant
+        done(ok ? file : std::string(), ok ? std::string() : why.empty() ? "Download failed" : why);
     };
-    req.onComplete = [&](bool ok, const std::string& /*path*/, const std::string& err) {
-        {
-            std::lock_guard lk(errMtx);
-            finalError = err;
-        }
-        success.store(ok, std::memory_order_release);
-        done.store(true, std::memory_order_release);
-    };
+    HttpClient::instance().download(std::move(req));
+}
 
-    HttpClient::instance().download(req);
+std::string AssetManifest::downloadToCache(const std::string& url, const std::string& expectedHash, std::string& outError, int patience) {
+    // Un contenu déjà là se rend tout de suite, même quand un long transfert occupe le réseau.
+    const auto hash = asHash(expectedHash);
+    if (url.rfind("https://", 0) == 0 && isCached(hash) && !sChecked.contains(hash) && computeFileHash(getCachePath(hash)) == hash) sChecked.insert(hash);
 
-    // Pump main thread until completion or timeout. No outer mutex held
-    // here — the callback is free to write its results.
-    auto deadline = std::chrono::steady_clock::now()
-                  + std::chrono::seconds(req.timeoutSeconds + 5);
-    while (!done.load(std::memory_order_acquire)
-        && std::chrono::steady_clock::now() < deadline) {
-        HttpClient::instance().pumpMainThread();
+    // La réponse peut arriver après notre attente : elle vit aussi longtemps que la demande.
+    struct Answer { bool done = false; std::string path, error; };
+    const auto answer = std::make_shared<Answer>();
+    fetch(url, expectedHash, [answer](const std::string& path, const std::string& error) { *answer = {true, path, error}; });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(patience);
+    HttpClient::instance().pumpMainThread();
+    while (!answer->done && std::chrono::steady_clock::now() < deadline) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        HttpClient::instance().pumpMainThread();
     }
-
-    if (!done.load(std::memory_order_acquire)) {
-        outError = "Download timeout";
-        return std::string();
-    }
-    if (!success.load(std::memory_order_acquire)) {
-        std::lock_guard lk(errMtx);
-        outError = finalError.empty() ? "Download failed" : finalError;
-        return std::string();
-    }
-
-    // Verify size against the cap (post-download).
-    if (auto sz = std::filesystem::file_size(cachePath, ec); !ec) {
-        if (sz > sMaxDownloadBytes.load()) {
-            std::filesystem::remove(cachePath, ec);
-            outError = "Downloaded file exceeds 500 MB cap (got "
-                     + std::to_string(sz) + " bytes)";
-            return std::string();
-        }
-    }
-
-    return cachePath;
+    outError = answer->done ? answer->error : "Download timeout";
+    return answer->path;
 }
 
 nlohmann::json AssetManifest::toJson() const {
@@ -228,6 +185,7 @@ nlohmann::json AssetManifest::toJson() const {
 
 void AssetManifest::fromJson(const nlohmann::json& j) {
     mEntries.clear();
+    ++mChanges;
     if (!j.is_object() || !j.contains("entries") || !j["entries"].is_array()) return;
     for (auto& je : j["entries"]) {
         Entry e;
@@ -288,6 +246,7 @@ size_t AssetManifest::loadFromLuaFile(sol::state& lua, const std::string& luaPat
         mEntries[e.name] = e;
         ++added;
     }
+    ++mChanges;
     return added;
 }
 

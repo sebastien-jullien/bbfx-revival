@@ -21,6 +21,7 @@
 namespace bbfx {
 class AnimationNode;
 class StudioApp;
+struct MidiLearnTarget;
 struct ParamDef;
 struct PortRef;
 }
@@ -79,6 +80,7 @@ void addFinding(Works& works);      // chercher : contenus, types, commandes, do
 void addBuilding(Works& works);     // construire, régler, relier
 void addPlaying(Works& works);      // jouer et montrer
 void addFiling(Works& works);       // sorties, fichiers, code
+void addLighting(Works& works);     // lumière de scène : bibliothèque, lampes, adresses, couches, looks, pupitre
 
 /// Fait les outils demandés par la boucle locale, dans le fil de l'image, et tient les cartes d'accord.
 class Tools {
@@ -111,7 +113,7 @@ public:
     /// La réponse en cours de cette conversation ; donné par l'assistant.
     std::function<std::optional<Group>(const Call&)> groupOf;
     /// Annule le dernier groupe de cet appelant s'il est tout en haut de l'historique.
-    enum class Undone { Yes, Nothing, Covered };
+    enum class Undone { Yes, Part, Nothing, Covered };
     Undone undoLast(const Call& call);
 
     /// La dernière commande bougée sur un contrôleur.
@@ -147,6 +149,9 @@ private:
 /// Ce qui ne va pas dans le projet, et quoi faire.
 struct Problem { std::string what, cure; };
 std::vector<Problem> findProblems(StudioApp& app);
+void addLampProblems(std::vector<Problem>& found);
+/// Les lampes du projet en une ligne ; vide s'il n'y en a pas.
+std::string lampsState();
 
 // ── Aides communes aux outils ──
 
@@ -158,6 +163,8 @@ std::string barText(double beat);
 void addLine(std::string& text, const std::string& line);
 /// Les mots d'une liste, séparés par des virgules.
 std::string joined(const std::vector<std::string>& words, const char* between = ", ");
+/// Une cible du MIDI : « fader 1 », « pad 3 », « wave.amplitude ».
+std::string midiPlace(const MidiLearnTarget& target);
 /// Ce nom entre guillemets, et ceux de la liste qui lui ressemblent : « no node is called "x"; close names: … ».
 std::string unknownName(const std::string& what, const std::string& wanted, const std::vector<std::string>& known);
 

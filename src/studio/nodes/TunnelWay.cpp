@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace bbfx {
 
@@ -27,7 +28,7 @@ static double wander(int seed, int channel, double x) {
     return at(i) + (at(i + 1) - at(i)) * t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-void TunnelWay::set(const Settings& settings) {
+bool TunnelWay::set(const Settings& settings, double here, double behind, double ahead) {
     const bool same = settings.reach == mSettings.reach && mWidth > 0.0;
     mSettings = settings;
     const double reach = std::max(settings.reach, 1e-3f);
@@ -50,30 +51,60 @@ void TunnelWay::set(const Settings& settings) {
             mBranch[static_cast<std::size_t>(i)] = Ogre::Vector2(static_cast<float>(x), static_cast<float>(z));
         }
     }
-    const double unit = std::max(settings.unit, 1e-3);
-    mEvery = settings.forkEvery > 0.0 ? std::ceil(std::max(settings.forkEvery, mWidth + 2.0 * mEase + unit) / unit - 1e-6) * unit : 0.0;
+    mUnit = std::max(settings.unit, 1e-3);
+    mHere = here;
+    const double least = mWidth + 2.0 * mEase + mUnit;          // la place de se séparer
+    return space(settings.forkEvery > 0.0 ? static_cast<long long>(std::ceil(std::max(settings.forkEvery, least) / mUnit - 1e-6)) : 0, behind, ahead);
 }
 
-long long TunnelWay::periodOf(double at) const { return mEvery > 0.0 ? static_cast<long long>(std::floor(at / mEvery)) : 0; }
+/// En route, les embranchements qu'on voit gardent leur place : la nouvelle distance commence au-delà.
+bool TunnelWay::space(long long wanted, double behind, double ahead) {
+    const double rings = mHere / mUnit, was = std::exchange(mRings, rings), run = std::abs(rings - was);
+    const bool back = rings < was, asked = std::exchange(mAsked, wanted) != wanted;
+    // Un saut, un conduit trop gros pour se séparer, ou un réglage changé à l'arrêt : tout se recompte.
+    if (run > 16.0 || wanted <= 0 || static_cast<double>(std::min(mEvery, mBefore)) * mUnit < mWidth + 2.0 * mEase || (asked && run == 0.0)) {
+        const bool same = mEvery == wanted && mBefore == wanted && mTurn == 0;
+        mEvery = mBefore = wanted;
+        mTurn = mTurnAt = 0;
+        return !same;
+    }
+    auto& coming = back ? mBefore : mEvery;
+    if (coming == wanted) return false;
+    const double nearest = mHere - behind - mWidth, farthest = mHere + ahead, turn = entryOf(mTurn), least = static_cast<double>(std::min(coming, wanted)) * mUnit;
+    if (back ? nearest > turn - least : farthest < turn + least) {
+        coming = wanted;                                    // rien de ce qui change n'est encore en vue
+    } else if (nearest >= turn || farthest < turn) {
+        const auto seen = nearest >= turn ? mEvery : mBefore;
+        const auto n = back ? periodOf(nearest) : periodOf(farthest) + 1;
+        mTurnAt = std::llround(entryOf(n) / mUnit);
+        mTurn = n;
+        mEvery = back ? seen : wanted;
+        mBefore = back ? wanted : seen;
+    }
+    return false;
+}
 
+long long TunnelWay::periodOf(double at) const {
+    if (mEvery <= 0) return 0;
+    const double past = at / mUnit - static_cast<double>(mTurnAt);
+    return mTurn + static_cast<long long>(std::floor(past / static_cast<double>(past >= 0.0 ? mEvery : mBefore)));
+}
+
+/// Place dans les virages : elle s'arrête à l'approche d'un embranchement et repart après lui. Entre deux, c'est la place
+/// elle-même : un conduit plus gros ne déplace que l'abord des embranchements.
 double TunnelWay::bent(double at) const {
-    if (mEvery <= 0.0) return at;
+    if (mEvery <= 0) return at;
     const auto n = periodOf(at);
-    // Ce qu'une période ajoute aux virages : rien dans l'embranchement qui l'ouvre, de moins en moins avant le suivant.
-    const auto before = [this](bool open, bool close) { return mEvery - (open ? mWidth + 0.5 * mEase : 0.0) - (close ? 0.5 * mEase : 0.0); };
-    double base = 0.0;
-    if (n > 0) base = before(false, true) + static_cast<double>(n - 1) * before(true, true);
-    else if (n < 0) base = -before(true, false) - static_cast<double>(-1 - n) * before(true, true);
-    double u = at - static_cast<double>(n) * mEvery;
-    const double down = std::max(u - (mEvery - mEase), 0.0);
-    if (n != 0) u = u <= mWidth ? 0.0 : u - mWidth < mEase ? mEase * smoothArea((u - mWidth) / mEase) : u - mWidth - 0.5 * mEase;
-    if (n != -1 && down > 0.0) u -= mEase * smoothArea(down / mEase);
-    return base + u;
+    const double entry = entryOf(n), end = entryOf(n + 1), inside = at - entry;
+    if (n != 0 && inside < 0.5 * mWidth) return entry - 0.5 * mEase;        // l'entrée ; plus loin, la sortie
+    if (n != 0 && inside < mWidth + mEase) return entry + mWidth + 0.5 * mEase + mEase * smoothArea((inside - mWidth) / mEase);
+    if (n != -1 && at > end - mEase) return at - mEase * smoothArea((at - end + mEase) / mEase);
+    return at;
 }
 
 Ogre::Quaternion TunnelWay::facing(double at) const {
     if (mSettings.path == "straight" || mSettings.bend <= 0.0f) return Ogre::Quaternion::IDENTITY;
-    const double length = std::max(mSettings.bendLength, 1.0), p = bent(at) / length, turn = kTwoPi * p;
+    const double length = std::max(mSettings.bendLength, 1.0), p = (bent(at) - mHere) / length + mSettings.turned, turn = kTwoPi * p;
     // Un virage trop serré pour la grosseur du conduit le replierait sur lui-même : il s'ouvre.
     const auto most = [&](double quick) { return std::min(0.95 * static_cast<double>(mSettings.bend), length / (kTwoPi * quick * 1.5 * mSettings.reach)); };
     double yaw = 0.0, pitch = 0.0;
@@ -123,16 +154,16 @@ Ogre::Vector3 TunnelWay::branchAt(double inside, int side) const {
 }
 
 TunnelWay::Walker TunnelWay::through(const Walker& start, int side) const {
-    const auto front = facing(start.at), turn = start.turn * front;
-    return {start.at + mWidth, start.place + turn * branchAt(mWidth, side), turn * aroundY(-static_cast<float>(side) * kForkAngle) * front.Inverse()};
+    const auto turn = start.turn * facing(start.at);
+    return {start.at + mWidth, start.place + turn * branchAt(mWidth, side), turn * aroundY(-static_cast<float>(side) * kForkAngle) * facing(start.at + mWidth).Inverse()};
 }
 
 /// Recule de la vue jusqu'à `from` ; un embranchement se reprend à son entrée.
 TunnelWay::Walker TunnelWay::begin(double here, double from, const Side& side) const {
     Walker walker{here, Ogre::Vector3::ZERO, facing(here).Inverse()};
     auto n = periodOf(here);
-    if (forksAt(n) && here - static_cast<double>(n) * mEvery < mWidth) {
-        const double entry = static_cast<double>(n) * mEvery, inside = here - entry;
+    if (forksAt(n) && here - entryOf(n) < mWidth) {
+        const double entry = entryOf(n), inside = here - entry;
         const int c = side(n);
         const auto turn = aroundY(static_cast<float>(c) * angleAt(inside));
         walker = {entry, -(turn * branchAt(inside, c)), turn * facing(entry).Inverse()};
@@ -140,16 +171,15 @@ TunnelWay::Walker TunnelWay::begin(double here, double from, const Side& side) c
     while (walker.at > from) {
         // À l'entrée d'une période, on est aussi à la sortie de la précédente.
         n = periodOf(walker.at);
-        if (mEvery > 0.0 && walker.at <= static_cast<double>(n) * mEvery) --n;
-        const double exit = static_cast<double>(n) * mEvery + mWidth;
-        const double to = forksAt(n) ? std::max(from, exit) : mEvery > 0.0 ? std::max(from, static_cast<double>(n) * mEvery) : from;
+        if (mEvery > 0 && walker.at <= entryOf(n)) --n;
+        const double entry = entryOf(n), exit = entry + mWidth;
+        const double to = forksAt(n) ? std::max(from, exit) : mEvery > 0 ? std::max(from, entry) : from;
         walker.place -= walker.turn * along(to, walker.at);
         walker.at = to;
         if (!forksAt(n) || to > exit || from >= exit) continue;
-        const double entry = static_cast<double>(n) * mEvery;
         const int c = side(n);
-        const auto front = facing(entry), turn = walker.turn * front * aroundY(static_cast<float>(c) * kForkAngle);
-        walker = {entry, walker.place - turn * branchAt(mWidth, c), turn * front.Inverse()};
+        const auto turn = walker.turn * facing(exit) * aroundY(static_cast<float>(c) * kForkAngle);
+        walker = {entry, walker.place - turn * branchAt(mWidth, c), turn * facing(entry).Inverse()};
     }
     return walker;
 }
@@ -181,7 +211,7 @@ void TunnelWay::follow(Walker walker, double end, double step, int firstSide, lo
     if (firstSide == 0) put({walker.at, walker.place, walker.turn * facing(walker.at)});
     while (walker.at < end) {
         const auto n = periodOf(walker.at + step * 1e-6);
-        const double entry = static_cast<double>(n) * mEvery;
+        const double entry = entryOf(n);
         if (divides(n) && walker.at <= entry + step * 1e-6) {
             const int c = firstSide ? firstSide : side(n);
             if (!firstSide) others.push_back({walker, -c});
@@ -192,7 +222,7 @@ void TunnelWay::follow(Walker walker, double end, double step, int firstSide, lo
             put(ringIn(walker, walker.at + mWidth, c));
             walker = through(walker, c);
         } else {
-            const double stop = mEvery > 0.0 ? std::min(end, static_cast<double>(n + 1) * mEvery) : end;
+            const double stop = mEvery > 0 ? std::min(end, entryOf(n + 1)) : end;
             for (; static_cast<double>(next) * step < stop; ++next) {
                 const double to = static_cast<double>(next) * step;
                 if (to <= walker.at + step * 1e-6) continue;
@@ -212,7 +242,7 @@ void TunnelWay::follow(Walker walker, double end, double step, int firstSide, lo
 std::vector<TunnelWay::Conduit> TunnelWay::trace(double here, double behind, double ahead, double step, const Side& side) const {
     // La branche laissée au dernier embranchement reste là jusqu'au suivant : elle se voit par les dalles retirées.
     const auto n = periodOf(here);
-    const double from = forksAt(n) ? std::min(here - behind, static_cast<double>(n) * mEvery) : here - behind;
+    const double from = forksAt(n) ? std::min(here - behind, entryOf(n)) : here - behind;
     std::vector<Conduit> out;
     follow(begin(here, from, side), here + ahead, step, 0, n + kAllDivide, side, out);
     return out;
@@ -222,9 +252,8 @@ TunnelWay::Ring TunnelWay::ahead(double here, double lead, const Side& side) con
     const double to = here + lead;
     auto walker = begin(here, std::min(here, to), side);
     for (;;) {
-        const auto n = periodOf(walker.at + 1e-9 * std::max(mEvery, 1.0));
-        const double entry = static_cast<double>(n) * mEvery;
-        if (forksAt(n) && walker.at <= entry + 1e-6 * mEvery) {
+        const auto n = periodOf(walker.at + 1e-7 * mUnit);
+        if (forksAt(n) && walker.at <= entryOf(n) + 1e-6 * mUnit) {
             const int c = side(n);
             if (to < walker.at + mWidth) {
                 auto ring = ringIn(walker, to, c);
@@ -233,7 +262,7 @@ TunnelWay::Ring TunnelWay::ahead(double here, double lead, const Side& side) con
             }
             walker = through(walker, c);
         } else {
-            const double stop = mEvery > 0.0 ? std::min(to, static_cast<double>(n + 1) * mEvery) : to;
+            const double stop = mEvery > 0 ? std::min(to, entryOf(n + 1)) : to;
             walker.place += walker.turn * along(walker.at, stop);
             walker.at = stop;
         }
@@ -243,7 +272,7 @@ TunnelWay::Ring TunnelWay::ahead(double here, double lead, const Side& side) con
 
 float TunnelWay::forking(double here) const {
     const auto n = periodOf(here);
-    const double inside = here - static_cast<double>(n) * mEvery;
+    const double inside = here - entryOf(n);
     return forksAt(n) && inside < mWidth ? static_cast<float>(inside / mWidth) : 0.0f;
 }
 

@@ -49,24 +49,26 @@ void MidiClock::read(const std::vector<MidiMessage>& messages, double beat) {
             tick(message, beat);
         } else if (type == MidiMessage::SongPosition) {
             mBase = (message.data1 | message.data2 << 7) / 4.0;
+            mPlaced = true;
             mWaiting = mRunning;            // en marche, le top suivant est à cette place
         } else if (type == MidiMessage::Stop) {
-            if (mRunning && mStep > 0.0) mBase = mBase + mIndex / kTicksPerBeat;
+            if (mRunning && !mWaiting && mStep > 0.0) mBase = mBase + mIndex / kTicksPerBeat;
             mCommanded = true;
             mRunning = mWaiting = false;
         } else {
             if (type == MidiMessage::Start) mBase = 0.0;
-            else if (!mCommanded) mBase = beat;
+            else if (!mCommanded && !mPlaced) mBase = beat;
             mCommanded = mRunning = mWaiting = true;
         }
     }
 }
 
 void MidiClock::tick(const MidiMessage& message, double beat) {
-    const double arrived = seconds();
+    const double arrived = message.arrived > 0.0 ? message.arrived : seconds();
     const double at = message.timestamp, delay = arrived - at;
     // Interrompue, à son heure à elle : une image très longue de BBFx ne fait que retarder l'arrivée des tops.
-    if (!mTicks.empty() && at - mTicks.back().time > 0.5) {         // elle reprend là où la lecture en est
+    // Une heure qui recule : l'appareil a été rebranché, son compte repart de zéro.
+    if (!mTicks.empty() && (at < mTicks.back().time || at - mTicks.back().time > 0.5)) {        // elle reprend là où la lecture en est
         if (mRunning && !mWaiting && mStep > 0.0) mBase = beatAt(arrived);
         mIndex = 0.0;
         mFirst = at;
@@ -75,7 +77,7 @@ void MidiClock::tick(const MidiMessage& message, double beat) {
     mHeard = arrived;
     if (!mCommanded && !mRunning) {         // ni départ ni arrêt chez cet appareil : il tourne
         mRunning = mWaiting = true;
-        mBase = beat;
+        if (!mPlaced) mBase = beat;
     }
     if (mWaiting) {
         // Les tops d'avant le départ donnent déjà le tempo : seul leur rang change.

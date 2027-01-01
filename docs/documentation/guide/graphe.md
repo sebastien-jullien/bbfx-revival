@@ -62,7 +62,7 @@ Pour retirer un lien : clic droit dessus, puis **Retirer le lien**.
 | Molette | Zoome. |
 | Bouton du milieu maintenu | Fait défiler le graphe. |
 | Suppr | Supprime les nœuds choisis et leurs liens. |
-| Ctrl+C, Ctrl+V | Copie et colle, liens compris. |
+| Ctrl+C, Ctrl+V | Copie et colle, avec les liens entre les nœuds copiés. |
 | Ctrl+D | Duplique, sans les liens. |
 
 Quand le graphe remplit la vue ou en sort, une petite carte le montre en entier, en bas à droite. Le cadre blanc est la partie visible. Clique dedans pour t'y déplacer.
@@ -92,7 +92,7 @@ Il s'ouvre par un clic droit sur le **titre** du nœud.
 
 Un clic droit dans le vide du cadre d'un groupe permet de le nommer (valide avec **Entrée**), de changer sa couleur, de choisir tous ses nœuds (**Sélectionner tout le groupe**), d'y ajouter les nœuds choisis (**Ajouter la sélection au groupe**) ou de le défaire (**Dégrouper (garder les nœuds)**).
 
-**Supprimer le groupe et ses nœuds** supprime le groupe et ses nœuds, sauf l'horloge `time`.
+**Supprimer le groupe et ses nœuds** supprime le groupe et ses nœuds, sauf l'horloge `time`. Une scène du groupe part avec tous ses nœuds, même ceux qui ne sont pas dans le groupe.
 
 ## Régler un nœud
 
@@ -142,7 +142,7 @@ La liste des nœuds propose un nœud **Horloge** : c'est la même horloge. Tu n'
 
 Le schéma le plus utile de BBFx tient en trois nœuds :
 
-1. une **source** qui bouge : [Musique](musique.md#relier-la-musique-au-graphe) (le morceau), **LFO** (va-et-vient), **Rampe** (montée), **Manette** (sticks, gâchettes et boutons) ;
+1. une **source** qui bouge : [Musique](musique.md#relier-la-musique-au-graphe) (le morceau), **LFO** (va-et-vient), **Rampe** (va vers une valeur à vitesse constante), **Manette** (sticks, gâchettes et boutons) ;
 2. un nœud **Conversion de plage**, qui change l'échelle : de -1 à 1 vers 20 à 60, par exemple. Ses bornes se règlent dans l'Inspecteur ;
 3. l'**entrée** à animer : une taille, une couleur, la force d'un effet.
 

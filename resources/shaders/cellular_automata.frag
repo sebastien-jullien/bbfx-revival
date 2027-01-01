@@ -4,6 +4,7 @@ uniform float scale;      // def 20.0
 uniform float speed;      // def 3.0
 uniform float threshold;  // def 0.5
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform sampler2D tex0;
 in vec2 oUv0;
 out vec4 fragColor;
@@ -14,7 +15,7 @@ float hash(vec2 p) {
 
 void main() {
     vec2 cell = floor(oUv0 * scale);
-    float t = floor(time * speed);
+    float t = floor(time_speed);
     // Pseudo-cellular state based on hash of cell + time
     float state = 0.0;
     for (int dx = -1; dx <= 1; dx++) {

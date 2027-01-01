@@ -1,6 +1,8 @@
 -- effect.lua — BBFx v2.3 Scene Effects
 -- Ported from 2006 production code (prog/workspace/bbfx/bbfx/src/lua/0.1/effect.lua)
 
+require 'object'
+
 Effect = {}
 
 function Effect.skybox(enabled, material)
@@ -36,6 +38,7 @@ function Effect.ambient(r, g, b)
     scene:setAmbientLight(Ogre.ColourValue(r or 0, g or 0, b or 0))
 end
 
+--- Retire les objets créés par `Object`. Le reste du décor (caméra, lampes, nœuds du Studio) n'est pas à eux.
 function Effect.clear()
-    Ogre.clearScene(scene)
+    Object:cleanup()
 end

@@ -26,6 +26,9 @@ public:
             [&outputs, now] { outputs.setProjection(now); }, [&outputs, before] { outputs.setProjection(before); }));
     }
 
+    /// Les réglages tels qu'ils étaient avant le dessin du panneau.
+    const OutputManager::Projection& atStart() const { return mFrame; }
+
 private:
     OutputManager::Projection mFrame;
     std::optional<OutputManager::Projection> mBefore;

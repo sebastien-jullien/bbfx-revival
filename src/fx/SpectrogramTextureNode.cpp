@@ -5,9 +5,11 @@
 #include "../core/Animator.h"
 #include "../core/KeptGlState.h"
 #include "../core/NodeSettings.h"
+#include "../core/PrimitiveNodes.h"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace bbfx {
 
@@ -19,9 +21,10 @@ SpectrogramTextureNode::SpectrogramTextureNode(const std::string& name) : Animat
     static int sCounter = 0;
     mTexName = "Spectrogram/" + std::to_string(++sCounter) + "/" + getName();
     NodeSettings(*this, mSpec)
-        .count("width", "Width (frequency)", 256, 64, 1024)
-        .count("height", "Height (history)", 128, 64, 1024)
+        .count("width", "Width (history)", 256, 64, 1024, "Columns: 60 per second")
+        .count("height", "Height (frequency)", 128, 64, 1024, "Lines: one per band of frequencies")
         .choice("frequency_scale", "Frequency Scale", "log", kScales)
+        .choice("low_notes", "Low notes", "wide", {"wide", "narrow"}, "wide: they take most of the height with log and mel.\nnarrow: they are squeezed, as in the projects made before BBFx 3.9.")
         .choice("intensity_scale", "Intensity Scale", "db", kIntensities)
         .choice("colormap", "Colormap", "grayscale", kColors);
     ParamDef out;
@@ -94,15 +97,30 @@ void SpectrogramTextureNode::update() {
 
     mTex.ensure(mTexName, static_cast<unsigned>(width), static_cast<unsigned>(height));
     const KeptGlState kept;
-    if (mLevels.ensure(width, height, GL_R32F, 1, GL_NEAREST)) mScrollOffset = 0;
+    const bool restart = std::exchange(mRestart, false);
+    if (mLevels.ensure(width, height, GL_R32F, 1, GL_NEAREST) || restart) {
+        const std::vector<float> nothing(static_cast<std::size_t>(width) * static_cast<std::size_t>(height), 0.0f);
+        glBindTexture(GL_TEXTURE_2D, mLevels.id());
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED, GL_FLOAT, nothing.data());
+        mScrollOffset = 0;
+        mOwed = 0.0;
+    }
+    // Soixante colonnes par seconde, à toute cadence d'image.
+    const auto* time = RootTimeNode::instance();
+    mOwed += time ? time->getOutputs().at("dt")->getValue() * 60.0 : 1.0;
+    const int columns = std::clamp(static_cast<int>(std::lround(mOwed)), 0, width);
+    mOwed -= columns;
     glBindTexture(GL_TEXTURE_2D, mLevels.id());
-    glTexSubImage2D(GL_TEXTURE_2D, 0, mScrollOffset, 0, 1, height, GL_RED, GL_FLOAT, levels.data());
+    for (int i = 0; i < columns; ++i) {
+        glTexSubImage2D(GL_TEXTURE_2D, 0, mScrollOffset, 0, 1, height, GL_RED, GL_FLOAT, levels.data());
+        mScrollOffset = (mScrollOffset + 1) % width;
+    }
     gl::drawInto(gl::idOf(mTex.get()), width, height);
     if (mProgram.use()) {
-        mProgram.read("levelsTex", mLevels.id()).set("newest", mScrollOffset).set("scale", scale).set("intensity", intensity).set("colors", static_cast<int>(mColormap));
+        mProgram.read("levelsTex", mLevels.id()).set("newest", (mScrollOffset + width - 1) % width).set("scale", scale)
+            .set("narrow", mSpec.getParam("low_notes")->stringVal == "narrow" ? 1 : 0).set("intensity", intensity).set("colors", static_cast<int>(mColormap));
         gl::drawScreen();
     }
-    mScrollOffset = (mScrollOffset + 1) % width;
     getOutputs().at("texture_ready")->setValue(1.0f);
 }
 

@@ -12,7 +12,7 @@ layout(std140) uniform BbfxScene {
     vec4 uCounts;               // lights, shadow map texel, mirror on, surroundings on
     vec4 uAround;               // surroundings: cos and sin of their turn, strength, last level
     vec4 uAmbient;              // plain light from everywhere, w: 0
-    vec4 uAir;                  // mist colour, w: density
+    vec4 uAir;                  // mist colour, w: density, negative for the exp2 type
     vec4 uGround;               // ground mist: density, height, drift, patches
     vec4 uAirMore;              // start of the mist, dust in the beams, height of the ground, the sky shows
     vec4 uSoft[9];              // soft light of the surroundings, spherical harmonics
@@ -23,16 +23,24 @@ layout(std140) uniform BbfxScene {
     vec4 uBands[16];            // the sound, from the lowest to the highest: 64 levels from 0 to 1
     vec4 uSound;                // low, middle, high, how full the music is
     vec4 uHits;                 // kick, snare, hat: 1 on the hit, then falling; 0
+    vec4 uField;                // fixtures (field.glsl): how many lamps, where they start, height of the first shadows in their map, where the other shadows are
+    vec4 uFieldMore;            // first shell of the view, shells in a doubling, width of a pixel at a distance of 1, where the cells start
 };
 layout(binding = 10) uniform samplerCube aroundTex;
 layout(binding = 11) uniform sampler2DShadow shadowTex;
 layout(binding = 12) uniform sampler2D mirrorTex;
 
+/// How much mist stands before this distance. Written negative, the density is the one of the exp2 type: it thickens faster with distance.
+float mistBefore(float far) {
+    float thick = abs(uAir.w) * max(far - uAirMore.x, 0.0);
+    return uAir.w < 0.0 ? thick * thick : thick;
+}
+
 /// Part of the light of a floating thing that crosses the mist up to the eye, as the screen shows it.
 /// Solid things are veiled all together, later: 1 for them.
 float seenThrough(vec3 at) {
     if (uTime.w < 0.5) return 1.0;
-    return pow(exp(-uAir.w * max(length(at - uEye.xyz) - uAirMore.x, 0.0)), 1.0 / 2.2);
+    return pow(exp(-mistBefore(length(at - uEye.xyz))), 1.0 / 2.2);
 }
 
 /// Level of the sound at x: 0 the lowest note, 1 the highest.
@@ -73,9 +81,9 @@ float goboPattern(int which, vec2 q) {
 
 vec3 shadowPlace(int slot, vec3 at) { vec4 p = uShadow[slot] * vec4(at, 1.0); return p.xyz / p.w; }
 bool insideShadow(int slot, vec3 p) {
-    vec2 low = slot == 0 ? vec2(0.0) : vec2(0.5 + 0.25 * float((slot - 1) & 1), 0.5 * float((slot - 1) >> 1));
-    vec2 size = slot == 0 ? vec2(0.5, 1.0) : vec2(0.25, 0.5);
-    vec2 edge = 3.0 * uCounts.y * vec2(0.5, 1.0);
+    vec2 low = slot == 0 ? vec2(0.0) : vec2(0.5 + 0.25 * float((slot - 1) & 1), 0.5 * float((slot - 1) >> 1) * uField.z);
+    vec2 size = slot == 0 ? vec2(0.5, uField.z) : vec2(0.25, 0.5 * uField.z);
+    vec2 edge = 3.0 * uCounts.y * vec2(0.5, uField.z);
     return all(greaterThan(p.xy, low + edge)) && all(lessThan(p.xy, low + size - edge)) && p.z < 1.0;
 }
 /// Part of a light that arrives, with soft edges.
@@ -86,13 +94,13 @@ float shadowAt(int slot, vec3 at, float turn, int taps, float wide) {
     float sum = texture(shadowTex, p);
     for (int i = 0; i < 4; ++i) {
         float a = float(i) * 0.5 * 3.14159265 + turn;
-        sum += texture(shadowTex, vec3(p.xy + vec2(cos(a), sin(a)) * vec2(0.5, 1.0) * wide * uCounts.y, p.z));
+        sum += texture(shadowTex, vec3(p.xy + vec2(cos(a), sin(a)) * vec2(0.5, uField.z) * wide * uCounts.y, p.z));
     }
     if (sum < 0.001 || sum > 4.999) return sum * 0.2;
     sum = 0.0;
     for (int i = 0; i < taps; ++i) {
         float r = sqrt((float(i) + 0.5) / float(taps)), a = float(i) * 2.39996323 + turn;
-        sum += texture(shadowTex, vec3(p.xy + vec2(cos(a), sin(a)) * vec2(0.5, 1.0) * r * wide * uCounts.y, p.z));
+        sum += texture(shadowTex, vec3(p.xy + vec2(cos(a), sin(a)) * vec2(0.5, uField.z) * r * wide * uCounts.y, p.z));
     }
     return sum / float(taps);
 }

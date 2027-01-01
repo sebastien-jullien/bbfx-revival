@@ -21,8 +21,11 @@ M.EnvelopeFollowerNode = temporal(EnvelopeFollowerNode)
 function M.BandSplitNode(name)
     local groups = { { "low", 0, 2 }, { "mid", 3, 5 }, { "high", 6, 7 } }
     local level = { low = 0, mid = 0, high = 0 }
+    local fresh = false      -- une partie rejouée (export) part du son lui-même
     local node = bbfx.LuaAnimationNode(name, function(self)
-        local keep = math.max(0, math.min(0.99, self:getInput("smoothing"):getValue()))
+        -- `smoothing` est ce qui reste après un soixantième de seconde : le même lissage à toute cadence.
+        local keep = math.max(0, math.min(0.99, self:getInput("smoothing"):getValue())) ^ (self:getInput("dt"):getValue() * 60)
+        if fresh then keep, fresh = 0, false end
         for _, g in ipairs(groups) do
             local sum = 0
             for i = g[2], g[3] do sum = sum + self:getInput("band_" .. i):getValue() end
@@ -30,6 +33,8 @@ function M.BandSplitNode(name)
             self:getOutput(g[1]):setValue(level[g[1]])
         end
     end)
+    node:setRestartFunction(function() fresh = true end)
+    node:addInput("dt")
     for i = 0, 7 do node:addInput("band_" .. i) end
     node:addInput("smoothing")
     node:getInput("smoothing"):setValue(0.3)

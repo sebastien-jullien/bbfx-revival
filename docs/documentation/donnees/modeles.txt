@@ -13,9 +13,12 @@ particle_show | Quatre systèmes de particules : un feu à gauche, des étincell
 shader_lab | Un écran dressé, peint par un shader, pour essayer les shaders livrés.
 techno | Un cube déformé au centre, un anneau à gauche et une boule à droite, à 135 battements par minute.
 video_mix | Deux vidéos qui se fondent l'une dans l'autre. Remplace-les par les tiennes.
-vj_dual_video_crossfade | Deux vidéos en fondu : tiens le bouton A et penche le stick gauche. Au départ, les deux sont la même : remplace l'une d'elles.
+vj_dual_video_crossfade | Deux vidéos en fondu : tiens le bouton A et penche le stick gauche. X et B relancent chacune la sienne.
 vj_hybrid_3d_overlay | Boule 3D déformée avec une vidéo par-dessus.
 vj_texture_set_classic | Deux suites de textures mêlées par un masque, comme les Fanions de 2006. À la manette, A passe aux images suivantes ; B tenu, le stick gauche les fait défiler.
 mapping_cube | Un cube vu par l'arête, un projecteur par côté : chacun a son point de vue. Seules les images des faces éclairent, le reste est noir.
 mapping_facade | La façade d'un bâtiment, partagée entre deux projecteurs dont les images se fondent au milieu.
 mapping_stage | Sept panneaux et une cabine de DJ, éclairés par un projecteur de chaque côté de la scène.
+light_elidy_wall | Deux panneaux ELIDY Wall derrière une chanteuse, sur un univers, déjà adressés. Quatre dessins au choix, dans les états lumineux.
+light_small_concert | Une petite scène de club : lyres, lampes de couleur et blinders, sur un seul univers, avec trois états lumineux.
+light_tubes | Vingt-cinq tubes à pixels en deux arcs autour d'un visiteur, sur cinq univers, avec trois états lumineux.

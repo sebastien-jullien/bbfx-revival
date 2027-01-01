@@ -35,6 +35,7 @@ function Show.at(bar, beat) return bar + ((beat or 1) - 1) / BEATS end
 
 local function add(show, scene, kind, id, settings)
     if type(kind) ~= "string" or type(id) ~= "string" then error("add(type, name, settings)", 3) end
+    if id == "time" then error('"time" is the clock: link it, do not add it', 3) end
     if show.known[id] then error('two nodes are called "' .. id .. '"', 3) end
     show.known[id] = scene or ""
     local node = { id = id, type = kind, settings = settings or {} }
@@ -73,15 +74,17 @@ function Show:link(from, ...)
     end
 end
 
---- Relie une sortie multipliée par `gain`, à laquelle s'ajoute `base` : le geste le plus courant.
+--- Relie une sortie multipliée par `gain`, à laquelle s'ajoute `base` : le geste le plus courant. Une commande poussée
+--- hors de 0 à 1 s'arrête à ces bornes ; toute autre sortie passe entière. Une entrée n'a qu'un `drive`.
 function Show:drive(from, to, gain, base)
     local node, port = split(to, 2)
+    local source = split(from, 2)
     local id = "x " .. node .. " " .. port:gsub("%.", " ")
+    if self.known[id] then error('"' .. to .. '" is already driven: use swell, or a MixerNode', 2) end
     local target = self.known[node]
-    if not self.known[id] then
-        add(self, target ~= "" and target or nil, "MapperNode", id,
-            { in_min = 0, in_max = 1, out_min = base or 0, out_max = (base or 0) + (gain or 1) })
-    end
+    local settings = { in_min = 0, in_max = 1, out_min = base or 0, out_max = (base or 0) + (gain or 1) }
+    if not source:find("controls$") and not source:find("^hit ") then settings.clamp = false end
+    add(self, target ~= "" and target or nil, "MapperNode", id, settings)
     self:link(from, id .. ".in")
     self:link(id .. ".out", to)
 end
@@ -184,14 +187,21 @@ function Show:turn(place, degrees)
     self:link(id .. ".out", place)
 end
 
+local WAYS = { linear = true, smooth = true, ease_in = true, ease_out = true, step = true, bezier = true }
+
 --- Une courbe de la Timeline : { { mesure, valeur, allure }, … }. Allures : linear, smooth, ease_in, ease_out, step.
+--- Un réglage n'a qu'une courbe.
 function Show:curve(place, points)
     local node, port = split(place, 2)
     check(self, node, 2)
+    for _, lane in ipairs(self.lanes) do
+        if lane.id == place then error(place .. ": this setting already has a curve, write all its points in it", 2) end
+    end
     local low, high, keys, before = math.huge, -math.huge, {}, -math.huge
     for i, p in ipairs(points) do
         local beat = (p[1] - 1) * BEATS
         if beat < before then error(place .. ": point " .. i .. " comes before the previous one", 2) end
+        if p[3] and not WAYS[p[3]] then error(place .. ": point " .. i .. ': "' .. tostring(p[3]) .. '" is not known', 2) end
         before = beat
         low, high = math.min(low, p[2]), math.max(high, p[2])
         table.insert(keys, { beat = beat, value = p[2], mode = p[3] or "linear" })
@@ -232,7 +242,13 @@ function Show:include(name, into, pack)
     local stage = into and into.id
     local function full(node) return node == "time" and node or name .. "/" .. node end
     for _, n in ipairs(pack.nodes) do
-        add(self, n.scene and full(n.scene) or n.type ~= "SceneNode" and stage or nil, n.type, full(n.name), n.settings)
+        local settings = n.settings
+        if settings and settings.parent_node and settings.parent_node ~= "" then      -- une copie : `require` garde l'original
+            settings = {}
+            for k, v in pairs(n.settings) do settings[k] = v end
+            settings.parent_node = full(settings.parent_node)
+        end
+        add(self, n.scene and full(n.scene) or n.type ~= "SceneNode" and stage or nil, n.type, full(n.name), settings)
         if n.type == "SceneNode" then stage = full(n.name) end
     end
     for _, l in ipairs(pack.links) do
@@ -346,10 +362,12 @@ end
 --- Le projet complet, comme un fichier `.bbfx-project`.
 function Show:document()
     for _, s in ipairs(self.sections) do
-        if s.scene and not self.known[s.scene] then error('section "' .. tostring(s[1]) .. '": no scene is called "' .. s.scene .. '"', 2) end
+        local name = tostring(s[1] or s.name)
+        if s.scene and not self.known[s.scene] then error('section "' .. name .. '": no scene is called "' .. s.scene .. '"', 2) end
         for _, shot in ipairs(s.shots or {}) do
-            local id = type(shot) == "table" and shot[1] or shot
-            if not self.known[id] then error('section "' .. tostring(s[1]) .. '": no shot is called "' .. tostring(id) .. '"', 2) end
+            local id = shot
+            if type(shot) == "table" then id = shot[1] or shot.shot end
+            if not id or not self.known[id] then error('section "' .. name .. '": no shot is called "' .. tostring(id) .. '"', 2) end
         end
     end
     local folded = lay_out(self)

@@ -56,15 +56,16 @@ De gauche à droite :
 |---|---|
 | `60 FPS` | Images par seconde. En concert, vise 60. |
 | `12 nœuds \| 11 liens` | Taille du graphe. |
-| `Son : ON` ou `OFF` | Le graphe contient un nœud **Entrée du son**, ou aucun. `ON` ne prouve pas que le son arrive. |
+| `Entrée son : ON` ou `OFF` | Le graphe contient un nœud **Entrée du son**, ou aucun. `ON` ne prouve pas que le son arrive. |
 | `Sorties : 2` | Nombre de sorties ouvertes. Un clic ouvre **Sorties**. |
+| `Studio` | Toujours là. Quand [plusieurs ordinateurs](../guide/plusieurs-pc.md) partagent un show, leur liaison s'affiche à côté : `Mène 2 PC` sur celui qui conduit, `Suit` et son nom sur les autres, `Connexion...` pendant le raccordement. Un clic dessus ouvre **Réseau**. |
 | `[SPT]` `[NDI]` | Partage d'image et envoi NDI. Ils restent éteints : ces envois ne sont pas inclus dans BBFx. |
 | `[CLK]` | Horloge MIDI. S'allume avec le tempo quand un nœud **Sortie MIDI** l'envoie. |
 | `Plugins : 1/3` | Plugins actifs sur le total. En rouge, avec `(1 en échec)` : l'un d'eux est en échec. Un clic ouvre **Plugins installés**. |
 | `MIDI : 1 appareil, 4 liaisons` | Appareils branchés et liaisons. `MIDI : aucun` : aucun appareil. |
 | `[SCN]` | S'allume en bleu quand un accord a rappelé une [scène de projection](../guide/sorties-mapping.md#retenir-les-réglages-des-zones). |
 | `*` | Le projet a des changements non enregistrés. |
-| `v3.8.0` | La version de BBFx. |
+| `v3.9.0` | La version de BBFx. |
 
 ## L'aide dans le programme
 

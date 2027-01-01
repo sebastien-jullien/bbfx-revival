@@ -37,9 +37,16 @@ std::vector<OscMessage>& OscReceiver::messages() {
         const bool listening = frame - mFrame <= 2;
         mFrame = frame;
         mMessages = mServer.poll();
-        if (!listening) mMessages.clear();
+        if (!listening || sDeaf) mMessages.clear();
     }
     return mMessages;
+}
+
+std::size_t OscReceiver::waiting(int port) {
+    const auto known = receivers().find(port);
+    if (known == receivers().end()) return 0;
+    const auto receiver = known->second.lock();
+    return receiver ? receiver->mServer.waiting() : 0;
 }
 
 std::vector<std::string> OscReceiver::allAddresses() {

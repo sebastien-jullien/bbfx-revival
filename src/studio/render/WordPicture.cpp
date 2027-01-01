@@ -49,8 +49,8 @@ static std::vector<std::uint8_t> filled(const std::vector<Font::Contour>& contou
     return out;
 }
 
-bool WordPicture::draw(const std::string& words, const std::string& font, int width, int height, float size) {
-    const auto asked = words + '\n' + font + '\n' + std::to_string(width) + 'x' + std::to_string(height) + ' ' + std::to_string(size);
+bool WordPicture::draw(const std::string& words, const std::string& font, int width, int height, float size, float spacing, float lineHeight) {
+    const auto asked = words + '\n' + font + '\n' + std::to_string(width) + 'x' + std::to_string(height) + ' ' + std::to_string(size) + ' ' + std::to_string(spacing) + ' ' + std::to_string(lineHeight);
     if (asked == mDrawn) return mSome;
     mDrawn = asked;
     mSome = false;
@@ -59,7 +59,7 @@ bool WordPicture::draw(const std::string& words, const std::string& font, int wi
     for (std::size_t at; (at = text.find("\\n")) != std::string::npos;) text.replace(at, 2, "\n");
     std::vector<Font::Contour> contours;
     try {
-        for (const auto& letter : Font::get(font)->place(text, 0.06f, 1.3f))
+        for (const auto& letter : Font::get(font)->place(text, spacing, lineHeight))
             for (auto contour : letter.glyph->contours) {
                 for (auto& point : contour) point += letter.at;
                 contours.push_back(std::move(contour));

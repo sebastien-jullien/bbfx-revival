@@ -31,6 +31,7 @@ static json toLine(const Take::Gesture& g) {
         case Kind::Panic: line["panic"] = g.on; break;
         case Kind::Sound: line["sound"] = g.name; break;
         case Kind::Key: line["key"] = {g.page, g.on}; break;
+        case Kind::Light: line["light"] = g.name; break;
         case Kind::End: line["end"] = true; break;
     }
     return line;
@@ -74,6 +75,7 @@ static bool fromLine(const json& line, Take::Gesture& g) {
     } else if (has("scene", Kind::Scene)) g.name = line["scene"].get<std::string>();
     else if (has("shot", Kind::Shot)) g.name = line["shot"].get<std::string>();
     else if (has("sound", Kind::Sound)) g.name = line["sound"].get<std::string>();
+    else if (has("light", Kind::Light)) g.name = line["light"].get<std::string>();
     else if (has("bpm", Kind::Tempo)) g.value = line["bpm"].get<float>();
     else if (has("play", Kind::Play)) g.on = line["play"].get<bool>();
     else if (has("jump", Kind::Jump)) g.land = line["jump"].get<double>();
@@ -87,15 +89,17 @@ bool TakeWriter::open(const Take& start) {
     if (!mFile) return false;
     json pads = json::array();
     for (const auto& [page, slot] : start.pads) pads.push_back({page, slot});
-    const json head{{"bbfx_session", 2}, {"version", kVersionString}, {"beat", start.beat}, {"bpm", start.bpm}, {"playing", start.playing},
+    json head{{"bbfx_session", 2}, {"version", kVersionString}, {"beat", start.beat}, {"bpm", start.bpm}, {"playing", start.playing},
                     {"values", toJson(start.values)}, {"heard", toJson(start.heard)}, {"faders", start.faders}, {"pads", pads}, {"chords", start.chords},
                     {"crossfading", start.crossfading}, {"crossfader", start.crossfader}, {"scene", start.scene}, {"shot", start.shot}, {"shotBeat", start.shotBeat}};
+    if (!start.lights.empty()) head["lights"] = start.lights;
     mFile << head.dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
     return static_cast<bool>(mFile);
 }
 
-void TakeWriter::write(const Take::Gesture& gesture) {
+bool TakeWriter::write(const Take::Gesture& gesture) {
     mFile << toLine(gesture).dump(-1, ' ', false, json::error_handler_t::replace) << std::endl;
+    return static_cast<bool>(mFile);
 }
 
 Take Take::read(const std::string& path) {
@@ -128,6 +132,7 @@ Take Take::read(const std::string& path) {
                 take.scene = line.at("scene").get<std::string>();
                 take.shot = line.at("shot").get<std::string>();
                 take.shotBeat = line.at("shotBeat").get<double>();
+                take.lights = line.value("lights", std::vector<std::string>());
                 continue;
             }
             Gesture gesture;

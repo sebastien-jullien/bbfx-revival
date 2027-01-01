@@ -139,12 +139,14 @@ static const std::string& vaultKey() {
         using Lookup = char* (*)(const Schema*, void*, void**, ...);
         using Store = int (*)(const Schema*, const char*, const char*, const char*, void*, void**, ...);
         using Free = void (*)(char*);
+        using Search = void* (*)(const Schema*, int, void*, void**, ...);
         void* library = ::dlopen("libsecret-1.so.0", RTLD_LAZY);
         if (!library) return {};
         const auto lookup = reinterpret_cast<Lookup>(::dlsym(library, "secret_password_lookup_sync"));
         const auto store = reinterpret_cast<Store>(::dlsym(library, "secret_password_store_sync"));
         const auto release = reinterpret_cast<Free>(::dlsym(library, "secret_password_free"));
-        if (!lookup || !store || !release) return {};
+        const auto search = reinterpret_cast<Search>(::dlsym(library, "secret_password_search_sync"));
+        if (!lookup || !store || !release || !search) return {};
         const char* const none = nullptr;
         const auto read = [&]() -> std::string {
             char* const found = lookup(&schema, nullptr, nullptr, "use", "settings", none);
@@ -154,6 +156,10 @@ static const std::string& vaultKey() {
             return bytes && bytes->size() == 32 ? *bytes : std::string();
         };
         if (auto known = read(); !known.empty()) return known;
+        // Une clé existe mais reste fermée, ou le trousseau ne répond pas : en écrire une autre rendrait illisible tout ce
+        // qui est gardé. La recherche trouve aussi ce qui est fermé, sans rien demander.
+        void* error = nullptr;
+        if (search(&schema, 0, nullptr, &error, "use", "settings", none) || error) return {};
         if (!store(&schema, "default", "BBFx", hex(random(32)).c_str(), nullptr, nullptr, "use", "settings", none)) return {};
         return read();
     }();

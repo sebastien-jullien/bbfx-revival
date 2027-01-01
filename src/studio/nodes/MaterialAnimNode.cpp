@@ -1,5 +1,7 @@
 #include "MaterialAnimNode.h"
 #include "MaterialOpacity.h"
+#include <algorithm>
+#include <map>
 #include <utility>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
@@ -9,6 +11,26 @@
 #include <iostream>
 
 namespace bbfx {
+
+namespace {
+
+struct LayerPlace { float u, v, wide, high; Ogre::Radian turn; };
+
+/// Ce que disait une matière avant qu'on l'anime.
+struct BeforeAnim {
+    Ogre::ColourValue diffuse, ambient, glow;
+    Ogre::SceneBlendFactor from = Ogre::SBF_ONE, to = Ogre::SBF_ZERO, alphaFrom = Ogre::SBF_ONE, alphaTo = Ogre::SBF_ZERO;
+    bool lit = true, depthWrite = true;
+    std::map<int, LayerPlace> layers;
+    std::map<const MaterialAnimNode*, float> opacity;       // ce que demande chacun des nœuds qui l'animent
+};
+
+std::map<Ogre::Material*, BeforeAnim>& animated() {
+    static std::map<Ogre::Material*, BeforeAnim> all;       // chaque nœud tient en vie la matière qu'il a prise
+    return all;
+}
+
+} // namespace
 
 MaterialAnimNode::MaterialAnimNode(const std::string& name)
     : AnimationNode(name)
@@ -61,80 +83,74 @@ Ogre::TextureUnitState* MaterialAnimNode::resolveTUS(Ogre::MaterialPtr& outMat) 
     return pass->getTextureUnitState(mLayerIndex);
 }
 
-void MaterialAnimNode::captureBackupIfNeeded() {
-    if (mBackupCaptured) return;
-    Ogre::MaterialPtr mat;
-    auto* tus = resolveTUS(mat);
-    if (!tus || !mat) return;
-    auto* pass = mat->getTechnique(0)->getPass(0);
-    mBackupMaterialRef = mat;
-    mBackupLayerIndex = mLayerIndex;
-    mBackupTexUScroll = tus->getTextureUScroll();
-    mBackupTexVScroll = tus->getTextureVScroll();
-    mBackupTexUScale  = tus->getTextureUScale();
-    mBackupTexVScale  = tus->getTextureVScale();
-    mBackupTexRotateRad = tus->getTextureRotate().valueRadians();
-    mBackupDiffuse = pass->getDiffuse();
-    mBackupAmbient = pass->getAmbient();
-    mBackupGlow = pass->getSelfIllumination();
-    mBackupLit = pass->getLightingEnabled();
-    mBackupDepthWrite = pass->getDepthWriteEnabled();
-    mBackupSceneBlending = pass->getSourceBlendFactor() == Ogre::SBF_SOURCE_ALPHA
-                           ? Ogre::SBT_TRANSPARENT_ALPHA : Ogre::SBT_REPLACE;
-    mBackupCaptured = true;
+void MaterialAnimNode::take(const Ogre::MaterialPtr& material, const Ogre::TextureUnitState& layer) {
+    auto [entry, fresh] = animated().try_emplace(material.get());
+    auto& was = entry->second;
+    if (fresh) {
+        const auto* pass = material->getTechnique(0)->getPass(0);
+        was.diffuse = pass->getDiffuse();
+        was.ambient = pass->getAmbient();
+        was.glow = pass->getSelfIllumination();
+        was.lit = pass->getLightingEnabled();
+        was.depthWrite = pass->getDepthWriteEnabled();
+        was.from = pass->getSourceBlendFactor();
+        was.to = pass->getDestBlendFactor();
+        was.alphaFrom = pass->getSourceBlendFactorAlpha();
+        was.alphaTo = pass->getDestBlendFactorAlpha();
+    }
+    was.layers.try_emplace(mLayerIndex, LayerPlace{layer.getTextureUScroll(), layer.getTextureVScroll(),
+                                                   layer.getTextureUScale(), layer.getTextureVScale(), layer.getTextureRotate()});
+    mAnimated = material;
+    mAnimatedLayer = mLayerIndex;
 }
 
-void MaterialAnimNode::restoreBackup() {
-    if (!mBackupCaptured || !mBackupMaterialRef) return;
-    if (mBackupLayerIndex < 0) return;
-    moveLayer(*mBackupMaterialRef, static_cast<unsigned short>(mBackupLayerIndex), [this](Ogre::TextureUnitState& layer) {
-        layer.setTextureScroll(mBackupTexUScroll, mBackupTexVScroll);
-        layer.setTextureScale(mBackupTexUScale, mBackupTexVScale);
-        layer.setTextureRotate(Ogre::Radian(mBackupTexRotateRad));
-    });
+void MaterialAnimNode::letGo() {
+    const auto material = std::exchange(mAnimated, {});
+    const auto entry = material ? animated().find(material.get()) : animated().end();
+    if (entry == animated().end()) return;
+    auto& was = entry->second;
+    if (const auto layer = was.layers.find(mAnimatedLayer); layer != was.layers.end()) {
+        const LayerPlace place = layer->second;
+        moveLayer(*material, static_cast<unsigned short>(mAnimatedLayer), [&place](Ogre::TextureUnitState& unit) {
+            unit.setTextureScroll(place.u, place.v);
+            unit.setTextureScale(place.wide, place.high);
+            unit.setTextureRotate(place.turn);
+        });
+    }
+    was.opacity.erase(this);
+    if (!was.opacity.empty()) return;           // un autre nœud l'anime encore
+    if (!was.lit) setUnlitOpacity(*material, 1.0f);
     bool relit = false;
-    onEveryPass(*mBackupMaterialRef, [&](Ogre::Pass& pass) {
-        relit |= pass.getLightingEnabled() != mBackupLit;
-        pass.setLightingEnabled(mBackupLit);
-        pass.setDiffuse(mBackupDiffuse);
-        pass.setAmbient(mBackupAmbient);
-        pass.setSelfIllumination(mBackupGlow);
-        pass.setSceneBlending(mBackupSceneBlending);
-        pass.setDepthWriteEnabled(mBackupDepthWrite);
+    onEveryPass(*material, [&](Ogre::Pass& pass) {
+        relit |= pass.getLightingEnabled() != was.lit;
+        pass.setLightingEnabled(was.lit);
+        pass.setDiffuse(was.diffuse);
+        pass.setAmbient(was.ambient);
+        pass.setSelfIllumination(was.glow);
+        pass.setSeparateSceneBlending(was.from, was.to, was.alphaFrom, was.alphaTo);
+        pass.setDepthWriteEnabled(was.depthWrite);
     });
-    if (relit) rebuildShader(*mBackupMaterialRef);
-    mBackupCaptured = false;
+    if (relit) rebuildShader(*material);
+    animated().erase(entry);
 }
 
 void MaterialAnimNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (!en) restoreBackup();
+    if (!en) letGo();
 }
 
 void MaterialAnimNode::update() {
     if (!mEnabled) return;
 
-    // Sync ParamSpec
-    auto* matParam = mSpec.getParam("target_material");
-    if (matParam && matParam->stringVal != mTargetMaterial) {
-        // Material changed -> restore previous, capture new
-        restoreBackup();
-        mTargetMaterial = matParam->stringVal;
-        mBackupMaterialRef.reset();
-        mBackupCaptured = false;
-    }
-    auto* layerParam = mSpec.getParam("layer_index");
-    if (layerParam && layerParam->intVal != mLayerIndex) {
-        restoreBackup();
-        mLayerIndex = layerParam->intVal;
-        mBackupCaptured = false;
-    }
+    mTargetMaterial = mSpec.getParam("target_material")->stringVal;
+    mLayerIndex = mSpec.getParam("layer_index")->intVal;
 
     Ogre::MaterialPtr mat;
-    auto* tus = resolveTUS(mat);
+    const auto* tus = resolveTUS(mat);
+    if (mat != mAnimated || mLayerIndex != mAnimatedLayer) letGo();
     if (!tus || !mat) return;
-
-    captureBackupIfNeeded();
+    if (!mAnimated) take(mat, *tus);
+    auto& was = animated().at(mat.get());
 
     auto& in = getInputs();
     auto getf = [&in](const char* name, float def) {
@@ -153,27 +169,39 @@ void MaterialAnimNode::update() {
     mScrollVOffset = std::fmod(mScrollVOffset + svs * dt, 1.0f);
     mRotateOffset  = std::fmod(mRotateOffset  + rs  * dt, 6.2831853f);
 
-    const float scaleU = getf("tex_scale_u", 1.0f);
-    const float scaleV = getf("tex_scale_v", 1.0f);
+    // Une taille nulle demanderait à OGRE un déplacement infini.
+    const auto held = [](float scale) { return std::abs(scale) < 0.001f ? std::copysign(0.001f, scale) : scale; };
+    const float scaleU = getf("tex_scale_u", 1.0f), scaleV = getf("tex_scale_v", 1.0f);
+    const auto& start = was.layers.at(mLayerIndex);
     moveLayer(*mat, static_cast<unsigned short>(mLayerIndex), [&](Ogre::TextureUnitState& layer) {
-        layer.setTextureScroll(mBackupTexUScroll + mScrollUOffset, mBackupTexVScroll + mScrollVOffset);
-        layer.setTextureRotate(Ogre::Radian(mBackupTexRotateRad + mRotateOffset));
-        layer.setTextureScale(mBackupTexUScale * scaleU, mBackupTexVScale * scaleV);
+        layer.setTextureScroll(start.u + mScrollUOffset, start.v + mScrollVOffset);
+        layer.setTextureRotate(start.turn + Ogre::Radian(mRotateOffset));
+        layer.setTextureScale(held(start.wide * scaleU), held(start.high * scaleV));
     });
 
-    float alpha = getf("alpha", 1.0f);
-    if (alpha < 0.0f) alpha = 0.0f; else if (alpha > 1.0f) alpha = 1.0f;
-    const bool opaque = alpha >= 0.999f;
-    if (!mBackupLit) setUnlitOpacity(*mat, alpha);
+    // La plus basse des opacités demandées l'emporte, quel que soit l'ordre des nœuds.
+    was.opacity[this] = std::clamp(getf("alpha", 1.0f), 0.0f, 1.0f);
+    float opacity = 1.0f;
+    for (const auto& [node, wanted] : was.opacity) opacity = std::min(opacity, wanted);
+    if (!was.lit) return setUnlitOpacity(*mat, opacity);        // elle pose tout, et rend tout
+    const bool opaque = opacity >= 0.999f;
+    // Une lumière s'ajoute : baisser son opacité, c'est ajouter moins. Les projets d'avant gardent leur mélange ordinaire.
+    const bool glows = was.to == Ogre::SBF_ONE, adds = glows && Engine::instance()->drawsAir();
+    const float light = adds && was.from != Ogre::SBF_SOURCE_ALPHA ? opacity : 1.0f;
     onEveryPass(*mat, [&](Ogre::Pass& pass) {
-        if (mBackupLit) pass.setDiffuse(mBackupDiffuse.r, mBackupDiffuse.g, mBackupDiffuse.b, alpha);
-        pass.setSceneBlending(opaque ? mBackupSceneBlending : Ogre::SBT_TRANSPARENT_ALPHA);
-        if (opaque) pass.setDepthWriteEnabled(mBackupDepthWrite);
+        pass.setDiffuse(was.diffuse.r * light, was.diffuse.g * light, was.diffuse.b * light, was.diffuse.a * opacity);
+        if (glows) {
+            pass.setAmbient(was.ambient * light);
+            pass.setSelfIllumination(was.glow * light);
+        }
+        if (opaque || adds) pass.setSeparateSceneBlending(was.from, was.to, was.alphaFrom, was.alphaTo);
+        else pass.setSceneBlending(Ogre::SBT_TRANSPARENT_ALPHA);
+        if (opaque) pass.setDepthWriteEnabled(was.depthWrite);
     });
 }
 
 void MaterialAnimNode::cleanup() {
-    restoreBackup();
+    letGo();
 }
 
 } // namespace bbfx

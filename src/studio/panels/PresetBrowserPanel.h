@@ -4,7 +4,9 @@
 
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -43,6 +45,8 @@ private:
     using Tree = std::map<Group, std::map<std::string, std::vector<Preset>>>;
 
     void sort();
+    /// Relève les presets qui répondent à la recherche, quand elle, la langue ou l'arbre a changé.
+    void find();
     /// Ce preset répond à la recherche, dans la langue affichée ou en anglais.
     bool matches(const std::string& family, const Preset& one) const;
     void renderFamily(const std::string& family, const std::vector<Preset>& presets);
@@ -58,6 +62,9 @@ private:
     bool mSorted = false;
     double mNextLook = 0.0;
     std::string mSelected, mSearch;
+    std::string mFoundFor;                              // la recherche dont `mFound` est la réponse
+    unsigned mFoundLanguage = 0;
+    std::set<std::pair<std::string, std::string>> mFound;       // famille et preset qui répondent
     WheelToggleCb mWheelToggle;
     WheelCheckCb mWheelCheck;
 };

@@ -7,10 +7,6 @@
 return {
     onEnable = function(ctx)
         local frag = ctx.plugin.loadShader("my_shader.frag")
-        if not frag then
-            print("[my-shader] my_shader.frag is missing from the plugin folder")
-            return
-        end
         ctx.plugin.registerPreset("my-shader", {
             category = "Shader",
             nodes = {

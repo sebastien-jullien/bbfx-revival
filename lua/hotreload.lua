@@ -48,9 +48,11 @@ local function checkFiles(dt)
     if _timeSinceCheck < _checkInterval then return end
     _timeSinceCheck = 0.0
 
-    for path, info in pairs(_watchList) do
-        local t = bbfx.fileModTime(path)
-        if t > 0 and t ~= info.modTime then
+    local paths = {}      -- à part : un script relu peut en surveiller d'autres
+    for path in pairs(_watchList) do paths[#paths + 1] = path end
+    for _, path in ipairs(paths) do
+        local info, t = _watchList[path], bbfx.fileModTime(path)
+        if info and t > 0 and t ~= info.modTime then
             info.modTime = t
             Logger.info("[RELOAD] " .. path)
             ErrorHandler.dofile(path)

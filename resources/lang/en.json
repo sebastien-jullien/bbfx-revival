@@ -77,7 +77,7 @@
    "help": "Makes the linked object ripple, like a flag or a fin. The wave runs along its X axis. One node can deform several objects."
   },
   "ArtnetInputNode": {
-   "help": "Receives DMX channels sent by a lighting desk over the network (Art-Net)."
+   "help": "Receives DMX channels sent by a lighting desk over the network (Art-Net), from channel 1."
   },
   "GamepadNode": {
    "help": "Every control of a gamepad, as outputs. Buttons are 0 or 1, sticks go from -1 to 1, triggers from 0 to 1."
@@ -110,19 +110,19 @@
    "help": "Joins four values into one."
   },
   "ArtnetOutputNode": {
-   "help": "Drives DMX fixtures over the network (Art-Net), at most 44 times per second."
+   "help": "Sends DMX channels over the network, from channel 1, at most 40 times per second. Nothing leaves without your consent in the Lights panel, nor during an export."
   },
   "ArtnetVideoMapperNode": {
-   "help": "Sends a picture to a LED wall or strip over Art-Net. Each universe carries up to 170 RGB LEDs."
+   "help": "Sends a picture to a LED wall or strip over the network. A universe carries up to 170 RGB LEDs, or 128 RGBW LEDs. Nothing leaves without your consent in the Lights panel, nor during an export."
   },
   "MidiOutputNode": {
-   "help": "Sends notes, controllers or a clock to a MIDI device."
+   "help": "Sends notes, controllers or a clock to a MIDI device. Nothing leaves during an export."
   },
   "NdiOutputNode": {
    "help": "Meant to send the picture over the network with NDI. NDI is not included in BBFx: nothing is sent, and the node says so in the Inspector."
   },
   "OscOutputNode": {
-   "help": "Sends up to eight values over OSC, when they change."
+   "help": "Sends up to eight values over OSC, when they change. Nothing leaves during an export."
   },
   "SpoutOutputNode": {
    "help": "Meant to share the picture with other software of the same computer through Spout. Picture sharing is not included in BBFx: nothing is sent, and the node says so in the Inspector. Off by default."
@@ -255,6 +255,30 @@
   },
   "FacesNode": {
    "help": "Gives every face of an object its own picture: a cube, a front of a building, a stage set. Each part of the model is a face."
+  },
+  "FixtureNode": {
+   "help": "Stage lamps of one model: moving heads, PARs, profile spots, bars, tubes, panels. BBFx shows their bodies, their beams and the light they throw, and counts their DMX channels. Their light needs the high dynamic range rendering. Nothing goes to real lamps until you allow it in the Lights panel."
+  },
+  "TrussNode": {
+   "help": "A stage structure made of aluminium tubes: bridge, arch, circle, mast, grid or frame. Place the lamps on it by hand. A mast and an arch stand on their feet; the other shapes are centered."
+  },
+  "LightPatternNode": {
+   "help": "A light pattern that runs over the linked lamps: chase, wave, meter, drops, animated drawing... It is computed in space, cell by cell, in time with the music."
+  },
+  "PictureLightsNode": {
+   "help": "Throws a picture of BBFx on the linked lamps: every cell takes the color of the place where it is. A video, a text, a fluid, a drawing, the camera: any node that makes a picture will do."
+  },
+  "LightGroupNode": {
+   "help": "Sets several fixture nodes together: one dimmer, one color and one flash for all."
+  },
+  "DmxInputNode": {
+   "help": "Receives DMX channels over the network, in Art-Net or sACN: a lighting desk or another program then drives any input of BBFx."
+  },
+  "DmxOutputNode": {
+   "help": "Sends values of BBFx to DMX channels: hazer, motor, lamp without a profile. The Lights panel says where each universe goes. Nothing leaves without your consent, nor during an export."
+  },
+  "DmxTapeNode": {
+   "help": "Plays back the show of a lighting desk, kept with Record in the Lights panel. It takes the place of the network: the lamps and the DMX inputs hear it as if the desk were there. By itself, it sends nothing to real lamps."
   }
  }
 }

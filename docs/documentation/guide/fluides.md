@@ -29,7 +29,7 @@ Il y en a huit, de **Jet 1** à **Jet 8**. Chacun s'ouvre quand son entrée mont
 - **Disposition** les place : **Anneau**, tout autour ; **Point**, au même endroit ; **Rangée**, côte à côte ; **Hasard**, ailleurs à chaque fois.
 - **Largeur**, **Force** et **Quantité d'encre** règlent ce qu'ils versent. Avec **Quantité d'encre** à 0, ils poussent sans colorer.
 - **Couleurs des jets** : **Deux couleurs**, **Arc-en-ciel**, ou **À chacun la sienne**, avec **Couleur du jet 1** à **Couleur du jet 8**.
-- **Place en largeur** et **Place en hauteur** les déplacent. Relie-les à une souris ou à une manette : la place qui bouge pousse le fluide, comme un doigt.
+- **Place en largeur** et **Place en hauteur** les déplacent. Fais glisser ces curseurs, ou relie-les à une manette : la place qui bouge pousse le fluide, comme un doigt.
 
 ## Le mouvement
 
@@ -40,7 +40,7 @@ Il y en a huit, de **Jet 1** à **Jet 8**. Chacun s'ouvre quand son entrée mont
 | **Remous** | Des courants lents, même sans aucun jet. |
 | **Montée** | L'encre monte ; en dessous de 0, elle tombe. |
 | **Effacement** | À 0, l'encre reste. Plus haut, elle disparaît plus vite. |
-| **Feuille neuve** | À 1, la feuille redevient blanche. |
+| **Feuille neuve** | À 1, la feuille redevient propre. |
 | **Bords** | **Fermés**, l'encre rebondit ; **Ouverts**, elle sort ; **Sans fin**, elle revient de l'autre côté. |
 
 ## Faire fondre un mot ou une image

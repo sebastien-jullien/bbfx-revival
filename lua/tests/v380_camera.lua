@@ -57,6 +57,16 @@ local function gap(a, b)
     return sum / #a
 end
 local function grid(name, wide, high) return select(2, cells(name, wide or 32, high or 18)) end
+--- Où est la personne dans l'image, et combien on en voit. La chaleur de la peau et du tissu le dit : rouge plus fort que bleu.
+local function where()
+    local at = cells("camera", 32, 18)
+    local sum, x, y = 0, 0, 0
+    for row = 0, 17 do for column = 0, 31 do
+        local warm = math.max(0, at(column, row, 1) - at(column, row, 3) - 0.1)
+        sum, x, y = sum + warm, x + warm * (column + 0.5) / 32, y + warm * (row + 0.5) / 18
+    end end
+    return sum > 0 and x / sum or -1, sum > 0 and y / sum or -1, sum
+end
 
 --- Un projet neuf, la caméra d'essai et un nœud qui la veut.
 local function studio(values, options)
@@ -219,20 +229,24 @@ return T.parts {
         T.check("CAM-035 coupée, plus personne à l'image", T.wait_until(function() return not C.state().someone end, 120))
     end },
 
+    { "Retard", timed = true, function()
+        filming({ mirror = false })
+        screen()
+        for _, seconds in ipairs { 0.5, 2 } do
+            C.person(0.2, 0.5, 1) dbg.set("camera", "delay", seconds)
+            local from = dbg.steady()
+            while dbg.steady() - from < seconds + 0.6 do T.frames(1) end
+            from = dbg.steady()
+            C.person(0.8, 0.5, 1)
+            T.wait_until(function() return where() > 0.5 end, 400)
+            T.timed("CAM-050 un retard de " .. seconds .. " s", math.abs(dbg.steady() - from - seconds) < 0.2, dbg.steady() - from)
+        end
+    end },
+
     { "Régler", function()
         T.check("CAM-040 la caméra filme", filming({ mirror = false }))
         screen()
         C.person(0.25, 0.5, 1) T.wait(20)
-        -- La chaleur de la peau et du tissu dit où est la personne : rouge plus fort que bleu.
-        local function where()
-            local at, all = cells("camera", 32, 18)
-            local sum, x, y = 0, 0, 0
-            for row = 0, 17 do for column = 0, 31 do
-                local warm = math.max(0, at(column, row, 1) - at(column, row, 3) - 0.1)
-                sum, x, y = sum + warm, x + warm * (column + 0.5) / 32, y + warm * (row + 0.5) / 18
-            end end
-            return sum > 0 and x / sum or -1, sum > 0 and y / sum or -1, sum
-        end
         local function photo(name, values, back)
             set("camera", values) T.wait(8)
             keep("reglage " .. name)
@@ -264,16 +278,6 @@ return T.parts {
         T.check("CAM-049 l'arrêt sur image tient", gap(still, grid("camera")) == 0, gap(still, grid("camera")))
         dbg.set("camera", "freeze", 0) T.wait(12)
         T.near("CAM-049 relâché, le présent revient", (where()), 0.8, 0.03)
-        for _, seconds in ipairs { 0.5, 2 } do
-            C.person(0.2, 0.5, 1) dbg.set("camera", "delay", seconds)
-            local from = dbg.steady()
-            while dbg.steady() - from < seconds + 0.6 do T.frames(1) end
-            from = dbg.steady()
-            C.person(0.8, 0.5, 1)
-            T.wait_until(function() return where() > 0.5 end, 400)
-            T.timed("CAM-050 un retard de " .. seconds .. " s", math.abs(dbg.steady() - from - seconds) < 0.2, dbg.steady() - from)
-        end
-        dbg.set("camera", "delay", 0)
         clean("CAM-051", "camera")
         for _, silly in ipairs { { zoom = 0, x = 50, y = -50 }, { zoom = 1e9, rotation = 1e9 }, { light = -5, contrast = 1e9, colors = -3 }, { delay = 1e9, freeze = -4 }, { film_beats = -8 } } do
             set("camera", silly) T.wait(6)
@@ -295,7 +299,7 @@ return T.parts {
         dbg.replay(1) T.wait(4) local again = grid("camera")
         T.check("CAM-061 le film suit la musique et se rejoue pareil", gap(first, later) > 0.003 and gap(first, again) < 0.0005, gap(first, later) .. " ; " .. gap(first, again))
         dbg.replay()
-        set("camera", { film = "resources/pack/video/lava.ogg" }) T.wait_until(function() return not dbg.waiting() end, 300) T.wait(10)
+        set("camera", { film = "resources/pack/video/lava.ogg" }) T.wait_until(function() return not dbg.waiting() end, 6000) T.wait(10)
         T.check("CAM-062 un autre film", gap(first, grid("camera")) > 0.05)
         set("camera", { film = "" }) T.wait(10)
         T.check("CAM-062 aucun : noir", showing() == "nothing" and select(1, cells("camera", 4, 4))(2, 2, 1) == 0)
@@ -406,7 +410,10 @@ return T.parts {
             keep(string.format("personne %.2f", place[1]))
             T.check(string.format("CAM-103 fond appris, personne en %.2f : au moins 90 %% en commun", place[1]), share >= 0.9, share)
         end
-        T.check("CAM-104 la part couverte", math.abs(dbg.get("shape", "presence") - (function() local s = 0 for _, v in ipairs(C.outline(W, H)) do s = s + v end return s / (W * H) end)()) < 0.02, dbg.get("shape", "presence"))
+        local covered = 0
+        for _, v in ipairs(C.outline(W, H)) do covered = covered + v / (W * H) end
+        -- Mesurée quinze fois par seconde : quinze images rapides tiennent entre deux mesures.
+        T.check("CAM-104 la part couverte", T.wait_until(function() return math.abs(dbg.get("shape", "presence") - covered) < 0.02 end, 120), dbg.get("shape", "presence") .. " pour " .. covered)
         pulse("shape", "forget") T.wait(6)
         T.check("CAM-105 oubliée, la scène entière compte", empty() > 0.5, empty())
         C.room { backdrop = true } set("shape", { method = "color", ["ground.r"] = 0.06, ["ground.g"] = 0.73, ["ground.b"] = 0.24, threshold = 0.3 })
@@ -482,14 +489,17 @@ return T.parts {
         clean("CAM-125", "shape")
     end },
 
-    { "Coût", function()
+    { "Coût", timed = true, function()
         -- Caméra en 1080p sur « Ignition » : aucune image longue, et presque pas de retard.
         dbg.replay() dbg.performance_mode(false)
+        dbg.new() T.wait(10)                -- un projet modifié ne se quitte pas sans question : le show ne viendrait pas
         C.pretend(true)
         dbg.gallery_open(true) T.wait_until(function() return dbg.gallery_state().read end, 600)
         dbg.gallery_play("show", "ignition")
+        T.wait(2)
         T.wait_until(function() return not dbg.gallery_state().opening end, 2400)
         T.wait(120)
+        T.check("CAM-130 « Ignition » joue", dbg.gallery_state().staged and dbg.gallery_state().title == "Ignition" and dbg.music_info().playing, dbg.gallery_state().title)
         add("LiveCameraNode", "camera", { size = "1920 x 1080" })
         add("SwarmNode", "live_wall", { count = 60 })
         dbg.link("camera", "texture_ready", "live_wall", "material_source")

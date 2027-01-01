@@ -1,7 +1,9 @@
 #include "ShaderFxNode.h"
 #include "../core/Animator.h"
+#include "../core/ContentPlace.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/DebugLog.h"
+#include "../core/Language.h"
 #include "../studio/nodes/SceneObjectNode.h"
 #include "../studio/render/Matter.h"
 #include <OgreHighLevelGpuProgramManager.h>
@@ -14,6 +16,7 @@
 #include <OgreSceneManager.h>
 #include <OgreResourceGroupManager.h>
 #include <OgreVector.h>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <regex>
@@ -66,6 +69,21 @@ std::vector<std::pair<std::string, float>> ShaderFxNode::floatUniforms(const std
     return found;
 }
 
+void ShaderFxNode::expose(const std::string& name, float value) {
+    // Les deux programmes peuvent partager un réglage : la valeur d'office écrite par l'un l'emporte sur l'absence de valeur chez l'autre.
+    if (const auto known = std::find_if(mUniforms.begin(), mUniforms.end(), [&](const auto& one) { return one.name == name; }); known != mUniforms.end()) {
+        if (value != 0.0f) mInputs.at(name)->setValue(known->defaultValue = value);
+        return;
+    }
+    if (name == "enabled" || name == "dt" || name == "entity") {
+        std::cerr << "[ShaderFxNode] " << getName() << ": the setting '" << name << "' has the name of an input of the node, rename it" << std::endl;
+        setErrorText(trWith("The shader has a setting called {}: this name belongs to the node", name));
+        return;
+    }
+    mUniforms.push_back({name, value});
+    addInput(new AnimationPort(name, value));
+}
+
 void ShaderFxNode::parseUniforms(const std::string& source) {
     static const std::set<std::string> ogreAutoParams = {
         "worldViewProj", "world", "worldView", "view", "projection",
@@ -77,9 +95,9 @@ void ShaderFxNode::parseUniforms(const std::string& source) {
     };
 
     for (const auto& [uname, value] : floatUniforms(source)) {
+        if (uname == "time_speed") { mPhased = true; continue; }     // donné par le nœud
         if (ogreAutoParams.count(uname) == 0) {
-            mUniforms.push_back({uname, value});
-            addInput(new AnimationPort(uname, value));
+            expose(uname, value);
             if (uname == "bass" || uname == "mid" || uname == "high")
                 mHasAudioUniforms = true;
         }
@@ -96,8 +114,7 @@ void ShaderFxNode::parseUniforms(const std::string& source) {
         static const char* suffixes[] = {"x", "y", "z", "w"};
         for (int c = 0; c < components; ++c) {
             std::string portName = uname + "." + suffixes[c];
-            mUniforms.push_back({portName, 0.0f});
-            addInput(new AnimationPort(portName, 0.0f));
+            expose(portName, 0.0f);
         }
     }
 }
@@ -108,10 +125,9 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
     std::string grp = Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME;
 
     // Un plugin range ses shaders dans son propre groupe.
-    const auto open = [&](const std::string& path) {
-        auto& groups = Ogre::ResourceGroupManager::getSingleton();
-        const bool elsewhere = !groups.resourceExists(grp, path) && groups.resourceExistsInAnyGroup(path);
-        return groups.openResource(path, elsewhere ? groups.findGroupContainingResource(path) : grp);
+    const auto open = [](const std::string& path) {
+        const auto [group, file] = contentPlace(path);
+        return Ogre::ResourceGroupManager::getSingleton().openResource(file, group);
     };
 
     // Read vertex shader source to parse uniforms
@@ -159,6 +175,8 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
 
     mVertParams = pass->getVertexProgramParameters();
     mFragParams = pass->getFragmentProgramParameters();
+    for (const auto& [program, path] : {std::pair{vp, vertPath}, std::pair{fp, fragPath}})
+        if (program->hasCompileError()) setErrorText(trWith("The shader {} does not compile: the log says why", path));
     // Un réglage peut n'exister que dans un des deux programmes.
     mVertParams->setIgnoreMissingParams(true);
     mFragParams->setIgnoreMissingParams(true);
@@ -166,11 +184,13 @@ void ShaderFxNode::loadShader(const std::string& vertPath, const std::string& fr
     const auto bind = [](const Ogre::GpuProgramParametersSharedPtr& params, const char* name, Params::AutoConstantType type) {
         if (params->_findNamedConstantDefinition(name, false)) params->setNamedAutoConstant(name, type, 0);
     };
-    bind(mVertParams, "worldViewProj", Params::ACT_WORLDVIEWPROJ_MATRIX);
-    bind(mVertParams, "world", Params::ACT_WORLD_MATRIX);
-    bind(mFragParams, "lightDiffuse", Params::ACT_LIGHT_DIFFUSE_COLOUR);
-    bind(mFragParams, "ambientLight", Params::ACT_AMBIENT_LIGHT_COLOUR);
-    bind(mFragParams, "materialDiffuse", Params::ACT_SURFACE_DIFFUSE_COLOUR);
+    const std::pair<const char*, Params::AutoConstantType> given[] = {
+        {"worldViewProj", Params::ACT_WORLDVIEWPROJ_MATRIX}, {"world", Params::ACT_WORLD_MATRIX}, {"worldView", Params::ACT_WORLDVIEW_MATRIX},
+        {"view", Params::ACT_VIEW_MATRIX}, {"projection", Params::ACT_PROJECTION_MATRIX}, {"cameraPosition", Params::ACT_CAMERA_POSITION},
+        {"lightPosition", Params::ACT_LIGHT_POSITION}, {"lightDirection", Params::ACT_LIGHT_DIRECTION}, {"lightDiffuse", Params::ACT_LIGHT_DIFFUSE_COLOUR},
+        {"ambientLight", Params::ACT_AMBIENT_LIGHT_COLOUR}, {"materialDiffuse", Params::ACT_SURFACE_DIFFUSE_COLOUR}};
+    for (const auto& [name, type] : given)          // un nom peut être lu par l'un ou l'autre programme
+        for (const auto& params : {mVertParams, mFragParams}) bind(params, name, type);
 
     BBFX_DLOG("[ShaderFxNode] Loaded: " << vertPath << " + " << fragPath
               << " (" << mUniforms.size() << " uniforms"
@@ -275,6 +295,7 @@ void ShaderFxNode::update() {
     // Push custom uniforms to GPU
     // Collect vec components: "offset.x" → vec uniform "offset"
     std::map<std::string, std::vector<float>> vecAccum;
+    float shownTime = mTime;
 
     for (auto& u : mUniforms) {
         // Check if this is a vec component (has .x/.y/.z/.w suffix)
@@ -295,7 +316,7 @@ void ShaderFxNode::update() {
             // Reliée, l'entrée conduit le temps ; sinon elle s'ajoute à celui du nœud, qui avance seul.
             const auto given = mInputs.find("time");
             const bool linked = given != mInputs.end() && !Animator::instance()->getSourcePorts(given->second).empty();
-            val = (linked ? 0.0f : mTime) + (given == mInputs.end() ? 0.0f : given->second->getValue());
+            val = shownTime = (linked ? 0.0f : mTime) + (given == mInputs.end() ? 0.0f : given->second->getValue());
         } else if (mInputs.count(u.name)) {
             val = mInputs[u.name]->getValue();
         }
@@ -309,6 +330,14 @@ void ShaderFxNode::update() {
 
         mVertParams->setNamedConstant(u.name, val);
         mFragParams->setNamedConstant(u.name, val);
+    }
+
+    if (mPhased) {
+        static constexpr const char* kSpeeds[] = {"speed", "color_speed", "rotation_speed", "drift", "distortionRoll"};
+        const auto pace = std::find_if(std::begin(kSpeeds), std::end(kSpeeds), [this](const char* name) { return mInputs.count(name) != 0; });
+        const float phase = static_cast<float>(mPace.at(shownTime, pace == std::end(kSpeeds) ? 1.0 : mInputs[*pace]->getValue()));
+        mVertParams->setNamedConstant("time_speed", phase);
+        mFragParams->setNamedConstant("time_speed", phase);
     }
 
     // Set vec uniforms

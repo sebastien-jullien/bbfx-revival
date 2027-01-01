@@ -20,7 +20,10 @@ static constexpr std::uintmax_t kLargest = 256u << 20;      // au-delà, on repa
 static std::string sKey;
 static std::size_t sRecalled = 0;
 
-static fs::path fileOf() { return UserPaths::settingsDir() / "shaders.cache"; }
+static std::string sVersion;        // « 3.3 », « 4.6 »
+
+/// Une réserve par version d'OpenGL : le Studio et le moteur seul n'ont pas la même.
+static fs::path fileOf(const char* ending) { return UserPaths::settingsDir() / ("shaders-" + sVersion + ending); }
 
 /// Tout ce dont dépend un programme assemblé, sur une ligne.
 static std::string keyOf() {
@@ -42,10 +45,13 @@ void open() {
     auto& programs = Ogre::GpuProgramManager::getSingleton();
     if (!Ogre::GpuProgramManager::canGetCompiledShaderBuffer()) return;
     programs.setSaveMicrocodesToCache(true);
+    const auto* told = reinterpret_cast<const char*>(glGetString(GL_VERSION));
+    sVersion = std::string(told ? told : "0.0").substr(0, 3);
     sKey = keyOf();
     std::error_code ignored;
-    if (const auto size = fs::file_size(fileOf(), ignored); ignored || size > kLargest) return;
-    std::ifstream file(fileOf(), std::ios::binary);
+    for (const char* shared : {"shaders.cache", "shaders.ready"}) fs::remove(UserPaths::settingsDir() / shared, ignored);      // la réserve commune d'avant
+    if (const auto size = fs::file_size(fileOf(".cache"), ignored); ignored || size > kLargest) return;
+    std::ifstream file(fileOf(".cache"), std::ios::binary);
     std::string bytes((std::istreambuf_iterator<char>(file)), {});
     // L'identité ferme le fichier : OGRE écrit toujours depuis le début.
     const auto end = bytes.rfind('\n');
@@ -63,7 +69,7 @@ void open() {
 
 void save() {
     if (sKey.empty()) return;
-    const auto file = fileOf();
+    const auto file = fileOf(".cache");
     const auto draft = fs::path(file).concat(".tmp");
     std::error_code ignored;
     try {
@@ -117,17 +123,15 @@ void keep(std::uint32_t id, unsigned program) {
     programs.addMicrocodeToCache(id, kept);
 }
 
-static fs::path markOf() { return UserPaths::settingsDir() / "shaders.ready"; }
-
 bool isPrepared() {
     if (sKey.empty()) return true;
-    std::ifstream mark(markOf());
+    std::ifstream mark(fileOf(".ready"));
     std::string key;
     return sRecalled > 0 && std::getline(mark, key) && key == sKey;
 }
 
 void setPrepared() {
-    if (!sKey.empty()) std::ofstream(markOf()) << sKey << '\n';
+    if (!sKey.empty()) std::ofstream(fileOf(".ready")) << sKey << '\n';
 }
 
 bool isSupported() { return !sKey.empty(); }

@@ -13,8 +13,8 @@ Dans le panneau **Presets** (F6), ouvre un groupe et double-clique sur une ligne
 
 | Groupe | Contenu |
 |---|---|
-| **Effets** | Les 68 effets, en quatorze familles. |
-| **Scènes** | Les 35 scènes livrées, et les tiennes. |
+| **Effets** | Les 83 effets, en quatorze familles. |
+| **Scènes** | Les 50 scènes livrées, et les tiennes. |
 | **Mes presets** | Les nœuds que tu as [enregistrés](#enregistrer-un-nœud-réglé). |
 | **Plugins** | Ceux des [plugins](plugins.md) allumés. |
 | **Classiques** | Les presets d'avant la 3.6.0. |
@@ -43,7 +43,7 @@ Le panneau **Ressources** les propose aussi, avec une recherche et des favoris. 
 
 ## Partir d'un modèle
 
-**Fichier > Nouveau à partir d'un modèle** ouvre un [modèle](../reference/modeles.md). **Fichier > Exemples techniques** ouvre un [exemple technique](../reference/demos.md), **Fichier > Ouvrir un show** le projet d'un des huit shows. Un modèle peut aussi se faire glisser depuis le panneau Ressources vers le Graphe. BBFx propose d'abord d'enregistrer ton travail.
+**Fichier > Nouveau à partir d'un modèle** ouvre un [modèle](../reference/modeles.md). **Fichier > Exemples techniques** ouvre un [exemple technique](../reference/demos.md), **Fichier > Ouvrir un show** le projet d'un des onze shows. Un modèle peut aussi se faire glisser depuis le panneau Ressources vers le Graphe. BBFx propose d'abord d'enregistrer ton travail.
 
 ![Les modèles, dans le menu Fichier.](../images/menu_file_modeles.webp)
 *Les modèles, dans le menu Fichier.*

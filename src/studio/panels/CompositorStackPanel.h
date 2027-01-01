@@ -26,14 +26,18 @@ public:
     void move(const std::string& name, int rank);
     /// N'allume que cet effet ; un second appel rend l'état d'avant (annulable).
     void solo(const std::string& name);
+    /// Un autre projet : plus de solo en cours.
+    void reset() { mSolo.clear(); mBeforeSolo.clear(); }
 
     void renameNode(const std::string& from, const std::string& to) {
+        if (mSolo == from) mSolo = to;
         for (auto& [name, on] : mBeforeSolo) if (name == from) name = to;
     }
 
 private:
     Animator* mAnimator = nullptr;
-    std::vector<std::pair<std::string, bool>> mBeforeSolo;   // vide : pas de solo en cours
+    std::string mSolo;                                       // l'effet resté seul ; vide : pas de solo en cours
+    std::vector<std::pair<std::string, bool>> mBeforeSolo;   // ce qui était allumé avant lui
     std::function<void(const std::string&)> mDeleteFn, mCreateFn;
     float mEditedFrom = 0.0f;
 };

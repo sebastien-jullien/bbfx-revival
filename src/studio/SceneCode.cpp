@@ -121,9 +121,9 @@ private:
 
 /// Une table qui se contient elle-même n'a pas de fin : on s'arrête avant de la recopier.
 void measure(lua_State* lua, int depth, int& values) {
-    if (++values > kMostValues) throw std::runtime_error("the scene is too big");
+    if (++values > kMostValues) throw std::runtime_error(trLater("the scene is too big"));
     if (!lua_istable(lua, -1)) return;
-    if (depth > kDeepest || !lua_checkstack(lua, 4)) throw std::runtime_error("the scene holds tables that contain one another without end");
+    if (depth > kDeepest || !lua_checkstack(lua, 4)) throw std::runtime_error(trLater("the scene holds tables that contain one another without end"));
     for (lua_pushnil(lua); lua_next(lua, -2) != 0; lua_pop(lua, 1)) measure(lua, depth + 1, values);
 }
 
@@ -132,9 +132,11 @@ void check(const nlohmann::json& scene) {
     const auto refuse = [](const std::string& why) { throw std::runtime_error(why); };
     const auto nodes = scene.is_object() ? scene.find("nodes") : scene.end();
     if (!scene.is_object() || nodes == scene.end() || !nodes->is_array() || nodes->empty())
-        refuse("the scene gives no nodes: its code must end with return show:pack(\"Scenes\", { \"words\" })");
-    for (const auto& node : *nodes)
-        if (!node.is_object() || !node.value("name", nlohmann::json()).is_string() || !node.value("type", nlohmann::json()).is_string()) refuse("a node has no name or no type");
+        refuse(trLater("the scene gives no nodes: its code must end with return show:pack(\"Scenes\", { \"words\" })"));
+    for (const auto& node : *nodes) {
+        if (!node.is_object() || !node.value("name", nlohmann::json()).is_string() || !node.value("type", nlohmann::json()).is_string()) refuse(trLater("a node has no name or no type"));
+        if (node.at("name") == "time" && node.at("type") != "RootTimeNode") refuse(trLater("the name \"time\" is kept for the clock: choose another one"));
+    }
 }
 
 } // namespace
@@ -155,7 +157,7 @@ nlohmann::json SceneCode::read(const std::string& code, const std::string& name)
     room.most += kMostMemory;               // son code ne tourne plus : lire ce qu'il rend ne doit pas manquer de place
     if (!ran) {
         const char* why = lua_tostring(lua, -1);
-        throw std::runtime_error(why ? why : "the code stopped without saying why");
+        throw std::runtime_error(why ? why : trLater("the code stopped without saying why"));
     }
     int values = 0;
     measure(lua, 0, values);
@@ -175,7 +177,7 @@ std::optional<sol::table> SceneCode::open(sol::state& lua, const std::string& fi
         try {
             return jsonToLua(lua, readFile(file)).as<sol::table>();
         } catch (const std::exception& e) {
-            error = e.what();
+            error = tr(e.what());               // ses propres raisons se traduisent ; celles de Lua restent telles quelles
             return std::nullopt;
         }
     }

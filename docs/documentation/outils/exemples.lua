@@ -90,6 +90,12 @@ step("scène Ma grotte", function()
     print("GROTTE", table.concat(T.nodes(), ", "), dbg.image_stats().colors)
     T.check("la grotte se voit", dbg.image_stats().colors > 20, dbg.image_stats().colors)
 end)
+step("scène Mes lyres", function()
+    preset("mes_lyres", "Mes lyres") T.ready(60)
+    for _, name in ipairs(T.nodes()) do T.equal("sans erreur : " .. name, dbg.node_error(name) or "", "") end
+    T.check("les lyres se voient", dbg.image_stats().colors > 10, dbg.image_stats().colors)
+    T.check("leurs faisceaux aussi", dbg.field_info().beams > 0, dbg.field_info().beams)
+end)
 step("preset ma_boule", function()
     preset("ma_boule", "Une boule qui respire")
     local a = dbg.get("ma_boule_bosses", "displacement") T.wait(20) local b = dbg.get("ma_boule_bosses", "displacement")
@@ -150,7 +156,7 @@ end)
 
 step("panneaux de plugin", function()
     load(block("developpeurs/ecrire-plugin.md", "Mon panneau"))() load(block("developpeurs/ecrire-plugin.md", "Mon réglage"))() T.wait(8)
-    T.check("le premier panneau est ouvert", dbg.panel_visible("Mon panneau")) T.check("le deuxième aussi", dbg.panel_visible("Mon réglage"))
+    T.check("le premier panneau est ouvert", dbg.panel_visible("###plugin//Mon panneau")) T.check("le deuxième aussi", dbg.panel_visible("###plugin//Mon réglage"))
 end)
 
 step("matière dans un plugin", function()
@@ -160,6 +166,16 @@ step("matière dans un plugin", function()
     bbfx.plugin.scan() T.check("il s'allume", bbfx.plugin.enable("mon-nom.matieres")) T.wait(6)
     dbg.create("SceneObjectNode", "boule") T.wait(4) dbg.set_param("boule", "material", "MesMatieres/Or") T.wait(8)
     T.equal("la matière est trouvée", dbg.node_error("boule"), "") bbfx.plugin.disable("mon-nom.matieres")
+end)
+
+step("fiches d'appareil", function()
+    local text, count = read(PAGES .. "/reference/format-fiche.md"):gsub("\r\n", "\n"), 0
+    for code in text:gmatch("```json\n(.-)\n```") do
+        count = count + 1
+        local card, why = bbfx.fixtures.check(code)
+        T.check("la fiche " .. count .. " est juste", card, why)
+    end
+    T.equal("les deux fiches de la page", count, 2)
 end)
 
 T.run(list)

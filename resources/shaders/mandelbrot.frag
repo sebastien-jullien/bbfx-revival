@@ -1,5 +1,6 @@
 #version 330 core
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform float zoom; // def 1.0
 uniform float center_x; // def -0.5
 uniform float center_y; // def 0.0
@@ -20,7 +21,7 @@ void main() {
         iter++;
     }
     float t = float(iter) / float(mi);
-    vec3 col = 0.5 + 0.5 * cos(6.2831 * (t * 3.0 + time * color_speed + vec3(0.0, 0.33, 0.67)));
+    vec3 col = 0.5 + 0.5 * cos(6.2831 * (t * 3.0 + time_speed + vec3(0.0, 0.33, 0.67)));
     if (iter >= mi) col = vec3(0.0);
     fragColor = vec4(col, 1.0);
 }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../core/AnimationNode.h"
+#include "../core/Pace.h"
 #include "../core/ParamSpec.h"
 #include <OgreMaterial.h>
 #include <OgreGpuProgramParams.h>
@@ -35,7 +36,7 @@ public:
 
     ~ShaderFxNode() override = default;
     void update() override;
-    void restartAt(double seconds) override { mTime = static_cast<float>(seconds); }
+    void restartAt(double seconds) override { mTime = static_cast<float>(seconds); mPace.restart(); }
     void setEnabled(bool en) override;
     void cleanup() override;
     void onLinkChanged() override;
@@ -54,6 +55,8 @@ public:
 private:
     void loadShader(const std::string& vertPath, const std::string& fragPath);
     void parseUniforms(const std::string& shaderSource);
+    /// Un réglage du shader devient une entrée du nœud, une seule fois, même s'il est écrit dans les deux programmes.
+    void expose(const std::string& name, float value);
     void followLink();
     static void dressTarget(const std::string& name);
 
@@ -75,6 +78,8 @@ private:
     std::vector<UniformInfo> mUniforms;
 
     float mTime = 0.0f;
+    bool mPhased = false;           // le shader lit `time_speed` : temps × vitesse, sans saut quand la vitesse change
+    Pace mPace;
     bool mNeedsTex0 = false; // true if frag shader uses sampler2D tex0
 
     // BPM-based fallback for audio uniforms (bass, mid, high)

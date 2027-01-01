@@ -3,6 +3,7 @@
 #include "CommandManager.h"
 #include <nlohmann/json.hpp>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -43,6 +44,8 @@ std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vecto
 
 /// Montre ou cache ces nœuds, selon l'état du premier. Annulable.
 void toggleNodesVisible(const std::vector<std::string>& names);
+/// Verrouille ou libère ces nœuds, selon l'état du premier. Annulable.
+void toggleNodesLocked(const std::vector<std::string>& names);
 
 class CreateNodeCommand : public Command {
 public:
@@ -53,6 +56,8 @@ public:
     void execute() override;
     void undo() override;
     std::string description() const override;
+    /// Crée le nœud sans sa chaîne audio : elle arrive avec lui, par d'autres commandes.
+    void alone() { mAlone = true; }
     /// Nom réel du nœud, connu après execute() (différent du nom demandé s'il était pris).
     const std::string& nodeName() const { return mNodeName; }
     /// Vrai si le dernier execute() a bien créé un nœud.
@@ -64,6 +69,7 @@ private:
     nlohmann::json mSaved;
     std::string mScene;                   // vide : décor commun
     bool mCreated = false;
+    bool mAlone = false;
     std::vector<std::string> mCompanions; // nœuds créés avec lui (chaîne audio)
     float mSavedPosX = 0, mSavedPosY = 0;
     bool mHasSavedPos = false;
@@ -83,8 +89,11 @@ private:
     std::string mNodeName;
     sol::state& mLua;
     nlohmann::json mSaved;   // état du nœud, voir captureNode
+    nlohmann::json mAnnotations;     // groupes, note et repli, voir takeAnnotations
     struct SavedLink { std::string fromNode, fromPort, toNode, toPort; };
     std::vector<SavedLink> mSavedLinks;
+    std::map<std::string, std::vector<std::string>> mOver;      // par objet : ce qui l'habillait par-dessus ce nœud
+    bool mWasShown = false;                                     // une scène, et elle était à l'image
     float mSavedPosX = 0, mSavedPosY = 0;
     bool mHasSavedPos = false;
 };

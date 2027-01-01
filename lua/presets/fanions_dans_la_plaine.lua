@@ -12,7 +12,7 @@
 --   - 2 x TextureCycleNode (cycle1 et cycle2 — equivalent du `mux()` 2006)
 --   - GamepadNode + 2 x JoystickRouterNode (S2 - Lot I)
 --     - router_sweep  : button 0, mode press_trigger -> cycle.next
---     - router_scroll : button 1, mode hold_gate -> blend.scroll_u/v
+--     - router_scroll : button 1, mode hold_gate -> blend.scroll_u/v_speed
 --
 -- Fidelite 2006 (post-S2) :
 --   - Bouton 0 (presse) -> sweep next preset (TextureCycle.next via trigger)
@@ -26,7 +26,7 @@ return {
     name = "fanions_dans_la_plaine",
     version = 3,  -- v3 = Sprint S8 Lot AE : material routing fixé (cycle → blend → overlay via MaterialBridge)
     category = "VJ",
-    description = "Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele",
+    description = "The 2006 set: ten pairs of textures blended through a mask. Button A: next pair. B held: the stick makes them scroll",
     tags = {"vj", "2006", "fanions", "heritage", "texture_cycle", "joystick", "killer"},
     params = ParamSpec.declare({
         ParamSpec.float("transition_time", 0.2, {min=0.1, max=10, label="Transition Time (s)"}),
@@ -124,17 +124,19 @@ return {
                 {from="gamepad",      fromPort="buttonA",       to="router_sweep",    toPort="button"},
                 {from="router_sweep", fromPort="trigger",       to="cycle1",          toPort="next"},
                 {from="router_sweep", fromPort="trigger",       to="cycle2",          toPort="next"},
+                {from="cycle1",       fromPort="texture_ready", to="blend",           toPort="tex_a_source"},
+                {from="cycle2",       fromPort="texture_ready", to="blend",           toPort="tex_b_source"},
 
                 -- Gamepad button B (button_index=1) maintenu = gating ; axis 0/1 = scroll U/V
                 {from="gamepad",        fromPort="buttonB",     to="router_scroll_u", toPort="button"},
                 {from="gamepad",        fromPort="leftStickX",  to="router_scroll_u", toPort="axis"},
-                {from="router_scroll_u", fromPort="gated_value", to="blend",          toPort="scroll_u_a"},
-                {from="router_scroll_u", fromPort="gated_value", to="blend",          toPort="scroll_u_b"},
+                {from="router_scroll_u", fromPort="gated_value", to="blend",          toPort="scroll_u_a_speed"},
+                {from="router_scroll_u", fromPort="gated_value", to="blend",          toPort="scroll_u_b_speed"},
 
                 {from="gamepad",        fromPort="buttonB",     to="router_scroll_v", toPort="button"},
                 {from="gamepad",        fromPort="leftStickY",  to="router_scroll_v", toPort="axis"},
-                {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_a"},
-                {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_b"},
+                {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_a_speed"},
+                {from="router_scroll_v", fromPort="gated_value", to="blend",          toPort="scroll_v_b_speed"},
             },
         }
     end

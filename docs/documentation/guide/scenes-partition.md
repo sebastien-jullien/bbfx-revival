@@ -4,7 +4,7 @@ Une **scène** est un monde à part : ses objets, ses lumières, ses effets et s
 
 ## Créer une scène
 
-Le plus rapide : dans le panneau **Presets** (F6), ouvre **Scènes** et double-clique sur l'une des trente-cinq scènes livrées.
+Le plus rapide : dans le panneau **Presets** (F6), ouvre **Scènes** et double-clique sur l'une des cinquante scènes livrées.
 
 Pour en faire une avec tes propres nœuds :
 
@@ -28,6 +28,7 @@ Clic droit sur le cadre :
 |---|---|
 | **Montrer** | La scène passe à l'écran tout de suite. |
 | **Montrer à la prochaine mesure** | Elle attend le début de la mesure suivante. |
+| **Sélectionner la scène et ses nœuds** | Choisit le cadre et tous les nœuds de la scène. |
 | **Enregistrer dans un fichier de scène...** | L'enregistre dans `Documents\BBFx\scenes`. Tu la retrouves dans le panneau **Presets**, pour tous tes projets. |
 | **Défaire (garder ses nœuds)** | Supprime le cadre et garde les nœuds. |
 
@@ -80,7 +81,7 @@ Les réglages d'une section :
 | **Plans et animations** | Les [plans de caméra](cameras.md) et les animations à lancer, chacun à sa mesure. |
 | **Motifs** | Le motif que joue chaque séquenceur pendant la section. |
 | **Y aller à la fin de la mesure** | Y va à la fin de la mesure. |
-| **Répéter cette section en boucle** | La répète. |
+| **Répéter cette section en boucle** | La répète. Aller à une section placée après la boucle éteint la boucle. |
 | **Dupliquer**, **Supprimer** | La copie, ou l'enlève. |
 
 Si ton morceau est déjà chargé, le panneau **Musique** peut [écrire les sections pour toi](musique.md#les-parties-du-morceau).

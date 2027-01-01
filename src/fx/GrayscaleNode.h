@@ -32,6 +32,7 @@ private:
     ParamSpec mSpec;
     OwnedTexture mTex;
     std::string mTexName;
+    std::string mRefused;               ///< image introuvable, déjà cherchée sur le disque
     float mLastMix = -1.0f, mLastIntensity = -1.0f;
     bool mRendered = false;
     gl::Program mProgram{"grayscale.frag"};

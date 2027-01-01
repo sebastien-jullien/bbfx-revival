@@ -185,6 +185,6 @@ show:group("The posters", "One drawing and one word for each bar. They follow ea
 show:group("The points", "A film, one point of light at a time. 'relief' brings its light parts forward.", { "grains", "night" })
 show:try("Write your own words: each poster has its text node, word_1 to word_11.", "word_1")
 show:try("Put your own film, or a camera, in place of the portrait: the face, the print and the points all follow.", "portrait")
-show:try("Change the ink: the first and second colors of the fluid.", "ink")
+show:try("Change the ink: the colors of jets 1, 2 and 3 for the drops, 7 and 8 for the snare.", "ink")
 
 return show:document()

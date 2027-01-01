@@ -2,6 +2,53 @@
 
 All notable changes to BBFx Revival are documented in this file.
 
+## [3.9.0] - 2027-01-01 — Limelight
+
+Real stage lighting in the 3D scene, and the real lamps on the other side of the cable. This version is a tribute to EREIMUL, a lighting maker in Rennes, and to its ELIDY and PIXELIDY panels.
+
+### Lamps in the scene
+- **`FixtureNode`** places up to 128 lamps of one model, in a row, an arc, a circle, a wall or on a truss: moving heads, washes, LED panels, tubes, bars, blinders, strobes. They turn at the speed of their motors, and their channels are those of the real lamp.
+- **Beams in the haze**, cut by whatever stands in them, with gobos, prisms, zoom and frost. Every LED of a panel has its own beam: the picture of the panel comes out into the air. Hundreds of lamps at a time; eight of them can cast shadows.
+- **The equipment is modeled**: the ELIDY S, Big, Wall, Strip 5, Strip 15 and the PIXELIDY S, ten lamps without a brand, trusses of every shape (`TrussNode`), instruments, musicians, a dancer and an audience.
+- **Patterns and pictures on the lamps** (`LightPatternNode`, `PictureLightsNode`): chases, waves, sparkles, spectrum, fire, or any picture or film of BBFx, spread over the real place of each LED. `LightGroupNode` holds several groups under one fader.
+
+### The real lamps
+- **The Lights panel** (**Connect > Lights**, Ctrl+Shift+D): a desk with looks that fade into one another, the rig and its addresses, the 512 channels of each universe, the boxes of the network. Ctrl+Shift+B puts everything in blackout.
+- **Art-Net and sACN**, sent 40 times a second whatever the picture does. **Nothing leaves the computer until you say yes**, for each project and each computer. The lamps go dark when BBFx closes, changes project or stops suddenly.
+- **Flashes are limited to four a second** for the whole light, unless you decide otherwise. This lowers the risk for people with epilepsy; it does not remove it. The guide says what it does not cover.
+- **A lighting desk can drive BBFx**, and what it sends can be recorded and played again without it (`DmxTapeNode`).
+- **About 2,000 models** from the Open Fixture Library and QLC+. Your own files open too: Open Fixture Library, QLC+, GDTF and MVR.
+- The sending was checked byte by byte with a simulated box, on the network of one computer. **It has not been tried on a real lamp yet.**
+
+### Contents
+- **A show, Lumière**, with its own music, **fifteen scenes and fifteen effects** of light, six of them made for ELIDY panels, and **three project templates**: two ELIDY Wall panels, a small concert, twenty-five tubes. The gallery now holds 11 shows, 50 scenes and 83 effects.
+- Seven more tools for the assistant, 52 in all. None of them can open the sending.
+
+### Changed
+- `ArtnetOutputNode` and `ArtnetVideoMapperNode` no longer send by themselves: they wait for the same yes. Projects made before keep their address.
+- A series of pictures (`TextureCycleNode`, `TextureSetNode`) now melts from one to the next, and the mist `exp2` is a real one. Projects made before keep the old way.
+- F1 opens the documentation.
+- `/bbfx/play` with a false value pauses.
+- Nothing goes out by MIDI, OSC or Art-Net while a video is being exported.
+
+### Corrected
+- Once a show had played to its end, the next content picked in the Gallery did not open, and `--showcase` never went on to the second show. Both dated from 3.6.0.
+- **The whole code from before was read again**, and every defect found was corrected, each with its test: time and score, nodes, shaders, sound, video, network, Lua, plugins, panels. A correction that would change the picture of an old project keeps the old way for it; [the documentation](docs/documentation/reference/format-projet.md) lists them.
+- **Under a MIDI clock, or when one BBFx follows another**, movements counted in seconds stopped and the score did not play its actions. Both work now.
+- The floor mirror shows a lamp at its real place.
+- A program started by BBFx and still open after it kept the network ports of BBFx, which then found them taken.
+- A MIDI fader learned on the target of a shot, the direction of a lamp or the angle of the copies of a swarm only went from 0 to 1. It now covers a useful range, both ways.
+- The Lua console did not show the value of an expression.
+- The Performance Meter counted the time spent waiting for a copy of the picture as work of the graphics card. It now shows the work alone.
+- On Linux, an accented file name in an archive made by Windows came out unreadable.
+- The Asset Browser and the assistant offered, for an object, the shaders that BBFx keeps for itself. Only those made for an object remain.
+- In the 3D view, a deformed object no longer takes a click made beside it.
+- A program that BBFx refuses on its command port reads the reason before the line closes.
+- A long list of the Inspector can be searched.
+
+### For developers
+- A complete build takes 42 % less time, with headers read once (`BBFX_PRECOMPILED_HEADERS`).
+
 ## [3.8.0] - 2026-12-30 — New Worlds
 
 Six new directions for the picture, a live camera, and the contents that go with them.

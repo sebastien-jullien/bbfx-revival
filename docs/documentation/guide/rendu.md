@@ -22,6 +22,8 @@ Le panneau **Look** agit sur toute l'image.
 |---|---|
 | **Exposition** | Éclaircit ou assombrit. |
 | **Exposition automatique** | Suit la luminosité de la scène, comme l'œil. |
+| **Lumière générale** | Baisse toute l'image sans changer ses couleurs. |
+| **Couleurs exactes** | À 1, les couleurs sortent exactement comme tu les as choisies : ni rendu de film, ni ambiance, ni vignettage. Fait pour le graphisme à plat. |
 | **Halo**, **Seuil du halo**, **Taille du halo** | Le halo autour des parties claires : sa force, à partir de quelle clarté, sa largeur. |
 | **Ambiance**, **Intensité de l'ambiance** | Une ambiance de couleurs, et sa force. |
 | **Température**, **Teinte** | Du froid au chaud, du vert au magenta. |
@@ -37,7 +39,7 @@ Les douze ambiances : **Nuit froide**, **Aube**, **Or noir**, **Néon**, **Cath�
 
 Un clic droit sur un réglage lui rend sa valeur de départ. **Tout remettre d'origine** les remet tous.
 
-**Table de couleurs** applique une table de couleurs faite dans un logiciel d'étalonnage : un fichier `.cube`, ou une image en bande. Range le fichier dans un dossier du projet, écris son nom, puis valide avec **Entrée**. **Intensité de la table** règle sa force.
+**Table de couleurs** applique une table de couleurs faite dans un logiciel d'étalonnage : un fichier `.cube`, ou une image en bande. Copie le fichier dans `resources\materials\textures`, à côté du programme, puis relance BBFx. Écris alors son nom ici et valide avec **Entrée**. **Intensité de la table** règle sa force.
 
 Pour animer ces réglages, ou donner son propre ton à une scène, ajoute l'effet d'image **Look** avec un nœud [Effet d'image (shader)](effets-image.md). Une scène qui a le sien ne suit plus le panneau.
 
@@ -71,7 +73,7 @@ Le même nœud pose un sol. **Sol** choisit sa matière : `Black Mirror` pour un
 
 ## La brume
 
-Un nœud **Brume** met de l'air dans l'image. **Sorte de brume** choisit comment la brume épaissit avec la distance ; **Aucune** l'arrête, mais garde les réglages ci-dessous.
+Un nœud **Brume** met de l'air dans l'image. **Sorte de brume** choisit comment la brume épaissit avec la distance. Un nœud neuf est sur **Aucune** : pas de brume au loin, mais la nappe au sol et la poussière marchent toujours.
 
 | Réglage | Effet |
 |---|---|
@@ -85,6 +87,6 @@ Un nœud **Brume** met de l'air dans l'image. **Sorte de brume** choisit comment
 
 ## Des couleurs qui vont ensemble
 
-Un nœud **Palette** donne trois couleurs accordées : **Couleur principale** ; **Couleur d'accent**, qui tranche ; **Couleur sombre**, pour les fonds. Relie-les aux lampes, aux matières et aux particules.
+Un nœud **Palette** donne trois couleurs accordées : **Couleur principale** ; **Couleur d'accent**, qui tranche ; **Couleur de fond**. Relie-les aux lampes, aux matières et aux particules.
 
 **Premier jeu** à **Quatrième jeu** choisissent quatre palettes parmi vingt-quatre. **Place** passe de l'une à l'autre : tout ce qui est relié change de couleur en même temps. Relie-la à un curseur, ou à une courbe de la timeline.

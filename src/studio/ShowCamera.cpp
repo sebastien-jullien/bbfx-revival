@@ -30,6 +30,7 @@ void ShowCamera::launch(ShotNode& shot, double late) {
     rig.blend = rig.placed && rig.shot != &shot ? shot.getBlend() : 0.0;
     rig.shot = &shot;
     rig.beat = late;
+    rig.seconds = late * 60.0 / RootTimeNode::instance()->getBPM();
     rig.fresh = true;
     rig.ofMusic = false;
     mFree = false;
@@ -48,6 +49,17 @@ void ShowCamera::forget(const ShotNode& shot) {
         if (rig.shot == &shot) rig.shot = nullptr;
 }
 
+void ShowCamera::unlaunch(const ShotNode& shot, double beat) {
+    const auto it = mRigs.find(shot.getScene());
+    if (it == mRigs.end() || it->second.shot != &shot) return;
+    auto& rig = it->second;
+    rig.shot = nullptr;
+    rig.beat = beat;
+    rig.seconds = beat * 60.0 / RootTimeNode::instance()->getBPM();
+    rig.blend = 0.0;
+    rig.fresh = rig.ofMusic = true;
+}
+
 void ShowCamera::hold() {
     if (const auto it = mRigs.find(mLastScene); it != mRigs.end()) it->second.ofMusic = true;
 }
@@ -55,6 +67,7 @@ void ShowCamera::hold() {
 void ShowCamera::restartAt(double beat) {
     for (auto& [scene, rig] : mRigs) {
         rig.beat = beat;
+        rig.seconds = beat * 60.0 / RootTimeNode::instance()->getBPM();
         rig.blend = 0.0;
         rig.fresh = true;
     }
@@ -64,7 +77,7 @@ void ShowCamera::restartAt(double beat) {
 void ShowCamera::rest() {
     for (auto& [scene, rig] : mRigs) {
         rig.shot = nullptr;
-        rig.beat = 0.0;
+        rig.beat = rig.seconds = 0.0;
     }
     mLastScene = nullptr;
 }
@@ -111,8 +124,11 @@ void ShowCamera::update(bool live, bool watched, float dt) {
         }
         rig.ofMusic |= live;
         const bool cut = rig.fresh && rig.blend <= 0.0;     // rien ne relie cette image à la précédente : pas de filé
-        if (!std::exchange(rig.fresh, false) && (live || !rig.ofMusic)) rig.beat += passed;
-        auto pose = rig.shot->poseAt(rig.beat);
+        if (!std::exchange(rig.fresh, false) && (live || !rig.ofMusic)) {
+            rig.beat += passed;
+            rig.seconds += passed * 60.0 / time->getBPM();
+        }
+        auto pose = rig.shot->poseAt(rig.beat, rig.seconds);
         if (rig.beat < rig.blend) {
             const float part = static_cast<float>(rig.beat / rig.blend);
             pose = CameraPose::between(rig.from, pose, part * part * (3.0f - 2.0f * part));

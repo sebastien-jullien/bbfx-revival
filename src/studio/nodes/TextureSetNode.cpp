@@ -1,7 +1,10 @@
 #include "TextureSetNode.h"
+#include "../../core/Language.h"
 #include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/DebugLog.h"
+#include "../../core/WrittenList.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <sstream>
@@ -9,7 +12,7 @@
 namespace bbfx {
 
 TextureSetNode::TextureSetNode(const std::string& name)
-    : AnimationNode(name)
+    : AnimationNode(name), mFadeA(name + "/fade_a"), mFadeB(name + "/fade_b")
 {
     // ── ParamSpec ──
     ParamDef presetsDef;
@@ -26,6 +29,7 @@ TextureSetNode::TextureSetNode(const std::string& name)
     tDef.floatVal = 1.0f; tDef.minVal = 0.0f; tDef.maxVal = 10.0f;
     tDef.tooltip = "Length of the fade between two sets.";
     mSpec.addParam(tDef);
+    mSpec.addParam(PictureFade::setting());
 
     ParamDef curIdxDef;
     curIdxDef.name = "current_index_param"; curIdxDef.label = "Current Index";
@@ -56,6 +60,15 @@ TextureSetNode::TextureSetNode(const std::string& name)
     curFDef.readOnly = true;
     curFDef.tooltip = "Current speed factor of layer B.";
     mSpec.addParam(curFDef);
+
+    for (const auto& [setting, label] : {std::pair{"texture_out_a", "Texture A (out)"}, {"texture_out_b", "Texture B (out)"}}) {
+        ParamDef made;
+        made.name = setting; made.label = label;
+        made.type = ParamType::STRING;
+        made.readOnly = true;
+        made.tooltip = "The picture made of the two during a fade. Empty the rest of the time.";
+        mSpec.addParam(made);
+    }
 
     setParamSpec(&mSpec);
 
@@ -167,25 +180,33 @@ void TextureSetNode::parsePresetsFromParam() {
     mPrevPresetsStr = p->stringVal;
 
     std::vector<Preset> parsed;
-    std::istringstream iss(p->stringVal);
-    std::string tok;
-    while (std::getline(iss, tok, ';')) {
-        if (tok.empty()) continue;
-        // tok = "gray|color|factor"
-        std::istringstream pi(tok);
-        std::string g, c, fs;
-        if (!std::getline(pi, g, '|')) continue;
-        if (!std::getline(pi, c, '|')) continue;
-        if (!std::getline(pi, fs, '|')) fs = "1.0";
+    for (const auto& line : writtenList(p->stringVal)) {        // « gray|color|factor »
+        const auto parts = writtenList(line, '|');
+        if (parts.size() < 2) continue;
         float fac = 1.0f;
-        try { fac = std::stof(fs); } catch (...) { fac = 1.0f; }
-        parsed.push_back({g, c, fac});
+        if (parts.size() > 2) try { fac = std::stof(parts[2]); } catch (const std::exception&) {}
+        parsed.push_back({parts[0], parts[1], fac});
     }
     // setPresets re-écrit mirror; pour éviter une recursion infinie sur le
     // diff, on met à jour mPrevPresetsStr d'abord (déjà fait) puis on assigne.
     mPresets = parsed;
     if (mCurrentIndex >= static_cast<int>(mPresets.size())) mCurrentIndex = 0;
     if (mNextIndex    >= static_cast<int>(mPresets.size())) mNextIndex    = mCurrentIndex;
+}
+
+/// Un export part du couple que demande l'entrée, pas de celui que le direct a atteint.
+void TextureSetNode::holdCount() {
+    if (!mHeld) mHeld = Held{mCurrentIndex, mNextIndex, mTransitionProgress};
+    mCurrentIndex = mNextIndex = std::clamp(mPrevGotoIndex, 0, std::max(static_cast<int>(mPresets.size()) - 1, 0));
+    mTransitionProgress = 0.0f;
+}
+
+void TextureSetNode::giveCountBack() {
+    if (!mHeld) return;
+    mCurrentIndex = mHeld->current;
+    mNextIndex = mHeld->next;
+    mTransitionProgress = mHeld->progress;
+    mHeld.reset();
 }
 
 void TextureSetNode::update() {
@@ -195,7 +216,7 @@ void TextureSetNode::update() {
 
     // Sync transition_time depuis ParamSpec
     auto* tParam = mSpec.getParam("transition_time");
-    if (tParam) mTransitionTime = (tParam->floatVal > 0.0f) ? tParam->floatVal : 1.0f;
+    if (tParam) mTransitionTime = std::max(tParam->floatVal, 0.0f);
 
     auto& in = getInputs();
 
@@ -237,6 +258,8 @@ void TextureSetNode::update() {
                 triggerGoto(g);
                 mPrevGotoIndex = g;
             }
+        } else {
+            mPrevGotoIndex = -1;        // la demande est finie : la même peut revenir
         }
     }
 
@@ -245,7 +268,7 @@ void TextureSetNode::update() {
         float dt = 0.0f;
         auto itDt = in.find("dt");
         if (itDt != in.end()) dt = itDt->second->getValue();
-        mTransitionProgress += dt / mTransitionTime;
+        mTransitionProgress += mTransitionTime > 0.0f ? dt / mTransitionTime : 1.0f;
         if (mTransitionProgress >= 1.0f) {
             mCurrentIndex = mNextIndex;
             mTransitionProgress = 0.0f;
@@ -262,13 +285,23 @@ void TextureSetNode::update() {
         it->second->setValue(mTransitionProgress);
 
     // ParamSpec mirrors
+    std::string missing;
     const auto show = [&](const char* setting, const char* ready, const std::string& wanted) {
         auto& shown = mSpec.getParam(setting)->stringVal;
         Preload::instance().follow(shown, wanted);
         out.at(ready)->setValue(!shown.empty() && shown == wanted ? 1.0f : 0.0f);
+        if (missing.empty() && !wanted.empty() && !Preload::instance().exists(wanted)) missing = wanted;
     };
     show("current_texture_a", "texture_a_ready", getCurrentTextureA());
     show("current_texture_b", "texture_b_ready", getCurrentTextureB());
+    const bool fades = mNextIndex != mCurrentIndex && mSpec.getParam("transition")->stringVal != "cut";
+    const auto melt = [&](PictureFade& fade, const char* made, const char* from, std::string& to, const std::string Preset::* picture) {
+        if (fades) Preload::instance().follow(to, mPresets[mNextIndex].*picture);
+        mSpec.getParam(made)->stringVal = fades ? fade.between(mSpec.getParam(from)->stringVal, to, mTransitionProgress) : std::string();
+    };
+    melt(mFadeA, "texture_out_a", "current_texture_a", mNextA, &Preset::gray);
+    melt(mFadeB, "texture_out_b", "current_texture_b", mNextB, &Preset::color);
+    setErrorText(missing.empty() ? "" : trWith("texture not found: {}", missing));
     if (auto* p = mSpec.getParam("current_factor"))    p->floatVal  = getCurrentFactor();
     if (auto* p = mSpec.getParam("current_index_param")) p->intVal  = mCurrentIndex;
 }

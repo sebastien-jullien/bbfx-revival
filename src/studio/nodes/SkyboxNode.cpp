@@ -169,7 +169,7 @@ void SkyboxNode::update() {
     // Rotation du ciel (maintenant que le skybox/skydome existe réellement).
     auto& ins = getInputs();
     auto rotIt = ins.find("rotation");
-    if (rotIt != ins.end()) {
+    if (const auto shown = sShown.find(mScene); rotIt != ins.end() && shown != sShown.end() && shown->second == this) {
         float rot = rotIt->second->getValue();
         if (auto* sky = mScene->getSkyNode()) sky->setOrientation(Ogre::Quaternion(Ogre::Degree(rot), Ogre::Vector3::UNIT_Y));
     }

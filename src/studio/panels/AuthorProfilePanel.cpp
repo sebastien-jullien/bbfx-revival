@@ -32,9 +32,8 @@ void AuthorProfilePanel::render(bool* open) {
     if (!open || !*open) return;
 
     ImGui::SetNextWindowSize({ 520, 420 }, ImGuiCond_FirstUseEver);
-    // L'identité de la fenêtre reste celle du titre anglais.
-    const std::string who = mAuthor.empty() ? "(none)" : mAuthor;
-    const std::string title = trWith("Author - {}", mAuthor.empty() ? tr("(none)") : mAuthor.c_str()) + "###Author - " + who + "##bbfx_author";
+    // Une seule fenêtre, quel que soit l'auteur : elle garde sa place et sa taille.
+    const std::string title = trWith("Author - {}", mAuthor.empty() ? tr("(none)") : mAuthor.c_str()) + "###AuthorProfile";
     if (!ImGui::Begin(title.c_str(), open)) {
         ImGui::End();
         return;
@@ -76,8 +75,7 @@ void AuthorProfilePanel::render(bool* open) {
     // Offer a GitHub search for "<author> bbfx" as a best-effort profile.
     ImGui::Spacing();
     if (ImGui::Button(trLabel("Search GitHub for this author"))) {
-        std::string q = "https://github.com/search?q=" + mAuthor + "+bbfx&type=users";
-        openLink(q);
+        openLink("https://github.com/search?q=" + inAddress(mAuthor) + "+bbfx&type=users");
     }
 
     ImGui::Separator();
@@ -85,15 +83,16 @@ void AuthorProfilePanel::render(bool* open) {
     if (mine.empty()) {
         ImGui::TextDisabled(tr("(no plugins from %s in the index yet)"), mAuthor.c_str());
     } else {
+        std::string chosen;             // suivi après la boucle : la liste peut être relue en route
         ImGui::BeginChild("##authorPlugins", { 0, 0 });
         for (const auto* e : mine) {
             ImGui::PushID(e->id.c_str());
             if (ImGui::Selectable((e->name + "  v" + e->version + "##row").c_str())) {
-                if (mOnSelect) mOnSelect(e->id);
+                chosen = e->id;
             }
             ImGui::Indent();
             ImGui::TextDisabled(tr("%s  -  %s  -  %s installs"),
-                                 e->category.c_str(),
+                                 tr(e->category.c_str()),
                                  e->license.c_str(),
                                  formatInstalls(e->installs).c_str());
             if (!e->description.empty()) {
@@ -104,6 +103,7 @@ void AuthorProfilePanel::render(bool* open) {
             ImGui::PopID();
         }
         ImGui::EndChild();
+        if (!chosen.empty() && mOnSelect) mOnSelect(chosen);
     }
 
     ImGui::End();

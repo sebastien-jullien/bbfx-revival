@@ -1,8 +1,10 @@
 #include "PluginHotReloader.h"
 
 #include <iostream>
+#include <utility>
 
 #include "PluginManager.h"
+#include "../core/FolderOrder.h"
 
 namespace bbfx {
 
@@ -14,7 +16,7 @@ PluginHotReloader& PluginHotReloader::instance() {
 }
 
 void PluginHotReloader::invalidateAll() {
-    mWatched.clear();
+    mLastScan = {};
 }
 
 size_t PluginHotReloader::watchedFileCount() const {
@@ -23,90 +25,67 @@ size_t PluginHotReloader::watchedFileCount() const {
     return n;
 }
 
-std::vector<fs::path> PluginHotReloader::pluginLuaFiles(const fs::path& pluginDir) const {
-    std::vector<fs::path> out;
-    std::error_code ec;
-    if (!fs::is_directory(pluginDir, ec)) return out;
-    // init.lua at the root
-    fs::path init = pluginDir / "init.lua";
-    if (fs::exists(init, ec)) out.push_back(init);
-    for (auto& sub : { "nodes", "presets" }) {
-        fs::path subDir = pluginDir / sub;
-        if (!fs::is_directory(subDir, ec)) continue;
-        for (auto& entry : fs::directory_iterator(subDir, ec)) {
-            if (entry.path().extension() == ".lua") out.push_back(entry.path());
-        }
-    }
-    return out;
+PluginHotReloader::Dates PluginHotReloader::datesOf(const std::string& id) const {
+    Dates dates;
+    const auto* info = PluginManager::instance().getPlugin(id);
+    if (!info) return dates;
+    const auto note = [&](const fs::path& file) {
+        std::error_code ec;
+        const auto when = fs::last_write_time(file, ec);
+        if (!ec) dates[file.string()] = when;
+    };
+    note(info->directoryPath / "manifest.json");
+    note(info->directoryPath / info->manifest.entry);
+    for (const auto* sub : { "nodes", "presets" })
+        for (const auto& entry : entriesOf(info->directoryPath / sub))
+            if (entry.path().extension() == ".lua") note(entry.path());
+    return dates;
+}
+
+void PluginHotReloader::noteCurrent(const std::string& id) {
+    mWatched[id] = datesOf(id);
+    mPending.erase(id);
 }
 
 void PluginHotReloader::tick() {
     if (!mEnabled) return;
-    auto now = std::chrono::steady_clock::now();
-    auto since = std::chrono::duration_cast<std::chrono::milliseconds>(
-                      now - mLastScan).count();
-    if (since < 500) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - mLastScan < std::chrono::milliseconds(500)) return;
     mLastScan = now;
-    scan();
+    scan(/*atOnce=*/false);
 }
 
-void PluginHotReloader::scan() {
+void PluginHotReloader::checkNow() {
+    mLastScan = std::chrono::steady_clock::now();
+    scan(/*atOnce=*/true);
+}
+
+void PluginHotReloader::scan(bool atOnce) {
     auto& pm = PluginManager::instance();
-    auto ids = pm.listPlugins();
-
-    std::vector<fs::path> roots = mExtraDirs;
-    {
-        std::error_code ec;
-        fs::path user = pm.getUserPluginsDir();
-        if (fs::is_directory(user, ec)) roots.push_back(user);
-    }
-
-    // For each installed plugin id, rescan its files and detect mtime delta.
-    for (const auto& id : ids) {
-        const auto* info = pm.getPlugin(id);
-        if (!info) continue;
-        fs::path dir = info->directoryPath;
-        auto files = pluginLuaFiles(dir);
-        auto& state = mWatched[id];
-        bool anyChange = false;
-        for (auto& f : files) {
-            std::error_code ec;
-            auto mt = fs::last_write_time(f, ec);
-            if (ec) continue;
-            std::string key = f.string();
-            auto it = state.find(key);
-            if (it == state.end()) {
-                // First time we see it : store baseline, do not reload.
-                state[key] = mt;
-            } else if (it->second != mt) {
-                it->second = mt;
-                anyChange = true;
-            }
+    std::erase_if(mWatched, [&](const auto& watched) { return !pm.getPlugin(watched.first); });
+    for (const auto& id : pm.listPlugins()) {
+        auto dates = datesOf(id);
+        const auto known = mWatched.find(id);
+        if (known == mWatched.end()) {          // premier passage : l'état de départ
+            mWatched[id] = std::move(dates);
+            continue;
         }
-        if (anyChange) {
-            mPendingPlugin = id;
-            mLastChange = std::chrono::steady_clock::now();
-        }
+        if (known->second == dates) continue;
+        known->second = std::move(dates);
+        mPending.insert(id);
+        mLastChange = std::chrono::steady_clock::now();
     }
-
-    // If a change was observed, wait for quiet (debounce 500ms from last
-    // mtime bump) before triggering disable + enable. The debounce
-    // prevents reloading during a multi-file save burst.
-    if (!mPendingPlugin.empty()) {
-        auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
-                     std::chrono::steady_clock::now() - mLastChange).count();
-        if (ms >= 500) {
-            std::string id = std::move(mPendingPlugin);
-            mPendingPlugin.clear();
-            std::cout << "[HotReloader] reloading plugin " << id << std::endl;
-            if (pm.reload(id, mBroken.count(id) > 0)) {
-                mBroken.erase(id);
-                ++mReloads;
-            } else {
-                mBroken.insert(id);
-                std::cerr << "[HotReloader] reload failed for " << id
-                           << " - check Plugin Errors panel" << std::endl;
-            }
+    // Une demi-seconde de calme : plusieurs fichiers enregistrés d'affilée ne font qu'un rechargement.
+    if (mPending.empty() || (!atOnce && std::chrono::steady_clock::now() - mLastChange < std::chrono::milliseconds(500))) return;
+    for (const auto& id : std::exchange(mPending, {})) {
+        std::cout << "[HotReloader] reloading plugin " << id << std::endl;
+        if (pm.reload(id, mBroken.count(id) > 0)) {
+            mBroken.erase(id);
+            ++mReloads;
+        } else {
+            mBroken.insert(id);
+            std::cerr << "[HotReloader] reload failed for " << id
+                      << " - check Plugin Errors panel" << std::endl;
         }
     }
 }

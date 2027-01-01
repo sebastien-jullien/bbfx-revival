@@ -24,6 +24,7 @@
 #include "panels/OutputManagerPanel.h"
 #include "panels/OscBrowserPanel.h"
 #include "panels/SurfaceEditorPanel.h"
+#include "panels/LightsPanel.h"
 #include "panels/NetworkPanel.h"
 #include "panels/MasterViewPanel.h"
 #include "panels/AssetBrowserPanel.h"
@@ -52,6 +53,7 @@
 #include "../core/AssetManifest.h"
 #include "../core/AutomationEngine.h"
 #include "../core/PortRef.h"
+#include "../core/LuaAnimationNode.h"
 
 #include <sol/sol.hpp>
 #include <map>
@@ -114,6 +116,7 @@ public:
     std::string chosenObject() const;
     EffectRackPanel* getEffectRackPanel() { return mEffectRackPanel.get(); }
     MidiActivityPanel* getMidiActivityPanel() { return mMidiActivityPanel.get(); }
+    MusicPanel& getMusicPanel() { return mMusicPanel; }
     void showMidiActivity(bool on) { mShowMidiActivity = on; }
     /// Crée le nœud d'un contenu choisi (modèle, texture, matière, shader, particules, effet) et le relie
     /// à l'objet visé, à l'image suivante ; une seule annulation. `then` reçoit le nom du nœud créé.
@@ -123,6 +126,10 @@ public:
     std::string addContentNow(const std::string& type, const std::string& value, const std::string& object = "");
     /// Ouvre ou ferme un panneau par son nom du menu (tests). Faux si ce nom est inconnu.
     bool showPanel(const std::string& name, bool on);
+    /// Le titre de la fenêtre d'un panneau, qui en est l'identité.
+    static std::string windowOf(const std::string& panel);
+    /// Ouvre ce panneau et le met devant, même caché derrière un onglet. Faux si aucun n'a ce nom.
+    bool bringForward(const std::string& name);
     /// Chaque panneau et ce qui l'ouvre, sous son nom anglais.
     std::map<std::string, bool*> panelSwitches();
     /// Tout ce que la palette de commandes propose, hors plugins.
@@ -155,7 +162,7 @@ public:
     void requestOpen(const std::string& path)    { leaveProject([this, path] { loadProject(path); }); }
     void requestTemplate(const std::string& name) { leaveProject([this, name] { openTemplate(name); }); }
     void requestDemo(const std::string& name)    { leaveProject([this, name] { openDemo(name); }); }
-    void requestExit()                           { leaveProject([this] { mRunning = false; }); }
+    void requestExit();
     /// Fait `next` une fois réglé le sort d'un projet modifié.
     void leaveProject(std::function<void()> next);
     /// Ctrl+S : demande un nom si le projet n'en a pas. Rend false s'il n'est pas enregistré.
@@ -177,7 +184,7 @@ public:
 
     enum class LeaveAnswer { None, Save, Discard, Cancel };
     /// La question « enregistrer les modifications ? » est posée.
-    bool isAskingToLeave() const { return static_cast<bool>(mAfterLeave); }
+    bool isAskingToLeave() const { return mAfterLeave || mLeavesExport; }
     void answerLeave(LeaveAnswer answer) { mLeaveAnswer = answer; }
     /// Récupération proposée après un arrêt brutal.
     const std::string& recoverableFile() const { return mRecovery.autosave; }
@@ -192,8 +199,14 @@ public:
     /// L'utilisateur accepte le code de ce projet, sur ce PC, une fois pour toutes.
     void allowCode();
     void autoSaveNow();
+    /// L'heure de la sauvegarde automatique est venue (tests).
+    void hurryAutoSave() { mLastAutoSave = {}; }
+    /// Le travail proposé ne sert plus ; s'il y en a un autre, il est proposé à son tour.
+    void ignoreRecovery();
+    /// Le morceau du projet a changé de place : demande où il est.
+    void findTrack();
     /// Un second Studio ouvert sur ce PC : la séance n'est pas la sienne (tests).
-    void ownSession(bool own) { mOwnsSession = own; }
+    void ownSession(bool own);
     bool isRunning() const { return mRunning; }
     /// Revient sur une fermeture qui n'a pas encore eu lieu (tests).
     void keepRunning() { mRunning = true; }
@@ -203,6 +216,7 @@ public:
     void showPerformanceMode(bool on) { setPerformanceMode(on); }
     WarpWizard&  getWarpWizard()  { return mWarpWizard; }
     SurfaceMap*  getSurfaceMap()  { return mSurfaceMap.get(); }
+    TextureThumbnailCache& getThumbCache() { return *mThumbCache; }
     SharedShow& getSharedShow() { return *mSharedShow; }
     CommandPort& getCommandPort() { return mCommandPort; }
     Takes& getTakes() { return *mTakes; }
@@ -211,6 +225,7 @@ public:
     void takeToTracks(const std::string& file);
     void applyCommandPort();
     NetworkPanel& getNetworkPanel() { return *mNetworkPanel; }
+    LightsPanel& getLightsPanel() { return mLightsPanel; }
     bool& showMasterView() { return mShowMasterView; }
     /// v3.5.2 Sprint S7 Lot Z — exposes AssetBrowser for ABH-001 assertion.
     AssetBrowserPanel* getAssetBrowserPanel() { return mAssetBrowserPanel.get(); }
@@ -224,6 +239,8 @@ public:
     void loadTrack(const std::string& path);
     /// Ajoute au projet une scène enregistrée dans un fichier.
     void addScene(const std::string& path);
+    /// Nom de fichier tiré d'un nom libre : ce qu'un disque refuse devient un tiret.
+    static std::string asFileName(std::string name);
     /// Ajoute une vidéo, convertie d'abord en arrière-plan s'il le faut, sur l'objet choisi s'il y en a un.
     void addVideo(const std::string& path);
     /// Export demandé en ligne de commande : fait dès que le projet est prêt, puis le Studio se ferme.
@@ -261,6 +278,7 @@ public:
     /// Suit un lien bbfx:// donné au lancement ; la galerie reste fermée, elle couvrirait ce qu'il montre.
     void followAtStart(const std::string& link);
     void setFullScreen(bool on);
+    bool isFullScreen() const { return mFullScreen; }
     /// Fait ceci entre deux images, là où créer et supprimer des nœuds est permis.
     void later(std::function<void()> what) { mBetweenFrames.push_back(std::move(what)); }
 
@@ -291,12 +309,15 @@ private:
     void followRename(const std::string& from, const std::string& to);
     void forgetNode(AnimationNode& node); ///< avant destruction : l'interface oublie le nœud
     void renderMenuBar();
+    std::string templateTitle(const std::string& name) const;
     /// Panneau que l'on montre ou cache.
     struct PanelSwitch { const char* name; const char* key; bool StudioApp::* shown; };
     /// Panneaux du menu View, puis ceux des autres menus.
     static const std::vector<PanelSwitch>& viewPanels();
     static const std::vector<PanelSwitch>& toolPanels();
     void renderPanels();
+    /// Quels que soient les panneaux dessinés : Échap ferme la fenêtre en cours, un bouton tenu qui a disparu est lâché.
+    void finishPanels(bool covered);
     /// Début d'image : messages MIDI et manette vers les réglages qu'ils commandent.
     void updateControllers();
     void renderAboutDialog();
@@ -320,14 +341,21 @@ private:
     /// Lit, valide, puis remplace la scène. Ne change ni le nom ni les projets récents.
     bool openDocument(const std::string& path);
     /// Pose un projet lu à la place de celui qui est ouvert. `path` : d'où il vient, pour retrouver ses fichiers.
-    void placeDocument(ProjectSerializer::Document& document, const std::string& path);
+    /// `file` : le fichier du projet ; vide pour un contenu écrit en Lua, qui n'en est pas un.
+    void placeDocument(ProjectSerializer::Document& document, const std::string& path, const std::string& file);
     ProjectSerializer::ProjectState captureState();
     void applyState(const ProjectSerializer::ProjectState& state);
     void renderLeaveDialog();
+    void tellInstallWaits();
+    void renderExportLeaveDialog();
+    /// Un fichier déposé sur la fenêtre.
+    void openDropped(const std::string& path);
+    void tellTrack();
     void renderLoadReport();
     void setPerformanceMode(bool on);
     std::string chooseFile(bool save);
     std::string pickFile(const char* filter, const char* title);
+    std::string pickSaveFile(const char* filter, const char* title, const char* name);
     /// Enregistre une scène dans un fichier choisi par l'utilisateur.
     void saveScene(const std::string& scene);
     std::string chooseSetFile(bool save);
@@ -416,10 +444,14 @@ private:
     void followProjectState();
 
     std::function<void()> mAfterLeave;
+    bool mLeavesExport = false;         // on ferme pendant un export : la question est posée
+    unsigned mOpenings = 0;             // scènes ouvertes depuis le lancement
+    CommandManager::Revision mCopiedRevision{};     // dernier geste gardé par la copie de secours
     LeaveAnswer mLeaveAnswer = LeaveAnswer::None;
     std::vector<std::string> mFileChoices;
     int mFileDialogCount = 0;
     unsigned mEscapedPopup = 0;   // fenêtre qu'Échap doit fermer à la fin de l'image
+    bool mInstallWaits = false;   // une question d'installation attend la fin du spectacle
     bool mShowLoadReport = false;
     ProjectSerializer mSerializer;
     ShowExporter mExporter;
@@ -445,6 +477,7 @@ private:
     std::unique_ptr<SceneHierarchyPanel>  mSceneHierarchyPanel;
     std::unique_ptr<AutomationEngine>     mAutomationEngine;
     double mShownBeat = 0.0;              // battement dont l'image montre les pistes
+    float mPlayedBeats = 0.0f;            // battements joués par l'image en cours, zéro en pause
     std::unique_ptr<TextureThumbnailCache> mThumbCache;
     std::unique_ptr<CompositorStackPanel>  mCompositorStackPanel;
     std::unique_ptr<ShaderGalleryPanel>    mShaderGalleryPanel;
@@ -468,6 +501,7 @@ private:
     void followActivePanel();
     MeterPanel mMeterPanel;
     bool mShowMusic = false;
+    std::string mTrackAsked;        // morceau choisi à la main, dont l'arrivée n'est pas encore dite
     bool mShowLook = false;
     bool mShowMeter = false;
     bool mShowDocumentation = false;
@@ -477,6 +511,7 @@ private:
     std::unique_ptr<OscBrowserPanel>       mOscBrowserPanel;
     std::unique_ptr<SurfaceEditorPanel>    mSurfaceEditorPanel;
     std::unique_ptr<NetworkPanel>          mNetworkPanel;
+    LightsPanel mLightsPanel;
     std::unique_ptr<MasterViewPanel>      mMasterViewPanel;
     std::unique_ptr<AssetBrowserPanel>    mAssetBrowserPanel;  // v3.5.1 Lot L
     std::unique_ptr<class LearnPanel>     mLearnPanel;         // v3.5.2 Sprint S7 Lot Y (instancie le LearnPanel ecrit en Sprint S4)
@@ -509,10 +544,15 @@ private:
     bool mShowMidiActivity   = false;
     bool mShowMidiMapping    = false;
     bool mShowEffectRack     = false;
+    bool mRackWasShown       = false;    // à l'image d'avant : refermé, le Rack n'attend plus de touche
     bool mShowOutputManager  = false;
     bool mShowOscBrowser     = false;
     bool mShowSurfaceEditor  = false;
     bool mShowNetworkPanel   = false;
+    bool mShowLights         = false;
+    bool mShowLightsLive     = false;                           // le même, dans le mode Performance : il n'y couvre pas l'image d'office
+    bool& lightsShown() { return mPerformanceMode ? mShowLightsLive : mShowLights; }
+    bool mLightsWereShown    = false;
     bool mShowMasterView     = false;
     bool mShowAssetBrowser   = true;   // v3.5.1 Lot L — open by default
     bool mShowLearnPanel     = false;  // v3.5.2 Sprint S7 Lot Y — Ctrl+Shift+L toggle
@@ -534,7 +574,8 @@ private:
     bool mShowCodeDialog = false;
     bool mAskingCode = false;                    // sa fenêtre est à l'écran
     struct Recovery { std::string project, autosave; };
-    Recovery mRecovery;           // travail d'une séance interrompue
+    Recovery mRecovery;           // travail d'une séance interrompue, celui de la question posée
+    std::vector<Recovery> mWaiting;     // les autres, du plus récent au plus ancien ; sans réponse, ils restent à proposer
     CameraConsent mCameraConsent;
 
     // Deep-link (URL bbfx://) : enable/run d'un plugin tiers déclenché par une source
@@ -561,8 +602,10 @@ private:
     std::string mStatusBarText;
     /// Fichier de séance : dit quel projet est ouvert et où est sa sauvegarde automatique, pour
     /// retrouver le travail après un arrêt brutal. Effacé à la fermeture.
+    bool isModified(const DocumentMark& now);
     void openSession();
-    void writeSession();
+    void writeSession(bool closing = false);
+    void nextRecovery();
     void closeSession();
 };
 

@@ -14,6 +14,8 @@ Cette page parle de Windows. Pour Debian, Ubuntu et les autres : [BBFx sous Linu
 2. Garde le dossier entier : `lua`, `resources`, `data` et les fichiers `.dll` doivent rester à côté de `bbfx-studio.exe`.
 3. Double-clique sur `bbfx-studio.exe`. Une fenêtre de texte noire s'ouvre aussi : laisse-la ouverte, la fermer arrête BBFx.
 
+Windows peut afficher une fenêtre bleue, « Windows a protégé… » : BBFx n'est pas signé, Windows ne le connaît pas encore. Si l'archive vient bien de la page du projet, clique sur **Informations complémentaires**, puis sur **Exécuter quand même**.
+
 L'archive ne modifie rien dans Windows. Pour ouvrir ensuite un projet d'un double-clic dans l'Explorateur : **Fichier > Réglages...**, puis **Les ouvrir avec ce BBFx**.
 
 ## Avec l'installateur
@@ -38,7 +40,7 @@ Si le programme n'est pas encore compilé, ajoute `--build`. Voir [compiler](../
 
 ## Le premier lancement
 
-BBFx prépare d'abord la carte graphique, avec une barre. Cela prend quelques secondes, une seule fois : il ne recommence qu'après une nouvelle version de BBFx ou du pilote de la carte.
+BBFx prépare d'abord la carte graphique, avec une barre. Cela prend de quelques secondes à deux minutes selon le PC, une seule fois : il ne recommence qu'après une nouvelle version de BBFx ou du pilote de la carte.
 
 La [galerie](galerie.md) s'ouvre ensuite. Clique sur un show pour le regarder, ou sur **Aller au plan de travail** pour l'espace de travail.
 
@@ -53,7 +55,7 @@ Rien n'est écrit dans le dossier du programme.
 
 | Dossier | Ce qu'il contient |
 |---|---|
-| `Documents\BBFx\projects` | tes projets, si tu crées ce dossier et les y enregistres |
+| `Documents\BBFx\projects` | tes projets : BBFx propose ce dossier au premier enregistrement |
 | `Documents\BBFx\presets` | tes presets |
 | `Documents\BBFx\scenes` | tes scènes |
 | `Documents\BBFx\videos` | tes vidéos, une fois converties |

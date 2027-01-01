@@ -1,0 +1,360 @@
+// Stage gear: the paint, the metal and the glass of lights, trusses, instruments and people, and the
+// matter that draws every copy of a piece at once (FixtureBodies, resources/shaders/stage_body.glsl).
+
+import BBFx/Matter from "bbfx_matters.material"
+
+vertex_program BBFx/BodyVertex glsl
+{
+	source stage_body.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+		param_named metre float 20
+	}
+}
+
+vertex_program BBFx/BodyShadowVertex glsl
+{
+	source stage_body_shadow.vert
+	default_params
+	{
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named metre float 20
+	}
+}
+
+vertex_program BBFx/TrussVertex glsl
+{
+	source truss.vert
+	default_params
+	{
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named_auto worldViewProj worldviewproj_matrix
+		param_named_auto world world_matrix
+	}
+}
+
+fragment_program BBFx/TrussFragment glsl
+{
+	source pbr.frag
+	preprocessor_defines THIN=1
+	default_params
+	{
+		param_named colorTex int 0
+		param_named reliefTex int 1
+		param_named partsTex int 2
+		param_named glowTex int 3
+		param_named aroundTex int 10
+		param_named shadowTex int 11
+		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
+	}
+}
+
+// Trusses (TrussNode): they wear one of the matters below
+material BBFx/TrussMatter
+{
+	technique
+	{
+		pass
+		{
+			scene_blend alpha_blend
+			vertex_program_ref BBFx/TrussVertex
+			{
+			}
+			fragment_program_ref BBFx/TrussFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware none
+			vertex_program_ref BBFx/ShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+material BBFx/BodyMatter
+{
+	technique
+	{
+		pass
+		{
+			vertex_program_ref BBFx/BodyVertex
+			{
+			}
+			fragment_program_ref BBFx/MatterFragment
+			{
+				param_named color float4 0.8 0.8 0.8 1
+				param_named second float4 0 0 0 0
+				param_named glow float4 0 0 0 0
+				param_named metal float 0
+				param_named roughness float 0.5
+				param_named relief float 1
+				param_named occlusion float 1
+				param_named varnish float 0
+				param_named film float 0
+				param_named glass float 0
+				param_named mirror float 0
+				param_named matter float 0
+				param_named matterSize float 10
+				param_named tiles float4 1 1 0 0
+				param_named cutout float 0
+				param_named edgeFade float 0
+				param_named pictures float4 0 0 0 0
+				param_named laid float4 0 0 0 0
+			}
+			texture_unit Color
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Relief
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Parts
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+			texture_unit Glow
+			{
+				texture bbfx_none.png
+				filtering anisotropic
+				max_anisotropy 8
+			}
+		}
+	}
+	technique
+	{
+		scheme BbfxShadow
+		pass
+		{
+			colour_write off
+			depth_bias 1 2
+			cull_hardware none
+			vertex_program_ref BBFx/BodyShadowVertex
+			{
+			}
+			fragment_program_ref BBFx/ShadowFragment
+			{
+			}
+		}
+	}
+}
+
+// Powder coat: black, never shiny
+material "Stage/Black" : BBFx/Matter
+{
+	set $color "0.095 0.095 0.10 1"
+	set $roughness "0.58"
+}
+
+material "Stage/Rubber" : BBFx/Matter
+{
+	set $color "0.075 0.075 0.08 1"
+	set $roughness "0.9"
+}
+
+material "Stage/Steel" : BBFx/Matter
+{
+	set $color "0.62 0.63 0.65 1"
+	set $metal "1"
+	set $roughness "0.32"
+}
+
+// Truss tubes: bare metal, a little dull
+material "Stage/Aluminium" : BBFx/Matter
+{
+	set $color "0.80 0.81 0.83 1"
+	set $metal "1"
+	set $roughness "0.34"
+}
+
+// A coated lens, seen from outside: dark, and full of the room
+material "Stage/Glass" : BBFx/Matter
+{
+	set $color "0.05 0.07 0.11 1"
+	set $roughness "0.05"
+	set $varnish "1"
+	set $film "0.35"
+}
+
+material "Stage/Mirror" : BBFx/Matter
+{
+	set $color "0.93 0.93 0.94 1"
+	set $metal "1"
+	set $roughness "0.14"
+}
+
+material "Stage/Diffuser" : BBFx/Matter
+{
+	set $color "0.86 0.86 0.84 1"
+	set $roughness "0.42"
+}
+
+// The optics of a panel, switched off: a picture
+material "Stage/Lens" : BBFx/Matter
+{
+	set $color "1 1 1 1"
+	set $roughness "1"
+	set $varnish "0.6"
+	set $pictures "1 0 1 0"
+	set $colorPicture "stage_lens.png"
+	set $partsPicture "stage_lens_parts.png"
+}
+
+material "Stage/Wood" : BBFx/Matter
+{
+	set $color "0.42 0.24 0.12 1"
+	set $roughness "0.45"
+	set $varnish "0.5"
+}
+
+// Painted plywood of a stage floor
+material "Stage/Deck" : BBFx/Matter
+{
+	set $color "0.13 0.125 0.12 1"
+	set $roughness "0.62"
+}
+
+material "Stage/Cloth" : BBFx/Matter
+{
+	set $color "0.10 0.10 0.12 1"
+	set $roughness "0.95"
+}
+
+material "Stage/Denim" : BBFx/Matter
+{
+	set $color "0.11 0.14 0.21 1"
+	set $roughness "0.95"
+}
+
+material "Stage/Shirt" : BBFx/Matter
+{
+	set $color "0.36 0.36 0.38 1"
+	set $roughness "0.95"
+}
+
+material "Stage/Dress" : BBFx/Matter
+{
+	set $color "0.50 0.09 0.13 1"
+	set $roughness "0.85"
+}
+
+material "Stage/Skin" : BBFx/Matter
+{
+	set $color "0.70 0.52 0.43 1"
+	set $roughness "0.6"
+}
+
+material "Stage/Hair" : BBFx/Matter
+{
+	set $color "0.13 0.09 0.07 1"
+	set $roughness "0.6"
+}
+
+// Loudspeaker cloth
+material "Stage/Grille" : BBFx/Matter
+{
+	set $color "0.085 0.085 0.09 1"
+	set $roughness "0.95"
+}
+
+// Cymbals
+material "Stage/Brass" : BBFx/Matter
+{
+	set $color "0.95 0.74 0.36 1"
+	set $metal "1"
+	set $roughness "0.24"
+}
+
+// The wrap of a drum, the body of a guitar
+material "Stage/Shell" : BBFx/Matter
+{
+	set $color "0.42 0.05 0.06 1"
+	set $roughness "0.3"
+	set $varnish "1"
+}
+
+material "Stage/Drumhead" : BBFx/Matter
+{
+	set $color "0.66 0.65 0.61 1"
+	set $roughness "0.6"
+}
+
+material "Stage/Keys" : BBFx/Matter
+{
+	set $color "0.92 0.91 0.88 1"
+	set $roughness "0.25"
+}
+
+// The small screens of consoles and lights
+material "Stage/Screen" : BBFx/Matter
+{
+	set $color "0.03 0.05 0.08 1"
+	set $roughness "0.15"
+	set $glow "0.25 0.65 1 0.35"
+}

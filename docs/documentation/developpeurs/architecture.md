@@ -17,22 +17,23 @@ Les chemins partent de la racine du dépôt, `bbfx-revival`.
 | `src/core` | Graphe, nœuds de base, réglages, temps (`Transport`), partition (`Score`), emplacements des fichiers. |
 | `src/fx` | Déformations, shaders, textures, effets d'image. |
 | `src/audio`, `src/video`, `src/media` | Morceau et micro, vidéo Theora, images et objets d'autres formats. |
-| `src/input`, `src/midi`, `src/osc`, `src/network` | Manettes, MIDI, OSC, Art-Net, commandes à distance, deux BBFx ensemble. |
+| `src/input`, `src/midi`, `src/osc`, `src/network` | Manettes, MIDI, OSC, commandes à distance, deux BBFx ensemble. |
+| `src/light` | La lumière de scène, sans rien dessiner : fiches d'appareils, canaux, univers, envoi et réception (Art-Net, sACN), pupitre. |
 | `src/timing` | Tempo et horloge. |
 | `src/mcp` | `bbfx-mcp`, le petit programme qui relie BBFx à un programme d'IA. |
 | `src/record` | Prises enregistrées et export des images. |
 | `src/procedural` | Bruits, formes, fractales. |
 | `src/plugin` | Plugins et leur espace fermé. |
 | `src/bindings` | Ce que Lua voit du C++. |
-| `src/studio` | L'application : `panels`, `nodes`, `commands`, `project`, `viewport`, `dialogs`, `gallery`, `render` pour la lumière, les matières et le halo, et `assistant`. |
+| `src/studio` | L'application : `panels`, `nodes`, `commands`, `project`, `viewport`, `dialogs`, `gallery`, `render` pour la lumière, les appareils, les matières et le halo, et `assistant`. |
 | `src/studio/Studio*.cpp` | `StudioApp`, un sujet par fichier : `StudioApp.cpp` (démarrage, boucle, raccourcis), `StudioProject.cpp` (ouvrir, enregistrer, récupérer), `StudioNodeTypes.cpp` (les types de nœuds), `StudioDialogs.cpp` (les fenêtres), `StudioTests.cpp` (les essais d'interface). |
 | `src/studio/Debugger.cpp`, `Autotest.cpp` | Les commandes `dbg`, et la suite interne `dbg.test()`. |
 | `lua` | Les scripts. **C'est ici qu'on les modifie** : la compilation les copie à côté du programme. |
 | `lua/tests` | Les essais du Studio. |
-| `tests` | Les essais du moteur seul et de la commande locale. |
-| `resources` | Objets, matières, textures, shaders, particules, vidéos. `resources/pack` contient les morceaux, les polices, les lieux et les aperçus ; `resources/LICENSES.md` nomme chaque fichier et sa licence. |
+| `tests` | Les essais du moteur seul et de la commande locale, la recette de Linux, le contrôle du pont, et de faux partenaires : un programme d'IA, un service, un boîtier de lumière. |
+| `resources` | Objets, matières, textures, shaders, particules, vidéos. `resources/fixtures` contient les fiches d'appareils. `resources/pack` contient les morceaux, les polices, les lieux, la scène et les aperçus ; `resources/LICENSES.md` nomme chaque fichier et sa licence. |
 | `resources/lang` | Les traductions : un fichier par langue. |
-| `tools` | Fabrication des musiques, des aperçus et du catalogue, contrôle des traductions. |
+| `tools` | Fabrication des musiques, des objets, des fiches, des aperçus et du catalogue ; contrôle des traductions. |
 | `data` | Mappings MIDI et scène de secours. |
 
 ## Une image, pas à pas
@@ -42,7 +43,8 @@ La boucle est dans `StudioApp::run` :
 1. les actions en attente, celles qui changent le graphe ;
 2. le clavier, la souris, les manettes, le MIDI ;
 3. l'horloge avance, sur le morceau s'il joue ; la partition lance ses scènes et ses tops, puis les pistes de la timeline donnent leurs valeurs ;
-4. le graphe est calculé, chaque nœud une fois, dans l'ordre des liens. Les nœuds d'une scène endormie sont sautés ;
+4. le graphe est calculé, chaque nœud une fois, dans l'ordre des liens. Les nœuds d'une scène endormie sont sautés.
+   Les univers DMX sont vidés juste avant ce calcul. Juste après, le pupitre s'applique et les canaux partent vers les boîtiers, si l'envoi est ouvert ;
 5. les scènes visibles sont dessinées, puis envoyées aux sorties et à l'export ;
 6. le réseau, le tempo et les plugins ;
 7. l'interface est dessinée.
@@ -74,11 +76,57 @@ Tout nœud a une entrée `enabled`. À 0, il n'est plus calculé et retire son e
 | `Preload`, `ClipOpening` | Lisent images et vidéos à côté, pour que l'image ne s'arrête pas. |
 | `ShowExporter` | L'export, image par image. |
 
+## La lumière de scène
+
+Un `FixtureNode` porte un groupe d'appareils du même modèle. Une seule valeur, calculée une fois par image, va à la fois à l'image et au câble : ce que tu vois est ce que reçoit l'appareil.
+
+```
+fiche + entrées + couches  →  état de chaque appareil  →  image  (StageField, FixtureBodies)
+                                                       →  canaux (FixtureSignal → DmxUniverses → DmxSender)
+```
+
+### Dans `src/light`
+
+| Classe | Rôle |
+|---|---|
+| `FixtureProfile` | Une [fiche d'appareil](../reference/format-fiche.md) : son corps, son faisceau, ses cellules, ses modes. |
+| `FixtureLibrary` | Les fiches de BBFx, les tiennes et celles du projet. La liste se lit dans un autre fil. |
+| `FixtureImport`, `QlcImport`, `GdtfImport` | Lisent les fiches de l'Open Fixture Library, de QLC+ et des fabricants. `ZipBox` lit l'archive en mémoire. |
+| `LampLayout` | La place des appareils : ligne, cercle, grille, arche, mur. |
+| `LightLayer`, `LightBlend` | Une couche : ce qu'un motif, une image ou un groupe fait aux cellules. |
+| `FixtureSignal` | Passe d'un état à des canaux, et de canaux à un état. |
+| `DmxUniverses` | Les canaux de cette image. Sur un même canal d'intensité, la valeur la plus haute gagne. |
+| `Desk` | Le pupitre : **Général**, **Noir**, **Figer**, **Plein feu**, limite d'éclats, envoi ouvert ou non. |
+| `DmxSender` | Envoie, dans son propre fil, 40 fois par seconde au plus. |
+| `DmxReceiver` | Écoute, retient chaque source, cherche les boîtiers. |
+| `DmxTape`, `DmxRecorder` | Le show d'une console, enregistré et rejoué. |
+
+### Dans `src/studio`
+
+| Classe | Rôle |
+|---|---|
+| `StageField` | Dessine les appareils en nombre. La vue est coupée en 32 × 18 × 16 cases, et chaque point de l'image ne lit que les lampes de sa case. Il ajoute les faisceaux dans la brume, les ombres et les reflets. |
+| `FixtureBodies` | Dessine les corps. Une pièce se dessine en une seule fois, quel que soit le nombre d'appareils. |
+| `LitGroup` | Les groupes d'appareils reliés à une même couche, vus comme un seul ensemble : une vague les traverse tous. |
+| `LightConsent` | L'accord d'envoi, par projet et par ordinateur. |
+| `LightRig`, `LightLooks` | Les états lumineux, leur fondu, les gestes du pupitre, et la partie `rig` du projet. |
+| `LightPatch` | Les adresses, les conflits, la feuille de patch. |
+| `LightsPanel`, `LightDeskBar` | Le panneau **Lumières**, et le pupitre du mode Performance. |
+
+### Les règles de la lumière
+
+- Un mètre vaut 20 unités : `light::kMetre`.
+- `StageField` demande le rendu à grande dynamique. Sans appareil dans la scène, aucun de ses programmes ne tourne.
+- Les univers sont vides au début de chaque image : ce que plus personne n'écrit revient au repos.
+- Un nœud n'envoie jamais lui-même. Il écrit dans `DmxUniverses`, et `Desk` décide.
+- Rien ne lit l'horloge de l'ordinateur : deux exports de la même partie donnent les mêmes images.
+- Un nœud qui éclaire des appareils hérite de `light::LightLayer` : voir [une couche de lumière](ecrire-noeud.md#une-couche-de-lumière).
+
 ## L'assistant
 
 | Classe | Rôle |
 |---|---|
-| `Tools`, `Catalogue` | Les 45 outils : leur nom, leur aide, ce qu'ils acceptent. Un seul catalogue pour tous. |
+| `Tools`, `Catalogue` | Les 52 outils : leur nom, leur aide, ce qu'ils acceptent. Un seul catalogue pour tous. |
 | `Channel` | La liaison locale, fermée aux autres ordinateurs. Chaque outil s'exécute entre deux images. |
 | `Bridge`, dans `src/mcp` | Le protocole MCP. Il ne sait rien de BBFx : il demande la liste des outils et transmet. |
 | `Provider`, `Programs` | Lance Claude Code ou Codex, sans leurs propres outils, et lit leur réponse. |

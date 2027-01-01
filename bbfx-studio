@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Lanceur de BBFx Studio, sous Linux et dans Git Bash : même usage que bbfx-studio.ps1.
 #
-#   ./bbfx-studio mon.bbfx-project
-#   ./bbfx-studio --show ignition
-#   ./bbfx-studio -r --build            # version Release, compilée avant
+#   bash bbfx-studio mon.bbfx-project
+#   bash bbfx-studio --show ignition
+#   bash bbfx-studio -r --build            # version Release, compilée avant
 exec bash "$(dirname "${BASH_SOURCE[0]}")/tools/launch.sh" bbfx-studio "$@"

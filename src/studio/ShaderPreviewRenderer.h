@@ -54,6 +54,7 @@ private:
     /// Returns the material name, or "" if compilation/loading failed.
     std::string buildShaderMaterial(const std::string& fragFile, const std::string& vertFile);
     std::map<std::string, std::string> mShaderMaterials;  // fragFile -> built material name ("" = failed)
+    std::map<std::string, float> mSpeeds;       // vitesse d'office d'un shader, par matière d'aperçu
 
     Ogre::Root* mRoot = nullptr;
     Ogre::SceneManager* mSceneMgr = nullptr;

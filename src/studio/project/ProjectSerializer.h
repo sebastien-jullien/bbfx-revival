@@ -58,6 +58,7 @@ public:
         nlohmann::json outputsJson;                                 // nul si le projet n'en dit rien
         nlohmann::json musicJson, scoreJson;                        // nuls sans morceau, sans partition
         nlohmann::json renderJson;                                  // nul pour l'image classique de la 3.5
+        nlohmann::json rigJson;                                     // nul sans rien à garder du parc de lumière (LightRig)
         nlohmann::json extraJson = nlohmann::json::object();        // surfaceMap, camera, effectRack…
     };
 
@@ -107,6 +108,8 @@ public:
     /// Éléments que la dernière ouverture n'a pas pu rétablir.
     const std::vector<std::string>& problems() const { return mProblems; }
     void addProblem(std::string problem);
+    /// Ce qui commence ainsi est réparé.
+    void forgetProblems(const std::string& start) { std::erase_if(mProblems, [&](const std::string& one) { return one.starts_with(start); }); }
 
 private:
     nlohmann::json buildDocument(const ProjectState& state) const;

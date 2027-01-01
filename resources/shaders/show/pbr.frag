@@ -55,6 +55,9 @@ flat in vec2 vBand;                     // from where to where this slice keeps 
 in float vHigh;
 uniform vec4 flatColor;                 // w: 1, this very colour, without any light
 #endif
+#ifdef THIN
+in vec2 vThin;                          // tubes of a truss: part of the point they cover; 1 where they are wide enough to look round
+#endif
 #if defined(TUNNEL) || defined(WORLD)
 #include <old_mist.glsl>
 #endif
@@ -243,6 +246,10 @@ void main() {
     s.view = normalize(uEye.xyz - vPlace);
     vec3 n = outward;
     s.metal = metal; s.rough = roughness; s.hidden = 1.0;
+#ifdef THIN
+    base.a *= vThin.x;
+    s.rough = mix(1.0, s.rough, vThin.y);                  // seen in one point, a tube shows all its sides at once: no spark
+#endif
     if (pictures.z > 0.0) { vec3 c = texture(partsTex, uv).rgb; s.hidden = mix(1.0, c.r, occlusion); s.rough *= c.g; s.metal *= c.b; }
     if (pictures.y > 0.0) {
         vec3 r = texture(reliefTex, uv).xyz * 2.0 - 1.0;      // green goes up the picture, as in glTF

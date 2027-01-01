@@ -1,6 +1,9 @@
 #include "PortRef.h"
+#include "ParamSpec.h"
 
 #include "Animator.h"
+
+#include <string_view>
 
 namespace bbfx {
 
@@ -73,9 +76,12 @@ void renameNodeInAction(std::string& action, const std::string& from, const std:
             action = kind + to;
             return;
         }
+    // Deux noms peuvent commencer pareil (« Torus », « Torus.001 ») : le graphe, où le nœud porte déjà son nouveau nom, dit lequel est nommé.
+    const auto known = [&](const PortRef& ref) { return existsInGraph({ref.node == from ? to : ref.node, ref.port}); };
     for (const std::string_view kind : {"set_param:", "reset:"})
         if (action.starts_with(std::string(kind) + from + ".")) {
-            action.replace(kind.size(), from.size(), to);
+            const auto named = action.substr(kind.size(), action.rfind('=') - kind.size());      // sans la valeur, s'il y en a une
+            if (PortRef::split(named, known).node == from) action.replace(kind.size(), from.size(), to);
             return;
         }
 }
@@ -100,6 +106,15 @@ void PortFade::start(const PortValues& target, float beats, float late) {
     advance(late);
 }
 
+bool isChoice(const PortRef& ref) {
+    auto* animator = Animator::instance();
+    const auto* node = animator ? animator->getRegisteredNode(ref.node) : nullptr;
+    const auto* spec = node ? node->getParamSpec() : nullptr;
+    const auto* param = spec ? spec->getParam(ref.port) : nullptr;
+    const auto* port = findInput(ref);
+    return (param && param->type == ParamType::ENUM) || (port && port->isChoice());
+}
+
 void PortFade::advance(float beats) {
     if (mTarget.empty()) return;
     mDone += beats;
@@ -110,7 +125,10 @@ void PortFade::advance(float beats) {
     }
     const float part = mDone / mBeats;
     for (const auto& [ref, from] : mFrom)
-        if (auto* port = findInput(ref)) port->setValue(from + (mTarget.at(ref) - from) * part);
+        if (auto* port = findInput(ref)) {
+            const float to = mTarget.at(ref);
+            port->setValue(isChoice(ref) ? (part < 0.5f ? from : to) : from + (to - from) * part);
+        }
 }
 
 } // namespace bbfx

@@ -26,7 +26,9 @@ CommandPalette::CommandPalette() {
     mStaticCommands.push_back({trLater("Refresh Community Index"),
                                trLater("Re-fetch the GitHub index.json"),
                                []() {
-        CommunityIndex::instance().refresh([](bool) {});
+        CommunityIndex::instance().refresh([](bool ok) {
+            if (!ok) ToastSystem::instance().toast(trWith("Community index load failed: {}", CommunityIndex::instance().lastError()), ToastSeverity::Error, 6.0f);
+        });
         ToastSystem::instance().toast(tr("Refreshing community index..."),
                                         ToastSeverity::Info, 2.0f);
     }});
@@ -58,8 +60,15 @@ std::vector<const CommandPalette::Command*> CommandPalette::find(const std::stri
     for (const auto* list : {&mStaticCommands, &mDynamicCommands})
         for (const auto& command : *list)
             if (std::all_of(words.begin(), words.end(), [&](const auto& word) {
-                    return containsText(command.label, word) || containsText(command.text(), word) || containsText(command.detail, word); }))
+                    return containsText(command.label, word) || containsText(command.text(), word) || containsText(command.detail, word) || containsText(tr(command.detail), word); }))
                 found.push_back(&command);
+    if (words.empty()) return found;
+    // D'abord ce dont le nom contient ce qui est tapé, puis le nom le plus court : « light » donne LightNode avant LightGroupNode.
+    const auto far = [&](const Command* command) {
+        const auto inName = [&](const auto& word) { return containsText(command->label, word) || containsText(command->text(), word); };
+        return std::pair{!std::all_of(words.begin(), words.end(), inName), command->label.size()};
+    };
+    std::stable_sort(found.begin(), found.end(), [&](const auto* one, const auto* two) { return far(one) < far(two); });
     return found;
 }
 
@@ -79,14 +88,14 @@ void CommandPalette::rebuildDynamicCommands() {
             mDynamicCommands.push_back({
                 "Enable " + name,
                 std::string(tr(toString(p->state))) + " -> " + tr("ENABLED"),
-                [id]() { PluginManager::instance().enable(id); },
+                [id] { PluginInstall::later([id] { PluginManager::instance().enable(id); }); },
                 trWith("Enable {}", name)
             });
         } else {
             mDynamicCommands.push_back({
                 "Disable " + name,
                 std::string(tr("ENABLED")) + " -> " + tr("DISABLED"),
-                [id]() { PluginManager::instance().disable(id); },
+                [id] { PluginInstall::later([id] { PluginManager::instance().disable(id); }); },
                 trWith("Disable {}", name)
             });
         }
@@ -115,7 +124,7 @@ void CommandPalette::rebuildDynamicCommands() {
 void CommandPalette::draw() {
     if (!mOpen) return;
     static const char* kTitle = trLater("Command Palette##bbfx_palette");
-    if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+    if (!openQuestion(kTitle)) return;
 
     // Big central modal.
     auto* vp = ImGui::GetMainViewport();
@@ -129,7 +138,8 @@ void CommandPalette::draw() {
 
         const auto visible = find(mSearch);
 
-        ImGui::SetKeyboardFocusHere();
+        // La saisie a le clavier, sauf pendant un clic : une ligne ne répond qu'au relâchement.
+        if (!ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##cp_search", tr("> Type a command"),
                                  mSearch, sizeof(mSearch));

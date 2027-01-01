@@ -1,6 +1,9 @@
 #include "LuaJson.h"
 
 #include <cctype>
+#include <cstdint>
+#include <limits>
+#include <stdexcept>
 
 #include <sol/sol.hpp>
 
@@ -44,9 +47,14 @@ std::string quoted(const std::string& text) {
     return out + "\"";
 }
 
+/// Un projet entier a une dizaine d'étages ; sans limite, un texte ou une table sans fin arrêterait le programme.
+void notTooDeep(int depth) {
+    if (depth > 100) throw std::runtime_error("this table contains itself, or is nested too deeply");
+}
+
 } // namespace
 
-json luaToJson(const sol::object& value) {
+json luaToJson(const sol::object& value, int depth) {
     switch (value.get_type()) {
         case sol::type::boolean: return value.as<bool>();
         case sol::type::string:  return value.as<std::string>();
@@ -56,6 +64,7 @@ json luaToJson(const sol::object& value) {
         case sol::type::table:   break;
         default:                 return nullptr;
     }
+    notTooDeep(depth);
     const sol::table table = value.as<sol::table>();
     size_t count = 0;
     bool list = true;
@@ -65,28 +74,32 @@ json luaToJson(const sol::object& value) {
     }
     if (list && count == table.size()) {
         json out = json::array();
-        for (size_t i = 1; i <= count; ++i) out.push_back(luaToJson(table[i]));
+        for (size_t i = 1; i <= count; ++i) out.push_back(luaToJson(table[i], depth + 1));
         return out;
     }
     json out = json::object();
     for (const auto& [key, item] : table) {
-        if (key.get_type() == sol::type::string) out[key.as<std::string>()] = luaToJson(item);
-        else if (key.get_type() == sol::type::number && isInteger(key)) out[std::to_string(key.as<int64_t>())] = luaToJson(item);
+        if (key.get_type() == sol::type::string) out[key.as<std::string>()] = luaToJson(item, depth + 1);
+        else if (key.get_type() == sol::type::number && isInteger(key)) out[std::to_string(key.as<int64_t>())] = luaToJson(item, depth + 1);
     }
     return out;
 }
 
-sol::object jsonToLua(sol::state_view lua, const json& value) {
+sol::object jsonToLua(sol::state_view lua, const json& value, int depth) {
     if (value.is_boolean())        return sol::make_object(lua, value.get<bool>());
+    // Au-delà de ce qu'un entier de Lua peut tenir : un nombre à virgule, plutôt qu'un nombre négatif.
+    if (value.is_number_unsigned() && value.get<std::uint64_t>() > static_cast<std::uint64_t>((std::numeric_limits<std::int64_t>::max)()))
+        return sol::make_object(lua, value.get<double>());
     if (value.is_number_integer()) return sol::make_object(lua, value.get<int64_t>());
     if (value.is_number())         return sol::make_object(lua, value.get<double>());
     if (value.is_string())         return sol::make_object(lua, value.get<std::string>());
     if (!value.is_structured())    return sol::make_object(lua, sol::lua_nil);
+    notTooDeep(depth);
     sol::table table = lua.create_table();
     if (value.is_array())
-        for (size_t i = 0; i < value.size(); ++i) table[i + 1] = jsonToLua(lua, value[i]);
+        for (size_t i = 0; i < value.size(); ++i) table[i + 1] = jsonToLua(lua, value[i], depth + 1);
     else
-        for (const auto& [key, item] : value.items()) table[key] = jsonToLua(lua, item);
+        for (const auto& [key, item] : value.items()) table[key] = jsonToLua(lua, item, depth + 1);
     return table;
 }
 

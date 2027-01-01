@@ -16,6 +16,7 @@ public:
 private:
     ParamSpec mSpec;
     std::map<std::string, float> mSeen;      // dernière valeur de chaque commande
+    bool mFirst = true;                      // aucune image n'est encore passée
     bool changed(const char* input, float& value);
 };
 

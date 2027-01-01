@@ -9,28 +9,25 @@ namespace bbfx {
 AutomationEngine::AutomationEngine(AutomationData* data)
     : mData(data) {}
 
-void AutomationEngine::evaluate(float currentBeat, Animator* animator) {
+void AutomationEngine::evaluate(float currentBeat, Animator* animator, bool onlyChanges) {
     if (!mEnabled || !mData || !animator) return;
 
-    for (const auto& lane : mData->lanes) {
-        if (lane.muted) continue;
-        if (lane.nodeName.empty() || lane.portName.empty()) continue;
-        if (lane.keyframes.empty()) continue;
+    // De deux pistes sur la même entrée, la dernière l'emporte.
+    std::map<std::pair<std::string, std::string>, float> given;
+    for (const auto& lane : mData->lanes)
+        if (!lane.muted && !lane.nodeName.empty() && !lane.portName.empty() && !lane.keyframes.empty())
+            given[{lane.nodeName, lane.portName}] = mData->evaluate(lane, currentBeat);
 
-        auto* node = animator->getRegisteredNode(lane.nodeName);
+    for (const auto& [target, value] : given) {
+        const auto before = mGiven.find(target);
+        if (onlyChanges && (!mStarted || (before != mGiven.end() && before->second == value))) continue;
+        // Un nœud éteint reçoit aussi ses valeurs : rallumé par une piste, il se montre tout de suite à sa place.
+        const auto* node = animator->getRegisteredNode(target.first);
         if (!node) continue;
-        // Node figé (port `enabled` < 0.5) : ne pas piloter ses autres ports (sans
-        // effet tant qu'il est off) — mais on autorise l'automation du port `enabled`
-        // lui-même pour pouvoir le réactiver depuis la timeline.
-        if (!node->isEnabled() && lane.portName != "enabled") continue;
-
-        auto& inputs = node->getInputs();
-        auto it = inputs.find(lane.portName);
-        if (it == inputs.end()) continue;
-
-        float value = mData->evaluate(lane, currentBeat);
-        it->second->setValue(value);
+        if (const auto it = node->getInputs().find(target.second); it != node->getInputs().end()) it->second->setValue(value);
     }
+    mGiven = std::move(given);
+    mStarted = true;
 }
 
 } // namespace bbfx

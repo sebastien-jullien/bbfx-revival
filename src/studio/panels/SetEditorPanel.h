@@ -4,6 +4,7 @@
 
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -21,6 +22,7 @@ public:
         std::string transition = "cut";  // cut, crossfade, fade_in, fade_out : passage au suivant
         int transitionBeats = 4;
         std::string notes;
+        int key = 0;                     // identité de la ligne à l'écran, jamais enregistrée
     };
 
     /// Ce que le panneau demande au Studio.
@@ -54,7 +56,7 @@ public:
     void fromJson(const nlohmann::json& set);
     bool saveSet(const std::string& path) const;
     bool loadSet(const std::string& path);
-    /// Fichier où la liste est gardée d'un lancement à l'autre ; relu tout de suite s'il existe.
+    /// Fichier où la liste est gardée d'un lancement à l'autre ; relu tout de suite s'il existe, mis de côté s'il est illisible.
     void keepIn(const std::string& path);
 
 private:
@@ -64,10 +66,14 @@ private:
     void enter(int index, const std::string& transition, int beats);
     void renderSegment(int index);
     void keep();
+    /// Remplace la liste par celle d'un fichier, ou dit pourquoi non.
+    void openList(const std::string& path);
+    std::string textOf(int indent = -1) const;
 
     Host mHost;
     std::vector<Segment> mSegments;
     std::string mKeptPath, mKept;
+    std::string mOnDisk, mAsked;        ///< la liste telle qu'un fichier choisi la garde ; celui qu'on demande à ouvrir
     int mCurrent = 0;
     bool mPlaying = false;
     double mElapsed = 0.0;      // battements passés dans le segment
@@ -76,6 +82,9 @@ private:
     double mArrival = 0.0, mArrived = 0.0;   // longueur de l'arrivée en fondu, et ce qui en est passé
     bool mArriveFromBlack = false;
     int mWait = 0;              // images laissées à la nouvelle scène pour se poser
+    int mLastKey = 0;
+    int mDragged = 0;           // ligne déplacée par l'appui en cours : la lâcher ne l'ouvre pas
+    std::pair<int, int> mSwap{-1, -1};      // deux lignes à échanger, une fois la liste dessinée
 };
 
 } // namespace bbfx

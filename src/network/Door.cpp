@@ -1,6 +1,9 @@
 #include "Door.h"
 #include "Secret.h"
+#include "../core/Language.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <sstream>
 
 namespace bbfx {
@@ -201,6 +204,15 @@ std::string Door::sessionKey(int client) const {
     return it == mLines.end() ? "" : it->second.getKey();
 }
 
+std::string spokenRefusal(const std::string& why) {
+    int seconds = 0, tries = 0;
+    if (std::sscanf(why.c_str(), "blocked for %d s after %d wrong keys", &seconds, &tries) == 2) return trWith("blocked for {} s after {} wrong keys", seconds, tries);
+    for (const char* one : {trLater("wrong key"), trLater("unknown key"), trLater("unknown connection"), trLater("a line was not signed"),
+                            trLater("a key is needed first"), trLater("the other side does not know the key"), trLater("unexpected answer")})
+        if (why == one) return tr(one);
+    return why;
+}
+
 // ── Visiteur ────────────────────────────────────────────────────────────────
 
 std::optional<Visitor::Greeting> Visitor::parse(const std::string& line) {
@@ -209,8 +221,8 @@ std::optional<Visitor::Greeting> Visitor::parse(const std::string& line) {
     const auto salt = secret::unhex(parts[3]);
     if (!salt) return std::nullopt;
     Greeting greeting{parts[1], parts[2], *salt, parts[5], parts.size() > 6 ? parts[6] : "", static_cast<unsigned>(std::strtoul(parts[4].c_str(), nullptr, 10))};
-    // Un serveur qui demanderait des milliards de tours bloquerait le visiteur.
-    if (greeting.rounds == 0 || greeting.rounds > 1000000) return std::nullopt;
+    // Le calcul se fait dans le fil de l'image : un serveur qui demanderait bien plus de tours que BBFx la bloquerait.
+    if (greeting.rounds == 0 || greeting.rounds > 4 * DoorLock::kRounds) return std::nullopt;
     return greeting;
 }
 

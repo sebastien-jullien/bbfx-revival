@@ -25,6 +25,8 @@ public:
     static void setBounded(bool on);
 private:
     void resolveTarget();
+    /// Montre ou cache les particules, selon ce nœud et l'objet qui les porte.
+    void showNow();
     /// Retient ce que dit le modèle, à rendre quand une entrée revient à -1.
     void rememberTemplate();
     /// Montre les couleurs voulues par le modèle de particules.
@@ -42,7 +44,7 @@ private:
     Ogre::ColourValue mOverrideColour = Ogre::ColourValue::White;
     float mPrevSize = -1.0f;
     float mPrevVelocity = -1.0f;
-    float mPrevLifetime = -1.0f;
+    float mPrevLifetime = -999.0f;
     // Original template values for multiplier mode
     float mOrigWidth = 1.0f, mOrigHeight = 1.0f;
     float mOrigVelMin = 50.0f, mOrigVelMax = 150.0f;

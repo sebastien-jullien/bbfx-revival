@@ -4,6 +4,7 @@
 #include "../core/PrimitiveNodes.h"
 #include "../core/Stage.h"
 #include "../plugin/PluginRegistry.h"
+#include "../core/LuaAnimationNode.h"
 
 #include <iostream>
 #include <utility>
@@ -99,7 +100,8 @@ AnimationNode* NodeTypeRegistry::create(const std::string& typeName,
     if (!node) return nullptr;
     if (auto* luaNode = dynamic_cast<LuaAnimationNode*>(node)) {
         luaNode->setTypeName(typeName);
-        luaNode->setScripted(false);
+        // Son code n'est pas dans le projet : la marque reste, pour le redire à chaque ouverture.
+        luaNode->setScripted(saved.is_object() && saved.contains("scripted") && saved["scripted"].is_boolean() && saved["scripted"].get<bool>());
     }
     if (saved.is_object() && saved.contains("params") && node->getParamSpec()) {
         node->getParamSpec()->fromJson(saved["params"]);

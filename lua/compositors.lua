@@ -1,7 +1,8 @@
 -- compositors.lua — BBFx v2.3 Compositor Manager Wrapper
 
 Compositor = {
-    active = {}
+    active = {},
+    added = {}      -- dans la chaîne, allumé ou non
 }
 
 -- Get the main viewport
@@ -13,9 +14,9 @@ end
 function Compositor.add(name)
     local vp = getViewport()
     local mgr = Ogre.CompositorManager.getSingleton()
-    mgr:addCompositor(vp, name)
+    if not Compositor.added[name] then mgr:addCompositor(vp, name) end
     mgr:setCompositorEnabled(vp, name, true)
-    Compositor.active[name] = true
+    Compositor.active[name], Compositor.added[name] = true, true
     print("[compositor] Added: " .. name)
 end
 
@@ -25,7 +26,7 @@ function Compositor.remove(name)
     local mgr = Ogre.CompositorManager.getSingleton()
     mgr:setCompositorEnabled(vp, name, false)
     mgr:removeCompositor(vp, name)
-    Compositor.active[name] = nil
+    Compositor.active[name], Compositor.added[name] = nil, nil
     print("[compositor] Removed: " .. name)
 end
 
@@ -38,10 +39,9 @@ function Compositor.toggle(name)
         Compositor.active[name] = nil
         print("[compositor] Disabled: " .. name)
     else
-        -- Add if not already in chain
-        mgr:addCompositor(vp, name)
+        if not Compositor.added[name] then mgr:addCompositor(vp, name) end
         mgr:setCompositorEnabled(vp, name, true)
-        Compositor.active[name] = true
+        Compositor.active[name], Compositor.added[name] = true, true
         print("[compositor] Enabled: " .. name)
     end
 end

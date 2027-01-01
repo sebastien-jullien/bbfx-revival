@@ -42,9 +42,9 @@ JoystickRouterNode::JoystickRouterNode(const std::string& name)
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
     setPortTooltip("gamepad",     "Entity-link to a GamepadNode. Pulls button/axis state via portNameForButton/Axis.");
-    setPortTooltip("button",      "Direct override of the gating button (0..1). Bypasses gamepad when set.");
-    setPortTooltip("axis",        "Direct override of the routed axis value (-1..1).");
-    setPortTooltip("gated_value", "In hold_gate (= scroll_gate alias 2006) mode: axis value while button held. In trigger modes: pulse on edge.");
+    setPortTooltip("button",      "The gating button (0..1), used when no gamepad is linked.");
+    setPortTooltip("axis",        "The routed axis (-1..1), used when no gamepad is linked.");
+    setPortTooltip("gated_value", "In hold_gate (= scroll_gate alias 2006) mode: axis value while button held. 0 in trigger modes.");
     setPortTooltip("trigger",     "Pulses 1.0 for one frame on press_trigger rising edge (otherwise 0).");
     setPortTooltip("toggled",     "Toggled state (toggle mode): flips between 0 and 1 on each press.");
 }

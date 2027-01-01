@@ -68,6 +68,8 @@ public:
     int addZone(const std::string& name, float x, float y, float w, float h);
     /// Remove a zone by id.
     void removeZone(int id);
+    /// Remet une zone retirée, sous son numéro et à sa place ; elle n'est reliée à aucune sortie.
+    void putBack(Zone zone);
     /// Clear all zones.
     void clear();
 

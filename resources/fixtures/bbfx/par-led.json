@@ -1,0 +1,47 @@
+{
+  "id": "bbfx/par-led",
+  "maker": "BBFx",
+  "model": "LED Par",
+  "kind": "par",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.31, 0.326, 0.25],
+  "weight": 4.2,
+  "watts": 150,
+  "beam": {"angle": [10, 45], "softness": 0.6, "lens": 0.108, "lumens": 4200, "temperature": 6500},
+  "body": {
+    "base": "stage_par_led_base.mesh",
+    "yoke": "stage_par_led_yoke.mesh",
+    "head": "stage_par_led_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.2,
+    "lens_drop": 0.076
+  },
+  "modes": [
+    {
+      "name": "8 channels",
+      "channels": [
+        "dimmer",
+        "red",
+        "green",
+        "blue",
+        "white",
+        {"does": "strobe", "ranges": [{"dmx": [0, 7], "is": "open"}, {"dmx": [8, 255], "is": "flashes", "value": [1, 20]}]},
+        "zoom",
+        {"does": "effect", "label": "Color macros"}
+      ]
+    },
+    {"name": "4 channels", "channels": ["red", "green", "blue", "white"]},
+    {
+      "name": "12 channels",
+      "channels": [
+        "dimmer 16",
+        "red 16",
+        "green 16",
+        "blue 16",
+        "white 16",
+        {"does": "strobe", "ranges": [{"dmx": [0, 7], "is": "open"}, {"dmx": [8, 255], "is": "flashes", "value": [1, 20]}]},
+        "zoom"
+      ]
+    }
+  ]
+}

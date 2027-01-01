@@ -1,24 +1,12 @@
 #pragma once
 #include <imgui.h>
-#include <map>
-#include <string>
 
 namespace bbfx {
 
 /// Rich tooltip with hover delay and optional keyboard shortcut display.
 /// Usage: call after each interactive widget with IsItemHovered().
 inline void RichTooltip(const char* text, const char* shortcut = nullptr) {
-    if (!ImGui::IsItemHovered()) return;
-
-    // Simple timer based on hover duration
-    static std::map<ImGuiID, float> sHoverTimes;
-    ImGuiID id = ImGui::GetItemID();
-    float dt = ImGui::GetIO().DeltaTime;
-
-    auto& t = sHoverTimes[id];
-    t += dt;
-
-    if (t < 0.5f) return; // don't show until 0.5s hover
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) return;      // ImGui compte l'attente, et la reprend à chaque passage
 
     ImGui::BeginTooltip();
     ImGui::TextUnformatted(text);
@@ -27,11 +15,6 @@ inline void RichTooltip(const char* text, const char* shortcut = nullptr) {
         ImGui::TextDisabled("[%s]", shortcut);
     }
     ImGui::EndTooltip();
-
-    // Cleanup: remove stale entries periodically
-    if (sHoverTimes.size() > 200) {
-        sHoverTimes.clear();
-    }
 }
 
 } // namespace bbfx

@@ -25,7 +25,7 @@ Avant de fermer ou de changer de projet, BBFx demande quoi faire de tes changeme
 
 BBFx enregistre une copie de secours toutes les deux minutes environ, sans toucher à ton fichier. L'intervalle se règle dans **Fichier > Réglages...**, de 30 secondes à 10 minutes.
 
-Après une coupure, BBFx propose au démarrage **Récupérer** pour reprendre cette copie, ou **Ignorer**. Après **Récupérer**, enregistre : ton fichier n'est remplacé qu'à ce moment.
+Après une coupure, BBFx propose au démarrage **Récupérer** pour reprendre cette copie, ou **Ignorer**. Une copie laissée de côté reste dans **Fichier > Récupérer le travail**. Après **Récupérer**, enregistre : ton fichier n'est remplacé qu'à ce moment.
 
 ## Les fichiers liés
 

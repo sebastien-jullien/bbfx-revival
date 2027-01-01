@@ -139,7 +139,7 @@ void MaterialEditorPanel::renderPicture(MaterialLook& look, std::size_t index) {
         ImGui::Image(mThumbCache->getThumbnail(current), {24, 24});
         ImGui::SameLine();
     }
-    if (ImGui::Button(((current.empty() ? "(none)" : current) + "##pick").c_str(), {200, 0})) {
+    if (ImGui::Button(((current.empty() ? std::string(tr("(none)")) : current) + "###pick").c_str(), {200, 0})) {
         mSearch[0] = 0;
         ImGui::OpenPopup("pictures");
     }
@@ -204,10 +204,20 @@ void MaterialEditorPanel::renderCreation() {
     ImGui::Combo("##start", &mStart, (std::string(tr("Physical")) + '\0' + tr("Classic") + '\0' + tr("Copy of this one") + '\0').c_str());
     ImGui::SetItemTooltip(tr("What it starts from. The scene lights a physical material; a classic one suits projects from before 3.6."));
     ImGui::SameLine();
-    if (!ImGui::Button(trLabel("Create")) && !enter) return;
-    const std::string name = mNewName;
-    if (MaterialEdits::instance().create(name, mStart == 0 ? std::string(MaterialEdits::kPhysical) : mStart == 1 ? std::string() : mMaterialName)) {
-        setMaterial(name);
+    const bool nothingToCopy = mStart == 2 && mMaterialName.empty();
+    ImGui::BeginDisabled(nothingToCopy);
+    const bool asked = ImGui::Button(trLabel("Create"));
+    ImGui::EndDisabled();
+    if (nothingToCopy || (!asked && !enter)) return;
+    const std::string name = mNewName, from = mStart == 0 ? std::string(MaterialEdits::kPhysical) : mStart == 1 ? std::string() : mMaterialName;
+    if (!name.empty() && !Ogre::MaterialManager::getSingleton().resourceExists(name, Ogre::RGN_AUTODETECT)) {
+        CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Create the material {}", name),
+            [this, name, from] { if (MaterialEdits::instance().create(name, from)) setMaterial(name); },
+            [this, name, before = mMaterialName] {
+                MaterialEdits::instance().remove(name);
+                if (mRenderer) mRenderer->invalidate();     // son aperçu ne servira pas à une autre du même nom
+                setMaterial(before);
+            }));
         mNewName[0] = 0;
     } else {
         ToastSystem::instance().toast(name.empty() ? tr("Type a name first") : trWith("This name is already used: {}", name), ToastSeverity::Warning);

@@ -10,7 +10,7 @@ float rand(vec2 co) { return fract(sin(dot(co, vec2(12.9898, 78.233))) * 43758.5
 void main() {
     float bs = max(block_size, 4.0) / 512.0;
     vec2 block = floor(oUv0 / bs) * bs;
-    float r = rand(block + floor(time * 6.0));
+    float r = rand(block + mod(floor(time * 6.0), 1024.0));
     vec2 offset = vec2(0.0);
     if (r < intensity) {
         offset = (vec2(rand(block + 0.1), rand(block + 0.2)) - 0.5) * displacement;

@@ -1,8 +1,11 @@
 #include "AutomationData.h"
 #include <nlohmann/json.hpp>
 #include <algorithm>
-#include <cmath>
 #include <cassert>
+#include <cctype>
+#include <cmath>
+#include <iostream>
+#include <set>
 #include <utility>
 
 namespace bbfx {
@@ -21,12 +24,18 @@ const char* interpolationModeToString(InterpolationMode mode) {
     return "linear";
 }
 
-InterpolationMode interpolationModeFromString(const std::string& s) {
-    if (s == "step")     return InterpolationMode::Step;
-    if (s == "smooth")   return InterpolationMode::Smooth;
-    if (s == "ease_in")  return InterpolationMode::EaseIn;
-    if (s == "ease_out") return InterpolationMode::EaseOut;
-    if (s == "bezier")   return InterpolationMode::Bezier;
+InterpolationMode interpolationModeFromString(const std::string& given) {
+    std::string s;      // « ease_in », « ease-in » et « EaseIn » se lisent pareil
+    for (const char c : given)
+        if (std::isalpha(static_cast<unsigned char>(c))) s += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (s == "step")    return InterpolationMode::Step;
+    if (s == "smooth")  return InterpolationMode::Smooth;
+    if (s == "easein")  return InterpolationMode::EaseIn;
+    if (s == "easeout") return InterpolationMode::EaseOut;
+    if (s == "bezier")  return InterpolationMode::Bezier;
+    static std::set<std::string> told;
+    if (s != "linear" && told.insert(given).second)
+        std::cerr << "[Automation] unknown keyframe mode \"" << given << "\": linear is used" << std::endl;
     return InterpolationMode::Linear;
 }
 
@@ -85,15 +94,12 @@ static float interpolate(InterpolationMode mode, float prevVal, float nextVal, f
 float AutomationData::evaluate(const AutomationLane& lane, float beat) const {
     const auto& kfs = lane.keyframes;
     if (kfs.empty()) return 0.0f;
-    if (beat <= kfs.front().beat) return kfs.front().value;
+    if (beat < kfs.front().beat) return kfs.front().value;
     if (beat >= kfs.back().beat) return kfs.back().value;
 
-    // Binary search for the first keyframe with beat > target
-    auto it = std::lower_bound(kfs.begin(), kfs.end(), beat,
-        [](const Keyframe& kf, float b) { return kf.beat < b; });
-
-    if (it == kfs.begin()) return kfs.front().value;
-    if (it == kfs.end()) return kfs.back().value;
+    // La première clé après ce temps : celle qui tombe dessus compte déjà.
+    const auto it = std::upper_bound(kfs.begin(), kfs.end(), beat, [](float b, const Keyframe& kf) { return b < kf.beat; });
+    if (it == kfs.begin() || it == kfs.end()) return kfs.back().value;      // un temps impossible
 
     const Keyframe& next = *it;
     const Keyframe& prev = *(it - 1);
@@ -108,14 +114,18 @@ float AutomationData::evaluate(const AutomationLane& lane, float beat) const {
 // ── insertKeyframe ──────────────────────────────────────────────────────────
 
 int AutomationData::insertKeyframe(AutomationLane& lane, const Keyframe& kf) {
-    auto it = std::lower_bound(lane.keyframes.begin(), lane.keyframes.end(), kf.beat,
-        [](const Keyframe& k, float b) { return k.beat < b; });
+    const auto it = std::upper_bound(lane.keyframes.begin(), lane.keyframes.end(), kf.beat,
+        [](float b, const Keyframe& k) { return b < k.beat; });
     int idx = static_cast<int>(it - lane.keyframes.begin());
     lane.keyframes.insert(it, kf);
     lane.include(kf.value);
     assert(std::is_sorted(lane.keyframes.begin(), lane.keyframes.end(),
         [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; }));
     return idx;
+}
+
+void AutomationData::sort(std::vector<Keyframe>& keyframes) {
+    std::stable_sort(keyframes.begin(), keyframes.end(), [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; });
 }
 
 void AutomationData::thinTake(AutomationLane& lane, const std::vector<Keyframe>& before, float part) {
@@ -241,16 +251,21 @@ void AutomationData::fromJson(const nlohmann::json& j) {
                     kf.value = jKf.value("value", 0.0f);
                     kf.mode = interpolationModeFromString(jKf.value("mode", "linear"));
                     if (jKf.contains("tangentIn")) {
-                        kf.tangentInBeat = jKf["tangentIn"][0].get<float>();
-                        kf.tangentInValue = jKf["tangentIn"][1].get<float>();
+                        kf.tangentInBeat = jKf["tangentIn"].at(0).get<float>();
+                        kf.tangentInValue = jKf["tangentIn"].at(1).get<float>();
                     }
                     if (jKf.contains("tangentOut")) {
-                        kf.tangentOutBeat = jKf["tangentOut"][0].get<float>();
-                        kf.tangentOutValue = jKf["tangentOut"][1].get<float>();
+                        kf.tangentOutBeat = jKf["tangentOut"].at(0).get<float>();
+                        kf.tangentOutValue = jKf["tangentOut"].at(1).get<float>();
                     }
                     lane.keyframes.push_back(kf);
                 }
+                sort(lane.keyframes);       // un projet écrit à la main peut les donner dans le désordre
             }
+            // Deux pistes de même identifiant, ou sans : une prise enregistrée les mélangerait.
+            const auto taken = [&] { return lane.id.empty() || std::ranges::any_of(lanes, [&](const AutomationLane& l) { return l.id == lane.id; }); };
+            const std::string wanted = lane.id.empty() ? "lane" : lane.id;
+            for (int n = 2; taken(); ++n) lane.id = wanted + "#" + std::to_string(n);
             lanes.push_back(std::move(lane));
         }
     }

@@ -1,5 +1,5 @@
 -- profiler.lua — BBFx v2.8 Performance Profiling Overlay
--- Shows frame time, draw calls, triangles
+-- Shows frame time
 
 require 'helpers'
 require 'hud'
@@ -7,16 +7,6 @@ require 'hud'
 local _profVisible = false
 local _profText = nil
 local _profOverlay = nil
-
--- Bind RenderTarget::getStatistics if available
-local function getStats()
-    local ok, stats = pcall(function()
-        local rw = bbfx.Engine.instance():getRenderWindow()
-        return rw:getStatistics()
-    end)
-    if ok and stats then return stats end
-    return nil
-end
 
 function perf()
     if not _profOverlay then

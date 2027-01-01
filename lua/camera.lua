@@ -1,6 +1,8 @@
 -- camera.lua — BBFx v2.3 Camera + SphereTrack
 -- Ported from 2006 production code + SphereTrack extension
 
+require 'helpers'
+
 Camera = {}
 
 -- Setup a camera with position and lookAt
@@ -30,10 +32,9 @@ function SphereTrack:new(cam, target)
     st.camNode:attachObject(cam)
 
     -- Create AnimationNode for DAG integration
-    st.animNode = bbfx.LuaAnimationNode("SphereTrack", function(self)
-        local dtPort = self:getInput("dt")
-        if not dtPort then return end
-        local dt = dtPort:getValue()
+    st.animNode = bbfx.LuaAnimationNode(UID("spheretrack/"), function(self)
+        local dt = self:getInput("dt"):getValue()
+        st.azimuth = st.azimuth + (st.autoSpeed or 0.0) * dt
 
         -- Read control inputs if connected
         local azPort = self:getInput("azimuth_delta")
@@ -62,6 +63,9 @@ function SphereTrack:new(cam, target)
     st.animNode:addInput("azimuth_delta")
     st.animNode:addInput("elevation_delta")
     st.animNode:addInput("distance_delta")
+    local animator = bbfx.Animator.instance()
+    animator:addNode(st.animNode)
+    animator:addPort(bbfx.RootTimeNode.instance(), "dt", st.animNode, "dt")
 
     setmetatable(st, {__index = SphereTrack})
     return st

@@ -8,7 +8,6 @@
 namespace bbfx {
 
 class PerformanceModePanel;
-class TimelinePanel;
 
 /// Ce que les commandes du spectacle montrent à un instant : scène, accords, pads, faders et fondu A/B.
 /// Sert à ce qui les transmet à un autre PC et à ce qui les enregistre.
@@ -20,7 +19,7 @@ struct StageState {
     bool crossfading = false;
     float crossfader = 0.0f;
 
-    static StageState look(const PerformanceModePanel& stage, const TimelinePanel& timeline);
+    static StageState look(const PerformanceModePanel& stage);
 
     // Ce que le projet ne connaît pas est ignoré, ce qui est déjà ainsi n'est pas touché.
     static void showScene(const std::string& name, double late = 0.0);

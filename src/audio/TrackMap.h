@@ -37,6 +37,7 @@ struct TrackMap {
     std::array<std::vector<std::uint8_t>, 3> levels;
     static constexpr int kLevelRate = 100;
     bool corrected = false;              ///< la grille a été corrigée à la main
+    int analysis = 1;                    ///< version de l'analyse qui l'a faite ; 1 se trompait au-dessus de 44,1 kHz
 
     static constexpr int kBeatsPerBar = 4;
 

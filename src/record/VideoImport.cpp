@@ -83,7 +83,7 @@ std::string VideoImport::getCurrent() const { return mJob ? fs::path(mJob->sourc
 void VideoImport::add(const std::string& path, Ready ready) {
     if (VideoEncoder::findFFmpeg().empty())
 #ifdef _WIN32
-        throw std::runtime_error(tr("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on this PC: install it from ffmpeg.org, or put ffmpeg.exe next to BBFx, then drop the video again."));
+        throw std::runtime_error(tr("BBFx needs ffmpeg, a free program, to read this video. Open PowerShell, type winget install ffmpeg, start BBFx again, then drop the video."));
 #else
         throw std::runtime_error(tr("BBFx plays Ogg Theora videos. To convert the others it needs ffmpeg, a free program that is not installed on this PC: install the ffmpeg package of your system, then drop the video again."));
 #endif
@@ -153,22 +153,22 @@ static int runQuietly(std::vector<std::string> args, const std::string& log, con
     startup.dwFlags = STARTF_USESTDHANDLES;
     startup.hStdOutput = feed ? to : out;
     startup.hStdError = out;
-    PROCESS_INFORMATION process{};
-    const BOOL started = CreateProcessA(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS, nullptr, nullptr, &startup, &process);
+    HANDLE process = nullptr;
+    const HANDLE job = startTogether(line.data(), BELOW_NORMAL_PRIORITY_CLASS, startup, process);
     if (out != INVALID_HANDLE_VALUE) CloseHandle(out);
     if (to) CloseHandle(to);
-    if (!started) { if (from) CloseHandle(from); return -1; }
-    CloseHandle(process.hThread);
-    const auto stop = [&] { TerminateProcess(process.hProcess, 1); stopped = true; };
+    if (!job) { if (from) CloseHandle(from); return -1; }
+    const auto stop = [&] { stopTogether(job); stopped = true; };
     DWORD size = 0;
     while (from && ReadFile(from, block.data(), static_cast<DWORD>(block.size()), &size, nullptr))
         if (!stopped && (!watch() || !feed(block.data(), size))) stop();
     if (from) CloseHandle(from);
-    while (WaitForSingleObject(process.hProcess, 100) == WAIT_TIMEOUT)
+    while (WaitForSingleObject(process, 100) == WAIT_TIMEOUT)
         if (!stopped && !watch()) stop();
     DWORD code = 1;
-    GetExitCodeProcess(process.hProcess, &code);
-    CloseHandle(process.hProcess);
+    GetExitCodeProcess(process, &code);
+    CloseHandle(process);
+    CloseHandle(job);
     return stopped ? -1 : static_cast<int>(code);
 #else
     int way[2] = {-1, -1};
@@ -294,19 +294,22 @@ std::string VideoImport::convert(Job& job) {
         }
         return !job.stop.load();
     };
-    // ffmpeg lit la vidéo, TheoraWriter l'écrit. 1080p au plus ; couleurs que lit BBFx.
+    // ffmpeg lit la vidéo, TheoraWriter l'écrit. 1080p et 60 images par seconde au plus (une capture de navigateur en annonce mille), points carrés ; couleurs que lit BBFx.
     int code = runQuietly({program, "-hide_banner", "-nostdin", "-nostats", "-i", job.source, "-map", "0:v:0", "-an",
-        "-vf", "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2:out_color_matrix=bt601:out_range=tv,format=yuv420p",
-        "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", "-"}, log, watch, [&](const std::uint8_t* data, std::size_t size) { return stream->feed(data, size); });
+        "-vf", "scale=w='max(2,trunc(iw*if(sar,sar,1)*min(1,min(1920/(iw*if(sar,sar,1)),1080/ih))/2)*2)'"
+               ":h='max(2,trunc(ih*min(1,min(1920/(iw*if(sar,sar,1)),1080/ih))/2)*2)':out_color_matrix=bt601:out_range=tv,setsar=1,format=yuv420p",
+        "-fpsmax", "60", "-pix_fmt", "yuv420p", "-f", "yuv4mpegpipe", "-"}, log, watch, [&](const std::uint8_t* data, std::size_t size) { return stream->feed(data, size); });
     std::string why = stream->why();
     if (code == 0 && why.empty()) {
         try { stream->finish(); } catch (const std::exception& e) { why = e.what(); }
     }
     stream.reset();             // le fichier est refermé avant d'être renommé ou retiré
     if (code != 0 && why.empty()) {
-        std::istringstream lines(readAll(log));
+        const auto said = readAll(log);
+        std::istringstream lines(said);
         for (std::string line; std::getline(lines, line);)
             if (!line.empty()) why = line;
+        if (said.find("matches no streams") != std::string::npos) why = tr("no picture in this file");
         if (job.stop) why = "stopped";
         else if (why.empty()) why = tr("ffmpeg did not start");      // ses codes d'erreur sont négatifs aussi
     } else if (why.empty()) {

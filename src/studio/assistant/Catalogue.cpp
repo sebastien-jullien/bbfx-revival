@@ -139,11 +139,39 @@ std::vector<Tool> written() {
          {"values", values("settings of the effect by name")}, {"rank", whole("place in the chain, 1 is the first applied", 1, 32)}});
     add("camera", Build, "The camera of the scene on screen: how it moves and what it looks at. Without values, returns the present ones.",
         {{"movement", choice({"orbit", "travel", "crane", "push", "handheld", "still"}, "how it moves")}, {"values", values("settings of the camera node by name, for example radius, height, lens, beats")}});
-    add("edit_score", Build, "Change the score: sections, their scenes, transitions and shots.",
+    add("edit_score", Build, "Change the score: sections, their scenes and transitions.",
         {{"action", choice({"add", "change", "move", "duplicate", "remove"}, "what to do"), must}, {"section", text("name of the section; for add, the new name"), must},
          {"bar", whole("bar where it starts, from 1", 1, 100000)}, {"bars", whole("length in bars", 1, 10000)}, {"scene", text("scene it calls")},
-         {"transition", text("way in, given by score")}, {"transition_bars", number("length of the way in, in bars", 0.0, 64.0)}, {"name", text("for change: new name")}});
+         {"transition", text("way in, given by score")}, {"transition_bars", number("length of the way in, in bars", 0.0, 8.0)}, {"name", text("for change: new name")}});
     add("undo_answer", Build, "Undo everything done since the user's last message.");
+
+    // ── Lumière de scène ── Aucun argument n'allume l'envoi, ne choisit un boîtier ni ne lève la limite d'éclats.
+    add("light_library", Read, "Stage lights: search the library of real lamps (moving heads, washes, LED panels, tubes, blinders, strobes…) by maker, model or kind, in English or French, or read one lamp in detail: size, beam, channel modes.",
+        {{"text", text("maker, model or words, for example \"elidy\", \"robe pointe\", \"lyre\"; empty lists a whole kind")},
+         {"kind", choice({"beam", "spot", "wash", "par", "profile", "bar", "tube", "matrix", "strobe", "blinder", "single", "dimmer"}, "only this kind; matrix: LED panel")},
+         {"lamp", text("exact id found by a search, for example \"bbfx/beam-head\": everything about this lamp")}}).most = 8000;
+    add("light_rig", Read, "The lamps of the project: groups, models, DMX addresses, conflicts, universes, what lights them, looks kept, the light desk, and whether the real lamps follow. Read it before any change to the lights.",
+        {{"universe", whole("read the channels of this universe and their values right now", 1, 63999)}}).most = 8000;
+    add("light_place", Build, "Add a group of identical lamps to the scene. They light the picture at once, and get DMX addresses. What you leave out is chosen for this kind of lamp.",
+        {{"name", text("new name, short, for example \"front wash\""), must}, {"lamp", text("exact id given by light_library"), must}, {"count", whole("how many", 1, 128), must},
+         {"mode", text("channel mode, as on the menu of the real lamp; the first one by default")},
+         {"layout", choice({"line", "circle", "grid", "arch", "column", "fan", "wall"}, "how they are arranged")},
+         {"facing", choice({"down", "front", "up", "inward", "outward"}, "where they look at rest; front: towards the audience")},
+         {"position", list(number("units"), "[x, y, z] of the middle of the group; 20 units are one metre, y = 0 is the floor", 3, 3)},
+         {"spacing", number("metres from one to the next; 0: edge to edge", 0.0, 10.0)}, {"target", text("3D object they aim at and follow")},
+         {"universe", whole("DMX universe", 1, 63999)}, {"channel", whole("first channel of the first lamp; 0 or left out: right after the other lamps", 0, 512)},
+         {"values", values("other settings of a FixtureNode by name: dimmer, color, pan, tilt, fan, figure, zoom, gobo…")}, {"scene", text("scene that receives them; the one on screen by default; \"\" for the common stage")}});
+    add("light_address", Build, "The DMX addresses of the lamps. It changes the project only: nothing is sent.",
+        {{"action", choice({"set", "in_a_row", "keep", "automatic"}, "set: one group; in_a_row: number every group again, one after the other; keep: the present addresses no longer move; automatic: each group follows the one before"), must},
+         {"lamps", text("for set: name of the group")}, {"universe", whole("for set and in_a_row", 1, 63999)}, {"channel", whole("for set: first channel of its first lamp", 1, 512)}});
+    add("light_layer", Build, "Put a layer on lamps: a moving pattern, a picture or video that falls on them, or a group master with its own color. Layers stack in the order they are added.",
+        {{"kind", choice({"pattern", "picture", "group"}, "what the layer is"), must}, {"lamps", list(text("name of a group of lamps"), "the lamps it lights, as one surface", 1, 64), must}, {"name", text("name of the layer")},
+         {"pattern", choice({"run", "wave", "sparkle", "spectrum", "meter", "river", "drops", "fill", "lighthouse", "bounce", "clouds", "fire", "checks", "discs", "bars", "morse", "drawing"}, "for pattern")},
+         {"picture", text("for picture: a node that gives one, \"node.output\", or a video given by find_content")}, {"color", list(number("0 to 1"), "[red, green, blue], for pattern and group", 3, 3)},
+         {"blend", choice({"multiply", "replace", "add", "brightest", "darkest", "cut"}, "how it covers the layers before it; multiply by default")}, {"values", values("other settings of the layer by name; node_type describes LightPatternNode, PictureLightsNode and LightGroupNode")}});
+    add("light_look", Build, "The looks of the lights: the state of every lamp, kept under a name and called back later. Call one with light_desk.",
+        {{"action", choice({"keep", "rename", "fade", "remove"}, "keep: what the lamps do now; fade: which way its fade goes"), must}, {"name", text("name of the look; for keep, a free one is found")}, {"new_name", text("for rename")},
+         {"fade_way", choice({"together", "right", "left", "center", "edges", "up", "down"}, "the way its fade crosses the stage")}});
 
     // ── Relier un contrôleur ──
     add("bind_control", Build, "Bind a knob, key, pad or gamepad button that you know the number of.",
@@ -158,6 +186,9 @@ std::vector<Tool> written() {
         {{"action", choice({"play", "pause", "stop", "go"}, "go: move to bar, section or seconds")}, {"bar", number("for go: bar, from 1", 1.0, 1000000.0)}, {"section", text("for go: name of a section")},
          {"seconds", number("for go: time in the track", 0.0, 360000.0)}, {"bpm", number("new tempo, when no track leads", 20.0, 300.0)}});
     add("go_to_scene", Play, "Show a scene of the project now or on the next bar.", {{"scene", text("exact name"), must}, {"when", choice({"now", "beat", "bar"}, "now by default")}});
+    add("light_desk", Play, "The light desk, now: call a look with a fade, blackout, master level, a flash, freeze. Lamps of the picture obey, and the real ones if the user has turned them on: no tool can do that.",
+        {{"look", text("name of a look kept")}, {"beats", number("length of its fade, in beats", 0.0, 256.0)}, {"blackout", flag("true: every lamp dark; false: back")}, {"master", number("level of all the lamps, 0 to 1", 0.0, 1.0)},
+         {"flash", number("every lamp at full for this many beats", 0.125, 16.0)}, {"freeze", flag("true: the real lamps hold what they do while the picture goes on; false: they follow again")}});
     add("trigger", Play, "Press a pad of the Performance mode.", {{"pad", whole("pad number", 1, 16), must}, {"page", whole("page of pads, the one shown by default", 1, 64)}});
 
     // ── Montrer ──

@@ -45,6 +45,7 @@ private:
     // Cached previous values — delta detection avoids per-frame OGRE re-apply.
     std::string mPrevTexA, mPrevTexB, mPrevMask;
     std::string mMissing[3];   // image introuvable, par couche
+    std::string mSought[3];    // dernière image cherchée dans les dossiers, par couche
     BlendMode mBlendMode = BlendMode::Alpha;
     BlendMode mPrevBlendMode = static_cast<BlendMode>(-1);
     bool mMaskInvert = false, mPrevMaskInvert = false;
@@ -68,6 +69,11 @@ private:
     float mCarry = 0.0f;        // temps à rattraper après restartAt
 
     static int sCounter;
+
+    /// Faux quand tous les nœuds reliés savent poser la matière : l'image à plat ne servirait à personne.
+    bool isPictureRead();
+    unsigned long mGraphSeen = ~0ul;
+    bool mRead = true;
 
     void buildMaterialIfNeeded();
     void applyBlendMode();

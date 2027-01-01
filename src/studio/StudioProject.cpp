@@ -1,6 +1,7 @@
 // StudioProject.cpp — projets : enregistrer, ouvrir, sauvegarde automatique, projet modifié
 #include "LearnBindingManager.h"
 #include "panels/PanelText.h"
+#include "../core/FolderOrder.h"
 #include "../core/Language.h"
 #include "StudioApp.h"
 #include "commands/GraphCommands.h"
@@ -37,8 +38,11 @@
 #include "../core/Transport.h"
 #include "../core/UserPaths.h"
 #include "../core/Version.h"
+#include "LightConsent.h"
+#include "LightRig.h"
 #include "../midi/MidiLearnManager.h"
 #include "../timing/TempoManager.h"
+#include "../core/LuaAnimationNode.h"
 
 #include <algorithm>
 #include <cstring>
@@ -76,14 +80,22 @@ void StudioApp::clearUserGraph() {
 }
 
 void StudioApp::resetScene() {
+    ++mOpenings;
+    mShowCodeDialog = false;
+    discardAutosave();          // la copie de secours était celle du projet que l'on quitte
+    if (mTimelinePanel->isRecording()) mTimelinePanel->stopRecording();     // tant que l'historique est encore celui de ce projet
     mCameraConsent.reset();
+    LightConsent::instance().reset();       // le noir part tant que les univers sont encore là
+    LightRig::instance().clear();
+    mShowRoom.forget();
+    mInspectorPanel->closeEdit();
     // Un nœud détruit ne doit plus être attendu par personne : l'historique part en premier.
     CommandManager::instance().clear();
     PresetLoader::clear();
-    if (auto* gizmo = mViewportPanel->getGizmo(); gizmo && gizmo->isInKeyboardMode()) gizmo->cancelKeyboardTransform();
+    if (auto* gizmo = mViewportPanel->getGizmo()) gizmo->cancel();
     clearUserGraph();
     mEngine->getPostProcessStack()->clear();        // effets allumés par un script
-    Music::instance().unload();
+    Music::instance().reset();
     Score::instance().clear();
     Stages::instance().reset();
     mScoreRunner.reset();
@@ -92,13 +104,16 @@ void StudioApp::resetScene() {
     mEngine->getLook() = Look{};
 
     mTimelinePanel->reset();
+    if (mAutomationEngine) mAutomationEngine->forget();
     mPerformanceModePanel->reset();
     mChordFade.stop();
     mEffectRackPanel->fromJson({});
+    mCompositorStackPanel->reset();
     mNodeEditorPanel->reset();
     mMaterialEditorPanel->setMaterial("");
     if (MaterialEdits::instance().restore()) mPreviewRenderer->invalidate();
     MidiLearnManager::instance().clearBindings();
+    mLearnPanel->cancelLearn();
     LearnBindingManager::instance().clearAll();
     TempoManager::instance().setSource(TempoManager::Source::MANUAL);
     auto& assets = AssetManifest::instance();
@@ -106,9 +121,16 @@ void StudioApp::resetScene() {
     for (const auto& [name, entry] : mDeliveredAssets) assets.addEntry(entry);
     mLua.safe_script("if ChordSystem then ChordSystem:reset() end", sol::script_pass_on_error);
 
-    // Au démarrage, les zones du script d'accueil restent si le projet n'en définit pas.
-    if (mSceneReady) mSurfaceMap->clear();
+    mWarpWizard.cancel();       // la mire s'éteint avec lui
     mWarpWizard = WarpWizard{};
+    // Au démarrage, les zones du script d'accueil restent si le projet n'en définit pas.
+    if (mSceneReady) {
+        // Chaque sortie reprend d'abord le réglage qu'elle avait avant sa zone, gardé par la zone.
+        if (auto* outputs = mEngine->getOutputManager())
+            for (const auto& zone : mSurfaceMap->getAllZones()) outputs->assignZone(zone.id, -1);
+        *mSurfaceMap = SurfaceMap{};        // zones, taille du plan et image de fond
+        if (mSurfaceEditorPanel) mSurfaceEditorPanel->forget();
+    }
     if (auto* picker = mViewportPanel->getPicker()) picker->deselect();
     mViewportPanel->getCommonCameraController()->resetCamera();
     mInspectorPanel->setSelectedNode("");
@@ -139,11 +161,17 @@ void StudioApp::newProject() {
 
 void StudioApp::setPerformanceMode(bool on) {
     if (on == mPerformanceMode) return;
+    if (on) mInspectorPanel->closeEdit();       // avant de relever le repos : cette commande n'est pas du spectacle
+    if (on && mSettling == 0 && !mShowRoom.isStaged()) {        // ce qui précède le spectacle est à l'abri avant qu'il commence
+        autoSaveNow();
+        mLastAutoSave = std::chrono::steady_clock::now();
+        mCopiedRevision = CommandManager::instance().revision();
+    }
     if (on) mStageHash = documentMark().stage;
     if (on && !mPerformanceModePanel->isLive()) mPerformanceModePanel->captureRest();
     mRestRevision = CommandManager::instance().revision();   // les gestes du spectacle ne comptent pas
     mPerformanceMode = on;
-    mShowAssistantLive = false;                 // fermé d'office : le spectacle a toute la place
+    mShowAssistantLive = mShowLightsLive = false;       // fermés d'office : le spectacle a toute la place
     if (on) return;
     // Les zones déplacées par les scènes jouées ne sont pas une modification du projet.
     const std::size_t before = mStageHash, after = documentMark().stage;
@@ -154,7 +182,7 @@ void StudioApp::setPerformanceMode(bool on) {
 
 void StudioApp::escape() {
     // 1. La question en cours, la fenêtre surgissante ou la saisie.
-    if (mAfterLeave) {
+    if (isAskingToLeave()) {
         mLeaveAnswer = LeaveAnswer::Cancel;
         return;
     }
@@ -173,8 +201,8 @@ void StudioApp::escape() {
         MidiLearnManager::instance().cancelLearn();
     } else if (mLearnPanel && mLearnPanel->isLearning()) {
         mLearnPanel->cancelLearn();
-    } else if (gizmo && gizmo->isInKeyboardMode()) {
-        gizmo->cancelKeyboardTransform();
+    } else if (gizmo && (gizmo->isInKeyboardMode() || gizmo->isDragging())) {
+        gizmo->cancel();
     } else if (mShowRoom.escape()) {
     } else if (mPerformanceMode) {
         setPerformanceMode(false);
@@ -193,6 +221,12 @@ void StudioApp::panic(bool all) {
         const std::string title = tr(all ? "PANIC ALL" : "PANIC");
         auto command = mPerformanceModePanel->panicCommand(title);
         if (all) {
+            // Le noir se rallume d'un clic ; l'annulation rend le pupitre d'avant, sans l'éclat qu'une touche tenait.
+            auto desk = std::make_shared<LightRig::Levels>();
+            command->add(std::make_unique<LambdaCommand>(title, [desk] {
+                *desk = LightRig::instance().getLevels();
+                LightRig::instance().goDark();
+            }, [desk] { LightRig::instance().putBack(*desk); }));
             auto before = std::make_shared<OutputManager::Projection>();
             auto shared = std::make_shared<std::vector<int>>();
             command->add(std::make_unique<LambdaCommand>(title, [this, before, shared] {
@@ -277,6 +311,10 @@ void StudioApp::runTimelineAction(const std::string& action, float late) {
         mScoreRunner.launch(name, late);
         return;
     }
+    if (LightRig::isAction(action)) {
+        LightRig::instance().play(action, late);
+        return;
+    }
     mPerformanceModePanel->executeTriggerAction(action);
     // Un accord posé sur la timeline a ses propres valeurs.
     if (kind == "chord" && chord != chords.end() && !chord->snapshot.empty() && mPerformanceModePanel->isChordActive(name))
@@ -286,7 +324,8 @@ void StudioApp::runTimelineAction(const std::string& action, float late) {
 void StudioApp::followDetectedTempo() {
     auto* animator = Animator::instance();
     auto* time = RootTimeNode::instance();
-    if (!animator || !time || Music::instance().isReady() || Transport::instance().isFollowing()) return;      // le tempo est déjà donné
+    // Le tempo est déjà donné ; à pas fixe (export, relecture), rien du dehors ne le change.
+    if (!animator || !time || Music::instance().isReady() || Transport::instance().isFollowing() || time->getFixedStep() > 0.0f) return;
     float detected = 0.0f;
     if (const auto& all = animator->nodesOf<BeatDetectorNode>(); !all.empty()) detected = all.front()->getOutputs().at("bpm")->getValue();
     // Seule une nouvelle estimation compte : une saisie tient jusqu'à la suivante.
@@ -311,11 +350,18 @@ void StudioApp::reportUnopened(const std::string& title, const std::string& why)
 bool StudioApp::openSceneTable(const sol::table& scene, const std::string& path, const std::string& title) {
     if (scene["graph"].get_type() == sol::type::table) {      // un show : le projet entier, écrit en Lua
         ProjectSerializer::Document document;
-        if (!mSerializer.read(luaToJson(scene), document)) {
-            reportUnopened(title, mSerializer.getLastError());
+        try {
+            if (!mSerializer.read(luaToJson(scene), document)) throw std::runtime_error(mSerializer.getLastError());
+        } catch (const std::exception& e) {
+            reportUnopened(title, e.what());
             return false;
         }
-        placeDocument(document, path);
+        try { placeDocument(document, path, {}); }
+        catch (const std::exception& e) {
+            resetScene();
+            reportUnopened(title, e.what());
+            return false;
+        }
         CommandManager::instance().clear();
         mSceneTitle = title;
         updateTitle();
@@ -344,13 +390,13 @@ bool StudioApp::openSceneTable(const sol::table& scene, const std::string& path,
 
 void StudioApp::openTemplate(const std::string& name) {
     mBetweenFrames.push_back([this, name] {
-        openSceneScript("lua/templates/" + name + ".lua", "template: " + name);
+        mShowRoom.openTemplate(name);
     });
 }
 
 void StudioApp::openDemo(const std::string& name) {
     mBetweenFrames.push_back([this, name] {
-        openSceneScript("lua/demos/projects/" + name + "_builder.lua", "demo: " + name);
+        openSceneScript("lua/demos/projects/" + name + "_builder.lua", trWith("demo: {}", name));
     });
 }
 
@@ -363,7 +409,7 @@ std::string StudioApp::deliveredScript(const std::string& name) {
 
 void StudioApp::openShow(const std::string& name, bool play) {
     mBetweenFrames.push_back([this, name, play] {
-        if (!openSceneScript("lua/shows/" + name + ".lua", "show: " + name) || !play) return;
+        if (!openSceneScript("lua/shows/" + name + ".lua", trWith("show: {}", name)) || !play) return;
         Transport::instance().rewind();
         Transport::instance().setPaused(false);
     });
@@ -400,6 +446,7 @@ ProjectSerializer::ProjectState StudioApp::captureState() {
         state.renderJson = mEngine->getLook().toJson();
         state.renderJson["pipeline"] = "hdr";
     }
+    state.rigJson = LightRig::instance().save();
     state.midiMappings = MidiLearnManager::instance().toJson();
     if (auto* outputs = mEngine->getOutputManager()) state.outputsJson = outputs->toJson();
     auto& extra = state.extraJson;
@@ -451,6 +498,7 @@ void StudioApp::applyState(const ProjectSerializer::ProjectState& state) {
     }
     mTimelinePanel->setChordBlocks(chords);
     mTimelinePanel->getAutomation() = state.automation;
+    if (mAutomationEngine) mAutomationEngine->forget();
 
     auto& faders = mPerformanceModePanel->getFaders();
     for (int i = 0; i < 8; ++i) {
@@ -493,12 +541,16 @@ void StudioApp::applyState(const ProjectSerializer::ProjectState& state) {
         mEngine->setHdr(state.renderJson.value("pipeline", "classic") == "hdr");
         mEngine->getLook() = Look::fromJson(state.renderJson);
     });
+    if (state.rigJson.is_object()) restore("rig", [&] { LightRig::instance().load(state.rigJson, LightConsent::instance().isAgreed()); });
     if (state.scoreJson.is_object()) restore("score", [&] { Score::instance() = Score::fromJson(state.scoreJson); });
     restore("midi_mappings", [&] { MidiLearnManager::instance().fromJson(state.midiMappings); });
     // Un projet qui ne définit aucune sortie laisse en place les projecteurs déjà réglés.
     restore("outputs", [&] {
-        if (auto* outputs = mEngine->getOutputManager(); outputs && state.outputsJson.is_array() && !state.outputsJson.empty())
-            outputs->fromJson(state.outputsJson);
+        auto* outputs = mEngine->getOutputManager();
+        if (!outputs || !state.outputsJson.is_array() || state.outputsJson.empty()) return;
+        std::vector<std::string> problems;
+        outputs->fromJson(state.outputsJson, &problems);
+        for (auto& one : problems) mSerializer.addProblem(std::move(one));
     });
     extra("surfaceMap", [this](const auto& j) {
         mSurfaceMap->fromJson(j);
@@ -509,7 +561,11 @@ void StudioApp::applyState(const ProjectSerializer::ProjectState& state) {
     extra("network", [this](const auto& j) { mSharedShow->fromJson(j); });
     extra("clock", [](const auto& j) { TempoManager::instance().setSource(TempoManager::sourceFromString(j.template get<std::string>())); });
     extra("effectRack", [this](const auto& j) { mEffectRackPanel->fromJson(j); });
-    extra("learnBindings", [](const auto& j) { LearnBindingManager::instance().fromJson(j); });
+    extra("learnBindings", [this](const auto& j) {
+        std::vector<std::string> problems;
+        LearnBindingManager::instance().fromJson(j, &problems);
+        for (auto& one : problems) mSerializer.addProblem(std::move(one));
+    });
     extra("nodeEditor", [this](const auto& j) { mNodeEditorPanel->annotationsFromJson(j); });
     extra("assetManifest", [](const auto& j) {
         AssetManifest own;
@@ -536,21 +592,35 @@ bool StudioApp::openDocument(const std::string& path) {
         ToastSystem::instance().toast(trWith("Cannot open {}: {}", path, mSerializer.getLastError()), ToastSeverity::Error, 8.0f);
         return false;
     }
-    placeDocument(document, path);
+    try { placeDocument(document, path, path); }
+    catch (const std::exception& e) {
+        std::cerr << "[Studio] Load failed: " << path << ": " << e.what() << std::endl;
+        resetScene();
+        ToastSystem::instance().toast(trWith("Cannot open {}: {}", path, e.what()), ToastSeverity::Error, 8.0f);
+        return false;
+    }
     std::cout << "[Studio] Loaded: " << path << std::endl;
     return true;
 }
 
-void StudioApp::placeDocument(ProjectSerializer::Document& document, const std::string& path) {
+void StudioApp::placeDocument(ProjectSerializer::Document& document, const std::string& path, const std::string& file) {
     resetScene();
-    if (auto& music = document.state.musicJson; music.is_object())
-        music["path"] = findBeside(music.value("path", ""), path);
+    if (auto& music = document.state.musicJson; music.is_object()) {
+        const auto named = music.find("path");
+        music["path"] = findBeside(named != music.end() && named->is_string() ? named->get<std::string>() : std::string(), path);
+    }
     // Avant les nœuds, qui peuvent porter une matière créée pour ce projet.
     if (const auto materials = document.state.extraJson.find("materials"); materials != document.state.extraJson.end()) {
-        try { MaterialEdits::instance().fromJson(*materials); }
-        catch (const std::exception& e) { mSerializer.addProblem(trWith("materials: {}", e.what())); }
+        for (const auto& problem : MaterialEdits::instance().fromJson(*materials)) mSerializer.addProblem(trWith("materials: {}", problem));
     }
+    // De même pour les fiches d'appareils que le projet emporte.
+    if (const auto& rig = document.state.rigJson; rig.is_object()) {
+        try { LightRig::loadProfiles(rig); }
+        catch (const std::exception& e) { mSerializer.addProblem(trWith("rig: {}", e.what())); }
+    }
+    LightConsent::instance().opened(file);
     mSerializer.build(document, mLua);
+    LightConsent::instance().built();
     applyState(document.state);
     mPerformanceModePanel->captureRest();
 }
@@ -594,7 +664,10 @@ void StudioApp::allowCode() {
 
 void StudioApp::renderCodeDialog() {
     static const char* const kTitle = trLater("Lua Code in This Project");
-    if (std::exchange(mShowCodeDialog, false)) ImGui::OpenPopup(kTitle);
+    if (mShowCodeDialog && !ImGui::GetTopMostPopupModal()) {
+        mShowCodeDialog = false;
+        ImGui::OpenPopup(kTitle);
+    }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     mAskingCode = ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_AlwaysAutoResize);
     if (!mAskingCode) return;
@@ -633,12 +706,14 @@ bool StudioApp::saveProject(const std::string& path) {
     mRecovered = false;
     markSaved();
     mCameraConsent.saved(path);
+    LightConsent::instance().saved(path);
     discardAutosave();
     rememberProject(path);
     updateTitle();
     writeSession();
     ImGui::SaveIniSettingsToDisk(ImGui::GetIO().IniFilename);
     std::cout << "[Studio] Saved: " << path << std::endl;
+    ToastSystem::instance().toast(trWith("Saved: {}", path), ToastSeverity::Info, 4.0f);
     return true;
 }
 
@@ -658,13 +733,21 @@ std::string StudioApp::chooseFile(bool save) {
     }
     static const char* filter = "BBFx Project (*.bbfx-project)\0*.bbfx-project\0All Files\0*.*\0";
     if (!save) return openFileDialog(mEngine->getSDLWindow(), filter, tr("Open BBFx Project"));
-    return saveFileDialog(mEngine->getSDLWindow(), filter, tr("Save BBFx Project As"),
-                          mProjectPath.empty() ? "project.bbfx-project" : mProjectPath.c_str());
+    const auto proposed = mProjectPath.empty() ? (UserPaths::documentsDir("projects") / (std::string(tr("project")) + ".bbfx-project")).string() : mProjectPath;
+    return saveFileDialog(mEngine->getSDLWindow(), filter, tr("Save BBFx Project As"), proposed.c_str());
 }
 
 std::string StudioApp::pickFile(const char* filter, const char* title) {
     ++mFileDialogCount;
     if (mFileChoices.empty()) return openFileDialog(mEngine->getSDLWindow(), filter, title);
+    auto path = std::move(mFileChoices.front());
+    mFileChoices.erase(mFileChoices.begin());
+    return path;
+}
+
+std::string StudioApp::pickSaveFile(const char* filter, const char* title, const char* name) {
+    ++mFileDialogCount;
+    if (mFileChoices.empty()) return saveFileDialog(mEngine->getSDLWindow(), filter, title, name);
     auto path = std::move(mFileChoices.front());
     mFileChoices.erase(mFileChoices.begin());
     return path;
@@ -696,6 +779,7 @@ void StudioApp::openSegment(const SetEditorPanel::Segment& segment) {
 }
 
 void StudioApp::rememberProject(const std::string& path) {
+    if (mRenderRequest) return;         // un rendu n'est pas une séance de travail
     // Les contenus livrés et les fichiers de test ne sont pas des projets de l'utilisateur.
     std::string plain = path;
     std::replace(plain.begin(), plain.end(), '\\', '/');
@@ -730,13 +814,15 @@ void StudioApp::updateTitle() {
 /// Le projet tel qu'il compte : la place des sorties à part, la mise en scène.
 std::pair<std::string, std::string> StudioApp::documentText() {
     auto j = ProjectSerializer::stateToJson(captureState());
-    std::string stage = j.value("outputs", nlohmann::json()).dump() + j["extra"]["surfaceMap"].dump();
+    // Un nom de fichier mal codé (archive venue d'ailleurs, sous Linux) ne doit arrêter ni l'image ni la fermeture.
+    const auto written = [](const nlohmann::json& part) { return part.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace); };
+    std::string stage = written(j.value("outputs", nlohmann::json())) + written(j["extra"]["surfaceMap"]);
     // Regarder la scène, changer de réseau ou suivre un tempo ne modifie pas le projet.
     j.erase("outputs");
     j["timeline"].erase("bpm");
     if (j.contains("music")) j["music"].erase("sha256");     // l'empreinte du morceau arrive après sa lecture
     for (const char* key : {"surfaceMap", "camera", "network", "assetManifest"}) j["extra"].erase(key);
-    std::string content = j.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+    std::string content = written(j);
     // Nœuds et liens posés sans commande : presets, console, plugins.
     auto* animator = Animator::instance();
     for (const auto& name : animator->getRegisteredNodeNames())
@@ -773,10 +859,17 @@ void StudioApp::markSaved() {
 }
 
 bool StudioApp::isModified() {
-    mModified = mRecovered || (mSettling == 0 && (!mSavedMark || !(*mSavedMark == documentMark())));
+    // L'heure d'abord : si le relevé échoue, il se refait dans cinq secondes et non à chaque image.
     mLastModifiedCheck = std::chrono::steady_clock::now();
     mInputSeen = false;
-    return mModified;
+    if (mRecovered || mSettling > 0 || !mSavedMark) return mModified = mRecovered || mSettling == 0;
+    return mModified = !(*mSavedMark == documentMark());
+}
+
+bool StudioApp::isModified(const DocumentMark& now) {
+    mLastModifiedCheck = std::chrono::steady_clock::now();
+    mInputSeen = false;
+    return mModified = mRecovered || (mSettling == 0 && (!mSavedMark || !(*mSavedMark == now)));
 }
 
 void StudioApp::followProjectState() {
@@ -808,15 +901,49 @@ void StudioApp::followProjectState() {
 }
 
 void StudioApp::leaveProject(std::function<void()> next) {
-    auto leave = [this, next = std::move(next)] {
+    // Une ouverture peut échouer : le projet reste alors là, avec sa copie de secours. `resetScene` l'efface.
+    if (isModified()) mAfterLeave = std::move(next);
+    else mBetweenFrames.push_back(std::move(next));
+}
+
+void StudioApp::requestExit() {
+    if (mExporter.isExporting() && mRenderRequest) return requestQuit(1);       // --render interrompu : pas de film
+    if (mExporter.isExporting()) {
+        mLeavesExport = true;
+        return;
+    }
+    leaveProject([this] {
         discardAutosave();
-        next();
-    };
-    if (isModified()) mAfterLeave = std::move(leave);
-    else mBetweenFrames.push_back(std::move(leave));
+        mRunning = false;
+    });
+}
+
+void StudioApp::renderExportLeaveDialog() {
+    static constexpr const char* kTitle = trLater("Stop the export?");
+    if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    if (!ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted(tr("A film is being exported. If BBFx closes now, it is lost."));
+    ImGui::Spacing();
+    auto answer = std::exchange(mLeaveAnswer, LeaveAnswer::None);
+    if (wideButton(trLabel("Go on exporting"), 180.0f)) answer = LeaveAnswer::Cancel;
+    ImGui::SetItemDefaultFocus();
+    ImGui::SameLine();
+    if (wideButton(trLabel("Stop and quit"), 180.0f)) answer = LeaveAnswer::Discard;
+    if (!mExporter.isExporting()) answer = LeaveAnswer::Cancel;         // le film est fini : plus rien à demander
+    if (answer != LeaveAnswer::None) {
+        mLeavesExport = false;
+        ImGui::CloseCurrentPopup();
+        if (answer == LeaveAnswer::Discard) mBetweenFrames.push_back([this] {
+            mExporter.stop(*mEngine);
+            requestExit();
+        });
+    }
+    ImGui::EndPopup();
 }
 
 void StudioApp::renderLeaveDialog() {
+    if (mLeavesExport) return renderExportLeaveDialog();
     if (!mAfterLeave) return;
     static constexpr const char* kTitle = trLater("Unsaved changes");
     if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
@@ -859,27 +986,31 @@ void StudioApp::renderLoadReport() {
         auto& music = Music::instance();
         if (!music.getPath().empty() && !music.isLoading() && !music.isReady()) {
             ImGui::SameLine();
-            if (ImGui::Button(trLabel("Find the track...")))
-                if (const auto path = pickFile(AudioClip::kFileFilter, tr("Find the track")); !path.empty()) {
-                    // Même place dans le projet : retard, volume et grille corrigée restent.
-                    auto j = music.toJson();
-                    const std::string expected = j.value("sha256", "");
-                    j["path"] = path;
-                    music.fromJson(j);
-                    if (!expected.empty() && Sha256::hashFile(path) != expected)
-                        ToastSystem::instance().toast(tr("This is not the same recording: check that the grid still fits."), ToastSeverity::Warning, 8.0f);
-                    CommandManager::instance().touch();
-                }
+            if (ImGui::Button(trLabel("Find the track..."))) findTrack();
         }
     }
     ImGui::End();
 }
 
+void StudioApp::findTrack() {
+    const auto path = pickFile(AudioClip::kFileFilter, tr("Find the track"));
+    if (path.empty()) return;
+    // Même place dans le projet : retard, volume et grille corrigée restent.
+    auto& music = Music::instance();
+    auto j = music.toJson();
+    const std::string expected = j.value("sha256", "");
+    j["path"] = path;
+    music.fromJson(j);
+    mSerializer.forgetProblems("music: ");
+    if (mSerializer.problems().empty()) mShowLoadReport = false;
+    if (!expected.empty() && Sha256::hashFile(path) != expected)
+        ToastSystem::instance().toast(tr("This is not the same recording: check that the grid still fits."), ToastSeverity::Warning, 8.0f);
+    CommandManager::instance().touch();
+}
+
 // ── Sauvegarde automatique et récupération ───────────────────────────────────
 
 namespace {
-
-std::filesystem::path sessionFile() { return UserPaths::settingsDir() / "session.json"; }
 
 unsigned long processId() {
 #ifdef _WIN32
@@ -887,6 +1018,11 @@ unsigned long processId() {
 #else
     return static_cast<unsigned long>(getpid());
 #endif
+}
+
+/// Un fichier par Studio ouvert : `session.json` pour le premier, `session-<numéro>.json` pour les suivants.
+std::filesystem::path sessionFile(bool first) {
+    return UserPaths::settingsDir() / (first ? std::string("session.json") : "session-" + std::to_string(processId()) + ".json");
 }
 
 /// Un autre Studio de ce PC, encore ouvert, porte ce numéro.
@@ -917,29 +1053,36 @@ void StudioApp::tickAutoSave() {
     const int interval = std::max(1, SettingsManager::instance().get().autoSaveInterval);
     if (now - mLastAutoSave < std::chrono::seconds(interval)) return;
     mLastAutoSave = now;
+    // En spectacle, relire tout le projet ferait sauter une image : seulement si un geste annulable l'a changé.
+    const auto revision = CommandManager::instance().revision();
+    if (mPerformanceMode && revision == mCopiedRevision) return;
+    mCopiedRevision = revision;
     autoSaveNow();
 }
 
 void StudioApp::autoSaveNow() {
-    if (!isModified()) return;
     const auto mark = documentMark();
-    if (mAutosavedMark && *mAutosavedMark == mark) return;
-    // Un second Studio garde ses copies à part : elles n'écrasent pas celles du premier.
-    std::string own;
-    if (!mOwnsSession) own = "." + std::to_string(processId());
-    std::string path = mProjectPath + own + ".autosave";
-    if (mProjectPath.empty()) {
-        const auto folder = UserPaths::documentsDir() / "autosave";
-        std::error_code ec;
-        std::filesystem::create_directories(folder, ec);
-        path = (folder / ("untitled" + own + ".bbfx-project")).string();
-    }
+    if (!isModified(mark) || (mAutosavedMark && *mAutosavedMark == mark)) return;
+    // Un second Studio garde ses copies à part, et une copie qui attend une réponse n'est jamais remplacée.
+    const auto folder = UserPaths::documentsDir() / "autosave";
+    const auto place = [&](const std::string& mine) {
+        return mProjectPath.empty() ? (folder / ("untitled" + mine + ".bbfx-project")).string() : mProjectPath + mine + ".autosave";
+    };
+    const auto waits = [this](const std::string& file) {
+        return file == mRecovery.autosave || std::ranges::any_of(mWaiting, [&](const Recovery& one) { return one.autosave == file; });
+    };
+    const std::string own = "." + std::to_string(processId());
+    std::string path = place(mOwnsSession ? "" : own);
+    if (waits(path)) path = place(own);
+    std::error_code ec;
+    if (mProjectPath.empty()) std::filesystem::create_directories(folder, ec);
     if (!mSerializer.save(path, captureState(), ProjectSerializer::SaveKind::Autosave)) {
         std::cerr << "[Studio] Auto-save failed: " << path << ": " << mSerializer.getLastError() << std::endl;
         ToastSystem::instance().toast(trWith("Auto-save failed: {}", mSerializer.getLastError()), ToastSeverity::Warning, 6.0f);
         return;
     }
     mAutosavedMark = mark;
+    if (!mAutosavePath.empty() && mAutosavePath != path) std::filesystem::remove(mAutosavePath, ec);      // elle a changé de nom
     mAutosavePath = path;
     writeSession();
     std::cout << "[Studio] Auto-saved -> " << path << std::endl;
@@ -955,39 +1098,91 @@ void StudioApp::discardAutosave() {
 
 void StudioApp::openSession() {
     std::error_code ec;
-    if (std::ifstream file(sessionFile()); file) {
-        const auto previous = nlohmann::json::parse(file, nullptr, false);
-        if (previous.is_object()) {
-            if (isRunningStudio(previous.value("pid", 0ul))) return;   // sa séance reste la sienne
-            const Recovery found{previous.value("project", std::string()), previous.value("autosave", std::string())};
-            const bool orphan = found.project.empty() || !std::filesystem::exists(found.project, ec);
-            if (!found.autosave.empty() && std::filesystem::exists(found.autosave, ec) &&
-                (orphan || std::filesystem::last_write_time(found.autosave, ec) > std::filesystem::last_write_time(found.project, ec))) {
-                mRecovery = found;
-                mShowRecoveryDialog = true;
-                std::cout << "[Studio] Interrupted session: " << found.autosave << " can be recovered" << std::endl;
-            }
-        }
-    }
+    std::vector<std::pair<std::filesystem::file_time_type, Recovery>> found;
+    std::vector<std::filesystem::path> over;        // séances finies : ce qu'elles disent passe dans la nôtre
+    const auto note = [&](const nlohmann::json& one) {
+        const Recovery work{one.value("project", std::string()), one.value("autosave", std::string())};
+        if (work.autosave.empty() || !std::filesystem::exists(work.autosave, ec)) return;
+        const auto at = std::filesystem::last_write_time(work.autosave, ec);
+        const bool orphan = work.project.empty() || !std::filesystem::exists(work.project, ec);
+        if (orphan || at > std::filesystem::last_write_time(work.project, ec)) found.emplace_back(at, work);
+    };
     mOwnsSession = true;
+    for (const auto& entry : entriesOf(UserPaths::settingsDir())) {
+        const auto name = entry.path().filename().string();
+        if (name != "session.json" && !(name.starts_with("session-") && name.ends_with(".json"))) continue;
+        try {
+            nlohmann::json previous;
+            if (std::ifstream file(entry.path()); file) previous = nlohmann::json::parse(file, nullptr, false);
+            if (previous.is_object() && isRunningStudio(previous.value("pid", 0ul))) {
+                if (name == "session.json") mOwnsSession = false;
+                continue;       // sa séance reste la sienne
+            }
+            if (previous.is_object()) {
+                note(previous);
+                for (const auto& one : previous.value("waiting", nlohmann::json::array())) note(one);
+            }
+        } catch (const nlohmann::json::exception&) {}      // écrite par une autre main : rien à en tirer
+        over.push_back(entry.path());
+    }
+    std::ranges::stable_sort(found, std::ranges::greater{}, &std::pair<std::filesystem::file_time_type, Recovery>::first);
+    for (const auto& [at, work] : found)
+        if (std::ranges::none_of(mWaiting, [&](const Recovery& one) { return one.autosave == work.autosave; })) mWaiting.push_back(work);
+    nextRecovery();
+    writeSession();
+    for (const auto& file : over)
+        if (file != sessionFile(mOwnsSession)) std::filesystem::remove(file, ec);
+}
+
+/// La question porte sur un travail à la fois.
+void StudioApp::nextRecovery() {
+    mRecovery = {};
+    if (mWaiting.empty()) return;
+    mRecovery = mWaiting.front();
+    mWaiting.erase(mWaiting.begin());
+    mShowRecoveryDialog = true;
+    std::cout << "[Studio] Interrupted session: " << mRecovery.autosave << " can be recovered" << std::endl;
+}
+
+void StudioApp::ignoreRecovery() {
+    nextRecovery();
     writeSession();
 }
 
-void StudioApp::writeSession() {
-    if (!mOwnsSession) return;
-    std::error_code ec;
-    std::filesystem::create_directories(UserPaths::settingsDir(), ec);
-    // Tant que la récupération proposée n'a pas eu de réponse, elle reste à proposer.
-    const bool waiting = !mRecovery.autosave.empty() && mAutosavePath.empty();
-    std::ofstream(sessionFile()) << nlohmann::json{{"pid", processId()},
-        {"project", waiting ? mRecovery.project : mProjectPath},
-        {"autosave", waiting ? mRecovery.autosave : mAutosavePath}}.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+void StudioApp::writeSession(bool closing) {
+    // Ce qui n'a pas eu de réponse reste à proposer, au prochain lancement s'il le faut.
+    auto waiting = nlohmann::json::array();
+    const auto keep = [&](const Recovery& one) {
+        if (!one.autosave.empty()) waiting.push_back({{"project", one.project}, {"autosave", one.autosave}});
+    };
+    keep(mRecovery);
+    for (const auto& one : mWaiting) keep(one);
+    const auto file = sessionFile(mOwnsSession);
+    auto draft = file;
+    draft += ".tmp";
+    try {
+        std::filesystem::create_directories(file.parent_path());
+        std::ofstream(draft) << nlohmann::json{{"pid", closing ? 0ul : processId()}, {"project", closing ? std::string() : mProjectPath},
+            {"autosave", closing ? std::string() : mAutosavePath}, {"waiting", waiting}}.dump(2, ' ', false, nlohmann::json::error_handler_t::replace);
+        UserPaths::putInPlace(draft, file);
+    } catch (const std::exception& e) {
+        std::cerr << "[Studio] The session file could not be written: " << e.what() << std::endl;
+    }
 }
 
 void StudioApp::closeSession() {
-    if (!mOwnsSession) return;
+    if (!mRecovery.autosave.empty() || !mWaiting.empty()) return writeSession(true);
     std::error_code ec;
-    std::filesystem::remove(sessionFile(), ec);
+    std::filesystem::remove(sessionFile(mOwnsSession), ec);
+}
+
+void StudioApp::ownSession(bool own) {
+    std::error_code ec;
+    std::filesystem::remove(sessionFile(mOwnsSession), ec);
+    mOwnsSession = own;
+    mAutosavePath.clear();          // un autre Studio n'a pas encore de copie à lui
+    mAutosavedMark.reset();
+    writeSession();
 }
 
 void StudioApp::recover() {

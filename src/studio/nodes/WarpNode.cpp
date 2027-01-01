@@ -33,11 +33,8 @@ static OutputManager* outputs() {
 
 void WarpNode::giveBack() {
     auto* manager = outputs();
-    auto* slot = manager && mFound ? manager->getSlot(mOutput) : nullptr;
-    if (slot) {
-        slot->warpProfile = *mFound;
-    }
-    mFound.reset();
+    if (auto* slot = manager && mDrives ? manager->getSlot(mOutput) : nullptr) slot->drivenWarp.reset();
+    mDrives = false;
 }
 
 void WarpNode::setEnabled(bool en) {
@@ -59,7 +56,6 @@ void WarpNode::update() {
     auto* slot = mgr->getSlot(outputId);
     if (!slot) return;
     mOutput = outputId;
-    if (!mFound) mFound = slot->warpProfile;
 
     WarpProfile wanted;
     float* c = wanted.corners;
@@ -72,7 +68,8 @@ void WarpNode::update() {
     c[6] = std::clamp(safeGet("br_x", 1.0f), 0.0f, 1.0f);
     c[7] = std::clamp(safeGet("br_y", 1.0f), 0.0f, 1.0f);
 
-    slot->warpProfile = mSpec.getParam("counted_from")->stringVal == "bottom" ? wanted.flipped() : wanted;
+    slot->drivenWarp = mSpec.getParam("counted_from")->stringVal == "bottom" ? wanted.flipped() : wanted;
+    mDrives = true;
 }
 
 } // namespace bbfx

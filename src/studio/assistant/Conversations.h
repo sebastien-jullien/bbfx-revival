@@ -47,7 +47,8 @@ public:
 
     /// Une conversation neuve ; rien n'est écrit avant son premier message.
     static Conversation fresh();
-    void save(Conversation& conversation) const;
+    /// `dated` faux : un titre ou une épingle ne la rajeunit pas.
+    void save(Conversation& conversation, bool dated = true) const;
     std::optional<Conversation> read(const std::string& id) const;
     void remove(const std::string& id) const;
 
@@ -61,6 +62,10 @@ public:
 private:
     std::filesystem::path fileOf(const std::string& id) const;
     std::filesystem::path mFolder;
+
+    /// Une conversation déjà lue, et ses mots sans accents ni majuscules : relue seulement si son fichier a changé.
+    struct Known { std::filesystem::file_time_type at; Line line; std::string words; };
+    mutable std::map<std::string, Known> mKnown;
 };
 
 } // namespace bbfx::assistant

@@ -22,8 +22,12 @@ public:
     };
     Completion complete(const std::string& beforeCursor) const;
 
-private:
+    /// Exécute cette ligne ou ce bloc, et écrit sa valeur ou son erreur.
     void executeCommand(const std::string& cmd);
+    /// La dernière ligne écrite.
+    std::string lastLine() const { return mOutput.empty() ? std::string() : mOutput.back(); }
+
+private:
     void loadPersistentHistory();
     void appendPersistentHistory(const std::string& cmd);
     static bool containsSecret(const std::string& cmd);

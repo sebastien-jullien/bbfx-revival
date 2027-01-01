@@ -23,6 +23,8 @@ fragment_program BBFx/MatterFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 
@@ -94,6 +96,8 @@ fragment_program BBFx/TintedFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 
@@ -110,6 +114,8 @@ fragment_program BBFx/TextFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 
@@ -144,6 +150,8 @@ fragment_program BBFx/SculptFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 
@@ -181,6 +189,8 @@ fragment_program BBFx/WorldFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 
@@ -231,6 +241,8 @@ fragment_program BBFx/TunnelFragment glsl
 		param_named aroundTex int 10
 		param_named shadowTex int 11
 		param_named mirrorTex int 12
+		param_named fieldTex int 14
+		param_named fieldPictures int 15
 	}
 }
 

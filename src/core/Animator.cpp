@@ -5,7 +5,6 @@
 #include <chrono>
 #include <fstream>
 #include <iostream>
-#include <set>
 
 namespace bbfx {
 
@@ -27,6 +26,7 @@ Animator* Animator::instance() {
 // ── Ports et liens ──────────────────────────────────────────────────────────
 
 void Animator::add(AnimationPort* port) {
+    if (!port) return;
     Lock guard(mMutex);
     if (mPorts.try_emplace(port).second) noteChange();
 }
@@ -34,6 +34,7 @@ void Animator::add(AnimationPort* port) {
 void Animator::remove(AnimationPort* port) {
     Lock guard(mMutex);
     erasePort(port);
+    forgetScheduled({port});
 }
 
 void Animator::erasePort(AnimationPort* port) {
@@ -61,6 +62,7 @@ bool Animator::contains(AnimationPort* port) const {
 }
 
 void Animator::link(AnimationPort* s, AnimationPort* t) {
+    if (!s || !t) return;
     Lock guard(mMutex);
     add(s);
     add(t);
@@ -86,6 +88,16 @@ void Animator::schedule(const Operation& op, TimeStamp time) {
     mPendingOps.push(OperationEvent(op, time));
 }
 
+void Animator::forgetScheduled(const std::set<const AnimationPort*>& dead) {
+    if (mPendingOps.empty()) return;
+    std::priority_queue<OperationEvent> kept;
+    for (; !mPendingOps.empty(); mPendingOps.pop()) {
+        const auto& event = mPendingOps.top();
+        if (!dead.count(event.action.from) && !dead.count(event.action.to)) kept.push(event);
+    }
+    mPendingOps = std::move(kept);
+}
+
 // ── Nœuds ───────────────────────────────────────────────────────────────────
 
 void Animator::removeNode(AnimationNode* node) {
@@ -96,15 +108,7 @@ void Animator::removeNode(AnimationNode* node) {
             erasePort(port);
             dead.insert(port);
         }
-    // Un lien programmé ne doit pas viser un port détruit.
-    if (!mPendingOps.empty()) {
-        std::priority_queue<OperationEvent> kept;
-        for (; !mPendingOps.empty(); mPendingOps.pop()) {
-            const auto& event = mPendingOps.top();
-            if (!dead.count(event.action.from) && !dead.count(event.action.to)) kept.push(event);
-        }
-        mPendingOps = std::move(kept);
-    }
+    forgetScheduled(dead);
     // Le nœud peut être retiré pendant le calcul d'une image : sa place est vidée, pas supprimée.
     std::replace(mOrder.begin(), mOrder.end(), node, static_cast<AnimationNode*>(nullptr));
     noteChange();
@@ -277,7 +281,7 @@ void Animator::rebuildOrder() {
     std::unordered_map<AnimationNode*, size_t> index;
     for (const auto& [name, node] : mRegisteredNodes)
         if (index.try_emplace(node, nodes.size()).second) nodes.push_back(node);
-    std::map<std::string, AnimationNode*> others;
+    std::set<std::pair<std::string, AnimationNode*>> others;    // deux nœuds de script peuvent porter le même nom
     for (const auto& [port, links] : mPorts)
         if (auto* node = port->getNode(); node && !index.count(node)) others.emplace(node->getName(), node);
     for (const auto& [name, node] : others)

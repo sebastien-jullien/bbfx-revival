@@ -12,7 +12,7 @@ Pour enregistrer une vidéo de ton show, avec sa musique, ouvre **Fichier > Expo
 
 | **Quelle partie** | Ce qui est exporté |
 |---|---|
-| **Tout le show** | Toute la partition. |
+| **Tout le show** | Tout, de la première mesure à la fin de la partition ou du morceau, la plus tardive des deux. |
 | **Une section** | Une section, à choisir. |
 | **Mesures** | De telle mesure à telle mesure. |
 | **À partir de la tête de lecture** | À partir de la tête de lecture, pendant le nombre de secondes écrit dans **Durée (s)**. |
@@ -29,7 +29,7 @@ Sous **Où**, BBFx propose un nom daté dans `Documents\BBFx\exports`. Il ne rem
 
 Avant d'écrire, BBFx joue en silence les mesures qui précèdent la partie choisie : les traînées et les particules sont déjà là sur la première image. L'export filme toujours la caméra du show, jamais ta caméra de travail.
 
-Deux exports de la même partie donnent les mêmes images : si un détail te gêne, corrige-le et recommence, le reste ne bouge pas.
+Deux exports de la même partie donnent les mêmes images : si un détail te gêne, corrige-le et recommence, le reste ne bouge pas. Pendant l'export, BBFx n'écoute ni le MIDI, ni l'OSC, ni la manette : ce que tu touches n'entre pas dans le film.
 
 **Arrêter l'export** arrête. Une vidéo arrêtée n'est pas gardée ; des images PNG le sont.
 

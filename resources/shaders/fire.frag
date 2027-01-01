@@ -4,11 +4,13 @@ uniform float intensity;  // def 1.0
 uniform float speed;      // def 3.0
 uniform float detail;     // def 3.0
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform sampler2D tex0;
 in vec2 oUv0;
 out vec4 fragColor;
 
 float hash(vec2 p) {
+    p -= 1024.0 * floor(p / 1024.0 + 0.5);      // far from 0, a sine has no fine steps left
     return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
 }
 
@@ -37,9 +39,8 @@ float fbm(vec2 p) {
 void main() {
     vec2 uv = oUv0;
     uv.y = 1.0 - uv.y; // flip so fire rises
-    float t = time * speed;
-    float n = fbm(uv * detail + vec2(0, -t * 2.0));
-    n += fbm(uv * detail * 2.0 + vec2(t * 0.5, -t * 3.0)) * 0.5;
+    float n = fbm(uv * detail + vec2(0.0, -mod(time_speed * 2.0, 1024.0)));
+    n += fbm(uv * detail * 2.0 + vec2(mod(time_speed * 0.5, 1024.0), -mod(time_speed * 3.0, 1024.0))) * 0.5;
     float fire = n * intensity * (1.0 - uv.y); // fade towards top
     // Fire color palette
     vec3 col = vec3(1.0, 0.0, 0.0);

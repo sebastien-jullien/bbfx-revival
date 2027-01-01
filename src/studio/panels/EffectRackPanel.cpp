@@ -1,5 +1,6 @@
 #include "EffectRackPanel.h"
 #include "PanelText.h"
+#include "../ToastSystem.h"
 #include "../../core/Language.h"
 #include "../../core/Animator.h"
 #include "../../core/AnimationNode.h"
@@ -12,7 +13,9 @@
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <iostream>
+#include <iterator>
 
 namespace bbfx {
 
@@ -55,9 +58,27 @@ void EffectRackPanel::render() {
         ImGui::Separator();
     }
 
+    std::string dropKey, dropPad;           // liaisons retirées d'un clic droit, une fois la liste dessinée
     for (const auto& name : names) {
         auto* node = animator->getRegisteredNode(name);
         if (!node) continue;
+
+        // Ce que montrent les trois boutons : la commande reliée, « ... » quand elle est attendue, sinon une lettre.
+        auto& mlm = MidiLearnManager::instance();
+        const auto& midiBindings = mlm.getBindings();
+        const auto midiAt = std::find_if(midiBindings.begin(), midiBindings.end(), [&](const MidiBinding& b) {
+            return b.target.type == "rack_toggle" && b.target.nodeName == name; });
+        const MidiBinding* midiBinding = midiAt == midiBindings.end() ? nullptr : &*midiAt;
+        const bool isMidiLearning = mlm.isLearning() && mlm.getLearnTarget().type == "rack_toggle" && mlm.getLearnTarget().nodeName == name;
+        const auto gpIt = mGamepadBindings.find(name);
+        const auto keyIt = mKeyBindings.find(name);
+        const bool hasGpBinding = gpIt != mGamepadBindings.end(), hasKeyBinding = keyIt != mKeyBindings.end();
+        const bool isGpLearning = mGamepadLearnNodeName == name, isKeyLearning = mKeyLearnNodeName == name;
+        const std::string midiLabel = isMidiLearning ? "...##midi" : !midiBinding ? "M##midi"
+            : (midiBinding->midiType == "cc" ? "CC" : "N") + std::to_string(midiBinding->number) + "##midi";
+        const std::string padLabel = isGpLearning ? "...##gp" : hasGpBinding ? gpIt->second + "##gp" : "G##gp";
+        // Une espace : la touche « # » se lit aussi.
+        const std::string keyLabel = isKeyLearning ? "...##key" : hasKeyBinding ? std::string(sdlKeyName(keyIt->second)) + " ##key" : "K##key";
 
         ImGui::PushID(name.c_str());
         bool enabled = node->isEnabled();
@@ -81,40 +102,29 @@ void EffectRackPanel::render() {
 
         // ── Node name + type (dimmed when disabled) ─────────────────────
         if (!enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.5f, 0.5f, 0.5f, 1.f));
-        ImGui::Text("%s", name.c_str());
-        ImGui::SameLine();
-        // Le type se raccourcit s'il le faut : les trois boutons qui suivent restent toujours atteignables.
-        const float buttons = 3.0f * (ImGui::GetFontSize() + ImGui::GetStyle().ItemSpacing.x + 2.0f * ImGui::GetStyle().FramePadding.x);
-        ImGui::TextDisabled("%s", fitText("(" + Language::instance().nodeName(node->getTypeName()) + ")", std::max(ImGui::GetContentRegionAvail().x - buttons, 0.0f)).c_str());
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", node->getTypeName().c_str());
+        // Le nom, puis le type, se raccourcissent s'il le faut : les trois boutons restent toujours atteignables.
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        float buttons = 0.0f;
+        for (const auto* label : {&midiLabel, &padLabel, &keyLabel}) buttons += wideEnough(label->c_str(), 0.0f) + gap;
+        const float room = std::max(ImGui::GetContentRegionAvail().x - buttons, 0.0f);
+        const auto shownName = fitText(name, room);
+        ImGui::TextUnformatted(shownName.c_str());
+        if (shownName != name && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", name.c_str());
+        if (const float left = room - ImGui::CalcTextSize(shownName.c_str()).x - gap; left > ImGui::GetFontSize() * 2.0f) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("%s", fitText("(" + Language::instance().nodeName(node->getTypeName()) + ")", left).c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", node->getTypeName().c_str());
+        }
         if (!enabled) ImGui::PopStyleColor();
 
         // ── MIDI Learn button ────────────────────────────────────────────
         ImGui::SameLine();
-        auto& mlm = MidiLearnManager::instance();
-
-        // Find existing rack_toggle binding for this node
-        const MidiBinding* midiBinding = nullptr;
-        for (const auto& b : mlm.getBindings()) {
-            if (b.target.type == "rack_toggle" && b.target.nodeName == name) {
-                midiBinding = &b;
-                break;
-            }
-        }
-
-        bool isMidiLearning = mlm.isLearning()
-            && mlm.getLearnTarget().type == "rack_toggle"
-            && mlm.getLearnTarget().nodeName == name;
-
         if (isMidiLearning) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.f, 0.f, 1.f, 1.f));
-            if (ImGui::SmallButton("...##midi")) mlm.cancelLearn();
+            if (ImGui::SmallButton(midiLabel.c_str())) mlm.cancelLearn();
             ImGui::PopStyleColor();
         } else if (midiBinding) {
-            char badge[32];
-            snprintf(badge, sizeof(badge), "%s%d##midi",
-                midiBinding->midiType == "cc" ? "CC" : "N", midiBinding->number);
-            if (ImGui::SmallButton(badge)) {
+            if (ImGui::SmallButton(midiLabel.c_str())) {
                 MidiLearnTarget t;
                 t.type = "rack_toggle";
                 t.nodeName = name;
@@ -123,7 +133,7 @@ void EffectRackPanel::render() {
             if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("MIDI: %s %d turns this effect on, then off (click to re-learn)"),
                 midiBinding->midiType == "cc" ? tr("CC") : tr("Note"), midiBinding->number);
         } else {
-            if (ImGui::SmallButton("M##midi")) {
+            if (ImGui::SmallButton(midiLabel.c_str())) {
                 MidiLearnTarget t;
                 t.type = "rack_toggle";
                 t.nodeName = name;
@@ -134,62 +144,60 @@ void EffectRackPanel::render() {
 
         // ── Gamepad Learn button ─────────────────────────────────────────
         ImGui::SameLine();
-        auto gpIt = mGamepadBindings.find(name);
-        bool hasGpBinding = (gpIt != mGamepadBindings.end());
-        bool isGpLearning = (mGamepadLearnNodeName == name);
-
         if (isGpLearning) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.f, 0.8f, 0.2f, 1.f));
-            if (ImGui::SmallButton("...##gp")) mGamepadLearnNodeName.clear();
+            if (ImGui::SmallButton(padLabel.c_str())) mGamepadLearnNodeName.clear();
             ImGui::PopStyleColor();
         } else if (hasGpBinding) {
-            char badge[32];
-            snprintf(badge, sizeof(badge), "%s##gp", gpIt->second.c_str());
-            if (ImGui::SmallButton(badge)) {
+            if (ImGui::SmallButton(padLabel.c_str())) {
                 // Re-learn
                 learnGamepad(name);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad: %s (click to re-learn)"), gpIt->second.c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad: %s (click to re-learn, right-click to remove)"), gpIt->second.c_str());
+            if (ImGui::BeginPopupContextItem("##gpmore")) {
+                if (ImGui::MenuItem(trLabel("Remove"))) dropPad = name;
+                ImGui::EndPopup();
+            }
         } else {
-            if (ImGui::SmallButton("G##gp")) {
+            if (ImGui::SmallButton(padLabel.c_str())) {
                 learnGamepad(name);
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad Learn"));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Gamepad Learn: the next button you press turns this effect on, then off"));
         }
 
         // ── Keyboard Learn button ────────────────────────────────────────
         ImGui::SameLine();
-        auto keyIt = mKeyBindings.find(name);
-        bool hasKeyBinding = (keyIt != mKeyBindings.end());
-        bool isKeyLearning = (mKeyLearnNodeName == name);
-
         if (isKeyLearning) {
             ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(1.f, 0.f, 1.f, 1.f));
-            if (ImGui::SmallButton("...##key")) mKeyLearnNodeName.clear();
+            if (ImGui::SmallButton(keyLabel.c_str())) mKeyLearnNodeName.clear();
             ImGui::PopStyleColor();
         } else if (hasKeyBinding) {
-            char badge[32];
-            snprintf(badge, sizeof(badge), "%s##key", sdlKeyName(keyIt->second));
-            if (ImGui::SmallButton(badge)) {
+            if (ImGui::SmallButton(keyLabel.c_str())) {
                 mKeyLearnNodeName = name;
             }
             if (ImGui::IsItemHovered()) {
                 if (isConflictingKey(keyIt->second)) {
-                    ImGui::SetTooltip(tr("Key: %s (WARNING: may conflict with global shortcut)\nClick to re-learn"),
+                    ImGui::SetTooltip(tr("Key: %s (in the way of another shortcut, which no longer answers)\nClick to re-learn, right-click to remove"),
                         sdlKeyName(keyIt->second));
                 } else {
-                    ImGui::SetTooltip(tr("Key: %s (click to re-learn)"), sdlKeyName(keyIt->second));
+                    ImGui::SetTooltip(tr("Key: %s (click to re-learn, right-click to remove)"), sdlKeyName(keyIt->second));
                 }
             }
+            if (ImGui::BeginPopupContextItem("##keymore")) {
+                if (ImGui::MenuItem(trLabel("Remove"))) dropKey = name;
+                ImGui::EndPopup();
+            }
         } else {
-            if (ImGui::SmallButton("K##key")) {
+            if (ImGui::SmallButton(keyLabel.c_str())) {
                 mKeyLearnNodeName = name;
             }
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Keyboard Learn"));
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Keyboard Learn: the next key you press turns this effect on, then off"));
         }
 
         ImGui::PopID();
     }
+    if (!dropKey.empty()) mKeyBindings.erase(dropKey);
+    if (!dropPad.empty()) mGamepadBindings.erase(dropPad);
 
     ImGui::End();
 }
@@ -225,12 +233,8 @@ void EffectRackPanel::updateGamepad() {
         bool pressed = gm.isButtonDown(0, control->id);
         bool& prev = mGamepadPrevButtonState[nodeName];
 
-        // Rising edge → toggle
-        if (pressed && !prev) {
-            bool newEnabled = !node->isEnabled();
-            CommandManager::instance().execute(
-                std::make_unique<SetEnabledCommand>(nodeName, !newEnabled, newEnabled));
-        }
+        // Un jeu, pas une modification : comme en MIDI, il n'entre pas dans l'historique.
+        if (pressed && !prev) node->setEnabled(!node->isEnabled());
         prev = pressed;
     }
 }
@@ -244,11 +248,25 @@ bool EffectRackPanel::handleKeyEvent(const SDL_Event& evt) {
     SDL_Keycode key = evt.key.key;
     if (key == SDLK_ESCAPE) { cancelLearn(); return true; }
 
-    // Don't capture modifier-only keys
+    // On écrit dans un champ, ou le nœud n'est plus là : il n'y a plus rien à apprendre.
+    if (ImGui::GetIO().WantTextInput || !Animator::instance()->getRegisteredNode(mKeyLearnNodeName)) {
+        cancelLearn();
+        return false;
+    }
+    // Un raccourci suit son chemin.
+    if (evt.key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI)) return false;
+
+    // Ces touches ne se relient pas seules.
     if (key == SDLK_LSHIFT || key == SDLK_RSHIFT ||
         key == SDLK_LCTRL || key == SDLK_RCTRL ||
-        key == SDLK_LALT || key == SDLK_RALT) {
+        key == SDLK_LALT || key == SDLK_RALT ||
+        key == SDLK_LGUI || key == SDLK_RGUI ||
+        key == SDLK_CAPSLOCK || key == SDLK_NUMLOCKCLEAR) {
         return false;
+    }
+    if (isTaken(evt.key)) {
+        ToastSystem::instance().toast(trWith("{} already has a role in BBFx: choose another key", sdlKeyName(key)), ToastSeverity::Warning, 4.0f);
+        return true;            // l'apprentissage continue
     }
 
     // Remove any existing binding for this key (avoid duplicates)
@@ -266,7 +284,7 @@ bool EffectRackPanel::handleKeyEvent(const SDL_Event& evt) {
 
     if (isConflictingKey(key)) {
         std::cout << "[EffectRack] WARNING: " << sdlKeyName(key)
-                  << " may conflict with a global shortcut" << std::endl;
+                  << " no longer answers as a global shortcut" << std::endl;
     }
 
     std::cout << "[EffectRack] Key: " << mKeyLearnNodeName
@@ -278,9 +296,9 @@ bool EffectRackPanel::handleKeyEvent(const SDL_Event& evt) {
 bool EffectRackPanel::pressKey(SDL_Keycode key) {
     bool used = false;
     for (const auto& [name, bound] : mKeyBindings) {
-        const auto* node = bound == key ? Animator::instance()->getRegisteredNode(name) : nullptr;
+        auto* node = bound == key ? Animator::instance()->getRegisteredNode(name) : nullptr;
         if (!node) continue;
-        CommandManager::instance().execute(std::make_unique<SetEnabledCommand>(name, node->isEnabled(), !node->isEnabled()));
+        node->setEnabled(!node->isEnabled());
         used = true;
     }
     return used;
@@ -292,18 +310,24 @@ const char* EffectRackPanel::sdlKeyName(SDL_Keycode key) {
     return SDL_GetKeyName(key);
 }
 
+bool EffectRackPanel::isTaken(const SDL_KeyboardEvent& key) {
+    const auto code = key.key;
+    // En AZERTY, le tiret est sur la touche 6 : c'est la touche 6 (même règle que StudioApp::handleShortcut).
+    const bool digit = key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_0;
+    return code == SDLK_SPACE || code == SDLK_F11 || (code >= SDLK_F1 && code <= SDLK_F9) || code == SDLK_KP_PLUS || code == SDLK_KP_MINUS
+        || (!digit && (code == SDLK_PLUS || code == SDLK_EQUALS || code == SDLK_MINUS));
+}
+
 bool EffectRackPanel::isConflictingKey(SDL_Keycode key) {
-    // Known global shortcuts — warn but don't block
-    static const SDL_Keycode kConflicting[] = {
-        SDLK_ESCAPE, SDLK_SPACE, SDLK_RETURN, SDLK_DELETE,
-        SDLK_F1, SDLK_F2, SDLK_F3, SDLK_F4, SDLK_F5,
-        SDLK_F6, SDLK_F7, SDLK_F8, SDLK_F9, SDLK_F11,
-        SDLK_HOME,
-    };
-    for (auto k : kConflicting) {
-        if (key == k) return true;
-    }
-    return false;
+    // Pads et vues gardées : la place sur le clavier, comme dans StudioApp.
+    const auto place = SDL_GetScancodeFromKey(key, nullptr);
+    if (place >= SDL_SCANCODE_1 && place <= SDL_SCANCODE_9) return true;
+    static constexpr SDL_Scancode kPads[] = {SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T};
+    static constexpr SDL_Keycode kOthers[] = {
+        SDLK_DELETE, SDLK_HOME, SDLK_TAB, SDLK_LEFT, SDLK_RIGHT, SDLK_UP, SDLK_DOWN, SDLK_KP_1, SDLK_KP_3, SDLK_KP_7,
+        SDLK_G, SDLK_R, SDLK_S, SDLK_A, SDLK_E, SDLK_T, SDLK_F, SDLK_H, SDLK_M, SDLK_L};
+    const auto in = [](const auto& list, auto one) { return std::find(std::begin(list), std::end(list), one) != std::end(list); };
+    return in(kPads, place) || in(kOthers, key);
 }
 
 // ── Serialisation ────────────────────────────────────────────────────────────
@@ -312,6 +336,7 @@ void EffectRackPanel::renameNode(const std::string& from, const std::string& to)
     const auto move = [&](auto& bindings) {
         auto entry = bindings.extract(from);
         if (entry.empty()) return;
+        bindings.erase(to);             // une liaison restée d'un nœud supprimé qui portait ce nom
         entry.key() = to;
         bindings.insert(std::move(entry));
     };
@@ -319,6 +344,10 @@ void EffectRackPanel::renameNode(const std::string& from, const std::string& to)
     move(mKeyBindings);
     if (mGamepadLearnNodeName == from) mGamepadLearnNodeName = to;
     if (mKeyLearnNodeName == from) mKeyLearnNodeName = to;
+}
+
+void EffectRackPanel::forgetNode(const std::string& name) {
+    if (mKeyLearnNodeName == name || mGamepadLearnNodeName == name) cancelLearn();
 }
 
 nlohmann::json EffectRackPanel::toJson() const {

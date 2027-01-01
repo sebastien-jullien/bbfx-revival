@@ -5,19 +5,19 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
 namespace bbfx {
 
 class PerformanceModePanel;
-class TimelinePanel;
 
-/// Ce que plusieurs BBFx partagent d'un spectacle : lecture, section, scène, accords, faders choisis et
-/// PANIC. Lit l'état de ce Studio quand il mène, l'applique quand il suit (ShowLink porte les lignes).
+/// Ce que plusieurs BBFx partagent d'un spectacle : lecture, section, scène, accords, faders choisis, pupitre de
+/// lumière et PANIC. Un seul PC tient les vraies lampes : celui qui mène, s'il leur envoie. Lit l'état de ce Studio quand il mène, l'applique quand il suit (ShowLink porte les lignes).
 class SharedShow {
 public:
-    SharedShow(PerformanceModePanel& stage, TimelinePanel& timeline);
+    explicit SharedShow(PerformanceModePanel& stage);
 
     ShowLink& getLink() { return mLink; }
     /// Juste après que la lecture a avancé : le battement est celui de cet instant.
@@ -36,12 +36,17 @@ public:
 
 private:
     void obey(const nlohmann::json& order);
+    void keep(const nlohmann::json& order);
     nlohmann::json faderLine(int index, float part) const { return {{"fader", {index, part}}}; }
 
     PerformanceModePanel& mStage;
-    TimelinePanel& mTimeline;
     ShowLink mLink;
     StageState mTold;
+    std::array<bool, 8> mToldShared{};  // faders déjà partagés à l'image d'avant
+    nlohmann::json mKept = nlohmann::json::object();    // ordres reçus pendant un export, tenus à sa fin
+    std::map<int, nlohmann::json> mKeptFaders;
+    std::uint64_t mToldLight = 0;       // gestes du pupitre déjà transmis
+    bool mToldLamps = false;            // ceux qui suivent savent que ce PC tient les lampes
 };
 
 } // namespace bbfx

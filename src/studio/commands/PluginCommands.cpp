@@ -23,7 +23,7 @@ std::vector<std::string> added(const std::vector<std::string>& before, const std
 void PluginEnableCommand::execute() {
     auto& plugins = PluginManager::instance();
     const auto before = plugins.enabledPlugins();
-    plugins.enable(mId);
+    plugins.enable(mId, mRestored);
     mStarted = added(before, plugins.enabledPlugins());
 }
 

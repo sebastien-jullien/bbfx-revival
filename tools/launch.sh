@@ -36,8 +36,10 @@ else
   BUILD_DIR="$PROJECT_ROOT/build/$PRESET"
   EXE="$BUILD_DIR/$CONFIG/$PROGRAM.exe"
   CONFIGURED="$BUILD_DIR/$PROGRAM.vcxproj"
-  CMAKE_EXE="$PROJECT_ROOT/extern/cmake/bin/cmake.exe"        # absent d'un clone : celui du PC
-  [[ -f "$CMAKE_EXE" ]] || CMAKE_EXE=cmake
+  CMAKE_EXE=
+  if [[ $BUILD -eq 1 ]]; then
+    CMAKE_EXE="$(cygpath -u "$(powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(cygpath -w "$PROJECT_ROOT/tools/find-cmake.ps1")" | tr -d '\r')")"
+  fi
   VCPKG_HOME="${VCPKG_ROOT:-C:/vcpkg}"
 fi
 
@@ -50,7 +52,7 @@ fi
 
 if [[ ! -f "$EXE" ]]; then
   echo "Programme introuvable : $EXE" >&2
-  echo "Astuce : ./$PROGRAM --build" >&2
+  echo "Astuce : bash $PROGRAM $([[ $KIND == release ]] && echo '--release ')--build" >&2
   exit 1
 fi
 

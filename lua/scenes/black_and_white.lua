@@ -1,7 +1,8 @@
 -- De grandes formes noires et blanches, qui ne se voient que l'une par l'autre.
 local st, stage = require("show").stage("Black and White", { about = "Huge black and white shapes that only exist against each other", colors = { "chess", "print", "scarlet", "cobalt" }, start = { light = 1, deform = 0.15, camera = 0.45, speed = 0.4 } })
 stage:add("PostProcessNode", "print", { compositor = "Look", exact = 1 })
-stage:add("GraphicNode", "wall", { shown = "background", shape = "stripes", size = 1, ["repeat"] = 5, fill = 0.5, second_shape = "disc", size_2 = 0.9, crossing = "invert", renew = 8 })
+-- Les formes du mur sont tirées au sort toutes les deux mesures.
+stage:add("GraphicNode", "wall", { shown = "background", renew = 8 })
 -- Sur l'objet, les mêmes rayures dans l'autre sens : il se découpe sans une ombre.
 stage:add("GraphicNode", "skin", { shown = "nowhere", format = "square", shape = "stripes", size = 1, ["repeat"] = 5, turn = 90, fineness = 1024 })
 stage:add("SceneObjectNode", "knot", { mesh_file = "torus_knot.mesh", material = "BBFx/PlainMatter", ["scale.x"] = 11, ["scale.y"] = 11, ["scale.z"] = 11 })
@@ -16,7 +17,7 @@ stage:camera(250, 150, 0, 0, { turn = 0, angle = 0 })
 st:drive("controls.speed", "wall.speed", 1)
 st:drive("controls.speed", "skin.speed", 0.5)
 st:swell("controls.density", "wall.zoom", -0.8, 1.5, "music.kick", "controls.energy", 0.25)
-st:drive("controls.density", "skin.repeat", 1.4, 0.4)
+st:drive("controls.density", "skin.repeat", 0.8, 1)
 st:drive("controls.light", "print.light", 0.95, 0.05)
 st:drive("controls.deform", "twist.amount", 0.6)
 st:drive("controls.deform", "wall.wave", 0.6)

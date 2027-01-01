@@ -1,5 +1,6 @@
 #include "AudioCapture.h"
 #include "../core/Language.h"
+#include "../core/PrimitiveNodes.h"
 #include "../core/SdlSystems.h"
 #include "Music.h"
 #include <SDL3/SDL_audio.h>
@@ -9,14 +10,17 @@
 #include <iostream>
 #include <cstring>
 #include <algorithm>
+#include <bit>
+#include <utility>
 
 namespace bbfx {
 
 // ── AudioCapture ────────────────────────────────────────────────────────────
 
 AudioCapture::AudioCapture(int sampleRate, int bufferSize)
-    : mSampleRate(sampleRate), mBufferSize(bufferSize), mCapacity(bufferSize * kBlocksKept),
-      mRing(std::make_unique<std::atomic<float>[]>(mCapacity)) {}
+    : mSampleRate(std::clamp(sampleRate, 8000, 192000)),
+      mBufferSize(static_cast<int>(std::bit_ceil(static_cast<unsigned>(std::clamp(bufferSize, 256, 8192))))),
+      mCapacity(mBufferSize * kBlocksKept), mRing(std::make_unique<std::atomic<float>[]>(mCapacity)) {}
 
 AudioCapture::~AudioCapture() {
     stop();
@@ -114,6 +118,7 @@ bool AudioCapture::start() {
     SDL_ResumeAudioStreamDevice(mStream);
 
     mRunning.store(true);
+    mError.clear();
     std::cout << "[AudioCapture] Started (" << mSampleRate << " Hz, buffer " << mBufferSize << ")" << std::endl;
     return true;
 }
@@ -158,8 +163,7 @@ AudioCaptureNode::AudioCaptureNode(const string& name, std::shared_ptr<AudioCapt
     setParamSpec(&mSpec);
 }
 
-AudioCaptureNode::AudioCaptureNode(const string& name, AudioCapture* capture)
-    : AudioCaptureNode(name, std::shared_ptr<AudioCapture>(capture, [](AudioCapture*) {})) {}
+AudioCaptureNode::AudioCaptureNode(const string& name) : AudioCaptureNode(name, std::shared_ptr<AudioCapture>()) { mShared = true; }
 
 bool AudioCaptureNode::isReceiving() const {
     // Le micro livre un bloc toutes les 10 à 50 ms : une demi-seconde de silence
@@ -178,12 +182,32 @@ bool AudioCaptureNode::readMusic() {
     }
     if (music.getSeconds() == mHeard) return false;
     mHeard = music.getSeconds();
+    mRate = music.getClip()->sampleRate;
     mSamples = music.getClip()->monoBefore(mHeard, static_cast<int>(mSamples.size()));
     return true;
 }
 
+bool AudioCaptureNode::readMicrophone() {
+    // Un export n'écoute pas le micro. Le silence s'entend une fois : l'analyseur retombe à zéro.
+    if (const auto* time = RootTimeNode::instance(); time && time->getFixedStep() > 0.0f) {
+        if (std::exchange(mSilent, true)) return false;
+        std::fill(mSamples.begin(), mSamples.end(), 0.0f);
+        return true;
+    }
+    mSilent = false;
+    if (!mCapture) return false;
+    mRate = mCapture->getSampleRate();
+    return mCapture->poll(mSamples, mSeen);
+}
+
 void AudioCaptureNode::update() {
-    mFreshData = mSpec.getParam("source")->stringVal == "music" ? readMusic() : mCapture && mCapture->poll(mSamples, mSeen);
+    const bool music = mSpec.getParam("source")->stringVal == "music";
+    if (mShared && music) mCapture.reset();         // personne d'autre ne l'écoute : le micro se referme
+    else if (mShared && !mCapture) {
+        mCapture = AudioCapture::shared();
+        mSeen = 0;
+    }
+    mFreshData = music ? readMusic() : readMicrophone();
     if (mFreshData) {
         ++mSerial;
         mLastDataTick = SDL_GetTicks();

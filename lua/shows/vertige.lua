@@ -70,6 +70,10 @@ show:curve("throat.behind", { { 8.95, 0 }, { 9, 2 }, { 64.4, 2 }, { 64.5, 0 } })
 show:curve("throat.fork_every", { { 1, 84, "step" }, { 64.4, 0, "step" } })
 show:curve("torch.power", { { 8.95, 0 }, { 9, 5 }, { 17, 5 }, { 24, 3 }, { 61, 5 }, { 64, 5, "smooth" }, { 65.5, 0 } })
 show:link("music.snare", "film.jump")
+-- Chaque caisse claire mène le film ailleurs : une place par demi-mesure.
+local places = {}
+for i = 0, 31 do table.insert(places, { 9 + i / 2, (i * 5 % 13) / 13, "step" }) end
+show:curve("film.jump_to", places)
 
 fall:add("ShotNode", "edge", { kind = "travel", from = { 0, 0, 700 }, to = { 0, 0, 200 }, look = { 0, 0, -400 }, lens = 50, lens_end = 78, beats = 32, ease = "start slow", avoid = false })
 fall:add("ShotNode", "plunge", { kind = "fixed", from = { 0, 0, 200 }, look = { 0, 0, 0 }, lens = 96, lens_end = 66, beats = 16, ease = "end slow", punch_size = 0.10, shutter = 0.5, avoid = false })
@@ -83,7 +87,7 @@ show:link("music.kick", "plunge.punch", "leaning.punch", "parting.punch", "break
 -- ── Les escaliers ── Le silence, puis une marche par croche.
 local steps = show:scene("steps")
 steps:add("EnvironmentNode", "morning", { surroundings = "photo_studio", strength = 0.16, ambient = { 0.03, 0.03, 0.045 } })
-steps:add("FogNode", "haze", { fog_type = "exp2", color = { 0.97, 0.97, 0.98 }, density = 0.0009, dust = 0.5 })
+steps:add("FogNode", "haze", { fog_type = "exp", color = { 0.97, 0.97, 0.98 }, density = 0.0009, dust = 0.5 })
 steps:add("LightNode", "window", { light_type = "directional", direction = { 0.45, -0.75, -0.5 }, diffuse = { 1, 0.98, 0.95 }, power = 4, reach = 900 })
 steps:add("WorldNode", "stairs", {
     world = "stairs", position = { 0, 0, 200 }, size = 110, speed = 0, form = 0.2, detail = 0.6, bend = 0.4, bend_length = 14, sight = 13, seed = 3, sound = 0,
@@ -104,7 +108,7 @@ steps:add("ShotNode", "vertigo", { kind = "fixed", from = { 0, 0, 200 }, look = 
 -- ── Le canyon ── De jour, puis de nuit : les mêmes falaises, éteintes, montrent leurs veines.
 local gorge = show:scene("gorge")
 gorge:add("EnvironmentNode", "evening", { surroundings = "venice_sunset", strength = 0.3, ambient = { 0.05, 0.045, 0.05 }, background = 0.5, background_blur = 0.6 })
-gorge:add("FogNode", "dust", { fog_type = "exp2", color = { 0.62, 0.34, 0.22 }, density = 0.0008, dust = 0.8 })
+gorge:add("FogNode", "dust", { fog_type = "exp", color = { 0.62, 0.34, 0.22 }, density = 0.0008, dust = 0.8 })
 gorge:add("LightNode", "low_sun", { light_type = "directional", direction = { 0.5, -0.5, -0.65 }, diffuse = { 1, 0.74, 0.5 }, power = 7, reach = 900 })
 gorge:add("WorldNode", "cliffs", {
     world = "canyon", position = { 0, 0, 200 }, size = 90, speed = 1, bend = 0.7, bend_length = 10, sight = 13, form = 0, detail = 0.65, sound = 0.6,
@@ -119,8 +123,8 @@ show:curve("cliffs.rotation.z", { { 48.95, 0, "smooth" }, { 52.9, 180 } })
 show:curve("low_sun.power", { { 44.95, 7 }, { 45, 0 } })
 show:curve("evening.strength", { { 44.95, 0.3 }, { 45, 0.04 } })
 show:curve("evening.background", { { 44.95, 0.5 }, { 45, 0.01 } })
-for axis, day in pairs({ r = 0.05, g = 0.045, b = 0.05 }) do show:curve("evening.ambient." .. axis, { { 44.95, day }, { 45, 0 } }) end
-for axis, day in pairs({ r = 0.62, g = 0.34, b = 0.22 }) do show:curve("dust.color." .. axis, { { 44.95, day }, { 45, axis == "r" and 0.012 or 0 } }) end
+for _, one in ipairs({ { "r", 0.05 }, { "g", 0.045 }, { "b", 0.05 } }) do show:curve("evening.ambient." .. one[1], { { 44.95, one[2] }, { 45, 0 } }) end
+for _, one in ipairs({ { "r", 0.62 }, { "g", 0.34 }, { "b", 0.22 } }) do show:curve("dust.color." .. one[1], { { 44.95, one[2] }, { 45, one[1] == "r" and 0.012 or 0 } }) end
 gorge:add("ShotNode", "folding", { kind = "fixed", from = { 0, 6, 200 }, look = { 0, -10, 0 }, lens = 84, lens_end = 64, beats = 16, punch_size = 0.07, shutter = 0.3, avoid = false })
 gorge:add("ShotNode", "banking", { kind = "fixed", from = { 0, 0, 200 }, look = { 0, 0, 0 }, lens = 66, roll = -28, wobble = 0.3, punch_size = 0.08, shutter = 0.3, avoid = false })
 gorge:add("ShotNode", "night", { kind = "fixed", from = { 0, 0, 200 }, look = { 0, 0, 0 }, lens = 72, wobble = 0.2, punch_size = 0.10, shutter = 0.35, avoid = false })
@@ -130,9 +134,10 @@ show:link("music.kick", "folding.punch", "banking.punch", "night.punch", "turnin
 -- ── Les galeries ── Blanches, et à l'envers : chacune revient se fondre dans la nôtre.
 local maze = show:scene("maze")
 maze:add("EnvironmentNode", "studio", { surroundings = "photo_studio", strength = 0.4, ambient = { 0.3, 0.3, 0.31 } })
-maze:add("FogNode", "white", { fog_type = "exp2", density = 0.0011, color = { 0.95, 0.95, 0.96 } })
+maze:add("FogNode", "white", { fog_type = "exp", density = 0.0011, color = { 0.95, 0.95, 0.96 } })
 -- Trois peintures à plat, tirées au hasard dalle par dalle ; le blanc sort deux fois plus souvent.
-for name, paint in pairs({ paint_white = WHITE, paint_red = { 0.95, 0.03, 0.02 }, paint_black = { 0.02, 0.02, 0.02 } }) do
+for _, one in ipairs({ { "paint_white", WHITE }, { "paint_red", { 0.95, 0.03, 0.02 } }, { "paint_black", { 0.02, 0.02, 0.02 } } }) do
+    local name, paint = one[1], one[2]
     maze:add("GraphicNode", name, { shown = "nowhere", format = "square", shape = "disc", size = 0, ground = paint, color = paint, fineness = 256 })
 end
 maze:add("TunnelNode", "gallery", {
@@ -165,7 +170,7 @@ show:section { "Mur", bars = 8, scene = "fall", hue = 0.0, transition = "flash",
 
 show:group("The wall and the fall", "A wall with a round opening, and the tunnel behind it. Its speed is written on the Timeline: below 0, everything runs backwards.", { "wall", "throat", "film", "second_film", "outside", "torch" })
 show:group("The stairs", "Stairs with no up and no down. They stand still for one bar, then the whole place turns.", { "stairs", "morning", "window", "haze" })
-show:group("The canyon", "The same cliffs by day and by night. Try 'form' and 'detail'.", { "cliffs", "evening", "low_sun", "dust" })
+show:group("The canyon", "The same cliffs by day and by night. Try 'detail'.", { "cliffs", "evening", "low_sun", "dust" })
 show:group("The galleries", "White galleries that come back together: the tunnel runs backwards through its own divisions.", { "gallery", "ceiling", "studio", "white" })
 show:try("Choose your own films for the walls: the two video nodes at the start.", "film", "second_film")
 show:try("Take the two colors off the tunnel (Two colors at 0): the films come back in their own colors.", "throat")

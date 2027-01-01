@@ -3,6 +3,7 @@
 uniform sampler2D tex0;
 uniform float dot_size;
 uniform float angle;
+uniform float as_before;    // 1: oval dots in a wide picture, as before BBFx 3.9
 
 in  vec2 oUv0;
 out vec4 fragColor;
@@ -13,7 +14,8 @@ void main() {
     float ca = cos(a), sa = sin(a);
 
     // Scale UVs by dot density
-    vec2 uv = oUv0;
+    vec2 size = vec2(textureSize(tex0, 0)), shape = vec2(as_before > 0.5 ? 1.0 : size.x / size.y, 1.0);
+    vec2 uv = oUv0 * shape;
     float scale = 1.0 / max(dot_size, 0.001);
     vec2 grid = vec2(uv.x * scale, uv.y * scale);
 
@@ -30,7 +32,7 @@ void main() {
     vec2 samplePos = vec2(
         cell.x * ca + cell.y * sa,
         -cell.x * sa + cell.y * ca
-    ) / scale;
+    ) / scale / shape;
 
     // Sample color at cell center
     vec4 col = texture(tex0, clamp(samplePos, 0.0, 1.0));

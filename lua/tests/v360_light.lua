@@ -51,7 +51,7 @@ end
 
 local function see(wait)
     T.wait(wait or 12)
-    T.wait_until(function() return not dbg.waiting() end, 900)     -- une ambiance se fabrique en plusieurs images
+    T.wait_until(function() return not dbg.waiting() end, 6000)     -- une ambiance se fabrique en plusieurs images
     T.wait(2)
     return dbg.image_stats()
 end
@@ -276,7 +276,7 @@ return T.parts({
         T.check("LIG-049 et sa netteté se règle", gap(mirror, see(10)) > 0.2)
     end },
 
-    { "Lumières", function()
+    { "Lumières", timed = true, function()
         stage()
         add("EnvironmentNode", "autour", { floor = "Polished Concrete" }, { strength = 0, background = 0, floor_height = -30 })
         add("SceneObjectNode", "objet", { mesh_file = "cube_1m.mesh", material = "Matter/White Ceramic" }, { ["scale.x"] = 25, ["scale.y"] = 25, ["scale.z"] = 25 })

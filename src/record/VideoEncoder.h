@@ -47,6 +47,7 @@ private:
 
     std::string mTarget, mPart, mLog;
     std::uintptr_t mProcess = 0, mPipe = 0;
+    std::uintptr_t mJob = 0;            ///< Windows : ffmpeg et ce qu'il lance, arrêtés ensemble
     std::thread mWriter;
     std::mutex mMutex;
     std::condition_variable mChanged;

@@ -1,7 +1,7 @@
 -- Une statue sous un faisceau, des piliers tout autour.
 local st, stage = require("show").stage("Marble Hall", { about = "A stone queen among the pillars, wrung by the music", colors = { "gold", "ice", "rose", "forest" }, start = { deform = 0.12 } })
 stage:add("EnvironmentNode", "stone", { surroundings = "gothic_church", strength = 0.32, ambient = { 0.004, 0.005, 0.008 }, floor = "Black Marble", floor_height = -40, floor_size = 620, floor_mirror = 0.7 })
-stage:add("FogNode", "dusty", { fog_type = "exp2", density = 0.0012, ground = 0.002, ground_height = 12, dust = 1.4 })
+stage:add("FogNode", "dusty", { fog_type = "exp", density = 0.0012, ground = 0.002, ground_height = 12, dust = 1.4 })
 stage:add("SceneObjectNode", "queen", { mesh_file = "gothic_statue.mesh", scale = { 8, 8, 8 } })
 -- Une lumière de théâtre sur le visage, une autre dans le dos : le marbre se détache du noir.
 stage:add("LightNode", "key", { light_type = "spot", position = { -80, 96, 130 }, direction = { 0.5, -0.56, -0.82 }, angle = 30, softness = 0.6, reach = 420, beam = 0.05, shadow = true })

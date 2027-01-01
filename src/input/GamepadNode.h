@@ -27,8 +27,11 @@ public:
     explicit GamepadNode(const std::string& name);
     void update() override;
     std::string getTypeName() const override { return "GamepadNode"; }
+    /// Pendant un export, la manette n'entre pas dans le film : les sorties gardent leur dernière valeur.
+    static void setDeaf(bool deaf) { sDeaf = deaf; }
 
 private:
+    inline static bool sDeaf = false;
     ParamSpec mSpec;   // single param: gamepad_index (INT)
     int       mIndex = 0;
     bool      mDbgFirstUpdate = true;   // v3.5.2 Lot AU.9 — one-time diagnostic log

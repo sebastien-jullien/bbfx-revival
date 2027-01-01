@@ -31,6 +31,7 @@ public:
 
     /// Rend false, avec la raison dans `getError`, si l'export est impossible.
     bool start(StudioEngine& engine, const Job& job);
+    ~ShowExporter();
     /// À appeler une fois l'image rendue.
     void captureFrame(StudioEngine& engine);
     /// Arrête en route : une vidéo inachevée disparaît, les images déjà écrites restent.

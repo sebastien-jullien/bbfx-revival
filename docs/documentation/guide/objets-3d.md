@@ -27,7 +27,7 @@ Un objet très petit ou très grand est mis tout seul à une taille qui tient da
 | **Pose de l'image**, **Taille de l'image**, **Écran**… | Comment se pose [l'image ou la vidéo](video.md#la-placer-sur-lobjet) reliée à **Source de la matière**. |
 | **Visible** | Le montre ou le cache. Relié, il suit le lien ; lien retiré, il reprend ton choix. |
 | **Attaché à** | L'objet qui le porte : il en suit les mouvements, les rotations et la taille. **(aucun)** le laisse libre. Voir [attacher un objet à un autre](#attacher-un-objet-à-un-autre). |
-| **Effets appliqués** | Les effets reliés à l'objet. La case les allume ou les éteint, **X** les détache sans supprimer leur nœud, **+** en ajoute un. |
+| **Effets appliqués** | Les effets reliés à l'objet. La case les allume ou les éteint, **X** les détache sans supprimer leur nœud, **+** en ajoute un. Glisse `::` pour changer l'ordre : le dernier de la liste passe devant les autres. |
 | **Priorité au graphe** | Cochée, un lien décide seul de l'axe qu'il commande : tes gestes dans la vue 3D n'y comptent pas. Décochée, les deux s'ajoutent. |
 
 Ses entrées **Place**, **Rotation** et **Taille** se relient et s'automatisent. Les rotations sont en degrés.
@@ -40,7 +40,7 @@ Ses entrées **Place**, **Rotation** et **Taille** se relient et s'automatisent.
 | Signe | Sens |
 |---|---|
 | **O** ou **o** | Visible ou caché. Un clic change. |
-| Une lettre entre crochets | Ce qu'est la ligne : **[M]** un objet 3D, **[T]** un texte, **[L]** une lampe, **[E]** un lieu, **[P]** des particules, **[C]** une caméra, **[S]** un ciel, **[F]** un brouillard, **[X]** un effet d'image. |
+| Une lettre entre crochets | Ce qu'est la ligne : **[M]** un objet 3D, un essaim, une sculpture, un tunnel, un monde ou une structure de scène, **[T]** un texte, **[G]** un graphisme, **[L]** une lampe, une rampe ou des appareils de lumière, **[E]** un lieu, **[P]** des particules ou des rubans, **[C]** une caméra ou un plan de caméra, **[S]** un ciel, **[F]** un brouillard, **[X]** un effet d'image. |
 | **#** ou **.** | Verrouillé ou libre. Un objet verrouillé ne se choisit plus dans la vue 3D. |
 
 Un clic droit propose **Cadrer**, qui cadre l'objet dans la vue 3D, **Cacher**, **Verrouiller** et **Supprimer**.
@@ -68,7 +68,7 @@ Sans lampe, les objets sont ternes et sans relief, parfois presque noirs. Ajoute
 ![Les réglages d'une lampe.](../images/inspector_lampe.webp)
 *Les réglages d'une lampe.*
 
-**Couleur (diffuse)** règle la couleur, **Puissance** la force. **Compl.** et **Triadique** proposent des couleurs assorties : un clic prend la couleur. Tant que la lampe est blanche, elles sont blanches aussi.
+**Couleur** règle la couleur, **Puissance** la force. **Compl.** et **Triadique** proposent des couleurs assorties : un clic prend la couleur. Tant que la lampe est blanche, elles sont blanches aussi.
 
 Les ombres, les faisceaux, les images projetées et les rampes de projecteurs sont décrits dans [les lumières](lumieres.md). Pour éclairer toute la scène d'un coup, avec de vrais reflets, prends [un lieu](rendu.md#éclairer-avec-un-lieu).
 

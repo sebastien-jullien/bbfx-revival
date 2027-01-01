@@ -76,6 +76,8 @@ local function distinct(id, states, wait, least)
     return seen
 end
 
+local SCULPTED = { "drops", "spikes", "maze", "knot", "tower", "rings", "lattice", "coral", "bulb", "sponge", "tunnel", "gem" }
+
 return T.parts({
     { "Essaim", function()
         stage()
@@ -277,20 +279,28 @@ return T.parts({
         clean("MAN-042 les rubans", "rubans")
     end },
 
+    { "Coût des formes", timed = true, function()
+        stage()
+        add("SculptNode", "forme", { material = "Matter/Gold" })
+        for _, shape in ipairs(SCULPTED) do
+            set("forme", { shape = shape })
+            local ms, text = cost()
+            T.check("MAN-052 forme_" .. shape .. " tient 60 images par seconde", ms < 16.6, text)
+        end
+        dbg.performance_mode(false)
+        dbg.new()
+        T.wait(4)
+    end },
+
     { "Formes sculptées", function()
         stage()
         add("SculptNode", "forme", { material = "Matter/Gold" })
         local states = {}
-        for _, shape in ipairs({ "drops", "spikes", "maze", "knot", "tower", "rings", "lattice", "coral", "bulb", "sponge", "tunnel", "gem" }) do
+        for _, shape in ipairs(SCULPTED) do
             states[#states + 1] = { "forme_" .. shape, function() set("forme", { shape = shape }) end }
         end
         distinct("MAN-050", states, 25, 0.15)
         clean("MAN-051 les formes", "forme")
-        for _, shape in ipairs(states) do
-            shape[2]()
-            local ms, text = cost()
-            T.check("MAN-052 " .. shape[1] .. " tient 60 images par seconde", ms < 16.6, text)
-        end
         -- La qualité se voit : sur une forme immobile, les rayons rasants s'arrêtent avant de toucher.
         set("forme", { shape = "tunnel" }, { speed = 0, quality = 1 })
         local fine = see(25)

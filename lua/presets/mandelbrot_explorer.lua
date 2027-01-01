@@ -6,10 +6,10 @@ return {
     params = ParamSpec.declare({
         ParamSpec.shader("vert_shader", "twist.vert"),
         ParamSpec.shader("frag_shader", "mandelbrot.frag"),
-        ParamSpec.float("zoom", 1.0, {min=0.01, max=100, label="Zoom"}),
+        ParamSpec.float("zoom", 1.0, {min=0.5, max=100, label="Zoom"}),
         ParamSpec.float("center_x", -0.5, {min=-2, max=2, label="Center X"}),
         ParamSpec.float("center_y", 0.0, {min=-2, max=2, label="Center Y"}),
-        ParamSpec.float("max_iter", 50.0, {min=10, max=500, label="Max Iterations"}),
+        ParamSpec.float("max_iter", 50.0, {min=50, max=500, label="Max Iterations"}),
         ParamSpec.float("color_speed", 3.0, {min=0, max=30, label="Color Speed"}),
     }),
     build = function(params)

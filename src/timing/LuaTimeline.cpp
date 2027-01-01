@@ -1,7 +1,10 @@
 #include "LuaTimeline.h"
 
 #include <algorithm>
+#include <cmath>
 #include <iostream>
+
+#include "../bindings/LuaCall.h"
 
 namespace bbfx {
 
@@ -12,12 +15,25 @@ void LuaTimeline::addKey(float t, float value, const std::string& easing) {
     mKeys.insert(it, k);
 }
 
-void LuaTimeline::addEvent(float t, sol::function cb) {
-    mEvents.push_back(Event{ std::max(0.0f, t), std::move(cb), false });
+void LuaTimeline::addEvent(float t, sol::main_function cb) {
+    t = std::max(0.0f, t);
+    mEvents.push_back(Event{t, std::move(cb), passed(t)});
 }
 
-void LuaTimeline::resetFired() {
-    for (auto& e : mEvents) e.firedThisLoop = false;
+void LuaTimeline::seek(float t) {
+    mCurrent = std::clamp(t, 0.0f, mDuration);
+    for (auto& e : mEvents) e.fired = passed(e.time);
+}
+
+void LuaTimeline::setSpeed(float s) {
+    const bool turned = backwards() != (s < 0.0f);
+    mSpeed = s;
+    if (turned) for (auto& e : mEvents) if (e.time != mCurrent) e.fired = passed(e.time);
+}
+
+void LuaTimeline::play() {
+    if (!mPlaying && !mLoop && mCurrent == (backwards() ? 0.0f : mDuration)) seek(backwards() ? mDuration : 0.0f);
+    mPlaying = true;
 }
 
 float LuaTimeline::evaluateEasing(const sol::table& lib,
@@ -25,18 +41,16 @@ float LuaTimeline::evaluateEasing(const sol::table& lib,
     if (name.empty() || name == "linear") return t;
     auto fn = lib.get<sol::optional<sol::function>>(name);
     if (!fn) return t;
-    try {
-        sol::object r = (*fn)(t);
-        if (r.is<float>())  return r.as<float>();
-        if (r.is<double>()) return static_cast<float>(r.as<double>());
-    } catch (const std::exception& e) {
-        std::cerr << "[LuaTimeline] easing '" << name << "' failed: "
-                   << e.what() << std::endl;
+    const sol::protected_function_result done = (*fn)(t);
+    if (!done.valid()) {
+        const sol::error error = done;
+        std::cerr << "[LuaTimeline] easing '" << name << "' failed: " << error.what() << std::endl;
+        return t;
     }
-    return t;
+    return done.get_type() == sol::type::number ? done.get<float>() : t;
 }
 
-float LuaTimeline::getValue() const {
+float LuaTimeline::getValue(const sol::table& easingLua) const {
     if (mKeys.empty()) return 0.0f;
     if (mKeys.size() == 1) return mKeys.front().value;
     if (mCurrent <= mKeys.front().time) return mKeys.front().value;
@@ -49,57 +63,39 @@ float LuaTimeline::getValue() const {
             float span = b.time - a.time;
             if (span <= 0.0f) return a.value;
             float u = (mCurrent - a.time) / span;
-            // Linear interp in C++ — getValue() without easing is the
-            // headless default. The full easing lookup path is driven by
-            // update() which has the easingLua table available.
-            return a.value + (b.value - a.value) * u;
+            return a.value + (b.value - a.value) * evaluateEasing(easingLua, b.easing, u);
         }
     }
     return mKeys.back().value;
 }
 
-void LuaTimeline::update(float dt, const sol::table& easingLua) {
+void LuaTimeline::collect(std::vector<sol::main_function>& due) {
+    for (auto& e : mEvents) {
+        if (e.fired || (backwards() ? e.time < mCurrent : e.time > mCurrent)) continue;
+        e.fired = true;
+        due.push_back(e.cb);
+    }
+}
+
+void LuaTimeline::update(float dt) {
     if (!mPlaying) return;
-    float prev = mCurrent;
     mCurrent += dt * mSpeed;
-    // Loop handling.
-    if (mCurrent >= mDuration) {
-        if (mLoop) {
-            // Fire any event between prev and mDuration
-            for (auto& e : mEvents) {
-                if (!e.firedThisLoop && e.time > prev && e.time <= mDuration) {
-                    try { if (e.cb.valid()) e.cb(); }
-                    catch (const std::exception& ex) {
-                        std::cerr << "[LuaTimeline] event cb: " << ex.what() << std::endl;
-                    }
-                    e.firedThisLoop = true;
-                }
-            }
-            mCurrent = std::fmod(mCurrent, mDuration);
-            resetFired();
-            prev = 0.0f;
+    const float over = backwards() ? -mCurrent : mCurrent - mDuration;
+    std::vector<sol::main_function> due;
+    if (over >= 0.0f) {
+        mCurrent = backwards() ? 0.0f : mDuration;
+        collect(due);
+        if (mLoop) {        // le tour suivant part de l'autre bout, avec ce qui dépassait
+            seek(backwards() ? mDuration : 0.0f);
+            const float inside = std::fmod(over, mDuration);
+            mCurrent = backwards() ? mDuration - inside : inside;
         } else {
-            mCurrent = mDuration;
             mPlaying = false;
         }
     }
-
-    // Fire events in (prev, mCurrent].
-    for (auto& e : mEvents) {
-        if (e.firedThisLoop) continue;
-        if (e.time > prev && e.time <= mCurrent) {
-            try { if (e.cb.valid()) e.cb(); }
-            catch (const std::exception& ex) {
-                std::cerr << "[LuaTimeline] event cb: " << ex.what() << std::endl;
-            }
-            e.firedThisLoop = true;
-        }
-    }
-
-    // Optional: evaluate the easing library to warm up any per-frame
-    // computation — the binding layer uses `getValue()` for the actual
-    // sampling, and re-evaluates easing by passing easingLua along.
-    (void)easingLua;
+    collect(due);
+    // En dernier : une fonction peut ajouter ou effacer des événements, et déplacer la tête.
+    for (const auto& cb : due) callLua(cb, "bbfx.timeline");
 }
 
 } // namespace bbfx

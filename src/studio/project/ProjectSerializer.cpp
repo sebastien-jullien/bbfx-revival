@@ -10,9 +10,14 @@
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/UserPaths.h"
 #include "../../core/Version.h"
+#include "../../fx/Look.h"
+#include "../../light/DmxTape.h"
+#include "../nodes/PostProcessNode.h"
+#include "../../core/LuaAnimationNode.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -72,6 +77,14 @@ std::array<int, 3> versionNumbers(const std::string& version) {
     return n;
 }
 
+/// La version écrite dans un projet, réduite à ce qui peut nommer un fichier ; un outil a pu l'écrire comme un nombre.
+std::string versionOf(const json& root) {
+    const auto& given = member(root, "version");
+    auto version = given.is_string() ? given.get<std::string>() : given.is_number() ? given.dump() : std::string("3.0");
+    std::erase_if(version, [](unsigned char c) { return !std::isalnum(c) && c != '.' && c != '-'; });
+    return version.substr(0, 40);
+}
+
 bool isOlder(const std::string& version, const char* than) { return versionNumbers(version) < versionNumbers(than); }
 
 /// Jusqu'à la 3.5.2, les nœuds de signal écrits en Lua étaient enregistrés comme des
@@ -126,6 +139,55 @@ void keepOldSense(json& node) {
     if (node["type"] == "WaveVertexShader") node["params"]["model"] = "ogre_head";
 }
 
+/// Jusqu'à la 3.8, le blanc des LED s'ajoutait aux trois couleurs, l'Art-Net allait d'office à une adresse, et un sol
+/// réfléchissant montrait les éclats des lampes un peu à côté de leur place.
+void keepOldLamps(json& node) {
+    if (node["type"] == "EnvironmentNode") node["params"]["floor_shine"] = "shifted";
+    const bool wall = node["type"] == "ArtnetVideoMapperNode";
+    if (!wall && node["type"] != "ArtnetOutputNode") return;
+    auto& params = node["params"];
+    for (const auto& [name, value] : {std::pair{wall ? "target_ip" : "dest_ip", json(wall ? "255.255.255.255" : "2.0.0.1")}, {wall ? "start_universe" : "universe", json(0)}})
+        if (!params.contains(name)) params[name] = value;
+    if (wall && !params.contains("white")) params["white"] = "brightest";
+}
+
+/// Jusqu'à la 3.8, une animation reliée à plusieurs objets n'en faisait bouger qu'un, ColorShift teintait tous les objets de
+/// même matière, le spectre serrait les graves, le bruit de Perlin se cassait au bord de ses cases et une suite d'images
+/// attendait la fin du passage pour changer d'un coup.
+void keepOldEffects(json& node) {
+    if (node["type"] == "ColorShiftNode") node["params"]["scope"] = "every_object";
+    if (node["type"] == "SpectrogramTextureNode") node["params"]["low_notes"] = "narrow";
+    if (node["type"] == "PerlinFxNode" || node["type"] == "DeformNode") node["params"]["noise"] = "creased";
+    if (node["type"] == "AnimationStateNode") node["params"]["animated_objects"] = "first";
+    if (node["type"] == "TextureCycleNode" || node["type"] == "TextureSetNode") node["params"]["transition"] = "cut";
+}
+
+/// Jusqu'à la 3.8, le rendu haute dynamique dessinait la brume « exp2 » comme « exp ».
+void keepOldMist(json& node) {
+    if (node["type"] == "FogNode" && node.contains("params") && member(node["params"], "fog_type") == "exp2") node["params"]["fog_type"] = "exp";
+}
+
+/// Jusqu'à la 3.8, une taille, une vitesse ou une durée de particules à 0 rendait la valeur du modèle.
+void keepOldGrains(json& node) {
+    if (node["type"] == "ParticleNode") node["params"]["size_zero"] = "ignored";
+}
+
+/// Jusqu'à la 3.8, quatre effets d'image suivaient les proportions de l'écran, et la pente des franges ne changeait que leur
+/// force : ces nœuds gardent l'image de leur projet.
+void keepOldPictures(json& node) {
+    const auto type = node["type"].get<std::string>();
+    const auto chosen = [&node](const char* name) {
+        const auto params = node.find("params");
+        if (params == node.end() || !params->is_object()) return std::string();
+        const auto held = params->find(name);
+        return held != params->end() && held->is_string() ? held->get<std::string>() : std::string();
+    };
+    const auto keep = [&node](const char* part, const char* name, const json& value) { if (!node[part].contains(name)) node[part][name] = value; };
+    if ((type == "PostProcessNode" || type == "CompositorNode") && PostProcessNode::changedIn39(chosen("compositor"))) keep("params", "calculation", "before_3_9");
+    static const std::set<std::string> kShaders = {"pixelate.frag", "halftone.frag", "kaleidoscope.frag", "feedback_zoom.frag", "chromatic_aberration.frag"};
+    if (type == "ShaderFxNode" && kShaders.count(chosen("frag_shader")) > 0) keep("ports", "as_before", 1.0f);
+}
+
 /// Entrées connues du document : sert à redécouper les anciens noms « nœud.port ».
 PortRef::Exists portsOf(const json& nodes) {
     std::map<std::string, std::set<std::string>> known;
@@ -160,6 +222,16 @@ void ProjectSerializer::checkGraph(json& graph, std::vector<NodePosition>& posit
             expect(node, "params", json::value_t::object);
             expect(node, "inputNames", json::value_t::array);
             expect(node, "outputNames", json::value_t::array);
+            // Lus pendant la construction : un mauvais type se refuse ici, la scène ouverte reste en place.
+            for (const char* key : {"scene", "scripted", "offsets"})
+                if (node.contains(key) && node[key].is_null()) node.erase(key);
+            if (node.contains("scene") && !node["scene"].is_string()) invalid("scene", tr("a text is expected"));
+            if (node.contains("scripted") && !node["scripted"].is_boolean()) invalid("scripted", tr("true or false is expected"));
+            if (const auto& offsets = expect(node, "offsets", json::value_t::object); !offsets.is_null())
+                for (const auto& [part, value] : offsets.items()) {
+                    if (part == "dagPriority" && !value.is_boolean()) invalid("offsets." + part, tr("true or false is expected"));
+                    if (part != "dagPriority" && !value.is_number()) invalid("offsets." + part, tr("a number is expected"));
+                }
             recoverType(node);
             if (const auto& p = expect(node, "position", json::value_t::object); !p.is_null())
                 positions.push_back({id, p.value("x", 0.0f), p.value("y", 0.0f)});
@@ -215,7 +287,12 @@ bool ProjectSerializer::read(const std::string& path, Document& document) {
     try {
         std::ifstream file(path, std::ios::binary);
         if (!file) throw std::runtime_error(std::filesystem::exists(path) ? tr("the file cannot be opened") : tr("the file does not exist"));
-        return read(json::parse(file), document);
+        // Copier un document s'appelle lui-même à chaque niveau : au-delà, la pile déborderait. Un vrai projet en a une dizaine.
+        const auto shallow = [](int depth, json::parse_event_t, json&) {
+            if (depth > 200) throw std::runtime_error(tr("this is not a BBFx project"));
+            return true;
+        };
+        return read(json::parse(file, shallow), document);
     } catch (const std::exception& e) {
         mLastError = e.what();
         return false;
@@ -229,10 +306,13 @@ bool ProjectSerializer::read(json given, Document& document) {
         root = std::move(given);
         if (!root.is_object()) throw std::runtime_error(tr("this is not a BBFx project"));
         auto& state = document.state;
-        document.version = root.value("version", "3.0");
+        document.version = versionOf(root);
 
         if (!root["graph"].is_object()) invalid("graph", tr("this is not a BBFx project"));
         checkGraph(root["graph"], state.nodePositions);
+        // Forme courte d'un nœud écrit à la main, recopiée jusqu'à la 3.8.0 à côté des vrais réglages. Seul BBFx écrit `inputNames`.
+        for (auto& node : root["graph"]["nodes"])
+            if (node.contains("inputNames")) node.erase("settings");
         if (isOlder(document.version, "3.5.3"))
             section("graph", [&] {
                 for (auto& node : root["graph"]["nodes"]) convertSettings(node);
@@ -245,6 +325,18 @@ bool ProjectSerializer::read(json given, Document& document) {
             section("graph", [&] { for (auto& node : root["graph"]["nodes"]) keepCameraDistances(node); });
         if (isOlder(document.version, "3.6.1"))
             section("graph", [&] { for (auto& node : root["graph"]["nodes"]) keepOldSense(node); });
+        if (isOlder(document.version, "3.9.0"))
+            section("graph", [&] {
+                const auto& render = member(root, "render");
+                const bool hdr = render.is_object() && member(render, "pipeline") == "hdr";
+                for (auto& node : root["graph"]["nodes"]) {
+                    keepOldLamps(node);
+                    keepOldGrains(node);
+                    keepOldEffects(node);
+                    keepOldPictures(node);
+                    if (hdr) keepOldMist(node);
+                }
+            });
         const auto exists = portsOf(root["graph"]["nodes"]);
         section("chords", [&] {
             for (const auto& c : expect(root, "chords", json::value_t::array)) {
@@ -263,7 +355,7 @@ bool ProjectSerializer::read(json given, Document& document) {
             if (isOlder(document.version, "3.5.3"))
                 for (const auto& node : root["graph"]["nodes"])
                     if (node["type"] == "RootTimeNode")
-                        if (const float bpm = member(node, "ports").value("bpm", 0.0f); bpm > 0.0f) state.bpm = bpm;
+                        if (const auto& bpm = member(member(node, "ports"), "bpm"); bpm.is_number() && bpm.get<float>() > 0.0f) state.bpm = bpm.get<float>();
         });
         section("performance", [&] {
             if (const auto& p = expect(root, "performance", json::value_t::object); !p.is_null()) readPerformance(p, exists, state);
@@ -275,6 +367,8 @@ bool ProjectSerializer::read(json given, Document& document) {
         state.musicJson = expect(root, "music", json::value_t::object);
         state.scoreJson = expect(root, "score", json::value_t::object);
         state.renderJson = expect(root, "render", json::value_t::object);
+        if (const auto& pipeline = member(state.renderJson, "pipeline"); !pipeline.is_null() && !pipeline.is_string()) invalid("render.pipeline", tr("a text is expected"));
+        state.rigJson = expect(root, "rig", json::value_t::object);
         if (const auto& extra = expect(root, "extra", json::value_t::object); !extra.is_null()) state.extraJson = extra;
         // Écrites deux fois jusqu'à la 3.5.2.
         for (const json* midi : {&expect(root, "midi_mappings", json::value_t::array), &member(state.extraJson, "midiBindings")})
@@ -345,7 +439,6 @@ std::map<std::string, std::string> ProjectSerializer::buildGraph(const json& gra
 }
 
 void ProjectSerializer::build(Document& document, sol::state& lua) {
-    mProblems.clear();
     auto* animator = Animator::instance();
     if (!animator) return;
     if (isOlder(BBFX_VERSION_STRING, document.version.c_str()))
@@ -449,6 +542,7 @@ json ProjectSerializer::stateToJson(const ProjectState& state) {
     if (state.musicJson.is_object()) j["music"] = state.musicJson;
     if (state.scoreJson.is_object()) j["score"] = state.scoreJson;
     if (state.renderJson.is_object()) j["render"] = state.renderJson;
+    if (state.rigJson.is_object()) j["rig"] = state.rigJson;
     j["extra"] = state.extraJson;
     return j;
 }
@@ -481,9 +575,9 @@ json ProjectSerializer::captureGraph(const std::vector<NodePosition>& known, con
     return {{"nodes", std::move(nodes)}, {"links", std::move(links)}};
 }
 
-/// Les vidéos et les shaders que montrent les nœuds : ce qu'il faut emporter avec le projet.
+/// Les vidéos, les shaders et les enregistrements DMX des nœuds : ce qu'il faut emporter avec le projet.
 static json mediaUsed() {
-    std::set<std::string> videos, shaders;
+    std::set<std::string> videos, shaders, recordings;
     for (const auto& name : Animator::instance()->getRegisteredNodeNames()) {
         auto* node = Animator::instance()->getRegisteredNode(name);
         const auto* spec = node && !isRuntimeNode(name) ? node->getParamSpec() : nullptr;
@@ -492,9 +586,12 @@ static json mediaUsed() {
             if (param.stringVal.empty()) continue;
             if (param.type == ParamType::SHADER) shaders.insert(param.stringVal);
             else if (param.fileFilter && std::string_view(param.fileFilter).find(".ogv") != std::string_view::npos) videos.insert(param.stringVal);
+            else if (param.fileFilter && std::string_view(param.fileFilter).find(light::DmxTape::kExtension) != std::string_view::npos) recordings.insert(param.stringVal);
         }
     }
-    return {{"videos", videos}, {"shaders", shaders}};
+    json used = {{"videos", videos}, {"shaders", shaders}};
+    if (!recordings.empty()) used["recordings"] = recordings;
+    return used;
 }
 
 json ProjectSerializer::buildDocument(const ProjectState& state) const {
@@ -510,7 +607,7 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     // ── Graphe ──
     j["graph"] = captureGraph(state.nodePositions);
     static const std::set<std::string> kNodeFields = {"id", "type", "position", "ports", "inputNames", "outputNames",
-        "params", "source", "scripted", "offsets", "visible", "locked", "scene"};
+        "params", "source", "scripted", "offsets", "visible", "locked", "scene", "settings"};
     std::map<std::string, const json*> originals;
     for (const auto& n : member(member(mOriginal, "graph"), "nodes")) originals[n.value("id", std::string())] = &n;
     for (auto& n : j["graph"]["nodes"]) {
@@ -526,10 +623,19 @@ json ProjectSerializer::buildDocument(const ProjectState& state) const {
     // ── Champs que cette version ne connaît pas ──
     for (const char* part : {"graph", "timeline", "automation"}) keepUnknown(j[part], member(mOriginal, part), {});
     keepUnknown(j["performance"], member(mOriginal, "performance"), {"chordZoneSnapshots", "wheel", "crossfader"});
-    keepUnknown(j["extra"], member(mOriginal, "extra"), {"midiBindings"});
-    for (const char* part : {"music", "score"})
-        if (j.contains(part)) keepUnknown(j[part], member(mOriginal, part), {"grid"});
-    keepUnknown(j, mOriginal, {"outputs", "music", "score", "render"});
+    // Un champ connu et absent a été retiré : il ne revient pas.
+    keepUnknown(j["extra"], member(mOriginal, "extra"), {"midiBindings", "materials", "assetManifest"});
+    if (j.contains("music")) keepUnknown(j["music"], member(mOriginal, "music"), {"path", "sha256", "latency_ms", "volume", "live", "grid"});
+    if (j.contains("score")) keepUnknown(j["score"], member(mOriginal, "score"), {});
+    if (j.contains("render")) {
+        std::set<std::string> known = {"pipeline", "table", "grade"};
+        for (const auto& setting : lookSettings()) known.insert(setting.name);      // remis d'office, il n'est pas écrit
+        keepUnknown(j["render"], member(mOriginal, "render"), known);
+    }
+    json rig = j.value("rig", json::object());
+    keepUnknown(rig, member(mOriginal, "rig"), {"profiles", "looks", "lookPictures", "universes", "fade", "flashLimit"});
+    if (!rig.empty()) j["rig"] = std::move(rig);
+    keepUnknown(j, mOriginal, {"outputs", "music", "score", "render", "rig"});
     for (auto& chord : j["chords"])
         for (const auto& original : member(mOriginal, "chords"))
             if (chord["name"] == original.value("name", std::string())) {
@@ -560,7 +666,7 @@ bool ProjectSerializer::save(const std::string& path, const ProjectState& state,
             // Le fichier en place peut ne pas être un projet lisible : il est alors remplacé.
             std::ifstream current(path, std::ios::binary);
             const json previous = json::parse(current, nullptr, false);
-            const std::string version = previous.is_object() ? previous.value("version", "3.0") : "";
+            const std::string version = previous.is_object() ? versionOf(previous) : "";
             const fs::path backup = path + "." + version + ".bak";
             if (!version.empty() && version != BBFX_VERSION_STRING && !fs::exists(backup)) fs::copy_file(path, backup);
         }

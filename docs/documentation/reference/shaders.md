@@ -1,6 +1,6 @@
 # Tous les shaders
 
-BBFx est livré avec **155 shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : `geosphere4500.mesh`, avec la matière `Examples/Rockwall`.
+BBFx est livré avec **175 shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : `geosphere4500.mesh`, avec la matière `Examples/Rockwall`.
 
 ## Les shaders de couleur
 
@@ -14,19 +14,19 @@ Ils peignent la surface d'un objet. À utiliser avec la galerie de shaders ou un
 | ![fire.frag](../images/shaders/fire.frag.webp) | `fire.frag` | Flammes. |
 | ![flowfield.frag](../images/shaders/flowfield.frag.webp) | `flowfield.frag` | Lignes de courant. |
 | ![glitch_block.frag](../images/shaders/glitch_block.frag.webp) | `glitch_block.frag` | Blocs et bandes abîmés. |
-| ![hexagonal.frag](../images/shaders/hexagonal.frag.webp) | `hexagonal.frag` | Hexagones colorés. |
+| ![hexagonal.frag](../images/shaders/hexagonal.frag.webp) | `hexagonal.frag` | Des pastilles colorées, sur une grille penchée. |
 | ![julia.frag](../images/shaders/julia.frag.webp) | `julia.frag` | Fractale de Julia. |
 | ![mandelbrot.frag](../images/shaders/mandelbrot.frag.webp) | `mandelbrot.frag` | Fractale de Mandelbrot. |
 | ![moire.frag](../images/shaders/moire.frag.webp) | `moire.frag` | Moiré. |
 | ![motion_trail.frag](../images/shaders/motion_trail.frag.webp) | `motion_trail.frag` | Image dédoublée, décalée dans une direction qui tourne. |
-| ![passthrough.frag](../images/shaders/passthrough.frag.webp) | `passthrough.frag` | Couleur de l'objet, sans changement. |
+| ![passthrough.frag](../images/shaders/passthrough.frag.webp) | `passthrough.frag` | Une couleur unie avec une lumière simple, sans l'image de l'objet. |
 | ![pixel_sort.frag](../images/shaders/pixel_sort.frag.webp) | `pixel_sort.frag` | Zones claires qui glissent sur le côté. |
 | ![plasma.frag](../images/shaders/plasma.frag.webp) | `plasma.frag` | Plasma coloré. |
 | ![reaction_diffusion.frag](../images/shaders/reaction_diffusion.frag.webp) | `reaction_diffusion.frag` | Taches mouvantes aux couleurs changeantes. |
-| ![sphere_trace.frag](../images/shaders/sphere_trace.frag.webp) | `sphere_trace.frag` | Forme en relief qui tourne, dessinée dans l'image. |
+| ![sphere_trace.frag](../images/shaders/sphere_trace.frag.webp) | `sphere_trace.frag` | Une forme pleine qui tourne, en aplat. |
 | ![truchet.frag](../images/shaders/truchet.frag.webp) | `truchet.frag` | Courbes de Truchet. |
 | ![tunnel.frag](../images/shaders/tunnel.frag.webp) | `tunnel.frag` | Tunnel. |
-| ![voronoi.frag](../images/shaders/voronoi.frag.webp) | `voronoi.frag` | Cellules de Voronoï. |
+| ![voronoi.frag](../images/shaders/voronoi.frag.webp) | `voronoi.frag` | Des points lumineux qui se promènent ; `edge_width` donne leur taille. |
 | ![wave_deform.frag](../images/shaders/wave_deform.frag.webp) | `wave_deform.frag` | Image qui ondule à partir du centre. |
 | ![waveform.frag](../images/shaders/waveform.frag.webp) | `waveform.frag` | Courbe verte qui ondule. Elle ne suit pas le son. |
 
@@ -84,16 +84,16 @@ Ils sont faits pour toute l'image : passe par le nœud Effet d'image (shader), c
 
 ## Les shaders internes
 
-Le programme s'en sert lui-même.
+Ils ne sont pas faits pour tes objets. Le programme se sert de `crossfade.frag` et de `veil.frag` ; les autres restent des versions d'avant.
 
 | Image | Shader | Description |
 |---|---|---|
 | ![crossfade.frag](../images/shaders/crossfade.frag.webp) | `crossfade.frag` | Fondu du nœud VideoCrossfadeNode. |
 | ![debug_red.frag](../images/shaders/debug_red.frag.webp) | `debug_red.frag` | Rouge uni, pour vérifier qu'un shader s'applique. |
-| ![feedback_node.frag](../images/shaders/feedback_node.frag.webp) | `feedback_node.frag` | Traînée du nœud TextureFeedbackNode. |
-| ![noise_generator.frag](../images/shaders/noise_generator.frag.webp) | `noise_generator.frag` | Bruit du nœud NoiseTextureNode. |
-| ![selection_highlight.frag](../images/shaders/selection_highlight.frag.webp) | `selection_highlight.frag` | Contour orange de l'objet choisi. |
-| ![selection_highlight.vert](../images/shaders/selection_highlight.vert.webp) | `selection_highlight.vert` | Contour orange de l'objet choisi. |
+| ![feedback_node.frag](../images/shaders/feedback_node.frag.webp) | `feedback_node.frag` | Ancienne traînée du TextureFeedbackNode, qui emploie maintenant `show/feedback.frag`. |
+| ![noise_generator.frag](../images/shaders/noise_generator.frag.webp) | `noise_generator.frag` | Ancien bruit du NoiseTextureNode, qui emploie maintenant `show/noise.frag`. |
+| ![selection_highlight.frag](../images/shaders/selection_highlight.frag.webp) | `selection_highlight.frag` | Ancien contour orange de l'objet choisi, dessiné maintenant par le programme lui-même. |
+| ![selection_highlight.vert](../images/shaders/selection_highlight.vert.webp) | `selection_highlight.vert` | Ancien contour orange de l'objet choisi, dessiné maintenant par le programme lui-même. |
 | ![veil.frag](../images/shaders/veil.frag.webp) | `veil.frag` | Voile du fondu au noir. |
 
 ## Les shaders du rendu
@@ -109,6 +109,20 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/copy.frag` | Recopie une image. |
 | `show/cube_face.glsl` | Trouve la direction d'un point du lieu. |
 | `show/feedback.frag` | La traînée du TextureFeedbackNode. |
+| `show/field_beam.frag` | Le faisceau d'une lampe dans l'air. |
+| `show/field_beam.vert` | Le volume qui porte un faisceau. |
+| `show/field_lay.frag` | Pose la lumière de l'air, calculée en demi-taille, sur l'image, sans déborder des objets. |
+| `show/field_lens.frag` | La lentille allumée d'une lampe et son éblouissement. |
+| `show/field_lens.vert` | Place les lentilles devant l'œil. |
+| `show/field_mirror.frag` | L'image vue dans le sol, avant les faisceaux. |
+| `show/field_panel.frag` | L'image d'un panneau portée par l'air, de loin. |
+| `show/field_panel.vert` | Le volume qui porte la lumière d'un panneau. |
+| `show/field_panel_near.frag` | Les petits faisceaux d'un panneau, un par LED, de près. |
+| `show/field_rod.frag` | Le tube lui-même, LED par LED. |
+| `show/field_rod.vert` | La forme d'un tube allumé. |
+| `show/field_split.frag` | Trouve les bords des objets, là où la lumière de l'air se calcule deux fois. |
+| `show/field_tube.frag` | La lueur d'un tube dans l'air. |
+| `show/field_tube.vert` | Le volume qui porte cette lueur. |
 | `show/fluid.glsl` | Ce que tous les shaders du fluide partagent. |
 | `show/fluid_carry.frag` | Le fluide emporte l'encre. |
 | `show/fluid_curl.frag` | Mesure les tourbillons du fluide. |
@@ -123,6 +137,7 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/fluid_sum.frag` | Compte l'encre présente. |
 | `show/fluid_watch.frag` | Suit le mouvement d'un film, pour pousser le fluide. |
 | `show/glitch.frag` | L'effet d'image `Glitch`. |
+| `show/gobo_sheet.frag` | Dessine tous les motifs des lampes, une fois. |
 | `show/graphic.frag` | Les formes plates, dans leur propre image. |
 | `show/graphic.glsl` | Les formes plates : disques, rayures, damiers… |
 | `show/graphic_show.frag` | Les formes plates, sur la vue ou sur un panneau. |
@@ -159,6 +174,8 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/person_learn.frag` | Apprend la scène vide. |
 | `show/person_look.frag` | Montre la personne, sa silhouette ou son contour. |
 | `show/person_small.frag` | Une petite image, pour mesurer le mouvement. |
+| `show/picture_lights.frag` | Réduit une image à un point par LED. |
+| `show/picture_lights_soften.frag` | Fond une petite image : seules ses grandes couleurs restent. |
 | `show/picture_look.frag` | La transparence et le faux écran d'une vidéo. |
 | `show/ribbon.frag` | La couleur d'un ruban. |
 | `show/ribbon.vert` | La forme d'un ruban. |
@@ -181,6 +198,7 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/text.vert` | La forme d'une lettre. |
 | `show/text_shadow.frag` | L'ombre d'un texte coupé en tranches. |
 | `show/text_shadow.vert` | L'ombre d'un texte. |
+| `show/truss.vert` | Un treillis, dont les tubes ne sont jamais plus fins qu'un point de l'image. |
 | `show/tunnel.glsl` | La paroi d'un tunnel : embranchements, dalles, images. |
 | `show/tunnel.vert` | La forme d'un tunnel, anneau par anneau. |
 | `show/tunnel_shadow.frag` | L'ombre d'un tunnel. |
@@ -190,4 +208,6 @@ Ils dessinent les matières physiques, les essaims, les particules, les textes e
 | `show/world.vert` | Fait couvrir toute l'image à un monde. |
 | `show/world_probe.frag` | Mesure la distance des parois devant la vue. |
 | `show/world_reach.frag` | Un premier calcul réduit, qui rend les mondes plus rapides. |
+| `stage_body.vert` | La forme des lampes et du public d'une scène, tous les exemplaires d'une pièce à la fois. |
+| `stage_body_shadow.vert` | Leur ombre. |
 | `stage_transition.frag` | Les passages d'une scène à l'autre. |

@@ -1,6 +1,7 @@
 #include "SceneNode.h"
 #include "../../fx/Picture.h"
 #include "../../core/Animator.h"
+#include "../../core/Preload.h"
 #include "../../core/Score.h"
 
 namespace bbfx {
@@ -74,6 +75,10 @@ void SceneNode::update() {
     mOutputs.at("beat")->setValue(shown ? static_cast<float>(mix.elapsed) : 0.0f);
     mOutputs.at("presence")->setValue(shown ? part : mix.from == mScenery ? 1.0f - part : 0.0f);
     mShown = shown;
+
+    // Le masque du passage est prêt avant lui.
+    const auto& mask = mSpec.getParam("mask")->stringVal;
+    Preload::instance().readyPicture(mask.empty() ? "transition_mask.png" : mask);
 }
 
 void SceneNode::setEnabled(bool en) {
@@ -89,6 +94,15 @@ void SceneNode::cleanup() { Stages::instance().leave(mScenery.get()); }
 SceneNode* SceneNode::find(const std::string& name) {
     auto* animator = Animator::instance();
     return animator ? dynamic_cast<SceneNode*>(animator->getRegisteredNode(name)) : nullptr;
+}
+
+std::string SceneNode::shownName() {
+    const auto& to = Stages::instance().getMix().to;
+    return to ? to->getName() : std::string();
+}
+
+void SceneNode::showAgain(const std::string& name) {
+    if (!name.empty() && shownName().empty() && find(name)) Stages::instance().show(name);
 }
 
 std::vector<std::string> SceneNode::members(const std::string& scene) {

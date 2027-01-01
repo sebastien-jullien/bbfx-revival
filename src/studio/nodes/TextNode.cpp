@@ -6,6 +6,7 @@
 #include "../render/Fonts.h"
 #include "../../fx/Picture.h"
 #include "../../core/PrimitiveNodes.h"
+#include "../../core/WrittenList.h"
 
 #include <OgreManualObject.h>
 #include <OgreMeshManager.h>
@@ -166,31 +167,40 @@ void TextNode::readWords() {
     const auto listed = words + '\n' + text;
     if (listed == mListed) return;
     mListed = listed;
-    mList.clear();
-    std::istringstream list(words);
-    for (std::string word; std::getline(list, word, ';');) {
-        const auto from = word.find_first_not_of(" \t"), to = word.find_last_not_of(" \t");
-        if (from != std::string::npos) mList.push_back(word.substr(from, to - from + 1));
-    }
+    mList = writtenList(words);
     if (mList.empty()) mList.push_back(text);
-    std::erase_if(mWords, [this](const auto& word) { return std::ranges::find(mList, word.first) == mList.end(); });
+    // Un mot retiré rend son maillage et son image.
+    std::erase_if(mWords, [this](const auto& word) {
+        if (std::ranges::find(mList, word.first) != mList.end()) return false;
+        if (const auto& mesh = word.second.mesh) {
+            if (mesh.get() == mWorn) {
+                mBody->clearParts();        // le corps emprunte ses points
+                mWorn = nullptr;
+            }
+            Ogre::MeshManager::getSingleton().remove(mesh);
+        }
+        mPictures.erase(word.first);
+        return true;
+    });
     mDrawnTo = 0;
     mDrawnWord = 0;
+    mFresh = true;
 }
 
 /// Quel mot se montre à ce battement.
 void TextNode::choose(double beat) {
-    const bool asked = in("next") >= 0.5f;
-    if (asked && !std::exchange(mAsked, asked)) ++mByHand;
+    const bool asked = in("next") >= 0.5f, risen = asked && !mAsked, fresh = std::exchange(mFresh, false);
     mAsked = asked;
+    if (risen) ++mByHand;
     const double beats = std::max(in("beats"), 0.0f);
+    const auto many = static_cast<long long>(mList.size());
     // Un battement compté à un cheveu près ne doit pas garder l'ancien mot une image de trop.
     const long long passed = beats > 0.0 ? static_cast<long long>(std::floor(beat / beats + 1e-6)) : 0, count = passed + mByHand;
-    if (count != mCount) {
-        mCount = count;
-        mSince = beats > 0.0 && !asked ? static_cast<double>(passed) * beats : beat;
-    }
-    const auto many = static_cast<long long>(mList.size());
+    // Un texte seul n'est pas un nouveau mot à chaque battement.
+    const bool listed = beats > 0.0 && many > 1;
+    if (fresh || (count != mCount && (risen || listed))) mSince = listed && !asked ? static_cast<double>(passed) * beats : beat;
+    mCount = count;                         // compté quand même : les tranches tirées au sort en dépendent
+    mSince = std::min(mSince, beat);        // un retour en arrière : le mot du moment refait son entrée
     const long long place = ((count + static_cast<long long>(in("word"))) % (many * 1024) + many * 1024) % (many * 1024);
     if (many < 3 || pick("order") == 0) { mNow = static_cast<std::size_t>(place % many); return; }
     // Au hasard, sans jamais deux fois de suite le même : chaque tirage avance d'au moins un mot. Le même battement rend le même mot.
@@ -312,15 +322,16 @@ TextNode::Word TextNode::build(const std::string& written) {
 void TextNode::update() {
     if (!mScene) return;
     const auto settings = mSpec.getParam("font")->stringVal + '|' + std::to_string(in("depth")) + '|' + std::to_string(in("bevel")) + '|' + std::to_string(in("spacing")) + '|' + std::to_string(in("line_height"));
-    if (settings != mSettings) clearWords();
+    const bool settled = settings == mSettings;
+    if (!settled) clearWords();
     mSettings = settings;
     readWords();
     const auto* time = RootTimeNode::instance();
     const double beat = time ? time->getExactBeat() : 0.0;
     choose(beat);
     const auto* word = wordAt(mNow);
-    // Les autres mots se préparent d'avance, un par image : le changement tombe juste.
-    for (std::size_t i = 1; i < mList.size(); ++i)
+    // Les autres mots se préparent d'avance, un par image : le changement tombe juste. Pas tant qu'un réglage de forme bouge.
+    for (std::size_t i = 1; settled && i < mList.size(); ++i)
         if (const auto next = (mNow + i) % mList.size(); !mWords.contains(mList[next])) { wordAt(next); break; }
     paint(word);
     if (!word || !inScene()) { show(false); return; }
@@ -343,7 +354,7 @@ void TextNode::update() {
     for (auto& part : mBody->getParts()) part->operation.numberOfInstances = static_cast<std::uint32_t>(lines * copies * slices);
     // Les lettres quittent leur place : la boîte leur laisse de la marge.
     const float stepX = wide + layout.columnGap, stepY = high + layout.rowGap, shift = layout.shift;
-    const float room = std::max({wide, high, std::abs(stepX) * static_cast<float>(copies), std::abs(stepY) * static_cast<float>(lines)}) * 2.0f + std::abs(shift) + 4.0f;
+    const float room = std::max({wide, high, std::abs(stepX) * static_cast<float>(copies), std::abs(stepY) * static_cast<float>(lines)}) * 2.0f + std::abs(shift) + std::abs(in("burst")) * 1.5f + 4.0f;
     mBody->setBounds(Ogre::AxisAlignedBox(-room, -room, -room, room, room, room));
 
     // Un cadre à remplir : le mot y est centré, sans être déformé sauf si on le demande.
@@ -403,7 +414,7 @@ void TextNode::paint(const Word* word) {
     const auto painted = [&](const std::string& text, const Word& one) -> WordPicture& {
         auto& picture = mPictures[text];
         const float high = one.high.y - one.low.y;
-        picture.draw(text, font, sizeOf(one), kPictureHeight, high / (high + kPictureMargin * 2.0f));
+        picture.draw(text, font, sizeOf(one), kPictureHeight, high / (high + kPictureMargin * 2.0f), in("spacing"), in("line_height"));
         return picture;
     };
     // Comme les lettres : l'image d'un mot de la liste se prépare avant son tour.

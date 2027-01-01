@@ -8,7 +8,9 @@ BBFx prend l'entrée **par défaut** du système. Sous Windows, elle se choisit 
 
 Pour analyser le morceau du projet au lieu du micro, choisis le nœud **Entrée du son** et mets **Source** sur **Musique**.
 
-La barre d'état affiche `Son : ON` dès qu'un nœud d'écoute existe, même si aucun son n'arrive. Pour voir le son arriver, crée un nœud **Analyse du son** et regarde son spectre dans la [timeline](timeline.md), à droite de **BPM**.
+Un [export](export.md) n'écoute pas le micro : pour garder dans la vidéo ce que tu as joué au micro, enregistre une [prise](prises.md), puis exporte-la.
+
+La barre d'état affiche `Entrée son : ON` dès qu'un nœud d'écoute existe ou que **Musique > Écouter le micro** est allumé, même si aucun son n'arrive. Pour voir le son arriver, crée un nœud **Analyse du son** et regarde son spectre dans la [timeline](timeline.md), à droite de **BPM**.
 
 ## Un objet qui grossit avec la musique
 

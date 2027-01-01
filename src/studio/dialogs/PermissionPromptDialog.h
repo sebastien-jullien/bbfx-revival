@@ -1,5 +1,6 @@
 #pragma once
 
+#include <deque>
 #include <functional>
 #include <string>
 
@@ -25,8 +26,8 @@ class PermissionPromptDialog {
 public:
     static PermissionPromptDialog& instance();
 
-    /// Queue a prompt for this manifest. Callbacks run on the main thread
-    /// (the same thread that calls draw()).
+    /// Pose la question pour ce plugin, après celles qui attendent déjà. Les réponses sont appelées dans le
+    /// fil qui dessine.
     void open(const PluginManifest& manifest,
               std::function<void()> onAccept,
               std::function<void()> onCancel);
@@ -34,15 +35,18 @@ public:
     /// Call from ImGui frame. Noop when no prompt is pending.
     void draw();
 
-    bool isOpen() const { return mPending; }
+    bool isOpen() const { return !mWaiting.empty(); }
+    /// Le plugin dont on parle ; vide sans question.
+    std::string asked() const { return mWaiting.empty() ? std::string() : mWaiting.front().manifest.name; }
 
 private:
     PermissionPromptDialog() = default;
 
-    bool mPending = false;
-    PluginManifest mManifest;
-    std::function<void()> mOnAccept;
-    std::function<void()> mOnCancel;
+    struct Request {
+        PluginManifest manifest;
+        std::function<void()> onAccept, onCancel;
+    };
+    std::deque<Request> mWaiting;               // une question par plugin, l'une après l'autre
 };
 
 /// Human-friendly mapping for a PluginPermission.

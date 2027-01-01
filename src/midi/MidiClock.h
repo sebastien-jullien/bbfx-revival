@@ -42,6 +42,7 @@ private:
     int mDevice = -1, mSurprises = 0;
     double mHeard = -10.0;
     bool mCommanded = false;                ///< cet appareil envoie départ et arrêt
+    bool mPlaced = false;                   ///< cet appareil a dit où il en est
     bool mRunning = false, mWaiting = false;
 };
 

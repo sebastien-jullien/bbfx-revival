@@ -29,6 +29,8 @@ private:
     float in(const char* name) const { return valueOf(*this, name); }
     int pick(const char* name) const;
     bool rises(const char* name, bool& before) const;
+    /// Vrai quand la caméra reliée montre son film de remplacement.
+    bool filmShown() const;
     void learn(GLuint image, float dt);
     void separate(GLuint image);
     void look(GLuint image);
@@ -42,11 +44,18 @@ private:
     OwnedTexture mTexture;
     int mWidth = 0, mHeight = 0;
 
-    std::array<gl::Texture, 2> mStage, mShape;
-    int mStageNow = 0, mShapeNow = 0;
-    bool mAsked = false, mForgot = false, mKnown = false;
+    /// Une scène vide apprise. La caméra et le film qui la remplace ont chacun la leur.
+    struct Learned {
+        std::array<gl::Texture, 2> stage;
+        int now = 0, taken = 0;                 // texture du moment ; images déjà apprises
+        bool known = false;
+    };
+    std::array<Learned, 2> mLearned;
+    std::size_t mFilm = 0;                      // 1 : le film joue à la place de la caméra
+    std::array<gl::Texture, 2> mShape;
+    int mShapeNow = 0;
+    bool mAsked = false, mForgot = false;
     float mWait = 0.0f, mLearning = 0.0f;       // secondes qui restent
-    int mTaken = 0;                             // images déjà apprises
 
     gl::Texture mSmall;
     GLuint mReader = 0;

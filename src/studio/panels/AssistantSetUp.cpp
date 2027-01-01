@@ -18,8 +18,10 @@ using namespace assistant;
 
 AssistantSetUp::~AssistantSetUp() { leaveRunning(mLooking); }
 
-void AssistantSetUp::closed() {
+void AssistantSetUp::closed(bool saved) {
     if (mAssistant.checking()) mAssistant.forgetCheck();
+    if (mKeyBefore && !saved) mAssistant.serviceKey = *mKeyBefore;
+    mKeyBefore.reset();
     std::memset(mKey, 0, sizeof mKey);
     mModelsOf.clear();
 }
@@ -36,18 +38,15 @@ static bool textField(const char* label, const char* hint, std::string& value, I
 void AssistantSetUp::render(AssistantSettings& edit) {
     // La première fois : Codex s'il est là, sinon Claude Code. Le chercher prend un moment.
     if (edit.provider.empty()) {
-        if (!mLooked && !mLooking.valid())
+        if (mFound.empty() && !mLooking.valid())
             mLooking = std::async(std::launch::async, [] {
                 for (const char* one : {kCodex, kClaude})
                     if (!findProgram(one, {}).empty()) return std::string(one);
                 return std::string("none");
             });
-        if (mLooking.valid() && isOver(mLooking)) {
-            mLooked = true;
-            const auto found = mLooking.get();
-            edit.provider = found == "none" ? kClaude : found;
-        }
-        if (edit.provider.empty()) return quietText(tr("Looking for Claude Code and Codex on this PC..."));
+        if (mLooking.valid() && isOver(mLooking)) mFound = mLooking.get();
+        if (mFound.empty()) return quietText(tr("Looking for Claude Code and Codex on this PC..."));
+        edit.provider = mFound == "none" ? kClaude : mFound;
     }
     auto& choice = edit.choices[edit.provider];
     const float wide = ImGui::GetFontSize() * 22.0f;
@@ -137,6 +136,7 @@ void AssistantSetUp::renderProgram(AssistantSettings& edit, AssistantChoice& cho
 }
 
 void AssistantSetUp::renderService(AssistantSettings& edit, AssistantChoice& choice) {
+    if (!mKeyBefore) mKeyBefore = mAssistant.serviceKey;
     const auto changed = [&] {
         choice.checked = false;
         edit.enabled = false;
@@ -167,7 +167,7 @@ void AssistantSetUp::renderCheck(AssistantSettings& edit, AssistantChoice& choic
     const auto& checking = mAssistant.checking();
     const bool mine = checking && checking->provider == edit.provider, running = mine && !checking->over;
     ImGui::BeginDisabled(running || mAssistant.isAnswering());
-    if (wideButton(trLabel("Check"), 100.0f)) mAssistant.check(edit.provider, choice, edit.address);
+    if (wideButton(trLabel("Check"), 100.0f)) mAssistant.check(edit.provider, choice, edit.address, mAssistant.serviceKey.empty() ? secret::unlock(edit.key) : mAssistant.serviceKey);
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip(tr("Looks for the program, its connection, then asks it one real question"));
     if (!mine) {

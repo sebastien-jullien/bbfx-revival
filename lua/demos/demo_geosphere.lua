@@ -39,6 +39,7 @@ local cam = scene:getCamera("MainCamera")
 local st = SphereTrack:new(cam)
 st.distance = 200
 st.elevation = 0.3
+st:autoRotate(0.2)
 
 -- Animation
 local tn = bbfx.RootTimeNode.instance()
@@ -74,9 +75,6 @@ local updateNode = bbfx.LuaAnimationNode("geoUpdate", function(self)
     perlin:setDisplacement(displacementVal)
     perlin:renderOneFrame(dt)
 
-    -- SphereTrack auto-rotate
-    st.azimuth = st.azimuth + dt * 0.2
-
     -- Keyboard controls
     if keyboard:wasKeyPressed(1073741906) then -- UP
         displacementVal = displacementVal + 0.02
@@ -97,14 +95,6 @@ local updateNode = bbfx.LuaAnimationNode("geoUpdate", function(self)
 
     -- Joystick control
     if js then js:poll() end
-
-    -- Update SphereTrack camera position
-    local cosEl = math.cos(st.elevation)
-    local x = st.distance * cosEl * math.cos(st.azimuth)
-    local y = st.distance * math.sin(st.elevation)
-    local z = st.distance * cosEl * math.sin(st.azimuth)
-    st.camNode:setPosition(Ogre.Vector3(x, y, z))
-    st.camNode:lookAt(Ogre.Vector3(0, 0, 0), 2)
 end)
 updateNode:addInput("dt")
 animator:addNode(tn)

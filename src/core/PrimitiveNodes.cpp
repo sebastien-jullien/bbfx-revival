@@ -3,6 +3,7 @@
 #include "Animator.h"
 #include "KnownCode.h"
 #include "../studio/nodes/SceneObjectNode.h"
+#include "LuaAnimationNode.h"
 #include <utility>
 #include <OgreSkeletonInstance.h>
 #include <OgreBone.h>
@@ -16,7 +17,7 @@ namespace bbfx {
 
 // ── LuaAnimationNode ────────────────────────────────────────────────────────
 
-LuaAnimationNode::LuaAnimationNode(const string& name, sol::function update)
+LuaAnimationNode::LuaAnimationNode(const string& name, sol::main_function update)
     : AnimationNode(name), mUpdateHook(std::move(update)) {
     // Entity input port — multi-link: accepts N SceneObjectNode connections
     AnimationNode::addInput(new AnimationPort("entity", 0.0f, true));
@@ -29,7 +30,7 @@ LuaAnimationNode::~LuaAnimationNode() = default;
 void LuaAnimationNode::holdSource(const std::string& body) {
     mSource = body;
     mHeld = true;
-    mUpdateHook = sol::function();
+    mUpdateHook = {};
     setErrorText(tr("Its Lua code was never allowed on this PC and does not run: allow it in the Inspector"));
 }
 
@@ -43,7 +44,7 @@ bool LuaAnimationNode::setSource(sol::state_view lua, const std::string& body) {
         sol::protected_function make = chunk;
         auto made = make();
         if (made.valid()) {
-            mUpdateHook = made.get<sol::function>();
+            mUpdateHook = made.get<sol::main_function>();
             mSource = body;
             mScripted = false;
             setErrorText("");
@@ -60,12 +61,21 @@ bool LuaAnimationNode::setSource(sol::state_view lua, const std::string& body) {
     return false;
 }
 
+void LuaAnimationNode::restoreCode(const Code& code) {
+    mSource = code.source;
+    mUpdateHook = code.run;
+    mScripted = code.scripted;
+    mHeld = code.held;
+    setErrorText(code.error);
+}
+
+// Le code du nœud tourne à chaque image : redemander une entrée ou une sortie ne la refait pas.
 void LuaAnimationNode::addInput(const string& name) {
-    AnimationNode::addInput(new AnimationPort(name, 0.0f));
+    if (!getInputs().count(name)) AnimationNode::addInput(new AnimationPort(name, 0.0f));
 }
 
 void LuaAnimationNode::addOutput(const string& name) {
-    AnimationNode::addOutput(new AnimationPort(name, 0.0f));
+    if (!getOutputs().count(name)) AnimationNode::addOutput(new AnimationPort(name, 0.0f));
 }
 
 std::string LuaAnimationNode::runHook() {
@@ -101,7 +111,7 @@ void LuaAnimationNode::update() {
 
 void LuaAnimationNode::restartAt(double seconds) {
     if (!mRestartHook.valid()) return;
-    const sol::protected_function_result done = sol::protected_function(mRestartHook)(seconds);
+    const sol::protected_function_result done = mRestartHook(seconds);
     if (done.valid()) return;
     const sol::error why = done;
     std::cerr << "[" << getName() << "] restart: " << why.what() << std::endl;
@@ -194,8 +204,13 @@ AnimationStateNode::AnimationStateNode(const std::string& name, Ogre::SceneManag
     loopDef.type = ParamType::BOOL; loopDef.boolVal = true;
     mSpec.addParam(loopDef);
 
+    ParamDef whoDef; whoDef.name = "animated_objects"; whoDef.label = "Animated objects"; whoDef.type = ParamType::ENUM;
+    whoDef.stringVal = "all"; whoDef.choices = {"all", "first"};
+    whoDef.tooltip = "Which linked objects move.\nfirst: only one of them, as in the projects made before BBFx 3.9.";
+    mSpec.addParam(whoDef);
+
     ParamDef tgtDef; tgtDef.name = "target_entity"; tgtDef.type = ParamType::STRING;
-    tgtDef.readOnly = true; tgtDef.tooltip = "Object linked to the entity input.";
+    tgtDef.readOnly = true; tgtDef.tooltip = "Objects linked to the entity input.";
     mSpec.addParam(tgtDef);
 
     ParamDef availDef; availDef.name = "available_animations"; availDef.type = ParamType::STRING;
@@ -207,131 +222,122 @@ AnimationStateNode::AnimationStateNode(const std::string& name, Ogre::SceneManag
 
 AnimationStateNode::~AnimationStateNode() { cleanup(); }
 
-Ogre::Entity* AnimationStateNode::resolveEntity(std::string& outNodeName) {
-    outNodeName.clear();
-    auto* animator = Animator::instance();
-    if (!animator) return nullptr;
-    auto& inputs = getInputs();
-    auto it = inputs.find("entity");
-    if (it == inputs.end()) return nullptr;
-    for (auto* src : animator->getSourceNodes(it->second)) {
-        auto* so = dynamic_cast<SceneObjectNode*>(src);
-        if (so && so->getEntity()) { outNodeName = so->getName(); return so->getEntity(); }
-    }
-    return nullptr;
+void AnimationStateNode::rest(const Posed& one) {
+    auto* entity = one.entity.get();
+    auto* set = entity ? entity->getAllAnimationStates() : nullptr;
+    if (set && set->hasAnimationState(one.clip)) set->getAnimationState(one.clip)->setEnabled(false);
 }
 
-void AnimationStateNode::disableActive() {
-    if (mActiveAnim.empty()) return;
-    std::string n;
-    if (Ogre::Entity* ent = resolveEntity(n)) {
-        Ogre::AnimationStateSet* set = ent->getAllAnimationStates();
-        if (set && set->hasAnimationState(mActiveAnim))
-            set->getAnimationState(mActiveAnim)->setEnabled(false);
-    }
-    mActiveAnim.clear();
+void AnimationStateNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (!en) for (const auto& one : mPosed) rest(one);
+}
+
+void AnimationStateNode::restartAt(double seconds) {
+    for (auto& one : mPosed) one.time = 0.0f;
+    mCarry = static_cast<float>(seconds);
+}
+
+void AnimationStateNode::cue(double late) {
+    const auto* time = RootTimeNode::instance();
+    restartAt(time && time->getBPM() > 0.0f ? late * 60.0 / time->getBPM() : 0.0);
+    mCued = true;
+}
+
+void AnimationStateNode::pose(Ogre::Entity* entity, const Posed& one, bool loop) {
+    auto* set = entity->getAllAnimationStates();
+    auto* state = set->getAnimationState(one.clip);
+    state->setLoop(loop);
+    state->setEnabled(true);
+    state->setTimePosition(one.time);
+    if (!entity->hasSkeleton()) return;
+    // Applique EXPLICITEMENT les états d'animation activés au squelette à chaque
+    // tick, puis force le recalcul des matrices d'os de skinning.
+    entity->getSkeleton()->setAnimationState(*set);
+    entity->getSkeleton()->_updateTransforms();
+    // CLEF du bug « ninja immobile » : OGRE saute cacheBoneMatrices() quand une
+    // requête de bounding-box plus tôt dans la frame a déjà « consommé » le numéro
+    // de frame d'animation (garde mFrameAnimationLastUpdated == DirtyFrameNumber).
+    // Les matrices d'os transmises au skinning restaient figées en bind pose.
+    // _notifyManualBonesDirty() force getManualBonesDirty()==true → _updateAnimation
+    // recalcule réellement les matrices à partir du squelette posé ci-dessus.
+    entity->getSkeleton()->_notifyManualBonesDirty();
+    entity->_updateAnimation();
 }
 
 void AnimationStateNode::update() {
-    std::string nodeName;
-    Ogre::Entity* ent = resolveEntity(nodeName);
-
-    auto setMirror = [&](const char* k, const std::string& v) {
-        if (auto* p = mSpec.getParam(k)) p->stringVal = v;
-    };
-
-    // target_entity reflète l'entité résolue (même si elle n'a pas d'animation).
-    setMirror("target_entity", ent ? nodeName : "");
-
-    // Pas de cible animée → relâcher le clip en cours et vider la liste.
-    Ogre::AnimationStateSet* set = ent ? ent->getAllAnimationStates() : nullptr;
-    if (!set || set->getAnimationStates().empty()) {
-        disableActive();
-        setMirror("available_animations", "");
-        return;
-    }
-
-    // Available clips (read-only mirror).
-    std::string joined;
-    for (const auto& kv : set->getAnimationStates()) {
-        if (!joined.empty()) joined += ", ";
-        joined += kv.first;
-    }
-    setMirror("available_animations", joined);
-
-    // Pick the requested clip, or the first available if unset/unknown.
-    std::string want;
-    if (auto* p = mSpec.getParam("animation_name")) want = p->stringVal;
-    if (want.empty() || !set->hasAnimationState(want))
-        want = set->getAnimationStates().begin()->first;
-
-    // Clip switch (or entity changed) → disable the previous one, reset clock.
-    if (want != mActiveAnim) { disableActive(); mActiveAnim = want; mAccumTime = 0.0f; }
-
-    Ogre::AnimationState* state = set->getAnimationState(want);
-    bool loop = true;
-    if (auto* p = mSpec.getParam("loop")) loop = p->boolVal;
-    state->setLoop(loop);
-    state->setEnabled(true);
-
-    // Prépare l'entité pour le skinning MATÉRIEL via RTSS : ajoute le sous-état
-    // hardware-skinning à ses matériaux pour que le shader généré applique les
-    // matrices d'os. Sans ça, le mesh reste en bind pose sous RTShaderSystem.
-    // (Idempotent par entité ; l'ancienne entité détruite est remplacée au resolve.)
-    if (ent != mPreparedEntity.get()) {
-        Ogre::RTShader::HardwareSkinningFactory::prepareEntityForSkinning(ent);
-        if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
-            sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
-        mPreparedEntity.reset(ent);
-    }
-
-    const float length = state->getLength();
-    auto wrap = [&](float t) -> float {
-        if (length <= 0.0f) return 0.0f;
-        if (loop) { t = std::fmod(t, length); if (t < 0.0f) t += length; return t; }
-        return std::clamp(t, 0.0f, length);
-    };
-
-    // Time source : linked `time` port = absolute scrub ; sinon auto-advance.
-    bool timeLinked = false;
-    if (mTimePort) {
-        auto* an = Animator::instance();
-        timeLinked = an && !an->getSourceNodes(mTimePort).empty();
-    }
-
-    if (timeLinked) {
-        mAccumTime = wrap(mTimePort->getValue());
-        state->setTimePosition(mAccumTime);
-    } else {
-        bool playing = mPlayPort ? (mPlayPort->getValue() >= 0.5f) : true;
-        if (playing) {
-            float speed = mSpeedPort ? mSpeedPort->getValue() : 1.0f;
-            float dt    = mDtPort ? mDtPort->getValue() : 0.0f;
-            const float missed = std::exchange(mCarry, 0.0f);
-            mAccumTime  = wrap(mAccumTime + (dt + (loop ? missed : 0.0f)) * speed);
-            state->setTimePosition(mAccumTime);
+    auto* animator = Animator::instance();
+    if (!animator) return;
+    const bool everyone = mSpec.getParam("animated_objects")->stringVal != "first";
+    std::vector<Ogre::Entity*> linked;
+    std::vector<std::string> names;
+    for (auto* source : animator->getSourceNodes(getInputs().at("entity")))
+        if (auto* object = dynamic_cast<SceneObjectNode*>(source); object && object->getEntity() && (everyone || linked.empty())) {
+            linked.push_back(object->getEntity());
+            names.push_back(object->getName());
         }
+    showTargets(names);     // même sans animation
+
+    // Les animations proposées : celles du premier objet qui en a.
+    std::string offered;
+    std::erase_if(linked, [&](Ogre::Entity* entity) {
+        const auto* set = entity->getAllAnimationStates();
+        if (!set || set->getAnimationStates().empty()) return true;
+        if (offered.empty())
+            for (const auto& [name, state] : set->getAnimationStates()) offered += (offered.empty() ? "" : ", ") + name;
+        return false;
+    });
+    mSpec.getParam("available_animations")->stringVal = offered;
+
+    // Délié, remplacé ou recréé : l'objet d'avant reprend sa pose de repos.
+    std::erase_if(mPosed, [&](const Posed& one) {
+        if (std::find(linked.begin(), linked.end(), one.entity.get()) != linked.end()) return false;
+        rest(one);
+        return true;
+    });
+    if (linked.empty()) return;
+
+    const std::string& asked = mSpec.getParam("animation_name")->stringVal;
+    const bool loop = mSpec.getParam("loop")->boolVal;
+    const bool placed = !animator->getSourceNodes(mTimePort).empty();       // `time` relié : position imposée
+    const bool playing = !placed && mPlayPort->getValue() >= 0.5f;
+    float step = 0.0f;
+    if (playing) {
+        const float missed = std::exchange(mCarry, 0.0f);
+        const bool cued = std::exchange(mCued, false);     // lancée par la partition : même jouée une fois, elle rattrape son retard
+        step = (mDtPort->getValue() + (loop || cued ? missed : 0.0f)) * mSpeedPort->getValue();
     }
 
-    // Applique EXPLICITEMENT les états d'animation activés au squelette à chaque
-    // tick, puis force le recalcul des matrices d'os de skinning.
-    if (ent->hasSkeleton()) {
-        ent->getSkeleton()->setAnimationState(*set);
-        ent->getSkeleton()->_updateTransforms();
-        // CLEF du bug « ninja immobile » : OGRE saute cacheBoneMatrices() quand une
-        // requête de bounding-box plus tôt dans la frame a déjà « consommé » le numéro
-        // de frame d'animation (garde mFrameAnimationLastUpdated == DirtyFrameNumber).
-        // Les matrices d'os transmises au skinning restaient figées en bind pose.
-        // _notifyManualBonesDirty() force getManualBonesDirty()==true → _updateAnimation
-        // recalcule réellement les matrices à partir du squelette posé ci-dessus.
-        ent->getSkeleton()->_notifyManualBonesDirty();
-        ent->_updateAnimation();
+    for (auto* entity : linked) {
+        const auto* set = entity->getAllAnimationStates();
+        const std::string clip = !asked.empty() && set->hasAnimationState(asked) ? asked : set->getAnimationStates().begin()->first;
+        auto one = std::find_if(mPosed.begin(), mPosed.end(), [&](const Posed& posed) { return posed.entity.get() == entity; });
+        if (one == mPosed.end()) {
+            // Prépare l'entité pour le skinning MATÉRIEL via RTSS : ajoute le sous-état
+            // hardware-skinning à ses matériaux pour que le shader généré applique les
+            // matrices d'os. Sans ça, le mesh reste en bind pose sous RTShaderSystem.
+            Ogre::RTShader::HardwareSkinningFactory::prepareEntityForSkinning(entity);
+            if (auto* sg = Ogre::RTShader::ShaderGenerator::getSingletonPtr())
+                sg->invalidateScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
+            one = mPosed.insert(mPosed.end(), Posed{EntityRef(entity), clip});
+        } else if (one->clip != clip) {
+            rest(*one);
+            one->clip = clip;
+            one->time = 0.0f;
+        }
+        const float length = set->getAnimationState(clip)->getLength();
+        float at = placed ? mTimePort->getValue() : one->time + step;
+        if (length <= 0.0f) at = 0.0f;
+        else if (!loop) at = std::clamp(at, 0.0f, length);
+        else if (at = std::fmod(at, length); at < 0.0f) at += length;
+        one->time = at;
+        pose(entity, *one, loop);
     }
 }
 
 void AnimationStateNode::cleanup() {
-    disableActive();
-    mPreparedEntity.reset();   // le sous-état RTSS vit dans le matériau de l'entité (libéré avec elle)
+    for (const auto& one : mPosed) rest(one);
+    mPosed.clear();     // le sous-état RTSS vit dans le matériau de l'entité (libéré avec elle)
 }
 
 // ── RootTimeNode ────────────────────────────────────────────────────────────
@@ -450,8 +456,10 @@ void RootTimeNode::follow(double beat) {
     if (!mSought) mPreviousBeat = mBeat;
     mSought = false;
     mLastBPM = getBPM();
-    mBeat = std::max(0.0, beat);
-    mTotalTime = mBeat * 60.0 / mLastBPM;
+    // Le temps joué s'additionne : un tempo qui change ne refait pas le passé.
+    const double reached = std::max(0.0, beat);
+    mTotalTime += (reached - mBeat) * 60.0 / mLastBPM;
+    mBeat = reached;
     mFrameTimePort->setValue(frameTime(elapsed()));
     publishBeat();
 }

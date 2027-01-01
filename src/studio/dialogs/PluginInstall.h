@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <string>
 
 namespace bbfx {
@@ -16,8 +17,12 @@ namespace PluginInstall {
 std::string refusal(const CommunityIndexEntry& entry);
 /// Télécharge un plugin du catalogue, compare son empreinte, puis montre ses droits.
 void fromCatalog(const CommunityIndexEntry& entry);
-/// Montre les droits du plugin rangé dans ce ZIP, puis l'installe si l'utilisateur accepte.
+/// Décompresse ce ZIP dans un autre fil, montre les droits du plugin, puis l'installe si l'utilisateur accepte.
 void fromZip(const std::filesystem::path& zip);
+/// À chaque image : un ZIP décompressé pose sa question.
+void follow();
+/// Fait ceci entre deux images : du code de plugin ne démarre ni ne s'arrête pendant le dessin. Donné par le Studio.
+extern std::function<void(std::function<void()>)> later;
 /// Demande s'il faut effacer ce plugin du disque ; ne l'efface qu'après la réponse.
 void askRemoval(const std::string& id);
 /// La question en attente, à dessiner à chaque image.

@@ -28,7 +28,7 @@ void TriggerNode::update() {
     const int mode = choiceFromInput("mode");
 
     bool above = val >= thresh;
-    bool prevAbove = mPrevValue >= thresh;
+    const bool prevAbove = mWasAbove.value_or(0.0f >= thresh);
     bool triggered = false;
 
     switch (mode) {
@@ -42,9 +42,9 @@ void TriggerNode::update() {
     if (triggered) { auto* pHold = mSpec.getParam("hold_time"); mHoldTimer = pHold ? pHold->floatVal : 0.1f; }  // null-check getParam
     else if (mHoldTimer > 0) mHoldTimer -= dt;
 
-    getOutputs().at("trigger")->setValue(mHoldTimer > 0 ? 1.0f : 0.0f);
+    getOutputs().at("trigger")->setValue(triggered || mHoldTimer > 0.0f ? 1.0f : 0.0f);
     const bool under = mode == 1 || mode == 4;      // falling, below : c'est le dessous du seuil qui est attendu
     getOutputs().at("gate")->setValue(above != under ? 1.0f : 0.0f);
-    mPrevValue = val;
+    mWasAbove = above;
 }
 } // namespace bbfx

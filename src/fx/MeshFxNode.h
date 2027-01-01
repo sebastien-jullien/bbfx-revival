@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -26,7 +27,7 @@ public:
     /// Maillage montré à la place d'un objet relié ; vide s'il n'est pas déformé.
     std::string shownFor(const std::string& object) const {
         const auto found = mClones.find(object);
-        return isEnabled() && found != mClones.end() && found->second.entityCreated ? found->second.cloneMeshName : std::string();
+        return isEnabled() && found != mClones.end() && found->second.worn ? found->second.cloneMeshName : std::string();
     }
 
 protected:
@@ -45,21 +46,32 @@ protected:
     struct FxClone {
         std::unique_ptr<SoftwareVertexShader> shader;
         std::string sourceMesh, cloneMeshName, entityName, sceneNodeName;
+        Ogre::ResourceHandle sourceHandle = 0;      // un modèle refait sous le même nom se recopie
         bool entityCreated = false;
+        bool worn = false;          // elle remplace l'objet à l'écran
+        bool shown = true;          // elle se voit : sinon rien à calculer
     };
     std::map<std::string, FxClone> mClones;     // par nom de l'objet déformé
     std::string mFallbackMesh, mPrefix;
     ParamSpec mSpec;
 
 private:
+    void linkedObjects();
+    void makeClones();
     void createDeferredEntities();
-    void resolveTargets();
-    void addCloneForTarget(const std::string& targetName);
+    void placeClones();
+    /// Une seule déformation habille un objet : la dernière reliée parmi celles qui sont allumées et prêtes.
+    bool wins(const std::string& object) const;
+    void addCloneForTarget(const std::string& targetName, const std::string& mesh);
     void removeClone(const std::string& targetName);
     void setCloneVisible(const std::string& targetName, bool vis);
     class SceneObjectNode* findTargetSceneObj(const std::string& targetName);
 
     std::vector<std::string> mTargetNodeNames;
+    std::map<std::string, unsigned> mRanks;         // rang de chaque liaison : le plus grand est le dernier relié
+    std::map<std::string, std::string> mRefused;    // modèle qui n'a pas pu être copié, par objet
+    std::string mSaid;                              // dernière erreur dite par `follow`
+    bool mOther = false;                            // un nœud relié n'est pas un objet 3D
 };
 
 } // namespace bbfx

@@ -1,7 +1,7 @@
 -- extraire.lua — interroge BBFx Studio et écrit tout ce que la documentation doit décrire.
 --
 -- Usage, depuis le dossier du programme :
---   BBFX_DOC_OUT=<fichier.json> [BBFX_DOC_PART=<partie>] bbfx-studio <chemin>/extraire.lua
+--   BBFX_DOC_OUT=<fichier.json> [BBFX_DOC_PART=<partie>] [BBFX_DOC_TYPES=<TypeA,TypeB>] bbfx-studio <chemin>/extraire.lua
 --
 -- Rien n'est écrit à la main ici : les types de nœuds, leurs entrées, leurs réglages, les
 -- presets, les modèles, les démos, les effets, les ressources et les commandes viennent du
@@ -9,6 +9,7 @@
 
 local OUT = os.getenv("BBFX_DOC_OUT") or "reference.json"
 local ONLY = os.getenv("BBFX_DOC_PART")   -- types, effects, presets, templates, demos, commands ; tout si absent
+local WANTED = os.getenv("BBFX_DOC_TYPES")   -- ces nœuds seulement ; fusionner.py garde alors les autres
 
 -- ── Écriture JSON ─────────────────────────────────────────────────────────
 
@@ -74,9 +75,32 @@ local function links() return list(dbg.graph_links()) end
 
 -- ── Types de nœuds ────────────────────────────────────────────────────────
 
+-- Le catalogue des appareils compte deux mille fiches : seules celles de la maison sont décrites.
+local HOUSE = { profile = { "^bbfx/", "^ereimul/" } }
+local function choices_of(param)
+    local kept = {}
+    for _, choice in ipairs(param.choices or {}) do
+        local house = not HOUSE[param.name]
+        for _, start in ipairs(HOUSE[param.name] or {}) do house = house or choice:match(start) ~= nil end
+        if house then kept[#kept + 1] = choice end
+    end
+    return kept
+end
+
+-- Une liste lue dans un autre fil (le catalogue) peut arriver quelques images après le nœud.
+local function wait_lists(target)
+    for _ = 1, 600 do
+        local empty = false
+        for _, p in ipairs(dbg.param_defs(target) or {}) do empty = empty or (p.type == "enum" and #p.choices == 0) end
+        if not empty then return end
+        wait(1)
+    end
+end
+
 local function read_types()
     local out = {}
     for i, type_name in ipairs(dbg.types()) do
+        if WANTED and not ("," .. WANTED .. ","):find("," .. type_name .. ",", 1, true) then goto next_type end
         local name = "doc" .. i
         dbg.clear() wait(3)
         if type_name == "TheoraClipNode" then
@@ -86,6 +110,7 @@ local function read_types()
         end
         wait(6)
         local target = type_name == "RootTimeNode" and "time" or name
+        wait_lists(target)
         local state = dbg.node_state(target) or {}
         local is_link = {}
         for _, port in ipairs(dbg.entity_inputs(target) or {}) do is_link[port] = true end
@@ -102,7 +127,7 @@ local function read_types()
         local params = {}
         for _, p in ipairs(dbg.param_defs(target) or {}) do
             params[#params + 1] = { name = p.name, type = p.type, value = p.value, min = p.min, max = p.max,
-                                    choices = list(p.choices), read_only = p.read_only }
+                                    choices = choices_of(p), read_only = p.read_only }
         end
         out[#out + 1] = {
             type = type_name, inputs = inputs, outputs = sorted(state.outputs), params = params,
@@ -110,6 +135,7 @@ local function read_types()
             error = dbg.node_error(target),
         }
         print("type " .. type_name)
+        ::next_type::
     end
     dbg.clear() wait(3)
     return out
@@ -198,7 +224,7 @@ local function read_effects()
         local s = dbg.node_state(node) or { inputs = {}, params = {} }
         local settings = {}
         for _, setting in ipairs(dbg.effect_settings(node)) do
-            dbg.keyframe(node, setting, 0, 0)
+            dbg.keyframe(node, setting, 0, s.inputs[setting])     -- à sa valeur : une image clé à 0 élargirait la plage
             local low, high = dbg.lane_range(node, setting)
             settings[#settings + 1] = { name = setting, value = s.inputs[setting], min = low, max = high }
         end
@@ -279,6 +305,7 @@ local co = coroutine.create(function()
     for _, part in ipairs(parts) do
         if not ONLY or ONLY:find(part[1], 1, true) then data[part[1]] = part[2]() end
     end
+    data.partial = WANTED and true or nil
     local f = assert(io.open(OUT, "wb"))
     f:write(encode(data), "\n") f:close()
     print("=== Results: écrit dans " .. OUT .. " ===")

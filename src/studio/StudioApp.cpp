@@ -4,6 +4,7 @@
 #include "commands/GraphCommands.h"
 #include "commands/LinkCommands.h"
 #include "commands/NodeCommands.h"
+#include "commands/BindingCommands.h"
 #include "commands/SceneCommands.h"
 #include "commands/TransformCommands.h"
 #include "DagSnapshot.h"
@@ -11,8 +12,12 @@
 #include "dialogs/PluginInstall.h"
 #include "FileDialogs.h"
 #include "generators/MeshGenerator.h"
+#include "LightConsent.h"
+#include "LightLooks.h"
+#include "LightRig.h"
 #include "NetworkConsole.h"
 #include "nodes/CameraNode.h"
+#include "nodes/DmxTapeNode.h"
 #include "nodes/EnvironmentNode.h"
 #include "nodes/GpuParticleNode.h"
 #include "nodes/LightRigNode.h"
@@ -21,6 +26,7 @@
 #include "nodes/NdiOutputNode.h"
 #include "nodes/OscInputNode.h"
 #include "nodes/ParticleNode.h"
+#include "nodes/PictureLightsNode.h"
 #include "nodes/PostProcessNode.h"
 #include "nodes/RibbonNode.h"
 #include "nodes/SceneNode.h"
@@ -76,12 +82,16 @@
 #include "../fx/ColorShiftNode.h"
 #include "../fx/ShaderFxNode.h"
 #include "../fx/SpectrogramTextureNode.h"
+#include "../light/Desk.h"
+#include "../light/DmxUniverses.h"
+#include "../input/GamepadNode.h"
 #include "../midi/MidiClock.h"
 #include "../midi/MidiDeviceManager.h"
 #include "../midi/MidiLearnManager.h"
 #include "../network/ArtnetInput.h"
 #include "../network/HttpClient.h"
 #include "../osc/OscBus.h"
+#include "../osc/OscReceiver.h"
 #include "../plugin/DeepLinkHandler.h"
 #include "../plugin/PluginErrorLog.h"
 #include "../plugin/PluginHotReloader.h"
@@ -90,8 +100,10 @@
 #include "../timing/TempoManager.h"
 #include "../video/Cameras.h"
 #include "../video/TheoraClipNode.h"
+#include "../core/LuaAnimationNode.h"
 
 #include <algorithm>
+#include <cctype>
 #include <backends/imgui_impl_opengl3.h>
 #include <backends/imgui_impl_sdl3.h>
 #include <cstring>
@@ -126,6 +138,35 @@ static void ensureGLFunctions() {
 
 namespace bbfx {
 
+/// Une extension comme BBFx les nomme : un fichier peut arriver en majuscules.
+static std::string kindOf(const std::string& path) {
+    auto kind = std::filesystem::path(path).extension().string();
+    std::ranges::transform(kind, kind.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return kind;
+}
+
+/// Remet la fenêtre à sa place si un écran d'aujourd'hui montre encore sa barre de titre ; sinon au milieu de l'écran principal, à sa mesure.
+static void placeWindow(SDL_Window* window, const Settings& kept) {
+    if (kept.windowWidth <= 0 || kept.windowHeight <= 0) return;
+    int width = kept.windowWidth, height = kept.windowHeight, count = 0;
+    bool seen = false;
+    if (kept.windowX != -1 || kept.windowY != -1)           // -1, -1 : jamais réglée
+        if (auto* screens = SDL_GetDisplays(&count)) {
+            for (int i = 0; i < count && !seen; ++i) {
+                SDL_Rect area{}, common{};
+                const SDL_Rect title{kept.windowX, kept.windowY - 30, width, 40};
+                seen = SDL_GetDisplayUsableBounds(screens[i], &area) && SDL_GetRectIntersection(&title, &area, &common) && common.w >= 120 && common.h >= 10;
+            }
+            SDL_free(screens);
+        }
+    if (SDL_Rect area{}; !seen && SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area)) {
+        width = std::min(width, area.w);
+        height = std::min(height, area.h);
+    }
+    SDL_SetWindowSize(window, width, height);
+    SDL_SetWindowPosition(window, seen ? kept.windowX : SDL_WINDOWPOS_CENTERED, seen ? kept.windowY : SDL_WINDOWPOS_CENTERED);
+}
+
 // ── Construction ─────────────────────────────────────────────────────────────
 
 StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool forceDefault, bool forceReset,
@@ -148,6 +189,7 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mExporter.setStateCallback([this, wasPaused = false](bool running) mutable {
         if (running) wasPaused = mTimelinePanel->isPaused();
         if (!running) mTakes->stop();
+        if (running) LightRig::instance().setAside(true);       // rendu par playFrame, une fois la partition replacée
         mTimelinePanel->setPaused(running ? false : wasPaused);
     });
     mThumbCache           = std::make_unique<TextureThumbnailCache>();
@@ -220,6 +262,7 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mTimelinePanel->onMusicWindow = [this] { mShowMusic = !mShowMusic; };
     mMidiMappingPanel = std::make_unique<MidiMappingPanel>();
     mEffectRackPanel  = std::make_unique<EffectRackPanel>();
+    PluginInstall::later = [this](std::function<void()> what) { later(std::move(what)); };
     mOutputManagerPanel = std::make_unique<OutputManagerPanel>();
     mOscBrowserPanel = std::make_unique<OscBrowserPanel>();
     mMasterViewPanel = std::make_unique<MasterViewPanel>();
@@ -334,11 +377,14 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     }
 
     mTakes = std::make_unique<Takes>(*mPerformanceModePanel, *mTimelinePanel);
+    // En pause, les pistes ne posent rien : le fondu garde alors toute la scène.
+    mPerformanceModePanel->isDriven = [this](const std::string& node, const std::string& port) { return mPlaying && mTakes->isAutomated({node, port}); };
     mTakes->onPanic = [this](bool all) { panic(all); };
     mTakes->onKey = [this](int key) { mEffectRackPanel->pressKey(key); };
     mTakes->onEnd = [this] {
-        for (const auto& name : mTakes->getMissing())
-            ToastSystem::instance().toast(trWith("The take moves \"{}\", which is not in this project", name), ToastSeverity::Warning, 6.0f);
+        std::string names;
+        for (const auto& name : mTakes->getMissing()) names += (names.empty() ? "" : ", ") + name;
+        if (!names.empty()) ToastSystem::instance().toast(trWith("The take moves \"{}\", which is not in this project", names), ToastSeverity::Warning, 6.0f);
     };
     mTakesMenu = std::make_unique<TakesMenu>(*mTakes);
     mTakesMenu->onPlay = [this](const std::string& file) { playTake(file); };
@@ -346,7 +392,7 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mTakesMenu->onTracks = [this](const std::string& file) { takeToTracks(file); };
     mTimelinePanel->setTakes(mTakes.get(), mTakesMenu.get());
     mExporter.onTake = [this](const Take& take) { mTakes->play(take); };
-    mSharedShow = std::make_unique<SharedShow>(*mPerformanceModePanel, *mTimelinePanel);
+    mSharedShow = std::make_unique<SharedShow>(*mPerformanceModePanel);
     mSharedShow->onPanic = [this](bool all) { panic(all); };
     auto& link = mSharedShow->getLink();
     link.onNews = [this](const std::string& text) {
@@ -366,27 +412,55 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mNetworkPanel = std::make_unique<NetworkPanel>(*mSharedShow, mCommandPort);
     mChannel = std::make_unique<assistant::Channel>(UserPaths::settingsDir() / "assistant");
     mNetworkPanel->watch(*mChannel);
+    LightsPanel::Host lights;
+    lights.lua = &mLua;
+    lights.later = [this](std::function<void()> what) { later(std::move(what)); };
+    lights.openFile = [this](const char* filter, const char* title) { return pickFile(filter, title); };
+    lights.saveFile = [this](const char* filter, const char* title, const char* name) { return pickSaveFile(filter, title, name); };
+    lights.select = [this](const std::string& node) { showSelection(node, nullptr); };
+    lights.selected = [this] { return mNodeEditorPanel->getSelectedNodeName(); };
+    mLightsPanel.setHost(std::move(lights));
+    const auto toPads = [this](const std::vector<std::string>& actions) { return mPerformanceModePanel->putOnFreePads(actions); };
+    mLightsPanel.getDesk().toPads = toPads;
+    mPerformanceModePanel->getLightDesk().toPads = toPads;
+    const auto isOnPad = [this](const std::string& action) { return mPerformanceModePanel->isOnPad(action); };
+    mLightsPanel.getDesk().isOnPad = isOnPad;
+    mPerformanceModePanel->getLightDesk().isOnPad = isOnPad;
+    LightRig::instance().onRenamed = [this](const std::string& from, const std::string& to) {
+        mPerformanceModePanel->renameLook(from, to);
+        for (auto& event : mTimelinePanel->getAutomation().triggerEvents) LightRig::renameInAction(event.action, from, to);
+        for (auto& cue : Score::instance().cues) LightRig::renameInAction(cue.action, from, to);
+    };
+    LightConsent::instance().onPanel = [this] { lightsShown() = true; };
+    LightConsent::instance().onBoxes = [this] {
+        lightsShown() = true;
+        mLightsPanel.show(LightsPanel::Tab::boxes);
+    };
     mTools = std::make_unique<assistant::Tools>(*this, mLua, *mChannel);
     mChannel->run = [this](assistant::Call call) { mTools->run(std::move(call)); };
     mAssistant = std::make_unique<assistant::Assistant>(*this, *mChannel, *mTools, UserPaths::settingsDir() / "assistant");
     AssistantPanel::Host host;
     host.showPanel = [this](const std::string& name) {
-        if (!showPanel(name, true)) ToastSystem::instance().toast(trWith("There is no panel called {}", name), ToastSeverity::Warning, 4.0f);
-        else ImGui::SetWindowFocus(name.c_str());
+        const bool drawn = !mPerformanceMode || name == "Lights" || name == "Assistant" || name == "Gallery" || !panelSwitches().contains(name);
+        if (!drawn) ToastSystem::instance().toast(tr("Leave Performance mode first (F5)"), ToastSeverity::Info, 4.0f);
+        else if (!bringForward(name)) ToastSystem::instance().toast(trWith("There is no panel called {}", name), ToastSeverity::Warning, 4.0f);
     };
     host.showNode = [this](const std::string& name) {
         if (!Animator::instance()->getRegisteredNode(name)) {
             ToastSystem::instance().toast(trWith("There is no node called {}", name), ToastSeverity::Warning, 4.0f);
             return;
         }
-        showPanel("Node Editor", true);
+        bringForward("Node Editor");
         mNodeEditorPanel->selectNodeFromExternal(name);
     };
     host.showPage = [this](const std::string& page, const std::string& section) {
-        if (mDocumentationPanel.show(page, section)) mShowDocumentation = true;
+        if (mDocumentationPanel.show(page, section)) bringForward("Documentation");
         else ToastSystem::instance().toast(trWith("The documentation has no page called {}", page), ToastSeverity::Warning, 4.0f);
     };
-    host.settings = [this] { mShowSettings = mSettingsAtAssistant = true; };
+    host.settings = [this] {
+        if (mPerformanceMode) ToastSystem::instance().toast(tr("Leave Performance mode first (F5)"), ToastSeverity::Info, 4.0f);
+        else mShowSettings = mSettingsAtAssistant = true;
+    };
     host.later = [this](std::function<void()> what) { later(std::move(what)); };
     mAssistantPanel = std::make_unique<AssistantPanel>(*mAssistant, *mTools, std::move(host));
     mAssistantSetUp = std::make_unique<AssistantSetUp>(*mAssistant, *mChannel);
@@ -402,6 +476,12 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
 
     openSession();
     mAutomationEngine     = std::make_unique<AutomationEngine>(&mTimelinePanel->getAutomation());
+    // Ce que la souris tient se pose d'abord, et un geste d'avant la prise en cours la termine : ils deviennent le geste à annuler.
+    CommandManager::instance().beforeStep = [this](std::uint64_t command) {
+        mTimelinePanel->endDrag();
+        if (auto* gizmo = mViewportPanel->getGizmo()) gizmo->settle();
+        if (mTimelinePanel->isRecording() && command <= mTimelinePanel->commandBefore()) mTimelinePanel->stopRecording();
+    };
 
     // Wire fader recording callback
     mPerformanceModePanel->setRecordValueCallback(
@@ -425,18 +505,7 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     Language::instance().find(UserPaths::programFile().parent_path() / "resources" / "lang");
     applyLanguage();
 
-    // v3.5.2 — Restore window geometry from settings
-    {
-        const auto& ws = SettingsManager::instance().get();
-        if (ws.windowWidth > 0 && ws.windowHeight > 0) {
-            SDL_SetWindowSize(mEngine->getSDLWindow(), ws.windowWidth, ws.windowHeight);
-            if (ws.windowX >= 0 && ws.windowY >= 0) {
-                SDL_SetWindowPosition(mEngine->getSDLWindow(), ws.windowX, ws.windowY);
-            } else {
-                SDL_SetWindowPosition(mEngine->getSDLWindow(), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-            }
-        }
-    }
+    placeWindow(mEngine->getSDLWindow(), SettingsManager::instance().get());
 
     // Load studio chord system (provides ChordSystem global for triggers/quick access)
     mLua.safe_script("require 'studio_chord'", sol::script_pass_on_error);
@@ -449,6 +518,7 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
 
     // Wire inspector to node editor selection + viewport sync
     mNodeEditorPanel->setBetweenFrames([this](std::function<void()> action) { mBetweenFrames.push_back(std::move(action)); });
+    mNodeEditorPanel->onPresetSaved = [this](const std::string& name) { mPresetBrowserPanel->forget(name); };
     mNodeEditorPanel->setSaveSceneCallback([this](const std::string& scene) { saveScene(scene); });
     mNodeEditorPanel->setSelectionCallback([this](const std::string& name) { showSelection(name, mNodeEditorPanel.get()); });
     mNodeEditorPanel->setOpenTemplateCallback([this](const std::string& name) { requestTemplate(name); });
@@ -464,36 +534,20 @@ StudioApp::StudioApp(sol::state& lua, const std::string& initialScript, bool for
     mInspectorPanel->setChooseFileCallback([this](const char* filter) { return pickFile(filter, tr("Choose a file")); });
     mCompositorStackPanel->setDeleteCallback(deleteNode);
     mCompositorStackPanel->setCreateCallback([this](const std::string& effect) {
-        nlohmann::json saved = {{"params", {{"compositor", effect}}}};
-        CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(
-            "PostProcessNode", Animator::instance()->uniqueNodeName(effect), mLua, saved));
+        later([this, effect] {
+            const nlohmann::json saved = {{"params", {{"compositor", effect}}}};
+            CommandManager::instance().execute(std::make_unique<CreateNodeCommand>(
+                "PostProcessNode", Animator::instance()->uniqueNodeName(effect), mLua, saved));
+        });
     });
 
     // Wire viewport callbacks for scene object creation and FX application
     if (mViewportPanel) {
         mViewportPanel->setCreateSceneObjectCallback([this](const std::string& meshFile, float x, float y, float z) {
-            auto* animator = Animator::instance();
-            std::string name = generateSceneObjectName(meshFile, animator);
-            auto compound = std::make_unique<CompoundCommand>(trWith("Add {}", name));
-            compound->add(std::make_unique<CreateNodeCommand>("SceneObjectNode", name, mLua));
-            compound->add(std::make_unique<LambdaCommand>(tr("Set mesh+pos"),
-                [this, name, meshFile, x, y, z]() {
-                    auto* node = Animator::instance()->getRegisteredNode(name);
-                    if (!node) return;
-                    if (node->getParamSpec()) {
-                        auto* mp = node->getParamSpec()->getParam("mesh_file");
-                        if (mp) mp->stringVal = meshFile;
-                    }
-                    auto& inputs = node->getInputs();
-                    if (inputs.count("position.x")) inputs["position.x"]->setValue(x);
-                    if (inputs.count("position.y")) inputs["position.y"]->setValue(y);
-                    if (inputs.count("position.z")) inputs["position.z"]->setValue(z);
-                },
-                [this, name]() {
-                    // Undo is handled by CreateNodeCommand::undo
-                }
-            ));
-            CommandManager::instance().execute(std::move(compound));
+            later([this, meshFile, x, y, z] {
+                CommandManager::instance().execute(addNode("SceneObjectNode", generateSceneObjectName(meshFile, Animator::instance()), mLua,
+                    {{"params", {{"mesh_file", meshFile}}}, {"ports", {{"position.x", x}, {"position.y", y}, {"position.z", z}}}}));
+            });
         });
 
         mViewportPanel->setDuplicateCallback([this](const std::string& nodeName) {
@@ -565,7 +619,10 @@ std::string StudioApp::addContentNow(const std::string& type, const std::string&
     if (type != "SceneObjectNode") base += ".mesh";
     const std::string name = generateSceneObjectName(base, animator);
     auto steps = std::make_unique<CompoundCommand>(trWith("Add {}", name));
-    steps->add(addNode(type, name, mLua, {{"params", params}}));
+    nlohmann::json saved = {{"params", params}};
+    // Ce qui agit sur un objet vit dans la scène de cet objet, à l'écran ou non.
+    if (const auto* worn = object.empty() ? nullptr : animator->getRegisteredNode(object)) saved["scene"] = worn->getStage() ? worn->getStage()->getName() : std::string();
+    steps->add(addNode(type, name, mLua, std::move(saved)));
     // Une vidéo habille l'objet ; le reste agit sur lui.
     if (!object.empty()) steps->add(type == "TheoraClipNode" ? std::make_unique<CreateLinkCommand>(name, "material_ready", object, "material_source")
                                                              : std::make_unique<CreateLinkCommand>(object, "entity", name, "entity"));
@@ -580,13 +637,21 @@ void StudioApp::followRename(const std::string& from, const std::string& to) {
         if (auto* carrier = object->getParamSpec()->getParam("parent_node"); carrier->stringVal == from) carrier->stringVal = to;
     mNodeEditorPanel->renameNode(from, to);
     mTimelinePanel->renameNode(from, to);
+    mInspectorPanel->renameNode(from, to);
+    mTakes->renameNode(from, to);
     mPerformanceModePanel->renameNode(from, to);
     mEffectRackPanel->renameNode(from, to);
     mCompositorStackPanel->renameNode(from, to);
+    mLearnPanel->renameNode(from, to);
     mSerializer.renameNode(from, to);
+    if (auto& desk = light::Desk::instance(); desk.located == from) desk.located = to;
+    LightLooks::instance().renameNode(from, to);
     Stages::instance().rename(from, to);
     Score::instance().renameNode(from, to);
+    mChordFade.renameNode(from, to);
     PresetLoader::renameNode(from, to);
+    // Un code Lua ou un nœud de plugin garde le nom de ses objets : il les relit.
+    for (auto* node : Animator::instance()->nodesOf<LuaAnimationNode>()) node->onLinkChanged();
     auto& learned = LearnBindingManager::instance();
     for (size_t i = 0; i < learned.bindingCount(); ++i)
         if (auto& target = learned.getBindingMut(i).target; target.node == from) target.node = to;
@@ -602,6 +667,10 @@ void StudioApp::followRename(const std::string& from, const std::string& to) {
 void StudioApp::forgetNode(AnimationNode& node) {
     const std::string& name = node.getName();
     if (mNodeEditorPanel) mNodeEditorPanel->forgetNode(name);
+    if (mInspectorPanel) mInspectorPanel->forgetNode(name);
+    if (mLearnPanel) mLearnPanel->forgetNode(name);
+    if (mEffectRackPanel) mEffectRackPanel->forgetNode(name);
+    if (light::Desk::instance().located == name) LightRig::instance().stopLocating();
     auto* sceneObject = dynamic_cast<SceneObjectNode*>(&node);
     if (mViewportPanel) {
         auto* picker = mViewportPanel->getPicker();
@@ -690,9 +759,14 @@ void StudioApp::initPluginApi() {
                 refuse(e.what());
             }
         }
-        mBetweenFrames.push_back([this, content] {
+        mBetweenFrames.push_back([this, content]() mutable {
             auto* manager = mEngine->getOutputManager();
             if (!manager) return;
+            // Le numéro d'une zone ne vaut que dans son projet : un modèle garde celle que la sortie montre déjà, et n'en prend pas d'autre.
+            for (auto& one : content) {
+                const auto* slot = manager->getSlot(one.value("id", -1));
+                if (one.contains("zoneId") && (!slot || one["zoneId"] != slot->zoneId)) one["zoneId"] = -1;
+            }
             CommandManager::instance().execute(std::make_unique<ApplyOutputsCommand>(tr("Apply outputs"), manager->toJson(), content,
                 [this, manager](const nlohmann::json& wanted) {
                     manager->fromJson(wanted);
@@ -705,10 +779,12 @@ StudioApp::~StudioApp() {
     PluginManager::instance().setEnabledHook({});
     setNodeDestroyHook(nullptr);
     setNodeEditorForCommands(nullptr);
+    CommandManager::instance().beforeStep = nullptr;
     if (mTestEngine) {
         ImGuiTestEngine_Stop(mTestEngine);
     }
     closeSession();
+    CommandManager::instance().clear();        // des commandes gardent des fonctions Lua : elles partent avant lui
     mAssistant->close();
     mChannel->close();
     mTools->release();
@@ -732,6 +808,7 @@ void StudioApp::initImGui() {
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;   // Dockable panels
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    io.ConfigWindowsMoveFromTitleBarOnly = true;        // tirer une image clé ou une poignée ne déplace pas un panneau détaché
     mLayoutFile = UserPaths::settingsFile("imgui.ini").string();
     io.IniFilename = mLayoutFile.c_str();   // disposition des panneaux
     ImFont* font = io.Fonts->AddFontDefaultVector();       // nette à toutes les tailles
@@ -835,7 +912,7 @@ bool StudioApp::drawPreparation(int done, int all) {
     ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
     ImGui::Begin("##FirstStart", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking);
     ImGui::TextUnformatted(tr("BBFx is getting your graphics card ready."));
-    ImGui::TextDisabled(tr("Only once, so that nothing stops the picture during a show."));
+    ImGui::TextDisabled(tr("Only once: from a few seconds to two minutes, depending on the PC. Leave this window open."));
     ImGui::Spacing();
     ImGui::ProgressBar(static_cast<float>(done) / static_cast<float>(std::max(all, 1)), {ImGui::GetFontSize() * 26.0f, 0.0f}, "");
     ImGui::End();
@@ -896,6 +973,7 @@ void StudioApp::run() {
     }
 
     applyMusicOutput();
+    light::DmxUniverses::instance().setRoutes(SettingsManager::instance().get().lightRoutes);
     applyCommandPort();
     applyChannel();
 
@@ -904,12 +982,26 @@ void StudioApp::run() {
 
     // À l'export, personne n'est aux commandes : un show joué en direct peut alors se donner une partition.
     mLua["bbfx"]["unattended"] = mRenderRequest.has_value();
+    // Avant toute ouverture : le premier projet ouvert ou enregistré réécrit cette liste.
+    mRecentProjects = SettingsManager::instance().get().recentProjects;
+    // Scène d'accueil : elle n'a pas de nom et ne devient pas « le dernier projet ».
+    const auto openHome = [this] {
+        std::string scene = "lua/demos/projects/demo_studio_base.bbfx-project";
+        if (!std::filesystem::exists(scene)) scene = "data/templates/default.bbfx-project";
+        if (!std::filesystem::exists(scene)) return;
+        std::cout << "[Studio] Loading startup scene: " << scene << std::endl;
+        openDocument(scene);
+    };
     // --demo, --show et --render donnent aussi le nom d'un contenu livré : il s'ouvre à la place du projet.
     if (!mInitialDemo.empty()) {
         const std::string script = deliveredScript(mInitialDemo);
         const bool opened = !script.empty() && openSceneScript(script, mInitialDemo);
-        if (script.empty()) std::cerr << "[Studio] No show and no demo is called " << mInitialDemo << std::endl;
+        if (script.empty()) {
+            std::cerr << "[Studio] No show and no demo is called " << mInitialDemo << std::endl;
+            ToastSystem::instance().toast(trWith("No show and no demo is called {}", mInitialDemo), ToastSeverity::Error, 8.0f);
+        }
         if (!opened && mRenderRequest) requestQuit(1);
+        else if (!opened) openHome();
         if (opened && mPlayAtStart) {
             mPerformanceMode = true;
             Transport::instance().rewind();
@@ -918,31 +1010,29 @@ void StudioApp::run() {
     } else
     // Load project: --default/--reset → template, else last saved project, else template
     {
-        auto& settings = SettingsManager::instance();
-        mRecentProjects = settings.get().recentProjects;
-        const std::string lastPath = mInitialProject.empty() ? settings.get().lastProjectPath : mInitialProject;
+        const auto& settings = SettingsManager::instance().get();
+        const std::string lastPath = mInitialProject.empty() ? settings.lastProjectPath : mInitialProject;
         std::error_code ec;
-        if (mRenderRequest && !std::filesystem::exists(lastPath, ec)) {
+        if (mRenderRequest && !std::filesystem::exists(lastPath, ec))
             std::cerr << "[Studio] --render: project not found: " << lastPath << std::endl;
-            requestQuit(1);
-        }
-        if (!mInitialProject.empty() && !std::filesystem::exists(lastPath, ec))
+        if (!lastPath.empty() && !std::filesystem::exists(lastPath, ec) && (!mInitialProject.empty() || !mForceDefault))
             ToastSystem::instance().toast(trWith("Project not found: {}", lastPath), ToastSeverity::Error, 8.0f);
         const bool reopen = !mForceDefault && !lastPath.empty() && std::filesystem::exists(lastPath, ec);
         if (reopen) std::cout << "[Studio] Loading project: " << lastPath << std::endl;
         if (!reopen || !loadProject(lastPath)) {
-            // Scène d'accueil : elle n'a pas de nom et ne devient pas « le dernier projet ».
-            std::string startupScene = "lua/demos/projects/demo_studio_base.bbfx-project";
-            if (!std::filesystem::exists(startupScene)) startupScene = "data/templates/default.bbfx-project";
-            if (std::filesystem::exists(startupScene)) {
-                std::cout << "[Studio] Loading startup scene: " << startupScene << std::endl;
-                openDocument(startupScene);
-            }
+            if (mRenderRequest) {       // ni la vidéo d'une autre scène, ni un code de réussite
+                mRenderRequest.reset();
+                requestQuit(1);
+            } else openHome();
         }
     }
     mSceneReady = true;
     updateTitle();
     openGalleryAtStart();
+    if (const auto& kept = SettingsManager::instance().getDamaged(); !kept.empty())
+        ToastSystem::instance().toast(trWith("Your settings could not be read: BBFx starts with the usual ones. The old file is kept: {}", kept), ToastSeverity::Error, 12.0f);
+    for (const auto& name : SettingsManager::instance().getProblems())
+        ToastSystem::instance().toast(trWith("The setting \"{}\" could not be read: it is back to its usual value", name), ToastSeverity::Warning, 10.0f);
 
     while (mRunning) {
       // (Major fix) Filet par frame : un throw d'un node/panel/Lua/OGRE ne doit pas
@@ -969,9 +1059,9 @@ void StudioApp::run() {
         mTools->update();
         mAssistant->update();
         TestHooks::runFrame(mLua);
-        // Un export et l'ouverture d'un projet lisent tout sur place ; le reste arrive sans arrêter l'image.
+        // Un export, une partie rejouée et l'ouverture d'un projet lisent tout sur place ; le reste arrive sans arrêter l'image.
         mOpening = mOpening && (mSettling > 0 || Stages::instance().isWarming());
-        Preload::instance().setAtOnce(mOpening || mExporter.isExporting() || mRenderRequest.has_value());
+        Preload::instance().setAtOnce(mOpening || mEngine->isOfflineMode() || mRenderRequest.has_value());
         Preload::instance().update();
 
         // ── Events ───────────────────────────────────────────────────────────
@@ -985,6 +1075,7 @@ void StudioApp::run() {
 
         updateControllers();
         mShowRoom.update(ImGui::GetIO().DeltaTime);
+        tellTrack();
         // La setlist avance panneau fermé et en mode Performance aussi.
         if (time && !mTimelinePanel->isPaused()) {
             const double dt = mExporter.isExporting() ? mEngine->getOfflineDt() : std::min(0.1f, ImGui::GetIO().DeltaTime);
@@ -993,10 +1084,17 @@ void StudioApp::run() {
 
         // ── Animation DAG ─────────────────────────────────────────────────────
         followDetectedTempo();
-        if (time) playFrame(*time);
-        mPerformanceModePanel->update(time ? time->getBeat() : 0.0f);
+        if (time) {
+            playFrame(*time);
+            TempoManager::instance().update();
+        }
+        mPerformanceModePanel->update(time ? time->getBeat() : 0.0f, mPlayedBeats);
         Sound::instance().update(time ? time->getOutputs().at("dt")->getValue() : 0.0f);
+        if (animator) DmxTapeNode::begin();
+        light::DmxUniverses::instance().begin();
         if (animator) animator->renderOneFrame();
+        light::DmxUniverses::instance().end();
+        LightConsent::instance().follow();
         Cameras::instance().update();
         mCameraConsent.follow(mPerformanceMode, mExporter.isExporting() || mRenderRequest.has_value() || (time && time->getFixedStep() > 0.0f));
         if (time) ShowCamera::instance().update(mPlaying, mPerformanceMode || mExporter.isExporting(), time->getOutputs().at("dt")->getValue());
@@ -1009,7 +1107,9 @@ void StudioApp::run() {
         // ── OGRE: render to RenderTexture ─────────────────────────────────────
         // Le public (sortie, spectacle, export) reçoit l'image sans les repères de l'éditeur ; la photo de l'assistant aussi.
         const bool editing = !mPerformanceMode && !mExporter.isExporting();
-        const bool audience = mEngine->hasAudience() || mTools->photographer().wantsShow();
+        // Des lampes qui suivent l'image du spectacle comptent comme un public : la grille ne doit pas les allumer.
+        const bool read = animator && std::ranges::any_of(animator->nodesOf<PictureLightsNode>(), [](const PictureLightsNode* node) { return node->readsShow(); });
+        const bool audience = mEngine->hasAudience() || read || mTools->photographer().wantsShow();
         mEngine->showEditorAids(editing && !audience);
         mViewportPanel->updateOgreRender();
         mExporter.captureFrame(*mEngine);
@@ -1018,6 +1118,7 @@ void StudioApp::run() {
         // ── Output windows: render to each projector (v3.4 Lot A) ────────────
         mEngine->updateOutputTarget();
         mTools->photographer().showDrawn(*mEngine);
+        if (read) for (auto* node : animator->nodesOf<PictureLightsNode>()) if (node->readsShow()) node->readShown(mEngine->getShownImage());
         if (editing && audience) {      // puis la vue de travail les retrouve
             mEngine->showEditorAids(true);
             mEngine->updateRenderTarget(false);
@@ -1046,9 +1147,6 @@ void StudioApp::run() {
             for (auto& nm : pending) Debugger::queuePreset(nm);
         }
 
-        // ── Tempo callback dispatch (v3.5 Lot N) ──────────────────────────────
-        TempoManager::instance().update();
-
         // ── Plugin hot-reloader (v3.5 Lot U) — rate-limited 500ms scan ─────────
         PluginHotReloader::instance().tick();
 
@@ -1070,6 +1168,9 @@ void StudioApp::run() {
         closeBrokenFrame();
       }
     }
+
+    if (mExporter.isExporting()) mExporter.stop(*mEngine);      // ni film à moitié écrit, ni son laissé à côté
+    LightConsent::instance().reset();       // les vraies lampes s'éteignent avant que BBFx se taise
 
     // v3.5.2 — Persist window geometry on exit (even without explicit save).
     // Le plein écran d'un show n'est pas une taille choisie par l'utilisateur.
@@ -1123,7 +1224,7 @@ std::map<std::string, bool*> StudioApp::panelSwitches() {
         {"Master View", &mShowMasterView}, {"Asset Browser", &mShowAssetBrowser}, {"Learn Panel", &mShowLearnPanel},
         {"Plugin Manager", &mShowPluginManager}, {"Plugin Errors", &mShowPluginErrors},
         {"Community Browser", &mShowCommunityBrowser}, {"Author Profile", &mShowAuthorProfile},
-        {"Documentation", &mShowDocumentation}, {"Assistant", mPerformanceMode ? &mShowAssistantLive : &mShowAssistant}, {"Gamepad", &mShowGamepadPanel}, {"Network", &mShowNetworkPanel}, {"About", &mShowAbout}, {"Shortcuts", &mShowShortcuts}, {"Settings", &mShowSettings}};
+        {"Documentation", &mShowDocumentation}, {"Assistant", mPerformanceMode ? &mShowAssistantLive : &mShowAssistant}, {"Gamepad", &mShowGamepadPanel}, {"Network", &mShowNetworkPanel}, {"Lights", &lightsShown()}, {"About", &mShowAbout}, {"Shortcuts", &mShowShortcuts}, {"Settings", &mShowSettings}};
 }
 
 bool StudioApp::showPanel(const std::string& name, bool on) {
@@ -1139,7 +1240,21 @@ bool StudioApp::showPanel(const std::string& name, bool on) {
     return true;
 }
 
+std::string StudioApp::windowOf(const std::string& panel) {
+    static const std::map<std::string, std::string> kTitles = {{"Preset Browser", "Presets"}, {"Learn Panel", "Learn Bindings"}, {"Gamepad", "Gamepad##gp_panel"}, {"Plugin Errors", "Plugin Errors##pmgr_err"},
+        {"Plugin Manager", "Plugin Manager##v35"}, {"Community Browser", "Community Browser##v35"}, {"Author Profile", "AuthorProfile"}, {"About", "About BBFx Studio"}, {"Shortcuts", "Keyboard Shortcuts"}};
+    const auto it = kTitles.find(panel);
+    return it == kTitles.end() ? panel : it->second;
+}
+
+bool StudioApp::bringForward(const std::string& name) {
+    if (!showPanel(name, true)) return false;
+    later([title = windowOf(name)] { ImGui::SetWindowFocus(title.c_str()); });
+    return true;
+}
+
 void StudioApp::playFrame(RootTimeNode& time) {
+    const LightRig::Acting acting(LightRig::By::score);      // ce qui se joue ici n'est pas le geste d'une personne
     auto& transport = Transport::instance();
     if (const auto loop = transport.takeLoopWish()) mTimelinePanel->setLoopActive(*loop);
     const auto& region = mTimelinePanel->getAutomation().loopRegion;
@@ -1164,16 +1279,27 @@ void StudioApp::playFrame(RootTimeNode& time) {
     const double passed = step ? step->travelled : seconds * time.getBPM() / 60.0;
     Stages::instance().advance(passed, now, mPlaying);
     const auto held = mExporter.getHeldBeat();
+    mPlayedBeats = step && !held ? static_cast<float>(step->travelled) : 0.0f;
     const bool placed = transport.takePlaced();
     mTakes->listen(step, moved || placed, seconds);
+    LightRig::instance().advance(passed);
     if (placed || moved || started) {
         mScoreRunner.place(held.value_or(now));
+        std::vector<std::pair<double, std::string>> lights;
+        for (const auto& top : mScoreRunner.getTops()) if (LightRig::isAction(top.action)) lights.emplace_back(top.beat, top.action);
+        for (const auto& event : mTimelinePanel->getAutomation().triggerEvents) if (LightRig::isAction(event.action)) lights.emplace_back(event.beat, event.action);
+        std::ranges::stable_sort(lights, {}, &std::pair<double, std::string>::first);
+        if (!lights.empty()) LightRig::instance().place(lights, held.value_or(now));
+        if (!mExporter.isExporting()) LightRig::instance().setAside(false);
         mTakes->restage();
     }
     if (!leadIn) mTakes->replay(step, seconds);
     if (!step) {
-        // Tête de lecture déplacée en pause : l'image montre les pistes à cet endroit.
-        if (mAutomationEngine && !held && now != mShownBeat) mAutomationEngine->evaluate(static_cast<float>(mShownBeat = now), Animator::instance());
+        // En pause : l'image montre les pistes à l'endroit où la tête est amenée, et ce qu'on y retouche.
+        if (mAutomationEngine && !held) {
+            const bool here = now == mShownBeat;
+            mAutomationEngine->evaluate(static_cast<float>(mShownBeat = now), Animator::instance(), here);
+        }
         mTakes->absorb();
         return;
     }
@@ -1215,11 +1341,17 @@ void StudioApp::tickRender() {
     }
     // Le projet se pose en quelques images ; le morceau se lit et s'analyse à côté.
     auto& music = Music::instance();
-    if (++mRenderWait < 30 || music.isLoading() || (music.isReady() && !music.isAnalyzed())) return;
+    if (++mRenderWait < 30 || music.isLoading()) return;
     if (!music.getPath().empty() && !music.isReady()) std::cerr << "[Render] The track is missing: " << music.getPath() << std::endl;
     const auto& wanted = *mRenderRequest;
     const auto& score = Score::instance();
-    ShowExporter::Job job{wanted.target, std::filesystem::path(wanted.target).extension() == ".mp4", wanted.width, wanted.height, wanted.fps};
+    const auto kind = kindOf(wanted.target);
+    if (kind == ".mov" || kind == ".mkv" || kind == ".avi" || kind == ".webm" || kind == ".ogv") {
+        std::cerr << "[Render] BBFx writes .mp4 films, or a folder of images: " << wanted.target << std::endl;
+        mRenderRequest.reset();
+        return requestQuit(1);
+    }
+    ShowExporter::Job job{wanted.target, kind == ".mp4", wanted.width, wanted.height, wanted.fps};
     job.loop = wanted.loop;
     if (const int index = score.find(wanted.section); index >= 0) {
         job.from = score.sections[index].start();
@@ -1259,9 +1391,13 @@ void StudioApp::takeToTracks(const std::string& file) {
     const auto take = readTake(file);
     if (!take) return;
     auto tracks = Takes::toTracks(*take, mTimelinePanel->getAutomation());
-    mTimelinePanel->setTracks(tr("Turn a take into tracks"), std::move(tracks.lanes), std::move(tracks.events));
-    ToastSystem::instance().toast(tr("The take is now in the timeline: Ctrl+Z puts back the tracks from before"), ToastSeverity::Info, 5.0f);
-    for (const auto& note : tracks.notes) ToastSystem::instance().toast(note, ToastSeverity::Warning, 7.0f);
+    if (tracks.any) {
+        mTimelinePanel->setTracks(tr("Turn a take into tracks"), std::move(tracks.lanes), std::move(tracks.events));
+        ToastSystem::instance().toast(tr("The take is now in the timeline: Ctrl+Z puts back the tracks from before"), ToastSeverity::Info, 5.0f);
+    } else tracks.notes.insert(tracks.notes.begin(), tr("Nothing in this take becomes a track."));
+    std::string notes;      // un seul message : plusieurs se chasseraient
+    for (const auto& note : tracks.notes) notes += (notes.empty() ? "" : "\n") + note;
+    if (!notes.empty()) ToastSystem::instance().toast(notes, ToastSeverity::Warning, 7.0f);
 }
 
 void StudioApp::loadTrack(const std::string& path) {
@@ -1273,10 +1409,27 @@ void StudioApp::loadTrack(const std::string& path) {
     after.erase("grid");            // la grille corrigée était celle de l'ancien morceau
     CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Load {}", std::filesystem::path(path).filename().string()),
         [after] { Music::instance().fromJson(after); }, [before] { Music::instance().fromJson(before); }));
+    mTrackAsked = music.getPath();
+}
+
+/// Le morceau choisi à la main est là, ou ne se lit pas : le dire une fois.
+void StudioApp::tellTrack() {
+    if (mTrackAsked.empty()) return;
+    const auto& music = Music::instance();
+    if (music.getPath() == mTrackAsked) {       // sinon, un autre a pris sa place
+        if (!music.getError().empty()) ToastSystem::instance().toast(music.getError(), ToastSeverity::Warning, 8.0f);
+        else if (music.isReady()) ToastSystem::instance().toast(trWith("{} is loaded. Space: play or pause. The Music panel is in the Connect menu.", std::filesystem::path(mTrackAsked).filename().string()), ToastSeverity::Info, 6.0f);
+        else return;
+    }
+    mTrackAsked.clear();
 }
 
 void StudioApp::addVideo(const std::string& path) {
-    const auto play = [this](const std::string& video) { addContent("TheoraClipNode", video, chosenObject()); };
+    // L'objet et le projet du dépôt : une conversion dure, on a pu changer des deux entre-temps.
+    const auto play = [this, object = chosenObject(), opening = mOpenings](const std::string& video) {
+        if (opening != mOpenings) return;       // autre projet : la vidéo attend dans la bibliothèque
+        addContent("TheoraClipNode", video, Animator::instance()->getRegisteredNode(object) ? object : "");
+    };
     if (VideoImport::isReady(path)) { play(path); return; }
     try {
         VideoImport::instance().add(path, [this, play](const std::string& video) {
@@ -1297,7 +1450,6 @@ void StudioApp::addScene(const std::string& path) {
             std::vector<std::string> problems;
             const auto name = addSceneFile(nlohmann::json::parse(file), mLua, &problems);
             for (const auto& problem : problems) ToastSystem::instance().toast(problem, ToastSeverity::Warning, 8.0f);
-            if (const auto* scene = SceneNode::find(name)) scene->show();
             showSelection(name, nullptr);
         } catch (const std::exception& e) {
             ToastSystem::instance().toast(trWith("Cannot add the scene {}: {}", path, e.what()), ToastSeverity::Error, 8.0f);
@@ -1305,24 +1457,25 @@ void StudioApp::addScene(const std::string& path) {
     });
 }
 
+std::string StudioApp::asFileName(std::string name) {
+    for (char& c : name)
+        if (static_cast<unsigned char>(c) < 32 || std::string_view("\\/:*?\"<>|").find(c) != std::string_view::npos) c = '-';
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.')) name.pop_back();
+    return name.empty() ? "scene" : name;
+}
+
+/// Écrit le texte à côté, puis le met en place : un échec laisse le fichier d'avant intact. Le résultat se dit à l'écran.
+static void writeWhole(const std::string& path, const std::string& text, const char* done) {
+    if (UserPaths::writeWhole(path, text)) ToastSystem::instance().toast(trWith(done, path), ToastSeverity::Info, 4.0f);
+    else ToastSystem::instance().toast(trWith("Cannot write {}", path), ToastSeverity::Error, 8.0f);
+}
+
 void StudioApp::saveScene(const std::string& scene) {
     static const char* filter = "BBFx Scene (*.bbfx-scene)\0*.bbfx-scene\0All Files\0*.*\0";
-    ++mFileDialogCount;
-    std::string path;
-    if (!mFileChoices.empty()) {
-        path = std::move(mFileChoices.front());
-        mFileChoices.erase(mFileChoices.begin());
-    } else {
-        path = saveFileDialog(mEngine->getSDLWindow(), filter, tr("Save the scene"),
-                              (UserPaths::documentsDir("scenes") / (scene + ".bbfx-scene")).string().c_str());
-    }
+    auto path = pickSaveFile(filter, tr("Save the scene"), (UserPaths::documentsDir("scenes") / (asFileName(scene) + ".bbfx-scene")).string().c_str());
     if (path.empty()) return;
     if (std::filesystem::path(path).extension().empty()) path += ".bbfx-scene";
-    std::ofstream file(path, std::ios::binary);
-    file << captureSceneFile(scene).dump(2);
-    file.close();
-    if (file) ToastSystem::instance().toast(trWith("Scene saved: {}", path), ToastSeverity::Info, 4.0f);
-    else ToastSystem::instance().toast(trWith("Cannot write {}", path), ToastSeverity::Error, 8.0f);
+    writeWhole(path, captureSceneFile(scene).dump(2, ' ', false, nlohmann::json::error_handler_t::replace), trLater("Scene saved: {}"));      // composée avant de toucher au fichier
 }
 
 std::string StudioApp::findBeside(const std::string& file, const std::string& project) {
@@ -1349,12 +1502,13 @@ void StudioApp::handleEvents() {
 }
 
 void StudioApp::calibrate(float x, float y) {
+    auto* outputs = mEngine->getOutputManager();
+    const auto before = outputs->getProjection();       // la mire ne change rien avant le quatrième clic
     mWarpWizard.handleMouseClick(x, y);
     if (mWarpWizard.getState() != WarpWizardState::DONE) return;
-    auto* outputs = mEngine->getOutputManager();
     CommandManager::instance().execute(std::make_unique<LambdaCommand>(tr("Warp Calibration"),
         [outputs, now = outputs->getProjection()] { outputs->setProjection(now); },
-        [outputs, before = mWarpWizard.getBefore()] { outputs->setProjection(before); }));
+        [outputs, before] { outputs->setProjection(before); }));
     ToastSystem::instance().toast(tr("Warp calibration complete"));
     mWarpWizard = WarpWizard{};
 }
@@ -1363,6 +1517,7 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     // ImGui gets first dibs on all events
     ImGui_ImplSDL3_ProcessEvent(&evt);
     AudioCapture::noteEvent(evt);
+    Music::instance().getPlayer().noteEvent(evt);
     ImGuiIO& io = ImGui::GetIO();
 
 #ifndef _WIN32
@@ -1379,7 +1534,7 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     if (evt.type == SDL_EVENT_QUIT ||
         (evt.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED &&
          evt.window.windowID == SDL_GetWindowID(mEngine->getSDLWindow()))) {
-        if (!mAfterLeave) requestExit();
+        if (!isAskingToLeave()) requestExit();
         return;
     }
     if (evt.type == SDL_EVENT_KEY_UP || evt.type == SDL_EVENT_MOUSE_BUTTON_UP || evt.type == SDL_EVENT_MOUSE_WHEEL)
@@ -1395,43 +1550,7 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     }
     if (evt.type == SDL_EVENT_KEY_UP) keyReleased(evt.key);
 
-    if (evt.type == SDL_EVENT_DROP_FILE) {
-        const char* dropped = evt.drop.data;
-        if (dropped) {
-            std::string path(dropped);
-            std::string ext = std::filesystem::path(path).extension().string();
-            const bool welcoming = mShowRoom.getGallery().isShown();
-            if (welcoming && AudioClip::isKnown(path)) {
-                mShowRoom.compose(path);        // sur la galerie, un morceau demande son spectacle
-                return;
-            }
-            if (welcoming) mShowRoom.getGallery().show(false);
-            if (ext == ".bbfx-project") {
-                requestOpen(path);
-            } else if (ext == ".lua") {
-                auto result = mLua.safe_script_file(path, sol::script_pass_on_error);
-                if (!result.valid()) {
-                    sol::error err = result;
-                    std::cerr << "[Studio] Lua error: " << err.what() << '\n';
-                }
-            } else if (VideoImport::isReady(path) || VideoImport::isForeign(path)) {
-                addVideo(path);
-            } else if (AudioClip::isKnown(path)) {
-                loadTrack(path);
-            } else if (MeshImporter::isModelFile(path)) {
-                addContent("SceneObjectNode", path, "");
-            } else if (ext == ".bbfx-scene") {
-                addScene(path);
-            } else if (ext == ".bbfx-session") {
-                playTake(path);
-            } else if (ext == ".zip") {
-                // v3.5 Lot F: install a plugin ZIP dropped onto the Studio.
-                // We extract a read-only view of the manifest, prompt for
-                // permissions, and only then commit the install.
-                PluginInstall::fromZip(path);
-            }
-        }
-    }
+    if (evt.type == SDL_EVENT_DROP_FILE && evt.drop.data) openDropped(evt.drop.data);
 
     if (evt.type == SDL_EVENT_WINDOW_RESIZED) {
         // Resize handled by ViewportPanel when it detects size change
@@ -1453,6 +1572,36 @@ void StudioApp::handleEvent(const SDL_Event& evt) {
     }
 }
 
+void StudioApp::openDropped(const std::string& path) {
+    const auto say = [](const std::string& text) { ToastSystem::instance().toast(text, ToastSeverity::Warning, 6.0f); };
+    if (mExporter.isExporting()) return say(tr("A film is being exported: drop this file again once it is done"));
+    if (isAskingToLeave() || ImGui::GetTopMostPopupModal()) return say(tr("Answer the question on the screen first, then drop the file again"));
+    const std::string kind = kindOf(path), name = std::filesystem::path(path).filename().string();
+    auto& gallery = mShowRoom.getGallery();
+    const bool welcoming = gallery.isShown();
+    if (welcoming && AudioClip::isKnown(path)) return mShowRoom.compose(path);      // sur la galerie, un morceau demande son spectacle
+    if (kind == ".bbfx-project") requestOpen(path);
+    else if (kind == ".lua") {
+        const auto result = mLua.safe_script_file(path, sol::script_pass_on_error);
+        if (!result.valid()) {
+            const sol::error problem = result;
+            reportUnopened(name, problem.what());
+        }
+    } else if (VideoImport::isReady(path) || VideoImport::isForeign(path)) addVideo(path);
+    else if (AudioClip::isKnown(path)) loadTrack(path);
+    else if (MeshImporter::isModelFile(path)) addContent("SceneObjectNode", path, "");
+    else if (kind == ".bbfx-scene") addScene(path);
+    else if (kind == ".bbfx-session") playTake(path);
+    else if (kind == ".gdtf" || kind == ".mvr" || kind == ".qxf" || kind == ".json") {
+        lightsShown() = true;
+        mLightsPanel.importSoon(path);
+    } else if (kind == ".zip") {
+        if (mPerformanceMode) return say(tr("Leave Performance mode first (F5)"));      // sa question n'y est pas dessinée
+        PluginInstall::fromZip(path);
+    } else return say(trWith("BBFx cannot open {}. It takes music, videos, 3D models and projects.", name));
+    if (welcoming) gallery.show(false);         // seulement pour un fichier reconnu
+}
+
 void StudioApp::showSelection(const std::string& nodeName, const void* from) {
     if (from != mNodeEditorPanel.get()) mNodeEditorPanel->selectNodeFromExternal(nodeName);
     if (from != mSceneHierarchyPanel.get()) mSceneHierarchyPanel->selectNodeFromExternal(nodeName);
@@ -1466,6 +1615,15 @@ void StudioApp::showSelection(const std::string& nodeName, const void* from) {
 static bool isWriting() {
     const auto* field = ImGui::GetInputTextState(ImGui::GetActiveID());
     return field && field->EditedBefore;
+}
+
+/// Pads 1 à 9, puis 10 à 14 sur la rangée du dessous : Q W E R T, ou A Z E R T. -1 pour une autre touche.
+static int padOfKey(SDL_Scancode key) {
+    static constexpr SDL_Scancode kPads[] = {
+        SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7,
+        SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T};
+    const auto pad = std::find(std::begin(kPads), std::end(kPads), key);
+    return pad == std::end(kPads) ? -1 : static_cast<int>(pad - std::begin(kPads));
 }
 
 bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
@@ -1484,7 +1642,11 @@ bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
         if (!key.repeat) panic(true);
         return true;
     }
-    if (mAfterLeave || ImGui::GetTopMostPopupModal()) return false;   // une question attend sa réponse
+    if (ctrl && shift && code == SDLK_B) {      // le noir, d'une touche, quoi qu'il y ait à l'écran
+        if (!key.repeat) LightRig::instance().byHand("blackout");
+        return true;
+    }
+    if (isAskingToLeave() || ImGui::GetTopMostPopupModal()) return false;   // une question attend sa réponse
     // En AZERTY, le tiret est sur la touche 6 : c'est la touche 6.
     const bool digit = key.scancode >= SDL_SCANCODE_1 && key.scancode <= SDL_SCANCODE_0;
     const bool faster = !digit && (code == SDLK_PLUS || code == SDLK_EQUALS || code == SDLK_KP_PLUS);
@@ -1507,9 +1669,19 @@ bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
         else if (!ctrl && (code == SDLK_LEFT || code == SDLK_RIGHT)) mShowRoom.skip(code == SDLK_RIGHT ? 1 : -1);
         return true;
     }
+    // Ces fenêtres et ces panneaux ne se dessinent pas en mode Performance : ils surgiraient en le quittant.
+    if (mPerformanceMode) {
+        const bool panel = !ctrl && code >= SDLK_F1 && code <= SDLK_F9 && code != SDLK_F5;
+        const bool window = ctrl && !shift && (code == SDLK_E || code == SDLK_COMMA);
+        const bool tool = ctrl && shift && code < 128 && std::string_view("osnmpxgacel").find(static_cast<char>(code)) != std::string_view::npos;
+        if (panel || window || tool) {
+            ToastSystem::instance().toast(tr("Leave Performance mode first (F5)"), ToastSeverity::Info, 4.0f);
+            return true;
+        }
+    }
     if (!ctrl) {
         switch (code) {
-        case SDLK_F1: mShowAbout = true; return true;
+        case SDLK_F1: mShowDocumentation = true; return true;
         case SDLK_F2: mShowConsole = !mShowConsole; return true;
         case SDLK_F3: mShowInspector = !mShowInspector; return true;
         case SDLK_F4: mShowTimeline = !mShowTimeline; return true;
@@ -1520,10 +1692,13 @@ bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
         case SDLK_F9: mShowEffectRack = !mShowEffectRack; return true;
         case SDLK_F11:
             if (mEngine->isOutputOpen()) mEngine->toggleOutputFullscreen();
+            else setFullScreen(!mFullScreen);
             return true;
         default: break;
         }
     }
+    // Bouton droit tenu dans la vue : avec Ctrl aussi, les touches conduisent la caméra.
+    if (ctrl && mViewportPanel->isFpsCaptured()) return false;
     if (ctrl && shift && code == SDLK_H) { mShowRoom.getGallery().show(!mShowRoom.getGallery().isShown()); return true; }
     if (ctrl && shift && panelShortcut(code)) return true;
     if (ctrl && !shift) {
@@ -1553,6 +1728,8 @@ bool StudioApp::handleShortcut(const SDL_KeyboardEvent& key) {
 
     // 3. Tout le reste s'écrit dans le champ de saisie, quand il y en a un.
     if (ImGui::GetIO().WantTextInput) return false;
+    // Un menu ouvert garde ses touches ; les pads d'un spectacle répondent toujours.
+    if (!ImGui::GetCurrentContext()->OpenPopupStack.empty() && !(mPerformanceMode && !ctrl && padOfKey(key.scancode) >= 0)) return false;
     if (faster || slower) { mTimelinePanel->changeBPM((ctrl ? 5.0f : 1.0f) * (faster ? 1.0f : -1.0f)); return true; }
     if (mViewportPanel->isFpsCaptured()) return false;   // les touches déplacent la caméra
     if (!ctrl && code == SDLK_SPACE) { mTimelinePanel->togglePause(); return true; }
@@ -1568,6 +1745,7 @@ bool StudioApp::panelShortcut(SDL_Keycode key) {
         mShowNetworkPanel = !mShowNetworkPanel;
         return true;
     case SDLK_M: mShowMasterView = !mShowMasterView; return true;
+    case SDLK_D: lightsShown() = !lightsShown(); return true;
     case SDLK_P: CommandPalette::instance().open(); return true;
     case SDLK_X: mShowPluginManager = !mShowPluginManager; return true;
     case SDLK_G: mShowGamepadPanel = !mShowGamepadPanel; return true;
@@ -1578,7 +1756,6 @@ bool StudioApp::panelShortcut(SDL_Keycode key) {
         return true;
     case SDLK_E:
         mShowPluginErrors = !mShowPluginErrors;
-        if (mShowPluginErrors) PluginErrorLog::instance().acknowledgeAll();
         return true;
     case SDLK_L:
         mShowLearnPanel = !mShowLearnPanel;
@@ -1586,15 +1763,6 @@ bool StudioApp::panelShortcut(SDL_Keycode key) {
         return true;
     default: return false;
     }
-}
-
-/// Pads 1 à 9, puis 10 à 14 sur la rangée du dessous : Q W E R T, ou A Z E R T. -1 pour une autre touche.
-static int padOfKey(SDL_Scancode key) {
-    static constexpr SDL_Scancode kPads[] = {
-        SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3, SDL_SCANCODE_4, SDL_SCANCODE_5, SDL_SCANCODE_6, SDL_SCANCODE_7,
-        SDL_SCANCODE_8, SDL_SCANCODE_9, SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_R, SDL_SCANCODE_T};
-    const auto pad = std::find(std::begin(kPads), std::end(kPads), key);
-    return pad == std::end(kPads) ? -1 : static_cast<int>(pad - std::begin(kPads));
 }
 
 void StudioApp::keyReleased(const SDL_KeyboardEvent& key) {
@@ -1627,8 +1795,9 @@ bool StudioApp::editShortcut(const SDL_KeyboardEvent& key, bool ctrl) {
         return true;
     }
 
-    // Gestes communs : la timeline répond si elle a le clavier, ou si aucun nœud n'est choisi.
-    const bool onTimeline = mShowTimeline && (timeline.isFocused() || selected.empty());
+    // Gestes communs : la timeline répond si elle a le clavier, ou si rien n'est choisi dans le graphe.
+    const bool onLink = mShowNodeEditor && nodes.aimsAtLink();
+    const bool onTimeline = mShowTimeline && (timeline.isFocused() || (selected.empty() && !onLink));
     if (code == SDLK_DELETE) {
         if (!(onTimeline && timeline.deleteSelection())) nodes.deleteSelection();
         return true;
@@ -1770,6 +1939,7 @@ void StudioApp::renderFrame() {
 
     // Panels
     renderPanels();
+    finishPanels(covered);
     if (mPerformanceMode || covered) mCameraConsent.renderLight(false);
     mTools->draw();
 
@@ -1807,6 +1977,7 @@ const std::vector<StudioApp::PanelSwitch>& StudioApp::viewPanels() {
     static const std::vector<PanelSwitch> panels = {
         {"Viewport", nullptr, &StudioApp::mShowViewport}, {"Node Editor", "F7", &StudioApp::mShowNodeEditor},
         {"Inspector", "F3", &StudioApp::mShowInspector}, {"Timeline", "F4", &StudioApp::mShowTimeline},
+        {"Music", nullptr, &StudioApp::mShowMusic}, {"Lights", "Ctrl+Shift+D", &StudioApp::mShowLights},
         {"Preset Browser", "F6", &StudioApp::mShowPresetBrowser}, {"Console", "F2", &StudioApp::mShowConsole},
         {"Set Editor", nullptr, &StudioApp::mShowSetEditor}, {"Scene Hierarchy", "F8", &StudioApp::mShowSceneHierarchy},
         {"Compositor Stack", nullptr, &StudioApp::mShowCompositorStack}, {"Shader Gallery", nullptr, &StudioApp::mShowShaderGallery},
@@ -1820,7 +1991,9 @@ const std::vector<StudioApp::PanelSwitch>& StudioApp::toolPanels() {
         {"MIDI Activity", nullptr, &StudioApp::mShowMidiActivity}, {"MIDI Mapping", nullptr, &StudioApp::mShowMidiMapping},
         {"Effect Rack", "F9", &StudioApp::mShowEffectRack}, {"OSC Browser", nullptr, &StudioApp::mShowOscBrowser},
         {"Gamepad Panel", "Ctrl+Shift+G", &StudioApp::mShowGamepadPanel}, {"Output Manager", "Ctrl+Shift+O", &StudioApp::mShowOutputManager},
-        {"Surface Editor", "Ctrl+Shift+S", &StudioApp::mShowSurfaceEditor}, {"Master View", "Ctrl+Shift+M", &StudioApp::mShowMasterView}};
+        {"Surface Editor", "Ctrl+Shift+S", &StudioApp::mShowSurfaceEditor}, {"Master View", "Ctrl+Shift+M", &StudioApp::mShowMasterView},
+        {"Network", "Ctrl+Shift+N", &StudioApp::mShowNetworkPanel},
+        {"Look", nullptr, &StudioApp::mShowLook}, {"Performance Meter", nullptr, &StudioApp::mShowMeter}};
     return panels;
 }
 
@@ -1833,7 +2006,7 @@ void StudioApp::listCommands(std::vector<CommandPalette::Command>& list) {
     add("Guided Tour", "Help", [this] { mShowRoom.tour(); });
     add("Showcase", "Every show, without end", [this] { mShowRoom.showcase(); });
     for (const auto* one : mShowRoom.getGallery().getContents().of(Content::Kind::Show))
-        add("Play " + one->title, "Show", [this, content = *one] { mShowRoom.play(content); }, trWith("Play {}", one->title));
+        add("Play " + one->title, "Shows", [this, content = *one] { mShowRoom.play(content); }, trWith("Play {}", one->title));
     add("New Project", "Ctrl+N", [this] { requestNew(); });
     add("Open Project...", "Ctrl+O", [this] { if (const auto path = chooseFile(false); !path.empty()) requestOpen(path); });
     add("Save Project", "Ctrl+S", [this] { saveCurrent(); });
@@ -1845,11 +2018,14 @@ void StudioApp::listCommands(std::vector<CommandPalette::Command>& list) {
     add("Play / Pause", "Space", [this] { mTimelinePanel->togglePause(); });
     add("Performance Mode", "F5", [this] { setPerformanceMode(!mPerformanceMode); });
     add("PANIC ALL", "Ctrl+Shift+1", [this] { panic(true); });
+    add("Blackout", "Ctrl+Shift+B", [] { LightRig::instance().byHand("blackout"); });
+    add("Send to the lamps", "Lights", [] { LightConsent::instance().press(); });
+    for (const auto& look : LightLooks::instance().names()) add("Look " + look, "Lights", [look] { LightRig::instance().byHand("look:" + look); }, trWith("Look {}", Language::instance().partName(look)));
     add("Focus Selected Object", "F", [this] { mViewportPanel->focusSelected(); });
     add("Reset Camera", "Home", [this] { if (auto* camera = mViewportPanel->getCameraController()) camera->resetCamera(); });
     add("Keyboard Shortcuts", "", [this] { mShowShortcuts = true; });
-    add("Documentation", "Help", [this] { mShowDocumentation = true; });
-    add("About BBFx Studio", "F1", [this] { mShowAbout = true; });
+    add("Documentation", "F1", [this] { mShowDocumentation = true; });
+    add("About BBFx Studio", "Help", [this] { mShowAbout = true; });
     add("Exit", "Ctrl+Q", [this] { requestExit(); });
     for (const auto* panels : {&viewPanels(), &toolPanels()})
         for (const auto& panel : *panels)
@@ -1857,12 +2033,19 @@ void StudioApp::listCommands(std::vector<CommandPalette::Command>& list) {
                 this->*shown = !(this->*shown);
                 if (shown == &StudioApp::mShowLearnPanel) mLearnPanel->setVisible(mShowLearnPanel);
             }, trWith("Toggle {}", tr(panel.name)));
+    add("Toggle Assistant", "Ctrl+I", [this] { showAssistant(!isAssistantShown()); }, trWith("Toggle {}", tr("Assistant")));
     for (const auto& path : mRecentProjects) add("Open " + path, "Recent project", [this, path] { requestOpen(path); }, trWith("Open {}", path));
-    for (const auto& name : ResourceEnumerator::listTemplates()) add("New from " + name, "Template", [this, name] { requestTemplate(name); }, trWith("New from {}", name));
+    for (const auto& name : ResourceEnumerator::listTemplates()) add("New from " + name, "Template", [this, name] { requestTemplate(name); }, trWith("New from {}", templateTitle(name)));
     for (const auto& name : ResourceEnumerator::listDemos()) add("Open " + name, "Demo", [this, name] { requestDemo(name); }, trWith("Open {}", name));
     for (const auto& name : ResourceEnumerator::listPresets()) add("Add " + name, "Preset", [name] { Debugger::queuePresetForSelection(name); }, trWith("Add {}", name));
     for (const auto& type : NodeTypeRegistry::instance().getTypeNames())
         if (type != "RootTimeNode") add("Add " + type, "Node", [this, type] { addContent(type, ""); }, trWith("Add {}", Language::instance().nodeName(type)));
+}
+
+/// Le titre d'un modèle ; le nom de son fichier tant que la galerie ne l'a pas lu.
+std::string StudioApp::templateTitle(const std::string& name) const {
+    const auto* one = mShowRoom.getGallery().getContents().find(Content::Kind::Template, name);
+    return one ? one->title : name;
 }
 
 void StudioApp::renderMenuBar() {
@@ -1876,7 +2059,7 @@ void StudioApp::renderMenuBar() {
             if (const auto path = chooseFile(false); !path.empty()) requestOpen(path);
         if (ImGui::BeginMenu(trLabel("New from Template"))) {
             for (const auto& name : ResourceEnumerator::listTemplates())
-                if (ImGui::MenuItem(name.c_str())) requestTemplate(name);
+                if (ImGui::MenuItem((templateTitle(name) + "###" + name).c_str())) requestTemplate(name);
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(trLabel("Open Show"))) {
@@ -1893,6 +2076,7 @@ void StudioApp::renderMenuBar() {
         }
         if (ImGui::MenuItem(trLabel("Save"), trKeys("Ctrl+S"))) saveCurrent();
         if (ImGui::MenuItem(trLabel("Save As..."))) saveAs();
+        if (!mRecovery.autosave.empty() && ImGui::MenuItem(trLabel("Recover Autosave"))) mShowRecoveryDialog = true;
         ImGui::Separator();
         if (ImGui::BeginMenu(trLabel("Recent Projects"))) {
             if (mRecentProjects.empty()) {
@@ -1971,52 +2155,47 @@ void StudioApp::renderMenuBar() {
         ImGui::MenuItem(trLabel("MIDI Mapping"),   nullptr, &mShowMidiMapping);
         ImGui::MenuItem(trLabel("Effect Rack"),    "F9",    &mShowEffectRack);
         ImGui::Separator();
+        ImGui::MenuItem(trLabel("Lights"), trKeys("Ctrl+Shift+D"), &mShowLights);
         ImGui::MenuItem(trLabel("OSC Browser"),    nullptr, &mShowOscBrowser);
+        for (const auto& panel : ScriptPanelRegistry::instance().panels())
+            if (bool shown = panel.visible; ImGui::MenuItem((panel.title + "###plugin/" + panel.pluginId + "/" + panel.title).c_str(), nullptr, &shown))
+                ScriptPanelRegistry::instance().setVisible(panel.pluginId, panel.title, shown);
         ImGui::Separator();
         // Load MIDI mapping preset
         if (ImGui::BeginMenu(trLabel("Load Mapping Preset"))) {
             bool any = false;
             for (const auto& folder : {std::filesystem::path("data/mappings"), UserPaths::documentsDir("mappings")}) {
-                for (const auto& entry : entriesOf(folder)) {
-                    if (entry.path().extension() != ".bbfx-mapping") continue;
-                    any = true;
+                auto files = entriesOf(folder);
+                std::erase_if(files, [](const auto& entry) { return entry.path().extension() != ".bbfx-mapping"; });
+                if (files.empty()) continue;
+                any = true;
+                ImGui::SeparatorText(folder.is_relative() ? tr("Delivered with BBFx") : tr("Mine"));
+                ImGui::PushID(folder.is_relative() ? "delivered" : "mine");      // deux fichiers peuvent porter le même nom
+                for (const auto& entry : files) {
                     if (!ImGui::MenuItem(entry.path().stem().string().c_str())) continue;
                     try {
                         std::ifstream file(entry.path());
-                        MidiLearnManager::instance().fromJson(nlohmann::json::parse(file));
+                        changeBindings(trLater("Load Mapping Preset"), MidiLearnManager::read(nlohmann::json::parse(file)));
                         std::cout << "[Connect] Loaded mapping: " << entry.path().string() << std::endl;
                     } catch (const std::exception& e) {
                         std::cerr << "[Connect] Failed to load mapping: " << e.what() << std::endl;
                         ToastSystem::instance().toast(tr("This mapping cannot be read"), ToastSeverity::Error, 5.0f);
                     }
                 }
+                ImGui::PopID();
             }
             if (!any) ImGui::TextDisabled(tr("(no mappings found)"));
             ImGui::EndMenu();
         }
         // Save current MIDI mapping as preset
-        if (ImGui::MenuItem(trLabel("Save Mapping As..."))) {
-            auto& bindings = MidiLearnManager::instance().getBindings();
-            if (!bindings.empty()) {
-                static const char* filter = "BBFx Mapping (*.bbfx-mapping)\0*.bbfx-mapping\0";
-                auto savePath = saveFileDialog(mEngine->getSDLWindow(), filter,
-                    tr("Save MIDI Mapping"), (UserPaths::documentsDir("mappings") / "mapping.bbfx-mapping").string().c_str());
-                if (!savePath.empty()) {
-                    try {
-                        std::ofstream ofs(savePath);
-                        ofs << MidiLearnManager::instance().toJson().dump(2);
-                        std::cout << "[Connect] Saved mapping: " << savePath << std::endl;
-                    } catch (const std::exception& e) {
-                        std::cerr << "[Connect] Save failed: " << e.what() << std::endl;
-                    }
-                }
-            }
+        const bool bound = !MidiLearnManager::instance().getBindings().empty();
+        if (ImGui::MenuItem(trLabel("Save Mapping As..."), nullptr, false, bound)) {
+            static const char* filter = "BBFx Mapping (*.bbfx-mapping)\0*.bbfx-mapping\0";
+            const auto path = pickSaveFile(filter, tr("Save MIDI Mapping"), (UserPaths::documentsDir("mappings") / "mapping.bbfx-mapping").string().c_str());
+            if (!path.empty()) writeWhole(path, MidiLearnManager::instance().toJson().dump(2), trLater("Mapping saved: {}"));
         }
         ImGui::Separator();
-        if (ImGui::MenuItem(trLabel("Clear All Bindings"))) {
-            MidiLearnManager::instance().clearBindings();
-            std::cout << "[Connect] All MIDI bindings cleared" << std::endl;
-        }
+        if (ImGui::MenuItem(trLabel("Clear All Bindings"), nullptr, false, bound)) changeBindings(trLater("Clear All Bindings"), {});
         ImGui::Separator();
         // v3.5 Lot L — Gamepad visualisation / calibration / learn.
         ImGui::MenuItem(trLabel("Gamepad..."), trKeys("Ctrl+Shift+G"), &mShowGamepadPanel);
@@ -2060,12 +2239,13 @@ void StudioApp::renderMenuBar() {
         if (ImGui::MenuItem(trLabel("About BBFx Studio"))) { mShowAbout = true; }
         if (ImGui::MenuItem(trLabel("Keyboard Shortcuts"))) { mShowShortcuts = true; }
         if (ImGui::MenuItem(trLabel("Guided Tour"))) mShowRoom.tour();
-        if (ImGui::MenuItem(trLabel("Documentation"))) mShowDocumentation = true;
+        if (ImGui::MenuItem(trLabel("Documentation"), "F1")) mShowDocumentation = true;
         ImGui::EndMenu();
     }
     if (bool shown = isAssistantShown(); ImGui::MenuItem((std::string(tr("Assistant")) + "###AssistantBar").c_str(), nullptr, &shown)) showAssistant(shown);
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Ask the assistant, or let it build with you (%s)"), trKeys("Ctrl+I"));
     mCameraConsent.renderLight(true);
+    LightConsent::instance().renderLight();
 
     // Le mode en cours, vers le milieu : après les menus quand ils vont plus loin.
     sameLineAt(ImGui::GetContentRegionAvail().x - 140.0f + ImGui::GetStyle().ItemSpacing.x);
@@ -2088,15 +2268,23 @@ void StudioApp::followActivePanel() {
     if (!window) return;
     const std::string_view name = window->RootWindow->Name;         // « Inspecteur###Inspector »
     const auto id = name.substr(name.find("###") == std::string_view::npos ? 0 : name.find("###") + 3);
-    if (!id.starts_with("##") && !id.starts_with("Assistant") && panelSwitches().contains(std::string(id))) mActivePanel = id;
+    if (id.starts_with("##") || id.starts_with("Assistant") || id == windowOf(mActivePanel)) return;
+    for (const auto& [panel, shown] : panelSwitches())
+        if (windowOf(panel) == id) mActivePanel = panel;
 }
 
 void StudioApp::updateControllers() {
+    PluginInstall::follow();
+    // Un film ne prend rien de ce qui se joue dans la salle pendant qu'il s'écrit.
+    const bool filming = mExporter.isExporting();
+    mMidiDeviceManager->setDeaf(filming);
+    OscReceiver::setDeaf(filming);
+    GamepadNode::setDeaf(filming);
     mMidiDeviceManager->beginFrame();
     const auto& messages = mMidiDeviceManager->messages();
     if (auto* time = RootTimeNode::instance()) MidiClock::instance().read(messages, time->getExactBeat());
     if (mLearnPanel) mLearnPanel->update(messages);
-    if (mEffectRackPanel) mEffectRackPanel->updateGamepad();
+    if (mEffectRackPanel && !filming) mEffectRackPanel->updateGamepad();
     MidiLearnManager::instance().process(messages, [this](const MidiBinding& binding, float value, bool pressed) {
         const auto& target = binding.target;
         if (target.type == "port") {
@@ -2106,14 +2294,20 @@ void StudioApp::updateControllers() {
             // Un appui allume, le suivant éteint, comme au clavier et à la manette.
             if (auto* node = Animator::instance()->getRegisteredNode(target.nodeName); node && pressed && !binding.pressed)
                 node->setEnabled(!node->isEnabled());
-        } else if (!mPerformanceMode) {
-            return;         // faders et pads n'existent qu'en mode Performance
         } else if (target.type == "fader") {
-            mPerformanceModePanel->moveFader(target.index, value);
-        } else if (target.type == "trigger" && pressed != binding.pressed) {
+            // Faders et pads n'existent qu'en mode Performance ; un pad tenu se relâche même après.
+            if (mPerformanceMode) mPerformanceModePanel->moveFader(target.index, value);
+        } else if (target.type == "trigger" && pressed != binding.pressed && (mPerformanceMode || !pressed)) {
             mPerformanceModePanel->holdTrigger(target.index, pressed);
         }
     });
+}
+
+/// Pendant un spectacle, la question d'une installation attend : un message le dit, une fois.
+void StudioApp::tellInstallWaits() {
+    const bool waits = PermissionPromptDialog::instance().isOpen();
+    if (!std::exchange(mInstallWaits, waits) && waits)
+        ToastSystem::instance().toast(tr("A plugin is waiting for your answer: the question shows when you leave this view"), ToastSeverity::Info, 6.0f);
 }
 
 void StudioApp::renderPanels() {
@@ -2126,8 +2320,12 @@ void StudioApp::renderPanels() {
         if (mInspectorPanel) mInspectorPanel->setRecordingState(rec, beat);
     }
     followActivePanel();
+    if (!mShowViewport || mPerformanceMode || mShowRoom.getGallery().isShown() || mShowRoom.isBare()) mViewportPanel->releaseMouse();
     if (mShowRoom.render(mRecentProjects)) {
+        mInspectorPanel->closeEdit();
         mAssistantPanel->renderCards();
+        if (!mShowRoom.getGallery().isShown()) tellInstallWaits();
+        else if (!isAskingToLeave()) PermissionPromptDialog::instance().draw();
         renderLeaveDialog();
         const ImVec2 screen = ImGui::GetIO().DisplaySize;
         ToastSystem::instance().render({screen.x - 10.0f, screen.y - 10.0f});
@@ -2138,7 +2336,10 @@ void StudioApp::renderPanels() {
         mPerformanceModePanel->render(mEngine.get(), beside);
         mAssistantPanel->renderBeside(&mShowAssistantLive, beside);
         mAssistantPanel->renderCards();
+        mLightsPanel.render(&mShowLightsLive);
+        tellInstallWaits();
         renderLeaveDialog();
+        LightConsent::instance().renderDialog();
         // Sur l'image : les commandes du spectacle restent lisibles.
         ToastSystem::instance().render(mPerformanceModePanel->getViewCorner());
         return;
@@ -2151,6 +2352,7 @@ void StudioApp::renderPanels() {
     if (mShowViewport && panel("Viewport"))      mViewportPanel->render();
     if (mShowNodeEditor && panel("Node Editor"))    mNodeEditorPanel->render();
     if (mShowInspector && panel("Inspector"))     mInspectorPanel->render();
+    else                                          mInspectorPanel->closeEdit();
     if (mShowTimeline && panel("Timeline"))      mTimelinePanel->render();
     if (mShowPresetBrowser && panel("Preset Browser")) mPresetBrowserPanel->render();
 
@@ -2173,9 +2375,15 @@ void StudioApp::renderPanels() {
     if (mShowMaterialEditor && mMaterialEditorPanel && room(460, 560) && panel("Material Editor")) mMaterialEditorPanel->render();
     if (mShowUndoHistory && mUndoHistoryPanel && room(360, 420) && panel("Undo History"))
         if (const int moves = mUndoHistoryPanel->render())
-            mBetweenFrames.push_back([moves] {
+            later([this, moves] {
                 auto& history = CommandManager::instance();
-                for (int i = 0; i < std::abs(moves); ++i) moves > 0 ? history.redo() : history.undo();
+                const auto last = history.latest();
+                if (mTimelinePanel->isRecording()) mTimelinePanel->stopRecording();
+                const int steps = std::abs(moves) + (moves < 0 && history.latest() != last);    // la prise vient de se ranger au-dessus
+                for (int i = 0; i < steps; ++i) {
+                    flushPendingDeletes();      // un nœud retiré par un geste est vraiment parti avant le suivant
+                    moves > 0 ? history.redo() : history.undo();
+                }
             });
     if (mShowAssetBrowser && mAssetBrowserPanel && panel("Asset Browser")) mAssetBrowserPanel->render();
     panel("Learn Panel");
@@ -2194,12 +2402,14 @@ void StudioApp::renderPanels() {
     if (mShowMeter && room(560, 620) && panel("Performance Meter")) mMeterPanel.render();
     if (mShowMidiActivity && mMidiActivityPanel && room(620, 420) && panel("MIDI Activity")) mMidiActivityPanel->render();
     if (mShowMidiMapping && mMidiMappingPanel && room(680, 420) && panel("MIDI Mapping")) mMidiMappingPanel->render();
+    if (std::exchange(mRackWasShown, mShowEffectRack) && !mShowEffectRack && mEffectRackPanel) mEffectRackPanel->cancelLearn();     // refermé : plus rien à apprendre
     if (mShowEffectRack && mEffectRackPanel && room(480, 560) && panel("Effect Rack")) mEffectRackPanel->render();
     if (mShowOutputManager && mOutputManagerPanel && room(720, 480) && panel("Output Manager")) mOutputManagerPanel->render(mEngine.get(), this);
     if (mShowOscBrowser && mOscBrowserPanel && room(560, 380) && panel("OSC Browser")) mOscBrowserPanel->render();
     if (mShowSurfaceEditor && mSurfaceEditorPanel && room(820, 560) && panel("Surface Editor")) mSurfaceEditorPanel->render(mEngine.get());
     panel("Network");
     mNetworkPanel->render(&mShowNetworkPanel);
+    if (mShowLights && panel("Lights")) mLightsPanel.render(&mShowLights);
     panel("Master View");
     if (mShowMasterView && mMasterViewPanel) {
         // Update active scene info from PerformanceModePanel (Lot P)
@@ -2228,18 +2438,19 @@ void StudioApp::renderPanels() {
     if (mCommunityBrowserPanel) mCommunityBrowserPanel->render(&mShowCommunityBrowser);
     if (mAuthorProfilePanel)    mAuthorProfilePanel->render(&mShowAuthorProfile);
     panel("Gamepad");
-    if (mGamepadPanel)          mGamepadPanel->render(&mShowGamepadPanel);
+    if (mGamepadPanel && room(720, 600)) mGamepadPanel->render(&mShowGamepadPanel);
     if (mPluginAuthoringDialog) mPluginAuthoringDialog->render();
 
     // v3.5 Lot P — plugin-contributed ImGui panels (registerPanel).
     panel("Plugin panels");
     ScriptPanelRegistry::instance().drawAll();
 
-    CommandPalette::instance().draw();
-
-    // v3.5 Lot F: permission prompt modal (draws only when pending).
-    PermissionPromptDialog::instance().draw();
-    PluginInstall::drawQuestion();
+    // Ces fenêtres rouvrent la leur à chaque image : elles attendent la réponse à la question sur la fermeture.
+    if (!isAskingToLeave()) {
+        CommandPalette::instance().draw();
+        PermissionPromptDialog::instance().draw();
+        PluginInstall::drawQuestion();
+    }
 
     // Update shader/material preview renderer
     panel("Previews");
@@ -2260,6 +2471,10 @@ void StudioApp::renderPanels() {
 
         // FPS
         ImGui::Text(tr("%.0f FPS"), ImGui::GetIO().Framerate);
+        if (mModified) {        // au début de la barre : une fenêtre étroite n'en montre que le début
+            ImGui::SameLine();
+            ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "*");
+        }
         sameLineAt(100.0f);
 
         // Nodes + Links count
@@ -2271,17 +2486,17 @@ void StudioApp::renderPanels() {
         bool audioOn = false, ndiActive = false;
         const MidiOutputNode* clock = nullptr;
         if (animator) {
-            audioOn = !animator->nodesOf<AudioCaptureNode>().empty();
+            audioOn = Sound::instance().isLive() || !animator->nodesOf<AudioCaptureNode>().empty();
             for (const auto* node : animator->nodesOf<NdiOutputNode>()) ndiActive = ndiActive || (node->isEnabled() && node->getErrorText().empty());
             for (const auto* node : animator->nodesOf<MidiOutputNode>()) if (!clock && node->isClockRunning()) clock = node;
         }
-        ImGui::TextDisabled(tr("Audio: %s"), audioOn ? tr("ON") : tr("OFF"));
+        ImGui::TextDisabled(tr("Sound input: %s"), audioOn ? tr("ON") : tr("OFF"));
         sameLineAt(420.0f);
 
         // Outputs count (v3.4 Lot M)
         {
-            int outCount = (mEngine && mEngine->getOutputManager())
-                ? mEngine->getOutputManager()->count() : 0;
+            const auto* outputs = mEngine ? mEngine->getOutputManager() : nullptr;      // une sortie fermée par sa croix est masquée
+            const int outCount = outputs ? static_cast<int>(std::ranges::count_if(outputs->getAllSlots(), [](const auto& slot) { return slot.visible; })) : 0;
             if (outCount > 0) {
                 ImGui::TextColored(ImVec4(0.6f, 0.9f, 1.f, 1.f), tr("Out: %d"), outCount);
             } else {
@@ -2425,17 +2640,9 @@ void StudioApp::renderPanels() {
             }
         }
 
-        // Project dirty indicator
-        if (mModified) {
-            ImGui::SameLine();
-            ImGui::SeparatorEx(ImGuiSeparatorFlags_Vertical);
-            ImGui::SameLine();
-            ImGui::TextColored({1.0f, 0.8f, 0.0f, 1.0f}, "*");
-        }
-
+        // La version, si la barre a encore de la place.
         ImGui::SameLine();
-        // Version
-        ImGui::TextDisabled("v%s", bbfx::kVersionString);
+        if (ImGui::GetContentRegionAvail().x >= ImGui::CalcTextSize("v" BBFX_VERSION_STRING).x) ImGui::TextDisabled("v%s", bbfx::kVersionString);
 
         if (mCaptureStatusBar) {
             mStatusBarText = ImGui::GetCurrentContext()->LogBuffer.c_str();
@@ -2451,7 +2658,7 @@ void StudioApp::renderPanels() {
     ToastSystem::instance().render({screen.x - 10.0f, screen.y - 40.0f});
 
     // Export dialog (modal, shown on demand)
-    mExportDialog.render(*mEngine);
+    if (!isAskingToLeave()) mExportDialog.render(*mEngine);
 
     mShowRoom.getGuide().render();
 
@@ -2462,16 +2669,24 @@ void StudioApp::renderPanels() {
     renderRecoveryDialog();
     renderCodeDialog();
     mCameraConsent.renderDialog();
+    LightConsent::instance().renderDialog();
     renderDeepLinkConfirmDialog();
     renderLoadReport();
     renderLeaveDialog();
+}
 
+void StudioApp::finishPanels(bool covered) {
     // Échap ferme aussi les fenêtres modales qui ne s'en chargent pas elles-mêmes.
-    if (mEscapedPopup) {
+    if (const auto escaped = std::exchange(mEscapedPopup, 0u)) {
         auto& popups = ImGui::GetCurrentContext()->OpenPopupStack;
-        if (!popups.empty() && popups.back().PopupId == mEscapedPopup) ImGui::ClosePopupToLevel(popups.Size - 1, true);
-        mEscapedPopup = 0;
+        if (!popups.empty() && popups.back().PopupId == escaped) ImGui::ClosePopupToLevel(popups.Size - 1, true);
     }
+    LightDeskBar::letGo();
+    mPerformanceModePanel->letGo();
+    mTimelinePanel->getScoreTrack().letGo();
+    // Le bouton qui éteint un appareil repéré est dans le panneau Lights : fermé, plus rien ne dirait pourquoi il reste à plein.
+    const bool lights = lightsShown() && !covered;
+    if (std::exchange(mLightsWereShown, lights) && !lights) LightRig::instance().stopLocating();
 }
 
 } // namespace bbfx

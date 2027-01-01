@@ -84,7 +84,7 @@ Un nœud **Grains** calcule jusqu'à 500 000 grains sur la carte graphique. Pour
 | **Courant** | Les emporte comme de la fumée. |
 | **Tourbillon**, **Attraction**, **Gravité** | Les fait tourner, les attire, les fait tomber. |
 | **Grain**, **Traînée** | La taille d'un grain, et sa traînée. |
-| **Aspect** | **Lumière** s'additionne, **Poussière** recouvre, **Perles** donne de petites billes éclairées. |
+| **Aspect** | **Lumière** s'additionne, **Poussière** recouvre, **Perles** donne de petites billes éclairées, **Points** des points nets, de la même taille de près et de loin. |
 
 Relie un objet à **Source** pour qu'elles en naissent, ou à **Point d'attraction** pour qu'elles tournent autour. Pour dessiner un lieu relevé en 3D, ou un film en relief, voir [les nuages de points](nuages-points.md).
 

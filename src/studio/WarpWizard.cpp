@@ -30,8 +30,6 @@ void WarpWizard::start(int outputSlotId, OutputManager* mgr) {
         return;
     }
 
-    mBefore = mgr->getProjection();
-
     // Auto-detect phase: immediately transition to PATTERN (single-machine).
     mState = WarpWizardState::DETECTING;
 

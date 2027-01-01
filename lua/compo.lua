@@ -232,7 +232,6 @@ function Compo.starwars()
     chord:send(1, sync, 4)
     chord:send(2, sync, 4)
 
-    sync.sequencer.beat:start()
     print("[Compo.starwars] Beat started at " .. song.bpm .. " BPM")
 
     return {sync=sync, chord=chord}

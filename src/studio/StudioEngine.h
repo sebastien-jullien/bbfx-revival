@@ -45,6 +45,10 @@ public:
     uint32_t getRenderHeight() const { return mRTHeight; }
     /// Impose la taille du rendu pendant un export ; 0, 0 la rend à la fenêtre.
     void lockRenderSize(uint32_t width, uint32_t height);
+    /// Joue à pas fixe, aussi vite que le PC le peut : un export, une partie rejouée. Rien n'attend l'écran.
+    void playFixed(int fps);
+    /// Rend l'horloge du PC et la cadence de l'écran.
+    void playLive();
     /// Enregistre l'image déjà rendue, effets d'écran compris. Lève une exception en cas d'échec.
     /// Octets rouge, vert et bleu de l'image finie, telle qu'elle vient d'être dessinée.
     std::vector<unsigned char> copyFrame() const;
@@ -85,6 +89,7 @@ private:
         std::weak_ptr<Stage> stage;     // celui dont `buffers` garde l'image précédente
         bool common = true;             // le décor commun
         HdrHistory history;
+        unsigned drawn = 0;             // numéro de la dernière image où il a été dessiné
         void release() { measured = {}; scene.release(); depth.release(); buffers.release(); history.release(); }
     };
     /// Un point de vue sur le spectacle : ses images, ses effets et ce qu'il garde d'une image à l'autre.
@@ -98,6 +103,7 @@ private:
         OwnedTexture mixed;             // les deux décors d'un passage, mélangés
         ImageBuffers master;
         HdrChain chain;
+        unsigned composed = 0;          // images composées pour ce point de vue
     };
     Sight mSight{"Studio"};                                 // l'image commune
     std::map<int, std::unique_ptr<Sight>> mZoneSights;      // par sortie dont la zone a sa caméra
@@ -138,9 +144,7 @@ public:
     void setOutputResolution(int w, int h);
     void updateOutputTarget();
 
-    /// Repères de l'éditeur (grille, poignées, contour de sélection) : visibles pour qui travaille,
-    /// jamais pour le public. Les objets concernés portent ce seul bit de visibilité.
-    static constexpr unsigned kEditorAids = 1u << 31;
+    /// Montre à qui travaille les repères de l'éditeur (`kEditorAids`) ; le public ne les voit jamais.
     void showEditorAids(bool show) { mAidsShown = show; }
     /// Vrai si une fenêtre de sortie montre l'image en ce moment.
     bool hasAudience() const;

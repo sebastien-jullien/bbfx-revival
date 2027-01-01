@@ -1,10 +1,11 @@
 #include "MultiTextureBankNode.h"
+#include "../../core/Chance.h"
 #include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include <algorithm>
 #include <cmath>
-#include <chrono>
 #include <sstream>
+#include <utility>
 
 namespace bbfx {
 
@@ -66,6 +67,8 @@ MultiTextureBankNode::MultiTextureBankNode(const std::string& name)
     setPortTooltip("prev_preset",          "Trigger to go back to the previous preset row.");
     setPortTooltip("goto_index",           "Floored integer target. -1 = no request.");
     setPortTooltip("current_preset_index", "Active preset index (output, mirrors preset_index after edge resolution).");
+
+    for (const char c : name) mLuck = (mLuck * 31 + static_cast<unsigned char>(c)) % 1000003;     // std::hash change d'un système à l'autre
 }
 
 const std::string& MultiTextureBankNode::getSlotTexture(int slot) const {
@@ -76,32 +79,44 @@ const std::string& MultiTextureBankNode::getSlotTexture(int slot) const {
     return mPresets[mPresetIndex][slot];
 }
 
-void MultiTextureBankNode::seedRngIfNeeded() {
-    if (mRngInit) return;
-    auto t = std::chrono::high_resolution_clock::now().time_since_epoch().count();
-    mRng.seed(static_cast<uint32_t>(t) ^ static_cast<uint32_t>(reinterpret_cast<uintptr_t>(this)));
-    mRngInit = true;
+int MultiTextureBankNode::pickRandomNext() {
+    const int n = static_cast<int>(mPresets.size());
+    if (n <= 1) return 0;
+    const int pick = Chance(mLuck + mDraws++).whole(0, n - 2);
+    return pick + (pick >= mPresetIndex ? 1 : 0);
 }
 
-int MultiTextureBankNode::pickRandomNext() {
-    seedRngIfNeeded();
-    int n = (int)mPresets.size();
-    if (n <= 1) return 0;
-    std::uniform_int_distribution<int> dist(0, n - 2);
-    int pick = dist(mRng);
-    if (pick >= mPresetIndex) pick++;
-    return pick;
+int MultiTextureBankNode::startPlace() const {
+    const int asked = static_cast<int>(std::lround(getInputs().at("preset_index")->getValue()));
+    return std::clamp(asked, 0, std::max(0, static_cast<int>(mPresets.size()) - 1));
+}
+
+void MultiTextureBankNode::holdCount() {
+    if (!mHeld) mHeld = mPresetIndex;
+    mPresetIndex = startPlace();
+}
+
+void MultiTextureBankNode::giveCountBack() {
+    if (mHeld) mPresetIndex = *std::exchange(mHeld, std::nullopt);
+}
+
+void MultiTextureBankNode::restartAt(double) {
+    mBeatGrid.restart();        // le saut jusqu'au départ d'un export ne compte pas pour des battements passés
+    mDraws = 0;
+    const auto* time = RootTimeNode::instance();
+    if (mMode != Mode::BpmSynced || mPresets.empty() || !time) return;
+    mPresetIndex = static_cast<int>(std::fmod(startPlace() + std::max(0.0, std::floor(time->getExactBeat())), static_cast<double>(mPresets.size())));
 }
 
 void MultiTextureBankNode::parsePresetsIfChanged() {
     auto* pParam = mSpec.getParam("presets");
     auto* sParam = mSpec.getParam("slot_count");
     if (!pParam) return;
-    if (pParam->stringVal == mPrevPresetsCsv && sParam && sParam->intVal == mPrevSlotCount) return;
+    const int slots = sParam ? std::clamp(sParam->intVal, 1, 4) : 2;
+    if (pParam->stringVal == mPrevPresetsCsv && slots == mPrevSlotCount) return;
 
     mPrevPresetsCsv = pParam->stringVal;
-    mSlotCount = sParam ? std::clamp(sParam->intVal, 1, 4) : 2;
-    mPrevSlotCount = mSlotCount;
+    mSlotCount = mPrevSlotCount = slots;
 
     mPresets.clear();
     std::istringstream rows(mPrevPresetsCsv);
@@ -112,9 +127,9 @@ void MultiTextureBankNode::parsePresetsIfChanged() {
         std::istringstream c(row);
         std::string col;
         while (std::getline(c, col, '|')) {
-            if (!col.empty()) cols.push_back(col);
+            cols.push_back(col);        // une place vide reste vide : les suivantes ne se décalent pas
         }
-        if (!cols.empty()) {
+        if (std::ranges::any_of(cols, [](const std::string& one) { return !one.empty(); })) {
             // Pad to slot_count with empty strings (or last)
             while ((int)cols.size() < mSlotCount) cols.push_back("");
             mPresets.push_back(std::move(cols));
@@ -189,6 +204,8 @@ void MultiTextureBankNode::update() {
             if (!mPresets.empty()) mPresetIndex = std::clamp(g, 0, (int)mPresets.size() - 1);
             mPrevGotoIndex = g;
         }
+    } else {
+        mPrevGotoIndex = -1;       // la demande est finie : la même peut revenir
     }
 
     if (mMode == Mode::BpmSynced && !mPresets.empty()) {

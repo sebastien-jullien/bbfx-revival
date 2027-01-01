@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
+#include <iterator>
 
 #include "../core/PrimitiveNodes.h"
+#include "../core/Transport.h"
 
 namespace bbfx {
 
@@ -57,79 +58,39 @@ float TempoManager::getBeatPhase() const {
     return b - std::floor(b);
 }
 
+/// Un multiple de 1 / `rate` battement est passé pendant l'image, par le chemin joué : avant le saut, puis après.
+static bool crosses(const Transport::Step& step, double rate) {
+    const double before = std::floor(step.before * rate), now = std::floor(step.now * rate);
+    if (!step.jumped) return now > before;
+    return std::ceil(step.leave * rate) - 1.0 > before || now >= std::ceil(step.land * rate);
+}
+
 void TempoManager::update() {
-    float beat = getBeat();
-    std::vector<Callback> toFire;
+    const auto& step = Transport::instance().getStep();
+    if (!step) return;
+    std::vector<Callback> due;
     {
-        std::lock_guard<std::mutex> lock(mMutex);
-        float prev = mLastBeat;
-        mLastBeat = beat;
-        if (beat < prev) {
-            // Reset detected (seek backwards or reset) — clear pending
-            // one-shots but keep periodic subdivisions.
-            mPending.erase(std::remove_if(mPending.begin(), mPending.end(),
-                [](const Pending& p) { return p.subdivision == 0; }),
-                mPending.end());
-            return;
-        }
-        // Fire one-shots whose `fireAtBeat` is in (prev, beat].
-        auto it = mPending.begin();
-        while (it != mPending.end()) {
-            bool fire = false;
-            if (it->subdivision == 0) {
-                if (it->fireAtBeat > prev && it->fireAtBeat <= beat) {
-                    fire = true;
-                }
-            } else {
-                // Periodic: fire each time an integer multiple of
-                // (1 / subdivision) is crossed.
-                float step = 1.0f / it->subdivision;
-                float pStep = std::floor(prev / step);
-                float cStep = std::floor(beat / step);
-                if (cStep > pStep) fire = true;
-            }
-            if (fire) {
-                toFire.push_back(it->cb);
-                if (it->subdivision == 0) {
-                    it = mPending.erase(it);
-                    continue;
-                }
-            }
-            ++it;
+        const std::lock_guard<std::mutex> lock(mMutex);
+        for (auto it = mPending.begin(); it != mPending.end();) {
+            const bool now = crosses(*step, it->rate);
+            if (now) due.push_back(it->cb);
+            it = now && it->once ? mPending.erase(it) : std::next(it);
         }
     }
-    // Dispatch outside the lock so callbacks can register new handles.
-    for (auto& cb : toFire) {
-        try { cb(); }
-        catch (const std::exception& e) {
-            std::cerr << "[TempoManager] callback error: " << e.what() << std::endl;
-        }
-    }
+    // Hors du verrou : une fonction peut en inscrire une autre.
+    for (const auto& cb : due) cb();
 }
 
-int TempoManager::onNextBeat(Callback cb) {
-    std::lock_guard<std::mutex> lock(mMutex);
-    int h = mNextHandle++;
-    float target = std::floor(mLastBeat) + 1.0f;
-    mPending.push_back({ h, target, 0, std::move(cb) });
-    return h;
+int TempoManager::add(double rate, bool once, Callback cb) {
+    const std::lock_guard<std::mutex> lock(mMutex);
+    mPending.push_back({mNextHandle, rate, once, std::move(cb)});
+    return mNextHandle++;
 }
 
-int TempoManager::onNextBar(Callback cb) {
+void TempoManager::clear() {
+    std::vector<Pending> former;        // détruites hors du verrou
     std::lock_guard<std::mutex> lock(mMutex);
-    int h = mNextHandle++;
-    // Next multiple of 4 strictly greater than current beat.
-    float target = std::floor(mLastBeat / 4.0f + 1.0f) * 4.0f;
-    mPending.push_back({ h, target, 0, std::move(cb) });
-    return h;
-}
-
-int TempoManager::onSubdivision(int n, Callback cb) {
-    if (n < 1) n = 1;
-    std::lock_guard<std::mutex> lock(mMutex);
-    int h = mNextHandle++;
-    mPending.push_back({ h, -1.0f, n, std::move(cb) });
-    return h;
+    former.swap(mPending);
 }
 
 void TempoManager::off(int handle) {

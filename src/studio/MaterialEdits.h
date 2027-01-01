@@ -45,9 +45,14 @@ public:
     bool restore();
 
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& saved);
+    /// Remet les matières d'un projet. Rend ce qui n'a pas pu l'être, une phrase par matière.
+    std::vector<std::string> fromJson(const nlohmann::json& saved);
+    /// Retire une matière créée ici ; sans effet sur les autres.
+    void remove(const std::string& material);
 
 private:
+    void place(const nlohmann::json& entry);
+    std::vector<nlohmann::json> mWaiting;             // matières introuvables, écrites telles quelles : leur plugin peut revenir
     std::map<std::string, MaterialLook> mDelivered;   // aspect d'origine des matières touchées
     struct Created { std::string name, from; };
     std::vector<Created> mCreated;                    // dans l'ordre de leur création

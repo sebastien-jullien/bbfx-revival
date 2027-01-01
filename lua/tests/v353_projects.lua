@@ -371,7 +371,7 @@ local function leave_alert()
         { "Ctrl+O", function() dbg.choose_file(other); dbg.press("O", "ctrl") end, function() return dbg.project_path() == other end },
         { "Glisser-déposer", function() dbg.drop_file(other) end, function() return dbg.project_path() == other end },
         { "Démo", function() dbg.request("demo", "demo_mesh_morph") end, function() return T.exists("knot") end },
-        { "Modèle", function() dbg.request("template", "ambient") end, function() return dbg.window_title():find("ambient", 1, true) ~= nil end },
+        { "Modèle", function() dbg.request("template", "ambient") end, function() return dbg.window_title():find("Ambient", 1, true) ~= nil end },
         { "Quitter", function() dbg.request("exit") end, function() return not dbg.is_running() end },
         { "Croix", function() dbg.close_window() end, function() return not dbg.is_running() end },
         { "Ctrl+Q", function() dbg.press("Q", "ctrl") end, function() return not dbg.is_running() end },
@@ -450,7 +450,7 @@ local function escape_key()
     T.check("PRJ-121 Échap quitte le mode Performance", not dbg.performance_mode())
     T.equal("PRJ-122 sans désélectionner", dbg.selected(), "objet")
     for name, open_popup in pairs({
-        ["À propos"] = function() dbg.press("F1") end,
+        ["À propos"] = function() dbg.show_panel("About", true) end,
         ["Réglages"] = function() dbg.press(",", "ctrl") end,
         ["Palette de commandes"] = function() dbg.press("P", "ctrl shift") end,
         ["Export"] = function() dbg.press("E", "ctrl") end,

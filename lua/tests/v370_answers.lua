@@ -175,7 +175,7 @@ local parts = {
         local function pads() for _, one in ipairs(dbg.perf_layout()) do if one.name == "pad" then return one.x0 end end return 0 end
         local wide, size = pads(), dbg.get("crystal", "scale.x")
         A.show(true) T.wait(5)
-        T.check("ANS-060 ouvert, il se pose à côté de l'image", A.is_shown() and pads() > 0 and pads() < wide - 200, pads())
+        T.check("ANS-060 ouvert, il se pose à côté de l'image", A.is_shown() and pads() > 0 and pads() < wide - 200, pads() .. ", avant " .. wide)
         A.play { { tool = "set", args = { node = "crystal", values = { scale = { 2, 2, 2 } } } }, { tool = "node", args = { node = "crystal" } } }
         A.ask("plus grand")
         T.wait_until(function() return #dbg.cards() > 0 end, 300)
@@ -259,6 +259,72 @@ local parts = {
         T.check("ANS-100 l'inconnu garde ses mots", has(said.other, "boom"), said.other)
         local short, long = answer("accent", { { fail = "arrêté" } }).trouble, answer("long", { { fail = ("é"):rep(400) } }).trouble
         T.check("ANS-101 un message ne perd pas une lettre accentuée", has(short, "arrêté") and utf8.len(short) and utf8.len(long) and #long < 600, short)
+    end },
+
+    { "Arrêter arrête aussi l'attente", function()
+        fresh() A.new() T.wait(2)
+        dbg.create("LFONode", "wave") T.wait(5)
+        dbg.midi_ports({ "Essai" }) T.wait(3)
+        A.play { { tool = "learn_control", args = { to = { input = "wave.amplitude" } } } }
+        A.ask("relie la prochaine molette")
+        T.check("ANS-141 l'outil attend une commande", T.wait_until(function() return dbg.ui_state().midi_learn end, 300))
+        A.stop() T.wait(3)
+        T.check("ANS-141 arrêtée, plus rien n'écoute", not dbg.ui_state().midi_learn)
+        dbg.midi_in(0, 0.01, 0xB0, 40, 64) T.wait(4)
+        T.check("ANS-141 et la molette touchée ensuite n'est reliée à rien", not has(dbg.midi_bindings_json(), "wave"), dbg.midi_bindings_json())
+        dbg.midi_ports() T.wait(2)
+    end },
+
+    { "Après un échec", function()
+        fresh() A.new() T.wait(2)
+        for _, raw in ipairs { "You've hit your session limit", "You've hit your weekly limit · resets Mon 9am", "You've hit your Opus limit" } do
+            T.check("ANS-142 limite reconnue : " .. raw, answer("limite", { { fail = raw } }).quota)
+        end
+        A.new() T.wait(2)
+        A.play { { say = "je commence" }, { wait = 900 } }
+        A.ask("un") T.wait_until(function() return #last().text > 5 end, 300)
+        A.stop() T.wait(3)
+        A.play { { fail = "No conversation found with session ID: 0f1e" } }
+        A.play { { say = "je reprends" } }
+        A.ask("deux") T.wait(2) over()
+        T.check("ANS-143 une session oubliée reprend, même jamais aboutie", last().text == "je reprends" and last().trouble == "" and #A.state().messages == 4, last().trouble)
+
+        A.new() T.wait(2)
+        A.play { { wait = 20 }, { fail = "usage limit reached" } }
+        A.play { { say = "réponse" } } A.play { { say = "réponse" } }
+        A.ask("un") A.ask("deux")
+        T.wait_until(function() return #last().trouble > 0 end, 600) T.wait(10)
+        T.check("ANS-145 la question suivante attend", #A.state().messages == 2 and A.state().waiting[1] == "deux", #A.state().messages)
+        A.ask("trois") T.wait(2) over()
+        T.check("ANS-145 une nouvelle question relance la file", #A.state().messages == 6 and A.state().messages[5].text == "deux", #A.state().messages)
+    end },
+
+    { "Annuler ce qu'on peut, et le dire", function()
+        fresh() A.new() T.wait(2)
+        dbg.create("LFONode", "mine") T.wait(5)
+        A.play { { tool = "build", args = { nodes = { { name = "a", type = "LFONode" } } } }, { wait = 60 },
+                 { tool = "build", args = { nodes = { { name = "b", type = "LFONode" } } } }, { tool = "undo_answer" }, { say = "voilà" } }
+        A.ask("deux nœuds")
+        T.wait_until(function() return T.exists("a") end, 300)
+        dbg.ui_delete("mine") T.wait(3)
+        over()
+        local heard = A.state().heard
+        T.check("ANS-144 l'utilisateur a agi pendant la réponse : le début reste, et c'est dit", has(heard[3], "in between") and T.exists("a") and not T.exists("b"), heard[3])
+
+        A.new() T.wait(2)
+        answer("un nœud", { { tool = "build", args = { nodes = { { name = "seul", type = "LFONode" } } } }, { say = "voilà" } })
+        local id = A.state().id
+        A.new() T.wait(2) A.open(id) T.wait(2)
+        T.equal("ANS-150 l'annulation reste offerte au retour", last().undo, "top")
+
+        for _, one in ipairs(A.list()) do A.remove(one.id) end
+        A.new() T.wait(2) answer("la première", { { say = "oui" } })
+        local first = A.state().id
+        A.new() T.wait(2) answer("la seconde", { { say = "oui" } })
+        A.rename(first, "Encore") T.wait(2)
+        T.check("ANS-149 renommer ne change pas l'ordre", A.list()[2].id == first and A.list()[2].title == "Encore", A.list()[1].title)
+        A.pin(first, true) A.pin(first, false) T.wait(2)
+        T.equal("ANS-149 ni épingler puis désépingler", A.list()[2].id, first)
     end },
 
     { "Les adresses sûres", function()
@@ -412,6 +478,16 @@ if play then
         for _, path in ipairs { note, log, script, script .. ".heard" } do os.remove(path) end
         T.remove_folder(other)
     end }
+    if not T.linux then parts[#parts + 1] = { "Claude Code installé par npm", function()
+        local other, note, log = T.tmp("npm"):gsub("\\", "/"), T.tmp("npm_note.txt"):gsub("\\", "/"), T.tmp("npm_journal.txt"):gsub("\\", "/")
+        T.make_folder(other .. "/node_modules/@anthropic-ai/claude-code/bin")
+        write(other .. "/claude.cmd", "@echo off") write(other .. "/node_modules/@anthropic-ai/claude-code/bin/claude.exe", "faux")
+        local system = os.getenv("SystemRoot") or "C:\\Windows"
+        T.other_studio(other, "lua/tests/v370_other.lua", log, { BBFX_OTHER = "find", BBFX_OTHER_NOTE = note, USERPROFILE = other:gsub("/", "\\"), PATH = other:gsub("/", "\\") .. ";" .. system .. "\\System32;" .. system })
+        T.check("ANS-146 il se trouve dans son paquet", has((read(note) or ""):gsub("\\", "/"), "npm/node_modules/@anthropic-ai/claude-code/bin/claude.exe"), read(note))
+        for _, path in ipairs { note, log } do os.remove(path) end
+        T.remove_folder(other)
+    end } end
     parts[#parts + 1] = { "BBFx s'arrête d'un coup", function()
         local other, note, log, script = T.tmp("tombe"):gsub("\\", "/"), T.tmp("tombe_note.txt"):gsub("\\", "/"), T.tmp("tombe_journal.txt"):gsub("\\", "/"), T.tmp("tombe.json"):gsub("\\", "/")
         T.make_folder(other)
@@ -472,7 +548,7 @@ if port then
         local all = received()
         local one = all[#all]
         T.check("ANS-302 adresse, clé et modèle", one.path == "/v1/chat/completions" and one.key == "Bearer sk-essai-123" and one.asked.model == "plain", one.path)
-        T.check("ANS-302 le même catalogue de 45 outils, et le guide", #one.asked.tools == 45 and has(one.asked.messages[1].content, "assistant of BBFx"), #one.asked.tools)
+        T.check("ANS-302 le même catalogue de 52 outils, et le guide", #one.asked.tools == 52 and has(one.asked.messages[1].content, "assistant of BBFx"), #one.asked.tools)
         use("five")
         reply = asked("Cinq choses")
         T.check("ANS-303 cinq outils enchaînés", #reply.pieces == 6 and reply.pieces[5].kind == "tool" and reply.pieces[5].state == "good" and has(reply.text, "tout va bien"), #reply.pieces)
@@ -485,6 +561,7 @@ if port then
         reply = asked("Regarde")
         local shown = received()[#received()].asked.messages
         T.check("ANS-306 la photo lui est montrée", type(shown[#shown].content) == "table" and has(shown[#shown].content[2].image_url.url, "data:image/png;base64,"), type(shown[#shown].content))
+        T.equal("ANS-147 aucune photo ne reste sur le disque", #T.names_in(dbg.channel().pictures), 0)
         use("blind")
         reply = asked("Regarde encore")
         T.check("ANS-307 un modèle qui ne voit pas : dit, et la réponse continue", reply.trouble == "" and reply.pieces[2] and reply.pieces[2].kind == "note" and has(reply.text, "tout va bien"), reply.trouble)
@@ -525,6 +602,20 @@ if port then
         T.wait_until(function() local c = A.state().checking; return c and c.over end, 1800)
         T.check("ANS-315 vérifié par une vraie question", A.state().checking and A.state().checking.passed, A.state().checking and A.state().checking.steps[1] and A.state().checking.steps[1].text)
         A.forget_check()
+        local function tried(key)
+            A.check("api", { address = address, model = "check", key = key })
+            T.wait_until(function() local c = A.state().checking; return c and c.over end, 1800)
+            A.forget_check()
+            return received()[#received()].key
+        end
+        T.equal("ANS-140 la clé essayée est celle de la fenêtre", tried("une-autre"), "Bearer une-autre")
+        T.check("ANS-140 une clé oubliée ne sert plus", tried("") ~= "Bearer sk-essai-123", received()[#received()].key)
+        A.settings { enabled = false, other_programs = false } T.wait(3)
+        T.check("ANS-148 éteint, rien n'écoute", not dbg.channel().open)
+        A.check("api", { address = address, model = "slow", key = "x" })
+        T.check("ANS-148 la vérification ouvre la boucle", T.wait_until(function() return dbg.channel().open end, 1800))
+        A.forget_check() T.wait(5)
+        T.check("ANS-148 abandonnée, elle la referme", not dbg.channel().open)
     end }
 end
 

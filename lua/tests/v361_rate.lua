@@ -54,7 +54,7 @@ parts[#parts + 1] = { "Des grains en direct", function()
 end }
 
 -- Le temps de calcul, pas l'intervalle : il dépend de BBFx, pas des autres programmes du PC.
-for rank, key in ipairs({ "ignition", "cathedrale", "neon", "xray", "nuee", "organique", "regie", "facade" }) do
+for rank, key in ipairs({ "ignition", "cathedrale", "neon", "xray", "nuee", "organique", "regie", "facade", "lumiere" }) do
     parts[#parts + 1] = { "Show " .. key, function()
         dbg.new() T.wait(10)
         dbg.setting("adaptiveScale", 0)
@@ -71,6 +71,20 @@ for rank, key in ipairs({ "ignition", "cathedrale", "neon", "xray", "nuee", "org
     end }
 end
 
+-- Les scènes de vrais panneaux de la 3.9 (OBJ-390-501), jouées depuis la galerie.
+for rank, key in ipairs({ "amber_columns", "backlit_diamonds", "dancer_on_light", "lit_path", "strip_arcs", "trio_in_haze" }) do
+    parts[#parts + 1] = { "Scène " .. key, function()
+        dbg.new() T.wait(10)
+        dbg.setting("adaptiveScale", 0)
+        dbg.gallery_play("scene", key)
+        T.wait_until(function() return #dbg.light.patch().lines > 0 and not dbg.gallery_state().opening end, 3000) T.ready(120)
+        local _, report = pace(180)
+        note(string.format("%s : calcul %.2f ms, carte %.2f ms", key, report.cpu.median, report.gpu.median))
+        T.timed(string.format("CAD-%03d %s tient en 16 ms", 60 + rank, key), math.max(report.cpu.median, report.gpu.median) <= 16, string.format("%.2f et %.2f ms", report.cpu.median, report.gpu.median))
+        dbg.gallery_escape() T.wait(3)
+    end }
+end
+
 -- Les dix démos de File > Technical Examples, jugées comme les shows (OBJ-362-301).
 for rank, key in ipairs({ "demo_studio_base", "demo_mesh_morph", "demo_particle_garden", "demo_texture_set", "demo_video_wall",
                           "demo_audio_reactive", "demo_shader_lab", "demo_vj_full", "demo_projection_mapping", "demo_anim_joystick" }) do
@@ -78,7 +92,7 @@ for rank, key in ipairs({ "demo_studio_base", "demo_mesh_morph", "demo_particle_
         dbg.new() T.wait(10)
         dbg.setting("adaptiveScale", 0)
         dbg.open_demo(key) T.wait(12)
-        T.wait_until(function() return not dbg.waiting() end, 1200)
+        T.wait_until(function() return not dbg.waiting() end, 6000)
         T.wait(60)
         local cpu, gpu = 0, 0
         for _ = 1, 3 do

@@ -1,7 +1,9 @@
 #include "BeatDetector.h"
 #include "../core/Animator.h"
 #include <algorithm>
-#include <numeric>
+#include <cmath>
+#include <cstddef>
+#include <vector>
 
 namespace bbfx {
 
@@ -47,18 +49,17 @@ void BeatDetectorNode::update() {
     const AudioAnalyzerNode* analyzer = findAnalyzer();
     float energy = analyzer ? analyzer->getRMS() : 0.0f;
 
-    // Add to history
-    mEnergyHistory.push_back(energy);
-    if (static_cast<int>(mEnergyHistory.size()) > HISTORY_SIZE) {
+    if (dt > 0.0f) {
+        mEnergyHistory.emplace_back(energy, dt);
+        mSpan += dt;
+    }
+    while (mEnergyHistory.size() > 1 && mSpan - mEnergyHistory.front().second >= HISTORY_SECONDS) {
+        mSpan -= mEnergyHistory.front().second;
         mEnergyHistory.pop_front();
     }
-
-    // Compute moving average
-    float avg = 0.0f;
-    if (!mEnergyHistory.empty()) {
-        for (float e : mEnergyHistory) avg += e;
-        avg /= static_cast<float>(mEnergyHistory.size());
-    }
+    double sum = 0.0;
+    for (const auto& [level, length] : mEnergyHistory) sum += static_cast<double>(level) * length;
+    const float avg = mSpan > 0.0 ? static_cast<float>(sum / mSpan) : energy;
 
     // Onset detection: current energy > average * threshold
     const float threshold = 3.0f - std::clamp(sensitivity, 0.0f, 1.0f) * 2.0f;   // de 3 fois la moyenne à 1
@@ -70,24 +71,20 @@ void BeatDetectorNode::update() {
     }
 
     if (isBeat) {
-        // Record beat time for BPM estimation
-        if (mLastBeatTime > 0.0f) {
-            mBeatTimes.push_back(mTime - mLastBeatTime);
-            // Keep last 16 intervals
-            while (mBeatTimes.size() > 16) {
-                mBeatTimes.pop_front();
-            }
-            // Estimate BPM from average interval
-            if (!mBeatTimes.empty()) {
-                float avgInterval = 0.0f;
-                for (float t : mBeatTimes) avgInterval += t;
-                avgInterval /= static_cast<float>(mBeatTimes.size());
-                if (avgInterval > 0.0f) {
-                    mCurrentBPM = 60.0f / avgInterval;
-                    // Clamp to reasonable range
-                    mCurrentBPM = std::clamp(mCurrentBPM, 40.0f, 300.0f);
-                }
-            }
+        // Un silence n'est pas un intervalle, et un temps manqué ne tire pas la moyenne : seuls comptent
+        // les intervalles proches du plus courant.
+        if (const double gap = mTime - mLastBeatTime; mLastBeatTime > 0.0 && gap <= MAX_BEAT_INTERVAL) {
+            mBeatTimes.push_back(static_cast<float>(gap));
+            while (mBeatTimes.size() > 16) mBeatTimes.pop_front();
+            std::vector<float> sorted(mBeatTimes.begin(), mBeatTimes.end());
+            const auto middle = sorted.begin() + static_cast<std::ptrdiff_t>(sorted.size() / 2);
+            std::nth_element(sorted.begin(), middle, sorted.end());
+            const float usual = *middle;
+            float total = 0.0f;
+            int count = 0;
+            for (const float one : mBeatTimes)
+                if (std::abs(one - usual) <= 0.25f * usual) { total += one; ++count; }
+            mCurrentBPM = std::clamp(60.0f * static_cast<float>(count) / total, 40.0f, 300.0f);
         }
         mLastBeatTime = mTime;
     }

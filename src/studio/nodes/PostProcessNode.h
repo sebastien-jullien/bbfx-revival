@@ -26,6 +26,9 @@ public:
     /// Réglages de l'effet choisi, avec leur valeur d'office.
     const std::map<std::string, float>& getSettings() const { return mSettings; }
 
+    /// Vrai si le calcul de cet effet a changé avec la 3.9 : un projet d'avant garde le sien.
+    static bool changedIn39(const std::string& effect);
+
     /// Rang dans la chaîne, du premier appliqué au dernier.
     int getRank() const;
 

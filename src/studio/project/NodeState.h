@@ -41,4 +41,9 @@ bool canShareEntity(const AnimationNode& a, const AnimationNode& b);
 bool restoreLink(const std::string& fromNode, const std::string& fromPort,
                  const std::string& toNode, const std::string& toPort);
 
+/// Ce qui habille cet objet par-dessus ce nœud : les liens `entity` faits après le sien, dans leur ordre.
+std::vector<std::string> wornOver(const std::string& object, const std::string& node);
+/// Relie de nouveau ces nœuds à l'objet, dans cet ordre : ils repassent devant.
+void wearAgain(const std::string& object, const std::vector<std::string>& over);
+
 } // namespace bbfx

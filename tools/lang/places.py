@@ -23,11 +23,11 @@ SHOWN = {
     ('NodeCommands.cpp', 'titleOf', 0), ('NodeCommands.cpp', 'titleOf', 1),
     ('StudioDialogs.cpp', 'row', 1), ('StudioDialogs.cpp', 'part', 0),
     ('StudioApp.cpp', 'mark', 1), ('StudioApp.cpp', 'Meter::instance().mark', 1), ('StudioApp.cpp', 'panel', 0),
-    ('StudioEngine.cpp', 'mark', 1), ('HdrChain.cpp', 'mark', 1), ('Meter.cpp', 'open', 1),
+    ('StudioEngine.cpp', 'mark', 1), ('HdrChain.cpp', 'mark', 1), ('StageLight.cpp', 'mark', 1), ('Meter.cpp', 'open', 1),
 }
 # De même pour les raccourcis.
 SHOWN_KEYS = {('StudioDialogs.cpp', 'row', 0)}
 # Fichiers dont les textes ne sont pas pour l'utilisateur : essais, commandes de la console.
 NOT_SHOWN = {'StudioTests.cpp', 'TestHooks.cpp', 'Debugger.cpp', 'Autotest.cpp', 'ShowConsole.cpp', 'NetworkConsole.cpp', 'Language.h', 'Language.cpp'}
 # Ce qui se dit pareil dans toutes les langues.
-OWN = {'ms', '720p', '1080p', '4K', 'BBFx', 'x2', 'OK', 'GitHub', 'URL', 'MIDI', 'OSC', 'DMX', 'BPM'}
+OWN = {'ms', '720p', '1080p', '4K', 'BBFx', 'x2', 'OK', 'GitHub', 'URL', 'MIDI', 'OSC', 'DMX', 'BPM', 'Art-Net', 'sACN'}

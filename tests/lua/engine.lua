@@ -58,6 +58,26 @@ local ok, message = true, nil
 if demo then ok, message = pcall(dofile, demo) end
 check("ENG-001 démo chargée", ok, message)
 
+-- Sans le Studio aussi, une fonction confiée au tempo est appelée, et une texture carrée ne déforme pas l'image de la fenêtre.
+local ticks, due, slot = 0, 0, nil
+bbfx.tempo.onSubdivision(16, function() ticks = ticks + 1 end)
+local folder = (os.getenv("TEMP") or os.getenv("TMPDIR") or "."):gsub("\\", "/")
+local function picture(name)
+    local path = folder .. "/bbfx_test_" .. name .. ".png"
+    bbfx.frameBuffer.saveToFile(path)
+    local file = io.open(path, "rb"); local bytes = file and file:read("a") or ""
+    if file then file:close(); os.remove(path) end
+    return bytes
+end
+local before, after
+if not demo then
+    local scene = bbfx.Engine.instance():getSceneManager()
+    scene:getRootSceneNode():createChildSceneNode("essai"):attachObject(scene:createEntity("essai", "ogrehead.mesh"))
+    local camera = scene:getCamera("MainCamera")
+    camera:setPosition(Ogre.Vector3(0, 0, 120)); camera:lookAt(Ogre.Vector3(0, 0, 0))
+    scene:setAmbientLight(Ogre.ColourValue(1, 1, 1))
+end
+
 local frames, limit, late = 0, tonumber(os.getenv("BBFX_FRAMES") or 60), 0
 local first = nil
 local seconds, started = tonumber(os.getenv("BBFX_SECONDS") or 0), nil
@@ -68,7 +88,26 @@ local watch = bbfx.LuaAnimationNode("zz_fin", function(self)
     if limit == math.huge and frames > 10 and os.clock() - started >= seconds then limit = frames end
     if frames == 5 then first = { y = y:getOutput("out"):getValue(), calls = {} }; for n, c in pairs(calls) do first.calls[n] = c end end
     late = math.max(late, math.abs(bottom:getOutput("out"):getValue() - 5 * top:getOutput("out"):getValue()))
+    local now = math.floor(bbfx.tempo.getBeat() * 16)        -- deux seizièmes dans une même image : un seul appel
+    if slot and now ~= slot then due = due + 1 end
+    slot = now
+    if frames == 3 then
+        ticks, due = 0, 0
+        if not demo then
+            before = picture("avant")
+            local square = bbfx.renderTexture.create("essai_carre", 64, 64)
+            square.setCamera("MainCamera"); square.update()
+        end
+    end
+    if frames == 8 and not demo then after = picture("apres") end
+    -- Écran en veille, rien ne retient les images : soixante passent en moins d'un seizième de temps.
+    if frames == limit and due < 2 and os.clock() - started < 5 then limit = limit + 1 end
     if frames == limit then
+        check("ENG-020 les fonctions du tempo sont appelées", ticks > 0 and math.abs(ticks - due) <= 2, ticks .. " pour " .. due)
+        if not demo then
+            -- Une image vide tient en trois mille octets.
+            check("ENG-021 une texture carrée laisse l'image de la fenêtre comme elle était", #before > 8000 and before == after, #before .. " et " .. #(after or ""))
+        end
         local wrong = any_error()
         check("ENG-002 aucun nœud en erreur", not wrong, wrong)
         local shot = os.getenv("BBFX_SHOT")

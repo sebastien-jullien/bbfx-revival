@@ -30,11 +30,8 @@ static OutputManager* outputs() {
 
 void BlendNode::giveBack() {
     auto* manager = outputs();
-    auto* slot = manager && mFound ? manager->getSlot(mOutput) : nullptr;
-    if (slot) {
-        slot->blendProfile = *mFound;
-    }
-    mFound.reset();
+    if (auto* slot = manager && mDrives ? manager->getSlot(mOutput) : nullptr) slot->drivenBlend.reset();
+    mDrives = false;
 }
 
 void BlendNode::setEnabled(bool en) {
@@ -56,7 +53,6 @@ void BlendNode::update() {
     auto* slot = mgr->getSlot(outputId);
     if (!slot) return;
     mOutput = outputId;
-    if (!mFound) mFound = slot->blendProfile;
 
     BlendProfile wanted;
     wanted.left   = std::clamp(safeGet("left",   0.0f), 0.0f, 0.5f);
@@ -65,7 +61,8 @@ void BlendNode::update() {
     wanted.bottom = std::clamp(safeGet("bottom", 0.0f), 0.0f, 0.5f);
     wanted.gamma  = std::clamp(safeGet("gamma",  2.2f), 1.0f, 3.0f);
 
-    slot->blendProfile = mSpec.getParam("counted_from")->stringVal == "bottom" ? wanted.flipped() : wanted;
+    slot->drivenBlend = mSpec.getParam("counted_from")->stringVal == "bottom" ? wanted.flipped() : wanted;
+    mDrives = true;
 }
 
 } // namespace bbfx

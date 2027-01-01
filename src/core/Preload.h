@@ -30,8 +30,10 @@ public:
     bool ready(const std::string& materialName);
     /// Une image des ressources, sous le nom que lui donne OGRE. Autre chose compte comme prêt.
     bool readyPicture(const std::string& name);
-    /// `shown` devient `wanted` dès que cette image est prête ; l'image d'avant reste d'ici là.
-    void follow(std::string& shown, const std::string& wanted) { if (shown != wanted && readyPicture(wanted)) shown = wanted; }
+    /// Vrai si une image de ce nom existe : déjà connue d'OGRE, dans les ressources, ou fichier du disque.
+    bool exists(const std::string& name) const;
+    /// `shown` devient `wanted` dès que cette image est prête ; l'image d'avant reste d'ici là, et reste si `wanted` est introuvable.
+    void follow(std::string& shown, const std::string& wanted) { if (shown != wanted && (wanted.empty() || exists(wanted)) && readyPicture(wanted)) shown = wanted; }
     /// Toutes les matières d'un maillage déjà chargé.
     bool ready(const Ogre::Mesh& mesh);
 

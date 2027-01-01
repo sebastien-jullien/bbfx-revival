@@ -13,6 +13,7 @@
 #include <string>
 #include <memory>
 #include <functional>
+#include <optional>
 #include <utility>
 
 namespace bbfx { class TextureShareSender; }
@@ -50,6 +51,12 @@ struct OutputSlot {
     // ── Blend (v3.4) ─────────────────────────────────────────────────
     BlendProfile blendProfile;
     bool blendEnabled = false;
+
+    /// Ce qu'un nœud (WarpNode, BlendNode) impose à la place du réglage fait à la main, tant qu'il est allumé. Jamais enregistré.
+    std::optional<WarpProfile> drivenWarp;
+    std::optional<BlendProfile> drivenBlend;
+    const WarpProfile& shownWarp() const { return drivenWarp ? *drivenWarp : warpProfile; }
+    const BlendProfile& shownBlend() const { return drivenBlend ? *drivenBlend : blendProfile; }
 
     // ── WarpWizard test pattern (v3.4 Lot D) ─────────────────────────
     TestPatternState testPattern;
@@ -120,7 +127,7 @@ public:
     /// Déformations, grilles et bords fondus des sorties et des zones : ce qu'un geste change, et qu'une annulation rend.
     struct Projection {
         struct Output { int id; WarpProfile warp; GridWarpProfile grid; BlendProfile blend; bool warpOn, gridOn, blendOn; bool operator==(const Output&) const = default; };
-        struct Area { int id; WarpProfile warp, outputWarp; BlendProfile blend, outputBlend; bool warpOn, outputWarpOn, blendOn, outputBlendOn; bool operator==(const Area&) const = default; };
+        struct Area { int id, output; WarpProfile warp, outputWarp; BlendProfile blend, outputBlend; bool warpOn, outputWarpOn, blendOn, outputBlendOn; bool operator==(const Area&) const = default; };
         std::vector<Output> outputs;
         std::vector<Area> zones;
         bool operator==(const Projection&) const = default;
@@ -143,6 +150,9 @@ public:
         bool horizontal; // true = left/right adjacency, false = top/bottom
         float overlapFraction = 0.15f; // suggested blend width as fraction
     };
+    struct Screen { int slot; SDL_Rect bounds; };
+    /// Les paires qui partagent un bord : `slotA` est à gauche, ou au-dessus.
+    static std::vector<BlendSuggestion> sideBySide(const std::vector<Screen>& screens);
     /// Detect pairs of outputs on adjacent monitors and suggest blend widths.
     std::vector<BlendSuggestion> detectAdjacentOutputs() const;
 
@@ -188,6 +198,8 @@ public:
     /// Pose sur la sortie d'une zone la déformation de cette zone, ou lui rend la sienne.
     void setZoneWarp(Zone& zone, bool on, const WarpProfile& profile);
     void setZoneBlend(Zone& zone, bool on, const BlendProfile& profile);
+    /// Ce qu'on vient de régler sur une sortie passe à la zone qu'elle montre, si celle-ci a son propre réglage.
+    void tellZones(const Projection& before);
 
     /// Show / hide an output window (v3.5.1 — MasterView toggle).
     void setOutputVisible(int id, bool visible);
@@ -198,7 +210,7 @@ public:
 
     /// JSON serialisation for project save/load.
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j);
+    void fromJson(const nlohmann::json& j, std::vector<std::string>* problems = nullptr);
 
 private:
     SurfaceMap* mSurfaceMap = nullptr;      ///< Optional, for zone camera lookup (Lot E)

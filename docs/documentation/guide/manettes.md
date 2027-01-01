@@ -56,10 +56,10 @@ Exemple, un objet qui tourne avec le stick gauche : relie **Stick gauche X** à 
 Le **Rack d'effets** (F9) liste les nœuds. Trois lettres les relient à une commande :
 
 - **M** : un bouton MIDI ;
-- **K** : une touche du clavier. Appuie dessus juste après. Évite Espace, F1 à F9, F11, + et - : elles gardent leur rôle. Une autre touche perd le sien ;
+- **K** : une touche du clavier. Appuie dessus juste après. Espace, F1 à F9, F11, +, = et - sont refusées : elles gardent leur rôle. Une autre touche perd le sien ;
 - **G** : un bouton de manette. Appuie dessus juste après. Les sticks et les gâchettes ne conviennent pas.
 
-Un appui allume le nœud, le suivant l'éteint.
+Un appui allume le nœud, le suivant l'éteint ; Ctrl+Z ne revient pas dessus. Un clic droit sur la touche ou le bouton relié le retire.
 
 ![Le Rack d'effets.](../images/p_effect_rack.webp)
 *Le Rack d'effets.*

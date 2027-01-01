@@ -15,6 +15,7 @@
 #include <iostream>
 #include <sol/sol.hpp>
 
+#include "plugin/PluginErrorLog.h"
 #include "plugin/PluginManager.h"
 #include "plugin/PluginSandboxApi.h"
 
@@ -101,6 +102,7 @@ void PluginSandbox::ensureResourceGroup(const PluginInfo& info) {
             if (entry.path().extension() == ".material") sReadMaterials[entry.path().generic_string()] = entry.last_write_time(ec);
     } catch (const std::exception& e) {
         std::cerr << "[PluginSandbox] " << info.id << ": " << e.what() << std::endl;
+        PluginErrorLog::instance().push(info.id, PluginErrorLog::Severity::Error, e.what(), "resources");
     }
 }
 
@@ -167,13 +169,20 @@ void installRequireGuard(sol::environment& env, const std::string& pluginId) {
     };
 }
 
+/// Un morceau de Lua prend pour globales la table qu'on lui donne, comme en Lua, sinon celles du plugin.
+void giveGlobals(sol::function& fn, const sol::optional<sol::table>& own, const sol::environment& plugin) {
+    if (own) sol::set_environment(sol::environment(own->lua_state(), sol::ref_index(own->registry_index())), fn);
+    else sol::set_environment(plugin, fn);
+}
+
 void installLoadfileGuard(sol::state& lua, sol::environment& env,
                           const std::string& pluginId,
                           const fs::path& pluginDir) {
     sol::environment envCopy = env;   // handle copy — safe to capture
 
     env["loadfile"] = [&lua, envCopy, pluginId, pluginDir](
-                          sol::this_state ts, const std::string& path)
+                          sol::this_state ts, const std::string& path,
+                          sol::optional<std::string> /*mode : toujours du texte*/, sol::optional<sol::table> own)
                       -> std::tuple<sol::object, sol::object> {
         (void)ts;
         fs::path req(path);
@@ -191,7 +200,7 @@ void installLoadfileGuard(sol::state& lua, sol::environment& env,
                      sol::object(ts, sol::in_place, std::string(err.what())) };
         }
         sol::function fn = result;
-        sol::set_environment(envCopy, fn);
+        giveGlobals(fn, own, envCopy);
         return { sol::object(ts, sol::in_place, fn),
                  sol::object(ts, sol::in_place, sol::lua_nil) };
     };
@@ -219,8 +228,8 @@ void installLoadGuard(sol::state& lua, sol::environment& env,
     sol::environment envCopy = env;
 
     auto loader = [&lua, envCopy, pluginId](
-                      sol::this_state ts, const std::string& code,
-                      sol::optional<std::string> chunkname)
+                      sol::this_state ts, const std::string& code, sol::optional<std::string> chunkname,
+                      sol::optional<std::string> /*mode : toujours du texte*/, sol::optional<sol::table> own)
                   -> std::tuple<sol::object, sol::object> {
         auto result = lua.load(code,
                                chunkname ? *chunkname : "=[plugin_load]",
@@ -233,7 +242,7 @@ void installLoadGuard(sol::state& lua, sol::environment& env,
                      sol::object(ts, sol::in_place, std::string(err.what())) };
         }
         sol::function fn = result;
-        sol::set_environment(envCopy, fn);
+        giveGlobals(fn, own, envCopy);
         return { sol::object(ts, sol::in_place, fn),
                  sol::object(ts, sol::in_place, sol::lua_nil) };
     };

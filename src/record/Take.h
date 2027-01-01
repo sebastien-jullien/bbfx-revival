@@ -19,14 +19,14 @@ struct TrackMap;
 /// Une prise : tout ce qu'une personne a fait pendant un spectacle, et l'état d'où elle est partie
 /// (OBJ-360-720). Fichier `.bbfx-session` : une ligne d'état, puis une ligne par geste, écrite aussitôt.
 struct Take {
-    enum class Kind { Value, Heard, Fader, Pad, Crossfader, Chord, Scene, Shot, Tempo, Play, Jump, Panic, Sound, Key, End };
+    enum class Kind { Value, Heard, Fader, Pad, Crossfader, Chord, Scene, Shot, Tempo, Play, Jump, Panic, Sound, Key, Light, End };
 
     struct Gesture {
         Kind kind = Kind::End;
         double time = 0.0;                                          ///< secondes depuis le début de la prise
         double beat = std::numeric_limits<double>::quiet_NaN();     ///< battement du show ; absent des prises de la 3.5
         PortRef port;           ///< Value : entrée ; Heard : sortie d'un nœud qui écoute l'extérieur
-        std::string name;       ///< accord, scène, plan ; Sound : ce que le micro entendait
+        std::string name;       ///< accord, scène, plan, geste du pupitre de lumière ; Sound : ce que le micro entendait
         float value = 0.0f;
         double land = 0.0;      ///< Jump : battement d'arrivée
         int page = 0, slot = 0; ///< pad ; `slot` : fader ; `page` : touche du clavier
@@ -41,6 +41,7 @@ struct Take {
     std::array<float, 8> faders{};
     std::vector<std::pair<int, int>> pads;
     std::vector<std::string> chords;
+    std::vector<std::string> lights;    ///< le pupitre de lumière, en gestes
     bool crossfading = false;
     float crossfader = 0.0f;
     std::string scene, shot;
@@ -62,9 +63,13 @@ struct Take {
 class TakeWriter {
 public:
     bool open(const Take& start);
-    void write(const Take::Gesture& gesture);
-    void close() { mFile.close(); }
+    /// Faux si le disque refuse : plus rien ne s'écrira.
+    bool write(const Take::Gesture& gesture);
+    /// Faux si la prise n'est pas entière sur le disque.
+    bool close() { mFile.close(); return !mFile.fail(); }
     bool isOpen() const { return mFile.is_open(); }
+    /// Comme un disque plein (essais).
+    void refuse() { mFile.setstate(std::ios::badbit); }
 
 private:
     std::ofstream mFile;

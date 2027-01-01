@@ -9,6 +9,7 @@
 #include <ctime>
 #include <fstream>
 #include <iostream>
+#include <utility>
 
 namespace bbfx::assistant {
 
@@ -37,7 +38,15 @@ bool Channel::open() {
     if (mServer) return true;
     std::error_code ec;
     fs::create_directories(pictures(), ec);
-    for (const auto& old : fs::directory_iterator(pictures(), ec)) fs::remove(old.path(), ec);      // restées d'un arrêt brutal
+    // Restées d'un arrêt brutal. Un autre BBFx ouvert se sert du même dossier : ce qui est récent reste.
+    const auto old = fs::file_time_type::clock::now() - std::chrono::hours(1);
+    const auto clean = [&](const fs::path& folder, const std::string& start) {
+        std::error_code none;
+        for (const auto& entry : fs::directory_iterator(folder, ec))
+            if (entry.path().filename().string().starts_with(start) && fs::last_write_time(entry.path(), none) < old && !none) fs::remove(entry.path(), none);
+    };
+    clean(pictures(), "");
+    clean(mFolder, "canal-");                                   // un BBFx ouvert récrit le sien aussitôt
     // Un journal par jour ; les plus vieux s'en vont.
     std::vector<fs::path> days;
     for (const auto& entry : fs::directory_iterator(mFolder, ec))
@@ -50,8 +59,9 @@ bool Channel::open() {
     if (!server->start()) return false;
     mPort = server->port();
     mKey = secret::hex(secret::random(32));
-    if (!secret::writeForMeOnly(file(), json{{"address", TcpServer::LOCAL_ONLY}, {"port", mPort}, {"key", mKey}, {"version", kVersionString}}.dump(2))) {
+    if (!publish(ownFile()) || !publish(file())) {
         std::cerr << "[Assistant] " << file().string() << " could not be written" << std::endl;
+        fs::remove(ownFile(), ec);
         server->stop();
         mPort = 0;
         mKey.clear();
@@ -61,6 +71,10 @@ bool Channel::open() {
     return true;
 }
 
+bool Channel::publish(const fs::path& to) const {
+    return secret::writeForMeOnly(to, json{{"address", TcpServer::LOCAL_ONLY}, {"port", mPort}, {"key", mKey}, {"version", kVersionString}}.dump(2));
+}
+
 void Channel::close() {
     if (!mServer) return;
     while (!mGuests.empty()) leave(mGuests.begin()->first);
@@ -68,7 +82,13 @@ void Channel::close() {
     mServer.reset();
     *std::exchange(mAlive, std::make_shared<bool>(true)) = false;        // une réponse tardive n'a plus où aller
     std::error_code ec;
-    fs::remove(file(), ec);
+    fs::remove(ownFile(), ec);
+    for (const auto& one : std::exchange(mGiven, {})) fs::remove(pictures() / one, ec);
+    // Un BBFx ouvert depuis y a mis sa propre clé : ce fichier est le sien.
+    std::ifstream in(file(), std::ios::binary);
+    const auto place = json::parse(in, nullptr, false);
+    in.close();
+    if (!place.is_object() || place.value("key", json()) == json(mKey)) fs::remove(file(), ec);
     mPort = 0;
     mKey.clear();
 }
@@ -79,6 +99,13 @@ void Channel::poll() {
         if (message.kind == TcpServer::Kind::Arrived) mGuests[message.clientId];
         else if (message.kind == TcpServer::Kind::Left) leave(message.clientId);
         else if (mServer && mGuests.contains(message.clientId)) read(message.clientId, message.text);
+    }
+    // Un autre BBFx fermé a pu emporter ce fichier : celui qui reste ouvert le remet.
+    if (const auto at = std::chrono::steady_clock::now(); mServer && at - mLooked > std::chrono::seconds(2)) {
+        mLooked = at;
+        std::error_code ec;
+        for (const auto& one : {ownFile(), file()})
+            if (!fs::exists(one, ec)) publish(one);
     }
 }
 
@@ -161,6 +188,7 @@ void Channel::submit(Call call) {
         *answered = true;
         if (const Tool* tool = findTool(seen->name)) reply.text = shortened(reply.text, tool->most);
         if (*alive) {
+            if (!reply.picture.empty()) mGiven.push_back(reply.picture);
             note(seen->client, seen->name, reply.ok ? "ok" : reply.code + ": " + beginningOf(reply.text, 160));
             if (ended) ended(*seen, reply);
         }

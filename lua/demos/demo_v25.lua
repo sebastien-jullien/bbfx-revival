@@ -82,14 +82,14 @@ end
 -- ── TextureSet cycling ─────────────────────────────────────────────────────
 
 local texPresets = {
-    {gray='08b.jpg',           color='frac385-2.jpg',         rotate=true,  factor=-0.5},
-    {gray='electric_nebula.png', color='subliminal_spectrum.jpg'},
-    {gray='lace.jpg',          color='204-CMYK Fire.jpg',     rotate=true,  factor=-1.0},
-    {gray='penrosef.jpg',      color='electric_nebula.jpg',   rotate=true,  factor=-3.0},
+    {gray='BumpyMetal.jpg', color='RustySteel.jpg', rotate=true, factor=-0.5},
+    {gray='Chrome.jpg',     color='Water01.jpg'},
+    {gray='clouds.jpg',     color='BumpyMetal.jpg', rotate=true, factor=-1.0},
+    {gray='Water01.jpg',    color='RustySteel.jpg', rotate=true, factor=-3.0},
 }
 local texCycle = TextureCycle:new(texPresets)
-local texSettings = {uscroll=1/60, vscroll=1/90, rspeed=1/150, sweepstate=1}
-local texSet = TextureSet:new(texSettings, texCycle)
+local texSettings = {uscroll=1/60, vscroll=1/90, rspeed=1/150, vsweep=1/5}
+local texSet = TextureSet:new(texSettings, texCycle, head)
 texSet:on()
 print("[demo_v25] TextureCycle: " .. #texCycle.textures .. " presets, TextureSet active")
 
@@ -189,7 +189,7 @@ local updateNode = bbfx.LuaAnimationNode(UID("v25update/"), function(self_node)
 
     -- N → next TextureSet preset
     if keyboard:wasKeyPressed(110) then
-        local p = texCycle:next()
+        local p = texSet:next()
         if p then
             print("[demo_v25] TextureSet: " .. tostring(p.gray) .. " / " .. tostring(p.color))
         end

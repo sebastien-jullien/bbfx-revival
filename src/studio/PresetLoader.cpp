@@ -8,6 +8,7 @@
 #include "../plugin/PluginManager.h"
 
 #include "commands/CommandManager.h"
+#include "commands/GraphCommands.h"
 #include "commands/LinkCommands.h"
 #include "commands/NodeCommands.h"
 #include "../core/Animator.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <set>
@@ -176,7 +178,7 @@ std::optional<sol::table> findPreset(sol::state& lua, const std::string& name, s
 }
 
 /// Traduit le preset en liste de nœuds et de liens.
-bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, std::string& error) {
+bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, std::string& error) try {
     const auto found = findPreset(lua, name, error);
     if (!found) return false;
     const sol::table& preset = *found;
@@ -235,6 +237,12 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
         sol::optional<std::string> localName = (*spec)["name"];
         sol::optional<std::string> type = (*spec)["type"];
         if (!localName || !type) continue;
+        // « time » est l'horloge de BBFx (voir fullName) : un lien peut en partir, un nœud ne peut pas s'appeler ainsi.
+        if (*localName == "time") {
+            if (*type == "RootTimeNode") continue;
+            error = tr("the name \"time\" is kept for the clock: choose another one");
+            return false;
+        }
         PresetNode node;
         node.type = *type;
         node.localName = *localName;
@@ -278,10 +286,13 @@ bool readPreset(sol::state& lua, const std::string& name, PresetGraph& graph, st
             }
     }
     if (graph.nodes.empty()) {
-        error = "no nodes";
+        error = tr("no nodes");
         return false;
     }
     return true;
+} catch (const std::exception& e) {      // une table qui se contient, une valeur illisible
+    error = e.what();
+    return false;
 }
 
 std::string fullName(const std::string& prefix, const std::string& localName) {
@@ -294,7 +305,8 @@ std::string freePrefix(const Animator& animator, const std::string& name, const 
     std::string prefix = name;
     for (int i = 2;; ++i) {
         const bool taken = std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const PresetNode& n) {
-            return animator.getRegisteredNode(fullName(prefix, n.localName)) != nullptr;
+            // Un nom qui ne dépend pas du préfixe ne dit rien de lui, et resterait pris sans fin.
+            return n.localName != "time" && animator.getRegisteredNode(fullName(prefix, n.localName)) != nullptr;
         });
         if (!taken) return prefix;
         prefix = name + "_" + std::to_string(i);
@@ -348,13 +360,28 @@ bool PresetLoader::load(int id, sol::state& lua) {
     Instance& inst = found->second;
     if (inst.state != State::Pending) return false;
 
+    const auto fail = [&](const std::string& why) {
+        inst.state = State::Failed;
+        std::cerr << "[Preset] '" << inst.presetName << "' not loaded: " << why << std::endl;
+        ToastSystem::instance().toast(trWith("Preset {}: {}", inst.presetName, why), ToastSeverity::Error, 8.0f);
+        return false;
+    };
+    // Une scène gardée dans un fichier n'a pas de script : ses nœuds se posent tels qu'ils étaient.
+    if (const auto file = ResourceEnumerator::presetFile(inst.presetName);
+        file.ends_with(".bbfx-scene") && !PluginManager::instance().preset(inst.presetName)) {
+        try {
+            std::ifstream text(file, std::ios::binary);
+            inst.primary = inst.prefix = addSceneFile(nlohmann::json::parse(text), lua, &inst.problems, &inst.nodes);
+        } catch (const std::exception& e) {
+            return fail(e.what());
+        }
+        setOwners(id, inst.nodes, true);
+        inst.state = State::Loaded;
+        return true;
+    }
     PresetGraph graph;
     std::string error;
-    if (!readPreset(lua, inst.presetName, graph, error)) {
-        inst.state = State::Failed;
-        std::cerr << "[Preset] '" << inst.presetName << "' not loaded: " << error << std::endl;
-        return false;
-    }
+    if (!readPreset(lua, inst.presetName, graph, error)) return fail(error);
 
     // Un preset livré ou enregistré ici est déjà un programme de confiance. Celui d'un plugin, ou d'une scène écrite
     // en Lua, ne l'est pas : son code attend un accord.
@@ -364,15 +391,35 @@ bool PresetLoader::load(int id, sol::state& lua) {
                 if (from->is_object() && from->contains("source") && (*from)["source"].is_string())
                     KnownCode::instance().learn((*from)["source"].get<std::string>());
 
-    // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul.
-    inst.prefix = freePrefix(*animator, inst.presetName.substr(inst.presetName.rfind('.') + 1), graph);
+    // Un preset de plugin s'appelle « auteur.plugin.nom » : ses nœuds portent le nom seul. Ailleurs, un point fait partie du nom.
+    const bool plugged = PluginManager::instance().preset(inst.presetName).has_value();
+    inst.prefix = freePrefix(*animator, plugged ? inst.presetName.substr(inst.presetName.rfind('.') + 1) : inst.presetName, graph);
     auto compound = std::make_unique<CompoundCommand>(trWith("Preset '{}'", inst.prefix));
-    // Un preset qui apporte ses scènes dit où va chaque nœud ; les autres vont dans la scène à l'image.
+    const auto scene = std::find_if(graph.nodes.begin(), graph.nodes.end(), [](const PresetNode& n) { return n.type == "SceneNode"; });
+    std::unique_ptr<Command> showsScene;
+    if (scene != graph.nodes.end()) {
+        auto [before, after] = showAddedScene([name = fullName(inst.prefix, scene->localName)] { return name; });
+        compound->add(std::move(before));
+        showsScene = std::move(after);
+    }
+        // Un preset qui apporte ses scènes dit où va chaque nœud ; les autres vont dans la scène à l'image.
     const bool ownScenes = std::any_of(graph.nodes.begin(), graph.nodes.end(), [](const PresetNode& n) { return n.type == "SceneNode"; });
     for (auto& n : graph.nodes) {
         const std::string name = fullName(inst.prefix, n.localName);
         inst.nodes.push_back(name);
         if (ownScenes && n.state.is_object()) n.state["scene"] = n.scene.empty() ? std::string() : fullName(inst.prefix, n.scene);
+        // Le porteur d'un objet est un nœud de l'effet : son nom reçoit le même préfixe.
+        const auto carried = [&](nlohmann::json& settings) {
+            if (!settings.is_object()) return;
+            const auto carrier = settings.find("parent_node");
+            if (carrier == settings.end() || !carrier->is_string()) return;
+            const auto wanted = carrier->get<std::string>();
+            if (std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const PresetNode& one) { return one.localName == wanted; }))
+                *carrier = fullName(inst.prefix, wanted);
+        };
+        carried(n.creation);
+        if (n.state.is_object())
+            for (const char* part : {"settings", "params"}) if (n.state.contains(part)) carried(n.state[part]);
         compound->add(std::make_unique<CreateNodeCommand>(n.type, name, lua,
             n.state.is_object() ? n.state : nlohmann::json{{"params", n.creation}}));
     }
@@ -420,6 +467,8 @@ bool PresetLoader::load(int id, sol::state& lua) {
         [id, nodes]() { setOwners(id, nodes, true); },
         [id, nodes]() { setOwners(id, nodes, false); }));
 
+    if (showsScene) compound->add(std::move(showsScene));       // une scène de la bibliothèque passe à l'image dès qu'elle est prête
+    const auto before = CommandManager::instance().revision();
     CommandManager::instance().execute(std::move(compound));
 
     inst.primary = fullName(inst.prefix, graph.primary);
@@ -436,10 +485,11 @@ bool PresetLoader::load(int id, sol::state& lua) {
     for (const auto& n : inst.nodes)
         if (!animator->getRegisteredNode(n)) missing.push_back(n);
     inst.state = missing.size() == inst.nodes.size() ? State::Failed : State::Loaded;
+    if (inst.state == State::Failed) CommandManager::instance().withdraw(before);       // rien n'est venu : rien à annuler
     for (const auto& n : missing) inst.problems.push_back(trWith("node '{}' not created", n));
     for (std::size_t i = 0; i < graph.nodes.size(); ++i) {
         const auto* node = graph.nodes[i].state.is_object() ? animator->getRegisteredNode(inst.nodes[i]) : nullptr;
-        if (node && !node->getErrorText().empty()) inst.problems.push_back("node '" + inst.nodes[i] + "': " + node->getErrorText());
+        if (node && !node->getErrorText().empty()) inst.problems.push_back(trWith("node '{}': {}", inst.nodes[i], node->getErrorText()));
     }
     for (const auto& problem : inst.problems)
         std::cerr << "[Preset] '" << inst.prefix << "': " << problem << std::endl;
@@ -447,9 +497,6 @@ bool PresetLoader::load(int id, sol::state& lua) {
         ToastSystem::instance().toast(trWith("Preset {}: {}", inst.presetName, inst.problems.front()), ToastSeverity::Warning, 6.0f);
     if (waiting && inst.problems.empty())
         ToastSystem::instance().toast(trWith("Preset {} needs an object: link one to its 'entity' input", inst.presetName), ToastSeverity::Info, 6.0f);
-    // Une scène de la bibliothèque passe à l'image dès qu'elle est prête.
-    for (const auto& n : inst.nodes)
-        if (const auto* scene = SceneNode::find(n)) { scene->show(); break; }
     if (inst.state == State::Loaded)
         std::cout << "[Preset] '" << inst.presetName << "' loaded as '" << inst.prefix << "' ("
                   << inst.nodes.size() << " nodes, main one " << inst.primary << ")" << std::endl;

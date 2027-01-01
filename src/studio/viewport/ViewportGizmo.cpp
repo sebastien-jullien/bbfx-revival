@@ -389,10 +389,7 @@ bool ViewportGizmo::handleMouseMove(float vpX, float vpY, float dx, float dy, bo
 bool ViewportGizmo::handleMouseUp(int button)
 {
     if (!mDragging || button != 0) return false;
-
-    mDragging = false;
-    commitTransform();
-    mDragAxis = -1;
+    settle();
     return true;
 }
 
@@ -483,10 +480,26 @@ void ViewportGizmo::applyScale(float dx, float /*dy*/, bool snap)
     place(*mDAGNode, placement);
 }
 
-void ViewportGizmo::commitTransform()
+bool ViewportGizmo::endGesture()
 {
-    if (!mDAGNode || !mTarget) return;
-    CommandManager::instance().execute(std::make_unique<TransformNodeCommand>(mDAGNode->getName(), mStart, placementOf(*mDAGNode)));
+    const bool going = (mDragging || mKeyboardMode) && mDAGNode;
+    mDragging = mKeyboardMode = false;
+    mDragAxis = -1;
+    return going;
+}
+
+void ViewportGizmo::settle()
+{
+    if (!endGesture()) return;
+    // Un simple clic n'a rien déplacé : il ne prend pas la place de « Rétablir ».
+    const auto now = placementOf(*mDAGNode);
+    if (now.pos == mStart.pos && now.rot == mStart.rot && now.scale == mStart.scale) return;
+    CommandManager::instance().execute(std::make_unique<TransformNodeCommand>(mDAGNode->getName(), mStart, now));
+}
+
+void ViewportGizmo::cancel()
+{
+    if (endGesture()) place(*mDAGNode, mStart);
 }
 
 // ── Keyboard mode (G/R/S) ─────────────────────────────────────────────────────
@@ -494,6 +507,7 @@ void ViewportGizmo::commitTransform()
 void ViewportGizmo::startKeyboardTransform(Tool tool)
 {
     if (!mTarget || !mDAGNode || (tool != Tool::Translate && !canTurnAndScale(mDAGNode))) return;
+    settle();
     mTool = tool;
     mKeyboardMode = true;
     mConstrainedAxis = -1; // free mode initially
@@ -501,19 +515,6 @@ void ViewportGizmo::startKeyboardTransform(Tool tool)
     buildGizmo();
 }
 
-void ViewportGizmo::confirmKeyboardTransform()
-{
-    if (!mKeyboardMode) return;
-    mKeyboardMode = false;
-    commitTransform();
-}
-
-void ViewportGizmo::cancelKeyboardTransform()
-{
-    if (!mKeyboardMode) return;
-    mKeyboardMode = false;
-    if (mDAGNode) place(*mDAGNode, mStart);
-}
 
 void ViewportGizmo::constrainAxis(int axis)
 {

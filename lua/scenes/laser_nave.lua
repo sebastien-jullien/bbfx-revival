@@ -1,7 +1,7 @@
 -- Rien que de la lumière, et des arches pour la compter.
 local st, stage = require("show").stage("Laser Nave", { about = "Thin beams sweep a nave of stone arches", colors = { "acid", "neon", "ice", "blood" } })
 stage:add("EnvironmentNode", "nave", { surroundings = "studio_rim", strength = 0.8, ambient = { 0.006, 0.007, 0.01 }, floor = "Black Mirror", floor_height = -40, floor_size = 720, floor_mirror = 0.9 })
-stage:add("FogNode", "haze", { fog_type = "exp2", density = 0.0013, ground = 0.002, ground_height = 14, dust = 1.8 })
+stage:add("FogNode", "haze", { fog_type = "exp", density = 0.0013, ground = 0.002, ground_height = 14, dust = 1.8 })
 stage:add("SwarmNode", "pillars", { mesh = "gothic_arch.mesh", layout = "grid", count = 9, columns = 1, size = 150, position = { 0, -40, -225 }, copy_size = 430, material = "Matter/Polished Concrete", order = "rows", moves = "size", gradient = "order", glow = 0.002, glow_moves = 0.05 })
 stage:add("LightRigNode", "low", { layout = "line", count = 12, position = { 0, 44, -520 }, size = 90, tilt = 90, angle = 1.6, softness = 0.1, reach = 900, beam = 5, sweep = 9, spread = 1, gradient = 1, lamp_size = 4 })
 stage:add("LightRigNode", "high", { layout = "circle", count = 8, position = { 0, 190, -190 }, size = 170, tilt = -6, angle = 6, softness = 0.6, reach = 420, beam = 0.8, sweep = 18, spread = 1, chase = 0.5, chase_width = 0.6, gradient = 1, lamp_size = 5 })

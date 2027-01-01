@@ -1,7 +1,11 @@
 #include "GrayscaleNode.h"
 #include "Picture.h"
 #include "../core/KeptGlState.h"
+#include "../core/Language.h"
 #include "../core/NodeSettings.h"
+#include "../core/Preload.h"
+
+#include <OgreTextureManager.h>
 
 #include <algorithm>
 
@@ -28,9 +32,16 @@ GrayscaleNode::GrayscaleNode(const std::string& name) : AnimationNode(name) {
 GrayscaleNode::~GrayscaleNode() { cleanup(); }
 
 void GrayscaleNode::update() {
-    auto name = linkedPicture(*this, "source");
-    if (name.empty()) name = mSpec.getParam("source_texture")->stringVal;
-    const auto source = pictureTexture(name);
+    const auto linked = linkedPicture(*this, "source");
+    const auto name = linked.empty() ? mSpec.getParam("source_texture")->stringVal : linked;
+    if (!Preload::instance().readyPicture(name)) return;            // l'image d'avant reste, le temps de la lecture
+    // Un nom refusé n'est plus cherché sur le disque : seulement parmi les textures, où un nœud peut l'avoir créé depuis.
+    const bool known = name != mRefused || Ogre::TextureManager::getSingleton().resourceExists(name, Ogre::RGN_AUTODETECT);
+    const auto source = known ? pictureTexture(name) : Ogre::TexturePtr{};
+    if (known) {
+        mRefused = source ? std::string() : name;
+        setErrorText(source || name.empty() || !linked.empty() ? std::string() : trWith("texture not found: {}", name));
+    }
     mRendered = false;
     if (source && source != mTex.get()) {
         mLastMix = std::clamp(valueOf(*this, "mix"), 0.0f, 1.0f);

@@ -123,7 +123,9 @@ bool DeepLinkRegistry::associate(const std::string& program) {
     // Les outils du bureau relisent ces deux fichiers ; les deux premiers peuvent manquer sur un système réduit.
     run("update-mime-database", plain(base / "mime"));
     run("update-desktop-database", plain(base / "applications"));
-    if (run("xdg-mime default", std::string(kEntry) + " application/x-bbfx-project x-scheme-handler/bbfx")) return true;
+    std::string kinds = kEntry;
+    kinds += " application/x-bbfx-project x-scheme-handler/bbfx";
+    if (run("xdg-mime default", kinds)) return true;
     std::cerr << "[Links] xdg-mime is missing or refused: projects and links may not open with BBFx" << std::endl;
     return false;
 #endif

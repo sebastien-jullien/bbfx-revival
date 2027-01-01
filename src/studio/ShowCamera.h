@@ -35,6 +35,8 @@ public:
     /// Ce plan devient celui de son décor, `late` battements après le moment prévu.
     void launch(ShotNode& shot, double late);
     void forget(const ShotNode& shot);
+    /// Ce plan n'est pas encore lancé à ce battement : s'il conduit son décor, celui-ci revient au premier de ses plans.
+    void unlaunch(const ShotNode& shot, double beat);
     /// Le plan en cours est à sa place dans le morceau : il attend avec lui pendant la pause.
     void hold();
     /// Une partie rejouée part de ce battement. Un plan que la partition lance reprend sa place juste après.
@@ -61,6 +63,7 @@ private:
     struct Rig {
         ShotNode* shot = nullptr;
         double beat = 0.0;              // depuis le début du plan
+        double seconds = 0.0;           // la même durée, comptée au tempo de chaque instant
         bool fresh = false;             // vient d'être lancé : `beat` est déjà celui de cette image
         bool ofMusic = false;           // suit la lecture, pause comprise
         CameraPose from, shown;         // cadrage quitté, cadrage de l'image précédente

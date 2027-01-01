@@ -24,7 +24,7 @@ Le nom technique apparaît quand la souris reste sur le nom d'une entrée ou d'u
 
 Restent en anglais : la console, le journal et les erreurs de Lua. Les noms des effets, des scènes et des shows de la galerie, comme Crystal Cave, sont des titres : ils ne se traduisent pas.
 
-Les recherches (**Créer un nœud**, la galerie, la palette de commandes) comprennent les deux langues : « lumière » et « light » trouvent la même chose.
+Quand BBFx est en français, les recherches (**Créer un nœud**, la galerie, la palette de commandes) comprennent aussi l'anglais : « lumière » et « light » trouvent la même chose. En anglais, elles ne comprennent que l'anglais.
 
 ## Traduire BBFx dans une autre langue
 

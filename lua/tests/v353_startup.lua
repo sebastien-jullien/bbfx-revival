@@ -30,6 +30,49 @@ function steps.unnamed_crash()
     dbg.crash()
 end
 
+-- La question reste sans réponse : la copie attend, même si l'on travaille et que l'on ferme.
+function steps.unnamed_wait()
+    local copy = dbg.recoverable()
+    local before = read(copy)
+    T.check("STA-007 la question est posée", T.wait_until(dbg.popup_open, 20) and before ~= nil)
+    dbg.press("Escape"); T.wait(3)
+    dbg.new(); T.wait(6)
+    dbg.create("MathNode", "autre"); T.wait(3)
+    dbg.autosave()
+    T.equal("STA-008 une nouvelle copie ne remplace pas celle qui attend", read(copy), before)
+
+    -- Un second Studio ouvert en même temps a sa propre séance ; il tombe, et son travail attend aussi.
+    local script = folder .. "/second.lua"
+    local f = assert(io.open(script, "w"))
+    f:write([[
+        local step = 0
+        dbg.each_frame(function()
+            step = step + 1
+            if step == 30 then print("PROPOSE", dbg.recoverable()); dbg.new() end
+            if step == 60 then dbg.create("MathNode", "du_second") end
+            if step == 80 then dbg.autosave(); dbg.crash() end
+        end)
+    ]])
+    f:close()
+    T.other_studio(os.getenv("BBFX_USER_DIR"), script, folder .. "/second.log")
+    local log = read(folder .. "/second.log") or ""
+    T.check("STA-009 un second Studio ne propose pas ce qui attend dans le premier", log:find("PROPOSE%s*\r?\n") ~= nil, log:match("PROPOSE[^\n]*"))
+    local left = 0
+    for _, name in ipairs(dbg.list_files(settings .. "/settings", ".json")) do if name:find("session-", 1, true) then left = left + 1 end end
+    T.equal("STA-009 il a laissé sa séance", left, 1)
+    os.remove(script)
+end
+
+-- Deux travaux attendent : le plus récent d'abord, puis l'autre.
+function steps.second_recover()
+    local own = dbg.recoverable()
+    T.check("STA-015 le travail du second Studio est proposé", own:find("untitled%.%d+%.bbfx%-project$") ~= nil and read(own):find('"du_second"', 1, true) ~= nil, own)
+    T.check("STA-016 la fenêtre est affichée", T.wait_until(dbg.popup_open, 20))
+    dbg.recover(false); T.wait(6)
+    T.check("STA-017 puis celui du premier", dbg.recoverable():find("untitled.bbfx-project", 1, true) ~= nil and T.wait_until(dbg.popup_open, 30), dbg.recoverable())
+    dbg.press("Escape")
+end
+
 function steps.unnamed_recover()
     T.check("STA-001 récupération proposée pour un projet jamais enregistré", dbg.recoverable() ~= "", dbg.recoverable())
     T.check("STA-002 la fenêtre est affichée", T.wait_until(dbg.popup_open, 20))
@@ -116,6 +159,51 @@ end
 function steps.missing()
     T.check("STA-050 le Studio démarre sur la scène d'accueil", dbg.project_path() == "" and #T.nodes() > 0)
     T.equal("STA-051 rien à récupérer", dbg.recoverable(), "")
+    T.check("STA-052 et dit que le dernier projet est introuvable", dbg.toast_showing(plain(named):match("[^/\\\\]+$")), dbg.window_title())
+end
+
+-- Réglages abîmés, puis réglages hors des bornes de leur fenêtre.
+function steps.broken_settings()
+    local kept = read(settings .. "/settings/settings.json.damaged")
+    T.check("STA-096 le fichier illisible est gardé à côté", kept ~= nil and kept:find('"lastProjectPath"', 1, true) ~= nil)
+    T.check("STA-097 et c'est dit", dbg.toast_showing("settings.json.damaged"))
+end
+
+function steps.wild_settings()
+    local font = dbg.font_size()
+    T.check("STA-098 une police de 140 est ramenée à la plus grande permise", font > 10 and font <= 60, font)
+end
+
+-- Un nom inconnu après `--show` : la scène d'accueil, et le dire.
+function steps.unknown_show()
+    T.check("STA-090 le Studio démarre sur la scène d'accueil", dbg.project_path() == "" and #T.nodes() > 0)
+    T.check("STA-091 et dit quel nom il ne connaît pas", dbg.toast_showing("ignitoin"))
+end
+
+-- `--fullscreen` puis fermeture : la fenêtre garde la taille et la place qu'elle avait.
+function steps.fullscreen()
+    local function place()
+        local j = bbfx.json.decode(read(settings .. "/settings/settings.json"))
+        return string.format("%s x %s en %s, %s", j.windowWidth, j.windowHeight, j.windowX, j.windowY)
+    end
+    local f = io.open(folder .. "/window.txt", "r")
+    if f then
+        T.equal("STA-093 fermée en plein écran, la fenêtre reprend sa taille et sa place", place(), f:read("a"))
+        f:close(); os.remove(folder .. "/window.txt")
+    else
+        f = assert(io.open(folder .. "/window.txt", "w")); f:write(place()); f:close()
+        T.wait(60)
+        T.check("STA-092 le plein écran est noté avant la fermeture", place() ~= "")
+    end
+end
+
+-- Un show ouvert ne raccourcit pas la liste des projets récents.
+function steps.recent()
+    local path = folder .. "/recent.bbfx-project"
+    T.wait(20)
+    dbg.save(path); T.wait(4)
+    local all = read(settings .. "/settings/settings.json")
+    T.check("STA-095 enregistrer pendant un show garde les autres projets récents", all:find("recent.bbfx-project", 1, true) ~= nil and all:find("plugin.bbfx-project", 1, true) ~= nil)
 end
 
 -- Dernier projet illisible.

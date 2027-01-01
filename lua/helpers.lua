@@ -9,12 +9,11 @@ end
 
 -- curry function for Note.Action
 function curry(f, ...)
-    local args = {...}
-    return function(...)
-        local all = {}
-        for _, v in ipairs(args) do all[#all+1] = v end
-        for _, v in ipairs({...}) do all[#all+1] = v end
-        return f(table.unpack(all))
+    local args = table.pack(...)
+    return function(...)      -- comptés par `n` : un argument absent garde sa place
+        local all, more = table.move(args, 1, args.n, 1, {}), table.pack(...)
+        table.move(more, 1, more.n, args.n + 1, all)
+        return f(table.unpack(all, 1, args.n + more.n))
     end
 end
 

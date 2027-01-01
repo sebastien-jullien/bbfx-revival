@@ -14,6 +14,7 @@ guide/vue-3d.md
 guide/objets-3d.md
 guide/matieres-textures.md
 guide/lumieres.md
+guide/lumiere-scene.md
 guide/rendu.md
 guide/essaims-formes.md
 guide/tunnels.md
@@ -45,7 +46,10 @@ guide/volumes.md
 guide/midi.md
 guide/osc.md
 guide/manettes.md
+guide/regie-lumiere.md
 guide/dmx.md
+guide/panneaux-elidy.md
+guide/fiches-appareils.md
 guide/plusieurs-pc.md
 [Se faire aider]
 guide/assistant.md
@@ -59,6 +63,7 @@ guide/console.md
 reference/galerie.md
 reference/noeuds.md
 reference/noeuds-scene.md
+reference/noeuds-lumiere.md
 reference/noeuds-effets.md
 reference/noeuds-image.md
 reference/noeuds-couleurs.md
@@ -83,6 +88,7 @@ reference/menus.md
 reference/raccourcis.md
 reference/reglages-fichiers.md
 reference/format-projet.md
+reference/format-fiche.md
 reference/osc.md
 reference/ligne-de-commande.md
 reference/dbg.md

@@ -16,7 +16,7 @@ Un scanner 3D ou un téléphone qui en a la fonction écrit un fichier `.ply` : 
 5. Mets **Couleur selon** sur **Forme** pour garder les couleurs du relevé.
 6. Le lieu arrive petit, vu du dehors. Monte **Taille de la forme**, vers 400, pour te trouver dedans.
 
-Au-delà de 500 000 points, BBFx en garde une part régulière.
+**Nombre** règle le nombre de points dessinés : 100 000 au départ, 500 000 au plus. Si le fichier en a davantage, BBFx n'en garde que ce nombre, pris régulièrement dans tout le fichier.
 
 ## Un film en relief
 

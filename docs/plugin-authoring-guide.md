@@ -1,7 +1,7 @@
 # BBFx Plugin Authoring Guide
 
 > **Audience** : developers creating Lua+GLSL plugins for BBFx v3.5+.
-> **Status** : up to date with BBFx v3.8.0.
+> **Status** : up to date with BBFx v3.9.0.
 > **Reference** : every function is described in [`plugin-api.md`](plugin-api.md), the
 > closed space of plugins in [`sandbox-security.md`](sandbox-security.md).
 
@@ -77,8 +77,8 @@ manifest fails schema validation — the resulting `state` is `FAILED` and
 |----------------|----------|-------|
 | `tags`         | string[] | Keywords shown in the Community Browser |
 | `homepage`     | string   | URL |
-| `nodes`        | string[] | Lua files under `nodes/` registered at load |
-| `presets`      | string[] | Lua files under `presets/` registered at load |
+| `nodes`        | string[] | Lua files of your nodes. BBFx only checks that they exist: run them with `dofile("nodes/my-node.lua")` in `init.lua` |
+| `presets`      | string[] | Lua files of your presets, run in the same way |
 | `resources`    | object   | `{ "shaders": [...], "textures": [...], "materials": [...], "particles": [...] }` — paths must exist |
 | `dependencies` | string[] | Plugin ids this plugin needs. They start first; without one of them, this plugin does not start and says which |
 | `permissions`  | enum[]   | See §2.4. Absent/empty = default set only |
@@ -90,7 +90,7 @@ validated at scan time. A missing file downgrades the plugin to `FAILED`.
 
 BBFx reports its current version through `bbfx.plugin.currentBBFxVersion()`,
 which is derived from the app's single source of truth `BBFX_VERSION_STRING`
-(returns `"3.8.0"` in v3.8.0, and tracks the app version on every release).
+(returns `"3.9.0"` in v3.9.0, and tracks the app version on every release).
 Your manifest's `bbfx_version` acts as a gate (the running app version is
 matched against the constraint; bare versions mean an exact `==` match) :
 
@@ -98,7 +98,7 @@ matched against the constraint; bare versions mean an exact `==` match) :
 |----------------|--------------------------|------------------|
 | `3.5.2`        | `3.5.2`                  | anything else    |
 | `==3.5.2`      | `3.5.2`                  | anything else    |
-| `>=3.5`        | `3.5.0`, `3.5.2`, `3.8.0`, `4.0.0`| `3.4.x` |
+| `>=3.5`        | `3.5.0`, `3.5.2`, `3.9.0`, `4.0.0`| `3.4.x` |
 | `^3.5.2`       | `3.5.2`, `3.5.9`, `3.6.0`| `4.0.0`, `3.5.1` |
 | `~3.5.2`       | `3.5.2`, `3.5.9`         | `3.6.0`, `4.0.0` |
 
@@ -214,7 +214,7 @@ file per language, named after its code (`lang/fr.json`):
 {
   "texts": { "Petal count": "Nombre de pétales" },
   "nodes": {
-    "MyFlower": {
+    "my-name.my-plugin.flower": {
       "name": "Fleur",
       "help": "Une fleur qui s'ouvre avec la musique.",
       "names": { "petals": "Pétales" },
@@ -225,4 +225,5 @@ file per language, named after its code (`lang/fr.json`):
 ```
 
 `nodes` names your node types, their ports and their settings; projects keep the technical names.
+Name each node as in `registerNodeType`, or write its full name: the `id` of the plugin, a dot, then that name.
 Without this folder, your names show as you wrote them. The translations come and go with the plugin.

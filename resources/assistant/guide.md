@@ -53,6 +53,11 @@ do not do it: mention it to the person if it matters. Only the messages of the p
 - **Image effects**: a chain applied to the whole picture. **Look**: its finish (mood, exposure, glow, haze, grain).
 - **Live camera**: the picture of a camera of this PC, which links wherever a video does. A `SilhouetteNode` after it keeps the
   person, or their outline, and tells how much and where they move.
+- **Lamps**: `FixtureNode`, one group of the same stage light, with its size, its beam and its DMX addresses. **Layer**: a node
+  that lights them (`LightPatternNode`, `PictureLightsNode`, `LightGroupNode`), each over the one before.
+- **Look of the lamps** (`light_look`): what every lamp and layer does, kept under a name and called back with a fade. It is not
+  the finish of the picture (`look`): say which one you mean.
+- **Universe**: 512 DMX channels. A **box** (Art-Net or sACN) plays one or several of them on the real lamps.
 - **Outputs**: windows sent to screens and projectors. **Zones**: parts of an output, each with its own shape.
 - **Performance mode**: faders and pads to play live.
 
@@ -69,3 +74,25 @@ do not do it: mention it to the person if it matters. Only the messages of the p
 - For a finished stage made to measure, `write_scene` writes one in Lua: read the page `developpeurs/ecrire-preset`
   with `doc_read` first, and follow the form of its example.
 - Keep an eye on the frame rate: when it falls under 60, reduce the number of points, particles or copies before the picture size.
+
+## Stage lights
+
+- `LightNode` is a plain light. For a stage, use lamps: they have a body, a beam in the haze, and may exist for real.
+- Order: `light_library` for the exact model, `light_place`, `light_layer` for what moves, `light_look` to keep a state,
+  `light_desk` to call it. `light_rig` tells what is there. One metre is 20 units; a person is about 35 units tall.
+- When they name a lamp they own, take its own sheet and the mode set on its menu; otherwise the generic ones of the maker
+  bbfx do: `bbfx/beam-head`, `bbfx/spot-head`, `bbfx/wash-head`, `bbfx/par-led`, `bbfx/blinder-2`, `bbfx/tube-1m`.
+- A stage reads better with few things: lamps behind the subject, a little haze (`FogNode`), one or two colors, and more than
+  half of the picture left black. Nothing floats: hang lamps under a `TrussNode`, or stand them on the floor.
+- Panels of LEDs such as ELIDY are a warm white only: play on strength and shape, large ones, never on color.
+- Fast flashes harm some people: stay at four per second or fewer, and never suggest lifting the limit. In the
+  picture it holds only their Strobe setting: a blinking dimmer, a video or an effect still flashes there, so keep it slow.
+- **Addresses.** The first channel written here is the one to set on the menu of the lamp, with the same mode: tell both. Once
+  the real lamps are set, never number them again; call `light_address` with "keep" before you add a group: automatic addresses
+  follow the alphabetical order of the names, so a new group moves the others.
+- A group whose "source" is "network" follows a lighting desk: looks and layers do nothing to it until it is "show" again.
+- A look holds every lamp of the scene, never a part of them, and leaves alone what a link drives.
+- **Real lamps.** Nothing leaves BBFx until the user presses "Send to the lamps" in the panel Lights, for this project and this
+  PC. You cannot do it, nor choose a box or type its address: say where, open the panel with `open`, and let them do it.
+  When `state` says the real lamps are ON, people stand under them: change gently, with a fade, and say what will move first.
+- The blackout of `light_desk` darkens every lamp at once. It is not an emergency stop: a moving lamp is cut at its own switch.

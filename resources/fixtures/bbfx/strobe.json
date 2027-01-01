@@ -1,0 +1,46 @@
+{
+  "id": "bbfx/strobe",
+  "maker": "BBFx",
+  "model": "Strobe",
+  "kind": "strobe",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.5, 0.32, 0.24],
+  "weight": 7.6,
+  "watts": 1500,
+  "beam": {"angle": [120, 120], "softness": 0.95, "lens": 0.12, "lumens": 40000, "temperature": 5600},
+  "body": {
+    "base": "stage_strobe_base.mesh",
+    "yoke": "stage_strobe_yoke.mesh",
+    "head": "stage_strobe_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.2,
+    "lens_drop": 0.07
+  },
+  "modes": [
+    {
+      "name": "4 channels",
+      "channels": [
+        "dimmer",
+        {
+          "does": "strobe",
+          "label": "Rate",
+          "ranges": [{"dmx": [0, 5], "is": "open"}, {"dmx": [6, 255], "is": "flashes", "value": [0.5, 25]}]
+        },
+        {"does": "effect", "label": "Flash length"},
+        {"does": "effect", "label": "Pattern"}
+      ]
+    },
+    {
+      "name": "2 channels",
+      "channels": [
+        "dimmer",
+        {
+          "does": "strobe",
+          "label": "Rate",
+          "ranges": [{"dmx": [0, 5], "is": "open"}, {"dmx": [6, 255], "is": "flashes", "value": [0.5, 25]}]
+        }
+      ]
+    },
+    {"name": "1 channel", "channels": ["dimmer"]}
+  ]
+}

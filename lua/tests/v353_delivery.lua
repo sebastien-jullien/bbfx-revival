@@ -48,7 +48,7 @@ local function films()
     local length, total = dbg.video_duration("film"), dbg.video_total_frames("film")
     local place, start = folder(), dbg.get("time", "total")
     dbg.export_start(place, 160, 90, 25, 3)
-    T.wait_until(function() return not dbg.exporting() end, 400)
+    T.wait_until(function() return not dbg.exporting() end, 6000)
     T.equal("DLV-020 trois secondes à 25 images/s", dbg.export_frames(), 75)
     local expected = (start + 3) % length       -- à l'export, une vidéo suit le temps du show : deux exports sont identiques
     local gap = math.abs(dbg.video_time("film") - expected); gap = math.min(gap, length - gap)

@@ -1,6 +1,7 @@
 # Recette de vcpkg (commit ff8f729), dont seule l'empreinte change. L'auteur a réécrit l'historique de son dépôt :
 # l'archive de la version 0.3.6 porte un autre numéro de commit, et vcpkg la refusait. Les 40 fichiers sont les mêmes.
-# À retirer, avec vcpkg-configuration.json, quand `builtin-baseline` passera à une version de vcpkg plus récente.
+# À retirer, ce dossier seulement (vcpkg-configuration.json sert aussi à sol2 et au triplet Linux), quand
+# `builtin-baseline` passera à une version de vcpkg plus récente.
 vcpkg_from_github(
     OUT_SOURCE_PATH SOURCE_PATH
     REPO kuba--/zip

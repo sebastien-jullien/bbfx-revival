@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -182,7 +183,6 @@ void WorldNode::reach(Ogre::SceneManager& scene) {
     if (viewport->getTarget()->requiresTextureFlipping()) for (int i = 0; i < 4; ++i) projection[1][i] = -projection[1][i];
     const Ogre::Matrix4 back = (projection * Ogre::Matrix4(camera.getViewMatrix(true))).inverse();
     const bool flat = camera.getProjectionType() == Ogre::PT_ORTHOGRAPHIC;
-    if (!flat) { mEye = camera.getDerivedPosition(); mSeen = true; }
 
     const KeptGlState kept;
     const int wide = (width + kGroup - 1) / kGroup, high = (height + kGroup - 1) / kGroup;
@@ -225,7 +225,8 @@ void WorldNode::probe() {
         gl::drawInto(mProbe);
         if (!mProbeProgram.use()) return;
         give(mProbeProgram);
-        const Ogre::Vector3 eye = mAsked.into * (mSeen ? mEye : mNode->_getDerivedPosition());
+        // La caméra du public, pas celle qu'une zone de projection vient d'emprunter. Au départ d'une partie, celle du direct d'avant ne compte pas.
+        const Ogre::Vector3 eye = mAsked.into * (std::exchange(mSeen, true) ? mScene->getCamera("MainCamera")->getDerivedPosition() : mNode->_getDerivedPosition());
         mProbeProgram.set("eyePlace", Ogre::Vector4(eye.x, eye.y, eye.z, 1.0f));
         gl::drawScreen();
         glReadBuffer(GL_COLOR_ATTACHMENT0);
@@ -240,7 +241,7 @@ void WorldNode::probe() {
                 gl::BufferData(GL_PIXEL_PACK_BUFFER, sizeof(read), nullptr, GL_STREAM_READ);
             }
             gl::BindBuffer(GL_PIXEL_PACK_BUFFER, mReader);
-            glReadPixels(0, 0, 2, 1, GL_RG, GL_FLOAT, nullptr);
+            Meter::instance().readBack(2, 1, GL_RG, GL_FLOAT);
             gl::BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
             mAge = 0;
         }

@@ -2,6 +2,8 @@
 #include "../../network/UdpServer.h"
 #include "../../osc/OscMessage.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/Language.h"
+#include "../../core/PrimitiveNodes.h"
 #include <algorithm>
 
 namespace bbfx {
@@ -21,6 +23,8 @@ OscOutputNode::OscOutputNode(const std::string& name) : AnimationNode(name) {
 }
 
 void OscOutputNode::update() {
+    // Un export ou une partie rejouée à pas fixe ne conduit pas les logiciels de la salle.
+    if (const auto* time = RootTimeNode::instance(); time && time->getFixedStep() > 0.0f) return;
     auto& ins = getInputs();
     std::array<float, 8> values;
     for (size_t i = 0; i < values.size(); ++i) values[i] = ins["value" + std::to_string(i + 1)]->getValue();
@@ -42,7 +46,9 @@ void OscOutputNode::update() {
     OscMessage msg;
     msg.address = address;
     msg.args.assign(values.begin(), values.end());
-    UdpServer::send(ip, port, msg);
+    const bool gone = UdpServer::send(ip, port, msg);
+    setErrorText(gone ? "" : trWith("Nothing leaves for {}: write an address such as 192.168.1.20", ip));
+    if (!gone) return;          // réessayé à la cadence choisie
     mSent = values;
     mSentTo = to;
 }

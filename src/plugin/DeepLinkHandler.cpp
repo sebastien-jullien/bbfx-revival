@@ -1,5 +1,6 @@
 #include "plugin/DeepLinkHandler.h"
 
+#include <cctype>
 #include <iostream>
 #include <sstream>
 #include <vector>
@@ -19,6 +20,21 @@ std::vector<std::string> split(const std::string& s, char delim) {
     while (std::getline(iss, part, delim)) if (!part.empty()) out.push_back(part);
     return out;
 }
+
+/// « %20 » redevient une espace, et ainsi de suite.
+std::string decoded(const std::string& part) {
+    std::string out;
+    for (std::size_t i = 0; i < part.size(); ++i) {
+        const auto digit = [&](std::size_t at) { return at < part.size() && std::isxdigit(static_cast<unsigned char>(part[at])) != 0; };
+        if (part[i] == '%' && digit(i + 1) && digit(i + 2)) {
+            out += static_cast<char>(std::stoi(part.substr(i + 1, 2), nullptr, 16));
+            i += 2;
+        } else {
+            out += part[i];
+        }
+    }
+    return out;
+}
 } // anonymous
 
 DeepLinkHandler::Action DeepLinkHandler::parse(const std::string& url) {
@@ -28,10 +44,13 @@ DeepLinkHandler::Action DeepLinkHandler::parse(const std::string& url) {
     const std::string prefix = "bbfx://";
     if (url.rfind(prefix, 0) != 0) return a;
 
+    // Ce qui suit « ? » ou « # » est ajouté par les sites qui suivent leurs liens.
     std::string rest = url.substr(prefix.size());
+    rest = rest.substr(0, rest.find_first_of("?#"));
     // Split into at most 3 segments: action / pluginId / optional-extra.
     auto parts = split(rest, '/');
     if (parts.empty()) return a;
+    for (auto& part : parts) part = decoded(part);      // après le découpage : « %2F » ne crée pas une partie de plus
 
     const std::string& kind = parts[0];
     if (kind == "install" && parts.size() >= 2) {

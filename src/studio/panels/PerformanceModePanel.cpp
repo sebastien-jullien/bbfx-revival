@@ -4,7 +4,10 @@
 #include "../ShownNames.h"
 #include <format>
 #include "../ResourceEnumerator.h"
+#include "../ToastSystem.h"
 #include "../Debugger.h"
+#include "../LightLooks.h"
+#include "../LightRig.h"
 #include "../PresetLoader.h"
 #include "../StudioEngine.h"
 #include "../commands/CommandManager.h"
@@ -42,46 +45,35 @@
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <tuple>
 #include <utility>
 
 namespace bbfx {
 
-/// Generate a human-readable auto-label for a trigger action (max ~10 chars)
+/// Étiquette d'office d'un pad. Le pad la coupe à sa largeur, à la lettre entière.
 static std::string autoLabel(const std::string& action) {
     if (action.empty()) return "+";
-    auto cp = action.find(':');
-    if (cp == std::string::npos) return action.substr(0, 10);
-    std::string prefix = action.substr(0, cp);
-    std::string target = action.substr(cp + 1);
-    if (prefix == "enable") {
-        std::string l = trWith("En {}", target);
-        return l.size() > 10 ? l.substr(0, 9) + "." : l;
+    if (action == "blackout") return "Blackout";
+    if (action == "freeze") return "Freeze";
+    if (action == "flash") return "Flash";
+    if (auto look = LightRig::lookOf(action); !look.empty()) return look;
+    const auto colon = action.find(':');
+    if (colon == std::string::npos) return action;
+    const std::string kind = action.substr(0, colon), target = action.substr(colon + 1);
+    if (kind == "chord" || kind == "scene" || kind == "section") return target;
+    if (kind == "enable") return trWith("En {}", target);
+    if (kind == "disable") return trWith("Di {}", target);
+    if (kind == "preset") return "P:" + target;
+    if (kind == "compositor") return "C:" + target;
+    if (kind == "set_param") {
+        const auto equal = target.rfind('=');
+        const auto ref = PortRef::split(target.substr(0, equal));
+        return "S:" + (ref.port.empty() ? target : ref.port + (equal == std::string::npos ? "" : target.substr(equal)));
     }
-    if (prefix == "disable") {
-        std::string l = trWith("Di {}", target);
-        return l.size() > 10 ? l.substr(0, 9) + "." : l;
-    }
-    if (prefix == "chord") return target.size() > 10 ? target.substr(0, 9) + "." : target;
-    if (prefix == "preset") {
-        std::string l = "P:" + target;
-        return l.size() > 10 ? l.substr(0, 9) + "." : l;
-    }
-    if (prefix == "compositor") {
-        std::string l = "C:" + target;
-        return l.size() > 10 ? l.substr(0, 9) + "." : l;
-    }
-    if (prefix == "set_param") {
-        const auto eqPos = target.rfind('=');
-        const auto ref = PortRef::split(target.substr(0, eqPos));
-        if (!ref.port.empty()) {
-            const std::string l = "S:" + ref.port + (eqPos == std::string::npos ? "" : target.substr(eqPos));
-            return l.size() > 10 ? l.substr(0, 9) + "." : l;
-        }
-        return "S:" + target.substr(0, 8);
-    }
-    return action.substr(0, 10);
+    return action;
 }
 
 FaderInput PerformanceModePanel::faderInput(AnimationNode& node, const std::string& port, float value) {
@@ -174,10 +166,11 @@ void PerformanceModePanel::reset() {
     mAwaitedPresets.clear();
     mChordSnapshots.clear();
     mChordZoneSnapshots.clear();
+    mChordOrder.clear();
     mSides[0] = mSides[1] = {};
     mRestSnapshot = {};
-    mRestZoneSnapshot = {};
-    mZonesMoved = false;
+    mRestZones.clear();
+    mFadeAtRest = false;
     mCrossfadePos = 0.0f;
     mAppliedPos = -1.0f;
     mCrossfadeActive = mAutoFading = false;
@@ -247,25 +240,43 @@ void PerformanceModePanel::holdTrigger(int slot, bool pressed) {
     if (pressed) {
         auto& trig = mTriggerPages[mCurrentTriggerPage][slot];
         trig.held = trig.momentary;
-        if (!trig.held || !trig.active) clickTrigger(mCurrentTriggerPage, slot);
+        if (trig.held) press(trig, true);
+        else clickTrigger(mCurrentTriggerPage, slot);
         return;
     }
     // Le pad tenu peut être sur une page quittée depuis.
-    for (size_t page = 0; page < mTriggerPages.size(); ++page) {
-        auto& trig = mTriggerPages[page][slot];
-        if (!std::exchange(trig.held, false)) continue;
-        if (trig.active) clickTrigger(static_cast<int>(page), slot);
+    for (auto& page : mTriggerPages)
+        if (auto& trig = page[static_cast<std::size_t>(slot)]; std::exchange(trig.held, false)) press(trig, false);
+}
+
+/// Un pad « Momentary » suit l'appui. Ce qui est allumé d'ailleurs, par une prise ou par un noir d'urgence, n'est pas à lui : le
+/// lâcher n'y touche pas.
+void PerformanceModePanel::press(TriggerSlot& trig, bool pressed) {
+    if (pressed) {
+        if (trig.mine || (trig.active && !launches(trig))) return;
+        trig.active = trig.mine = true;
+        return activateTrigger(trig);
     }
+    if (!std::exchange(trig.mine, false) || !trig.active) return;
+    trig.active = false;
+    deactivateTrigger(trig);
+}
+
+void PerformanceModePanel::letGo() {
+    for (auto& page : mTriggerPages)
+        for (auto& trig : page)
+            if (trig.mine && !trig.held && trig.drawn != ImGui::GetFrameCount()) press(trig, false);
 }
 
 void PerformanceModePanel::noteItem(const char* name) { note(name, ImGui::GetItemRectMin(), ImGui::GetItemRectMax()); }
 
-void PerformanceModePanel::update(float beat) {
+void PerformanceModePanel::update(float beat, float played) {
     mCurrentBeat = beat;
     lendControls();
+    followStates();
     followAwaitedPresets();
-    advanceMacro();
-    advanceCrossfade();
+    advanceMacro(played);
+    advanceCrossfade(played);
 }
 
 void PerformanceModePanel::render(StudioEngine* engine, float beside) {
@@ -299,6 +310,11 @@ void PerformanceModePanel::render(StudioEngine* engine, float beside) {
     // Right column: trigger grid + faders
     ImGui::SameLine();
     ImGui::BeginChild("##PerfRight", {avail.x - viewW - 4, viewH}, false);
+    if (LightDeskBar::isNeeded()) {
+        mLightDesk.noted = [this](const char* name) { noteItem(name); };
+        mLightDesk.render();
+        ImGui::Separator();
+    }
     renderTriggerGrid();
     ImGui::Separator();
     renderFaders();
@@ -306,7 +322,7 @@ void PerformanceModePanel::render(StudioEngine* engine, float beside) {
     renderCrossfader();
     ImGui::Separator();
     ImGui::PushTextWrapPos(0.0f);
-    ImGui::TextDisabled(tr("1 to 9, then the row below: pads. Left, Right: choose a fader. Up, Down: move it. Tab: next pads. Space: pause."));
+    ImGui::TextDisabled(tr("F5 or Esc: back to the workspace. 1 to 9, then the row below: pads. Left, Right: choose a fader. Up, Down: move it. Tab: next pads. Space: pause."));
     ImGui::PopTextWrapPos();
     ImGui::EndChild();
 
@@ -346,26 +362,36 @@ void PerformanceModePanel::render(StudioEngine* engine, float beside) {
     ImGui::End();
 }
 
-void PerformanceModePanel::advanceMacro() {
-    if (mMacroRunner.running && mMacroRunner.currentIndex < static_cast<int>(mMacroRunner.pendingActions.size())) {
-        if (mCurrentBeat >= mMacroRunner.targetBeat) {
-            auto& action = mMacroRunner.pendingActions[mMacroRunner.currentIndex];
-            if (action.rfind("wait:", 0) == 0) {
-                float beats = std::stof(action.substr(5));
-                mMacroRunner.targetBeat = mCurrentBeat + beats;
-                mMacroRunner.currentIndex++;
-            } else {
-                const int presetId = executeTriggerAction(action);
-                const int page = mMacroRunner.page, slot = mMacroRunner.slot;
-                if (presetId && page >= 0 && page < static_cast<int>(mTriggerPages.size()) && slot >= 0)
-                    mTriggerPages[page][slot].presetInstances.push_back(presetId);
-                mMacroRunner.currentIndex++;
-            }
-        }
-        if (mMacroRunner.currentIndex >= static_cast<int>(mMacroRunner.pendingActions.size())) {
-            mMacroRunner.running = false;
+/// Battements demandés par « wait:4 » ; rien si le texte n'est pas une durée.
+static std::optional<float> waitBeats(const std::string& action) {
+    const char* const text = action.c_str() + 5;
+    char* end = nullptr;
+    const float beats = std::strtof(text, &end);
+    const bool read = end != text;
+    while (std::isspace(static_cast<unsigned char>(*end))) ++end;
+    if (!read || *end || !std::isfinite(beats) || beats < 0.0f) return std::nullopt;
+    return beats;
+}
+
+void PerformanceModePanel::advanceMacro(float played) {
+    auto& run = mMacroRunner;
+    if (!run.running) return;
+    const LightRig::Acting acting(run.by);
+    run.left -= played;
+    if (run.currentIndex < static_cast<int>(run.pendingActions.size()) && run.left <= 0.0f) {
+        // Le rang avance d'abord : une ligne qui échoue n'est pas rejouée à l'image suivante.
+        const std::string action = run.pendingActions[run.currentIndex++];
+        if (action.starts_with("wait:")) {
+            const auto beats = waitBeats(action);
+            if (!beats) ToastSystem::instance().toast(trWith("Macro: '{}' is not a number of beats", action), ToastSeverity::Warning, 5.0f);
+            run.left += beats.value_or(0.0f);
+        } else {
+            const int page = run.page, slot = run.slot;
+            if (const int preset = executeTriggerAction(action); preset && page >= 0 && page < static_cast<int>(mTriggerPages.size()) && slot >= 0)
+                mTriggerPages[page][slot].presetInstances.push_back(preset);
         }
     }
+    if (run.currentIndex >= static_cast<int>(run.pendingActions.size())) run.running = false;
 }
 
 void PerformanceModePanel::renderTriggerGrid() {
@@ -451,33 +477,31 @@ void PerformanceModePanel::renderTriggerGrid() {
             }
         }
 
-        std::string lbl = fitText(Language::instance().partName(trig.label), cell - 6.0f) + "###tg" + std::to_string(i);
+        // Les gestes du pupitre portent le mot de leur bouton ; les autres, celui d'une partie ou d'un nom à soi.
+        const bool named = isLight(trig) && trig.action.find(':') == std::string::npos && trig.label == autoLabel(trig.action);
+        std::string lbl = fitText(named ? tr(trig.label.c_str()) : Language::instance().partName(trig.label), cell - 6.0f) + "###tg" + std::to_string(i);
+        const bool look = isLight(trig) && trig.action.starts_with("look:");
+        if (look) ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0.5f, 1.0f});        // le nom sous la vignette
         ImGui::Button(lbl.c_str(), {cell, 48});
         noteItem("pad");
+        if (look) {
+            ImGui::PopStyleVar();
+            const ImVec2 from = ImGui::GetItemRectMin(), to = ImGui::GetItemRectMax();
+            LightDeskBar::drawLook(*ImGui::GetWindowDrawList(), {from.x + 3.0f, from.y + 3.0f}, {to.x - 3.0f, to.y - ImGui::GetTextLineHeight() - 4.0f}, LightRig::lookOf(trig.action));
+        }
         // Tooltip with full action description
-        if (ImGui::IsItemHovered() && !trig.action.empty()) {
-            ImGui::SetTooltip("%s", trig.action.c_str());
+        if (ImGui::IsItemHovered() && !(trig.action.empty() && trig.macroActions.empty())) {
+            std::string does = trig.macroActions.empty() ? trig.action : std::string();
+            for (const auto& line : trig.macroActions) does += (does.empty() ? "" : "\n") + line;
+            ImGui::SetTooltip("%s", does.c_str());
         }
         if (trig.momentary) {
             // Momentary: active while button held
-            bool pressed = ImGui::IsItemActive() || trig.held;
-            if (pressed && !trig.active) {
-                trig.active = true;
-                activateTrigger(trig);
-            } else if (!pressed && trig.active) {
-                trig.active = false;
-                deactivateTrigger(trig);
-            }
+            trig.drawn = ImGui::GetFrameCount();
+            press(trig, ImGui::IsItemActive() || trig.held);
         } else {
             // Toggle: flip on click
-            if (ImGui::IsItemClicked()) {
-                trig.active = !trig.active;
-                if (trig.active) {
-                    activateTrigger(trig);
-                } else {
-                    deactivateTrigger(trig);
-                }
-            }
+            if (ImGui::IsItemClicked()) strike(trig);
         }
         ImGui::PopStyleColor();
 
@@ -492,8 +516,8 @@ void PerformanceModePanel::renderTriggerGrid() {
                 if (ImGui::BeginMenu(trLabel("Enable Node"))) {
                     for (auto& name : animator->getVisibleNodeNames()) {
                         if (ImGui::MenuItem(name.c_str())) {
-                            trig.action = "enable:" + name;
-                            trig.label = autoLabel(trig.action);
+                            const std::string action = "enable:" + name;
+                            give(trig, action, autoLabel(action));
                         }
                     }
                     ImGui::EndMenu();
@@ -501,8 +525,8 @@ void PerformanceModePanel::renderTriggerGrid() {
                 if (ImGui::BeginMenu(trLabel("Disable Node"))) {
                     for (auto& name : animator->getVisibleNodeNames()) {
                         if (ImGui::MenuItem(name.c_str())) {
-                            trig.action = "disable:" + name;
-                            trig.label = autoLabel(trig.action);
+                            const std::string action = "disable:" + name;
+                            give(trig, action, autoLabel(action));
                         }
                     }
                     ImGui::EndMenu();
@@ -513,8 +537,8 @@ void PerformanceModePanel::renderTriggerGrid() {
                         auto* node = animator->getRegisteredNode(name);
                         if (dynamic_cast<PostProcessNode*>(node)) {
                             if (ImGui::MenuItem(name.c_str())) {
-                                trig.action = "compositor:" + name;
-                                trig.label = autoLabel(trig.action);
+                                const std::string action = "compositor:" + name;
+                                give(trig, action, autoLabel(action));
                             }
                         }
                     }
@@ -526,8 +550,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                         if (!SceneNode::find(name)) continue;
                         any = true;
                         if (ImGui::MenuItem(name.c_str())) {
-                            trig.action = "scene:" + name;
-                            trig.label = name;
+                            give(trig, "scene:" + name, name);
                         }
                     }
                     if (!any) ImGui::TextDisabled(tr("(this project has no scene)"));
@@ -536,8 +559,7 @@ void PerformanceModePanel::renderTriggerGrid() {
                 if (ImGui::BeginMenu(trLabel("Go to Section"))) {
                     for (const auto& section : Score::instance().sections)
                         if (ImGui::MenuItem(Language::instance().partLabel(section.name).c_str())) {
-                            trig.action = "section:" + section.name;
-                            trig.label = section.name;
+                            give(trig, "section:" + section.name, section.name);
                         }
                     if (Score::instance().sections.empty()) ImGui::TextDisabled(tr("(the score is empty)"));
                     ImGui::EndMenu();
@@ -552,27 +574,18 @@ void PerformanceModePanel::renderTriggerGrid() {
                                 ImGui::PushID((nodeName + "." + portName).c_str());
                                 const auto shown = Language::instance().portName(node->getTypeName(), portName);
                                 if (ImGui::BeginMenu(std::format("{} = {:.2f}###{}", shown, port->getValue(), portName).c_str())) {
-                                    // Use per-port static map to retain user edits across frames
-                                    static PortValues editValues;
-                                    // Safety cap: clear stale entries if map grows too large
-                                    if (editValues.size() > 64) editValues.clear();
-                                    const PortRef key{nodeName, portName};
-                                    if (editValues.find(key) == editValues.end()) {
-                                        editValues[key] = port->getValue();
-                                    }
+                                    static float edited = 0.0f;
+                                    if (ImGui::IsWindowAppearing()) edited = port->getValue();
                                     ImGui::SetNextItemWidth(100);
-                                    ImGui::InputFloat(trLabel("Value"), &editValues[key]);
+                                    ImGui::InputFloat(trLabel("Value"), &edited);
                                     if (ImGui::Button(trLabel("Assign"))) {
-                                        char valBuf[32];
-                                        snprintf(valBuf, sizeof(valBuf), "%.4g", editValues[key]);
-                                        trig.action = "set_param:" + nodeName + "." + portName + "=" + valBuf;
-                                        trig.label = autoLabel(trig.action);
-                                        editValues.erase(key);
+                                        const std::string action = "set_param:" + nodeName + "." + portName + "=" + std::format("{}", edited);     // en entier
+                                        give(trig, action, autoLabel(action));
                                         ImGui::CloseCurrentPopup();
                                     }
                                     ImGui::SameLine();
                                     if (ImGui::Button(trLabel("Reset"))) {
-                                        editValues[key] = port->getValue();
+                                        edited = port->getValue();
                                     }
                                     ImGui::EndMenu();
                                 }
@@ -585,12 +598,13 @@ void PerformanceModePanel::renderTriggerGrid() {
                 }
             }
             chordMenu(trig);
+            lightMenu(trig);
             // Load Preset sub-menu
             if (ImGui::BeginMenu(trLabel("Load Preset"))) {
                 for (const auto& name : ResourceEnumerator::listPresets()) {
                     if (ImGui::MenuItem(name.c_str())) {
-                        trig.action = "preset:" + name;
-                        trig.label = autoLabel(trig.action);
+                        const std::string action = "preset:" + name;
+                        give(trig, action, autoLabel(action));
                     }
                 }
                 ImGui::EndMenu();
@@ -612,14 +626,16 @@ void PerformanceModePanel::renderTriggerGrid() {
                     if (ImGui::SmallButton("X##del")) {
                         trig.macroActions.erase(trig.macroActions.begin() + mi);
                         mi--;
+                        if (trig.macroActions.empty()) trig.label = autoLabel(trig.action);
                     }
                     ImGui::PopID();
                 }
                 if (ImGui::SmallButton(trLabel("+ Add Action"))) {
+                    if (trig.macroActions.empty()) give(trig, trig.action, trig.label);      // le pad rend d'abord ce qu'il tenait
                     trig.macroActions.push_back("enable:");
                 }
                 ImGui::Separator();
-                ImGui::TextDisabled(tr("Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:"));
+                ImGui::TextDisabled(tr("Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: look: blackout freeze flash wait:"));
                 if (!trig.macroActions.empty()) {
                     trig.label = "M:" + std::to_string(trig.macroActions.size());
                 }
@@ -677,10 +693,7 @@ void PerformanceModePanel::renderTriggerGrid() {
             ImGui::SliderFloat(trLabel("Hue"), &trig.hue, 0.0f, 1.0f);
             ImGui::Checkbox(trLabel("Momentary"), &trig.momentary);
             if (ImGui::MenuItem(trLabel("Clear"))) {
-                trig.action.clear();
-                trig.macroActions.clear();
-                trig.label = "+";
-                trig.active = false;
+                give(trig, "", "+");
             }
             ImGui::EndPopup();
         }
@@ -748,10 +761,8 @@ void PerformanceModePanel::renderFaders() {
             if (animator && ImGui::BeginMenu(trLabel("Quick Assign"))) {
                 for (const auto& nodeName : animator->getVisibleNodeNames()) {
                     for (const auto& input : mainInputs(*animator->getRegisteredNode(nodeName))) {
-                        char menuLabel[160];
-                        std::snprintf(menuLabel, sizeof(menuLabel), "%s / %s (%.1f-%.1f)",
-                                      nodeName.c_str(), input.port.c_str(), input.min, input.max);
-                        if (ImGui::MenuItem(menuLabel)) assign(slot, nodeName, input);
+                        const auto shown = std::format("{} / {} ({:.1f}-{:.1f})###{}.{}", nodeName, shownPort(nodeName, input.port), input.min, input.max, nodeName, input.port);
+                        if (ImGui::MenuItem(shown.c_str())) assign(slot, nodeName, input);
                     }
                 }
                 ImGui::EndMenu();
@@ -782,17 +793,15 @@ void PerformanceModePanel::renderFaders() {
 }
 
 void PerformanceModePanel::renderVUMeters() {
-    // Try to read bands from AudioAnalyzerNode in DAG
+    // Les huit bandes de l'analyse en cinq barres : les deux du bout seules, les autres deux par deux. Sans nœud d'analyse, elles sont vides.
     auto* animator = Animator::instance();
-    bool foundAnalyzer = false;
-    if (animator && !animator->nodesOf<AudioAnalyzerNode>().empty()) {
-        const auto* analyzerNode = animator->nodesOf<AudioAnalyzerNode>().front();
-        // Average bands into low (0-2), mid (3-5), high (6-7)
-        mBands[0] = (analyzerNode->getBand(0) + analyzerNode->getBand(1) + analyzerNode->getBand(2)) / 3.0f;
-        mBands[1] = (analyzerNode->getBand(3) + analyzerNode->getBand(4) + analyzerNode->getBand(5)) / 3.0f;
-        mBands[2] = (analyzerNode->getBand(6) + analyzerNode->getBand(7)) / 2.0f;
-        mRMS = analyzerNode->getRMS();
-        foundAnalyzer = true;
+    const bool foundAnalyzer = animator && !animator->nodesOf<AudioAnalyzerNode>().empty();
+    mBands = {};
+    if (foundAnalyzer) {
+        const auto* heard = animator->nodesOf<AudioAnalyzerNode>().front();
+        mBands[0] = heard->getBand(0);
+        for (int i = 1; i < 4; ++i) mBands[static_cast<std::size_t>(i)] = (heard->getBand(2 * i - 1) + heard->getBand(2 * i)) / 2.0f;
+        mBands[4] = heard->getBand(7);
     }
 
     if (!foundAnalyzer) {
@@ -818,22 +827,12 @@ void PerformanceModePanel::renderVUMeters() {
         IM_COL32(200,200,200,200), // Air: white
     };
 
-    // Distribute 8 bands into 5 VU groups
-    float vuBands[5] = {0};
-    if (mBands[0] > 0 || mBands[1] > 0 || mBands[2] > 0) {
-        vuBands[0] = mBands[0] * 0.7f;  // Sub (low freq emphasis)
-        vuBands[1] = mBands[0];          // Low
-        vuBands[2] = mBands[1];          // Mid
-        vuBands[3] = mBands[2];          // High
-        vuBands[4] = mBands[2] * 0.5f;  // Air (high freq tail)
-    }
-
     const float barW = 24.0f, maxH = 45.0f, step = levelStep();
     float x0 = pos.x + 10.0f;
     float yBase = pos.y + sz.y - 20.0f;
 
     for (int b = 0; b < 5; ++b) {
-        const float h = std::min(1.0f, vuBands[b]) * maxH, x = x0 + b * step;
+        const float h = std::min(1.0f, mBands[static_cast<std::size_t>(b)]) * maxH, x = x0 + b * step;
         draw->AddRectFilled({x, yBase - h}, {x + barW, yBase}, cols[b], 2.0f);
         draw->AddText({x, yBase + 2}, IM_COL32(180,180,180,200), tr(kBandNames[b]));
         note(tr("level"), {x, yBase + 2}, {x + ImGui::CalcTextSize(tr(kBandNames[b])).x, yBase + 2 + ImGui::GetTextLineHeight()});
@@ -863,13 +862,28 @@ void PerformanceModePanel::renderBPMOverlay() {
 
 // ── État de repos et PANIC ───────────────────────────────────────────────────
 
-void PerformanceModePanel::captureRest() { mRestSnapshot.capture(*Animator::instance()); }
+void PerformanceModePanel::captureRest() {
+    mRestSnapshot.capture(*Animator::instance());
+    mFadeAtRest = mCrossfadeActive;
+    mRestFade = mCrossfadePos;
+}
+
+/// Copie attendue, ou encore dans la scène : Ctrl+Z la retire sans prévenir ce panneau.
+static bool isThere(int id) {
+    const auto* copy = PresetLoader::find(id);
+    if (!copy || copy->state == PresetLoader::State::Failed) return false;
+    return copy->state == PresetLoader::State::Pending || std::ranges::any_of(copy->nodes, [id](const std::string& node) {
+        const auto* owner = PresetLoader::ownerOf(node);
+        return owner && owner->id == id && Animator::instance()->getRegisteredNode(node);
+    });
+}
 
 bool PerformanceModePanel::isLive() const {
     for (const auto& page : mTriggerPages)
         for (const auto& trig : page)
-            if (trig.active) return true;
-    return mMacroRunner.running || mZonesMoved || mCrossfadeActive || !mWheelInstances.empty() || !activeChords(mLua).empty();
+            if (trig.active && !shownState(trig)) return true;  // une scène ou une lampe à l'image n'est pas un effet en cours
+    return mMacroRunner.running || !mRestZones.empty() || std::ranges::any_of(mWheelInstances, isThere)
+        || (mCrossfadeActive && (!mFadeAtRest || mAutoFading || mCrossfadePos != mRestFade)) || !activeChords(mLua).empty();
 }
 
 std::vector<int> PerformanceModePanel::livePresets() const {
@@ -882,21 +896,28 @@ std::vector<int> PerformanceModePanel::livePresets() const {
     return ids;
 }
 
+/// La scène dont ce relevé tient la caméra ; dans un projet d'avant, celle que voit le public.
+static std::string sceneOf(const ZoneSnapshot& zones) { return zones.scene() ? *zones.scene() : SceneNode::shownName(); }
+
 PerformanceModePanel::LiveState PerformanceModePanel::liveState() const {
     LiveState state;
     state.dag.capture(*Animator::instance());
-    if (const auto s = stage()) state.zones.capture(*s.map, s.camera);
-    state.restZones = mRestZoneSnapshot;
-    state.zonesMoved = mZonesMoved;
+    for (const auto& rest : mRestZones) {
+        const std::string scene = sceneOf(rest);
+        if (const auto s = stage(scene)) state.zones.emplace_back().capture(*s.map, s.camera, scene);
+    }
+    state.restZones = mRestZones;
     for (const auto& page : mTriggerPages) {
         auto& triggers = state.triggers.emplace_back();
         for (std::size_t i = 0; i < page.size(); ++i) triggers[i] = {page[i].active, page[i].presetInstances};
     }
     state.chords = activeChords(mLua);
+    state.chordOrder = mChordOrder;
     state.wheel = mWheelInstances;
     std::copy(std::begin(mSides), std::end(mSides), std::begin(state.sides));
     state.crossfade = mCrossfadePos;
     state.crossfadeActive = mCrossfadeActive;
+    state.fadeAtRest = mFadeAtRest;
     return state;
 }
 
@@ -914,24 +935,26 @@ void PerformanceModePanel::backToRest() {
             trig.presetInstances.clear();
         }
     setActiveChords(mLua, {});
+    mChordOrder.clear();
     applyValues(mRestSnapshot.getData());   // vide tant qu'aucune scène n'est chargée : rien ne bouge
     restZones();
 }
 
 void PerformanceModePanel::restore(const LiveState& before) {
     applyValues(before.dag.getData());
-    if (before.zonesMoved)
-        if (const auto s = stage()) ZoneSnapshot::apply(before.zones, before.zones, 0.0f, *s.map, *s.outputs, s.camera);
-    mRestZoneSnapshot = before.restZones;
-    mZonesMoved = before.zonesMoved;
+    for (const auto& zones : before.zones)
+        if (const auto s = stage(sceneOf(zones))) ZoneSnapshot::apply(zones, zones, 0.0f, *s.map, *s.outputs, s.camera);
+    mRestZones = before.restZones;
     for (std::size_t p = 0; p < std::min(mTriggerPages.size(), before.triggers.size()); ++p)
         for (std::size_t i = 0; i < mTriggerPages[p].size(); ++i)
             std::tie(mTriggerPages[p][i].active, mTriggerPages[p][i].presetInstances) = before.triggers[p][i];
     setActiveChords(mLua, before.chords);
+    mChordOrder = before.chordOrder;
     mWheelInstances = before.wheel;
     std::copy(std::begin(before.sides), std::end(before.sides), std::begin(mSides));
     mCrossfadePos = mAppliedPos = before.crossfade;
     mCrossfadeActive = before.crossfadeActive;
+    mFadeAtRest = before.fadeAtRest;
 }
 
 std::unique_ptr<CompoundCommand> PerformanceModePanel::panicCommand(const std::string& title) {
@@ -960,25 +983,40 @@ void PerformanceModePanel::renderPanicButton() {
 
 // ── Surfaces déplacées par le spectacle ──────────────────────────────────────
 
-PerformanceModePanel::Stage PerformanceModePanel::stage() const {
+PerformanceModePanel::Stage PerformanceModePanel::stage(const std::string& scene) const {
     auto* outputs = mCurrentEngine ? mCurrentEngine->getOutputManager() : nullptr;
     if (!outputs || !outputs->getSurfaceMap()) return {};
-    auto* scene = mCurrentEngine->getSceneManager();
-    return {outputs->getSurfaceMap(), outputs, scene->hasCamera("MainCamera") ? scene->getCamera("MainCamera") : nullptr};
+    if (scene.empty()) return {outputs->getSurfaceMap(), outputs, mCurrentEngine->getSceneManager()->getCamera("MainCamera")};
+    const auto* node = SceneNode::find(scene);      // partie depuis : les zones bougent encore, pas de caméra
+    return {outputs->getSurfaceMap(), outputs, node && node->getScenery() ? node->getScenery()->getCamera() : nullptr};
+}
+
+const ZoneSnapshot& PerformanceModePanel::restOf(const std::string& scene) {
+    for (const auto& rest : mRestZones)
+        if (rest.scene() == scene) return rest;
+    auto& rest = mRestZones.emplace_back();
+    if (const auto s = stage(scene)) rest.capture(*s.map, s.camera, scene);
+    return rest;
 }
 
 void PerformanceModePanel::moveZones(const ZoneSnapshot& a, const ZoneSnapshot& b, float t) {
-    const auto s = stage();
+    const std::string from = sceneOf(a), to = sceneOf(b);
+    const auto s = stage(to);
     if (!s) return;
-    if (!mZonesMoved) mRestZoneSnapshot.capture(*s.map, s.camera);
-    mZonesMoved = true;
-    ZoneSnapshot::apply(a, b, t, *s.map, *s.outputs, s.camera);
+    restOf(to);
+    if (from == to || t >= 1.0f) return ZoneSnapshot::apply(a, b, t, *s.map, *s.outputs, s.camera);
+    // Deux scènes : chaque caméra prend la place relevée pour elle, seules les zones se mélangent.
+    restOf(from);
+    ZoneSnapshot::apply(a, a, 0.0f, *s.map, *s.outputs, stage(from).camera);
+    ZoneSnapshot::apply(b, b, 1.0f, *s.map, *s.outputs, s.camera);
+    ZoneSnapshot::apply(a, b, t, *s.map, *s.outputs, nullptr);
 }
 
 void PerformanceModePanel::restZones() {
-    if (!mZonesMoved) return;
-    if (const auto s = stage()) ZoneSnapshot::apply(mRestZoneSnapshot, mRestZoneSnapshot, 0.0f, *s.map, *s.outputs, s.camera);
-    mZonesMoved = false;
+    // Le premier relevé est le vrai repos des zones : il passe en dernier.
+    for (auto rest = mRestZones.rbegin(); rest != mRestZones.rend(); ++rest)
+        if (const auto s = stage(sceneOf(*rest))) ZoneSnapshot::apply(*rest, *rest, 0.0f, *s.map, *s.outputs, s.camera);
+    mRestZones.clear();
 }
 
 // ── Fondu A/B ────────────────────────────────────────────────────────────────
@@ -996,7 +1034,8 @@ void PerformanceModePanel::captureSide(FadeSide& side, const FadeSide& other) {
     const auto foreign = presetNodes(other.preset);
     std::erase_if(values, [&](const auto& v) { return foreign.count(v.first.node) > 0; });
     side.dag.setData(std::move(values));
-    if (const auto s = stage()) side.zones.capture(*s.map, s.camera);
+    const std::string shown = SceneNode::shownName();
+    if (const auto s = stage(shown)) side.zones.capture(*s.map, s.camera, shown);
     mAppliedPos = -1.0f;
 }
 
@@ -1014,11 +1053,12 @@ void PerformanceModePanel::loadPresetOnSide(bool sideB, const std::string& prese
     if (side.preset) Debugger::queuePresetUnload(side.preset);
     side = {};
     side.name = preset;
-    side.preset = Debugger::queuePreset(preset);
+    side.preset = Debugger::queuePresetForSelection(preset);
     mCrossfadeActive = true;
 }
 
-void PerformanceModePanel::advanceCrossfade() {
+void PerformanceModePanel::advanceCrossfade(float played) {
+    if (!mCrossfadeActive) mFadeAtRest = false;     // rallumé, il déplace de nouveau la scène
     for (int s = 0; s < 2; ++s) {
         auto& side = mSides[s];
         if (!side.preset || !side.empty()) continue;
@@ -1028,8 +1068,9 @@ void PerformanceModePanel::advanceCrossfade() {
         else side = {};     // le preset n'a pas pu se charger, un message l'a dit
     }
     if (!mCrossfadeActive || mSides[0].empty() || mSides[1].empty()) return;
-    if (mAutoFading && mCurrentBeat > mAutoStartBeat) {
-        const float progress = std::min(1.0f, (mCurrentBeat - mAutoStartBeat) / std::max(0.01f, mAutoDurationBeats));
+    if (mAutoFading && played > 0.0f) {
+        mAutoDone += played;
+        const float progress = std::min(1.0f, mAutoDone / std::max(0.01f, mAutoDurationBeats));
         mCrossfadePos = mAutoStartPos + (mAutoTargetPos - mAutoStartPos) * progress;
         if (progress >= 1.0f) mAutoFading = false;
     }
@@ -1039,7 +1080,7 @@ void PerformanceModePanel::advanceCrossfade() {
 
 void PerformanceModePanel::applyCrossfade() {
     const float t = mAppliedPos = mCrossfadePos;
-    DagSnapshot::apply(mSides[0].dag, mSides[1].dag, t, *Animator::instance());
+    DagSnapshot::apply(mSides[0].dag, mSides[1].dag, t, *Animator::instance(), isDriven);
     // Un preset d'un seul côté : ses nœuds s'allument en quittant l'autre bout, et ce qui se
     // dose (taille, transparence, lumière, débit) suit le curseur.
     static const std::set<std::string> kLevels{"scale.x", "scale.y", "scale.z", "alpha", "power", "emission_rate"};
@@ -1048,24 +1089,65 @@ void PerformanceModePanel::applyCrossfade() {
         const auto nodes = presetNodes(mSides[s].preset);
         PortValues values;
         for (const auto& [ref, value] : mSides[s].dag.getData()) {
-            if (!nodes.count(ref.node)) continue;
+            if (!nodes.count(ref.node) || (isDriven && isDriven(ref.node, ref.port))) continue;
             if (ref.port == "enabled") values[ref] = weight > 0.0f ? value : 0.0f;
             else if (value > 0.0f && kLevels.count(ref.port)) values[ref] = value * weight;
         }
         applyValues(values);
     }
-    if (!mSides[0].zones.empty() || !mSides[1].zones.empty())
-        moveZones(mSides[0].zones.empty() ? mRestZoneSnapshot : mSides[0].zones,
-                  mSides[1].zones.empty() ? mRestZoneSnapshot : mSides[1].zones, t);
+    const auto &a = mSides[0].zones, &b = mSides[1].zones;
+    if (!a.empty() || !b.empty()) moveZones(a.empty() ? restOf(sceneOf(b)) : a, b.empty() ? restOf(sceneOf(a)) : b, t);
 }
 
 void PerformanceModePanel::clickTrigger(int page, int slot) {
     if (page < 0 || page >= static_cast<int>(mTriggerPages.size()) || slot < 0
         || slot >= static_cast<int>(mTriggerPages[page].size())) return;
-    auto& trig = mTriggerPages[page][slot];
-    trig.active = !trig.active;
+    strike(mTriggerPages[page][slot]);
+}
+
+void PerformanceModePanel::strike(TriggerSlot& trig) {
+    trig.active = launches(trig) || !shownState(trig).value_or(trig.active);
     if (trig.active) activateTrigger(trig);
     else deactivateTrigger(trig);
+}
+
+bool PerformanceModePanel::launches(const TriggerSlot& trig) {
+    return trig.macroActions.empty() && (trig.action.starts_with("scene:") || trig.action.starts_with("section:"));
+}
+
+std::optional<bool> PerformanceModePanel::shownState(const TriggerSlot& trig) const {
+    if (!trig.macroActions.empty()) return std::nullopt;
+    if (LightRig::isAction(trig.action)) return LightRig::instance().isOn(trig.action);
+    const auto colon = trig.action.find(':');
+    if (colon == std::string::npos) return std::nullopt;
+    const std::string kind = trig.action.substr(0, colon), target = trig.action.substr(colon + 1);
+    if (kind == "chord") return isChordActive(chordCalled(target));
+    if (kind == "scene") {
+        const auto& shown = Stages::instance().getMix().to;
+        return shown && shown->getName() == target;
+    }
+    if (kind == "section") {
+        const auto& score = Score::instance();
+        const int playing = score.sectionAt(mCurrentBeat);
+        return playing >= 0 && score.sections[playing].name == target;
+    }
+    return std::nullopt;
+}
+
+void PerformanceModePanel::followStates() {
+    for (auto& page : mTriggerPages)
+        for (auto& trig : page)
+            if (const auto on = shownState(trig)) trig.active = *on;
+}
+
+void PerformanceModePanel::give(TriggerSlot& trig, const std::string& action, const std::string& label) {
+    const bool stays = isLight(trig) || launches(trig);
+    if (trig.active && !stays) deactivateTrigger(trig);
+    trig.active = trig.held = trig.mine = false;
+    trig.before.clear();
+    trig.macroActions.clear();
+    trig.action = action;
+    trig.label = label;
 }
 
 /// Entrée et valeur écrites par une action « set_param:nœud.entrée=valeur ».
@@ -1074,6 +1156,67 @@ static std::pair<PortRef, float> splitSetParam(const std::string& action) {
     const auto equal = action.rfind('=');
     if (!action.starts_with(kKind) || equal == std::string::npos) return {};
     return {PortRef::split(action.substr(kKind.size(), equal - kKind.size())), std::strtof(action.c_str() + equal + 1, nullptr)};
+}
+
+/// Ce qu'un pad demande au pupitre quand on l'allume, et quand on l'éteint. Un look à l'image se rappelle d'un second clic, pas
+/// quand on lâche le pad.
+static std::string lightAsked(const std::string& action, bool momentary, bool on) {
+    if (action == "blackout" || action == "freeze") return action + (on ? ":on" : ":off");
+    if (action == "flash" && momentary) return on ? "flash:on" : "flash:off";
+    return on || (!momentary && action.starts_with("look:")) ? action : std::string();
+}
+
+bool PerformanceModePanel::isLight(const TriggerSlot& trig) { return trig.macroActions.empty() && LightRig::isAction(trig.action); }
+
+int PerformanceModePanel::putOnFreePads(const std::vector<std::string>& actions) {
+    struct Place { std::size_t page, slot; std::string action; };
+    std::vector<Place> places;
+    const std::size_t from = static_cast<std::size_t>(mCurrentTriggerPage), before = mTriggerPages.size();
+    for (std::size_t p = from; places.size() < actions.size(); ++p)
+        for (std::size_t i = 0; i < 16 && places.size() < actions.size(); ++i)
+            if (p >= before || (mTriggerPages[p][i].action.empty() && mTriggerPages[p][i].macroActions.empty())) places.push_back({p, i, actions[places.size()]});
+    if (places.empty()) return mCurrentTriggerPage + 1;
+    const int shown = static_cast<int>(places.front().page);
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(tr("Actions on pads"), [this, places, shown] {
+        for (const auto& [page, slot, action] : places) {
+            if (page >= mTriggerPages.size()) mTriggerPages.resize(page + 1);
+            auto& pad = mTriggerPages[page][slot] = {};
+            pad.action = action;
+            pad.label = autoLabel(action);
+            pad.momentary = action == "flash";
+            pad.hue = action.starts_with("look:") ? 0.12f : 0.0f;
+        }
+        mCurrentTriggerPage = shown;
+    }, [this, places, from, before] {
+        for (const auto& [page, slot, action] : places)
+            if (page < mTriggerPages.size() && mTriggerPages[page][slot].action == action) mTriggerPages[page][slot] = {};      // un pad refait depuis garde son action
+        const auto isFree = [](const auto& page) { return std::ranges::all_of(page, [](const TriggerSlot& pad) { return pad.action.empty() && pad.macroActions.empty(); }); };
+        while (mTriggerPages.size() > std::max<std::size_t>(before, 1) && isFree(mTriggerPages.back())) mTriggerPages.pop_back();
+        mCurrentTriggerPage = static_cast<int>(std::min(from, mTriggerPages.size() - 1));
+    }));
+    return shown + 1;
+}
+
+bool PerformanceModePanel::isOnPad(const std::string& action) const {
+    return std::ranges::any_of(mTriggerPages, [&](const auto& page) {
+        return std::ranges::any_of(page, [&](const TriggerSlot& trig) { return trig.action == action || std::ranges::find(trig.macroActions, action) != trig.macroActions.end(); });
+    });
+}
+
+void PerformanceModePanel::lightMenu(TriggerSlot& trig) {
+    if (!ImGui::BeginMenu(trLabel("Lights"))) return;
+    const auto choose = [&](const std::string& action) {
+        give(trig, action, autoLabel(action));
+        trig.momentary = action == "flash";         // l'éclat dure le temps de l'appui
+    };
+    for (const auto& name : LightLooks::instance().names())
+        if (ImGui::MenuItem((trWith("Look {}", Language::instance().partName(name)) + "###look:" + name).c_str())) choose("look:" + name);
+    if (LightLooks::instance().names().empty()) ImGui::TextDisabled("%s", tr("(no look kept yet)"));
+    ImGui::Separator();
+    if (ImGui::MenuItem(trLabel("Blackout"))) choose("blackout");
+    if (ImGui::MenuItem(trLabel("Freeze"))) choose("freeze");
+    if (ImGui::MenuItem(trLabel("Flash"))) choose("flash");
+    ImGui::EndMenu();
 }
 
 void PerformanceModePanel::activateTrigger(TriggerSlot& trig) {
@@ -1087,6 +1230,10 @@ void PerformanceModePanel::activateTrigger(TriggerSlot& trig) {
         mMacroRunner.start(trig.macroActions, page, slot);
         return;
     }
+    if (LightRig::isAction(trig.action)) {
+        LightRig::instance().byHand(lightAsked(trig.action, trig.momentary, true));
+        return;
+    }
     if (const auto [ref, value] = splitSetParam(trig.action); const auto* port = findInput(ref))
         trig.before = {{ref, port->getValue()}};
     if (const int presetId = executeTriggerAction(trig.action)) trig.presetInstances.push_back(presetId);
@@ -1098,6 +1245,17 @@ void PerformanceModePanel::deactivateTrigger(TriggerSlot& trig) {
     for (int id : trig.presetInstances) Debugger::queuePresetUnload(id);
     trig.presetInstances.clear();
     applyValues(std::exchange(trig.before, {}));
+    if (!trig.macroActions.empty()) {
+        // L'action d'avant la macro ne la regarde pas ; ce qu'il reste de la macro ne part plus.
+        const auto& run = mMacroRunner;
+        if (run.running && run.page >= 0 && run.page < static_cast<int>(mTriggerPages.size()) && &mTriggerPages[run.page][run.slot] == &trig) mMacroRunner.cancel();
+        return;
+    }
+
+    if (isLight(trig)) {
+        if (const auto asked = lightAsked(trig.action, trig.momentary, false); !asked.empty()) LightRig::instance().byHand(asked);
+        return;
+    }
 
     std::string prefix, target;
     auto cp = trig.action.find(':');
@@ -1143,9 +1301,50 @@ void PerformanceModePanel::renameChord(const std::string& from, const std::strin
     };
     move(mChordSnapshots);
     move(mChordZoneSnapshots);
+    // Une macro peut employer le nom lu à l'écran.
+    const auto follow = [&](std::string& action) {
+        if (!action.starts_with("chord:")) return false;
+        const auto called = action.substr(6);
+        if (called != from && chordCalled(called) != from) return false;
+        action = "chord:" + to;
+        return true;
+    };
     for (auto& page : mTriggerPages)
-        for (auto& trigger : page)
-            if (trigger.action == "chord:" + from) trigger.action = "chord:" + to;
+        for (auto& trigger : page) {
+            const auto before = trigger.action, shown = trigger.label;
+            if (follow(trigger.action) && (shown == from || shown == autoLabel(before) || Language::instance().partCalled(shown) == from)) trigger.label = to;
+            for (auto& action : trigger.macroActions) follow(action);
+        }
+    for (auto& action : mMacroRunner.pendingActions) follow(action);
+    std::ranges::replace(mChordOrder, from, to);
+    if (auto lit = activeChords(mLua); std::ranges::find(lit, from) != lit.end()) {
+        std::ranges::replace(lit, from, to);
+        setActiveChords(mLua, lit);
+    }
+}
+
+void PerformanceModePanel::renameSection(const std::string& from, const std::string& to) {
+    const auto follow = [&](std::string& action) {
+        if (action != "section:" + from) return false;
+        action = "section:" + to;
+        return true;
+    };
+    for (auto& page : mTriggerPages)
+        for (auto& trigger : page) {
+            if (follow(trigger.action) && trigger.label == from) trigger.label = to;
+            for (auto& action : trigger.macroActions) follow(action);
+        }
+    for (auto& action : mMacroRunner.pendingActions) follow(action);
+}
+
+void PerformanceModePanel::renameLook(const std::string& from, const std::string& to) {
+    for (auto& page : mTriggerPages)
+        for (auto& trigger : page) {
+            const auto before = trigger.action;
+            LightRig::renameInAction(trigger.action, from, to);
+            if (trigger.action != before && trigger.label == autoLabel(before)) trigger.label = autoLabel(trigger.action);
+            for (auto& action : trigger.macroActions) LightRig::renameInAction(action, from, to);
+        }
 }
 
 void PerformanceModePanel::renameNode(const std::string& from, const std::string& to) {
@@ -1154,18 +1353,42 @@ void PerformanceModePanel::renameNode(const std::string& from, const std::string
     const auto follow = [&](std::string& action) { renameNodeInAction(action, from, to); };
     for (auto& page : mTriggerPages)
         for (auto& trigger : page) {
+            const auto before = trigger.action, shown = trigger.label;
             follow(trigger.action);
+            if (trigger.action != before && shown == from) trigger.label = to;
+            else if (trigger.action != before && shown == autoLabel(before)) trigger.label = autoLabel(trigger.action);
             bbfx::renameNode(trigger.before, from, to);
             for (auto& action : trigger.macroActions) follow(action);
         }
     for (auto& action : mMacroRunner.pendingActions) follow(action);
     mRestSnapshot.renameNode(from, to);
     for (auto& [chord, snapshot] : mChordSnapshots) snapshot.renameNode(from, to);
-    for (auto& side : mSides) side.dag.renameNode(from, to);
+    for (auto& side : mSides) {
+        side.dag.renameNode(from, to);
+        side.zones.renameScene(from, to);
+    }
+    for (auto& [chord, zones] : mChordZoneSnapshots) zones.renameScene(from, to);
+    for (auto& rest : mRestZones) rest.renameScene(from, to);
+}
+
+/// Un accord s'éteint : ce qu'il tenait va au repos, puis les accords encore allumés reprennent, dans l'ordre où ils sont venus.
+void PerformanceModePanel::leaveChord(const std::string& name) {
+    const bool values = hasChordSnapshot(name), zones = hasChordZoneSnapshot(name);
+    if (values && !mRestSnapshot.empty()) DagSnapshot::apply(mRestSnapshot, mRestSnapshot, 0.0f, *Animator::instance());
+    if (zones) restZones();
+    for (const auto& other : mChordOrder) {
+        if (!isChordActive(other)) continue;
+        if (values) applyChordSnapshot(other);
+        if (zones) applyChordZoneSnapshot(other);
+    }
 }
 
 int PerformanceModePanel::executeTriggerAction(const std::string& action) {
     if (action.empty()) return 0;
+    if (LightRig::isAction(action)) {       // une étape de macro : les autres PC et une prise la reçoivent comme un pad simple
+        LightRig::instance().byHand(action);
+        return 0;
+    }
     auto colonPos = action.find(':');
     if (colonPos == std::string::npos) return 0;
     std::string prefix = action.substr(0, colonPos);
@@ -1174,27 +1397,16 @@ int PerformanceModePanel::executeTriggerAction(const std::string& action) {
     if (prefix == "chord") {
         target = chordCalled(target);       // une macro peut employer le nom lu à l'écran
         try {
-            sol::object obj = mLua["ChordSystem"];
-            if (obj.valid()) {
-                sol::table cs = obj.as<sol::table>();
-                sol::function toggleFn = cs["toggle"];
-                if (toggleFn.valid()) toggleFn(cs, target);
-
-                // Apply or restore chord snapshot if one exists
-                const bool chordActive = isChordActive(target);
-                if (hasChordSnapshot(target)) {
-                    if (chordActive) {
-                        applyChordSnapshot(target);
-                    } else {
-                        // Restore rest state
-                        auto* animator = Animator::instance();
-                        if (animator && !mRestSnapshot.empty()) {
-                            DagSnapshot::apply(mRestSnapshot, mRestSnapshot, 0.0f, *animator);
-                        }
-                    }
+            if (sol::optional<sol::table> chords = mLua["ChordSystem"]) {
+                (*chords)["toggle"](*chords, target);
+                std::erase(mChordOrder, target);
+                if (isChordActive(target)) {
+                    mChordOrder.push_back(target);
+                    applyChordSnapshot(target);
+                    applyChordZoneSnapshot(target);
+                } else {
+                    leaveChord(target);
                 }
-                if (chordActive) applyChordZoneSnapshot(target);
-                else restZones();
             }
         } catch (const std::exception& e) {
             std::cerr << "[PerfMode] Chord toggle error: " << e.what() << std::endl;
@@ -1212,6 +1424,7 @@ int PerformanceModePanel::executeTriggerAction(const std::string& action) {
     } else if (prefix == "section") {
         const auto& score = Score::instance();
         if (const int index = score.find(target); index >= 0) Transport::instance().jump(score.sections[index].start());
+        else ToastSystem::instance().toast(trWith("There is no section called {}", target), ToastSeverity::Warning);
     } else if (prefix == "preset") {
         const int id = Debugger::queuePresetForSelection(target);
         mAwaitedPresets.push_back(id);
@@ -1258,13 +1471,15 @@ void PerformanceModePanel::removeChordSnapshot(const std::string& chordName) {
 
 void PerformanceModePanel::captureChordZoneSnapshot(const std::string& chordName,
                                                      const SurfaceMap& map, const Ogre::Camera* cam) {
-    mChordZoneSnapshots[chordName].capture(map, cam);
+    mChordZoneSnapshots[chordName].capture(map, cam, SceneNode::shownName());        // la caméra donnée est celle que voit le public
     std::cout << "[PerfMode] Captured zone snapshot '" << chordName
               << "' (" << mChordZoneSnapshots[chordName].zoneCount() << " zones)" << std::endl;
 }
 
 void PerformanceModePanel::applyChordZoneSnapshot(const std::string& chordName) {
-    if (hasChordZoneSnapshot(chordName)) moveZones(mRestZoneSnapshot, mChordZoneSnapshots[chordName], 1.0f);
+    const auto kept = mChordZoneSnapshots.find(chordName);
+    // Une zone ajoutée depuis la prise reste au repos.
+    if (kept != mChordZoneSnapshots.end()) moveZones(restOf(sceneOf(kept->second)), kept->second, 1.0f);
 }
 
 void PerformanceModePanel::removeChordZoneSnapshot(const std::string& chordName) {
@@ -1306,18 +1521,18 @@ void PerformanceModePanel::renderPresetWheel() {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
-    // Draw segments
+    // Une part par preset, la première en haut. Seule, elle est tout le disque.
+    constexpr float kWhole = 2.0f * 3.14159265f;
+    const auto edge = [n](int part) { return kWhole * (static_cast<float>(part) / static_cast<float>(n) - 0.25f); };
     for (int i = 0; i < n; ++i) {
-        float angle = (2.0f * 3.14159f * i) / n - 3.14159f / 2;
-        float nextAngle = (2.0f * 3.14159f * (i + 1)) / n - 3.14159f / 2;
-
-        ImVec2 p1 = {center.x + radius * cosf(angle), center.y + radius * sinf(angle)};
-        ImVec2 p2 = {center.x + radius * cosf(nextAngle), center.y + radius * sinf(nextAngle)};
-
-        float hue = static_cast<float>(i) / n;
-        ImVec4 col = ImColor::HSV(hue, 0.6f, (i == mWheelSelection) ? 0.9f : 0.5f);
-
-        dl->AddTriangleFilled(center, p1, p2, ImGui::ColorConvertFloat4ToU32(col));
+        const ImU32 col = ImColor::HSV(static_cast<float>(i) / static_cast<float>(n), 0.6f, i == mWheelSelection ? 0.9f : 0.5f);
+        if (n == 1) {
+            dl->AddCircleFilled(center, radius, col);
+            continue;
+        }
+        dl->PathLineTo(center);
+        dl->PathArcTo(center, radius, edge(i), edge(i + 1));
+        dl->PathFillConvex(col);
     }
 
     // Center text
@@ -1379,7 +1594,7 @@ void PerformanceModePanel::crossfaderFromJson(const nlohmann::json& saved) {
             side.preset = PresetLoader::adopt(copy->value("name", ""), copy->value("nodes", std::vector<std::string>()));
     }
     mCrossfadeActive = saved.value("active", false);
-    mCrossfadePos = mAppliedPos = saved.value("position", 0.0f);    // la scène enregistrée est déjà à cette place
+    mCrossfadePos = mAppliedPos = std::clamp(saved.value("position", 0.0f), 0.0f, 1.0f);    // la scène enregistrée est déjà à cette place
 }
 
 std::vector<std::string> PerformanceModePanel::knownChords() const {
@@ -1410,8 +1625,7 @@ void PerformanceModePanel::chordMenu(TriggerSlot& trig) {
     for (const auto& known : knownChords())
         if (ImGui::MenuItem(Language::instance().partLabel(known).c_str())) chosen = known;
     if (!chosen.empty()) {
-        trig.action = "chord:" + chosen;
-        trig.label = chosen;
+        give(trig, "chord:" + chosen, chosen);
         name[0] = 0;
         ImGui::CloseCurrentPopup();
     }
@@ -1440,9 +1654,11 @@ void PerformanceModePanel::renderCrossfader() {
     // Le curseur prend ce que laissent les deux lettres et le bouton.
     const float letters = ImGui::CalcTextSize("B").x + ImGui::CalcTextSize(trLabel("Auto"), nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f + ImGui::GetStyle().ItemSpacing.x * 2.0f;
     ImGui::SetNextItemWidth(std::max(40.0f, ImGui::GetContentRegionAvail().x - letters));
-    char percent[16];
-    std::snprintf(percent, sizeof(percent), "%.0f%%%%", mCrossfadePos * 100.0f);
-    if (ImGui::SliderFloat("##crossfade", &mCrossfadePos, 0.0f, 1.0f, percent)) mAutoFading = false;
+    float percent = mCrossfadePos * 100.0f;
+    if (ImGui::SliderFloat("##crossfade", &percent, 0.0f, 100.0f, "%.0f%%", ImGuiSliderFlags_AlwaysClamp | ImGuiSliderFlags_NoRoundToFormat)) {
+        mCrossfadePos = percent / 100.0f;
+        mAutoFading = false;
+    }
     noteItem("crossfader");
     ImGui::SameLine();
 

@@ -29,7 +29,3 @@ function debug_connect(host, port)
     end
 end
 
--- REPL command
-function debug()
-    debug_connect()
-end

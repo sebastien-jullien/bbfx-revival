@@ -1,6 +1,6 @@
 # Les menus
 
-Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
+Chaque ligne du menu de BBFx 3.9.0, dans l'ordre de l'écran.
 
 ## Fichier
 
@@ -12,11 +12,12 @@ Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 | **Galerie...** | Ctrl+Maj+H | [La galerie](../demarrer/galerie.md). |
 | **Nouveau** | Ctrl+N | Projet vide. |
 | **Ouvrir...** | Ctrl+O | Ouvre un projet. |
-| **Nouveau à partir d'un modèle** | | Ouvre un des [20 modèles](modeles.md). |
-| **Ouvrir un show** | | Ouvre le projet d'un des huit [shows](../demarrer/galerie.md), pour le regarder de près ou le changer. |
+| **Nouveau à partir d'un modèle** | | Ouvre un des [23 modèles](modeles.md). |
+| **Ouvrir un show** | | Ouvre le projet d'un des onze [shows](../demarrer/galerie.md), pour le regarder de près ou le changer. |
 | **Exemples techniques** | | Ouvre un des [10 exemples techniques](demos.md). |
 | **Enregistrer** | Ctrl+S | Enregistre. |
 | **Enregistrer sous...** | | Enregistre sous un autre nom. |
+| **Récupérer le travail** | | Rouvre la [sauvegarde automatique](reglages-fichiers.md) quand BBFx s'est arrêté brusquement. Sinon, la ligne n'apparaît pas. |
 | **Projets récents** | | Les dix derniers projets. |
 | **Exporter...** | Ctrl+E | [Fait une vidéo ou des images](../guide/export.md). |
 | **Exporter en plugin** | | Transforme le travail en [plugin](../developpeurs/ecrire-plugin.md) : **Une partie du graphe...**, **Un preset de scène...** ou **Un modèle de sorties...** |
@@ -47,6 +48,8 @@ Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 | **Graphe** | F7 | [Le graphe](../guide/graphe.md) |
 | **Inspecteur** | F3 | [Les réglages d'un nœud](../guide/graphe.md#régler-un-nœud) |
 | **Timeline** | F4 | [La timeline](../guide/timeline.md) |
+| **Musique** | | [Le morceau](../guide/musique.md), son tempo et ses parties. Aussi dans **Connecter**. |
+| **Lumières** | Ctrl+Maj+D | [La régie lumière](../guide/regie-lumiere.md). Aussi dans **Connecter**. |
 | **Presets** | F6 | [Les presets](../guide/presets-modeles.md) |
 | **Console** | F2 | [La console](../guide/console.md) |
 | **Set** | | [Le panneau Set](../guide/set-editor.md) |
@@ -75,10 +78,11 @@ Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 | **Activité MIDI** | | Messages MIDI reçus. |
 | **Mapping MIDI** | | [Liaisons MIDI](../guide/midi.md#ajuster-une-liaison). |
 | **Rack d'effets** | F9 | [Allumer les nœuds](../guide/manettes.md#allumer-des-nœuds-avec-un-bouton) d'un bouton. |
+| **Lumières** | Ctrl+Maj+D | [La régie lumière](../guide/regie-lumiere.md) : appareils, adresses, pupitre et envoi. |
 | **Messages OSC** | | [Adresses OSC reçues](../guide/osc.md). |
-| **Charger un mapping** | | Charge un mapping MIDI. Il remplace toutes les liaisons MIDI du projet, sans retour possible. |
+| **Charger un mapping** | | Charge un mapping MIDI. Il remplace toutes les liaisons MIDI du projet ; **Ctrl+Z** les rend. |
 | **Enregistrer le mapping sous...** | | Enregistre les liaisons MIDI. Garde le dossier proposé, sinon **Charger un mapping** ne montrera pas le fichier. Sans liaison, rien ne s'ouvre. |
-| **Effacer toutes les liaisons** | | Efface toutes les liaisons MIDI, sans demander et sans retour possible. Celles du panneau Liaisons restent. |
+| **Effacer toutes les liaisons** | | Efface toutes les liaisons MIDI ; **Ctrl+Z** les rend. Celles du panneau Liaisons restent. |
 | **Manette...** | Ctrl+Maj+G | [La manette](../guide/manettes.md). |
 
 ## Projection
@@ -104,7 +108,7 @@ Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 | **Gérer...** | Ctrl+Maj+X | [Les plugins installés](../guide/plugins.md#gérer-ses-plugins). |
 | **Plugins en ligne...** | Ctrl+Maj+C | Les plugins en ligne. |
 | **Palette de commandes...** | Ctrl+Maj+P | [Tout chercher et lancer](../guide/plugins.md#la-palette) au clavier. |
-| **Erreurs** | Ctrl+Maj+E | Les erreurs des plugins. `(2 à voir)` : deux nouvelles, jusqu'à un clic sur **Tout marquer comme vu** dans la fenêtre. |
+| **Erreurs** | Ctrl+Maj+E | Les erreurs des plugins. `(2 à voir)` : deux nouvelles. Le compte s'efface par un clic sur **Tout marquer comme vu** dans la fenêtre, ou quand tu ouvres la fenêtre par Ctrl+Maj+E. |
 | **Dépose un .zip pour l'installer** | | Un rappel, pas un bouton : fais glisser le `.zip` d'un plugin sur la fenêtre pour [l'installer](../guide/plugins.md#installer). |
 
 ## Aide
@@ -117,7 +121,7 @@ Chaque ligne du menu de BBFx 3.8.0, dans l'ordre de l'écran.
 
 | Ligne | Raccourci | Effet |
 |---|---|---|
-| **À propos de BBFx Studio** | F1 | Version et auteurs. |
+| **À propos de BBFx Studio** | | Version et auteurs. |
 | **Raccourcis clavier** | | [Les raccourcis](raccourcis.md). |
 | **Visite guidée** | | [La visite guidée](../demarrer/galerie.md#la-visite-guidée). |
-| **Documentation** | | Cette documentation, dans une fenêtre de BBFx, avec une recherche. |
+| **Documentation** | F1 | Cette documentation, dans une fenêtre de BBFx, avec une recherche. |

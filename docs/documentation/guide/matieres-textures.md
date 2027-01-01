@@ -54,7 +54,7 @@ Un [shader](shaders.md#le-régler) passe toujours par-dessus, quel que soit l'or
 |---|---|
 | fondre deux images à travers un masque | [Mélange de textures](../reference/noeuds-effets.md#mélange-de-textures-textureblendnode) |
 | faire défiler une liste d'images au tempo | [Suite de textures](../reference/noeuds-scene.md#suite-de-textures-texturecyclenode) |
-| passer d'un couple d'images à l'autre, dans un mélange | [Set de textures](../reference/noeuds-scene.md#set-de-textures-texturesetnode) |
+| passer d'un couple d'images à l'autre, pour nourrir un mélange de textures | [Set de textures](../reference/noeuds-scene.md#set-de-textures-texturesetnode) |
 | déplacer ou tourner l'image d'une matière | [Animation de matière](../reference/noeuds-scene.md#animation-de-matière-materialanimnode) |
 | fabriquer du bruit | [Texture de bruit](../reference/noeuds-effets.md#texture-de-bruit-noisetexturenode) |
 | passer une image en gris | [Noir et blanc](../reference/noeuds-effets.md#noir-et-blanc-grayscalenode) |

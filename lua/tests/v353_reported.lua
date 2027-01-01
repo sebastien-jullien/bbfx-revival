@@ -13,6 +13,8 @@ local function vivid(thumb)
 end
 
 local function reset() dbg.new(); T.wait(4) end
+--- Rien ne sort de ce PC, sur le port que la recette donne à cet essai : un autre essai en cours a le sien.
+local function local_lamps() dbg.dmx.reach("local"); if not os.getenv("BBFX_DMX_PORT") then dbg.dmx.port(47610) end end
 local function create(type, name, params)
     dbg.create(type, name); T.wait(4)
     for param, value in pairs(params or {}) do dbg.set_param(name, param, value) end
@@ -139,9 +141,11 @@ local function signals()
     T.equal("RAP-024 un message avec une valeur déclenche une fois", fired, 1)
     bbfx.osc.listen(0)
 
-    -- Art-Net : quinze bits d'univers.
+    -- Art-Net : quinze bits d'univers. Rien ne sort de ce PC.
+    local_lamps(); bbfx.artnet.send("127.0.0.1", 300, 1, 0); dbg.light.allow(true)
     T.check("RAP-025 l'univers 300 part", bbfx.artnet.send("127.0.0.1", 300, 1, 200))
     T.check("RAP-026 l'univers 40000 est refusé", not bbfx.artnet.send("127.0.0.1", 40000, 1, 200))
+    dbg.light.allow(false)
 end
 
 -- ── Matières ────────────────────────────────────────────────────────────────
@@ -402,7 +406,9 @@ local function scripts()
     T.check("RAP-097 il se voit, puis s'éteint", shown > 20 and gap(plain, dbg.image_stats()) < 1, string.format("%.1f", shown))
     T.check("RAP-098 un effet inconnu est refusé", bbfx.compositor.enable("BBFx/Rien") == false)
 
-    if bbfx.artnet.listen() then
+    -- L'accord vaut pour les boîtiers déjà nommés quand la question est posée : le premier envoi nomme celui-ci.
+    local_lamps(); bbfx.artnet.send("127.0.0.1", 3, 10, 0); dbg.light.allow(true)
+    if T.check("RAP-099 l'écoute s'ouvre", bbfx.artnet.listen(), dbg.dmx.problem("artnet")) then
         bbfx.artnet.send("127.0.0.1", 3, 10, 200); T.wait(6); bbfx.artnet.send("127.0.0.1", 3, 11, 100); T.wait(6)
         T.wait_until(function() return bbfx.artnet.getChannels(3)[11] > 0 end, 60)
         local channels = bbfx.artnet.getChannels(3)
@@ -411,6 +417,7 @@ local function scripts()
         T.near("RAP-100 l'envoi groupé aussi", bbfx.artnet.getChannels(3)[11], 100 / 255)
         bbfx.artnet.stop()
     end
+    dbg.light.allow(false)
 
     bbfx.osc.listen(9133)
     local heard = {}
@@ -675,7 +682,8 @@ local function cameras_frame_what_they_show()
     dbg.editor_camera(false)
     create("CameraNode", "oeil", { mode = "dolly_zoom", dolly_speed = "4" }); T.wait(10)
     local low, high, near, away = 1, 0, 1e9, 0
-    for _ = 1, 110 do
+    local over = dbg.steady() + 2                                   -- plus qu'un aller, à toute cadence d'image
+    while dbg.steady() < over do
         T.wait(1)
         local size, distance = filled(), dbg.camera_node("oeil").distance
         low, high, near, away = math.min(low, size), math.max(high, size), math.min(near, distance), math.max(away, distance)

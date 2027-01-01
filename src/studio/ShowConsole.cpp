@@ -10,6 +10,7 @@
 #include "render/FirstStart.h"
 #include "ResourceEnumerator.h"
 #include "../audio/Music.h"
+#include "../core/UserPaths.h"
 #include "../audio/Sound.h"
 #include "../record/VideoImport.h"
 #include "../bindings/LuaJson.h"
@@ -93,6 +94,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     // ── Prises (REC) ──
     dbg["take_record"] = [&app](const std::string& file) { return app.getTakes().record(file); };
     dbg["take_finish"] = [&app] { app.getTakes().finishRecording(); };
+    dbg["take_break"] = [&app] { app.getTakes().refuseWriting(); };
     dbg["take_play"] = [&app](const std::string& file) { app.playTake(file); };
     dbg["take_stop"] = [&app] { app.getTakes().stop(); };
     dbg["take_tracks"] = [&app](const std::string& file) { app.takeToTracks(file); };
@@ -114,7 +116,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     dbg["gallery_open"] = [&app](bool on) { app.getShowRoom().getGallery().show(on); };
     dbg["gallery_page"] = [&app](int page) { app.getShowRoom().getGallery().show(static_cast<GalleryPanel::Page>(std::clamp(page, 1, 5) - 1)); };
     dbg["gallery_spoiled"] = [&app] { return sol::as_table(app.getShowRoom().getGallery().getPreviews().spoiled()); };
-    // { shown, page, read, shows, scenes, effects, examples, broken = { … }, staged, bare, showcase, opening, title, error, previews, guide }
+    // { shown, page, read, shows, scenes, effects, examples, templates, broken = { … }, staged, bare, showcase, opening, title, error, previews, guide }
     dbg["gallery_state"] = [&lua, &app] {
         auto& room = app.getShowRoom();
         const auto& gallery = room.getGallery();
@@ -136,6 +138,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
         out["scenes"] = list(Content::Kind::Scene);
         out["effects"] = list(Content::Kind::Effect);
         out["examples"] = list(Content::Kind::Example);
+        out["templates"] = list(Content::Kind::Template);
         out["broken"] = sol::as_table(broken);
         out["staged"] = room.isStaged();
         out["bare"] = room.isBare();
@@ -150,14 +153,17 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
             g["page"] = guide.getPage() + 1;
             g["pages"] = guide.getPageCount();
             g["done"] = guide.isDone();
+            g["title"] = guide.getShown().title;
+            g["text"] = guide.getShown().text;
+            g["panel"] = guide.getShown().panel;
             out["guide"] = g;
         }
         return out;
     };
-    // Ce que font les boutons d'une carte : `kind` = "show", "scene", "effect" ou "example".
+    // Ce que font les boutons d'une carte : `kind` = "show", "scene", "effect", "example" ou "template".
     const auto content = [&app](const std::string& kind, const std::string& key) {
         static const std::map<std::string, Content::Kind> kinds = {
-            {"show", Content::Kind::Show}, {"scene", Content::Kind::Scene}, {"effect", Content::Kind::Effect}, {"example", Content::Kind::Example}};
+            {"show", Content::Kind::Show}, {"scene", Content::Kind::Scene}, {"effect", Content::Kind::Effect}, {"example", Content::Kind::Example}, {"template", Content::Kind::Template}};
         const auto* one = app.getShowRoom().getGallery().getContents().find(kinds.at(kind), key);
         if (!one) throw std::runtime_error("no " + kind + " is called \"" + key + "\"");
         return *one;
@@ -171,6 +177,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     dbg["gallery_add"] = [&app, content](const std::string& kind, const std::string& key) { app.getShowRoom().add(content(kind, key)); };
     dbg["gallery_compose"] = [&app](const std::string& track) { app.getShowRoom().compose(track); };
     dbg["gallery_showcase"] = [&app] { app.getShowRoom().showcase(); };
+    dbg["gallery_listen"] = [&app] { app.getShowRoom().listen(); };
     dbg["gallery_tour"] = [&app](sol::optional<bool> open) {
         if (open.value_or(true)) app.getShowRoom().tour();
         else app.getShowRoom().getGuide().close();
@@ -179,7 +186,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     dbg["gallery_find"] = [&app](const std::string& text) {
         std::vector<std::string> titles;
         const auto& contents = app.getShowRoom().getGallery().getContents();
-        for (const auto kind : {Content::Kind::Show, Content::Kind::Scene, Content::Kind::Effect, Content::Kind::Example})
+        for (const auto kind : {Content::Kind::Show, Content::Kind::Scene, Content::Kind::Effect, Content::Kind::Example, Content::Kind::Template})
             for (const auto* one : contents.of(kind)) if (one->matches(text)) titles.push_back(one->title);
         return sol::as_table(titles);
     };
@@ -267,10 +274,10 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     // Le cadrage à l'image : place, direction, focale, plan qui le conduit.
     dbg["view_now"] = [&lua, &app] {
         const auto* camera = app.getEngine()->getShownCamera();
-        const auto place = camera->getDerivedPosition(), ahead = camera->getDerivedDirection(), up = camera->getDerivedUp();
+        const auto place = camera->getDerivedPosition(), ahead = camera->getDerivedDirection(), up = camera->getDerivedUp(), side = camera->getDerivedRight();
         const auto* shot = ShowCamera::instance().getShot(camera->getSceneManager());
         const auto& lens = app.getEngine()->settingOf(camera->getSceneManager()).lens;
-        return lua.create_table_with("x", place.x, "y", place.y, "z", place.z, "dx", ahead.x, "dy", ahead.y, "dz", ahead.z, "up", up.y,
+        return lua.create_table_with("x", place.x, "y", place.y, "z", place.z, "dx", ahead.x, "dy", ahead.y, "dz", ahead.z, "up", up.y, "side_x", side.x, "side_z", side.z,
                                      "lens", camera->getFOVy().valueDegrees(), "shot", shot ? shot->getName() : std::string(),
                                      "free", ShowCamera::instance().isFree(), "focus", lens.focus, "aperture", lens.aperture, "shutter", lens.motionBlur);
     };
@@ -444,9 +451,7 @@ void ShowConsole::install(sol::state& lua, StudioApp& app) {
     dbg["material_names"] = [] { ResourceEnumerator::invalidateCache(); return sol::as_table(ResourceEnumerator::listMaterials()); };   // ce que propose l'Inspecteur
     dbg["scene_save"] = [](const std::string& scene, const std::string& path) {
         if (!SceneNode::find(scene)) throw std::runtime_error("no such scene");
-        std::ofstream file(path);
-        file << captureSceneFile(scene).dump(2);
-        return file.good();
+        return UserPaths::writeWhole(path, captureSceneFile(scene).dump(2));
     };
     dbg["scene_add"] = [&app](const std::string& path) { app.addScene(path); };
     dbg["scene_show"] = [](const std::string& name, const sol::optional<int>& grid) {

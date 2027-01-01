@@ -45,6 +45,8 @@ public:
     /// Aller-retour, en secondes.
     double getRoundTrip() const { return mRoundTrip; }
     bool isSet() const { return mReady; }
+    /// Secondes depuis la dernière réponse reçue.
+    double getSilence() const;
 
     /// Heure de ce PC en secondes, celle que les deux côtés s'échangent.
     static double now();
@@ -55,7 +57,7 @@ private:
     void run(std::string address, int port, int client, std::string key);
     std::thread mThread;
     std::atomic<bool> mRunning{false}, mReady{false};
-    std::atomic<double> mOffset{0.0}, mRoundTrip{0.0};
+    std::atomic<double> mOffset{0.0}, mRoundTrip{0.0}, mAnswered{0.0};
     static std::atomic<double> sSkew;
 };
 

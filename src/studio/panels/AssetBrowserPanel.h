@@ -37,6 +37,9 @@ public:
     void render();
     /// La liste sera relue à la prochaine image.
     void refresh() { mNeedsRefresh = true; }
+    /// Ajoute ce contenu aux favoris, ou l'en retire.
+    void toggleFavorite(const AssetInfo& a);
+    const std::string& favoritesFile() const { return mFavoritesPath; }
 
     void setThumbCache(TextureThumbnailCache* cache) { mThumbCache = cache; }
 
@@ -57,6 +60,7 @@ private:
     std::size_t mShownFavorites = 0;                    // combien de favoris en tête
     std::map<std::string, int> mCounts;                 // contenus par genre
     bool mNeedsRefresh = true;
+    int mSeenVersion = 0;                               // celle des ressources à la dernière lecture
     bool mNeedsFilter = false;                          // un favori a changé
 
     // ── Categories ──────────────────────────────────────────────────────
@@ -81,7 +85,6 @@ private:
     void loadFavorites();
     void saveFavorites();
     bool isFavorite(const AssetInfo& a) const;
-    void toggleFavorite(const AssetInfo& a);
     std::string favoriteKey(const AssetInfo& a) const;
 
     // ── Rendering helpers ───────────────────────────────────────────────
@@ -99,7 +102,8 @@ private:
     char mHeritageCategoryFilter[64] = "all";
     std::map<std::string, std::vector<std::string>> mHeritageGroups;    // noms par catégorie, pour le filtre d'alors
     std::string mHeritageGroupedBy;
-    std::size_t mHeritageGrouped = 0, mHeritageHere = 0;
+    unsigned mHeritageGrouped = 0;                                      // changements du catalogue déjà vus
+    std::size_t mHeritageHere = 0;
     bool mHeritageVisible = true; // tracked for ABH-001 assertion
     size_t mHeritageRenderedCount = 0; // updated each render of the section
 

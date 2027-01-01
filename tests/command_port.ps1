@@ -12,8 +12,11 @@ function Open-Link($address = "127.0.0.1") {
 function Send($client, $text) { $bytes = $latin.GetBytes($text); $client.GetStream().Write($bytes, 0, $bytes.Length) }
 
 # Lit jusqu'à une fin de ligne, la fermeture ou le délai, large pour un PC chargé : une réponse en retard décalerait les suivantes.
-function Receive($client, $milliseconds = 20000) {
-    $stream = $client.GetStream()
+function Receive($client, $milliseconds = 20000, $stream = $null) {
+    if (-not $stream) {
+        if (-not $client.Connected) { return @{ Text = ""; Closed = $true } }
+        $stream = $client.GetStream()
+    }
     $stream.ReadTimeout = $milliseconds
     $buffer = New-Object byte[] 65536
     $text = New-Object Text.StringBuilder
@@ -37,7 +40,8 @@ function Test-Closed($client) {
 function Check($name, $ok, $detail) { if ($ok) { "PASS: $name" } else { "FAIL: $name — $detail" } }
 
 $first = Open-Link
-Send $first "1+1`n"; $answer = (Receive $first).Text.Trim()
+# Le port s'ouvre avant la préparation du premier démarrage, plus longue quand d'autres essais tournent : la première réponse l'attend.
+Send $first "1+1`n"; $answer = (Receive $first 180000).Text.Trim()
 Check "POR-001 connexion locale acceptée" ($answer -eq "--> 2") $answer
 # Lancé avec un lien bbfx:// : sa question se voit, la galerie ne la couvre pas.
 Start-Sleep -Seconds 2
@@ -77,4 +81,15 @@ Send $first ("#('" + "x" * 60000 + "')`n"); $answer = (Receive $first).Text.Trim
 Check "POR-008 ligne de 60 Kio acceptée" ($answer -eq "--> 60000") $answer
 Send $first "('y'):rep(900000)`n"; $answer = Receive $first
 Check "POR-009 longue réponse reçue en entier" ($answer.Text.Length -eq 900005) $answer.Text.Length
+# .NET dit « déconnecté » dès que ce client a fini d'écrire : son flux se prend avant.
+$half = Open-Link; $stream = $half.GetStream(); Send $half "5+5`n"; $half.Client.Shutdown([Net.Sockets.SocketShutdown]::Send)
+$answer = (Receive $half 20000 $stream).Text.Trim(); $half.Close()
+Check "POR-011 un client qui a fini d'écrire lit encore sa réponse" ($answer -eq "--> 10") $answer
+Start-Sleep -Milliseconds 300
+$flood = Open-Link; $blank = $latin.GetBytes((New-Object string ([char]10), 33554432))
+[void]$flood.GetStream().BeginWrite($blank, 0, $blank.Length, $null, $null)
+$pouring = [Diagnostics.Stopwatch]::StartNew()
+Send $first "6+6`n"; $answer = (Receive $first).Text.Trim()
+Check "POR-012 un client qui n'arrête pas d'écrire ne retient pas les autres" ($answer -eq "--> 12" -and $pouring.Elapsed.TotalSeconds -lt 2) "$answer en $($pouring.Elapsed.TotalSeconds) s"
+$flood.Close()
 Send $first "dbg.quit(0)`n"

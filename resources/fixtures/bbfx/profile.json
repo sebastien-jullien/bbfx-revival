@@ -1,0 +1,36 @@
+{
+  "id": "bbfx/profile",
+  "maker": "BBFx",
+  "model": "Profile Spot",
+  "kind": "profile",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [0.33, 0.64, 0.26],
+  "weight": 9.5,
+  "watts": 300,
+  "beam": {"angle": [15, 32], "softness": 0.06, "lens": 0.077, "lumens": 9500, "temperature": 5600},
+  "body": {
+    "base": "stage_profile_base.mesh",
+    "yoke": "stage_profile_yoke.mesh",
+    "head": "stage_profile_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.24,
+    "lens_drop": 0.398
+  },
+  "gobos": ["dots", "bars", "foliage", "stained_glass", "rays", "spiral"],
+  "modes": [
+    {
+      "name": "8 channels",
+      "channels": [
+        "dimmer 16",
+        {"does": "strobe", "ranges": [{"dmx": [0, 7], "is": "open"}, {"dmx": [8, 255], "is": "flashes", "value": [1, 20]}]},
+        "red",
+        "green",
+        "blue",
+        "white",
+        {"does": "temperature", "ranges": [{"dmx": [0, 255], "is": "value", "value": [6500, 2700]}]}
+      ]
+    },
+    {"name": "1 channel", "channels": ["dimmer"]},
+    {"name": "5 channels", "channels": ["dimmer", "red", "green", "blue", "white"]}
+  ]
+}

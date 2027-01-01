@@ -1,6 +1,7 @@
 #include "MidiDeviceManager.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <iostream>
 #include <map>
@@ -12,7 +13,7 @@ MidiDeviceManager* MidiDeviceManager::sInstance = nullptr;
 MidiDeviceManager* MidiDeviceManager::instance() { return sInstance; }
 
 MidiDeviceManager::MidiDeviceManager(std::unique_ptr<MidiDriver> driver)
-    : mDriver(std::move(driver)), mControls(16 * 128, 0.0f), mNotes(16 * 128) {
+    : mDriver(std::move(driver)), mControls(16 * 128), mNotes(16 * 128) {
     sInstance = this;
     scan();
 }
@@ -83,8 +84,11 @@ void MidiDeviceManager::scan() {
     }
     for (size_t i = 0; i < mInputs.size(); ++i) {
         auto& input = mInputs[i];
-        if (input.lost) close(input);
-        if (input.port >= 0 && input.wanted && !input.opened) open(static_cast<int>(i));
+        if (input.lost) {
+            close(input);
+            input.next = {};
+        }
+        if (input.port >= 0 && input.wanted && !input.opened && std::chrono::steady_clock::now() >= input.next) open(static_cast<int>(i));
     }
 }
 
@@ -102,6 +106,11 @@ int MidiDeviceManager::getInputDeviceId(const std::string& name) {
     return static_cast<int>(mInputs.size()) - 1;
 }
 
+int MidiDeviceManager::getOutputDeviceId(const std::string& name) const {
+    const auto it = std::find_if(mOutputs.begin(), mOutputs.end(), [&](const auto& output) { return output.name == name; });
+    return it != mOutputs.end() ? static_cast<int>(it - mOutputs.begin()) : -1;
+}
+
 void MidiDeviceManager::open(int id) {
     auto& input = mInputs[id];
     double clock = 0.0;     // le pilote ne donne que l'écart avec le message précédent
@@ -110,13 +119,14 @@ void MidiDeviceManager::open(int id) {
         MidiMessage message;
         message.deviceId = id;
         message.timestamp = clock;
+        message.arrived = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();   // et non quand l'image le lira
         message.status = bytes[0];
         message.data1 = bytes.size() > 1 ? bytes[1] : 0;
         message.data2 = bytes.size() > 2 ? bytes[2] : 0;
         receive(message);
     });
     if (input.opened) std::cout << "[MIDI] Opened input " << id << ": " << input.name << std::endl;
-    else input.wanted = false;      // refusé, souvent déjà pris par un autre programme
+    else input.next = std::chrono::steady_clock::now() + std::chrono::seconds(5);
 }
 
 void MidiDeviceManager::close(Input& input) {
@@ -172,6 +182,7 @@ void MidiDeviceManager::beginFrame() {
         std::lock_guard<std::mutex> lock(mMutex);
         mMessages.swap(mReceived);
     }
+    if (mDeaf) mMessages.clear();
     if (!mMonitor) return;
     for (const auto& m : mMessages) {
         char line[64];
@@ -185,23 +196,31 @@ void MidiDeviceManager::injectMessage(const MidiMessage& message) { receive(mess
 void MidiDeviceManager::receive(const MidiMessage& message) {
     std::lock_guard<std::mutex> lock(mMutex);
     mReceived.push_back(message);
+    if (message.type() == MidiMessage::Start || message.type() == MidiMessage::Continue) mPlaying = true;
+    else if (message.type() == MidiMessage::Stop) mPlaying = false;
     if (message.channel() == 0 || message.data1 > 127) return;
     const size_t index = (message.channel() - 1) * 128 + message.data1;
-    if (message.type() == MidiMessage::ControlChange) mControls[index] = message.data2 / 127.0f;
+    if (message.type() == MidiMessage::ControlChange) mControls[index] = {message.data2 / 127.0f, ++mControlCount};
     else if (message.isNoteOn()) mNotes[index] = {message.data2 / 127.0f, message.deviceId};
     else if (message.isNoteOff()) mNotes[index] = {};
 }
 
 float MidiDeviceManager::getLastCCValue(int channel, int cc) const {
-    if (channel < 1 || channel > 16 || cc < 0 || cc > 127) return 0.0f;
+    if (channel < 0 || channel > 16 || cc < 0 || cc > 127) return 0.0f;
     std::lock_guard<std::mutex> lock(mMutex);
-    return mControls[(channel - 1) * 128 + cc];
+    Control last;
+    for (int c = std::max(channel, 1); c <= (channel ? channel : 16); ++c)
+        if (const auto& control = mControls[static_cast<size_t>((c - 1) * 128 + cc)]; control.when > last.when) last = control;
+    return last.value;
 }
 
 float MidiDeviceManager::getNoteVelocity(int channel, int note) const {
-    if (channel < 1 || channel > 16 || note < 0 || note > 127) return 0.0f;
+    if (channel < 0 || channel > 16 || note < 0 || note > 127) return 0.0f;
     std::lock_guard<std::mutex> lock(mMutex);
-    return mNotes[(channel - 1) * 128 + note].velocity;
+    float loudest = 0.0f;
+    for (int c = std::max(channel, 1); c <= (channel ? channel : 16); ++c)
+        loudest = std::max(loudest, mNotes[static_cast<size_t>((c - 1) * 128 + note)].velocity);
+    return loudest;
 }
 
 // ── Envoi ───────────────────────────────────────────────────────────────────

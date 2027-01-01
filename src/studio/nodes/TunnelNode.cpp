@@ -133,7 +133,8 @@ TunnelNode::TunnelNode(const std::string& name, Ogre::SceneManager* scene) : Ani
 TunnelNode::~TunnelNode() { cleanup(); }
 
 void TunnelNode::restartAt(double) {
-    for (auto* pace : {&mPace, &mRoll, &mWaves, &mScroll, &mShift, &mTwists, &mSqueezes, &mRipples, &mPictures}) pace->restart();
+    for (auto* pace : {&mPace, &mRoll, &mWaves, &mScroll, &mShift, &mTwists, &mSqueezes, &mRipples, &mPictures, &mBends}) pace->restart();
+    mWay.restart();
     mSides.clear();
     mPastOf.clear();
 }
@@ -162,6 +163,7 @@ void TunnelNode::build() {
     const std::size_t sides = mAngles.size();
     auto& buffers = Ogre::HardwareBufferManager::getSingleton();
     mSection = buffers.createVertexBuffer(sizeof(Corner), sides * 4, Ogre::HBU_CPU_TO_GPU);
+    mCut = {-1, -1, 0.0f};              // un tampon neuf est à remplir
     auto& part = mBody->addPart();
     part.vertices = std::make_unique<Ogre::VertexData>();
     part.vertices->vertexCount = static_cast<Ogre::uint32>(sides * 4);
@@ -198,6 +200,14 @@ void TunnelNode::makeRoom(std::size_t pieces) {
 void TunnelNode::takeSection() {
     const int first = static_cast<int>(pick("section")), second = static_cast<int>(pick("second_section"));
     const float passage = std::clamp(in("passage"), 0.0f, 1.0f);
+    if (mCut != std::tuple(first, second, passage)) cutSection(first, second, passage);
+    const Ogre::Vector4 sections(static_cast<float>(first), static_cast<float>(second), passage, mMiddle);
+    mMatter->shape("sections", sections);
+    for (int t = 0; t < static_cast<int>(mMatter->get()->getNumTechniques()); ++t) mMatter->pass(t)->getFragmentProgramParameters()->setNamedConstant("sections", sections);
+}
+
+void TunnelNode::cutSection(int first, int second, float passage) {
+    mCut = {first, second, passage};
     const std::size_t sides = mAngles.size();
     std::vector<Ogre::Vector2> at(sides + 1, Ogre::Vector2::ZERO);
     std::vector<float> share(sides + 1, 0.0f);
@@ -240,9 +250,6 @@ void TunnelNode::takeSection() {
             corners[i * 4 + k] = {{at[point].x, at[point].y, share[point], k > 1 ? 1.0f : 0.0f}, {normal.x, normal.y, 0.0f}};
         }
     mSection->writeData(0, mSection->getSizeInBytes(), corners.data(), true);
-    mMatter->shape("sections", Ogre::Vector4(static_cast<float>(first), static_cast<float>(second), passage, mMiddle));
-    for (int t = 0; t < static_cast<int>(mMatter->get()->getNumTechniques()); ++t)
-        mMatter->pass(t)->getFragmentProgramParameters()->setNamedConstant("sections", Ogre::Vector4(static_cast<float>(first), static_cast<float>(second), passage, mMiddle));
 }
 
 /// Le côté pris à cet embranchement. Il ne change plus une fois qu'on en approche.
@@ -273,15 +280,15 @@ void TunnelNode::placeRings(double here, double beat) {
     settings.forkEvery = std::max(in("fork_every"), 0.0f) * mRing;
     settings.reach = half * mReach * widest;
     settings.unit = mRing;
-    mWay.set(settings);
-
     const double length = std::max(in("length"), 1.0f) * mRing, behind = std::max(in("behind"), 0.0f) * mRing, lead = std::clamp<double>(in("ahead") * mRing, 0.0, length);
+    settings.turned = mBends.at(here / mRing, mRing / std::max(settings.bendLength, 1.0));
+    if (mWay.set(settings, here, behind, length)) mSides.clear();
     const auto side = [this](long long fork) { return chosen(fork); };
-    if (const double every = mWay.getEvery(); every > 0.0) {
+    if (mWay.hasForks()) {
         // Le choix se fait quand le point en avant atteint l'embranchement, et tient tant qu'on le voit.
-        const auto from = static_cast<long long>(std::floor((here - behind - mWay.getForkLength()) / every)), to = static_cast<long long>(std::floor((here + lead) / every));
+        const auto from = mWay.periodOf(here - behind - mWay.getForkLength()), to = mWay.periodOf(here + lead);
         for (auto n = from; n <= to; ++n) mSides.emplace(n, chosen(n));
-        std::erase_if(mSides, [&](const auto& one) { return one.first < from || static_cast<double>(one.first) * every > here + length; });
+        std::erase_if(mSides, [&](const auto& one) { return one.first < from || mWay.entryOf(one.first) > here + length; });
     } else {
         mSides.clear();
     }
@@ -376,7 +383,7 @@ void TunnelNode::placeRings(double here, double beat) {
     give("ahead.x", place.x); give("ahead.y", place.y); give("ahead.z", place.z);
     give("turn.x", x.valueDegrees()); give("turn.y", y.valueDegrees()); give("turn.z", z.valueDegrees());
     const float forking = mWay.forking(here);
-    give("forking", forking > 0.0f ? forking * static_cast<float>(side(static_cast<long long>(std::floor(here / mWay.getEvery())))) : 0.0f);
+    give("forking", forking > 0.0f ? forking * static_cast<float>(side(mWay.periodOf(here))) : 0.0f);
 }
 
 /// Garde les dernières images d'une source, à pas réguliers : chaque anneau en montre une d'un autre moment.
@@ -387,7 +394,8 @@ void TunnelNode::keepPast(const std::string& picture, double beat) {
     if (!source) { mPastOf.clear(); return; }
     static int sCount = 0;
     if (!mPast) mPast.rebuild("TunnelPast_" + std::to_string(++sCount), kPastWide * kPastWidth, kPastHigh * kPastHeight, Ogre::PF_BYTE_RGBA, Ogre::TU_RENDERTARGET);
-    const double step = std::max(std::abs(cascade) * std::max(in("length"), 1.0f), 0.25f) / (kPastCount - 2.0);
+    // Un pas arrondi : les images gardées resservent tant que les réglages bougent peu.
+    const double needed = std::max(std::abs(cascade) * std::max(in("length"), 1.0f), 0.25f) / (kPastCount - 2.0), step = std::exp2(std::ceil(std::log2(needed) * 2.0) * 0.5);
     const auto now = static_cast<long long>(std::floor(beat / step));
     long long missing = now - mPastAt;
     if (mPastOf != picture || mPastStep != step || missing < 0 || missing > kPastCount) missing = kPastCount;      // tout est à refaire

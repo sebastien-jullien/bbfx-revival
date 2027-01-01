@@ -28,7 +28,7 @@ print("  ESC    : Quit")
 print("")
 print("Pipeline steps:")
 print("  1. Press R to start recording")
-print("  2. Move mouse/press keys during recording")
+print("  2. Press keys or move a gamepad during recording")
 print("  3. Press R again to stop")
 print("  4. Press P to replay in offline mode")
 print("  5. Press E to export PNG frames during replay")
@@ -75,7 +75,7 @@ local updateNode = bbfx.LuaAnimationNode(UID("prodDemo/"), function(self)
     -- R: toggle record
     if keyboard:wasKeyPressed(114) then
         if not recording then
-            sessionFile = record()
+            sessionFile = record(nil, { 114, 112, 101 })      -- R, P et E conduisent la démonstration
             recording = true
             print("[demo] Recording started...")
         else

@@ -1,7 +1,7 @@
 -- Une chute sans fin dans un tunnel vivant.
 local st, stage = require("show").stage("Wormhole", { about = "An endless fall through a living tunnel", colors = { "neon", "ember", "aurora", "ice" } })
 stage:add("EnvironmentNode", "inside", { surroundings = "studio_neon", strength = 0.3, ambient = { 0.006, 0.004, 0.01 } })
-stage:add("FogNode", "depth", { fog_type = "exp2", density = 0.005 })
+stage:add("FogNode", "depth", { fog_type = "exp", density = 0.005 })
 stage:add("SculptNode", "throat", { shape = "tunnel", size = 240, detail = 0.6, material = "Matter/Pearl", gradient = 0.95, glow = 2.2 })
 stage:add("RibbonNode", "comets", { path = "spiral", count = 14, size = 90, position = { 0, 0, -60 }, spread = 0.6, speed = 0.4, length = 5, width = 0.5, taper = 0.9, glow = 1.6 })
 stage:add("LightNode", "torch", { light_type = "point", position = { 0, 0, 20 }, reach = 170 })

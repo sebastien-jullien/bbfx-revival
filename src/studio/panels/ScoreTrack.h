@@ -26,9 +26,13 @@ public:
     float height() const;
     void render(const View& view);
     void reset() { mSelected = -1; mDrag.reset(); }
+    /// Fin d'image : une section glissée dont la piste n'est plus dessinée revient à sa place.
+    void letGo();
 
     /// Modifie la partition d'un seul geste annulable.
     static void edit(const std::string& title, const std::function<void(Score&)>& change);
+    /// Une section change de nom : pads, macros et actions de la timeline la suivent. Appelée aussi par l'annulation.
+    static inline std::function<void(const std::string& from, const std::string& to)> onRename;
     /// Ajoute une section de huit mesures après la dernière.
     static void append();
     /// Va à cette section à la fin de la mesure en cours, et l'annule si on le redemande.
@@ -43,6 +47,7 @@ private:
     void drawTrack(const View& view, float top) const;
     void drawSections(const View& view, float top);
     void menu();
+    void lightMenu(int index);
 
     struct Drag {
         enum class Part { Whole, Left, Right } part;
@@ -54,6 +59,7 @@ private:
     View mView;
     float mTop = 0.0f;
     int mSelected = -1;
+    int mDrawnFrame = 0;            ///< dernière image d'ImGui où la piste a été dessinée
     char mName[96] = {};
 };
 

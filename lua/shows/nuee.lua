@@ -22,7 +22,7 @@ show:add("MusicNode", "music", { kick_fall = 0.14, snare_fall = 0.18 })
 -- ── Le large ── Un seul banc, une eau noire, des rubans de lumière.
 local sea = show:scene("sea")
 sea:add("EnvironmentNode", "deep", { surroundings = "studio_rim", strength = 0.2, ambient = { 0, 0.002, 0.004 } })
-sea:add("FogNode", "water", { fog_type = "exp2", color = { 0.004, 0.02, 0.035 }, density = 0.0016, dust = 1 })
+sea:add("FogNode", "water", { fog_type = "exp", color = { 0.004, 0.02, 0.035 }, density = 0.0016, dust = 1 })
 sea:add("GpuParticleNode", "shoal", {
     count = 500000, birth = "spiral", birth_size = 120, life = 7, speed = 1.5, flow = 14, flow_size = 62, flow_speed = 0.3, swirl = 12, pull = 9, drag = 0.7,
     grain = 0.17, trail = 0.035, look = "light", color_by = "speed", color = { 0.03, 0.34, 1 }, second = { 0.6, 1, 0.85 }, glow = 0.9, opacity = 0, rotation = { 18, 0, 8 },
@@ -44,7 +44,7 @@ show:link("music.kick", "circle.punch", "inside.punch", "crown.punch")
 -- ── Les formes ── Deux nuées se relaient au masque, sans qu'on voie le passage.
 local forms = show:scene("forms")
 forms:add("EnvironmentNode", "stage", { surroundings = "studio_rim", strength = 0.25, floor = "Black Mirror", floor_height = -48, floor_size = 420, floor_mirror = 0.9 })
-forms:add("FogNode", "breath", { fog_type = "exp2", color = { 0.006, 0.02, 0.03 }, density = 0.001, dust = 1.2 })
+forms:add("FogNode", "breath", { fog_type = "exp", color = { 0.006, 0.02, 0.03 }, density = 0.001, dust = 1.2 })
 local common = { count = 260000, birth = "shape", life = 4, speed = 0.6, flow_size = 30, flow_speed = 0.5, drag = 1.1, trail = 0.02, look = "light", color_by = "speed", glow = 1.7, opacity = 0 }
 local function swarm(name, more)
     local settings = {}
@@ -72,7 +72,7 @@ show:link("music.kick", "horse_shot.punch", "mask_shot.punch", "word_shot.punch"
 -- ── La tempête ──
 local storm = show:scene("storm")
 storm:add("EnvironmentNode", "sky", { surroundings = "studio_rim", strength = 0.2, ambient = { 0.003, 0.001, 0 } })
-storm:add("FogNode", "ash", { fog_type = "exp2", color = { 0.03, 0.01, 0.006 }, density = 0.0014, dust = 1 })
+storm:add("FogNode", "ash", { fog_type = "exp", color = { 0.03, 0.01, 0.006 }, density = 0.0014, dust = 1 })
 storm:add("GpuParticleNode", "embers", {
     count = 500000, birth = "sphere", birth_size = 60, life = 3.2, speed = 6, flow = 30, flow_size = 48, flow_speed = 0.7, swirl = 34, pull = 24, blow_force = 32, drag = 0.9,
     grain = 0.17, trail = 0.05, look = "light", color_by = "speed", color = { 0.9, 0.1, 0.02 }, second = { 1, 0.62, 0.28 }, glow = 1.2, opacity = 0.75,

@@ -28,6 +28,10 @@ public:
     virtual std::shared_ptr<void> openInput(int port, Receive receive) = 0;
     virtual std::shared_ptr<Output> openOutput(int port) = 0;
 
+    /// Le nom d'un appareil, sans les numéros que le système y ajoute et qui changent d'une séance à l'autre : celui du port
+    /// sous Windows (à donner), ceux du client et du port sous Linux (« nanoKONTROL2 28:0 »).
+    static std::string steadyName(std::string name, int port = -1);
+
     /// Les appareils de la machine ; aucun si la variable BBFX_MIDI vaut « off ».
     static std::unique_ptr<MidiDriver> system();
 };

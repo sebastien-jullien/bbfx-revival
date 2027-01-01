@@ -23,7 +23,7 @@ local K = 9.6                       -- demi-taille du bâtiment : 96 unités de 
 local function street(id, walls)
     local place = show:scene(id)
     place:add("EnvironmentNode", id .. " night", { surroundings = "city_river_night", strength = 0.16, ambient = { 0.004, 0.005, 0.009 }, floor = "Wet Asphalt", floor_height = -30, floor_size = 620, floor_mirror = 0.9 })
-    place:add("FogNode", id .. " mist", { fog_type = "exp2", color = { 0.016, 0.02, 0.04 }, density = 0.0011, ground = 0.0016, ground_height = 9, dust = 1 })
+    place:add("FogNode", id .. " mist", { fog_type = "exp", color = { 0.016, 0.02, 0.04 }, density = 0.0011, ground = 0.0016, ground_height = 9, dust = 1 })
     local settings = { mesh_file = "facade_walls.mesh", scale = { K, K, K } }
     for k, v in pairs(walls) do settings[k] = v end
     place:add("SceneObjectNode", id .. " wall", settings)
@@ -48,7 +48,7 @@ lines:add("ShotNode", "arrive", { kind = "travel", from = { -56, -18, 104 }, to 
 -- ── Briques ── Le mur est un essaim de briques ; la caisse claire le descelle.
 local bricks = show:scene("bricks")
 bricks:add("EnvironmentNode", "brick night", { surroundings = "city_river_night", strength = 0.2, ambient = { 0.004, 0.005, 0.009 }, floor = "Wet Asphalt", floor_height = -30, floor_size = 620, floor_mirror = 0.9 })
-bricks:add("FogNode", "brick mist", { fog_type = "exp2", color = { 0.03, 0.018, 0.02 }, density = 0.0011, dust = 1.1 })
+bricks:add("FogNode", "brick mist", { fog_type = "exp", color = { 0.03, 0.018, 0.02 }, density = 0.0011, dust = 1.1 })
 bricks:add("SceneObjectNode", "brick frames", { mesh_file = "facade_frames.mesh", scale = { K, K, K }, material = "Matter/White Ceramic" })
 bricks:add("TheoraClipNode", "brick film", { filename = "resources/pack/video/lava.ogg", beats = 16 })
 bricks:add("SwarmNode", "brickwork", { mesh = "brick.mesh", layout = "wall", count = 1800, columns = 50, size = 100, copy_size = 2.02, copy_height = 0.8, position = { 0, 0, 5 }, order = "random", moves = "lift", sound = 0.5,
@@ -84,13 +84,13 @@ show:link("music.kick", "win_wide.punch", "win_climb.punch", "win_side.punch")
 -- ── Ouverture ── Tout le bâtiment est une image ; il se déplie en milliers de carreaux et se referme.
 local open = show:scene("open")
 open:add("EnvironmentNode", "open night", { surroundings = "city_river_night", strength = 0.1, ambient = { 0.004, 0.005, 0.009 }, floor = "Black Mirror", floor_height = -30, floor_size = 620, floor_mirror = 1 })
-open:add("FogNode", "open mist", { fog_type = "exp2", color = { 0.02, 0.02, 0.045 }, density = 0.001, dust = 1.2 })
+open:add("FogNode", "open mist", { fog_type = "exp", color = { 0.02, 0.02, 0.045 }, density = 0.001, dust = 1.2 })
 open:add("TheoraClipNode", "open film", { filename = "resources/pack/video/kaleido.ogg", beats = 16 })
 open:add("SwarmNode", "skin", { mesh = "cube.mesh", layout = "model", surface = "facade.mesh", second_layout = "sphere", count = 12000, size = 104, copy_size = 1.15, order = "centre", moves = "size", sound = 0.6, picture_place = "the swarm", screen = 1.8, material = "Matter/Matte Black" })
 show:link("open film.material_ready", "skin.material_source")
 show:curve("skin.passage", { { 44, 0, "smooth" }, { 46, 1 }, { 48, 1, "smooth" }, { 49.5, 0 }, { 54.5, 0, "ease_in" }, { 57, 1 } })
 show:drive("music.kick", "skin.burst", 12)
-show:curve("skin.spin", { { 44, 0, "smooth" }, { 49.5, 2 } })
+show:curve("skin.angle", { { 44, 0, "smooth" }, { 49.5, 2 } })
 open:add("GpuParticleNode", "confetti", { count = 120000, birth = "box", birth_size = 130, life = 5, speed = 5, flow = 12, flow_size = 40, gravity = 5, grain = 0.22, trail = 0.02, look = "light", color = { 0.45, 0.7, 1 }, second = { 1, 0.45, 0.7 }, color_by = "chance", glow = 1.2, opacity = 0.45 })
 open:add("LightRigNode", "sky rig", { layout = "circle", count = 12, position = { 0, -28, 0 }, size = 210, tilt = 168, angle = 8, reach = 420, power = 7, beam = 0.8, sweep = 26, speed = 0.25, spread = 1, color = { 0.35, 0.6, 1 }, second = { 1, 0.4, 0.7 }, gradient = 1, lamp_size = 0 })
 open:add("ShotNode", "open_front", { kind = "travel", from = { 0, 0, 118 }, to = { 0, 6, 178 }, look = { 0, 4, 0 }, lens = 46, beats = 16, punch_size = 0.05 })

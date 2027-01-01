@@ -3,8 +3,8 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 #include "../TextureShareSender.h"
+#include <memory>
 #include <string>
-#include <functional>
 
 namespace bbfx {
 
@@ -26,12 +26,13 @@ public:
 
     std::string getTypeName() const override { return "TextureShareOutputNode"; }
     void update() override;
+    void setEnabled(bool en) override;
     void cleanup() override;
 
 private:
     ParamSpec  mSpec;
     std::unique_ptr<TextureShareSender> mSender;
-    bool mWasEnabled = false;
+    std::string mAsked;                 // nom et taille déjà demandés
 };
 
 } // namespace bbfx

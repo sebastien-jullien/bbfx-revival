@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iostream>
 #include <stack>
+#include <stdexcept>
 
 #include "ManualMesh.h"
 
@@ -21,6 +22,7 @@ std::string LSystem::derive() const {
             auto it = mRules.find(c);
             if (it != mRules.end()) next += it->second;
             else                     next += c;
+            if (next.size() > 2'000'000) throw std::runtime_error("lsystem: more than two million signs at step " + std::to_string(i + 1));
         }
         cur = std::move(next);
     }

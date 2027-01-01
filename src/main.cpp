@@ -3,6 +3,7 @@
 #include "core/Animator.h"
 #include "core/CrashDump.h"
 #include "core/UserPaths.h"
+#include "light/Desk.h"
 #include "bindings/bbfx_bindings.h"
 #include "plugin/PluginManager.h"
 #include "network/HttpClient.h"
@@ -63,7 +64,10 @@ int main(int argc, char* argv[]) {
             if (arg == "--d3d11") {
                 bbfx::Engine::setRendererOverride("Direct3D11 Rendering Subsystem");
                 std::cout << "[BBFx] --d3d11: using Direct3D11 renderer" << std::endl;
-            } else if (arg[0] != '-') {
+            } else if (arg == "--dmx") {
+                bbfx::light::Desk::instance().setSending(true);
+                std::cout << "[BBFx] --dmx: sending to the real lamps" << std::endl;
+            } else if (arg[0] != '-' && scriptArg.empty()) {      // la suite est au script, dans `arg`
                 scriptArg = bbfx::UserPaths::fromCommandLine(arg);
             }
         }

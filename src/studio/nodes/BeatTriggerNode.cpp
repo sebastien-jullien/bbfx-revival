@@ -1,4 +1,5 @@
 #include "BeatTriggerNode.h"
+#include "../../core/PrimitiveNodes.h"
 #include <cmath>
 #include <algorithm>
 #include <string>
@@ -49,9 +50,19 @@ void BeatTriggerNode::update() {
         else if (s == "cycle")   mult = 0.0625f;
         else                     mult = 1.0f; // "beat"
     }
-    float subBeat = std::floor(beat * mult);
-    bool triggered = (subBeat > mLastSubBeat && mLastSubBeat >= 0.0f);
-    mLastSubBeat = subBeat;
+    const float subBeat = std::floor(beat * mult), went = beat - mLastBeat;
+    const bool first = mLastSubBeat < 0.0f || mult != mMult;
+    const bool back = !first && went < -0.25f;          // tour de boucle ou saut ; le petit recul d'une horloge du dehors n'en est pas un
+    // Revenu sur un pas de la grille, à ce qu'avance une image près : l'impulsion part dès que le temps avance.
+    const auto* time = RootTimeNode::instance();
+    const float step = std::max(2.0f * mStride, dt * (time ? time->getBPM() / 60.0f : 2.0f));
+    const bool triggered = !first && !back && ((mArrived && went > 0.0f) || subBeat > mLastSubBeat);
+    if (back) mArrived = beat * mult - subBeat <= step * mult;
+    else if (went != 0.0f) mArrived = false;
+    if (went >= 0.0f && went < 0.5f) mStride = went;
+    mLastSubBeat = first || back ? subBeat : std::max(mLastSubBeat, subBeat);
+    mLastBeat = beat;
+    mMult = mult;
 
     // Envelope: attack ramp then decay (D2 — `attack` était ignoré : saut instantané).
     // Null-checks getParam : ne pas déréférencer un param potentiellement absent

@@ -20,6 +20,14 @@
 #include "nodes/JoystickRouterNode.h"
 #include "nodes/LightNode.h"
 #include "nodes/LightRigNode.h"
+#include "nodes/FixtureNode.h"
+#include "nodes/TrussNode.h"
+#include "nodes/LightPatternNode.h"
+#include "nodes/PictureLightsNode.h"
+#include "nodes/LightGroupNode.h"
+#include "nodes/DmxInputNode.h"
+#include "nodes/DmxOutputNode.h"
+#include "nodes/DmxTapeNode.h"
 #include "nodes/MapperNode.h"
 #include "nodes/MaterialAnimNode.h"
 #include "nodes/MaterialBridgeNode.h"
@@ -91,6 +99,7 @@
 #include "../fx/WaveVertexShader.h"
 #include "../input/GamepadNode.h"
 #include "../video/TheoraClipNode.h"
+#include "../core/LuaAnimationNode.h"
 
 #include <cassert>
 #include <cstring>
@@ -122,7 +131,7 @@ void StudioApp::initNodeTypeRegistry() {
                 for (const auto& n : saved[key]) if (n.is_string()) out.push_back(n.get<std::string>());
                 return out;
             };
-            auto* node = new LuaAnimationNode(name, sol::function());
+            auto* node = new LuaAnimationNode(name, sol::main_function());
             for (const auto& port : names("inputNames", "in")) if (!node->getInputs().count(port)) node->addInput(port);
             for (const auto& port : names("outputNames", "out")) if (!node->getOutputs().count(port)) node->addOutput(port);
             if (saved.is_object() && saved.contains("source") && saved["source"].is_string()) {
@@ -279,7 +288,7 @@ void StudioApp::initNodeTypeRegistry() {
 
     reg.registerType({"AudioCaptureNode", "Audio", {0.8f, 0.3f, 0.8f, 1.0f},
         [addToAnimator](const std::string& name, sol::state& /*lua*/) -> AnimationNode* {
-            auto* node = new AudioCaptureNode(name, AudioCapture::shared());
+            auto* node = new AudioCaptureNode(name);
             addToAnimator(node);
             return node;
         }});
@@ -437,6 +446,24 @@ void StudioApp::initNodeTypeRegistry() {
             }});
     };
     registerInScene(std::type_identity<SwarmNode>{}, "SwarmNode");
+    registerInScene(std::type_identity<FixtureNode>{}, "FixtureNode");
+    registerInScene(std::type_identity<TrussNode>{}, "TrussNode");
+
+    // Lumière de scène : nœuds sans corps dans le décor.
+    const auto registerLight = [&]<class Node>(std::type_identity<Node>, const char* type) {
+        reg.registerType({type, "Light", {0.98f, 0.72f, 0.25f, 1.0f},
+            [registerInAnimator](const std::string& name, sol::state&) -> AnimationNode* {
+                auto* node = new Node(name);
+                registerInAnimator(node);
+                return node;
+            }});
+    };
+    registerLight(std::type_identity<LightPatternNode>{}, "LightPatternNode");
+    registerLight(std::type_identity<PictureLightsNode>{}, "PictureLightsNode");
+    registerLight(std::type_identity<LightGroupNode>{}, "LightGroupNode");
+    registerLight(std::type_identity<DmxInputNode>{}, "DmxInputNode");
+    registerLight(std::type_identity<DmxOutputNode>{}, "DmxOutputNode");
+    registerLight(std::type_identity<DmxTapeNode>{}, "DmxTapeNode");
     registerInScene(std::type_identity<GpuParticleNode>{}, "GpuParticleNode");
     registerInScene(std::type_identity<TextNode>{}, "TextNode");
     registerInScene(std::type_identity<RibbonNode>{}, "RibbonNode");

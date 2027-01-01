@@ -1,14 +1,20 @@
 #include "GeometryGenerator.h"
 
+#include <algorithm>
 #include <iostream>
 
 #include "ManualMesh.h"
+
+#include <OgreEntity.h>
 
 #include <OgreHardwareVertexBuffer.h>
 #include <OgreManualObject.h>
 #include <OgreMesh.h>
 #include <OgreMeshManager.h>
 #include <OgreResourceGroupManager.h>
+#include <OgreRoot.h>
+#include <OgreSceneManager.h>
+#include <OgreSceneNode.h>
 #include <OgreSubMesh.h>
 #include <OgreVertexIndexData.h>
 
@@ -47,12 +53,22 @@ std::string GeometryGenerator::createMesh(const std::string& name,
                    << vertices.size() << " is not a multiple of 8" << std::endl;
         return {};
     }
+    // Un triangle qui désigne un point absent ferait écrire les déformations hors de leur mémoire.
+    const size_t vcount = vertices.size() / kFloatsPerVertex;
+    if (indices.size() % 3 != 0) {
+        std::cerr << "[GeometryGenerator] createMesh(" << name << "): " << indices.size() << " indices do not make whole triangles" << std::endl;
+        return {};
+    }
+    if (const auto wrong = std::find_if(indices.begin(), indices.end(), [&](uint32_t point) { return point >= vcount; }); wrong != indices.end()) {
+        std::cerr << "[GeometryGenerator] createMesh(" << name << "): triangle " << (wrong - indices.begin()) / 3 + 1 << " uses point " << *wrong
+                  << ", but there are " << vcount << " points, numbered from 0" << std::endl;
+        return {};
+    }
     try {
         releaseManualMesh(name);
         Ogre::ManualObject mo(name);
         std::string mat = material.empty() ? "BaseWhiteNoLighting" : material;
         mo.begin(mat, Ogre::RenderOperation::OT_TRIANGLE_LIST);
-        size_t vcount = vertices.size() / kFloatsPerVertex;
         for (size_t i = 0; i < vcount; ++i) {
             const float* v = &vertices[i * kFloatsPerVertex];
             mo.position(v[0], v[1], v[2]);
@@ -106,12 +122,17 @@ bool GeometryGenerator::updateVertices(const std::string& meshName,
     try {
         float* dst = static_cast<float*>(buf->lock(Ogre::HardwareBuffer::HBL_DISCARD));
         size_t perVert = stride / sizeof(float);
+        Ogre::AxisAlignedBox box;
+        Ogre::Real radius = 0;
         for (size_t i = 0; i < vcount; ++i) {
             const float* src = &vertices[i * kFloatsPerVertex];
             // position always first three floats
             dst[i * perVert + 0] = src[0];
             dst[i * perVert + 1] = src[1];
             dst[i * perVert + 2] = src[2];
+            const Ogre::Vector3 point(src[0], src[1], src[2]);
+            box.merge(point);
+            radius = std::max(radius, point.length());
             if (perVert >= 8) {
                 dst[i * perVert + 3] = src[3];
                 dst[i * perVert + 4] = src[4];
@@ -121,6 +142,12 @@ bool GeometryGenerator::updateVertices(const std::string& meshName,
             }
         }
         buf->unlock();
+        mesh->_setBounds(box, false);
+        mesh->_setBoundingSphereRadius(radius);
+        // OGRE garde la place d'un objet immobile : sans cela, une forme agrandie disparaît au bord de l'image.
+        for (const auto& [name, scene] : Ogre::Root::getSingleton().getSceneManagers())
+            for (const auto& [id, object] : scene->getMovableObjects(Ogre::MOT_ENTITY))
+                if (static_cast<Ogre::Entity*>(object)->getMesh() == mesh && object->getParentNode()) object->getParentNode()->needUpdate();
         return true;
     } catch (const std::exception& e) {
         std::cerr << "[GeometryGenerator] updateVertices failed: " << e.what() << std::endl;

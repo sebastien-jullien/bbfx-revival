@@ -48,6 +48,7 @@ struct Picture {
     std::unique_ptr<Ogre::Image> read() const {
         auto image = std::make_unique<Ogre::Image>();
         image->load(stream, kind);
+        if (Ogre::PixelUtil::isCompressed(image->getFormat())) throw std::runtime_error(tr("this compressed picture cannot be read as a shape: save it as PNG"));
         return image;
     }
 };
@@ -72,10 +73,10 @@ struct Surface : MeshSurface { Picture picture; };
 
 static ShapePoints pointsOfMesh(const std::string& name, const std::vector<Surface>& surfaces, int count);
 
-int pictureTurn(const Ogre::Mesh& mesh, const Ogre::Quaternion& turn) {
+int pictureTurn(const std::vector<MeshSurface>& surfaces, const Ogre::Quaternion& turn) {
     // Comment l'image avance sur la face tournée vers le haut : vers la droite, vers l'avant.
     float all = 0.0f, facing = 0.0f, acrossX = 0.0f, acrossZ = 0.0f, downX = 0.0f, downZ = 0.0f;
-    for (const auto& surface : surfacesOf(mesh)) {
+    for (const auto& surface : surfaces) {
         if (surface.coords.empty()) continue;
         for (std::size_t i = 0; i + 2 < surface.indexes.size(); i += 3) {
             Ogre::Vector3 at[3];

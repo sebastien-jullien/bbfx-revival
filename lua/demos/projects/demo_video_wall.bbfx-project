@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:51Z",
+  "created": "2026-12-31T10:32:17Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -224,7 +225,7 @@
         },
         "ports": {
           "beats": 0.0,
-          "dt": 0.01261529978364706,
+          "dt": 0.017347199842333794,
           "enabled": 1.0,
           "jump": 0.0,
           "jump_to": 0.0,
@@ -596,7 +597,7 @@
     ]
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:51Z",
+  "modified": "2026-12-31T10:32:17Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -756,5 +757,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

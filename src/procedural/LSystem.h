@@ -36,6 +36,7 @@ public:
     void setStepLength(float s) { mStep = s; }
 
     /// Derive the final string from axiom + rules + iteration count.
+    /// Throws beyond two million signs: ten steps of a common rule would fill the memory.
     std::string derive() const;
 
     /// Run the turtle on the derived string and collect segments.

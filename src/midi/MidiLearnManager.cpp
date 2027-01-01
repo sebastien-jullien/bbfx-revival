@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <iostream>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 
@@ -26,11 +27,12 @@ MidiLearnManager& MidiLearnManager::instance() {
 
 // ── Apprentissage ───────────────────────────────────────────────────────────
 
-void MidiLearnManager::startLearn(const MidiLearnTarget& target, Captured captured) {
+unsigned MidiLearnManager::startLearn(const MidiLearnTarget& target, Captured captured) {
     mLearning = true;
     mLearnTarget = target;
     mCaptured = std::move(captured);
     std::cout << "[MidiLearn] Waiting for MIDI input (target: " << target.type << ")" << std::endl;
+    return ++mLearnNumber;
 }
 
 void MidiLearnManager::cancelLearn() {
@@ -132,13 +134,15 @@ nlohmann::json MidiLearnManager::toJson() const {
     return list;
 }
 
-void MidiLearnManager::fromJson(const nlohmann::json& j) {
-    mBindings.clear();
-    if (!j.is_array()) return;
+std::vector<MidiBinding> MidiLearnManager::read(const nlohmann::json& j) {
+    // MappingProfile range la même liste sous « midi » ; un projet sans liaisons n'a rien.
+    const auto& list = j.is_object() && j.contains("midi") ? j["midi"] : j;
+    if (!list.is_array() && !list.is_null()) throw std::runtime_error("a MIDI mapping is a list of bindings");
     auto* devices = MidiDeviceManager::instance();
-    for (const auto& item : j) {
+    std::vector<MidiBinding> bindings;
+    for (const auto& item : list) {
         MidiBinding b;
-        const std::string device = item.value("device", "");
+        const std::string device = MidiDriver::steadyName(item.value("device", ""));     // les projets d'avant gardaient les numéros de Linux
         // Avant la 3.5.3, seul le numéro était enregistré : il ne désigne plus rien de sûr.
         b.deviceId = devices && !device.empty() ? devices->getInputDeviceId(device) : -1;
         b.channel = item.value("channel", 0);
@@ -150,8 +154,9 @@ void MidiLearnManager::fromJson(const nlohmann::json& j) {
         b.target.portName = item.value("targetPort", "");
         b.min = item.value("min", 0.0f);
         b.max = item.value("max", 1.0f);
-        mBindings.push_back(b);
+        bindings.push_back(b);
     }
+    return bindings;
 }
 
 } // namespace bbfx

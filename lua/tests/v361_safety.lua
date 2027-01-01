@@ -122,7 +122,24 @@ local function reading()
         local _, e = pcall(function() bbfx.media.openVideo("https://example.org/a.mp4") end)
         error("ADRESSE " .. tostring(e))]], {})
     T.check("SAF-023 une vidéo d'Internet demande le droit « network »", report:find('needs the "network" permission', 1, true) ~= nil, report)
-    for _, id in ipairs({ "essais.lecture", "essais.adresse" }) do bbfx.plugin.uninstall(id) end
+    -- Le cache des fichiers téléchargés se lit ; une empreinte qui n'en est pas une n'écrit nulle part.
+    local cached = bbfx.assets.cache_path(("7e"):rep(32))
+    T.make_folder((cached:gsub("[/\\][^/\\]*$", "")))
+    write(cached, "contenu du cache")
+    local beside, evaded = bbfx.assets.cache_root():gsub("\\", "/") .. "/../a_cote.txt", tmp("evade.bin")
+    write(beside, "à côté du cache")
+    report = plugin("essais.cache", ([[
+        local found = {}
+        local function try(name, action) local ok, value = pcall(action); found[#found + 1] = name .. "=" .. tostring(ok and value ~= "" and value ~= nil) end
+        try("du_cache", function() return bbfx.assets.compute_sha256([=[%s]=]) end)
+        try("a_cote", function() return bbfx.assets.compute_sha256([=[%s]=]) end)
+        try("evade", function() return (bbfx.assets.download("https://127.0.0.1:1/x", [=[../../../../../../../../%s]=])) end)
+        try("chemin", function() return bbfx.assets.cache_path([=[%s]=]) end)
+        error("CACHE " .. table.concat(found, " "))]]):format(cached, beside, evaded:gsub("^%a:/", ""), evaded), { "network" })
+    T.check("SAF-024 un plugin lit le cache, et lui seul ; une fausse empreinte n'est pas un chemin",
+        report:find("CACHE du_cache=true a_cote=false evade=false chemin=false", 1, true) ~= nil and not exists(evaded) and not exists(evaded .. ".part"), report)
+    os.remove(cached); os.remove(beside)
+    for _, id in ipairs({ "essais.lecture", "essais.adresse", "essais.cache" }) do bbfx.plugin.uninstall(id) end
 end
 
 -- ── Le code Lua d'un projet ───────────────────────────────────────────────

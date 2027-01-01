@@ -1,6 +1,8 @@
 #include "Debugger.h"
 #include "Autotest.h"
 #include "commands/CommandManager.h"
+#include "commands/GraphCommands.h"
+#include "commands/LinkCommands.h"
 #include "commands/NodeCommands.h"
 #include "commands/SceneCommands.h"
 #include "DagSnapshot.h"
@@ -28,8 +30,10 @@
 #include "panels/NodeEditorPanel.h"
 #include "panels/SurfaceEditorPanel.h"
 #include "PresetLoader.h"
+#include "project/NodeState.h"
 #include "render/Matter.h"
 #include "ResourceEnumerator.h"
+#include "TestHooks.h"
 #include "StudioApp.h"
 #include "SurfaceMap.h"
 #include "ZoneSnapshot.h"
@@ -38,6 +42,7 @@
 #include "../core/AssetManifest.h"
 #include "../core/Engine.h"
 #include "../core/PrimitiveNodes.h"
+#include "../core/UserPaths.h"
 #include "../fx/GrayscaleNode.h"
 #include "../fx/NoiseTextureNode.h"
 #include "../fx/SpectrogramTextureNode.h"
@@ -48,6 +53,7 @@
 #include "../midi/MidiMessage.h"
 #include "../network/HttpClient.h"
 #include "../plugin/CommunityIndex.h"
+#include "../plugin/PluginAuthoringBackend.h"
 #include "../plugin/PluginHotReloader.h"
 #include "../plugin/PluginManager.h"
 #include "../plugin/PluginManifest.h"
@@ -57,6 +63,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <format>
+#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -141,9 +149,138 @@ void Debugger::unregisterPresetLoadCallback(int id) {
     sPresetLoadCallbacks.erase(id);
 }
 
+bool Debugger::typed = false;
+
+/// Lance ce morceau de Lua ; `...` y reçoit les valeurs telles quelles, sans rien à protéger.
+template <class... Values>
+static sol::protected_function_result runWith(sol::state& lua, const char* code, Values&&... values) {
+    const sol::load_result chunk = lua.load(code);
+    if (!chunk.valid()) throw std::runtime_error(chunk.get<sol::error>().what());
+    const sol::protected_function call = chunk;
+    sol::protected_function_result result = call(std::forward<Values>(values)...);
+    if (!result.valid()) throw std::runtime_error(result.get<sol::error>().what());
+    return result;
+}
+
 void Debugger::install(sol::state& lua, StudioApp* app) {
     sApp = app;
     sol::table dbg = lua.create_named_table("dbg");
+
+    static const auto applyLink = [](const std::string& fromNode, const std::string& fromPort,
+                     const std::string& toNode, const std::string& toPort) -> bool {
+        auto* animator = Animator::instance();
+        if (!animator) return false;
+        auto* fn = animator->getRegisteredNode(fromNode);
+        auto* tn = animator->getRegisteredNode(toNode);
+        if (!fn || !tn) {
+            std::cerr << "[dbg] Link failed: node not found" << std::endl;
+            return false;
+        }
+        auto& outs = fn->getOutputs();
+        auto& ins = tn->getInputs();
+        auto oit = outs.find(fromPort);
+        auto iit = ins.find(toPort);
+        if (oit == outs.end() || iit == ins.end()) {
+            std::cerr << "[dbg] Link failed: port not found" << std::endl;
+            return false;
+        }
+        if (fromPort == "entity" && toPort == "entity" && !canShareEntity(*fn, *tn)) {
+            std::cerr << "[dbg] Link failed: '" << fromNode << "' and '" << toNode << "' are not in the same scene" << std::endl;
+            return false;
+        }
+        animator->link(oit->second, iit->second);
+        // Notify target node to rebuild targets from DAG
+        if (fromPort == "entity" && toPort == "entity") {
+            tn->onLinkChanged();
+        }
+        // Auto-create entity→entity link when connecting data ports between
+        // a SceneObjectNode (entity output) and a node with entity input
+        // (pas pour un port de référence comme `mesh_source`, qui dit déjà ce qu'il lit).
+        if (fromPort != "entity" && toPort != "entity" && !iit->second->isMultiLink()) {
+            std::string sceneNode, targetNode;
+            if (tn->getOutputs().count("entity") && fn->getInputs().count("entity"))
+                { sceneNode = toNode; targetNode = fromNode; }
+            else if (fn->getOutputs().count("entity") && tn->getInputs().count("entity"))
+                { sceneNode = fromNode; targetNode = toNode; }
+            if (!sceneNode.empty()) {
+                bool exists = false;
+                for (auto& lk : animator->getLinks()) {
+                    if (lk.fromNode == sceneNode && lk.fromPort == "entity" &&
+                        lk.toNode == targetNode && lk.toPort == "entity")
+                        { exists = true; break; }
+                }
+                if (!exists) {
+                    auto* sn = animator->getRegisteredNode(sceneNode);
+                    auto* tg = animator->getRegisteredNode(targetNode);
+                    if (sn && tg && canShareEntity(*sn, *tg)) {
+                        auto sIt = sn->getOutputs().find("entity");
+                        auto tIt = tg->getInputs().find("entity");
+                        if (sIt != sn->getOutputs().end() && tIt != tg->getInputs().end()) {
+                            animator->link(sIt->second, tIt->second);
+                            tg->onLinkChanged();
+                            std::cout << "[dbg] Auto-linked " << sceneNode
+                                      << ".entity -> " << targetNode << ".entity" << std::endl;
+                        }
+                    }
+                }
+            }
+        }
+        std::cout << "[dbg] Linked " << fromNode << "." << fromPort
+                  << " -> " << toNode << "." << toPort << std::endl;
+        return true;
+    };
+
+    static const auto applySetParam = [](const std::string& nodeName, const std::string& paramName,
+                          const std::string& value) -> bool {
+        auto* animator = Animator::instance();
+        if (!animator) return false;
+        auto* node = animator->getRegisteredNode(nodeName);
+        if (!node || !node->getParamSpec()) {
+            std::cerr << "[dbg] set_param: node '" << nodeName << "' not found or no ParamSpec" << std::endl;
+            return false;
+        }
+        auto* p = node->getParamSpec()->getParam(paramName);
+        if (!p) {
+            std::cerr << "[dbg] set_param: param '" << paramName << "' not found on '" << nodeName << "'" << std::endl;
+            return false;
+        }
+        if (p->creationOnly) {
+            std::cerr << "[dbg] set_param: '" << paramName << "' of '" << nodeName
+                      << "' is chosen when the node is created" << std::endl;
+            return false;
+        }
+        // Lu sur une copie : une valeur refusée ne change rien.
+        ParamDef read = *p;
+        read.stringVal = value;
+        const auto components = [&](float* into, int most) {
+            std::stringstream text(value);
+            std::string one;
+            for (int i = 0; i < most && std::getline(text, one, ','); ++i) into[i] = std::stof(one);
+        };
+        try {
+            switch (p->type) {
+                case ParamType::FLOAT: read.floatVal = std::stof(value); break;
+                case ParamType::INT:   read.intVal = std::stoi(value); break;
+                case ParamType::BOOL:  read.boolVal = value == "true" || value == "1" || value == "True" || value == "TRUE"; break;
+                case ParamType::COLOR: components(read.colorVal, 4); break;
+                case ParamType::VEC3:  components(read.vec3Val, 3); break;
+                case ParamType::ENUM: {
+                    const auto place = std::find(p->choices.begin(), p->choices.end(), value);
+                    if (place != p->choices.end()) read.intVal = static_cast<int>(place - p->choices.begin());
+                    else if (!p->open) throw std::invalid_argument("not one of its choices");
+                    break;
+                }
+                default: break;     // un texte ou un nom de ressource : `stringVal` fait foi
+            }
+        } catch (const std::exception& e) {
+            std::cerr << "[dbg] set_param: '" << value << "' refused for " << nodeName << "." << paramName << ": " << e.what() << std::endl;
+            return false;
+        }
+        *p = std::move(read);
+        node->portsFollow(*p);      // comme dans l'Inspecteur
+        std::cout << "[dbg] set_param: " << nodeName << "." << paramName << " = '" << value << "'" << std::endl;
+        return true;
+    };
 
     lua.set_function("_dbg_process_pending", [&lua]() {
         if (sPending.empty()) return;
@@ -177,13 +314,11 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 // L'horloge est celle du programme : elle garde son nom.
                 auto* node = !Animator::instance() ? nullptr
                     : op.arg1 == "RootTimeNode" ? RootTimeNode::instance() : Animator::instance()->getRegisteredNode(op.arg2);
-                // Post-create param injection (v3.2.4)
+                // Un réglage choisi à la création a déjà été donné à la fabrique.
                 if (node && !op.paramName.empty() && node->getParamSpec()) {
-                    auto* p = node->getParamSpec()->getParam(op.paramName);
-                    if (p) p->stringVal = op.paramValue;
-                    // Force an update so the node picks up the new param immediately
-                    // (isolated nodes don't receive graph-driven updates)
-                    node->tick();
+                    const auto* p = node->getParamSpec()->getParam(op.paramName);
+                    if (p && !p->creationOnly) applySetParam(op.arg2, op.paramName, op.paramValue);
+                    node->tick();       // un nœud seul n'est pas conduit par le graphe
                 }
                 std::cout << "[dbg] Created " << op.arg1 << " '" << op.arg2 << "': "
                           << (node ? "OK" : "FAILED") << std::endl;
@@ -208,8 +343,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                         const int count = PresetLoader::unload(inst->id, lua);
                         std::cout << "[dbg] Deleted preset group (" << count << " nodes)" << std::endl;
                     } else {
-                        CommandManager::instance().execute(
-                            std::make_unique<DeleteNodeCommand>(op.arg1, lua));
+                        deleteNodes({op.arg1}, lua);
                         std::cout << "[dbg] Deleted '" << op.arg1 << "'" << std::endl;
                     }
                 }
@@ -219,38 +353,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     return it == renamed.end() ? name : it->second;
                 });
             } else if (op.action == "set_param") {
-                // v3.5.2: deferred set_param chained after a deferred create.
-                // arg1=nodeName, arg2=paramName, paramValue=value (string).
-                // For numeric/bool params, the string is parsed.
-                auto* animator = Animator::instance();
-                if (animator) {
-                    if (auto rn = renamed.find(op.arg1); rn != renamed.end()) op.arg1 = rn->second;
-                    auto* node = animator->getRegisteredNode(op.arg1);
-                    if (node && node->getParamSpec()) {
-                        auto* p = node->getParamSpec()->getParam(op.arg2);
-                        if (p) {
-                            p->stringVal = op.paramValue;
-                            // Best-effort parse for numeric/bool param types.
-                            try {
-                                if (p->type == ParamType::INT)
-                                    p->intVal = std::stoi(op.paramValue);
-                                else if (p->type == ParamType::FLOAT)
-                                    p->floatVal = std::stof(op.paramValue);
-                                else if (p->type == ParamType::BOOL)
-                                    p->boolVal = (op.paramValue == "true" || op.paramValue == "1");
-                            } catch (...) { /* keep stringVal as-is */ }
-                            node->update();
-                            std::cout << "[dbg] set_param (deferred) " << op.arg1 << "."
-                                      << op.arg2 << " = '" << op.paramValue << "'" << std::endl;
-                        } else {
-                            std::cerr << "[dbg] set_param (deferred): param '" << op.arg2
-                                      << "' not found on '" << op.arg1 << "'" << std::endl;
-                        }
-                    } else {
-                        std::cerr << "[dbg] set_param (deferred): node '" << op.arg1
-                                  << "' not found or no ParamSpec" << std::endl;
-                    }
-                }
+                if (const auto it = renamed.find(op.arg1); it != renamed.end()) op.arg1 = it->second;
+                if (applySetParam(op.arg1, op.arg2, op.paramValue))
+                    Animator::instance()->getRegisteredNode(op.arg1)->tick();
             }
         }
     });
@@ -361,6 +466,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] Queued: video_slicer '" << nodeName << "'";
         if (clipNodeNameOpt) std::cout << " clip=" << *clipNodeNameOpt;
         std::cout << std::endl;
+        if (clipNodeNameOpt)
+            queueCall([nodeName, clip = *clipNodeNameOpt](const PendingOp::Names& actual) { applyLink(actual(clip), "playing", actual(nodeName), "clip"); });
         return true;
     };
 
@@ -731,8 +838,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (clipANodeName) std::cout << " a=" << *clipANodeName;
         if (clipBNodeName) std::cout << " b=" << *clipBNodeName;
         std::cout << std::endl;
-        // Note: linking the clip_a / clip_b ports is left to the caller via dbg.link()
-        // (deferred is fine — sol::table input could be added later if needed).
+        for (const auto& [clip, input] : {std::pair{clipANodeName, "clip_a"}, std::pair{clipBNodeName, "clip_b"}})
+            if (clip)
+                queueCall([nodeName, from = *clip, to = std::string(input)](const PendingOp::Names& actual) { applyLink(actual(from), "playing", actual(nodeName), to); });
         return true;
     };
 
@@ -802,6 +910,10 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
     dbg["delete"] = [isClock](const std::string& nodeName) -> bool {
         if (isClock(nodeName)) return false;
+        if (!isAwaited(nodeName) && !(Animator::instance() && Animator::instance()->getRegisteredNode(nodeName))) {
+            std::cerr << "[dbg] delete: node '" << nodeName << "' not found" << std::endl;
+            return false;
+        }
         sPending.push_back({"delete", nodeName, "", "", "", "", ""});
         std::cout << "[dbg] Queued: delete '" << nodeName << "'" << std::endl;
         return true;
@@ -818,8 +930,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             return false;
         }
         std::cout << "[dbg] ui_delete: Executing DeleteNodeCommand for '" << nodeName << "'..." << std::endl;
-        CommandManager::instance().execute(
-            std::make_unique<DeleteNodeCommand>(nodeName, lua));
+        deleteNodes({nodeName}, lua);
         std::cout << "[dbg] ui_delete: Done." << std::endl;
         return true;
     };
@@ -841,6 +952,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         auto* node = animator->getRegisteredNode(nodeName);
         if (node) {
             node->setEnabled(en);
+            CommandManager::instance().touch();
             std::cout << "[dbg] " << nodeName << " enabled=" << (en ? "true" : "false") << std::endl;
         }
     };
@@ -865,65 +977,6 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Link creation ──────────────────────────────────────────────────
-    static const auto applyLink = [](const std::string& fromNode, const std::string& fromPort,
-                     const std::string& toNode, const std::string& toPort) -> bool {
-        auto* animator = Animator::instance();
-        if (!animator) return false;
-        auto* fn = animator->getRegisteredNode(fromNode);
-        auto* tn = animator->getRegisteredNode(toNode);
-        if (!fn || !tn) {
-            std::cerr << "[dbg] Link failed: node not found" << std::endl;
-            return false;
-        }
-        auto& outs = fn->getOutputs();
-        auto& ins = tn->getInputs();
-        auto oit = outs.find(fromPort);
-        auto iit = ins.find(toPort);
-        if (oit == outs.end() || iit == ins.end()) {
-            std::cerr << "[dbg] Link failed: port not found" << std::endl;
-            return false;
-        }
-        animator->link(oit->second, iit->second);
-        // Notify target node to rebuild targets from DAG
-        if (fromPort == "entity" && toPort == "entity") {
-            tn->onLinkChanged();
-        }
-        // Auto-create entity→entity link when connecting data ports between
-        // a SceneObjectNode (entity output) and a node with entity input
-        // (pas pour un port de référence comme `mesh_source`, qui dit déjà ce qu'il lit).
-        if (fromPort != "entity" && toPort != "entity" && !iit->second->isMultiLink()) {
-            std::string sceneNode, targetNode;
-            if (tn->getOutputs().count("entity") && fn->getInputs().count("entity"))
-                { sceneNode = toNode; targetNode = fromNode; }
-            else if (fn->getOutputs().count("entity") && tn->getInputs().count("entity"))
-                { sceneNode = fromNode; targetNode = toNode; }
-            if (!sceneNode.empty()) {
-                bool exists = false;
-                for (auto& lk : animator->getLinks()) {
-                    if (lk.fromNode == sceneNode && lk.fromPort == "entity" &&
-                        lk.toNode == targetNode && lk.toPort == "entity")
-                        { exists = true; break; }
-                }
-                if (!exists) {
-                    auto* sn = animator->getRegisteredNode(sceneNode);
-                    auto* tg = animator->getRegisteredNode(targetNode);
-                    if (sn && tg) {
-                        auto sIt = sn->getOutputs().find("entity");
-                        auto tIt = tg->getInputs().find("entity");
-                        if (sIt != sn->getOutputs().end() && tIt != tg->getInputs().end()) {
-                            animator->link(sIt->second, tIt->second);
-                            tg->onLinkChanged();
-                            std::cout << "[dbg] Auto-linked " << sceneNode
-                                      << ".entity -> " << targetNode << ".entity" << std::endl;
-                        }
-                    }
-                }
-            }
-        }
-        std::cout << "[dbg] Linked " << fromNode << "." << fromPort
-                  << " -> " << toNode << "." << toPort << std::endl;
-        return true;
-    };
     dbg["link"] = [](const std::string& fromNode, const std::string& fromPort,
                      const std::string& toNode, const std::string& toPort) -> bool {
         if (isAwaited(fromNode) || isAwaited(toNode))
@@ -1097,9 +1150,14 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // ── Screenshot ─────────────────────────────────────────────────────
     dbg["screenshot"] = [](const std::string& filename) -> bool {
         if (!sApp || !sApp->getEngine()) return false;
-        std::filesystem::create_directories(std::filesystem::path(filename).parent_path());
-        bool ok = sApp->getEngine()->captureFrame(filename);
-        std::cout << "[dbg] Screenshot " << (ok ? "saved" : "FAILED") << ": " << filename << std::endl;
+        // Un nom seul va avec les autres captures, jamais dans le dossier du programme.
+        std::filesystem::path file = filename;
+        if (!file.has_parent_path()) file = UserPaths::documentsDir("screenshots") / file;
+        std::error_code ec;
+        std::filesystem::create_directories(file.parent_path(), ec);
+        sApp->getEngine()->captureFrame(file.string());
+        const bool ok = std::filesystem::exists(file, ec);
+        std::cout << "[dbg] Screenshot " << (ok ? "saved" : "FAILED") << ": " << file.string() << std::endl;
         return ok;
     };
 
@@ -1132,7 +1190,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             if (!cameras.empty()) cam = dynamic_cast<Ogre::Camera*>(cameras.begin()->second);
         }
         if (!cam || !cam->getParentSceneNode()) {
-            std::cerr << "[dbg] attach_to_camera: caméra non résolue" << std::endl;
+            std::cerr << "[dbg] attach_to_camera: camera not found" << std::endl;
             return false;
         }
         Ogre::SceneNode* camNode = cam->getParentSceneNode();
@@ -1219,7 +1277,12 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                 auto* spec = node->getParamSpec();
                 if (spec) {
                     auto* p = spec->getParam("mode");
-                    if (p) p->stringVal = mode;
+                    if (!p || std::ranges::find(p->choices, mode) == p->choices.end()) {
+                        std::cerr << "[dbg] camera_mode: no mode '" << mode << "'" << std::endl;
+                        return;
+                    }
+                    p->stringVal = mode;
+                    CommandManager::instance().touch();
                 }
                 std::cout << "[dbg] Camera mode -> " << mode << std::endl;
                 return;
@@ -1259,96 +1322,13 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Set ParamSpec string value (v3.2.4) ──────────────────────────────
-    static const auto applySetParam = [](const std::string& nodeName, const std::string& paramName,
-                          const std::string& value) -> bool {
-        auto* animator = Animator::instance();
-        if (!animator) return false;
-        auto* node = animator->getRegisteredNode(nodeName);
-        if (!node || !node->getParamSpec()) {
-            std::cerr << "[dbg] set_param: node '" << nodeName << "' not found or no ParamSpec" << std::endl;
-            return false;
-        }
-        auto* p = node->getParamSpec()->getParam(paramName);
-        if (!p) {
-            std::cerr << "[dbg] set_param: param '" << paramName << "' not found on '" << nodeName << "'" << std::endl;
-            return false;
-        }
-        if (p->creationOnly) {
-            std::cerr << "[dbg] set_param: '" << paramName << "' of '" << nodeName
-                      << "' is chosen when the node is created" << std::endl;
-            return false;
-        }
-        // Always update stringVal — round-trip serialization preserves the original
-        // string form (covers ENUM/STRING/TEXTURE/MATERIAL/etc.).
-        p->stringVal = value;
-        // Also sync the type-specific field so consumer code reading floatVal/intVal/
-        // boolVal/colorVal/vec3Val sees the new value. Without this sync, all the
-        // existing dbg.set_param("node","mix","0.5") calls were no-ops on FLOAT params
-        // (the C++ side reads floatVal, not stringVal).
-        try {
-            switch (p->type) {
-                case ParamType::FLOAT:
-                    p->floatVal = std::stof(value);
-                    break;
-                case ParamType::INT:
-                    p->intVal = std::stoi(value);
-                    break;
-                case ParamType::BOOL:
-                    p->boolVal = (value == "true" || value == "1"
-                                  || value == "True" || value == "TRUE");
-                    break;
-                case ParamType::COLOR: {
-                    // Accept "r,g,b" or "r,g,b,a" with values in 0..1
-                    std::stringstream ss(value); std::string tok;
-                    int idx = 0;
-                    while (std::getline(ss, tok, ',') && idx < 4) {
-                        p->colorVal[idx++] = std::stof(tok);
-                    }
-                    break;
-                }
-                case ParamType::VEC3: {
-                    std::stringstream ss(value); std::string tok;
-                    int idx = 0;
-                    while (std::getline(ss, tok, ',') && idx < 3) {
-                        p->vec3Val[idx++] = std::stof(tok);
-                    }
-                    break;
-                }
-                case ParamType::ENUM: {
-                    int idx = -1;
-                    for (size_t i = 0; i < p->choices.size(); ++i) {
-                        if (p->choices[i] == value) { idx = (int)i; break; }
-                    }
-                    if (idx < 0) {
-                        std::cerr << "[dbg] set_param: ENUM value '" << value
-                                  << "' not in choices for " << nodeName << "."
-                                  << paramName << " (stringVal still set)" << std::endl;
-                    } else {
-                        p->intVal = idx;
-                    }
-                    break;
-                }
-                default:
-                    // STRING / TEXTURE / MATERIAL / MESH / SHADER / PARTICLE / COMPOSITOR
-                    // — stringVal is the source of truth, no extra work.
-                    break;
-            }
-            node->portsFollow(*p);     // comme dans l'Inspecteur
-        } catch (const std::exception& e) {
-            std::cerr << "[dbg] set_param: '" << value << "' could not be parsed for "
-                      << nodeName << "." << paramName << " (type-specific sync skipped): "
-                      << e.what() << std::endl;
-            // stringVal is still set — caller may recover by re-issuing a valid value.
-        }
-        std::cout << "[dbg] set_param: " << nodeName << "." << paramName << " = '" << value << "'" << std::endl;
-        return true;
-    };
     dbg["set_param"] = [](const std::string& nodeName, const std::string& paramName,
                           const std::string& value) -> bool {
         if (isAwaited(nodeName))
             return queueCall([=](const PendingOp::Names& actual) { applySetParam(actual(nodeName), paramName, value); });
+        if (!applySetParam(nodeName, paramName, value)) return false;
         CommandManager::instance().touch();
-        return applySetParam(nodeName, paramName, value);
+        return true;
     };
 
     // ── Switch mode (v3.2.4) ──────────────────────────────────────────────
@@ -1604,14 +1584,17 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Fader assign command (v3.2.5) ───────────────────────────────────
-    dbg["fader_assign"] = [app](int idx, const std::string& nodeName, const std::string& portName) {
-        if (!app) return;
-        auto& faders = app->getPerformanceModePanel()->getFaders();
-        if (idx >= 0 && idx < 8) {
-            faders[idx].nodeName = nodeName;
-            faders[idx].portName = portName;
-            std::cout << "[dbg] fader_assign: fader " << idx << " → " << nodeName << "." << portName << std::endl;
+    dbg["fader_assign"] = [app](int idx, const std::string& nodeName, const std::string& portName) -> bool {
+        auto* node = Animator::instance() ? Animator::instance()->getRegisteredNode(nodeName) : nullptr;
+        if (!app || idx < 0 || idx >= 8 || !node || !node->getInputs().count(portName)) {
+            std::cerr << "[dbg] fader_assign: no fader " << idx << " or no input " << nodeName << "." << portName << std::endl;
+            return false;
         }
+        // Comme à la souris : la course de l'entrée, sa valeur, et le fader n'est plus prêté à la scène.
+        PerformanceModePanel::assign(app->getPerformanceModePanel()->getFaders()[idx], nodeName,
+                                     PerformanceModePanel::faderInput(*node, portName, node->getInputs().at(portName)->getValue()));
+        std::cout << "[dbg] fader_assign: fader " << idx << " -> " << nodeName << "." << portName << std::endl;
+        return true;
     };
 
     // ── v3.5 Lot M — live-protocols debug commands ─────────────────────
@@ -1622,18 +1605,9 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] midi_send_cc: out=" << outDev << " ch=" << ch
                     << " cc=" << cc << " val=" << value << std::endl;
     };
-    dbg["osc_send"] = [&lua](const std::string& dest, const std::string& address,
-                                float value) {
-        lua.script("bbfx.osc.send('" + dest + "', '" + address + "', " +
-                    std::to_string(value) + ")");
-        std::cout << "[dbg] osc_send: " << dest << " " << address
-                    << " = " << value << std::endl;
-    };
-    dbg["artnet_send"] = [&lua](int universe, int channel, int value) {
-        lua.script("bbfx.artnet.send('127.0.0.1', " + std::to_string(universe)
-            + "," + std::to_string(channel) + "," + std::to_string(value) + ")");
-        std::cout << "[dbg] artnet_send: u=" << universe << " ch=" << channel
-                    << " val=" << value << std::endl;
+    dbg["osc_send"] = [&lua](const std::string& dest, const std::string& address, float value) {
+        runWith(lua, "bbfx.osc.send(...)", dest, address, value);
+        std::cout << "[dbg] osc_send: " << dest << " " << address << " = " << value << std::endl;
     };
     dbg["texture_receiver_test"] = [&lua]() -> std::string {
         auto r = lua.script(
@@ -1653,37 +1627,25 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             "end");
     };
     dbg["github_publish_dry_run"] = [&lua](const std::string& pluginId) {
-        // Dry run : verify the publisher is authenticated + that the
-        // plugin path exists, but do NOT actually commit anything.
-        lua.script(
-            "if not bbfx.github.isAuthenticated() then "
-            "    print('[dbg] github_publish_dry_run : not authenticated') return end "
-            "local login = bbfx.github.storedLogin(); "
-            "print('[dbg] github_publish_dry_run : login='..login..' plugin='.."
-            "       '" + pluginId + "') ");
+        // Contrôle seulement que le compte est connecté : rien n'est publié.
+        runWith(lua, "if not bbfx.github.isAuthenticated() then print('[dbg] github_publish_dry_run : not authenticated') return end; "
+                     "print('[dbg] github_publish_dry_run : login=' .. bbfx.github.storedLogin() .. ' plugin=' .. (...))", pluginId);
     };
 
     // ── v3.5 Lot U — wizard + hot reload dbg commands ───────────────────
-    dbg["plugin_new_wizard"] = [&lua](const std::string& id,
-                                         const std::string& type) {
-        // Non-interactive "New Plugin Wizard" : pick a template file
-        // under lua/plugin/template_*.lua, copy it into a fresh plugin
-        // directory, and generate a manifest. The `type` maps to the
-        // template filename stem.
-        lua.script(
-            "local body = bbfx.fs.readFile('lua/plugin/template_" + type + ".lua'); "
-            "if not body then print('[dbg] plugin_new_wizard: no such model'); return end "
-            "local meta = { id = '" + id + "', name = '" + id + "', category = 'Custom', "
-            "                permissions = bbfx.authoring.detectPermissions(body) }; "
-            "local extra = {}; "
-            "if body:find('my_shader.frag', 1, true) then "
-            "    extra['my_shader.frag'] = 'lua/plugin/my_shader.frag' end "
-            "local p, why = bbfx.authoring.writePlugin(meta, body, extra); "
-            "print('[dbg] plugin_new_wizard -> '..tostring(p or why))");
+    dbg["plugin_new_wizard"] = [&lua](const std::string& id, const std::string& type) {
+        // Un modèle de lua/plugin/template_*.lua, copié dans un nouveau dossier de plugin avec son manifeste.
+        runWith(lua, "local id, type = ...; "
+                     "local body = bbfx.fs.readFile('lua/plugin/template_' .. type .. '.lua'); "
+                     "if not body then print('[dbg] plugin_new_wizard: no such model'); return end "
+                     "local extra = {}; "
+                     "if body:find('my_shader.frag', 1, true) then extra['my_shader.frag'] = 'lua/plugin/my_shader.frag' end "
+                     "local p, why = bbfx.authoring.writePlugin({ id = id, name = id, category = 'Custom', "
+                     "permissions = bbfx.authoring.detectPermissions(body) }, body, extra); "
+                     "print('[dbg] plugin_new_wizard -> ' .. tostring(p or why))", id, type);
     };
     dbg["plugin_hotreload_trigger"] = []() {
-        PluginHotReloader::instance().invalidateAll();
-        PluginHotReloader::instance().tick();
+        PluginHotReloader::instance().checkNow();
         std::cout << "[dbg] hot-reloader triggered : watched="
                     << PluginHotReloader::instance().watchedFileCount()
                     << " reloads=" << PluginHotReloader::instance().reloadsPerformedSinceStart()
@@ -1698,36 +1660,33 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             "rt.release() else print('[dbg] rtt_test failed') end");
     };
     dbg["fb_save_test"] = [&lua](const std::string& path) {
-        lua.script(
-            "local rt = bbfx.renderTexture.create('dbg_fb_src', 32, 32); "
-            "local ok = bbfx.frameBuffer.saveToFile('" + path + "', 'dbg_fb_src'); "
-            "if rt then rt.release() end "
-            "print('[dbg] fb_save ok='..tostring(ok))");
+        runWith(lua, "local rt = bbfx.renderTexture.create('dbg_fb_src', 32, 32); "
+                     "local ok = bbfx.frameBuffer.saveToFile((...), 'dbg_fb_src'); if rt then rt.release() end "
+                     "print('[dbg] fb_save ok=' .. tostring(ok))", path);
     };
 
     // ── v3.5 Lot S — plugin export dbg commands ──────────────────────────
-    dbg["plugin_export_subgraph"] = [&lua](const std::string& id,
-                                              const std::string& name) {
-        lua.script(
-            "local meta = { id = '" + id + "', name = '" + name + "', "
-            "category = 'Node', description = 'Exported via dbg' }; "
-            "local spec = { nodes = {}, links = {} }; "
-            "local path = bbfx.authoring.exportSubgraph(meta, spec); "
-            "print('[dbg] plugin_export_subgraph -> '..tostring(path))");
+    // Ce que donne le menu « Exporter en plugin ».
+    static const auto exported = [](const char* command, const std::string& id, const std::string& name, const char* category,
+                                    decltype(&PluginAuthoringBackend::exportSubgraph) write, const nlohmann::json& content) {
+        PluginAuthoringBackend::Metadata meta;
+        meta.id = id;
+        meta.name = name;
+        meta.category = category;
+        std::string why;
+        const auto folder = write(meta, content, &why);
+        std::cout << "[dbg] " << command << " -> " << (folder.empty() ? why : folder.string()) << std::endl;
+        return !folder.empty();
     };
-    dbg["plugin_export_scene"] = [&lua](const std::string& id) {
-        lua.script(
-            "local meta = { id = '" + id + "', name = '" + id + "', "
-            "category = 'Scene' }; "
-            "local path = bbfx.authoring.exportScenePreset(meta, {}); "
-            "print('[dbg] plugin_export_scene -> '..tostring(path))");
+    dbg["plugin_export_subgraph"] = [app](const std::string& id, const std::string& name) {
+        const auto& selected = app->getNodeEditorPanel()->getSelectedNodeNames();
+        return exported("plugin_export_subgraph", id, name, "Node", &PluginAuthoringBackend::exportSubgraph, captureScene(selected.empty() ? nullptr : &selected));
     };
-    dbg["plugin_export_output"] = [&lua](const std::string& id) {
-        lua.script(
-            "local meta = { id = '" + id + "', name = '" + id + "', "
-            "category = 'OutputTemplate' }; "
-            "local path = bbfx.authoring.exportOutputTemplate(meta, {}); "
-            "print('[dbg] plugin_export_output -> '..tostring(path))");
+    dbg["plugin_export_scene"] = [](const std::string& id) {
+        return exported("plugin_export_scene", id, id, "Scene", &PluginAuthoringBackend::exportScenePreset, captureScene());
+    };
+    dbg["plugin_export_output"] = [app](const std::string& id) {
+        return exported("plugin_export_output", id, id, "OutputTemplate", &PluginAuthoringBackend::exportOutputTemplate, app->getEngine()->getOutputManager()->toJson());
     };
 
     // ── v3.5 Lot R — procedural geometry / SDF / fractals / L-system ────
@@ -1741,10 +1700,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
                     "-2,-2,-2,2,2,2,8); print('[dbg] sdf mesh='..tostring(m))");
     };
     dbg["fractal_test"] = [&lua](const std::string& type) {
-        lua.script("local t; if '" + type + "' == 'julia' then "
-                    "t = bbfx.fractals.julia(128,128,{maxIter=32}) else "
-                    "t = bbfx.fractals.mandelbrot(128,128,{maxIter=32}) end; "
-                    "print('[dbg] fractal '..'" + type + "'..' tex='..t)");
+        runWith(lua, "local kind = ...; local t = (kind == 'julia' and bbfx.fractals.julia or bbfx.fractals.mandelbrot)(128, 128, { maxIter = 32 }); "
+                     "print('[dbg] fractal ' .. kind .. ' tex=' .. t)", type);
     };
     dbg["lsystem_test"] = [&lua]() {
         lua.script("local ls = bbfx.lsystem.create({axiom='F', "
@@ -1754,27 +1711,18 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── v3.5 Lot Q — media / images / sequences / models debug commands ──
     dbg["media_video"] = [&lua](const std::string& path) {
-        lua.script("local c = bbfx.media.openVideo('" + path + "'); "
-                    "print('[dbg] media_video ok=' .. tostring(c.isOpen()) .. "
-                    "' tex=' .. tostring(c.getTextureName()))");
+        runWith(lua, "local c = bbfx.media.openVideo(...); "
+                     "print('[dbg] media_video ok=' .. tostring(c.isOpen()) .. ' tex=' .. tostring(c.getTextureName()))", path);
     };
     dbg["images_load"] = [&lua](const std::string& path) {
-        lua.script("local i = bbfx.images.load('" + path + "'); "
-                    "print('[dbg] images_load tex=' .. "
-                    "tostring(i and i.getTextureName() or 'nil'))");
+        runWith(lua, "local i = bbfx.images.load(...); print('[dbg] images_load tex=' .. tostring(i and i.getTextureName() or 'nil'))", path);
     };
-    dbg["sequences_load"] = [&lua](const std::string& dir, const std::string& pattern,
-                                      int s, int e) {
-        lua.script(
-            "local q = bbfx.sequences.loadSequence('" + dir + "','" + pattern + "',"
-            + std::to_string(s) + "," + std::to_string(e) + "); "
-            "print('[dbg] sequences_load frames=' .. q.frameCount() .. "
-            "' backend=' .. q.backend())");
+    dbg["sequences_load"] = [&lua](const std::string& dir, const std::string& pattern, int s, int e) {
+        runWith(lua, "local q = bbfx.sequences.loadSequence(...); "
+                     "print('[dbg] sequences_load frames=' .. q.frameCount() .. ' backend=' .. q.backend())", dir, pattern, s, e);
     };
     dbg["models_import"] = [&lua](const std::string& path) {
-        lua.script("local m = bbfx.models.import('" + path + "'); "
-                    "print('[dbg] models_import mesh=' .. "
-                    "tostring(m and m.getMeshName() or 'nil'))");
+        runWith(lua, "local m = bbfx.models.import(...); print('[dbg] models_import mesh=' .. tostring(m and m.getMeshName() or 'nil'))", path);
     };
 
     // ── v3.5 Lot O — fs / json / http debug commands ────────────────────
@@ -1798,7 +1746,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         lua.script("print('[dbg] simplex2D(1,2,0) = ' .. bbfx.noise.simplex2D(1, 2, 0))");
     };
     dbg["tempo_source"] = [&lua](const std::string& src) {
-        lua.script("bbfx.tempo.setSource('" + src + "')");
+        runWith(lua, "bbfx.tempo.setSource(...)", src);
         std::cout << "[dbg] tempo_source: " << src << std::endl;
     };
     dbg["timeline_test"] = [&lua]() -> bool {
@@ -1831,17 +1779,18 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // Load / new-project must be deferred — they mutate the DAG, which crashes if done during Animator evaluation
     static std::string sPendingLoadPath;
     static bool sPendingNewProject = false;
-    dbg["load"] = [](const std::string& path) -> bool {
-        sPendingLoadPath = path;
+    dbg["load"] = [app](const std::string& path) -> bool {
+        // Tapée à la main, elle demande quoi faire du travail en cours, comme le menu.
+        if (Debugger::typed && app) app->requestOpen(path);
+        else sPendingLoadPath = path;
         std::cout << "[dbg] load queued: " << path << std::endl;
         return true;
     };
-    // dbg.new() — File → New from script: wipes the user graph + 3D scene (deferred, like dbg.load).
-    dbg["new"] = []() {
-        sPendingNewProject = true;
+    dbg["new"] = [app]() {
+        if (Debugger::typed && app) app->requestNew();
+        else sPendingNewProject = true;
         std::cout << "[dbg] new project queued" << std::endl;
     };
-
     // Process pending load / new (called from _dbg_process_pending, outside Animator scope)
     lua.set_function("_dbg_process_pending_load", [app]() {
         if (sPendingNewProject && app) {
@@ -1875,9 +1824,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
 
     // ── FX Stack reorder (v3.2.5) ──────────────────────────────────────
     dbg["fx_reorder"] = [app](const std::string& sceneObj, sol::as_table_t<std::vector<std::string>> fxList) {
-        if (!app || !app->getInspectorPanel()) return;
-        auto& order = app->getInspectorPanel()->getFxStackOrder();
-        order[sceneObj] = fxList.value();
+        if (!app) return;
+        queueCall([sceneObj, wanted = fxList.value()](const PendingOp::Names& actual) { orderEffects(actual(sceneObj), wanted); });
         std::cout << "[dbg] fx_reorder: " << sceneObj << " (" << fxList.value().size() << " FX)" << std::endl;
     };
 
@@ -1985,14 +1933,18 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     };
 
     // ── Shader apply (v3.2.5) ──────────────────────────────────────────
-    dbg["shader_apply"] = [&lua](const std::string& fragShader, const std::string& targetNode) {
-        static int sac = 0;
-        std::string name = "shader_apply_" + std::to_string(++sac);
-        lua.script("dbg.create_with_shader('" + name + "', 'passthrough.vert', '" + fragShader + "')");
-        if (!targetNode.empty()) {
-            lua.script("dbg.link('" + targetNode + "', 'entity', '" + name + "', 'entity')");
+    dbg["shader_apply"] = [&lua](const std::string& fragShader, const std::string& targetNode) -> bool {
+        // L'objet d'abord : un effet qui ne s'attache à rien ne se crée pas.
+        if (!targetNode.empty() && !isAwaited(targetNode) && !Animator::instance()->getRegisteredNode(targetNode)) {
+            std::cerr << "[dbg] shader_apply: node '" << targetNode << "' not found" << std::endl;
+            return false;
         }
+        static int sac = 0;
+        const std::string name = "shader_apply_" + std::to_string(++sac);
+        runWith(lua, "local name, frag, target = ...; dbg.create_with_shader(name, 'passthrough.vert', frag); "
+                     "if target ~= '' then dbg.link(target, 'entity', name, 'entity') end", name, fragShader, targetNode);
         std::cout << "[dbg] shader_apply: " << fragShader << " -> " << targetNode << std::endl;
+        return true;
     };
 
     // ── Camera control (v3.2.5) ────────────────────────────────────────
@@ -2032,6 +1984,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             soNode->getInputs().at("position.x")->setValue(px);
             soNode->getInputs().at("position.y")->setValue(py);
             soNode->getInputs().at("position.z")->setValue(pz);
+            CommandManager::instance().touch();
             std::cout << "[dbg] transform: " << nodeName << " pos=" << px << "," << py << "," << pz << std::endl;
         }
     };
@@ -2108,7 +2061,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (mgr) {
             for (const auto& m : mgr->messages()) {
                 std::string info = "ch=" + std::to_string(m.channel()) +
-                    " type=0x" + std::to_string(m.type()) +
+                    " type=" + std::format("0x{:02X}", m.type()) +
                     " d1=" + std::to_string(m.data1) +
                     " d2=" + std::to_string(m.data2);
                 result.push_back(info);
@@ -2128,11 +2081,15 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         if (auto* node = midiOutput(nodeName)) {
             node->getInputs().at("bpm")->setValue(bpm);
             node->getParamSpec()->getParam("mode")->intVal = 1;
+            CommandManager::instance().touch();
         }
     };
 
     dbg["midi_clock_stop"] = [midiOutput](std::string nodeName) {
-        if (auto* node = midiOutput(nodeName)) node->getParamSpec()->getParam("mode")->intVal = 0;
+        if (auto* node = midiOutput(nodeName)) {
+            node->getParamSpec()->getParam("mode")->intVal = 0;
+            CommandManager::instance().touch();
+        }
     };
 
     dbg["midi_clock_status"] = [midiOutput](std::string nodeName) {
@@ -2449,7 +2406,8 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             auto* node = animator->getRegisteredNode(n);
             if (node && node->getTypeName() == "NdiOutputNode") {
                 found = true;
-                std::cout << "[dbg] ndi_status: NdiOutputNode \"" << n << "\" active" << std::endl;
+                const auto why = node->getErrorText();
+                std::cout << "[dbg] ndi_status: \"" << n << "\" " << (!why.empty() ? why : node->isEnabled() ? "on" : "off") << std::endl;
             }
         }
         if (!found) std::cout << "[dbg] ndi_status: no NdiOutputNode in DAG" << std::endl;
@@ -2537,10 +2495,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         }
         auto* surfMap = app->getSurfaceMap();
         Ogre::Camera* cam = nullptr;
-        if (app->getEngine() && app->getEngine()->getSceneManager()) {
-            const auto& cameras = app->getEngine()->getSceneManager()->getCameras();
-            if (!cameras.empty()) cam = cameras.begin()->second;
-        }
+        if (app->getEngine()) cam = app->getEngine()->getShownCamera();
         if (!surfMap) {
             std::cout << "[dbg] scene_capture: no surface map" << std::endl;
             return;
@@ -2569,17 +2524,17 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "[dbg] scene_apply: applied zone snapshot '" << chordName << "'" << std::endl;
     };
 
-    dbg["scene_list"] = [app]() {
+    dbg["zone_snapshots"] = [app]() {
         if (!app || !app->getPerformanceModePanel()) {
-            std::cout << "[dbg] scene_list: no perf panel" << std::endl;
+            std::cout << "[dbg] zone_snapshots: no perf panel" << std::endl;
             return;
         }
         auto& snaps = app->getPerformanceModePanel()->getChordZoneSnapshots();
         if (snaps.empty()) {
-            std::cout << "[dbg] scene_list: no zone snapshots" << std::endl;
+            std::cout << "[dbg] zone_snapshots: no zone snapshots" << std::endl;
             return;
         }
-        std::cout << "[dbg] scene_list: " << snaps.size() << " zone snapshot(s)" << std::endl;
+        std::cout << "[dbg] zone_snapshots: " << snaps.size() << " zone snapshot(s)" << std::endl;
         for (auto& [name, zs] : snaps) {
             std::cout << "  '" << name << "': " << zs.zoneCount() << " zones, camera("
                       << zs.camPosX() << ", " << zs.camPosY() << ", " << zs.camPosZ()
@@ -2614,6 +2569,7 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
             failed.add(std::string(t->Category) + "/" + t->Name);
             if (done) std::cout << "[ui] " << t->Category << "/" << t->Name << "\n" << t->Output.Log.Buffer.c_str() << std::endl;
         }
+        if (done && failed.size() > 0) std::cout << "[ui] " << TestHooks::screenState() << std::endl;
         out["done"] = done;
         out["tested"] = tested;
         out["passed"] = passed;
@@ -2706,14 +2662,14 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
         std::cout << "--- NDI Output (v3.4 Lot I) ---" << std::endl;
         std::cout << "  dbg.ndi_status()                    Show NDI sender status" << std::endl;
         std::cout << "--- Artnet/DMX (v3.4 Lot J) ---" << std::endl;
-        std::cout << "  dbg.artnet_send(ip, uni, ...ch)     Send Art-Net DMX packet" << std::endl;
+        std::cout << "  dbg.artnet_send(ip, uni, ...ch)     Show an Art-Net packet, send nothing" << std::endl;
         std::cout << "  dbg.artnet_quick_assign(name)       Auto-link audio bands to DMX ch1-3" << std::endl;
         std::cout << "--- Master View (v3.4 Lot N) ---" << std::endl;
         std::cout << "  dbg.master_view()                   Toggle Master View panel" << std::endl;
         std::cout << "--- Scene Switcher (v3.4 Lot O) ---" << std::endl;
         std::cout << "  dbg.scene_capture('name')           Capture zone snapshot for chord" << std::endl;
         std::cout << "  dbg.scene_apply('name')             Apply zone snapshot (t=1.0)" << std::endl;
-        std::cout << "  dbg.scene_list()                    List all zone snapshots" << std::endl;
+        std::cout << "  dbg.zone_snapshots()                List all zone snapshots" << std::endl;
         std::cout << "--- PANIC ---" << std::endl;
         std::cout << "  dbg.panic_all()                     Reset all warps, blends, DMX, Spout, network" << std::endl;
         std::cout << "--- Plugins (v3.5 Lot A) ---" << std::endl;
@@ -2861,18 +2817,19 @@ void Debugger::install(sol::state& lua, StudioApp* app) {
     // ── v3.5 Lot H: community index debug commands ────────────────────────
     dbg["community_refresh"] = [](sol::this_state ts) -> bool {
         sol::state_view lua(ts);
-        bool done = false, okFinal = false;
-        CommunityIndex::instance().refresh([&](bool ok) { okFinal = ok; done = true; });
-        // Pump up to 15s to let the network round-trip land.
-        for (int i = 0; i < 150 && !done; ++i) {
+        // Tenu à deux : la réponse peut arriver après la fin de la commande.
+        struct Answer { bool done = false, ok = false; };
+        const auto answer = std::make_shared<Answer>();
+        CommunityIndex::instance().refresh([answer](bool ok) { *answer = {true, ok}; });
+        for (int i = 0; i < 150 && !answer->done; ++i) {
             HttpClient::instance().pumpMainThread();
             std::this_thread::sleep_for(std::chrono::milliseconds(100));
         }
         std::cout << "[dbg] community_refresh -> "
-                  << (okFinal ? "OK" : "FAIL")
+                  << (answer->ok ? "OK" : "FAIL")
                   << " (" << CommunityIndex::instance().size() << " entries)"
                   << std::endl;
-        return okFinal;
+        return answer->ok;
     };
     dbg["community_search"] = [&lua](const std::string& q) -> sol::table {
         CommunityIndex::Filter f; f.search = q;

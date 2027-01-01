@@ -35,7 +35,7 @@ Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'In
 
 ## Les objets 3D
 
-71 objets, à choisir dans le réglage **Modèle 3D** d'un nœud [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
+142 objets, à choisir dans le réglage **Modèle 3D** d'un nœud [Objet 3D](noeuds-scene.md#objet-3d-sceneobjectnode). Un objet d'un autre format (OBJ, FBX, glTF, STL…) se charge depuis un script avec [`bbfx.models`](api-lua.md).
 
 | Aperçu | Objet | Description |
 |---|---|---|
@@ -95,6 +95,77 @@ Tout se choisit dans le panneau [Ressources](../guide/objets-3d.md) ou dans l'In
 | ![soft_box](../images/objets/soft_box.webp) | `soft_box.mesh` | Cube aux bords très arrondis. |
 | ![sphere](../images/objets/sphere.webp) | `sphere.mesh` | Boule. |
 | ![spiral_shell](../images/objets/spiral_shell.webp) | `spiral_shell.mesh` | Coquille en spirale. |
+| ![stage_amp](../images/objets/stage_amp.webp) | `stage_amp.mesh` | Ampli de guitare. |
+| ![stage_bar_18_base](../images/objets/stage_bar_18_base.webp) | `stage_bar_18_base.mesh` | Barre à dix-huit LED : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_bar_18_head](../images/objets/stage_bar_18_head.webp) | `stage_bar_18_head.mesh` | Barre à dix-huit LED : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_bar_18_yoke](../images/objets/stage_bar_18_yoke.webp) | `stage_bar_18_yoke.mesh` | Barre à dix-huit LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_beam_head_base](../images/objets/stage_beam_head_base.webp) | `stage_beam_head_base.mesh` | Lyre à faisceau serré : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_beam_head_head](../images/objets/stage_beam_head_head.webp) | `stage_beam_head_head.mesh` | Lyre à faisceau serré : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_beam_head_yoke](../images/objets/stage_beam_head_yoke.webp) | `stage_beam_head_yoke.mesh` | Lyre à faisceau serré : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_blinder_2_base](../images/objets/stage_blinder_2_base.webp) | `stage_blinder_2_base.mesh` | Blinder à deux lampes : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_blinder_2_head](../images/objets/stage_blinder_2_head.webp) | `stage_blinder_2_head.mesh` | Blinder à deux lampes : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_blinder_2_yoke](../images/objets/stage_blinder_2_yoke.webp) | `stage_blinder_2_yoke.mesh` | Blinder à deux lampes : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_cable](../images/objets/stage_cable.webp) | `stage_cable.mesh` | Guirlande de câble entre deux points d'un pont. |
+| ![stage_cable_drop](../images/objets/stage_cable_drop.webp) | `stage_cable_drop.mesh` | Câble qui pend de trois mètres sous son accroche. |
+| ![stage_clamp](../images/objets/stage_clamp.webp) | `stage_clamp.mesh` | Crochet qui tient une lampe à sa structure. |
+| ![stage_dancer](../images/objets/stage_dancer.webp) | `stage_dancer.mesh` | Danseuse, une jambe levée, les bras ouverts. |
+| ![stage_dj](../images/objets/stage_dj.webp) | `stage_dj.mesh` | Pupitre de DJ : deux platines, une table de mixage, un ordinateur. |
+| ![stage_drummer](../images/objets/stage_drummer.webp) | `stage_drummer.mesh` | Batteur assis, sans sa batterie. |
+| ![stage_drums](../images/objets/stage_drums.webp) | `stage_drums.mesh` | Batterie. |
+| ![stage_elidy_big_base](../images/objets/stage_elidy_big_base.webp) | `stage_elidy_big_base.mesh` | Panneau ELIDY Big : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_big_head](../images/objets/stage_elidy_big_head.webp) | `stage_elidy_big_head.mesh` | Panneau ELIDY Big : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_big_yoke](../images/objets/stage_elidy_big_yoke.webp) | `stage_elidy_big_yoke.mesh` | Panneau ELIDY Big : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_s_base](../images/objets/stage_elidy_s_base.webp) | `stage_elidy_s_base.mesh` | Panneau ELIDY S : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_s_head](../images/objets/stage_elidy_s_head.webp) | `stage_elidy_s_head.mesh` | Panneau ELIDY S : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_s_yoke](../images/objets/stage_elidy_s_yoke.webp) | `stage_elidy_s_yoke.mesh` | Panneau ELIDY S : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_15_base](../images/objets/stage_elidy_strip_15_base.webp) | `stage_elidy_strip_15_base.mesh` | Barre ELIDY Strip de quinze LED : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_15_head](../images/objets/stage_elidy_strip_15_head.webp) | `stage_elidy_strip_15_head.mesh` | Barre ELIDY Strip de quinze LED : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_15_yoke](../images/objets/stage_elidy_strip_15_yoke.webp) | `stage_elidy_strip_15_yoke.mesh` | Barre ELIDY Strip de quinze LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_5_base](../images/objets/stage_elidy_strip_5_base.webp) | `stage_elidy_strip_5_base.mesh` | Barre ELIDY Strip de cinq LED : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_5_head](../images/objets/stage_elidy_strip_5_head.webp) | `stage_elidy_strip_5_head.mesh` | Barre ELIDY Strip de cinq LED : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_strip_5_yoke](../images/objets/stage_elidy_strip_5_yoke.webp) | `stage_elidy_strip_5_yoke.mesh` | Barre ELIDY Strip de cinq LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_wall_base](../images/objets/stage_elidy_wall_base.webp) | `stage_elidy_wall_base.mesh` | Panneau ELIDY Wall : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_elidy_wall_head](../images/objets/stage_elidy_wall_head.webp) | `stage_elidy_wall_head.mesh` | Panneau ELIDY Wall : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_floor](../images/objets/stage_floor.webp) | `stage_floor.mesh` | Plancher de scène de dix mètres sur huit. |
+| ![stage_fogger](../images/objets/stage_fogger.webp) | `stage_fogger.mesh` | Machine à brouillard. |
+| ![stage_guitar](../images/objets/stage_guitar.webp) | `stage_guitar.mesh` | Guitare électrique sur son pied. |
+| ![stage_guitarist](../images/objets/stage_guitarist.webp) | `stage_guitarist.mesh` | Guitariste debout. |
+| ![stage_keyboard](../images/objets/stage_keyboard.webp) | `stage_keyboard.mesh` | Clavier sur son pied. |
+| ![stage_microphone](../images/objets/stage_microphone.webp) | `stage_microphone.mesh` | Micro sur son pied. |
+| ![stage_monitor](../images/objets/stage_monitor.webp) | `stage_monitor.mesh` | Retour de scène, incliné vers le musicien. |
+| ![stage_par_led_base](../images/objets/stage_par_led_base.webp) | `stage_par_led_base.mesh` | PAR à LED : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_par_led_head](../images/objets/stage_par_led_head.webp) | `stage_par_led_head.mesh` | PAR à LED : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_par_led_yoke](../images/objets/stage_par_led_yoke.webp) | `stage_par_led_yoke.mesh` | PAR à LED : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_pixelidy_s_head](../images/objets/stage_pixelidy_s_head.webp) | `stage_pixelidy_s_head.mesh` | PIXELIDY S : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_pixelidy_s_yoke](../images/objets/stage_pixelidy_s_yoke.webp) | `stage_pixelidy_s_yoke.mesh` | PIXELIDY S : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_profile_base](../images/objets/stage_profile_base.webp) | `stage_profile_base.mesh` | Découpe : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_profile_head](../images/objets/stage_profile_head.webp) | `stage_profile_head.mesh` | Découpe : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_profile_yoke](../images/objets/stage_profile_yoke.webp) | `stage_profile_yoke.mesh` | Découpe : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_riser](../images/objets/stage_riser.webp) | `stage_riser.mesh` | Praticable de deux mètres sur un, haut de quarante centimètres. |
+| ![stage_seated_guitarist](../images/objets/stage_seated_guitarist.webp) | `stage_seated_guitarist.mesh` | Guitariste assis. |
+| ![stage_singer](../images/objets/stage_singer.webp) | `stage_singer.mesh` | Personne qui chante. |
+| ![stage_spectator_1](../images/objets/stage_spectator_1.webp) | `stage_spectator_1.mesh` | Personne du public, les deux bras levés. |
+| ![stage_spectator_2](../images/objets/stage_spectator_2.webp) | `stage_spectator_2.mesh` | Personne du public, un bras levé. |
+| ![stage_spectator_3](../images/objets/stage_spectator_3.webp) | `stage_spectator_3.mesh` | Personne du public qui frappe dans ses mains. |
+| ![stage_spectator_4](../images/objets/stage_spectator_4.webp) | `stage_spectator_4.mesh` | Personne du public, les bras baissés. |
+| ![stage_spot_head_base](../images/objets/stage_spot_head_base.webp) | `stage_spot_head_base.mesh` | Lyre spot : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_spot_head_head](../images/objets/stage_spot_head_head.webp) | `stage_spot_head_head.mesh` | Lyre spot : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_spot_head_yoke](../images/objets/stage_spot_head_yoke.webp) | `stage_spot_head_yoke.mesh` | Lyre spot : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_stand](../images/objets/stage_stand.webp) | `stage_stand.mesh` | Pied de projecteur à manivelle, de plus de trois mètres. |
+| ![stage_stool](../images/objets/stage_stool.webp) | `stage_stool.mesh` | Tabouret de bar. |
+| ![stage_strobe_base](../images/objets/stage_strobe_base.webp) | `stage_strobe_base.mesh` | Stroboscope : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_strobe_head](../images/objets/stage_strobe_head.webp) | `stage_strobe_head.mesh` | Stroboscope : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_strobe_yoke](../images/objets/stage_strobe_yoke.webp) | `stage_strobe_yoke.mesh` | Stroboscope : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_tube_1m_base](../images/objets/stage_tube_1m_base.webp) | `stage_tube_1m_base.mesh` | Tube à LED d'un mètre : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_tube_1m_head](../images/objets/stage_tube_1m_head.webp) | `stage_tube_1m_head.mesh` | Tube à LED d'un mètre : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_tube_2m_base](../images/objets/stage_tube_2m_base.webp) | `stage_tube_2m_base.mesh` | Tube à LED de deux mètres : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_tube_2m_head](../images/objets/stage_tube_2m_head.webp) | `stage_tube_2m_head.mesh` | Tube à LED de deux mètres : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_walker_1](../images/objets/stage_walker_1.webp) | `stage_walker_1.mesh` | Personne qui marche : le pas ouvert. |
+| ![stage_walker_2](../images/objets/stage_walker_2.webp) | `stage_walker_2.mesh` | Personne qui marche : le passage. |
+| ![stage_walker_3](../images/objets/stage_walker_3.webp) | `stage_walker_3.mesh` | Personne qui marche : la poussée. |
+| ![stage_wash_head_base](../images/objets/stage_wash_head_base.webp) | `stage_wash_head_base.mesh` | Lyre wash : son embase. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_wash_head_head](../images/objets/stage_wash_head_head.webp) | `stage_wash_head_head.mesh` | Lyre wash : sa tête. Pour les lampes des nœuds `FixtureNode`. |
+| ![stage_wash_head_yoke](../images/objets/stage_wash_head_yoke.webp) | `stage_wash_head_yoke.mesh` | Lyre wash : sa lyre, qui tourne. Pour les lampes des nœuds `FixtureNode`. |
 | ![star3d](../images/objets/star3d.webp) | `star3d.mesh` | Étoile en relief. |
 | ![support_arch](../images/objets/support_arch.webp) | `support_arch.mesh` | Support de projection : une arche en plein cintre. |
 | ![support_classic](../images/objets/support_classic.webp) | `support_classic.mesh` | Support de projection : une façade classique, colonnes et fronton. |
@@ -115,7 +186,7 @@ Le panneau Ressources montre aussi trois formes internes du moteur : `Prefab_Cub
 
 ## Les matières
 
-Le réglage **Matière** d'un objet propose 121 matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.
+Le réglage **Matière** d'un objet propose 143 matières. Celles que BBFx garde pour lui, comme les effets d'image et les ombres, n'y sont pas.
 
 ### Les matières physiques
 
@@ -225,4 +296,4 @@ Elles habillent les objets livrés et d'anciens modèles. Sur un autre objet, le
 
 Elles servent aux particules, aux traînées ou de base à d'autres matières. Sur un objet, elles ne donnent rien d'utile.
 
-`BBFx/ParticleGlow`, `BBFx/ParticleSolid`, `BBFx/ParticleTrail`, `BBFx/PlainMatter`, `Default`, `Examples/Flare`, `Examples/Flare2`, `Examples/FlarePointSprite`, `Examples/LightRibbonTrail`, `Examples/Smoke`.
+`BBFx/ParticleGlow`, `BBFx/ParticleSolid`, `BBFx/ParticleTrail`, `BBFx/PlainMatter`, `Default`, `Examples/Flare`, `Examples/Flare2`, `Examples/FlarePointSprite`, `Examples/LightRibbonTrail`, `Examples/Smoke`, `Stage/Aluminium`, `Stage/Black`, `Stage/Brass`, `Stage/Cloth`, `Stage/Deck`, `Stage/Denim`, `Stage/Diffuser`, `Stage/Dress`, `Stage/Drumhead`, `Stage/Glass`, `Stage/Grille`, `Stage/Hair`, `Stage/Keys`, `Stage/Lens`, `Stage/Mirror`, `Stage/Rubber`, `Stage/Screen`, `Stage/Shell`, `Stage/Shirt`, `Stage/Skin`, `Stage/Steel`, `Stage/Wood`.

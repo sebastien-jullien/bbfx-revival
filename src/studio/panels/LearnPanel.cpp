@@ -37,7 +37,8 @@ std::string LearnPanel::bindingLabel(const LearnBindingManager::Binding& b) {
         for (const auto& control : gamepadControls())
             if (control.button == button && control.id == b.sourceId) return Language::instance().portName("GamepadNode", control.name);
     if (b.sourceType == LearnBindingManager::SourceType::KeyboardKey) return SDL_GetKeyName(static_cast<SDL_Keycode>(b.sourceId));
-    std::snprintf(buf, sizeof(buf), "%s #%d", sourceTypeLabel(b.sourceType), b.sourceId);
+    if (b.channel > 0) std::snprintf(buf, sizeof(buf), "%s #%d ch%d", sourceTypeLabel(b.sourceType), b.sourceId, b.channel);
+    else               std::snprintf(buf, sizeof(buf), "%s #%d", sourceTypeLabel(b.sourceType), b.sourceId);
     return std::string(buf);
 }
 
@@ -125,13 +126,29 @@ void LearnPanel::cancelLearn() {
     mAutoMapIndex = 0;
 }
 
-bool LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceId) {
-    if (mLearning.empty() || (mAutoMapAll && !mAutoMapUsed.emplace(type, sourceId).second)) return false;
+void LearnPanel::renameNode(const std::string& from, const std::string& to) {
+    if (mLearning.node == from) mLearning.node = to;
+    for (auto& port : mAutoMapList) if (port.node == from) port.node = to;
+}
+
+void LearnPanel::forgetNode(const std::string& name) {
+    // Les entrées déjà passées gardent leur rang : seules les suivantes s'en vont.
+    const auto next = mAutoMapList.begin() + static_cast<std::ptrdiff_t>(std::min(mAutoMapIndex + 1, mAutoMapList.size()));
+    mAutoMapList.erase(std::remove_if(next, mAutoMapList.end(), [&](const PortRef& port) { return port.node == name; }), mAutoMapList.end());
+    if (mLearning.node != name) return;
+    mLearning = {};
+    if (mAutoMapAll) advanceAutoMap();
+}
+
+bool LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceId, int channel, int deviceId) {
+    if (mLearning.empty() || (mAutoMapAll && !mAutoMapUsed.emplace(type, sourceId, channel, deviceId).second)) return false;
     auto& mgr = LearnBindingManager::instance();
     LearnBindingManager::Binding b;
     b.target     = mLearning;
     b.sourceType = type;
     b.sourceId   = sourceId;
+    b.channel    = channel;
+    b.deviceId   = deviceId;
     b.scale      = 1.0f;
     b.offset     = 0.0f;
     b.invert     = false;
@@ -141,7 +158,12 @@ bool LearnPanel::completeLearn(LearnBindingManager::SourceType type, int sourceI
         b.scale = b.offset = 0.5f;
         b.invert = sourceId == SDL_GAMEPAD_AXIS_LEFTY || sourceId == SDL_GAMEPAD_AXIS_RIGHTY;
     }
-    mgr.addBinding(b);
+    // Une entrée n'a qu'une commande : la nouvelle prend la place de l'ancienne.
+    mgr.change(tr("Learn a binding"), [&] {
+        for (size_t i = mgr.bindingCount(); i-- > 0;)
+            if (mgr.getBinding(i).target == b.target) mgr.removeBindingAt(i);
+        mgr.addBinding(b);
+    });
     mLearning = {};
     if (mAutoMapAll) advanceAutoMap();
     return true;
@@ -158,20 +180,11 @@ void LearnPanel::advanceAutoMap() {
     startLearn(mAutoMapList[mAutoMapIndex]);
 }
 
-// ── Event integration ────────────────────────────────────────────────────
-bool LearnPanel::handleKeyEvent(const SDL_Event& evt) {
-    if (mLearning.empty()) return false;
-    if (evt.type != SDL_EVENT_KEY_DOWN) return false;
-    completeLearn(LearnBindingManager::SourceType::KeyboardKey,
-                  static_cast<int>(evt.key.key));
-    return true;
-}
-
 void LearnPanel::capture(const std::vector<MidiMessage>& messages) {
     if (mLearning.empty()) return;
     for (const auto& msg : messages) {
-        if (msg.type() == MidiMessage::ControlChange && completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1)) return;
-        if (msg.isNoteOn() && completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1)) return;
+        if (msg.type() == MidiMessage::ControlChange && completeLearn(LearnBindingManager::SourceType::MidiCC, msg.data1, msg.channel(), msg.deviceId)) return;
+        if (msg.isNoteOn() && completeLearn(LearnBindingManager::SourceType::MidiNote, msg.data1, msg.channel(), msg.deviceId)) return;
     }
 }
 
@@ -189,47 +202,62 @@ void LearnPanel::update(const std::vector<MidiMessage>& messages) {
 
     for (size_t i = 0; i < mgr.bindingCount(); ++i) {
         auto& b = mgr.getBindingMut(i);
-        // Seul un mouvement écrit sur l'entrée : au repos, elle reste réglable ailleurs.
-        float value = b.lastValue;
         switch (b.sourceType) {
         case LearnBindingManager::SourceType::MidiCC:
-            for (const auto& m : messages)
-                if (m.type() == MidiMessage::ControlChange && m.data1 == b.sourceId) value = m.data2 / 127.0f;
+            for (const auto& m : messages) if (b.hears(m)) push(b, m.data2 / 127.0f);
             break;
-        case LearnBindingManager::SourceType::MidiNote:
-            for (const auto& m : messages)
-                if ((m.isNoteOn() || m.isNoteOff()) && m.data1 == b.sourceId) value = m.isNoteOn() ? m.data2 / 127.0f : 0.0f;
+        case LearnBindingManager::SourceType::MidiNote: {
+            if (std::exchange(b.released, false)) push(b, 0.0f);
+            // Un pad du spectacle joue chaque message ; une entrée du graphe garde l'appui jusqu'à l'image suivante, pour qu'il soit lu.
+            const bool atOnce = b.target.node == LearnBindingManager::kPerformance;
+            bool struck = false;
+            for (const auto& m : messages) {
+                if (!b.hears(m)) continue;
+                if (m.isNoteOn()) {
+                    // La force règle un nombre ; un oui/non ou un déclencheur prend toute note jouée pour un appui.
+                    const auto kind = kindOf(b.target);
+                    push(b, kind == PortKind::Switch || kind == PortKind::Trigger ? 1.0f : m.data2 / 127.0f);
+                    struck = true;
+                    b.released = false;
+                } else if (struck && !atOnce) {
+                    b.released = true;
+                } else {
+                    push(b, 0.0f);
+                }
+            }
             break;
+        }
         case LearnBindingManager::SourceType::GamepadButton:
-            if (gamepad) value = gamepad->isButtonDown(0, b.sourceId) ? 1.0f : 0.0f;
+            if (gamepad) push(b, gamepad->isButtonDown(0, b.sourceId) ? 1.0f : 0.0f);
             break;
         case LearnBindingManager::SourceType::GamepadAxis:
-            if (gamepad) value = gamepad->getAxisValue(0, b.sourceId);
+            if (gamepad) push(b, gamepad->getAxisValue(0, b.sourceId));
             break;
         case LearnBindingManager::SourceType::KeyboardKey: {
             const SDL_Scancode code = SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(b.sourceId), nullptr);
-            if (keys && code != SDL_SCANCODE_UNKNOWN) value = keys[code] ? 1.0f : 0.0f;
+            if (keys && code != SDL_SCANCODE_UNKNOWN) push(b, keys[code] ? 1.0f : 0.0f);
             break;
         }
         }
-        if (value == b.lastValue) continue;
-        const float before = std::exchange(b.lastValue, value);
-        const float wanted = LearnBindingManager::applyTransform(b, value);
-        if (auto* target = findInput(b.target)) target->setValue(wanted);
-        else if (b.target.node == LearnBindingManager::kPerformance)
-            playPerformance(b.target.port, wanted, LearnBindingManager::applyTransform(b, before));
     }
+}
+
+void LearnPanel::push(LearnBindingManager::Binding& b, float value) const {
+    if (value == b.lastValue) return;
+    const float before = std::exchange(b.lastValue, value);
+    const float wanted = LearnBindingManager::applyTransform(b, value);
+    if (auto* target = findInput(b.target)) target->setValue(wanted);
+    else if (b.target.node == LearnBindingManager::kPerformance)
+        playPerformance(b.target.port, wanted, LearnBindingManager::applyTransform(b, before));
 }
 
 // ── ImGui render ─────────────────────────────────────────────────────────
 void LearnPanel::render() {
     if (!mVisible) return;
     ImGui::SetNextWindowSize({900.0f, 520.0f}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin(trLabel("Learn Bindings"), &mVisible,
-                      ImGuiWindowFlags_NoCollapse)) {
-        ImGui::End();
-        return;
-    }
+    const bool open = ImGui::Begin(trLabel("Learn Bindings"), &mVisible, ImGuiWindowFlags_NoCollapse);
+    if (!mVisible) cancelLearn();       // fermée par sa croix : plus rien n'est attendu
+    if (!open) { ImGui::End(); return; }
 
     // ── Toolbar ──────────────────────────────────────────────────────────
     if (ImGui::Button(trLabel("Auto-map all"))) {
@@ -249,7 +277,7 @@ void LearnPanel::render() {
         if (ImGui::Button(trLabel("Cancel learn"))) cancelLearn();
         ImGui::SameLine();
         ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.0f, 1.0f),
-                           tr("Learning '%s' - press a control or key..."),
+                           tr("Learning '%s' - move a control..."),
                            mLearning.label().c_str());
         if (mAutoMapAll) {
             ImGui::SameLine();
@@ -260,13 +288,13 @@ void LearnPanel::render() {
     ImGui::Separator();
 
     // ── Filters ──────────────────────────────────────────────────────────
-    ImGui::SetNextItemWidth(200);
+    ImGui::SetNextItemWidth(wideEnough(tr("Search ports..."), 200.0f));
     ImGui::InputTextWithHint("##search", tr("Search ports..."), mSearch, sizeof(mSearch));
-    ImGui::SameLine();
-    ImGui::Checkbox(trLabel("Float"), &mFilterFloat);
-    ImGui::SameLine(); ImGui::Checkbox(trLabel("Int"), &mFilterInt);
-    ImGui::SameLine(); ImGui::Checkbox(trLabel("Bool"), &mFilterBool);
-    ImGui::SameLine(); ImGui::Checkbox(trLabel("Trigger"), &mFilterTrigger);
+    for (auto [name, on] : {std::pair{trLater("Float"), &mFilterFloat}, std::pair{trLater("Int"), &mFilterInt},
+                            std::pair{trLater("Bool"), &mFilterBool}, std::pair{trLater("Trigger"), &mFilterTrigger}}) {
+        sameLineIfFits(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(tr(name)).x);
+        ImGui::Checkbox(trLabel(name), on);
+    }
 
     ImGui::Separator();
 
@@ -369,11 +397,11 @@ void LearnPanel::render() {
             ImGui::TableNextColumn();
             if (bindingIdx >= 0) {
                 ImGui::PushID(bindingIdx);
-                if (ImGui::SmallButton(trLabel("Clear"))) mgr.removeBindingAt(bindingIdx);
+                if (ImGui::SmallButton(trLabel("Clear"))) mgr.change(tr("Clear a binding"), [&] { mgr.removeBindingAt(bindingIdx); });
                 ImGui::PopID();
             } else if (mLearning != p) {
                 ImGui::PushID(p.label().c_str());
-                if (ImGui::SmallButton(trLabel("Learn"))) startLearn(p);
+                if (ImGui::SmallButton(trLabel("Learn"))) { cancelLearn(); startLearn(p); }       // une seule ligne : le parcours s'arrête
                 ImGui::PopID();
             }
         }

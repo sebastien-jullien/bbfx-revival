@@ -311,9 +311,9 @@ local function attacks()
     install("essais.panneau-a", [[return { onEnable = function() bbfx.ui.registerPanel("Panneau A", function() bbfx.ui.text("a") end) end }]], { "ui" })
     install("essais.panneau-b", [[return { onEnable = function() bbfx.ui.unregisterPanel("Panneau A") end }]], { "ui" })
     bbfx.plugin.enable("essais.panneau-a"); bbfx.plugin.enable("essais.panneau-b"); T.wait(4)
-    T.check("PLG-073 le panneau est là", dbg.panel_visible("Panneau A"))
+    T.check("PLG-073 le panneau est là", dbg.panel_visible("###plugin/essais.panneau-a/Panneau A"))
     bbfx.plugin.disable("essais.panneau-a"); T.wait(4)
-    T.check("PLG-074 il part avec son plugin", not dbg.panel_visible("Panneau A"))
+    T.check("PLG-074 il part avec son plugin", not dbg.panel_visible("###plugin/essais.panneau-a/Panneau A"))
     bbfx.plugin.uninstall("essais.panneau-a"); bbfx.plugin.uninstall("essais.panneau-b")
 end
 

@@ -37,7 +37,7 @@ struct GpuParticleNode::Step {
     float birthSize, life, speed;
     Ogre::Vector3 origin, pullTo;
     Ogre::Quaternion facing;
-    float flow, flowSize, flowSpeed, swirl, pull, gravity, blow, drag;
+    float flow, flowSize, flowPlace, swirl, pull, gravity, blow, drag;     // flowPlace : jusqu'où le courant a tourné
     float hold, passage;
     float foot = -0.5f;             // bas de la forme, qu'atteint ce qui tombe
     Ogre::Matrix4 shapeFrom;        // d'une forme de taille 1 au monde
@@ -295,7 +295,7 @@ void GpuParticleNode::stepOnCard(const Step& step) {
         .set("born", Ogre::Vector4(static_cast<float>(step.birth), step.birthSize, step.life, step.speed))
         .set("facing", Ogre::Vector4(step.facing.x, step.facing.y, step.facing.z, step.facing.w))
         .set("origin", step.origin).set("pullTo", step.pullTo)
-        .set("air", Ogre::Vector4(step.flow, step.flowSize, step.flowSpeed, step.swirl))
+        .set("air", Ogre::Vector4(step.flow, step.flowSize, step.flowPlace, step.swirl))
         .set("forces", Ogre::Vector4(step.pull, step.gravity, step.blow, step.drag))
         .set("shaped", Ogre::Vector4(step.hold, step.passage, step.foot, 0.0f)).set("shapeFrom", step.shapeFrom);
     gl::drawScreen();
@@ -374,7 +374,7 @@ void GpuParticleNode::stepOnProcessor(const Step& s) {
         }
         // Un courant fait de trois ondes croisées, sans source ni puits.
         const auto q = p / std::max(s.flowSize, 0.1f) * 3.0f;
-        const float t = s.time * s.flowSpeed * 2.0f;
+        const float t = s.flowPlace * 2.0f;
         const Ogre::Vector3 current(std::sin(q.y + t) + std::cos(q.z * 1.7f - t), std::sin(q.z + t * 1.1f) + std::cos(q.x * 1.7f + t), std::sin(q.x - t) + std::cos(q.y * 1.7f + t * 0.9f));
         Ogre::Vector3 force = current * s.flow;
         auto to = s.pullTo - p;
@@ -429,7 +429,7 @@ void GpuParticleNode::readLeaders() {
     }
     gl::BindFramebuffer(GL_FRAMEBUFFER, mFramebuffer);
     glReadBuffer(GL_COLOR_ATTACHMENT0);
-    glReadPixels(0, 0, 256, 1, GL_RGBA, GL_FLOAT, nullptr);
+    Meter::instance().readBack(256, 1, GL_RGBA, GL_FLOAT);
     gl::BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
     mReading = true;
     mFollowed = 0;              // redemandé à chaque image par le ruban
@@ -477,10 +477,15 @@ void GpuParticleNode::update() {
     step.speed = v("speed");
     step.origin = linkedPlace(*this, "source").value_or(place);
     step.pullTo = linkedPlace(*this, "pull_to").value_or(place);
-    step.flow = v("flow"); step.flowSize = std::max(v("flow_size"), 0.1f); step.flowSpeed = v("flow_speed");
+    step.flow = v("flow"); step.flowSize = std::max(v("flow_size"), 0.1f);
+    step.flowPlace = static_cast<float>(std::fmod(mFlowing.at(time ? time->getTotalTime() : 0.0, v("flow_speed")), 10000.0));
     step.swirl = v("swirl"); step.pull = v("pull"); step.gravity = v("gravity"); step.drag = std::max(v("drag"), 0.0f);
+    // Une montée donne en tout une seule poussée, à la hauteur atteinte, quel que soit le nombre d'images qu'elle prend.
     const float blow = v("blow");
-    step.blow = blow > mLastBlow + 0.05f ? blow * v("blow_force") : 0.0f;
+    if (blow <= mLastBlow) mPushed = 0.0f;
+    const bool rises = blow > mLastBlow + 0.05f * std::min(step.dt * 60.0f, 2.0f);
+    step.blow = rises ? (blow - mPushed) * v("blow_force") : 0.0f;
+    if (rises) mPushed = blow;
     mLastBlow = blow;
     step.hold = std::clamp(v("hold"), 0.0f, 1.0f);
     step.passage = std::clamp(v("passage"), 0.0f, 1.0f);

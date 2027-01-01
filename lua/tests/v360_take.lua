@@ -45,6 +45,12 @@ local KEYS = { "calcul.a", "calcul.b", "cube.position.x", "cube.enabled", "eclat
 local FILE = T.tmp("prise.bbfx-session")
 local gestures
 
+local made = 0      -- réglages touchés pendant la prise
+local function touch(...)
+    made = made + 1
+    dbg.set(...)
+end
+
 --- Joue une prise d'une vingtaine de secondes : gestes continus, boutons, pads, scène, pause, saut.
 local function perform()
     local rows, from = {}, dbg.steady()
@@ -59,28 +65,28 @@ local function perform()
         end
     end
     run(0.5)
-    run(2.0, function(p) dbg.set("calcul", "a", math.sin(p * 9) * 4) end)
+    run(2.0, function(p) touch("calcul", "a", math.sin(p * 9) * 4) end)
     run(0.4)
-    dbg.set("calcul", "b", 3)
+    touch("calcul", "b", 3)
     dbg.trigger_fire(0, 4)
     run(0.8)
-    run(1.5, function(p) dbg.set("cube", "position.x", p * 30) end)
+    run(1.5, function(p) touch("cube", "position.x", p * 30) end)
     dbg.scene_show("Autre", 0)
     run(1.0)
     dbg.shot_play("plan")
     run(0.7)
     dbg.timeline_paused(true)
-    run(1.0, function(p) dbg.set("eclat", "in_max", 1 + p) end)
+    run(1.0, function(p) touch("eclat", "in_max", 1 + p) end)
     dbg.timeline_paused(false)
     run(0.8)
     dbg.seek(32)
     run(0.8)
-    dbg.set("cube", "enabled", 0)
+    touch("cube", "enabled", 0)
     run(0.5)
     dbg.trigger_fire(0, 4)
     dbg.scene_show("", 0)
     dbg.seek(2)
-    run(1.2, function(p) dbg.set("calcul", "a", 4 - p * 8) end)
+    run(1.2, function(p) touch("calcul", "a", 4 - p * 8) end)
     run(0.3)
     return rows, dbg.steady() - from
 end
@@ -120,13 +126,13 @@ return T.parts({
         for line in file:lines() do
             count = count + 1
             if line:find('"set":["suite"', 1, true) then linked = linked + 1 end
-            for _, k in ipairs({ "set", "pad", "scene", "shot", "play", "jump", "end" }) do
+            for _, k in ipairs({ "set", "pad", "chord", "scene", "shot", "play", "jump", "end" }) do
                 if count > 1 and line:find('"' .. k .. '"', 1, true) then kinds[k] = (kinds[k] or 0) + 1 end
             end
         end
         file:close()
-        T.check("TAK-002 tous les gestes y sont", (kinds.set or 0) > 80 and kinds.pad == 2 and kinds.scene == 2 and kinds.shot == 1 and kinds.play == 2 and kinds.jump == 2 and kinds["end"] == 1,
-            string.format("set %s pad %s scene %s shot %s play %s jump %s", kinds.set, kinds.pad, kinds.scene, kinds.shot, kinds.play, kinds.jump))
+        T.check("TAK-002 tous les gestes y sont", kinds.set == made and made > 10 and kinds.chord == 2 and not kinds.pad and kinds.scene == 2 and kinds.shot == 1 and kinds.play == 2 and kinds.jump == 2 and kinds["end"] == 1,
+            string.format("set %s sur %d pad %s accord %s scene %s shot %s play %s jump %s", kinds.set, made, kinds.pad, kinds.chord, kinds.scene, kinds.shot, kinds.play, kinds.jump))
         T.equal("TAK-003 ce qui bouge seul n'est pas un geste", linked, 0)
     end },
 
@@ -230,7 +236,9 @@ return T.parts({
                 end
             end
         end
-        T.check("TAK-032 les pistes donnent le même résultat", count > 30 and bad == 0, bad .. " images sur " .. count .. why)
+        local same = "TAK-032 les pistes donnent le même résultat"
+        if count > 30 then T.check(same, bad == 0, bad .. " images sur " .. count .. why)
+        else T.timed(same, false, count .. " images, trop peu pour comparer") end
         dbg.timeline_paused(true)
         dbg.undo()
         T.wait(3)

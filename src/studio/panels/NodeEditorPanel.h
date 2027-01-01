@@ -43,6 +43,11 @@ public:
     /// Returns the name of the currently selected node (primary), or "".
     const std::string& getSelectedNodeName() const { return mSelectedNode; }
 
+    /// Suppr vise un lien : le graphe a le clavier et un lien y est choisi. L'éditeur le retire lui-même.
+    bool aimsAtLink() const;
+    /// Choisit un lien, comme un clic (essais). Faux s'il n'existe pas.
+    bool selectLink(const std::string& from, const std::string& out, const std::string& to, const std::string& in);
+
     /// Returns all currently selected node names.
     const std::set<std::string>& getSelectedNodeNames() const { return mSelectedNodes; }
 
@@ -57,6 +62,8 @@ public:
 
     /// Exécute une action entre deux images, quand aucun nœud n'est en cours de calcul.
     void setBetweenFrames(std::function<void(std::function<void()>)> fn) { mBetweenFrames = std::move(fn); }
+    /// Un preset vient d'être enregistré sous ce nom : ce qui en avait été lu ne vaut plus.
+    std::function<void(const std::string& name)> onPresetSaved;
     /// Enregistre une scène dans un fichier choisi par l'utilisateur.
     void setSaveSceneCallback(std::function<void(const std::string&)> fn) { mSaveSceneFn = std::move(fn); }
 
@@ -69,7 +76,7 @@ public:
     /// Désélectionne tout, dans l'éditeur aussi.
     void clearSelection();
     /// Sélectionne ces nœuds, dans l'éditeur aussi, dès qu'il les a dessinés.
-    void setSelection(std::set<std::string> names) { mWantedSelection = std::move(names); mWantedFor = 0; }
+    void setSelection(std::set<std::string> names);
     /// Choisit ces nœuds et amène la vue sur eux.
     void showNodes(std::set<std::string> names) { setSelection(std::move(names)); mShowWanted = true; }
 
@@ -100,13 +107,15 @@ public:
     void selectNodeFromExternal(const std::string& name) {
         mSelectedNode = name;
         mSelectedNodes = name.empty() ? std::set<std::string>{} : std::set<std::string>{name};
-        setSelection(mSelectedNodes);
+        mWantedSelection = mSelectedNodes;
+        mWantedFor = 0;
     }
 
     // ── Clipboard for copy-paste ────────────────────────────────────────────
     struct NodeSnapshot {
         std::string name, typeName;
         float relX = 0, relY = 0;        // position relative to selection centroid
+        bool placed = false;             // faux : jamais dessiné, l'éditeur le rangera
         nlohmann::json state;            // voir captureNode
     };
     struct LinkSnapshot {
@@ -140,6 +149,11 @@ public:
     std::vector<std::string> shownInputs(const std::string& name) const {
         const auto found = mNodes.find(name);
         return found == mNodes.end() ? std::vector<std::string>{} : found->second.inputNames;
+    }
+    /// Les noms de ces entrées, tels qu'on les lit (essais).
+    std::vector<std::string> shownNames(const std::string& name) const {
+        const auto found = mNodes.find(name);
+        return found == mNodes.end() ? std::vector<std::string>{} : found->second.inputShown;
     }
 
 private:
@@ -180,6 +194,10 @@ public:
     void autoLayoutNodes(const std::vector<std::string>& newNames, bool assumeFresh = false);
     /// Le nœud va être détruit : son entrée est refaite s'il réapparaît sous le même nom.
     void forgetNode(const std::string& name);
+    /// Retire et rend ce que l'éditeur sait d'un nœud supprimé : ses groupes, sa note, son repli. Pas dans forgetNode :
+    /// un nœud refait sous le même nom les garde.
+    nlohmann::json takeAnnotations(const std::string& name);
+    void giveAnnotations(const std::string& name, const nlohmann::json& kept);
     /// Un nœud change de nom : place, sélection, groupe, commentaire et repli le suivent.
     void renameNode(const std::string& from, const std::string& to);
     /// Position voulue d'un nœud : celle en attente si elle existe, sinon celle de l'éditeur.
@@ -231,6 +249,8 @@ private:
     std::optional<std::set<std::string>> mWantedSelection;   // à appliquer dès que ces nœuds sont dessinés
     int mWantedFor = 0;            // images passées à les attendre
     bool mHovered = false;
+    bool mFocused = false;         // le graphe a le clavier
+    int mDrawnAt = -10;            // dernière image où le panneau a été dessiné
     std::function<void(const std::string&)> mSelectionCallback;
     CreateNodeFn mCreateNodeFn;
     std::function<void(const std::string&)> mOpenTemplateFn;
@@ -240,8 +260,10 @@ private:
     // Cached node rects + mouse canvas pos for hit-test during drag-drop
     struct NodeRect { float x, y, w, h; };
     std::map<std::string, NodeRect> mCachedNodeRects;
+public:
     /// Cadre, à l'écran, autour de ces nœuds et de sa barre de titre. Faux si aucun n'est dessiné.
     bool frameAround(const std::vector<std::string>& names, ImVec2& topLeft, ImVec2& bottomRight, float around = 0.0f) const;
+private:
     void drawNotes() const;
     void drawFrame(ImVec2 topLeft, ImVec2 bottomRight, float hue, float strength, const std::string& title, const std::string& note) const;
     void drawScenes() const;
@@ -267,6 +289,8 @@ private:
     ImVec2 mQuickAddPos;           // canvas position for node creation
     char mQuickAddBuf[128] = {};
     int mQuickAddSelection = 0;
+    /// Ouvre l'ajout rapide pour créer un nœud à cette place du graphe.
+    void openQuickAddAt(ImVec2 place);
     /// Crée un nœud à la place de la recherche rapide, relié au fil lâché s'il y en a un. Annulable.
     void quickAdd(const std::string& type);
     /// Écrit ou retire (texte vide) le commentaire d'un nœud. Annulable.
@@ -302,12 +326,13 @@ private:
     std::vector<ax::NodeEditor::PinId> mStalePinIds;
 
     ClipboardData mClipboard;
+    int mPastes = 0;        // collages depuis la dernière copie
     static int sCopyCounter;
 
     // Node comments (v3.2.5 — I-686)
     std::map<std::string, std::string> mNodeComments;
     bool mShowCommentPopup = false;
-    char mCommentBuf[512] = {};
+    std::string mCommentText;
     std::string mCommentTarget;
 
     // Node groups — struct public for test automation access
@@ -316,9 +341,27 @@ private:
         std::string name;
         float hue = 0.5f;
         std::vector<std::string> memberNames;
+        int id = ++sLast;       ///< un groupe se retrouve par son numéro : son rang change quand un autre part
+        bool typed = false;     ///< nom écrit par l'utilisateur : montré tel quel, jamais traduit
+        bool operator==(const NodeGroup&) const = default;
+        static inline int sLast = 0;
     };
+    /// Titre et note tels qu'on les lit : traduits seulement s'ils viennent d'un contenu livré.
+    static std::string shownTitle(const NodeGroup& group);
+    std::string shownNote(const std::string& node) const;
     private:
     std::vector<NodeGroup> mNodeGroups;
+    std::set<std::string> mTypedNotes;  // nœuds dont l'utilisateur a écrit la note : jamais traduite
+    float mHueBefore = 0.0f;            // teinte d'un groupe avant de glisser son curseur
+    /// Un nœud n'est que dans un groupe : ceux-ci quittent les autres.
+    void leaveGroups(const std::set<std::string>& names, int except);
+    /// Fait un geste sur les groupes ou le repli, et le rend annulable s'il a changé quelque chose.
+    void changeGroups(const std::string& title, const std::function<void()>& gesture);
+    /// Pose ces nœuds à ces places. Annulable.
+    void moveNodes(const std::string& title, const std::vector<NodePosition>& places);
+    int mGroupMenu = 0;                 // numéro du groupe dont le menu est ouvert ; 0 : aucun
+    char mGroupNameBuf[128] = {};       // son nom, dans le champ de ce menu
+    void groupMenu(NodeGroup& grp);
 
     /// Place des nœuds au moment où le bouton de la souris a été enfoncé.
     std::map<std::string, ImVec2> mPressedPositions;

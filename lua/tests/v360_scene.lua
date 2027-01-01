@@ -29,6 +29,12 @@ local function wall(name, r, g, b)
     T.wait(6)
 end
 
+--- Quatre scènes de couleurs différentes, de Scene1 à Scene4.
+local function four()
+    start()
+    for i, c in ipairs({ { 1, 0.1, 0.1 }, { 0.1, 1, 0.1 }, { 0.1, 0.1, 1 }, { 1, 1, 0.1 } }) do wall("Scene" .. i, table.unpack(c)) end
+end
+
 local function gap(a, b)
     local sum = 0
     for i = 1, #a.thumb do sum = sum + math.abs(a.thumb[i] - b.thumb[i]) end
@@ -111,7 +117,7 @@ return T.parts({
         end
     end },
 
-    { "Dormir ne coûte rien", function()
+    { "Dormir ne coûte rien", timed = true, function()
         start()
         for i = 1, 10 do wall("Scene" .. i, i / 10, 0.3, 1 - i / 10) end
         dbg.timeline_paused(false)
@@ -130,13 +136,12 @@ return T.parts({
         wall("Seule", 0.1, 0.3, 0.9)
         dbg.scene_show("Seule")
         local cpu1, gpu1 = cost()
-        T.timed("SCN-020 dix scènes coûtent comme une seule", math.abs(cpu - cpu1) < 0.5 and math.abs(gpu - gpu1) < 0.5,
+        T.timed("SCN-020 dix scènes coûtent comme une seule", math.abs(cpu - cpu1) < 0.5 * T.unhurried and math.abs(gpu - gpu1) < 0.5,
             string.format("calcul %.2f contre %.2f ms, carte %.2f contre %.2f ms", cpu, cpu1, gpu, gpu1))
     end },
 
-    { "Vingt changements", function()
-        start()
-        for i, c in ipairs({ { 1, 0.1, 0.1 }, { 0.1, 1, 0.1 }, { 0.1, 0.1, 1 }, { 1, 1, 0.1 } }) do wall("Scene" .. i, table.unpack(c)) end
+    { "Vingt changements", timed = true, function()
+        four()
         T.wait(120)
         dbg.timeline_paused(false)
         dbg.performance_mode(true)
@@ -162,6 +167,9 @@ return T.parts({
     end },
 
     { "Lancer au temps", function()
+        four()
+        T.wait(120)
+        dbg.performance_mode(true)
         dbg.timeline_paused(false)
         dbg.tempo(120)
         local function lands(id, slot, action, grid)

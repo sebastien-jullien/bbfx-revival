@@ -4,8 +4,8 @@ BBFx se compile sous Windows et [sous Linux](#sous-linux).
 
 ## Ce qu'il faut
 
-- Windows 10 ou 11 avec Visual Studio 2019 et ses outils C++.
-- [CMake](https://cmake.org) 3.25 ou plus. Celui de Visual Studio 2019 est trop ancien.
+- Windows 10 ou 11 avec Visual Studio 2019 ou 2022 et ses outils C++.
+- [CMake](https://cmake.org) 3.26 ou plus. Celui de Visual Studio 2019 est trop ancien.
 - Git et une connexion à Internet, pour la première configuration.
 - [vcpkg](https://vcpkg.io), avec la variable `VCPKG_ROOT` sur son dossier (`C:/vcpkg` d'habitude).
 
@@ -27,7 +27,7 @@ $cmake = .\tools\find-cmake.ps1
 & $cmake --build build/windows-debug --config Debug --target bbfx-studio
 ```
 
-`find-cmake.ps1` rend le CMake qui convient, sur ton PC ou dans Visual Studio. Avec Visual Studio 2022, ajoute `-G "Visual Studio 17 2022"` à la deuxième commande.
+`find-cmake.ps1` rend le CMake qui convient, sur ton PC ou dans Visual Studio. La deuxième commande prend le Visual Studio le plus récent de ton PC.
 
 La cible `bbfx` compile le moteur seul. Le programme arrive dans `build/windows-debug/Debug`.
 
@@ -35,6 +35,12 @@ Le raccourci, au même endroit. Il configure si besoin, compile, puis lance le S
 
 ```powershell
 .\bbfx-studio --build
+```
+
+Une configuration interrompue bloque parfois la suivante. Reprends-la à neuf, sans perdre les bibliothèques déjà compilées :
+
+```powershell
+& $cmake --fresh --preset windows-debug
 ```
 
 ## Les préréglages
@@ -96,7 +102,7 @@ cmake --build build/linux-release --target package
 
 ## Les bibliothèques
 
-OGRE 14, SDL3, Lua 5.5, sol2, libtheora et libogg, nlohmann-json, RtMidi, curl, minizip-ng, asio, assimp, stb et dr_libs. La liste exacte est dans `vcpkg.json`.
+OGRE 14, SDL3, Lua 5.5, sol2, libtheora et libogg, nlohmann-json, pugixml, RtMidi, curl, minizip-ng, assimp, stb et dr_libs. La liste exacte est dans `vcpkg.json`.
 
 ## Fabriquer le paquet
 
@@ -116,15 +122,18 @@ Le ZIP arrive dans `build/windows-release`. Il contient tout ce qu'il faut pour 
 
 Avec Visual Studio 2019, un avertissement du compilateur arrête la compilation. Pour un essai local seulement, ajoute `-DBBFX_WARNINGS_AS_ERRORS=OFF` à la configuration. Un compilateur plus récent a d'autres avertissements : il les montre et continue.
 
+Les en-têtes d'OGRE, de sol2 et de json sont lus une seule fois pour tout le programme. Cela prend environ un demi-gigaoctet par programme et par version. Chaque fichier garde pourtant ses propres `#include` : `-DBBFX_PRECOMPILED_HEADERS=OFF` le vérifie, en compilant presque deux fois plus lentement.
+
 ## Refaire les contenus
 
 Les outils sont dans `tools`, et leur `README.md` donne chaque commande.
 
 | Dossier | Fabrique |
 |---|---|
-| `music` | Les huit morceaux et leur partition. |
+| `music` | Les onze morceaux et leur partition. |
 | `loops` | Les boucles vidéo. |
-| `models` | Les objets 3D du pack. |
+| `models` | Les objets 3D du pack ; `stage.py` fait le matériel de scène. |
+| `fixtures` | Le catalogue des appareils de lumière, `resources/fixtures/catalogue.zip`. |
 | `previews` | Les aperçus animés de la galerie. |
 | `films` | Un film MP4 par show. |
 | `catalogue` | Le catalogue illustré, dans `docs/catalogue`. |

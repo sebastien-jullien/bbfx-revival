@@ -22,5 +22,6 @@ void main() {
         part = smoothstep(0.5 - soft, 0.5 + soft, high) * (1.0 - smoothstep(0.5 - soft, 0.5 + soft, low));
     } else part = smoothstep(0.5 - soft, 0.5 + soft, texture(shapeTex, at).r);
     vec3 shown = kind == 0 ? texture(imageTex, at).rgb : colour.rgb;
-    fragColor = vec4(shown * part, look.w > 0.5 ? part : 1.0);
+    // Empty ground: the full colour, and its share beside it. Whoever reads the picture multiplies.
+    fragColor = look.w > 0.5 ? vec4(part > 0.0 ? shown : vec3(0.0), part) : vec4(shown * part, 1.0);
 }

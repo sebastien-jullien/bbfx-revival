@@ -2,6 +2,7 @@
 
 #include "CommandManager.h"
 #include "../../core/PortRef.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,8 @@ private:
     std::string mAutoEntityFrom, mAutoEntityTo;
     bool mAutoEntityCreated = false;
     std::vector<PortRef> mReplaced;     // liens que celui-ci a remplacés
+    std::optional<float> mHeld;         // valeur de l'entrée avant le lien
+    bool mAlready = false;              // le lien existait : l'annulation le laisse
 };
 
 class DeleteLinkCommand : public Command {
@@ -32,6 +35,10 @@ public:
     std::string description() const override;
 private:
     std::string mFromNode, mFromPort, mToNode, mToPort;
+    std::vector<std::string> mOver;     // ce qui habillait l'objet par-dessus : repasse devant à l'annulation
 };
+
+/// Range les effets reliés à cet objet : le dernier relié l'emporte à l'image. S'annule d'un coup.
+void orderEffects(const std::string& object, const std::vector<std::string>& wanted);
 
 } // namespace bbfx

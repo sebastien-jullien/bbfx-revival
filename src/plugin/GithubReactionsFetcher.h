@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <set>
 #include <string>
 
 namespace bbfx {
@@ -41,6 +42,9 @@ public:
     // it is returned synchronously via the callback before returning.
     void fetch(int issueNumber, std::function<void(Result)> onComplete);
 
+    /// Faux pendant une demande, et dix minutes après un échec : GitHub n'accepte que soixante demandes par heure.
+    bool shouldAsk(int issueNumber) const;
+
     // Lookup the cache synchronously. Returns {valid=false} if not cached.
     Result cached(int issueNumber) const;
 
@@ -57,6 +61,7 @@ private:
 
     mutable std::mutex mMtx;
     std::map<int, CacheEntry> mCache;
+    std::set<int> mRunning;         // demandes sans réponse encore
     std::string mOwnerSlashRepo = "bonneballefx/bbfx-community-plugins";
 };
 

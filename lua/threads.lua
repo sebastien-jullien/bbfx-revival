@@ -8,7 +8,7 @@ Thread = {
 
 -- Create a new thread (coroutine)
 function Thread:new(func)
-    local t = {}
+    local t = setmetatable({}, { __index = Thread })
     t.co = coroutine.create(func)
     t.running = false
     table.insert(Thread.threads, t)

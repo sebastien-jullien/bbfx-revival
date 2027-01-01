@@ -114,7 +114,7 @@ Comment lire le tableau :
 - **non vérifié** : n'a pas pu l'être, avec la raison.
 
 <!-- registre -->
-**613 sections dans 92 pages** : 327 essayées dans le programme, 261 comparées à ce qu'il dit ou regardées à l'écran, 24 vérifiées dans le code seulement, 1 non vérifiée. 805 vérifications rejouées par `relecture.lua`, aucune en échec.
+**698 sections dans 98 pages** : 385 essayées dans le programme, 287 comparées à ce qu'il dit ou regardées à l'écran, 25 vérifiées dans le code seulement, 1 non vérifiée. 892 vérifications rejouées par `relecture.lua`, aucune en échec.
 
 ### index.md
 
@@ -126,7 +126,7 @@ Toute la page : **comparé** : chaque lien mène à une page qui existe.
 | Section | Comment |
 |---|---|
 | Ce qu'il faut | **lu** : Windows seul a été essayé ; la configuration vient des fichiers du projet |
-| Avec l'archive ZIP | **exécuté** : archive livrée décompressée puis lancée : 78 sortes de nœuds, 48 effets, 20 scènes, 8 shows ; **non vérifié** : le bouton d'association des fichiers : il changerait les réglages de Windows |
+| Avec l'archive ZIP | **exécuté** : archive livrée décompressée puis lancée ; **non vérifié** : le bouton d'association des fichiers : il changerait les réglages de Windows |
 | Avec l'installateur | **non vérifié** : décrit d'après sa configuration, `CMakeLists.txt` |
 | Depuis le dépôt de développement | **lu** : `bbfx-studio.ps1` ; aucune compilation |
 | Le premier lancement | **exécuté** : dossier utilisateur neuf : préparation du dessin, puis galerie |
@@ -149,7 +149,7 @@ Toute la page : **essais livrés** : `gallery`.
 | Section | Comment |
 |---|---|
 | Les cinq pages | **rejoué** : 13 vérifications |
-| Les dix shows | **rejoué** : 4 vérifications |
+| Les onze shows | **rejoué** : 4 vérifications |
 | Un show pour ta musique | **rejoué** : 2 vérifications |
 | La visite guidée | **rejoué** : 6 vérifications |
 
@@ -245,9 +245,29 @@ En plus, pour toute la page : **essais livrés** : `light`.
 
 | Section | Comment |
 |---|---|
+| Choisir sa lumière | **exécuté** : les trois nœuds côte à côte, dans le rendu des nouveaux projets et dans l'ancien |
 | Une lampe | **rejoué** : 10 vérifications |
 | Une rampe de projecteurs | **rejoué** : 8 vérifications |
 | Quand c'est trop sombre | **lu** : conseils |
+
+### guide/lumiere-scene.md
+
+Toute la page : **rejoué** : chaque section, en français, dans le programme (`relecture_neuf.lua`).
+
+| Section | Comment |
+|---|---|
+| Ton premier appareil | **rejoué** : 17 vérifications |
+| Voir le faisceau | **rejoué** : 2 vérifications |
+| Les faire bouger en musique | **rejoué** : 7 vérifications |
+| Les sortes d'appareils | **rejoué** : 18 vérifications ; **vu** : chaque sorte photographiée allumée, et sa description relue sur l'image ; **gestes** : six lyres posées par de vrais clics |
+| Les ranger | **rejoué** : 10 vérifications |
+| Dessiner avec un motif | **rejoué** : 6 vérifications |
+| Une image sur des lampes | **rejoué** : 4 vérifications |
+| Régler plusieurs nœuds ensemble | **rejoué** : 4 vérifications |
+| Garder un état lumineux | **rejoué** : 5 vérifications ; **gestes** : deux états enregistrés et rappelés par de vrais clics ; le menu du clic droit est lu dans le code |
+| Le pupitre | **rejoué** : 5 vérifications |
+| Aller plus vite | **rejoué** : 4 vérifications |
+| Pour aller plus loin | **comparé** : des liens |
 
 ### guide/rendu.md
 
@@ -566,15 +586,37 @@ En plus, pour toute la page : **non vérifié** : aucune manette réelle : manet
 | Dans le graphe | **rejoué** : 2 vérifications |
 | Allumer des nœuds avec un bouton | **rejoué** : 2 vérifications |
 
-### guide/dmx.md
+### guide/regie-lumiere.md
 
-En plus, pour toute la page : **non vérifié** : aucun boîtier : canaux envoyés et reçus sur le même ordinateur.
+Toute la page : **rejoué** : le petit concert et des projets neufs, envoi vers un faux boîtier à 127.0.0.3.
 
 | Section | Comment |
 |---|---|
-| Commander un projecteur | **rejoué** : 1 vérification |
+| La limite d'éclats | **exécuté** : 8 éclats demandés par seconde, 3,4 reçus ; deux groupes qui alternent : aucun frein |
+| Jouer en Performance | **non vérifié** : le clic droit sur une vignette ou un pad : lu dans le code et couvert par l'essai `ui` |
+| Avec plusieurs ordinateurs | **lu** : `SharedShow.cpp` ; couvert par l'essai de liaison, non rejoué ici |
+
+### guide/dmx.md
+
+Toute la page : **non vérifié** : aucun boîtier : canaux envoyés et reçus sur le même ordinateur ; **rejoué** : accord, noir, coupure, fermeture, réouverture, recherche et consoles, à 127.0.0.1 et 127.0.0.3.
+
+| Section | Comment |
+|---|---|
+| Quand rien ne s'allume | **lu** : conseils de réseau : aucun vrai boîtier |
 | Recevoir d'une console de lumière | **rejoué** : 3 vérifications |
+| Envoyer un canal à la main | **rejoué** : 5 vérifications |
 | Un mur de LED | **rejoué** : 1 vérification |
+| Les projets d'avant | **rejoué** : 1 vérification |
+
+### guide/panneaux-elidy.md
+
+Toute la page : **comparé** : la notice publiée, V3.1 ; canaux relus un par un dans ce que reçoit le faux boîtier ; **non vérifié** : aucun panneau, aucune alimentation PSX9.
+
+
+### guide/fiches-appareils.md
+
+Toute la page : **rejoué** : GDTF, QLC+, Open Fixture Library, fiches de la page, installation MVR de dix appareils.
+
 
 ### guide/plusieurs-pc.md
 
@@ -596,6 +638,7 @@ Toute la page : **essais livrés** : `link`, `remote` et `clock` ; **non vérifi
 | Lui parler | **gestes** : `ui` : question tapée, lien suivi, avec de vraies touches et de vrais clics (U-370) ; **essais livrés** : `answers` : contexte joint, attente d'une seconde question, arrêt (ANS-011, 012, 020) |
 | Revenir en arrière | **essais livrés** : `answers` : une réponse, une ligne d'historique ; les gestes de l'utilisateur restent (ANS-030 à 032) |
 | Quand il demande ton accord | **essais livrés** : `assistant` : chaque carte du tableau, acceptée, refusée ou laissée passer (AST-144 à 149, AST-160 à 186) |
+| Avec la lumière de scène | **essais livrés** : `tools` : chercher, poser, viser, adresses, motif, image, état et pupitre ; l'envoi, les boîtiers et la limite d'éclats hors de sa portée (LUM-700 à 799) |
 | Ce qui sort de ton ordinateur | **essais livrés** : `answers` : outils du programme coupés, clés retirées de son environnement (ANS-201 à 204, ANS-212) |
 | Les conversations | **essais livrés** : `answers` : reprise après une fermeture, renommer, épingler, enregistrer, supprimer (ANS-070 à 079) |
 | Les limites | **essais livrés** : `answers` : durée, nombre d'outils, passage à l'autre programme (ANS-050, 051, 090, 091) |
@@ -663,6 +706,11 @@ Toute la page : **comparé** : noms et familles sortis du programme.
 ### reference/noeuds-scene.md
 
 Toute la page : **comparé** : entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code.
+
+
+### reference/noeuds-lumiere.md
+
+Toute la page : **comparé** : entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code ; **essais livrés** : `fixture`, `layers`, `dmx` et `tape` : ce que fait chaque nœud, image et canaux.
 
 
 ### reference/noeuds-effets.md
@@ -803,6 +851,17 @@ Toute la page : **exécuté** : le projet écrit à la main s'ouvre, par `exempl
 |---|---|
 | Un projet d'une version plus ancienne | **rejoué** : 4 vérifications ; **essais livrés** : `projects`, et `repaired` pour les dix anciens exemples |
 
+### reference/format-fiche.md
+
+Toute la page : **comparé** : clés, bornes, mots et messages relus un par un dans la lecture des fiches (`FixtureProfile.cpp`).
+
+| Section | Comment |
+|---|---|
+| Une fiche complète | **exécuté** : les deux fiches de la page lues par le programme (`exemples.lua`) |
+| Contrôler une fiche | **essais livrés** : `library` : chaque faute donne une phrase et sa place (LUM-222) |
+| Les canaux | **essais livrés** : `library` : canaux fins, cellules, plages, alimentation commune (LUM-201, 221, 1040, 1043) |
+| Quelle fiche est prise | **essais livrés** : `library` : la tienne, puis celle de BBFx si elle est abîmée (LUM-1051) |
+
 ### reference/osc.md
 
 Toute la page : **pas à pas** : adresses reçues et envoyées sur le même ordinateur.
@@ -889,10 +948,11 @@ Toute la page : **comparé** : chaque message cité existe dans le programme ; l
 | Section | Comment |
 |---|---|
 | L'image | **exécuté** : la matière d'un plugin privée de son image : objet jaune et noir, puis réparé par `Examples/Rockwall` |
+| La lumière de scène | **exécuté** : pannes provoquées et mesurées : intensité à 0, rendu d'avant, matière sans lumière, vitesse des moteurs, stroboscope, modèle inconnu, plus de 500 appareils |
 
 ### annexes/glossaire.md
 
-Toute la page : **lu**.
+Toute la page : **lu** ; **comparé** : les mots de la lumière, avec ceux du programme.
 
 
 ### annexes/index.md

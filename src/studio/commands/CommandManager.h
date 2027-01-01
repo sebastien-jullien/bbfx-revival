@@ -92,6 +92,10 @@ public:
     void keep(std::unique_ptr<Command> cmd);
     void undo();
     void redo();
+    /// Appelé avant d'annuler ou de rétablir, avec le numéro de la commande visée : une prise en cours peut d'abord se ranger.
+    std::function<void(std::uint64_t)> beforeStep;
+    /// Numéro de la dernière commande exécutée.
+    std::uint64_t latest() const { return mNextSerial; }
     /// Retire la dernière commande, comme si elle n'avait pas eu lieu. Sans effet si `before` n'est pas l'état juste avant elle.
     void withdraw(const Revision& before);
     bool canUndo() const;
@@ -108,6 +112,8 @@ public:
 
 private:
     CommandManager() = default;
+    /// Prévient `beforeStep` ; faux s'il n'y a rien à faire dans cette pile.
+    bool ready(const std::deque<std::unique_ptr<Command>>& stack) const;
     std::string mGroupKey, mGroupTitle;     // vide : pas de groupe ouvert
     std::deque<std::unique_ptr<Command>> mUndoStack;
     std::deque<std::unique_ptr<Command>> mRedoStack;

@@ -12,6 +12,8 @@
 
 namespace bbfx {
 
+struct MeshSurface;
+
 /// Un point pris sur une forme. La forme est ramenée à une taille de 1 et centrée sur l'origine.
 struct ShapePoint {
     Ogre::Vector3 at = Ogre::Vector3::ZERO;
@@ -31,6 +33,6 @@ ShapeRecipe shapeOfPicture(const std::string& picture, int count);
 
 /// Sens de l'image sur la face d'un modèle tournée vers le haut, une fois le modèle tourné de `turn` et vu d'au-dessus :
 /// 1 = de droite à gauche, 2 = de bas en haut, 4 = couchée. 0 : droite, ou aucune face de ce côté.
-int pictureTurn(const Ogre::Mesh& mesh, const Ogre::Quaternion& turn);
+int pictureTurn(const std::vector<MeshSurface>& surfaces, const Ogre::Quaternion& turn);
 
 } // namespace bbfx

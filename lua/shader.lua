@@ -26,11 +26,15 @@ function Shader:load(vertPath, params)
 
     -- Set initial uniform values from params
     for k, v in pairs(params) do
-        if k ~= "mesh" and k ~= "frag" and type(v) == "number" then
+        if type(v) == "number" then
             local port = node:getInput(k)
             if port then
                 port:setValue(v)
+            else
+                Logger.warn("[Shader] Uniform not found: " .. k .. " in " .. vertPath)
             end
+        elseif k ~= "mesh" and k ~= "frag" then
+            Logger.warn("[Shader] Not a number: " .. tostring(k) .. " in " .. vertPath)
         end
     end
 

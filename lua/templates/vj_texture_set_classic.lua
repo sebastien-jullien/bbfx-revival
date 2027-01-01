@@ -47,11 +47,13 @@ return {
         dbg.link("gamepad",        "buttonA",        "router_sweep",    "button")
         dbg.link("router_sweep",   "trigger",        "cycle1",          "next")
         dbg.link("router_sweep",   "trigger",        "cycle2",          "next")
+        dbg.link("cycle1",         "texture_ready",  "blend",           "tex_a_source")
+        dbg.link("cycle2",         "texture_ready",  "blend",           "tex_b_source")
         dbg.link("gamepad",        "buttonB",        "router_scroll_u", "button")
         dbg.link("gamepad",        "leftStickX",     "router_scroll_u", "axis")
-        dbg.link("router_scroll_u","gated_value",    "blend",           "scroll_u_a")
+        dbg.link("router_scroll_u","gated_value",    "blend",           "scroll_u_a_speed")
         dbg.link("gamepad",        "buttonB",        "router_scroll_v", "button")
         dbg.link("gamepad",        "leftStickY",     "router_scroll_v", "axis")
-        dbg.link("router_scroll_v","gated_value",    "blend",           "scroll_v_a")
+        dbg.link("router_scroll_v","gated_value",    "blend",           "scroll_v_a_speed")
     end
 }

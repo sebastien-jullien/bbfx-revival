@@ -233,7 +233,8 @@ std::string ShaderPreviewRenderer::buildShaderMaterial(const std::string& fragFi
         // Les mêmes valeurs d'office que le nœud de shader ; `time` avance dans update().
         for (const std::string* src : {&vertSource, &fragSource})
             for (const auto& [uniform, value] : ShaderFxNode::floatUniforms(*src)) {
-                if (uniform == "time") continue;
+                if (uniform == "time" || uniform == "time_speed") continue;
+                if (uniform == "speed" || uniform == "color_speed" || uniform == "rotation_speed" || uniform == "drift" || uniform == "distortionRoll") mSpeeds[matName] = value;
                 for (const auto& params : {vparams, pass->getFragmentProgramParameters()})
                     if (params->_findNamedConstantDefinition(uniform, false)) params->setNamedConstant(uniform, value);
             }
@@ -290,7 +291,7 @@ void ShaderPreviewRenderer::update(float deltaTime) {
             Atmosphere air;
             air.given = true;
             air.around = "studio_softbox";
-            mStage->prepare({*mSceneMgr, *mBallCamera, Ogre::ColourValue(0.1f, 0.1f, 0.1f), look, air, {}, mTime, kUpdateInterval}, kPreviewSize, kPreviewSize);
+            mStage->prepare({*mSceneMgr, *mBallCamera, Ogre::ColourValue(0.1f, 0.1f, 0.1f), look, air, {}, mTime, kUpdateInterval}, kPreviewSize, kPreviewSize, false);
         }
 
         // Update time uniform on the material if it has gpu params
@@ -298,6 +299,8 @@ void ShaderPreviewRenderer::update(float deltaTime) {
             Ogre::MaterialPtr matPtr = Ogre::MaterialManager::getSingleton().getByName(entry.materialName,
                 Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
             if (matPtr && matPtr->isLoaded()) {
+                const auto known = mSpeeds.find(entry.materialName);
+                const float speed = known == mSpeeds.end() ? 1.0f : known->second;
                 Ogre::Technique* tech = matPtr->getBestTechnique();
                 if (tech && tech->getNumPasses() > 0) {
                     Ogre::Pass* pass = tech->getPass(0);
@@ -305,11 +308,13 @@ void ShaderPreviewRenderer::update(float deltaTime) {
                         Ogre::GpuProgramParametersSharedPtr params = pass->getVertexProgramParameters();
                         params->setIgnoreMissingParams(true);
                         params->setNamedConstant("time", mTime);
+                        params->setNamedConstant("time_speed", mTime * speed);
                     }
                     if (pass->hasFragmentProgram()) {
                         Ogre::GpuProgramParametersSharedPtr params = pass->getFragmentProgramParameters();
                         params->setIgnoreMissingParams(true);
                         params->setNamedConstant("time", mTime);
+                        params->setNamedConstant("time_speed", mTime * speed);
                     }
                 }
             }

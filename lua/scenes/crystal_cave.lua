@@ -1,7 +1,7 @@
 -- Un couloir de cristaux ; la caméra avance entre eux.
 local st, stage = require("show").stage("Crystal Cave", { about = "A corridor of glowing crystals that never ends", colors = { "violet", "ocean", "rose", "acid" } })
 stage:add("EnvironmentNode", "dark", { surroundings = "studio_neon", strength = 0.6, ambient = { 0.006, 0.005, 0.012 } })
-stage:add("FogNode", "depth", { fog_type = "exp2", density = 0.0036, dust = 1.2 })
+stage:add("FogNode", "depth", { fog_type = "exp", density = 0.0036, dust = 1.2 })
 -- Au bout du couloir, un cristal géant attend, à contre-jour.
 stage:add("SceneObjectNode", "heart", { mesh_file = "crystal.mesh", position = { 0, 0, -205 }, scale = { 13, 13, 13 }, material = "Matter/Ice" })
 stage:add("LightNode", "far lamp", { light_type = "point", position = { 0, 10, -170 }, reach = 260 })

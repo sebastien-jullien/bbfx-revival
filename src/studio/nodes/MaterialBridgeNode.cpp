@@ -3,6 +3,7 @@
 #include "../../core/Animator.h"
 #include "../../core/Preload.h"
 #include <OgreMaterialManager.h>
+#include <utility>
 
 namespace bbfx {
 
@@ -85,6 +86,21 @@ void MaterialBridgeNode::takeSettings() {
     } else if (preload.readyPicture(wanted)) cover(wrapped("MatBridge_", wanted, mSpec.getParam("lighting_mode")->stringVal));
 }
 
+const std::string* MaterialBridgeNode::lentOver(const AnimationNode& plan) {
+    const auto* animator = Animator::instance();
+    if (!animator) return nullptr;
+    const std::string* own = nullptr;
+    unsigned first = 0;
+    // Le premier relié a trouvé la vraie ; les suivants ont trouvé celle qu'il prêtait.
+    for (const auto* bridge : animator->nodesOf<MaterialBridgeNode>())
+        if (const auto lent = bridge->mLent.find(plan.getName()); lent != bridge->mLent.end())
+            if (const unsigned rank = bridge->getApplySeq(plan.getName()); !own || rank < first) {
+                own = &lent->second;
+                first = rank;
+            }
+    return own;
+}
+
 void MaterialBridgeNode::dress(AnimationNode& target, bool mine) {
     const auto& type = target.getTypeName();
     auto* material = type == "FullscreenOverlayNode" || type == "BillboardLayerNode" ? target.getParamSpec()->getParam("material") : nullptr;
@@ -92,7 +108,16 @@ void MaterialBridgeNode::dress(AnimationNode& target, bool mine) {
         Covering::dress(target, mine);
         return;
     }
-    const auto lent = mLent.find(target.getName());
+    auto lent = mLent.find(target.getName());
+    // Un plan renommé retrouve la matière qu'on lui avait mise de côté sous son ancien nom.
+    if (lent == mLent.end() && mine && !getCover().empty() && material->stringVal == getCover())
+        for (auto old = mLent.begin(); old != mLent.end(); ++old)
+            if (!Animator::instance()->getRegisteredNode(old->first)) {
+                auto moved = mLent.extract(old);
+                moved.key() = target.getName();
+                lent = mLent.insert(std::move(moved)).position;
+                break;
+            }
     if (mine && !getCover().empty()) {
         // Une matière faite par un autre pont n'est pas celle du plan : elle disparaîtra avec lui.
         const bool passing = material->stringVal.rfind("MatBridge_", 0) == 0 || material->stringVal.find("/wrap/") != std::string::npos;

@@ -4,6 +4,7 @@
 #include "../../midi/MidiMessage.h"
 #include <chrono>
 #include <deque>
+#include <vector>
 
 namespace bbfx {
 
@@ -22,8 +23,13 @@ private:
     /// Horloge et transport. Ces messages n'ont pas de canal.
     void receiveSystem(const MidiMessage& msg);
     void setTriggers(int note, float value);
+    /// Après une absence (nœud éteint, scène endormie, export) : relâche ce qui n'est plus tenu, relit les boutons.
+    void catchUp(int channel);
 
     ParamSpec mSpec;
+    std::vector<MidiMessage> mLater;    // relâchements d'une note jouée à la même image
+    unsigned long mSeen = 0;            // dernière image calculée ; 0 : aucune
+    unsigned mSilences = 0;
 
     // Horloge reçue : 24 tops par battement
     std::deque<double> mClocks;         // derniers tops, sur l'horloge de l'appareil

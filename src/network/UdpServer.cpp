@@ -1,4 +1,6 @@
 #include "UdpServer.h"
+#include "../core/OwnSocket.h"
+#include "../light/DmxSocket.h"
 #include <iostream>
 #include <algorithm>
 #include <cstring>
@@ -33,13 +35,13 @@ bool UdpServer::start(int port) {
 #ifdef _WIN32
     WSADATA wsa;
     WSAStartup(MAKEWORD(2, 2), &wsa);
-    mSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    mSocket = ownSocket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (mSocket == INVALID_SOCKET) {
         std::cerr << "[OSC] Failed to create UDP socket" << std::endl;
         return false;
     }
 #else
-    mSocket = socket(AF_INET, SOCK_DGRAM, 0);
+    mSocket = ownSocket(AF_INET, SOCK_DGRAM, 0);
     if (mSocket < 0) {
         std::cerr << "[OSC] Failed to create UDP socket" << std::endl;
         return false;
@@ -101,33 +103,11 @@ std::vector<OscMessage> UdpServer::poll() {
 }
 
 bool UdpServer::send(const std::string& ip, int port, const OscMessage& msg) {
-#ifdef _WIN32
-    WSADATA wsa;
-    WSAStartup(MAKEWORD(2, 2), &wsa);
-    SOCKET sock = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sock == INVALID_SOCKET) return false;
-#else
-    int sock = socket(AF_INET, SOCK_DGRAM, 0);
-    if (sock < 0) return false;
-#endif
-
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port = htons(static_cast<uint16_t>(port));
-    inet_pton(AF_INET, ip.c_str(), &addr.sin_addr);
-
-    auto data = OscMessage::serialize(msg);
-    int sent = sendto(static_cast<int>(sock), reinterpret_cast<const char*>(data.data()),
-                      static_cast<int>(data.size()), 0,
-                      reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
-
-#ifdef _WIN32
-    closesocket(sock);
-#else
-    close(sock);
-#endif
-
-    return sent > 0;
+    const auto to = port > 0 && port < 65536 ? light::readEndpoint(ip, static_cast<std::uint16_t>(port)) : std::nullopt;
+    if (!to) return false;
+    static thread_local light::DmxSocket socket;    // une seule prise, gardée d'un message au suivant
+    const auto data = OscMessage::serialize(msg);
+    return socket.open() && socket.send(*to, data.data(), data.size());
 }
 
 std::vector<std::string> UdpServer::getDiscoveredAddresses() const {
@@ -135,22 +115,28 @@ std::vector<std::string> UdpServer::getDiscoveredAddresses() const {
     return mDiscoveredAddresses;
 }
 
+std::size_t UdpServer::waiting() const {
+    std::lock_guard<std::mutex> lock(mQueueMutex);
+    return mMessageQueue.size();
+}
+
 void UdpServer::listenLoop() {
-    uint8_t buf[4096];
+    constexpr std::size_t kMostWaiting = 10000;
+    std::vector<uint8_t> buf(65536);        // le plus long paquet possible
     while (mRunning) {
         sockaddr_in from{};
 #ifdef _WIN32
         int fromLen = sizeof(from);
-        int n = recvfrom(static_cast<SOCKET>(mSocket), reinterpret_cast<char*>(buf), sizeof(buf), 0,
+        int n = recvfrom(static_cast<SOCKET>(mSocket), reinterpret_cast<char*>(buf.data()), static_cast<int>(buf.size()), 0,
                          reinterpret_cast<sockaddr*>(&from), &fromLen);
 #else
         socklen_t fromLen = sizeof(from);
-        int n = recvfrom(mSocket, buf, sizeof(buf), 0,
+        int n = recvfrom(mSocket, buf.data(), buf.size(), 0,
                          reinterpret_cast<sockaddr*>(&from), &fromLen);
 #endif
 
         if (n > 0) {
-            for (auto& msg : OscMessage::parseAll(buf, static_cast<size_t>(n))) {
+            for (auto& msg : OscMessage::parseAll(buf.data(), static_cast<size_t>(n))) {
                 // Capture sender IP
                 char ipStr[INET_ADDRSTRLEN] = {};
                 inet_ntop(AF_INET, &from.sin_addr, ipStr, sizeof(ipStr));
@@ -159,14 +145,14 @@ void UdpServer::listenLoop() {
                 // Track discovered addresses
                 {
                     std::lock_guard<std::mutex> lock(mAddressMutex);
-                    if (std::find(mDiscoveredAddresses.begin(), mDiscoveredAddresses.end(), msg.address)
-                        == mDiscoveredAddresses.end()) {
+                    if (mDiscoveredAddresses.size() < kMostAddresses && mKnownAddresses.insert(msg.address).second)
                         mDiscoveredAddresses.push_back(msg.address);
-                    }
                 }
                 // Queue for main thread
                 {
                     std::lock_guard<std::mutex> lock(mQueueMutex);
+                    // Personne ne lit (nœud éteint) : les plus anciens partent.
+                    if (mMessageQueue.size() >= kMostWaiting) mMessageQueue.pop();
                     mMessageQueue.push(std::move(msg));
                 }
             }

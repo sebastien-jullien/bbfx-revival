@@ -48,7 +48,8 @@ local GESTURES = {
     { "Suppr", function()
         select("objet"); press("Delete"); local gone = count("objet"); press("Z", "ctrl"); T.wait(4); return gone == 0 and count("objet") == 1 end },
     { "Ctrl+G", function()
-        select("lfo", "calcul"); local n = dbg.ui_state().groups; press("G", "ctrl"); return dbg.ui_state().groups == n + 1 end },
+        select("lfo", "calcul"); local n = dbg.ui_state().groups; press("G", "ctrl"); local one = dbg.ui_state().groups; press("Z", "ctrl")
+        return one == n + 1 and dbg.ui_state().groups == n end },
     { "Ctrl+L", function()
         select("lfo", "calcul"); local n = #dbg.graph_links(); press("L", "ctrl"); local one = #dbg.graph_links(); press("Z", "ctrl")
         return one == n + 1 and #dbg.graph_links() == n end },
@@ -76,7 +77,7 @@ local GESTURES = {
         return a ~= e and e ~= t and a ~= t end },
     { "Ctrl+Espace", function() press("Space", "ctrl"); local open = dbg.popup_open(); press("Escape"); return open and not dbg.popup_open() end },
     { "Ctrl+Maj+P", function() press("P", "ctrl+shift"); local open = dbg.popup_open(); press("Escape"); T.wait(2); return open and not dbg.popup_open() end },
-    { "F1", function() press("F1"); local open = dbg.popup_open(); press("Escape"); return open and not dbg.popup_open() end },
+    { "F1", function() press("F1"); local open = dbg.panel_visible("Documentation"); dbg.show_panel("Documentation", false); T.wait(2); return open end },
     { "Ctrl+,", function() press(",", "ctrl"); local open = dbg.popup_open() or dbg.panel_visible("Settings"); press("Escape"); return open end },
     { "Ctrl+E", function() press("E", "ctrl"); local open = dbg.popup_open(); press("Escape"); return open and not dbg.popup_open() end },
 }
@@ -180,7 +181,7 @@ local function bound_key()
     dbg.focus_panel("Inspector"); press("K")
     T.equal("RAC-030 la touche attribuée éteint l'effet, panneau quelconque", dbg.is_enabled("lfo"), false)
     press("K"); T.equal("RAC-031 et le rallume", dbg.is_enabled("lfo"), true)
-    press("Z", "ctrl"); T.equal("RAC-032 annulable", dbg.is_enabled("lfo"), false)
+    press("Z", "ctrl"); T.equal("RAC-032 un appui joué n'entre pas dans l'historique", dbg.is_enabled("lfo"), true)
 end
 
 -- ── Choisir dans un panneau choisit partout ─────────────────────────────────

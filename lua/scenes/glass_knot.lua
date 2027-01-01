@@ -1,7 +1,7 @@
 -- Un nœud de verre et un ruban sans fin.
 local st, stage = require("show").stage("Glass Knot", { about = "A knot of glass turns in the light, bubbles all around", colors = { "ice", "rose", "aurora", "gold" } })
 stage:add("EnvironmentNode", "studio", { surroundings = "city_river_night", strength = 1.6, background = 0.55, background_blur = 0.45, floor = "Black Mirror", floor_height = -56, floor_size = 460, floor_mirror = 1 })
-stage:add("FogNode", "air", { fog_type = "exp2", density = 0.0011 })
+stage:add("FogNode", "air", { fog_type = "exp", density = 0.0011 })
 stage:add("SceneObjectNode", "knot", { mesh_file = "torus_knot.mesh", scale = { 8, 8, 8 }, material = "Matter/Clear Glass" })
 stage:add("DeformNode", "ripple", { kind = "ripple", amount = 0, detail = 3, speed = 0.5 })
 st:link("knot.entity", "ripple.entity")

@@ -1,0 +1,74 @@
+{
+  "id": "ereimul/elidy-strip-5",
+  "maker": "EREIMUL",
+  "model": "ELIDY Strip 5",
+  "kind": "bar",
+  "source": "EREIMUL user manual V3.1 (software 3.0.1), brochure V1.1 and drawings of the web site: channel order, ranges and sizes. Beam and light set on press measurements of 2013: 2,320 lux and 11 degrees at 5 m for one tile, 15,350 lux for the Big (announced: 4,000 and 36,000 lm). The dimming curve of the PSX9 (Setup > Curve) must be V1.x or V2.x, not OFF. Not given there: the flash rates of the shutter, shown here between 1 and 15 per second; the table of the 6 channels numbers them 1, 2, 3, 7, 8, 14, taken here as 1 to 6; the strips of one PSX9 read the same ones.",
+  "size": [0.3, 0.075, 0.034],
+  "weight": 0.85,
+  "watts": 19,
+  "curve": "eye",
+  "beam": {"angle": [10.7, 10.7], "softness": 0.8, "lens": 0.0108, "lumens": 332, "temperature": 2700},
+  "cells": {"columns": 5, "rows": 1, "step": [0.06, 0], "colored": false},
+  "body": {
+    "base": "stage_elidy_strip_5_base.mesh",
+    "yoke": "stage_elidy_strip_5_yoke.mesh",
+    "head": "stage_elidy_strip_5_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.039,
+    "lens_drop": 0.0332
+  },
+  "modes": [
+    {"name": "Pixel Engine", "block": 225, "channels": [{"each_cell": ["cell"]}]},
+    {
+      "name": "Animation Maker, 6 channels",
+      "shared": 45,
+      "channels": [
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "label": "Shutter",
+          "ranges": [
+            {"dmx": [0, 4], "is": "open"},
+            {"dmx": [5, 66], "is": "flashes", "value": [1, 15]},
+            {"dmx": [67, 69], "is": "open"},
+            {"dmx": [70, 131], "is": "pulses", "value": [1, 15]},
+            {"dmx": [132, 193], "is": "random", "value": [1, 15]},
+            {"dmx": [194, 255], "is": "random", "value": [1, 15], "label": "Random pulse"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank A",
+          "ranges": [
+            {"dmx": [0, 2], "is": "open"},
+            {"dmx": [3, 194], "is": "other", "value": [1, 64], "label": "Factory animation"},
+            {"dmx": [195, 255], "is": "other", "value": [1, 20], "label": "User animation"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank A speed",
+          "rest": 0.251,
+          "ranges": [
+            {"dmx": [0, 1], "is": "stop", "label": "Pause"},
+            {"dmx": [2, 126], "is": "other", "label": "Forward, quick to slow"},
+            {"dmx": [127, 128], "is": "stop", "label": "Stop, synchro"},
+            {"dmx": [129, 252], "is": "other", "label": "Backward, slow to quick"},
+            {"dmx": [253, 255], "is": "other", "label": "Stop, flash synchro"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Fade out",
+          "ranges": [
+            {"dmx": [0, 127], "is": "other", "label": "Fade out, short to long"},
+            {"dmx": [128, 254], "is": "other", "label": "Fade out and low voltage, long to short"},
+            {"dmx": [255, 255], "is": "other", "label": "Low voltage only"}
+          ]
+        }
+      ]
+    },
+    {"name": "Animation Maker, 2 channels", "shared": 45, "channels": ["dimmer 16"]}
+  ]
+}

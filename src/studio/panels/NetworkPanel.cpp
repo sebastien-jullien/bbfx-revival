@@ -205,6 +205,12 @@ void NetworkPanel::renderCommands() {
         apply();
     }
     ImGui::EndDisabled();
+    // L'état réel, pas le réglage : un autre programme peut tenir le port.
+    if (settings.remoteCommands && hasPassword && !mPort.isRemote()) {
+        ImGui::TextColored({1.0f, 0.45f, 0.4f, 1.0f}, "%s", tr("Port 33195 is used by another program"));
+        ImGui::SameLine();
+        if (ImGui::SmallButton(trLabel("Try again"))) apply();
+    }
     ImGui::SetNextItemWidth(wideEnough(hasPassword ? tr("a new password") : tr("choose a password first"), 220));
     ImGui::InputTextWithHint("##password", hasPassword ? tr("a new password") : tr("choose a password first"), &mPassword, ImGuiInputTextFlags_Password);
     ImGui::SameLine();

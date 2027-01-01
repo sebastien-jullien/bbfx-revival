@@ -7,13 +7,8 @@ namespace bbfx {
 
 /// Abstract interface for cross-platform GPU texture sharing.
 ///
-/// Backends:
-///   - SpoutTextureSender  (Windows, BBFX_HAS_SPOUT)  — Spout SDK zero-copy GPU sharing
-///   - DmaBufTextureSender (Linux, BBFX_HAS_DMABUF)   — DMA-BUF + EGL zero-copy GPU sharing
-///   - NullTextureSender   (fallback)                  — No-op when no SDK available
-///
-/// The API mirrors the original SpoutSender interface for backward compatibility.
-/// Use createTextureSender() factory to get the right backend for the current platform.
+/// Nothing is sent yet: SpoutTextureSender (Windows) and DmaBufTextureSender (Linux) only prepare
+/// the sharing, so the factory gives a sender that refuses, and the interface says so.
 class TextureShareSender {
 public:
     virtual ~TextureShareSender() = default;
@@ -40,17 +35,13 @@ public:
     virtual const char* backendName() const = 0;
 };
 
-/// Factory: returns the best available texture sharing backend for the current platform.
-/// - Windows + BBFX_HAS_SPOUT  → SpoutTextureSender
-/// - Linux + BBFX_HAS_DMABUF   → DmaBufTextureSender
-/// - Otherwise                  → NullTextureSender (all methods return false)
+/// Factory: a sender whose init() returns false, as long as no backend sends anything.
 std::unique_ptr<TextureShareSender> createTextureSender();
 
-/// Returns the platform-appropriate UI label for the texture sharing section.
-/// "Spout" on Windows (if available), "DMA-BUF" on Linux (if available), "Texture sharing" otherwise.
+/// Name of the texture sharing section in the interface.
 const char* getTextureShareLabel();
 
-/// Returns true if a texture sharing backend is available at compile time.
+/// True once a backend really sends the picture.
 bool isTextureShareAvailable();
 
 } // namespace bbfx

@@ -247,7 +247,7 @@ def main():
         check("BRG-003 ping", program.ask("ping").get("result") == {})
         tools = program.ask("tools/list").get("result", {}).get("tools", [])
         names = [tool["name"] for tool in tools]
-        check("BRG-004 quarante-cinq outils, sans doublon", len(names) == 45 and len(set(names)) == 45, names)
+        check("BRG-004 cinquante-deux outils, sans doublon", len(names) == 52 and len(set(names)) == 52, names)
         check("BRG-005 chacun décrit, avec ses arguments", all(len(t["description"]) > 20 and t["inputSchema"]["type"] == "object" for t in tools))
         read = {t["name"] for t in tools if t["annotations"]["readOnlyHint"]}
         check("BRG-006 lecture ou écriture", {"state", "picture", "doc_read", "show_me"} <= read and not {"build", "set", "transport", "save_project", "write_script"} & read, read)
@@ -312,6 +312,23 @@ def main():
         check("BRG-041 la conversation est transmise", studio.hello[-1]["conversation"] == "2027-01-05-a1b2c3", studio.hello[-1])
         program.close()
         studio.close()
+        rude = socket.create_server(("127.0.0.1", 0))
+
+        def hang_up():
+            while True:
+                try:
+                    rude.accept()[0].close()
+                except OSError:
+                    return
+
+        threading.Thread(target=hang_up, daemon=True).start()
+        with open(channel, "w") as out:
+            json.dump({"address": "127.0.0.1", "port": rude.getsockname()[1], "key": "the-key"}, out)
+        program = Program(bridge, channel, docs)
+        answers = [program.tool("state") for _ in range(10)]
+        check("BRG-043 BBFx raccroche aussitôt : le pont répond toujours", all(one.get("isError") is True for one in answers), answers)
+        program.close()
+        rude.close()
         alone = subprocess.run([bridge], capture_output=True, timeout=5)
         check("BRG-042 sans réglage : il dit quoi faire", alone.returncode == 2 and b"Settings" in alone.stderr, alone)
 

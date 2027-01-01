@@ -56,10 +56,10 @@ VideoSlicerNode::VideoSlicerNode(const std::string& name)
     addOutput(new AnimationPort("material_ready",      0.0f));
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
-    setPortTooltip("clip",               "Entity-link to the source TheoraClipNode (entity output).");
+    setPortTooltip("clip",               "Entity-link to the source TheoraClipNode ('material_ready' output).");
     setPortTooltip("playhead",           "Position to show, 0..1 between in_point and out_point. Unlinked: the slice plays and loops by itself.");
     setPortTooltip("playhead_normalized","Current playhead within the slice (in_point..out_point) mapped to 0..1.");
-    setPortTooltip("material_ready",     "Pulses 1.0 when the slice material is bound (route -> MaterialBridge).");
+    setPortTooltip("material_ready",     "1 while a video is linked. Link it to MaterialBridge, then to an object.");
 }
 
 void VideoSlicerNode::resolveClip() {
@@ -69,13 +69,11 @@ void VideoSlicerNode::resolveClip() {
     auto it = in.find("clip");
     if (it == in.end()) return;
     auto sources = animator->getSourceNodes(it->second);
-    AnimationNode* found = nullptr;
-    for (auto* s : sources) {
-        if (auto* tcn = dynamic_cast<TheoraClipNode*>(s)) { found = tcn; break; }
-    }
     // Repris à chaque image : un nœud recréé peut réutiliser l'adresse de l'ancien.
-    mPrevClipNode = found;
-    mClip = found ? dynamic_cast<TheoraClipNode*>(found)->getClip() : nullptr;
+    mPrevClipNode = nullptr;
+    for (auto* s : sources)
+        if (auto* tcn = dynamic_cast<TheoraClipNode*>(s)) { mPrevClipNode = tcn; break; }
+    mClip = mPrevClipNode ? mPrevClipNode->getClip() : nullptr;
 
     // Detect whether the playhead port has any source (= scrub mode).
     auto itP = in.find("playhead");
@@ -85,56 +83,46 @@ void VideoSlicerNode::resolveClip() {
     }
 }
 
-void VideoSlicerNode::update() {
-    if (!mEnabled) return;
-
+void VideoSlicerNode::restartAt(double seconds) {
+    mInternalPlayhead = 0.0f;
+    mCarry = static_cast<float>(seconds);
     resolveClip();
+    if (mEnabled && mClip) place(0.0f);         // la vidéo passe avant ce nœud : sa première image est déjà dans l'extrait
+}
 
-    auto* inP = mSpec.getParam("in_point");
-    auto* outP = mSpec.getParam("out_point");
-    auto* autoP = mSpec.getParam("auto_play");
-    auto* speedP = mSpec.getParam("playback_speed");
-    if (inP)    mInPoint  = std::clamp(inP->floatVal, 0.0f, 1.0f);
-    if (outP)   mOutPoint = std::clamp(outP->floatVal, 0.0f, 1.0f);
-    if (autoP)  mAutoPlay = autoP->boolVal;
-    if (speedP) mPlaybackSpeed = std::clamp(speedP->floatVal, -4.0f, 4.0f);
-
-    // in_point > out_point swap defensively
+/// Donne sa place à la vidéo, `dt` secondes plus loin. Arrêté, l'extrait tient son image.
+void VideoSlicerNode::place(float dt) {
+    mInPoint = std::clamp(mSpec.getParam("in_point")->floatVal, 0.0f, 1.0f);
+    mOutPoint = std::clamp(mSpec.getParam("out_point")->floatVal, 0.0f, 1.0f);
     if (mInPoint > mOutPoint) std::swap(mInPoint, mOutPoint);
+    mAutoPlay = mSpec.getParam("auto_play")->boolVal;
+    mPlaybackSpeed = std::clamp(mSpec.getParam("playback_speed")->floatVal, -4.0f, 4.0f);
 
-    auto& in = getInputs();
-    auto& out = getOutputs();
-
-    if (!mClip) {
-        if (out.count("material_ready")) out.at("material_ready")->setValue(0.0f);
+    // in_point et out_point sont des parts de la vidéo entière, setTime compte en secondes.
+    const float duration = mClip->getDuration() > 0.0f ? mClip->getDuration() : 1.0f, part = std::max(0.0001f, mOutPoint - mInPoint);
+    mPrevClipNode->setSliced();
+    if (mPlayheadConnected) {
+        mInternalPlayhead = std::clamp(getInputs().at("playhead")->getValue(), 0.0f, 1.0f);
+        mClip->setTime((mInPoint + mInternalPlayhead * (mOutPoint - mInPoint)) * duration);
         return;
     }
+    dt += std::exchange(mCarry, 0.0f);
+    if (mAutoPlay) mInternalPlayhead += mPlaybackSpeed * dt / (part * duration);     // vitesse 1 : celle de la vidéo
+    mInternalPlayhead -= std::floor(mInternalPlayhead);
+    mClip->place((mInPoint + mInternalPlayhead * part) * duration, mPlaybackSpeed < 0.0f);
+}
 
-    // in_point/out_point sont des fractions NORMALISÉES [0,1] du clip entier, mais
-    // TheoraClip::setTime() attend des SECONDES. On convertit via la durée réelle.
-    // (M3 — sans ça, t∈[0,1] adressait seulement la 1ʳᵉ seconde de tout clip.)
-    float dur = mClip->getDuration();
-    if (dur <= 0.0f) dur = 1.0f;   // fallback durée inconnue : comportement legacy
-
-    // Mode scrub (playhead port connected): seek directly each frame.
-    if (mPlayheadConnected) {
-        float ph = std::clamp(in.at("playhead")->getValue(), 0.0f, 1.0f);
-        float t = mInPoint + ph * (mOutPoint - mInPoint);
-        mInternalPlayhead = ph;
-        mClip->setTime(t * dur);
-    } else if (mAutoPlay) {
-        // Auto-play within [in, out] segment, looping with playback_speed sign.
-        const float dt = in.at("dt")->getValue() + std::exchange(mCarry, 0.0f);
-        float segLen = std::max(0.0001f, mOutPoint - mInPoint);
-        // Vitesse 1 : la vidéo passe à sa vitesse normale.
-        float advance = mPlaybackSpeed * dt / (segLen * dur);
-        mInternalPlayhead += advance;
-        // wrap
-        if (mInternalPlayhead >= 1.0f) mInternalPlayhead -= std::floor(mInternalPlayhead);
-        if (mInternalPlayhead <  0.0f) mInternalPlayhead += std::ceil(-mInternalPlayhead);
-        float t = mInPoint + mInternalPlayhead * segLen;
-        mClip->place(t * dur, mPlaybackSpeed < 0.0f);
-    } // else freeze (no time update)
+void VideoSlicerNode::update() {
+    if (!mEnabled) return;
+    resolveClip();
+    auto& out = getOutputs();
+    if (!mClip) {
+        mSpec.getParam("material_out")->stringVal.clear();
+        mSpec.getParam("texture_out")->stringVal.clear();
+        out.at("material_ready")->setValue(0.0f);
+        return;
+    }
+    place(getInputs().at("dt")->getValue());
 
     mLastMaterialName = mClip->getMaterialName();
     auto* mirror = mSpec.getParam("material_out");

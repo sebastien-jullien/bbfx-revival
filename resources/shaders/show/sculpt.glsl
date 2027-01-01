@@ -51,14 +51,15 @@ float knot(vec3 p, out float trap) {
     float turns = 2.0 + floor(sculpt.z * 3.0), a = atan(p.z, p.x), d = 1e3, t = sculpt.w * 0.25;
     trap = 0.0;
     vec2 q = vec2(length(p.xz) - 0.3, p.y);
-    float round_ = 0.5 * (turns * 2.0 + 1.0);
+    float round_ = 2.0 * turns - 1.0;       // odd: each strand comes back on the other, and the two stay apart
     for (int i = 0; i < 2; ++i) {
         float b = (a + 2.0 * PI * float(i)) * round_ * 0.5 + t;
         vec2 c = 0.11 * vec2(cos(b), sin(b)) * (1.0 - 0.35 * sculpt.y);
-        float one = length(q - c) - (0.03 + 0.035 * sculpt.y) * (1.0 + sculptMore.y * soundBand(fract(a / (2.0 * PI) + 0.5 * float(i))));
+        float one = length(q - c) - (0.03 + 0.035 * sculpt.y) * (1.0 + sculptMore.y * soundBand(abs(fract((a + 2.0 * PI * float(i)) / (4.0 * PI)) * 2.0 - 1.0)));
         if (one < d) { d = one; trap = fract(b / (2.0 * PI)); }
     }
-    return d * 0.6;
+    float lean = 0.32 * round_;             // the tube leans on its ring: shorter steps
+    return d * min(0.6, 1.0 / sqrt(1.0 + lean * lean));
 }
 // A tower that twists on itself.
 float tower(vec3 p, out float trap) {

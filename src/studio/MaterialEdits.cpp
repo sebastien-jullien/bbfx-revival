@@ -113,6 +113,13 @@ bool MaterialEdits::create(const std::string& name, const std::string& from) {
     return true;
 }
 
+void MaterialEdits::remove(const std::string& name) {
+    if (!std::erase_if(mCreated, [&](const Created& one) { return one.name == name; })) return;
+    mDelivered.erase(name);
+    Ogre::MaterialManager::getSingleton().remove(name, Ogre::RGN_DEFAULT);
+    ResourceEnumerator::invalidateCache();
+}
+
 bool MaterialEdits::restore() {
     for (const auto& [name, look] : std::map(mDelivered))
         if (!findCreated(name)) apply(name, look);
@@ -121,6 +128,7 @@ bool MaterialEdits::restore() {
     if (removed) ResourceEnumerator::invalidateCache();
     mDelivered.clear();
     mCreated.clear();
+    mWaiting.clear();
     return removed;
 }
 
@@ -147,32 +155,44 @@ nlohmann::json MaterialEdits::toJson() const {
     for (const auto& one : mCreated) add(one.name, &one);
     for (const auto& [name, delivered] : mDelivered)
         if (!findCreated(name) && read(name) != delivered) add(name, nullptr);
+    for (const auto& one : mWaiting)
+        if (std::none_of(saved.begin(), saved.end(), [&](const auto& s) { return s["name"] == one.value("name", ""); })) saved.push_back(one);
     return saved;
 }
 
-void MaterialEdits::fromJson(const nlohmann::json& saved) {
-    for (const auto& entry : saved) {
-        const auto name = entry.at("name").get<std::string>();
-        if (entry.value("created", false)) {
-            const auto from = entry.value("from", "");
-            create(name, from.empty() || findMaterial(from) || !entry.contains("physical") ? from : kPhysical);
+std::vector<std::string> MaterialEdits::fromJson(const nlohmann::json& saved) {
+    std::vector<std::string> problems;
+    for (const auto& entry : saved)
+        try {
+            place(entry);
+        } catch (const std::exception& e) {
+            problems.push_back(e.what());
+            if (entry.is_object()) mWaiting.push_back(entry);      // gardée telle quelle : son plugin peut revenir
         }
-        auto look = read(name);
-        if (!look) throw std::runtime_error(trWith("material not found: {}", name));
-        look->diffuse = colourFrom(entry, "diffuse", look->diffuse);
-        look->specular = colourFrom(entry, "specular", look->specular);
-        look->ambient = colourFrom(entry, "ambient", look->ambient);
-        look->emissive = colourFrom(entry, "emissive", look->emissive);
-        look->shininess = entry.value("shininess", look->shininess);
-        if (const auto kept = entry.find("physical"); kept != entry.end() && look->physical) {
-            auto& own = *look->physical;
-            own.second = colourFrom(*kept, "second", own.second);
-            own.pattern = std::clamp(kept->value("pattern", own.pattern), 0, static_cast<int>(matter::patterns().size()) - 1);
-            for (std::size_t i = 0; i < own.values.size(); ++i) own.values[i] = kept->value(matter::settings()[i].name, own.values[i]);
-            for (std::size_t i = 0; i < own.pictures.size(); ++i) own.pictures[i] = kept->value(matter::pictures()[i].name, own.pictures[i]);
-        }
-        apply(name, *look);
+    return problems;
+}
+
+void MaterialEdits::place(const nlohmann::json& entry) {
+    const auto name = entry.at("name").get<std::string>();
+    if (entry.value("created", false)) {
+        const auto from = entry.value("from", "");
+        create(name, from.empty() || findMaterial(from) || !entry.contains("physical") ? from : kPhysical);
     }
+    auto look = read(name);
+    if (!look) throw std::runtime_error(trWith("material not found: {}", name));
+    look->diffuse = colourFrom(entry, "diffuse", look->diffuse);
+    look->specular = colourFrom(entry, "specular", look->specular);
+    look->ambient = colourFrom(entry, "ambient", look->ambient);
+    look->emissive = colourFrom(entry, "emissive", look->emissive);
+    look->shininess = entry.value("shininess", look->shininess);
+    if (const auto kept = entry.find("physical"); kept != entry.end() && look->physical) {
+        auto& own = *look->physical;
+        own.second = colourFrom(*kept, "second", own.second);
+        own.pattern = std::clamp(kept->value("pattern", own.pattern), 0, static_cast<int>(matter::patterns().size()) - 1);
+        for (std::size_t i = 0; i < own.values.size(); ++i) own.values[i] = kept->value(matter::settings()[i].name, own.values[i]);
+        for (std::size_t i = 0; i < own.pictures.size(); ++i) own.pictures[i] = kept->value(matter::pictures()[i].name, own.pictures[i]);
+    }
+    apply(name, *look);
 }
 
 } // namespace bbfx

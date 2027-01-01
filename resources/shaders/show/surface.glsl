@@ -33,6 +33,9 @@ vec3 mirrorPicture(Surface s) {
     return toLinear(sum / 6.0);
 }
 
+#include <field.glsl>
+#include <field_surface.glsl>
+
 vec3 lit(Surface s, vec2 pixel) {
     float nv = clamp(dot(s.normal, s.view), 1e-3, 1.0), rough = clamp(s.rough, 0.045, 1.0), a = rough * rough;
     vec3 base = mix(vec3(0.04), s.color, s.metal) * filmColor(nv, s.film);
@@ -81,5 +84,6 @@ vec3 lit(Surface s, vec2 pixel) {
         }
         result += one;
     }
+    if (uField.x > 0.0) result += fieldLight(s, nv, a, base, body, coat, turn);
     return result;
 }

@@ -2,6 +2,7 @@
 #include "../../core/Language.h"
 #include "../NodeTypeRegistry.h"
 #include "../StudioEngine.h"
+#include "../ToastSystem.h"
 #include "../panels/NodeEditorPanel.h"
 #include "../nodes/SceneNode.h"
 #include "../nodes/SceneObjectNode.h"
@@ -13,6 +14,7 @@
 #include <cmath>
 #include <iostream>
 #include <map>
+#include <optional>
 
 namespace bbfx {
 
@@ -63,7 +65,7 @@ CreateNodeCommand::CreateNodeCommand(const std::string& typeName,
                                      const std::string& nodeName,
                                      sol::state& lua, nlohmann::json saved)
     : mTypeName(typeName), mNodeName(nodeName), mLua(lua), mSaved(std::move(saved)) {
-    if (mSaved.is_object()) mSaved["type"] = mTypeName;
+    if (mSaved.is_object() && mTypeName != "MissingNode") mSaved["type"] = mTypeName;       // un nœud manquant garde le type qu'il attend
     if (const auto& shown = Stages::instance().getMix().to) mScene = shown->getName();
 }
 
@@ -73,9 +75,13 @@ void CreateNodeCommand::execute() {
     const auto before = animator ? animator->getRegisteredNodeNames() : std::vector<std::string>{};
     const auto stage = Stages::instance().find(mScene);
     const StageScope scope(stage);
+    std::optional<NodeTypeRegistry::WithoutCompanions> nothingElse;
+    if (mAlone) nothingElse.emplace();
     try {
-        node = mSaved.is_object() ? createNode(mSaved, mNodeName, mLua)
-                                  : NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
+        std::string problem;
+        if (!mSaved.is_object()) node = NodeTypeRegistry::instance().create(mTypeName, mNodeName, mLua);
+        else if (mTypeName == "MissingNode") node = restoreNode(mSaved, mNodeName, mLua, problem);
+        else node = createNode(mSaved, mNodeName, mLua);
     } catch (const std::exception& e) {
         std::cerr << "[CreateNodeCommand] Exception creating " << mTypeName
                   << " '" << mNodeName << "': " << e.what() << std::endl;
@@ -164,11 +170,14 @@ void DeleteNodeCommand::execute() {
     mSaved = captureNode(*node);
 
     mSavedLinks.clear();
+    mOver.clear();
     auto allLinks = animator->getLinks();
     for (auto& lk : allLinks) {
         if (lk.fromNode == mNodeName || lk.toNode == mNodeName)
             mSavedLinks.push_back({lk.fromNode, lk.fromPort, lk.toNode, lk.toPort});
+        if (lk.toNode == mNodeName && lk.toPort == "entity") mOver[lk.fromNode] = wornOver(lk.fromNode, mNodeName);
     }
+    mWasShown = SceneNode::shownName() == mNodeName;
 
     // Save node position — use try/catch since ned context may not be active
     if (sNodeEditorPanel) {
@@ -187,6 +196,8 @@ void DeleteNodeCommand::execute() {
         }
     }
 
+    if (sNodeEditorPanel) mAnnotations = sNodeEditorPanel->takeAnnotations(mNodeName);
+
     gPendingDeletes.push_back(mNodeName);
 }
 
@@ -196,15 +207,30 @@ void DeleteNodeCommand::undo() {
     auto waiting = std::find(gPendingDeletes.begin(), gPendingDeletes.end(), mNodeName);
     if (waiting != gPendingDeletes.end()) {
         gPendingDeletes.erase(waiting);
+        if (sNodeEditorPanel) sNodeEditorPanel->giveAnnotations(mNodeName, mAnnotations);
         return;
     }
     // Les nœuds voisins et les liens sont rétablis par leurs propres commandes.
     NodeTypeRegistry::WithoutCompanions scope;
     std::string problem;
-    if (!restoreNode(mSaved, mNodeName, mLua, problem)) return;
+    const auto* node = restoreNode(mSaved, mNodeName, mLua, problem);
+    if (!node) return;
+    // Le nom a pu être repris : les liens et la place vont au nœud rendu.
+    if (const auto given = node->getName(); given != mNodeName) {
+        for (auto& l : mSavedLinks) {
+            if (l.fromNode == mNodeName) l.fromNode = given;
+            if (l.toNode == mNodeName) l.toNode = given;
+        }
+        mNodeName = given;
+    }
     if (!problem.empty()) std::cerr << "[DeleteNodeCommand] '" << mNodeName << "' : " << problem << std::endl;
     for (const auto& l : mSavedLinks) restoreLink(l.fromNode, l.fromPort, l.toNode, l.toPort);
+    for (const auto& [object, over] : mOver) wearAgain(object, over);
+    if (mWasShown) SceneNode::showAgain(mNodeName);
+    if (mSaved.value("scripted", false))
+        ToastSystem::instance().toast(trWith("Node '{}': its code belongs to the script that created it, the project does not have it", mNodeName), ToastSeverity::Warning, 8.0f);
 
+    if (sNodeEditorPanel) sNodeEditorPanel->giveAnnotations(mNodeName, mAnnotations);
     // Restore position in node editor
     if (mHasSavedPos && sNodeEditorPanel) {
         sNodeEditorPanel->setNodePositions({{mNodeName, mSavedPosX, mSavedPosY}});
@@ -237,11 +263,12 @@ std::vector<std::string> ordinaryNodes(const std::vector<std::string>& names) {
 } // namespace
 
 std::vector<std::string> withSceneMembers(const std::vector<std::string>& names) {
-    std::vector<std::string> all = names;
+    std::vector<std::string> all;
+    const auto add = [&all](const std::string& name) { if (std::find(all.begin(), all.end(), name) == all.end()) all.push_back(name); };
+    for (const auto& name : names) add(name);
     for (const auto& name : names)
         if (SceneNode::find(name))
-            for (const auto& member : SceneNode::members(name))
-                if (std::find(all.begin(), all.end(), member) == all.end()) all.push_back(member);
+            for (const auto& member : SceneNode::members(name)) add(member);
     // Les scènes à la fin : l'annulation, qui va à rebours, les remet avant leurs nœuds.
     std::stable_partition(all.begin(), all.end(), [](const std::string& name) { return !SceneNode::find(name); });
     return all;
@@ -265,25 +292,51 @@ std::vector<std::pair<std::string, std::string>> duplicateNodes(const std::vecto
         return std::any_of(copies.begin(), copies.end(), [&](const auto& c) { return c.second == name; });
     };
     auto compound = std::make_unique<CompoundCommand>(titleOf("Duplicate '{}'", "Duplicate {} nodes", sources));
+    // Les noms d'abord : un objet peut venir avant celui qui le porte.
     for (const auto& name : sources) {
-        auto* node = animator->getRegisteredNode(name);
         std::string copy = animator->uniqueNodeName(name + "_copy");
         for (int k = 2; taken(copy); ++k) copy = animator->uniqueNodeName(name + "_copy_" + std::to_string(k));
+        copies.emplace_back(name, copy);
+    }
+    const auto copyOf = [&](const std::string& name) {
+        const auto it = std::find_if(copies.begin(), copies.end(), [&](const auto& c) { return c.first == name; });
+        return it == copies.end() ? std::string() : it->second;
+    };
+    for (const auto& [name, copy] : copies) {
+        auto* node = animator->getRegisteredNode(name);
         auto state = captureNode(*node);
-        const auto scene = std::find_if(copies.begin(), copies.end(), [&](const auto& c) { return c.first == state.value("scene", std::string()); });
-        const bool alone = scene == copies.end();       // sinon, il est copié avec sa scène
-        if (!alone) state["scene"] = scene->second;
+        const auto scene = copyOf(state.value("scene", std::string()));
+        std::string carrier;
+        if (const auto params = state.find("params"); params != state.end() && params->is_object() && params->contains("parent_node"))
+            if (carrier = copyOf(params->value("parent_node", std::string())); !carrier.empty()) (*params)["parent_node"] = carrier;
+        if (!scene.empty()) state["scene"] = scene;             // copié avec sa scène
         else if (!node->getStage()) state["scene"] = "";        // la copie reste dans le décor commun
-        if (auto* object = dynamic_cast<SceneObjectNode*>(node); alone && object && object->getSceneNode())
+        // Seul, il se pose à côté ; porté par une copie, il garde sa place sur elle.
+        if (auto* object = dynamic_cast<SceneObjectNode*>(node); scene.empty() && carrier.empty() && object && object->getSceneNode())
             if (auto& ports = state["ports"]; ports.contains("position.x")) {
                 const auto box = object->getSceneNode()->_getWorldAABB();
                 ports["position.x"] = ports["position.x"].get<float>() + (box.isFinite() ? std::max(2.0f, box.getSize().x) : 2.0f);
             }
         compound->add(std::make_unique<CreateNodeCommand>(node->getTypeName(), copy, lua, std::move(state)));
-        copies.emplace_back(name, copy);
     }
     CommandManager::instance().execute(std::move(compound));
     return copies;
+}
+
+void toggleNodesLocked(const std::vector<std::string>& names) {
+    const auto targets = ordinaryNodes(names);
+    if (targets.empty()) return;
+    const bool lock = !Animator::instance()->getRegisteredNode(targets[0])->isLocked();
+    auto compound = std::make_unique<CompoundCommand>(lock ? titleOf("Lock '{}'", "Lock {} nodes", targets) : titleOf("Unlock '{}'", "Unlock {} nodes", targets));
+    for (const auto& name : targets) {
+        const auto set = [name](bool locked) {
+            return [name, locked] {
+                if (auto* node = Animator::instance()->getRegisteredNode(name)) node->setLocked(locked);
+            };
+        };
+        compound->add(std::make_unique<LambdaCommand>(lock ? tr("Lock") : tr("Unlock"), set(lock), set(Animator::instance()->getRegisteredNode(name)->isLocked())));
+    }
+    CommandManager::instance().execute(std::move(compound));
 }
 
 void toggleNodesVisible(const std::vector<std::string>& names) {

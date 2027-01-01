@@ -44,12 +44,17 @@ public:
     /// Name of the DAG node that owns this OGRE object, empty if none does.
     std::string findDAGNodeForEntity(Ogre::MovableObject* obj) const;
 
+    /// L'objet choisi a changé de modèle : le contour se refait sur le nouveau.
+    void followEntity();
+
 private:
     Ogre::SceneManager* mScene;
     Ogre::Camera* mCamera;
     Ogre::RaySceneQuery* mRayQuery = nullptr;
     Ogre::MovableObject* mSelected = nullptr;
     std::string mSelectedDAGNode;
+    int mEntityVersion = 0;         // modèle de l'objet choisi que le contour montre
+    int chosenVersion() const;
     std::function<void(const std::string&)> mSelectionCallback;
 
     /// Apply/remove selection highlight on the selected entity.

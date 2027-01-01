@@ -21,7 +21,7 @@ public:
                       std::function<bool(const std::string&, const std::string&)> isAutomated = nullptr);
 
     const PortValues& getData() const { return mData; }
-    void setData(PortValues data) { mData = std::move(data); }
+    void setData(PortValues data);
     bool empty() const { return mData.empty(); }
     void clear() { mData.clear(); }
     void renameNode(const std::string& from, const std::string& to) { bbfx::renameNode(mData, from, to); }

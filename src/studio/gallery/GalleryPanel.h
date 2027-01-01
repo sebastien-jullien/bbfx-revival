@@ -9,8 +9,8 @@
 
 namespace bbfx {
 
-/// La galerie d'accueil : les shows, les scènes, les effets et les exemples techniques, chacun avec un aperçu
-/// animé. Elle couvre l'espace de travail et le laisse intact dessous.
+/// La galerie d'accueil : les shows, les scènes, les effets, les exemples techniques et les modèles expliqués, chacun avec un
+/// aperçu animé. Elle couvre l'espace de travail et le laisse intact dessous.
 class GalleryPanel {
 public:
     enum class Page { Shows, Scenes, Effects, Examples, Music };
@@ -45,7 +45,11 @@ public:
 
 private:
     void renderColumn(const std::vector<std::string>& recent);
-    void renderCards(Content::Kind kind);
+    /// Les fiches d'une page qui répondent à la recherche, dans l'ordre d'affichage.
+    std::vector<const Content*> cardsOf(Page page) const;
+    void renderCards();
+    void renderFamilies();
+    void renderGrid(const std::vector<const Content*>& list, float wanted);
     void renderCard(const Content& content, float width);
     void renderMusic();
 

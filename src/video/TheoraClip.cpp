@@ -1,5 +1,6 @@
 #include "TheoraClip.h"
 #include "../core/Language.h"
+#include <OgreMaterialManager.h>
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -30,6 +31,10 @@ TheoraClip::TheoraClip(Opened opened, const std::string& instanceTag)
     const auto& filename = mReader->getFilename();
     std::string name = "theora_" + filename + (instanceTag.empty() ? "" : "_" + instanceTag);
     std::replace_if(name.begin(), name.end(), [](char c) { return c == '/' || c == '\\' || c == '.'; }, '_');
+    // Un autre lecteur tient déjà ce nom : un numéro les sépare. (La matière d'une vidéo s'appelle comme elle, plus « _mat ».)
+    const std::string own = name;
+    for (int other = 2; Ogre::MaterialManager::getSingleton().getByName(name + "_mat", "General"); ++other)
+        name = own + "_" + std::to_string(other);
     mBlitter = std::make_unique<TheoraBlitter>(name, mReader->getWidth(), mReader->getHeight());
     std::cout << "[theora_clip] Loaded: " << filename << " (" << getWidth() << "x" << getHeight() << ", "
               << getTotalFrameCount() << " frames, " << getDuration() << " s)" << std::endl;
@@ -74,26 +79,33 @@ void TheoraClip::place(double seconds, bool backwards) {
 }
 
 void TheoraClip::loadReverseStream(const std::string& reverseFilename) {
-    if (reverseFilename.empty()) return;
     try {
-        auto twin = std::make_unique<TheoraReader>(reverseFilename);
-        twin->readHeaders();
-        if (twin->getWidth() != getWidth() || twin->getHeight() != getHeight())
-            throw OggException(trWith("its size differs from the forward video: {}", reverseFilename));
-        mThread = {};       // le fil repart à la prochaine demande…
-        mOrder = {};        // …la même, s'il s'est arrêté avant de la servir
-        mReverseReader = std::move(twin);
+        std::unique_ptr<TheoraReader> twin;
+        if (!reverseFilename.empty()) {
+            twin = std::make_unique<TheoraReader>(reverseFilename);
+            twin->readHeaders();
+        }
+        setTwin(std::move(twin));
     } catch (const std::exception& e) {
         std::cerr << "[theora_clip] Reverse video refused: " << e.what() << std::endl;
     }
 }
 
+void TheoraClip::setTwin(std::unique_ptr<TheoraReader> twin) {
+    if (twin && (twin->getWidth() != getWidth() || twin->getHeight() != getHeight()))
+        throw OggException(trWith("its size differs from the forward video: {}", twin->getFilename()));
+    if (!twin && !mReverseReader) return;
+    mThread = {};       // le fil repart à la prochaine demande…
+    mOrder = {};        // …la même, s'il s'est arrêté avant de la servir
+    mReverseReader = std::move(twin);
+}
+
 void TheoraClip::setReverse(bool reverse) {
     if (reverse == mReversed) return;
     mReversed = reverse;
-    // On repart de l'image à l'écran : d'abord sa jumelle, puis la précédente.
-    if (mShownFrame >= 0) mTime = mReader->middleOf(mShownFrame);
-    else if (reverse) mTime = getDuration();
+    // On repart de l'image à l'écran : d'abord sa jumelle, puis la précédente. Un saut encore attendu garde sa place.
+    if (!mHeld && mShownFrame >= 0) mTime = mReader->middleOf(mShownFrame);
+    else if (reverse && mTime <= 0.0) mTime = getDuration();
     ++mJump;
     mHeld = true;
 }

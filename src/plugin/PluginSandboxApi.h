@@ -1,10 +1,18 @@
 #pragma once
 
+#include <map>
+#include <string>
+
 #include <sol/forward.hpp>
+
+#include "plugin/PluginManifest.h"
 
 namespace bbfx {
 
 struct PluginInfo;
+
+/// Ce qu'un plugin peut recevoir de `bbfx`, et le droit que chaque espace demande. `UNKNOWN` : aucun.
+const std::map<std::string, PluginPermission>& spacesForPlugins();
 
 /// Installs the sandbox-facing `bbfx.plugin.*` table into a plugin's
 /// environment. This is distinct from the user-facing `bbfx.plugin.*`

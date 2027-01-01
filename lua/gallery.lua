@@ -35,7 +35,7 @@ local function parts(sections)
         local pieces = math.max(1, math.ceil(s.bars / 16))
         local bar, left = s.bar, s.bars
         for i = 1, pieces do
-            local bars = i == pieces and left or math.min(left, math.max(4, math.floor(s.bars / pieces / 4 + 0.5) * 4))
+            local bars = i == pieces and left or math.min(left, 16, math.ceil(left / (pieces - i + 1) / 4) * 4)
             if bars > 0 then table.insert(list, { bar = bar, bars = bars, kind = s.kind, energy = s.energy, piece = i }) end
             bar, left = bar + bars, left - bars
         end
@@ -59,13 +59,13 @@ function Gallery.compose(track)
 
     local seed = 0
     for i = 1, #track.title do seed = (seed * 31 + track.title:byte(i)) % 9973 end
-    local stages, seen, turn = {}, {}, { [true] = 0, [false] = 0 }
+    local stages, taken, seen, turn = {}, {}, {}, { [true] = 0, [false] = 0 }      -- `taken` : les scènes, dans l'ordre où elles arrivent
     local function scene(strong)
         local names = strong and Gallery.strong or Gallery.calm
         local place = turn[strong] % 3
         turn[strong] = turn[strong] + 1
         local name = names[(seed + place * 3) % #names + 1]
-        if not stages[name] then stages[name] = show:include(name) end
+        if not stages[name] then stages[name] = show:include(name) table.insert(taken, name) end
         seen[name] = (seen[name] or 0) + 1
         return name, seen[name]
     end
@@ -110,13 +110,13 @@ function Gallery.compose(track)
     for _, place in ipairs(order) do show:curve(place, curves[place]) end
 
     local pads = {}
-    for name, stage in pairs(stages) do table.insert(pads, { require("scenes." .. name).name, "scene:" .. stage }) end
+    for _, name in ipairs(taken) do table.insert(pads, { require("scenes." .. name).name, "scene:" .. stages[name] }) end
     table.sort(pads, function(a, b) return a[1] < b[1] end)
     for i, pad in ipairs(pads) do pad.hue = (i * 0.17) % 1 end
     show:pads(pads)
-    for name, stage in pairs(stages) do
+    for _, name in ipairs(taken) do
         local pack = require("scenes." .. name)
-        local group = { stage, name .. "/controls" }
+        local group = { stages[name], name .. "/controls" }
         for _, n in ipairs(pack.nodes) do
             if n.type == "ShotNode" or n.type == "CameraNode" then table.insert(group, name .. "/" .. n.name) end
         end

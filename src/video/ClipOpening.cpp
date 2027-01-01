@@ -10,15 +10,24 @@ ClipOpening::~ClipOpening() { cancel(); }
 ClipOpening& ClipOpening::operator=(ClipOpening&& other) noexcept {
     cancel();
     mOpened = std::move(other.mOpened);
+    mDropped = std::move(other.mDropped);
     return *this;
 }
 
 void ClipOpening::start(const std::string& filename) {
     cancel();
-    mOpened = std::async(std::launch::async, [filename] { return TheoraClip::openFile(filename); });
+    mDropped = std::make_shared<std::atomic<bool>>(false);
+    mOpened = std::async(std::launch::async, [filename, dropped = mDropped] {
+        auto opened = TheoraClip::openFile(filename);
+        if (*dropped) return TheoraClip::Opened{};      // abandonnée : son fichier se referme ici
+        return opened;
+    });
 }
 
-void ClipOpening::cancel() { leaveRunning(mOpened); }
+void ClipOpening::cancel() {
+    if (mDropped) *mDropped = true;
+    leaveRunning(mOpened);
+}
 
 std::unique_ptr<TheoraClip> ClipOpening::take(const std::string& instanceTag) {
     if (!mOpened.valid()) return nullptr;

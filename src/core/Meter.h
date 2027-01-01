@@ -44,6 +44,10 @@ public:
     /// Fin du dernier moment de la piste.
     void stop(Track track) { if (mOpen[track].line >= 0) close(track); }
 
+    /// Quelques points de l'image en cours vers le tampon de lecture ouvert, sans les attendre. Le pilote fait alors partir ce que la
+    /// carte a reçu : elle travaille, puis attend que le processeur finisse l'image. Cette attente n'est pas du travail : elle n'est pas comptée.
+    void readBack(GLsizei width, GLsizei height, GLenum format, GLenum type);
+
     static constexpr int kKept = 240;           ///< images gardées
     struct Line {
         std::string name;
@@ -84,7 +88,7 @@ private:
     using Clock = std::chrono::steady_clock;
     static constexpr int kDelay = 4;            // images avant de relire la carte
     struct Moment { int line = -1; GLuint from = 0, to = 0; };
-    struct Pending { std::vector<Moment> moments; GLuint start = 0, end = 0; int used = 0; bool waiting = false; int cursor = 0; };
+    struct Pending { std::vector<Moment> moments; std::vector<Moment> pauses; GLuint start = 0, end = 0; int used = 0; bool waiting = false; int cursor = 0; };
     struct Open { int line = -1; GLuint from = 0; Clock::time_point since; };
 
     void open(Track track, const std::string& name);

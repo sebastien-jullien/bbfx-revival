@@ -24,6 +24,7 @@ public:
     std::string getTypeName() const override { return "EnvironmentNode"; }
 
 private:
+    void giveBack();
     void updateFloor();
     void showParts(bool shown);
 
@@ -37,6 +38,8 @@ private:
     Ogre::SceneNode* mFloorNode = nullptr;
     Ogre::MaterialPtr mFloorMaterial;
     std::string mFloorMatter;                       // matière dont mFloorMaterial est la copie
+    Ogre::ResourceHandle mFloorSource = 0;
+    float mRough = 0.5f, mRelief = 1.0f;            // ses mesures d'origine
     bool mBackground = false;
 };
 

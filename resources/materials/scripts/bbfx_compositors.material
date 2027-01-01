@@ -919,10 +919,11 @@ fragment_program BBFx/FeedbackZoom_fp glsl
     default_params
     {
         param_named tex0 int 0
-        param_named prevFrame int 1
+        param_named ownFrame int 1
         param_named decay float 0.5
         param_named zoom float 1.0
         param_named rotation float 0.5
+        param_named frames float 1.0
     }
 }
 
@@ -957,8 +958,9 @@ fragment_program BBFx/MotionTrailFB_fp glsl
     default_params
     {
         param_named tex0 int 0
-        param_named prevFrame int 1
+        param_named ownFrame int 1
         param_named trail_decay float 0.3
+        param_named frames float 1.0
     }
 }
 

@@ -1,7 +1,7 @@
 -- Une tête de lion en or sous une pluie de pierres taillées.
 local st, stage = require("show").stage("Gold Rain", { about = "A golden lion under a rain of cut stones and sparks", colors = { "gold", "rose", "ice", "acid" } })
 stage:add("EnvironmentNode", "hall", { surroundings = "burning_sky", strength = 0.6, floor = "Black Mirror", floor_height = -44, floor_size = 460, floor_mirror = 1 })
-stage:add("FogNode", "air", { fog_type = "exp2", density = 0.0011, dust = 1.2 })
+stage:add("FogNode", "air", { fog_type = "exp", density = 0.0011, dust = 1.2 })
 stage:add("SceneObjectNode", "lion", { mesh_file = "lion_head.mesh", scale = { 8, 8, 8 }, material = "Matter/Gold" })
 stage:add("DeformNode", "breath", { kind = "breathe", detail = 4, speed = 0.25 })
 st:link("lion.entity", "breath.entity")

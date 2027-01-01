@@ -1,258 +1,77 @@
 #include "ArtnetOutputNode.h"
-#include "../../core/AnimationPort.h"
 #include "../../core/Animator.h"
-#include "../../network/ArtnetInput.h"
-#include <iostream>
-#include <cstring>
-#include <cmath>
-#include <algorithm>
+#include "../../core/Language.h"
+#include "../../light/Desk.h"
+#include "../../light/DmxUniverses.h"
 
-#ifdef _WIN32
-#  pragma comment(lib, "ws2_32.lib")
-#endif
+#include <algorithm>
+#include <iostream>
 
 namespace bbfx {
 
-#ifdef _WIN32
-bool ArtnetOutputNode::sWsaInit = false;
-#endif
-
-// ── Construction ──────────────────────────────────────────────────────────────
-
-ArtnetOutputNode::ArtnetOutputNode(const std::string& name)
-    : AnimationNode(name) {
-    // ParamSpec
-    { ParamDef d; d.name = "dest_ip"; d.label = "Destination IP"; d.type = ParamType::STRING;
-      d.stringVal = "2.0.0.1"; mSpec.addParam(d); }
-    { ParamDef d; d.name = "universe"; d.label = "Universe"; d.type = ParamType::INT;
-      d.intVal = 0; d.minVal = 0.f; d.maxVal = 32767.f; mSpec.addParam(d); }
-    { ParamDef d; d.name = "channel_count"; d.label = "Channel Count"; d.type = ParamType::INT;
-      d.intVal = 3; d.minVal = 1.f; d.maxVal = 512.f; mSpec.addParam(d); }
+ArtnetOutputNode::ArtnetOutputNode(const std::string& name) : AnimationNode(name) {
+    NodeSettings(*this, mSpec)
+        .text("dest_ip", "Destination IP", "", "Address of the box. Empty: a universe of the project, sent where the Lights panel says")
+        .count("universe", "Universe", 1, 0, 32767, "With an address, the universe of the box, from 0; without one, the universe of the project, from 1")
+        .count("channel_count", "Channel Count", 3, 1, 512);
     setParamSpec(&mSpec);
+    makePorts(3);
+}
 
-    rebuildPorts(3);
+int ArtnetOutputNode::channelCount() const { return std::clamp(mSpec.getParam("channel_count")->intVal, 1, 512); }
 
-#ifdef _WIN32
-    if (!sWsaInit) {
-        WSADATA wsa;
-        WSAStartup(MAKEWORD(2, 2), &wsa);
-        sWsaInit = true;
+/// Les entrées ne se retirent pas : un lien posé reste bon si l'on demande de nouveau autant de canaux.
+void ArtnetOutputNode::makePorts(int count) {
+    for (int i = static_cast<int>(mChannels.size()); i < count; ++i) {
+        const auto name = "ch" + std::to_string(i + 1);
+        const auto found = mInputs.find(name);
+        mChannels.push_back(found != mInputs.end() ? found->second : addInput(new AnimationPort(name)));
     }
-#endif
-
-    mLastSend = std::chrono::steady_clock::now();
-    std::cout << "[Artnet] Node created: " << name << std::endl;
 }
 
-ArtnetOutputNode::~ArtnetOutputNode() {
-    goDark();
-    closeSocket(); // M14 — défini pour Windows ET POSIX
-}
-
-// ── Port management ───────────────────────────────────────────────────────────
-
-int ArtnetOutputNode::channelCount() const {
-    const auto* p = mSpec.getParam("channel_count");
-    return p ? std::clamp(p->intVal, 1, 512) : 3;
-}
-
-void ArtnetOutputNode::rebuildPorts(int count) {
-    // Add new ports as needed (we never remove to keep existing links valid)
-    for (int i = mLastChannelCount + 1; i <= count; ++i) {
-        std::string portName = "ch" + std::to_string(i);
-        auto& inputs = getInputs();
-        if (inputs.find(portName) == inputs.end()) {
-            addInput(new AnimationPort(portName, 0.0f));
-        }
+int universeAt(const std::string& address, int universe, std::string& problem) {
+    if (address.empty()) {
+        if (universe > 0) return universe;
+        problem = tr("Universes of the project start at 1");
+        return 0;
     }
-    mLastChannelCount = std::max(mLastChannelCount, count);
-    mLastData.resize(static_cast<size_t>(mLastChannelCount), 0);
+    return light::DmxUniverses::instance().pageFor(address, universe, &problem);
 }
-
-void ArtnetOutputNode::setEnabled(bool en) {
-    if (!en) goDark();
-    AnimationNode::setEnabled(en);
-}
-
-void ArtnetOutputNode::goDark() {
-    if (mFirstSend) return;     // rien n'a été envoyé
-    // Trois fois : rien ne dit qu'un paquet est arrivé, et plus rien ne suivra pour réparer sa perte.
-    for (int i = 0; i < 3; ++i) sendPacket(mLitAddress, mLitUniverse, std::vector<uint8_t>(mLastData.size(), 0));
-    mFirstSend = true;
-}
-
-// ── Update ────────────────────────────────────────────────────────────────────
 
 void ArtnetOutputNode::update() {
-    // Read params
-    auto* pIp  = mSpec.getParam("dest_ip");
-    auto* pUni = mSpec.getParam("universe");
-
-    std::string ip  = pIp  ? pIp->stringVal : "2.0.0.1";
-    int universe    = pUni ? pUni->intVal : 0;
     const int count = channelCount();
-
-    // L'adresse ou l'univers change : les lampes laissées derrière s'éteignent.
-    if (!mFirstSend && (ip != mLitAddress || universe != mLitUniverse)) goDark();
-
-    // Rebuild ports if count changed
-    if (count != mLastChannelCount) rebuildPorts(count);
-
-    // Rate limiting: 44 Hz max
-    auto now = std::chrono::steady_clock::now();
-    double elapsedMs = std::chrono::duration<double, std::milli>(now - mLastSend).count();
-    bool timeFired = mFirstSend || elapsedMs >= ARTNET_INTERVAL_MS;
-
-    // Read inputs
-    auto& ins = getInputs();
-    std::vector<uint8_t> dmxData(static_cast<size_t>(count), 0);
-    bool changed = false;
-    for (int i = 0; i < count; ++i) {
-        std::string portName = "ch" + std::to_string(i + 1);
-        auto it = ins.find(portName);
-        float v = it != ins.end() ? static_cast<float>(it->second->getValue()) : 0.f;
-        uint8_t dmxVal = static_cast<uint8_t>(std::clamp(static_cast<int>(std::round(v * 255.f)), 0, 255));
-        dmxData[i] = dmxVal;
-        if (dmxVal != mLastData[i]) changed = true;
+    makePorts(count);
+    std::string problem;
+    if (const int universe = universeAt(mSpec.getParam("dest_ip")->stringVal, mSpec.getParam("universe")->intVal, problem)) {
+        auto& universes = light::DmxUniverses::instance();
+        const float share = light::DmxUniverses::sceneShare();
+        for (int i = 0; i < count; ++i) universes.write(mName, universe, i + 1, mChannels[static_cast<std::size_t>(i)]->getValue(), 1, true, share);
+        problem = light::Desk::instance().whyClosed();
     }
-
-    // Envoi rate-limité à 44 Hz : sur changement de données, OU refresh périodique
-    // (keep-alive Art-Net) même si rien n'a bougé. `timeFired` garantit le cap 44 Hz ;
-    // `changed` rend l'envoi réactif au lieu d'émettre 44 paquets/s en continu.
-    bool keepAlive = mFirstSend || elapsedMs >= ARTNET_KEEPALIVE_MS;
-    if (timeFired && (changed || keepAlive)) {
-        sendPacket(ip, universe, dmxData);
-        mLastData   = dmxData;
-        mLitAddress = ip;
-        mLitUniverse = universe;
-        mLastSend   = now;
-        mFirstSend  = false;
-    }
+    setErrorText(problem);
 }
-
-void ArtnetOutputNode::sendPacket(const std::string& ip, int universe,
-                                   const std::vector<uint8_t>& data) {
-    // Increment sequence (wrap 1-255, 0 = no sequence tracking)
-    ++mSequence;
-    if (mSequence == 0) mSequence = 1;
-
-    auto pkt = ArtnetInput::buildDmxPacket(universe, data, mSequence);
-
-#ifdef _WIN32
-    ensureSocket();
-    if (mSocket == INVALID_SOCKET) return;
-
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port   = htons(ARTNET_PORT);
-    if (inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) != 1) {
-        std::cerr << "[Artnet] Invalid destination IP: " << ip << std::endl;
-        return;
-    }
-
-    sendto(mSocket, reinterpret_cast<const char*>(pkt.data()),
-           static_cast<int>(pkt.size()), 0,
-           reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
-#else
-    // M14 — envoi POSIX (avant : no-op silencieux sur non-Windows).
-    ensureSocket();
-    if (mSocket < 0) return;
-
-    sockaddr_in addr{};
-    addr.sin_family = AF_INET;
-    addr.sin_port   = htons(ARTNET_PORT);
-    if (::inet_pton(AF_INET, ip.c_str(), &addr.sin_addr) != 1) {
-        std::cerr << "[Artnet] Invalid destination IP: " << ip << std::endl;
-        return;
-    }
-    ::sendto(mSocket, pkt.data(), pkt.size(), 0,
-             reinterpret_cast<sockaddr*>(&addr), sizeof(addr));
-#endif
-}
-
-// ── Quick Assign audio ────────────────────────────────────────────────────────
 
 void ArtnetOutputNode::quickAssignAudio() {
     auto* animator = Animator::instance();
     if (!animator) return;
-
-    // Find first AudioAnalyzerNode
-    AnimationNode* analyzer = nullptr;
-    for (const auto& name : animator->getRegisteredNodeNames()) {
-        auto* n = animator->getRegisteredNode(name);
-        if (n && n->getTypeName() == "AudioAnalyzerNode") { analyzer = n; break; }
-    }
-    if (!analyzer) {
+    const auto names = animator->getRegisteredNodeNames();
+    const auto found = std::ranges::find_if(names, [&](const std::string& name) {
+        const auto* node = animator->getRegisteredNode(name);
+        return node && node->getTypeName() == "AudioAnalyzerNode";
+    });
+    if (found == names.end()) {
         std::cout << "[Artnet] quickAssignAudio: no AudioAnalyzerNode in DAG" << std::endl;
         return;
     }
-
-    // Ensure at least 3 channels
-    auto* pCnt = mSpec.getParam("channel_count");
-    if (pCnt && pCnt->intVal < 3) pCnt->intVal = 3;
-    rebuildPorts(3);
-
-    // Link: low→ch1, mid→ch2, high→ch3
-    auto& srcOuts = analyzer->getOutputs();
-    auto& dstIns  = getInputs();
-    const std::vector<std::pair<std::string,std::string>> mapping = {
-        {"low", "ch1"}, {"mid", "ch2"}, {"high", "ch3"}
-    };
-    for (auto& [src, dst] : mapping) {
-        auto srcIt = srcOuts.find(src);
-        auto dstIt = dstIns.find(dst);
-        if (srcIt != srcOuts.end() && dstIt != dstIns.end()) {
-            animator->link(srcIt->second, dstIt->second);
-        }
-    }
-    std::cout << "[Artnet] quickAssignAudio: audio bands linked to DMX ch1-ch3" << std::endl;
-}
-
-// ── Socket helpers (Windows) ──────────────────────────────────────────────────
-
-#ifdef _WIN32
-void ArtnetOutputNode::ensureSocket() {
-    if (mSocket != INVALID_SOCKET) return;
-    mSocket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (mSocket == INVALID_SOCKET) {
-        std::cerr << "[Artnet] Failed to create UDP socket" << std::endl;
-        return;
-    }
-    // Enable broadcast
-    BOOL bcast = TRUE;
-    if (setsockopt(mSocket, SOL_SOCKET, SO_BROADCAST,
-                   reinterpret_cast<const char*>(&bcast), sizeof(bcast)) == SOCKET_ERROR) {
-        std::cerr << "[Artnet] Failed to enable SO_BROADCAST" << std::endl;
+    auto* channels = mSpec.getParam("channel_count");
+    channels->intVal = std::max(channels->intVal, 3);
+    makePorts(3);
+    const auto& bands = animator->getRegisteredNode(*found)->getOutputs();
+    std::size_t channel = 0;
+    for (const char* band : {"band_1", "band_3", "band_6"}) {     // graves, médiums, aigus
+        if (const auto from = bands.find(band); from != bands.end()) animator->link(from->second, mChannels[channel]);
+        ++channel;
     }
 }
-
-void ArtnetOutputNode::closeSocket() {
-    if (mSocket != INVALID_SOCKET) {
-        closesocket(mSocket);
-        mSocket = INVALID_SOCKET;
-    }
-}
-#else
-// M14 — chemin POSIX (Linux/macOS).
-void ArtnetOutputNode::ensureSocket() {
-    if (mSocket >= 0) return;
-    mSocket = ::socket(AF_INET, SOCK_DGRAM, 0);
-    if (mSocket < 0) {
-        std::cerr << "[Artnet] Failed to create UDP socket" << std::endl;
-        return;
-    }
-    int bcast = 1;
-    if (::setsockopt(mSocket, SOL_SOCKET, SO_BROADCAST, &bcast, sizeof(bcast)) < 0) {
-        std::cerr << "[Artnet] Failed to enable SO_BROADCAST" << std::endl;
-    }
-}
-
-void ArtnetOutputNode::closeSocket() {
-    if (mSocket >= 0) {
-        ::close(mSocket);
-        mSocket = -1;
-    }
-}
-#endif
 
 } // namespace bbfx

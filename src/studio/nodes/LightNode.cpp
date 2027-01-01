@@ -22,7 +22,7 @@ LightNode::LightNode(const std::string& name, Ogre::SceneManager* scene)
         .choice("pattern", "Pattern", "none", lampPatterns(), "HDR only: shape cut into a spot")
         .place("position", {0.0f, 10.0f, 0.0f})
         .place("direction", {0.0f, -1.0f, 0.0f}, "Where a spot or a directional light points")
-        .link("target", "Link an object here: the light follows it");
+        .link("target", "Link an object here: a spot or a directional light stays turned to it. The lamp does not move");
     addOutput(new AnimationPort("entity", 0.0f));
     setParamSpec(&mSpec);
     mDiffuse = std::make_unique<ColorSetting>(*this, mSpec, "diffuse");
@@ -56,7 +56,7 @@ void LightNode::update() {
     const auto place = placeAt(*this, "position");
     mSceneNode->setPosition(place);
     mLight->setDiffuseColour(mDiffuse->read());
-    mLight->setPowerScale(valueOf(*this, "power"));
+    mLight->setPowerScale(std::max(valueOf(*this, "power"), 0.0f));         // une lampe n'enlève pas de lumière
 
     const auto& type = mSpec.getParam("light_type")->stringVal;
     const auto kind = type == "directional" ? Ogre::Light::LT_DIRECTIONAL : type == "spot" ? Ogre::Light::LT_SPOTLIGHT : Ogre::Light::LT_POINT;

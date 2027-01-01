@@ -1,100 +1,26 @@
--- textureset.lua — BBFx v2.4 Texture Control
--- Ported from 2006 production code (prog/workspace/bbfx/bbfx/src/lua/0.1/textureset.lua)
--- Adapted: C++ controller values replaced with pure Lua AnimationNode implementations
+-- textureset.lua — le « Texture Set » de 2006 : deux images qui défilent l'une sur l'autre, mêlées par un masque.
+-- Dans le Studio, les nœuds TextureSetNode et TextureBlendNode font la même chose.
 
 require 'helpers'
 
--- TextureControl: manages texture scroll and rotation
-TextureControl = {}
-TextureControl.__index = TextureControl
+-- ── Une liste de couples d'images, qu'on parcourt ──
 
-function TextureControl:new(material, layerIndex)
-    local o = {}
-    setmetatable(o, self)
-    o.material = material
-    o.layer = layerIndex or 0
-    o.scrollU = 0
-    o.scrollV = 0
-    o.rotation = 0
-    return o
-end
-
-function TextureControl:setScroll(u, v)
-    self.scrollU = u or self.scrollU
-    self.scrollV = v or self.scrollV
-end
-
-function TextureControl:setRotation(angle)
-    self.rotation = angle
-end
-
-function TextureControl:update(dt)
-    -- Pure Lua: texture animation is controlled by the material's texture unit state
-    -- In a real implementation, this would call material:getTechnique(0):getPass(0):getTextureUnitState(layer):setTextureScroll(u, v)
-    -- For now, accumulate values for use by the animation system
-    self.scrollU = self.scrollU
-    self.scrollV = self.scrollV
-end
-
--- SweepControl: state machine for texture sweep animation
-SweepControl = {}
-SweepControl.__index = SweepControl
-
-function SweepControl:new()
-    local o = {}
-    setmetatable(o, self)
-    o.state = "idle" -- idle, sweeping, paused
-    o.speed = 1.0
-    o.position = 0.0
-    o.target = 1.0
-    return o
-end
-
-function SweepControl:start(target, speed)
-    self.target = target or 1.0
-    self.speed = speed or 1.0
-    self.state = "sweeping"
-end
-
-function SweepControl:stop()
-    self.state = "idle"
-end
-
-function SweepControl:pause()
-    self.state = "paused"
-end
-
-function SweepControl:update(dt)
-    if self.state == "sweeping" then
-        if self.position < self.target then
-            self.position = math.min(self.position + self.speed * dt, self.target)
-        elseif self.position > self.target then
-            self.position = math.max(self.position - self.speed * dt, self.target)
-        else
-            self.state = "idle"
-        end
-    end
-    return self.position
-end
-
--- TextureCycle: rotate between texture presets
 TextureCycle = {}
 TextureCycle.__index = TextureCycle
 
+--- textures : couples { gray = image, color = image, factor = nombre, rotate = vrai ou faux }.
 function TextureCycle:new(textures)
-    local o = {}
-    setmetatable(o, self)
-    o.textures = textures or {}
-    o.currentIndex = 1
-    return o
+    return setmetatable({ textures = textures or {}, currentIndex = 1 }, self)
 end
 
 function TextureCycle:next()
+    if #self.textures == 0 then return nil end
     self.currentIndex = (self.currentIndex % #self.textures) + 1
     return self.textures[self.currentIndex]
 end
 
 function TextureCycle:prev()
+    if #self.textures == 0 then return nil end
     self.currentIndex = ((self.currentIndex - 2) % #self.textures) + 1
     return self.textures[self.currentIndex]
 end
@@ -103,56 +29,73 @@ function TextureCycle:current()
     return self.textures[self.currentIndex]
 end
 
--- TextureSet: composite texture manager
+-- ── Le mélange, posé sur un objet ──
+
 TextureSet = {}
 TextureSet.__index = TextureSet
 
--- TextureSet:new(settings, cycle)
--- settings: optional table {joystick, uscroll, vscroll, scrollbutton, rspeed, sweep, vsweep, sweepbutton, sweepstate}
--- cycle: optional TextureCycle to bind on creation
-function TextureSet:new(settings, cycle)
-    local o = {}
-    setmetatable(o, self)
-    o.controls = {}
-    o.cycles = {}
-    o.settings = settings or {}
-    o.active = false
-    o._swap = nil
-    if cycle then
-        o.cycles["default"] = cycle
+--- settings : `uscroll` et `vscroll`, vitesse des images en largeurs et en hauteurs par seconde ; `rspeed`, tours par
+--- seconde des couples qui tournent ; `sweep`, image du masque ; `vsweep`, sa vitesse.
+--- cycle : un TextureCycle. object : l'objet d'object.lua à habiller.
+function TextureSet:new(settings, cycle, object)
+    return setmetatable({ settings = settings or {}, cycle = cycle or TextureCycle:new(), object = object, active = false }, self)
+end
+
+--- Donne au mélange le couple choisi et ses vitesses ; éteint, il reste immobile.
+function TextureSet:show()
+    local pair = self.cycle:current()
+    if not self.mix or not pair then return end
+    local s = self.settings
+    self.mix:setPictures(pair.gray, pair.color, s.sweep or "gradient.png")
+    local turn = pair.rotate and (s.rspeed or 0) * 2 * math.pi or 0
+    local speeds = { scroll_u_a_speed = s.uscroll, scroll_u_b_speed = s.uscroll, scroll_v_a_speed = s.vscroll, scroll_v_b_speed = s.vscroll,
+                     rotate_a_speed = turn, rotate_b_speed = -turn, mask_offset_v_speed = s.vsweep }
+    for _, port in ipairs({ "scroll_u_a_speed", "scroll_u_b_speed", "scroll_v_a_speed", "scroll_v_b_speed", "rotate_a_speed", "rotate_b_speed",
+                            "mask_offset_v_speed" }) do
+        self.mix:getInput(port):setValue(self.active and speeds[port] or 0)
     end
-    return o
+    self.mix:getInput("factor"):setValue(pair.factor or -0.7)      -- négatif : la seconde image va dans l'autre sens
 end
 
 function TextureSet:on()
     self.active = true
+    if not self.mix then
+        local animator, clock = bbfx.Animator.instance(), bbfx.RootTimeNode.instance()
+        self.mix = bbfx.TextureBlendNode(UID("textureset/"))
+        animator:addNode(self.mix)
+        animator:addPort(clock, "dt", self.mix, "dt")
+    end
+    self:show()
+    self.mix:update()
+    if self.object then self.object.movable:setMaterialName(self.mix:getMaterialName()) end
 end
 
 function TextureSet:off()
     self.active = false
+    self:show()
 end
 
--- setSwap: link another TextureSet as swap partner
--- A joystick button press (settings.scrollbutton) swaps active state between self and partner
+function TextureSet:next()
+    local pair = self.cycle:next()
+    self:show()
+    return pair
+end
+
+function TextureSet:prev()
+    local pair = self.cycle:prev()
+    self:show()
+    return pair
+end
+
+--- Lie deux jeux : `swap` passe de l'un à l'autre.
 function TextureSet:setSwap(other)
-    self._swap = other
-    other._swap = self
+    self._swap, other._swap = other, self
 end
 
-function TextureSet:addControl(name, material, layer)
-    local ctrl = TextureControl:new(material, layer)
-    self.controls[name] = ctrl
-    return ctrl
-end
-
-function TextureSet:addCycle(name, textures)
-    local cycle = TextureCycle:new(textures)
-    self.cycles[name] = cycle
-    return cycle
-end
-
-function TextureSet:update(dt)
-    for _, ctrl in pairs(self.controls) do
-        ctrl:update(dt)
-    end
+--- Éteint ce jeu, allume son pendant, et le rend.
+function TextureSet:swap()
+    if not self._swap then return self end
+    self:off()
+    self._swap:on()
+    return self._swap
 end

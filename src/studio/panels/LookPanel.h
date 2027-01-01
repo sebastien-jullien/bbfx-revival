@@ -20,6 +20,7 @@ private:
 
     Look mBefore;               // au début du geste en cours
     std::string mTable;
+    std::string mChecked, mProblem;     // table de couleurs déjà lue, et pourquoi elle ne sert pas
     bool mTyping = false;
 };
 

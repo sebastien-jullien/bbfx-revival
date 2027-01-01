@@ -16,6 +16,7 @@ public:
     /// Ce que la déformation reçoit à chaque image.
     struct Shape {
         int kind = 0;
+        bool creased = false;           // le bruit d'avant la 3.9
         float amount = 0.0f, detail = 0.0f, time = 0.0f, jolt = 0.0f;
         std::array<float, 64> bands{};
     };

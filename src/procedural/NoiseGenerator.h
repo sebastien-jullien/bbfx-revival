@@ -59,7 +59,8 @@ public:
     ///
     /// `kind` is "simplex", "worley" or "fbm" (case-insensitive).
     /// Opts order: scale, octaves (fbm), seed.
-    /// Returns the texture name (empty on failure).
+    /// Returns the texture name (empty on failure). Every setting has its own
+    /// texture; the 32 latest of a kind are kept (noise, Mandelbrot, Julia).
     static std::string generateTexture(int w, int h, const std::string& kind,
                                           float scale, int octaves, int seed);
 

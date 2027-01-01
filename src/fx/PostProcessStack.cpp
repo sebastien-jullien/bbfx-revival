@@ -83,15 +83,16 @@ OwnedTexture& ImageBuffers::next() {
 }
 
 void ImageBuffers::remember(const Ogre::TexturePtr& image) {
-    if (!image) forgetOwn();
-    if (!mPrevious) {
-        if (!image) return;
-        makeDrawable(mPrevious, mName + "_Previous", mWidth, mHeight);
-    }
-    if (image) { mPrevious->getBuffer()->blit(image->getBuffer()); return; }
-    auto* system = Ogre::Root::getSingleton().getRenderSystem();
-    system->_setViewport(mPrevious.target()->getViewport(0));
-    system->clearFrameBuffer(Ogre::FBT_COLOUR, Ogre::ColourValue::Black);
+    mHeld = image != nullptr;
+    if (!image) return forgetOwn();
+    if (!mPrevious) makeDrawable(mPrevious, mName + "_Previous", mWidth, mHeight);
+    mPrevious->getBuffer()->blit(image->getBuffer());
+}
+
+void ImageBuffers::keepOnly(const std::vector<PostProcessEffect>& effects) {
+    std::erase_if(mOwn, [&](const auto& kept) {
+        return std::none_of(effects.begin(), effects.end(), [&](const auto& effect) { return effect.name == kept.first; });
+    });
 }
 
 OwnedTexture& ImageBuffers::own(const std::string& effect, const Ogre::TexturePtr& received) {
@@ -108,6 +109,7 @@ void ImageBuffers::forgetOwn() { mOwn.clear(); }
 void ImageBuffers::release() {
     forgetOwn();
     for (auto* texture : {&mPing, &mPong, &mPrevious}) texture->release();
+    mHeld = false;
     mWidth = mHeight = 0;
 }
 
@@ -224,7 +226,7 @@ bool PostProcessStack::needsDepth() const {
 
 /// Valeurs que le programme donne lui-même : ce ne sont pas des réglages.
 static bool isGiven(const std::string& name) {
-    return name == "time" || name == "frames" || name == "near_plane" || name == "far_plane";
+    return name == "time" || name == "frames" || name == "time_speed" || name == "as_before" || name == "near_plane" || name == "far_plane";
 }
 
 std::map<std::string, float> PostProcessStack::settings(const std::string& materialName) {
@@ -249,6 +251,23 @@ std::map<std::string, float> PostProcessStack::settings(const std::string& mater
 
 // ── Rendering pipeline ───────────────────────────────────────────────────────
 
+void PostProcessStack::advance(float dt) {
+    mTime += dt;
+    mFrames = dt * 60.0f;
+    // Une seule fois par image : `apply` passe pour chaque sortie.
+    for (auto& effect : mEffects) {
+        double speed = 1.0;
+        for (const char* name : {"speed", "distortionRoll"})
+            if (const auto set = effect.params.find(name); set != effect.params.end()) speed = set->second;
+        effect.run = effect.pace.at(mTime, speed);
+    }
+}
+
+void PostProcessStack::startAt(float seconds) {
+    mTime = seconds;
+    for (auto& effect : mEffects) effect.pace.restart();
+}
+
 Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBuffers& buffers, bool keep, const ImageDepth& depth) {
     using Second = PostProcessEffect::Second;
     if (!source) return source;
@@ -256,6 +275,8 @@ Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBu
     for (auto& e : getEffects())
         if (e.enabled && e.materialName != kLookMaterial) active.push_back(std::move(e));
     const bool veiled = mHeldPart > 0.0f || mBlackPart > 0.0f;
+    if (keep && active.empty()) buffers.remember({});       // au rallumage, les traînées repartent de l'image du moment
+    if (keep) buffers.keepOnly(active);
     if (active.empty() && !veiled) return source;
 
     buffers.fit(source->getWidth(), source->getHeight());
@@ -269,6 +290,8 @@ Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBu
     for (const auto& effect : active) {
         Meter::instance().mark(Meter::Effects, effect.name);
         auto params = effect.params;
+        params["time_speed"] = static_cast<float>(effect.run);
+        params["as_before"] = effect.asBefore ? 1.0f : 0.0f;
         if (effect.second == Second::OwnFrame) {
             // La même image redessinée n'avance pas la traînée.
             auto& own = buffers.own(effect.name, image);
@@ -283,6 +306,7 @@ Ogre::TexturePtr PostProcessStack::apply(const Ogre::TexturePtr& source, ImageBu
             pass(effect.materialName, std::move(params), depth.texture);
             continue;
         }
+        if (effect.second == Second::PrevFrame) params["frames"] = keep ? mFrames : 0.0f;       // la même image redessinée n'avance pas
         pass(effect.materialName, std::move(params), effect.second == Second::PrevFrame ? buffers.previous() : Ogre::TexturePtr{});
     }
     Meter::instance().stop(Meter::Effects);

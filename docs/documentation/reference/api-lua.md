@@ -2,7 +2,7 @@
 
 Ces fonctions s'appellent depuis la [console](../guide/console.md), un script, un nœud Code Lua ou un [plugin](../developpeurs/ecrire-plugin.md). Dans un plugin, certaines demandent un droit : voir [la sécurité des plugins](../developpeurs/securite.md).
 
-Dans cette page : [bbfx](#bbfx), [tempo](#tempo), [music](#music), [score](#score), [timeline](#timeline), [easing](#easing), [midi](#midi), [osc](#osc), [artnet](#artnet), [gamepad](#gamepad), [joystick](#joystick), [gamepadMapping](#gamepadmapping), [textureShare](#textureshare), [noise](#noise), [fractals](#fractals), [geometry](#geometry), [sdf](#sdf), [lsystem](#lsystem), [renderTexture](#rendertexture), [frameBuffer](#framebuffer), [compositor](#compositor), [media](#media), [images](#images), [sequences](#sequences), [models](#models), [scene](#scene), [output](#output), [assets](#assets), [fs](#fs), [json](#json), [http](#http), [websocket](#websocket), [plugin](#plugin), [authoring](#authoring), [hotreload](#hotreload), [community](#community), [ratings](#ratings), [github](#github), [deeplink](#deeplink), [ui](#ui), [types](#types).
+Dans cette page : [bbfx](#bbfx), [tempo](#tempo), [music](#music), [score](#score), [timeline](#timeline), [easing](#easing), [midi](#midi), [osc](#osc), [artnet](#artnet), [light](#light), [fixtures](#fixtures), [gamepad](#gamepad), [joystick](#joystick), [gamepadMapping](#gamepadmapping), [textureShare](#textureshare), [noise](#noise), [fractals](#fractals), [geometry](#geometry), [sdf](#sdf), [lsystem](#lsystem), [renderTexture](#rendertexture), [frameBuffer](#framebuffer), [compositor](#compositor), [media](#media), [images](#images), [sequences](#sequences), [models](#models), [scene](#scene), [output](#output), [assets](#assets), [fs](#fs), [json](#json), [http](#http), [websocket](#websocket), [plugin](#plugin), [authoring](#authoring), [hotreload](#hotreload), [community](#community), [ratings](#ratings), [github](#github), [deeplink](#deeplink), [ui](#ui), [types](#types).
 
 ## bbfx
 
@@ -15,6 +15,7 @@ Fonctions directes
 | `bbfx.version` | La version de BBFx, en texte. Ce n'est pas une fonction. |
 | `bbfx.unattended` | Vrai quand personne ne joue : pendant le **Showcase** et l'export `--render`. Ce n'est pas une fonction. |
 | `bbfx.fileModTime(chemin)` | Date de dernière modification d'un fichier, en secondes depuis 1970 ; 0 si le fichier n'existe pas. |
+| `bbfx.light(geste)` | Fait un [geste du pupitre de lumière](#light) : `bbfx.light("look:Bleu@8")`, `bbfx.light("blackout")`. Rend faux si le geste ou l'état n'existe pas. |
 
 ## tempo
 
@@ -26,7 +27,7 @@ Le tempo et les battements
 | `bbfx.tempo.getBeat()` | Battements écoulés. |
 | `bbfx.tempo.getBeatPhase()` | Position dans le battement, de 0 à 1. |
 | `bbfx.tempo.setManualBPM(bpm)` | Règle le tempo à la main. |
-| `bbfx.tempo.setSource(source)` | Choisit la source du tempo : `manual`, `midi_clock` ou `audio`. |
+| `bbfx.tempo.setSource(source)` | Choisit la source du tempo : `manual` ou `midi_clock`. `audio` vaut `manual` : le tempo d'un nœud BeatDetectorNode de la scène est suivi dans les deux cas. |
 | `bbfx.tempo.getSource()` | Rend la source du tempo. |
 | `bbfx.tempo.onNextBeat(fonction)` | Appelle la fonction une fois, au prochain battement. |
 | `bbfx.tempo.onNextBar(fonction)` | Appelle la fonction une fois, à la prochaine mesure. |
@@ -75,7 +76,7 @@ Des animations écrites en Lua
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.timeline.create([options])` | Crée une petite timeline ; options `duration`, `loop`, `speed`. L'objet rendu a : addKey, addEvent, play, pause, stop, seek, setSpeed, setLoop, getValue, getCurrentTime, getDuration, isPlaying, clearKeys, clearEvents, update. |
+| `bbfx.timeline.create([options])` | Crée une petite timeline ; options `duration`, `loop`, `speed`. `addKey(instant, valeur, courbe)` : la courbe, donnée par son nom, mène jusqu'à cette valeur. `addEvent(instant, fonction)` appelle la fonction au passage. `update(dt)` s'appelle à chaque image. Relancée après sa fin, elle repart du début ; avec une vitesse négative, elle va à l'envers. L'objet rendu a : addKey, addEvent, play, pause, stop, seek, setSpeed, setLoop, getValue, getCurrentTime, getDuration, isPlaying, clearKeys, clearEvents, update. |
 
 ## easing
 
@@ -137,12 +138,12 @@ Les messages OSC
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.osc.send("adresse_ip:port", adresse, …)` | Envoie un message ; port 8000 s'il n'est pas donné. |
-| `bbfx.osc.on(motif, fonction)` | Appelle la fonction à chaque message qui correspond, avec l'adresse puis les valeurs ; rend un numéro. |
+| `bbfx.osc.send("adresse_ip:port", adresse, …)` | Envoie un message ; port 8000 s'il n'est pas donné. `42` part en nombre entier, `42.0` en nombre à virgule, vrai et faux en 1 et 0. |
+| `bbfx.osc.on(motif, fonction)` | Appelle la fonction à chaque message qui correspond, avec l'adresse puis les valeurs ; rend un numéro. Dans le motif, `*` remplace n'importe quelle suite jusqu'au `/` suivant, `?` un caractère. |
 | `bbfx.osc.off(numéro)` | Arrête l'écoute. |
 | `bbfx.osc.get(adresse)` | Dernière valeur reçue à cette adresse. |
 | `bbfx.osc.listen(port)` | Écoute un port. |
-| `bbfx.osc.discoveredAddresses()` | Adresses reçues jusqu'ici. |
+| `bbfx.osc.discoveredAddresses()` | Adresses reçues jusqu'ici, 5 000 au plus. |
 
 ## artnet
 
@@ -150,13 +151,38 @@ Le DMX par le réseau
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.artnet.send(ip, univers, canal, valeur)` | Envoie un canal, de 0 à 255 ; univers de 0 à 32767. Les autres canaux gardent leur dernière valeur envoyée. |
-| `bbfx.artnet.sendBulk(ip, univers, début, valeurs)` | Envoie plusieurs canaux à la suite. Les autres gardent leur dernière valeur envoyée. |
+| `bbfx.artnet.send(ip, univers, canal, valeur)` | Donne à un canal une valeur de 0 à 255 ; univers de 0 à 32767. BBFx la tient jusqu'à la suivante. Rend vrai, ou faux et la raison : rien n'est pris tant que l'envoi aux appareils est coupé. |
+| `bbfx.artnet.sendBulk(ip, univers, début, valeurs)` | Pareil pour plusieurs canaux à la suite. Des valeurs écrites à virgule et toutes entre 0 et 1, comme `{ 1.0, 0.5 }`, sont des parts de la pleine valeur. |
+| `bbfx.artnet.release(ip, univers)` | Ne tient plus cet univers : ses canaux retombent à zéro. |
 | `bbfx.artnet.onReceive(univers, fonction)` | Appelle la fonction à chaque réception, avec le numéro de l'univers puis les canaux ; rend un numéro. |
 | `bbfx.artnet.off(numéro)` | Arrête l'écoute. |
 | `bbfx.artnet.getChannels(univers)` | Les 512 derniers canaux reçus, de 0 à 1. |
 | `bbfx.artnet.listen()` | Commence à écouter, sur le port 6454. |
 | `bbfx.artnet.stop()` | Arrête d'écouter. |
+| `bbfx.artnet.problem()` | Rend ce qui empêche de recevoir, par exemple un port pris par un autre programme, ou `nil`. |
+
+## light
+
+Les gestes du pupitre de lumière, donnés à `bbfx.light(geste)`. `look:Bleu` rappelle l'état lumineux Bleu, `look:Bleu@8` avec un fondu de 8 battements. `blackout` met ou retire le noir. `freeze` fige la lumière ou la relâche. `flash` donne la pleine lumière pendant un battement, `flash:4` pendant 4. Ces trois gestes acceptent aussi `:on` et `:off`. `master:0.8` règle le Général. Un pad, la partition et la Timeline emploient les mêmes gestes.
+
+## fixtures
+
+La bibliothèque des appareils de lumière. Une fiche se nomme `marque/modèle`, comme `ereimul/elidy-s`. Son contenu est décrit dans [le format d'une fiche](format-fiche.md).
+
+| Appel | Rôle |
+|---|---|
+| `bbfx.fixtures.list()` | Rend toutes les fiches : `id`, `maker`, `model`, `kind`, et `own`, vrai pour une fiche à toi. Attend que la bibliothèque soit lue. |
+| `bbfx.fixtures.search(mots [, combien])` | Cherche des fiches par la marque, le modèle ou le genre. |
+| `bbfx.fixtures.get(id)` | Rend la fiche entière, avec la place de chaque canal ; ou `nil` et la raison. |
+| `bbfx.fixtures.import(chemin)` | Ajoute à ta bibliothèque les fiches d'un fichier `.json`, `.qxf`, `.gdtf` ou `.mvr`. Rend leurs noms, puis la première faute s'il y en a une. |
+| `bbfx.fixtures.importSoon(chemin)` | Pareil, sans arrêter l'image. Demande le résultat avec `imported`. |
+| `bbfx.fixtures.imported()` | Rend le résultat d'`importSoon`, une seule fois : `path`, `ids`, `placed` (nombre d'appareils placés) et `error`. `nil` tant que rien n'est arrivé. |
+| `bbfx.fixtures.rig(chemin)` | Lit une installation `.mvr` sans rien poser : pour chaque appareil, `name`, `profile`, `mode`, `universe`, `channel`, `place` et `turn`. Rend `nil` et la raison si le fichier est refusé. |
+| `bbfx.fixtures.convert(chemin [, marque])` | Rend la fiche d'un fichier, en texte, sans l'ajouter à la bibliothèque. |
+| `bbfx.fixtures.check(texte)` | Contrôle le texte d'une fiche. Rend la fiche réécrite, ou `nil` et l'endroit de la faute. |
+| `bbfx.fixtures.play(id, mode, niveau)` | Rend les octets que reçoit un appareil tenu en blanc à ce niveau, puis la lumière qu'il donne, de 0 à 1. |
+| `bbfx.fixtures.address(id, mode, numéro, univers, canal)` | Rend l'univers et le canal du énième appareil d'une suite qui commence à cette adresse. Un mode vide est le premier de la fiche. |
+| `bbfx.fixtures.refresh()` | Relit la bibliothèque, après un fichier ajouté à la main. |
 
 ## gamepad
 
@@ -166,7 +192,7 @@ Les manettes. Le premier argument est le numéro de la manette, à partir de 0. 
 |---|---|
 | `bbfx.gamepad.count()` | Nombre de manettes. |
 | `bbfx.gamepad.getName(n)` | Nom. |
-| `bbfx.gamepad.getType(n)` | Genre : ps5, xbox, switch… |
+| `bbfx.gamepad.getType(n)` | Genre : `PS4`, `PS5`, `Xbox`, `SwitchPro` ou `Generic`. |
 | `bbfx.gamepad.getAxisValue(n, axe)` | Valeur d'un axe, de -1 à 1. |
 | `bbfx.gamepad.isButtonDown(n, bouton)` | Bouton tenu. |
 | `bbfx.gamepad.isPressed(n, bouton)` | Comme `isButtonDown`. |
@@ -226,11 +252,11 @@ Des bruits
 | `bbfx.noise.curl2D(x, y, tirage)` | Champ de tourbillons, 2 dimensions. |
 | `bbfx.noise.curl3D(x, y, z, tirage)` | Champ de tourbillons, 3 dimensions. |
 | `bbfx.noise.fbm2D(x, y [, options])` | Plusieurs couches de bruit ; options `octaves`, `lacunarity`, `gain`, `seed`. |
-| `bbfx.noise.generateTexture(largeur, hauteur [, options])` | Fabrique une texture ; options `kind` (simplex, worley, fbm), `scale`, `octaves`, `seed`. |
+| `bbfx.noise.generateTexture(largeur, hauteur [, options])` | Fabrique une texture et rend son nom ; options `kind` (simplex, worley, fbm), `scale`, `octaves`, `seed`. Chaque réglage a la sienne ; les 32 dernières sont gardées. |
 
 ## fractals
 
-Des textures de fractales
+Des textures de fractales. Chaque réglage a la sienne ; les 32 dernières sont gardées.
 
 | Appel | Rôle |
 |---|---|
@@ -247,7 +273,7 @@ Des formes calculées
 | `bbfx.geometry.createPlane(nom, largeur, hauteur, divisions_x, divisions_y)` | Fabrique un plan. |
 | `bbfx.geometry.createCylinder(nom, rayon, hauteur, segments)` | Fabrique un cylindre. |
 | `bbfx.geometry.createTorus(nom, grand_rayon, petit_rayon, anneaux, segments)` | Fabrique un anneau. |
-| `bbfx.geometry.createMesh(nom, sommets, indices [, matière])` | Fabrique une forme à partir de points. `sommets` est une seule liste, avec huit nombres par point : position x, y, z, normale x, y, z, texture u, v. `indices` donne trois numéros par triangle, à partir de 0. |
+| `bbfx.geometry.createMesh(nom, sommets, indices [, matière])` | Fabrique une forme à partir de points. `sommets` est une seule liste, avec huit nombres par point : position x, y, z, normale x, y, z, texture u, v. `indices` donne trois numéros par triangle, à partir de 0. Rend le nom, ou un texte vide si un triangle est incomplet ou désigne un point absent : le journal dit lequel. |
 | `bbfx.geometry.updateVertices(nom, sommets)` | Déplace les points d'une forme. Même liste que pour `createMesh`, avec le même nombre de points. |
 
 ## sdf
@@ -263,7 +289,7 @@ Des formes décrites par une distance
 | `bbfx.sdf.opIntersection(d1, d2)` | Garde la partie commune. |
 | `bbfx.sdf.opSubtraction(d1, d2)` | Creuse une forme avec l'autre. |
 | `bbfx.sdf.opSmoothUnion(d1, d2, k)` | Réunit deux formes en les fondant. |
-| `bbfx.sdf.toMesh(nom, fonction, x0, y0, z0, x1, y1, z1, finesse)` | Transforme la forme en objet 3D. |
+| `bbfx.sdf.toMesh(nom, fonction, x0, y0, z0, x1, y1, z1, finesse)` | Transforme la forme en objet 3D ; finesse de 256 au plus. |
 
 ## lsystem
 
@@ -271,7 +297,7 @@ Des arbres et des motifs qui poussent
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.lsystem.create([options])` | Options `axiom`, `rules`, `iterations`, `angle`, `step`. L'objet rendu a : derive, generateMesh, setIterations, setAngle, setStep. |
+| `bbfx.lsystem.create(options)` | La table est obligatoire, même vide. Options `axiom`, `rules`, `iterations`, `angle`, `step`. L'objet rendu a : derive, generateMesh, setIterations, setAngle, setStep. Un motif de plus de deux millions de signes est refusé. |
 
 ## renderTexture
 
@@ -279,7 +305,7 @@ Rendre la scène dans une texture
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.renderTexture.create(nom, largeur, hauteur [, options])` | Options `format`, `depthBuffer`, `msaa`. `format` : RGBA8 ou RGBA16F. L'objet rendu a : getTextureName, getWidth, getHeight, setCamera(nom), update, readPixels, release. La caméra de la scène s'appelle `MainCamera`. `readPixels` rend quatre nombres de 0 à 255 par point. |
+| `bbfx.renderTexture.create(nom, largeur, hauteur [, options])` | Options `format`, `depthBuffer`, `msaa`. `format` : RGBA8 ou RGBA16F. L'objet rendu a : getTextureName, getWidth, getHeight, setCamera(nom), update, readPixels, release. La caméra de la scène s'appelle `MainCamera`. La texture montre la scène seule, à ses propres proportions, sans texte superposé ni repère de l'éditeur. Avec `depthBuffer = false`, le dernier objet dessiné couvre les autres, même plus proches. `readPixels` rend quatre nombres de 0 à 255 par point, depuis le haut à gauche : rouge, vert, bleu, opacité. |
 
 ## frameBuffer
 
@@ -300,7 +326,7 @@ Les effets d'image. Dans le Studio, un nœud d'effet est plus simple : il se rè
 | `bbfx.compositor.listAvailable()` | Liste des effets. |
 | `bbfx.compositor.enable(nom)` | Allume un effet sur la scène. |
 | `bbfx.compositor.disable(nom)` | Éteint un effet. |
-| `bbfx.compositor.registerCustom(nom, script)` | Ajoute un effet écrit dans la langue d'OGRE. |
+| `bbfx.compositor.registerCustom(nom, script)` | Ajoute un effet écrit dans la langue d'OGRE. Rend vrai si le script définit bien un effet de ce nom. |
 
 ## media
 
@@ -326,7 +352,7 @@ Les suites d'images
 | Appel | Rôle |
 |---|---|
 | `bbfx.sequences.loadGif(chemin)` | Charge un GIF animé. L'objet rendu a : setFPS, getFPS, setLoop, play, pause, stop, update(dt), release, getTextureName, frameCount, currentIndex, isPlaying. |
-| `bbfx.sequences.loadSequence(dossier, motif, début, fin)` | Charge une suite d'images numérotées, par exemple `loadSequence("dossier", "image_%04d.png", 1, 100)`. Rend le même objet. |
+| `bbfx.sequences.loadSequence(dossier, motif, début, fin)` | Charge une suite d'images numérotées, par exemple `loadSequence("dossier", "image_%04d.png", 1, 100)`. Le motif est un nom de fichier, sans dossier. Rend le même objet. |
 
 ## models
 
@@ -365,7 +391,7 @@ Les fichiers partagés, reconnus par leur empreinte
 | `bbfx.assets.load_pack(fichier_lua)` | Charge une liste de fichiers ; rend leur nombre. |
 | `bbfx.assets.load(nom)` | Charge l'image de ce nom dans le moteur ; rend son nom de fichier, ou un texte vide si elle manque. |
 | `bbfx.assets.resolve(nom)` | Rend le nom de fichier d'une image de la liste, ou un texte vide. |
-| `bbfx.assets.download(adresse, empreinte)` | Télécharge en https et vérifie l'empreinte ; rend le chemin, puis l'erreur. |
+| `bbfx.assets.download(adresse, empreinte, fonction)` | Télécharge en https et vérifie l'empreinte, sans arrêter l'image ; appelle la fonction avec le chemin, puis l'erreur. Sans fonction, l'image s'arrête jusqu'à la réponse, deux minutes au plus, et l'appel rend les deux. |
 | `bbfx.assets.compute_sha256(chemin)` | Calcule l'empreinte d'un fichier. |
 | `bbfx.assets.is_cached(empreinte)` | Dit si le fichier est déjà là. |
 | `bbfx.assets.cache_path(empreinte)` | Rend l'endroit où il est rangé. |
@@ -379,7 +405,7 @@ Les fichiers
 | Appel | Rôle |
 |---|---|
 | `bbfx.fs.readFile(chemin)` | Lit un fichier. |
-| `bbfx.fs.writeFile(chemin, contenu)` | Écrit un fichier. |
+| `bbfx.fs.writeFile(chemin, contenu)` | Écrit un fichier. Rend vrai s'il est écrit en entier ; sinon l'ancien reste. |
 | `bbfx.fs.readLines(chemin)` | Lit un fichier ligne par ligne. |
 | `bbfx.fs.exists(chemin)` | Dit si un fichier existe. |
 | `bbfx.fs.listDir(chemin)` | Liste un dossier. |
@@ -390,7 +416,7 @@ Le format JSON
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.json.encode(valeur)` | Transforme une valeur Lua en texte JSON. |
+| `bbfx.json.encode(valeur)` | Transforme une valeur Lua en texte JSON. Une table qui se contient est une erreur. |
 | `bbfx.json.decode(texte)` | Transforme un texte JSON en valeur Lua. |
 
 ## http
@@ -399,10 +425,10 @@ Le web
 
 | Appel | Rôle |
 |---|---|
-| `bbfx.http.get(adresse, fonction [, délai])` | Lit une adresse ; la fonction reçoit une table : `status`, `body`, `bytes`, `error`, `headers`. Délai en secondes. |
+| `bbfx.http.get(adresse, fonction [, délai])` | Lit une adresse ; la fonction reçoit une table : `status`, `body`, `bytes`, `error`, `headers`. Un en-tête se trouve en majuscules ou en minuscules, comme tu veux. Délai en secondes. |
 | `bbfx.http.getSync(adresse [, délai])` | Lit une adresse et attend. |
 | `bbfx.http.post(adresse, options, fonction)` | Envoie des données ; options `body`, `headers`, `timeout`. |
-| `bbfx.http.download(adresse, chemin, options)` | Télécharge un fichier ; options `sha256`, `timeout`, `onProgress`, `onComplete`. |
+| `bbfx.http.download(adresse, chemin, options)` | Télécharge un fichier ; options `sha256`, `timeout`, `onProgress`, `onComplete`. `onComplete` reçoit vrai ou faux, le chemin et l'erreur. Une page absente est un échec, et un échec garde l'ancien fichier. |
 | `bbfx.http.sha256File(chemin)` | Empreinte d'un fichier. |
 | `bbfx.http.pump()` | Traite les réponses arrivées. Le Studio le fait à chaque image. |
 | `bbfx.http.waitIdle([délai])` | Attend la fin des lectures. |
@@ -462,7 +488,7 @@ Le rechargement automatique des plugins modifiés
 |---|---|
 | `bbfx.hotreload.setEnabled(oui)` | Allume ou éteint. |
 | `bbfx.hotreload.isEnabled()` | Dit s'il est allumé. |
-| `bbfx.hotreload.tick()` | Vérifie tout de suite. |
+| `bbfx.hotreload.tick()` | Vérifie tout de suite, et recharge les plugins modifiés. |
 | `bbfx.hotreload.invalidate()` | Oublie les dates connues. |
 | `bbfx.hotreload.watchedCount()` | Nombre de fichiers surveillés. |
 | `bbfx.hotreload.reloadsPerformed()` | Nombre de rechargements faits. |
@@ -502,7 +528,7 @@ La publication de plugins
 |---|---|
 | `bbfx.github.beginDeviceFlow()` | Commence la connexion ; rend le code à saisir sur le site. |
 | `bbfx.github.pollDeviceFlow(code)` | Demande si la connexion est faite ; `code` est la table rendue par `beginDeviceFlow`. |
-| `bbfx.github.storeToken(jeton [, nom])` | Garde le jeton, chiffré. |
+| `bbfx.github.storeToken(jeton [, nom])` | Garde le jeton, chiffré. Sans nom, BBFx le demande à GitHub. |
 | `bbfx.github.storedToken()` | Rend le jeton gardé. |
 | `bbfx.github.storedLogin()` | Rend le nom gardé. |
 | `bbfx.github.isAuthenticated()` | Dit si l'on est connecté. |
@@ -589,16 +615,17 @@ Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx.exe`.
 | Appel | Rôle |
 |---|---|
 | `bbfx.Engine` | Le moteur : `instance()`, `startRendering`, `stopRendering`, `getSceneManager`, `getRenderWindow`, `screenshot`, `toggleFullscreen`, `setOfflineMode`, `setOnlineMode`, `isOfflineMode`, `getOfflineDt`, `setVideoExporter`, `clearVideoExporter`. |
-| `bbfx.Animator` | Le graphe : `instance()`, `addNode`, `addPort(nœudA, sortie, nœudB, entrée)`, `removeNode`, `getNodeNames`, `getNodeByName`, `renameNode`, `exportDOT`, `renderOneFrame`, `setPreOp`, `setPostOp`. |
+| `bbfx.Animator` | Le graphe : `instance()`, `addNode`, `addPort(nœudA, sortie, nœudB, entrée)`, `getSource(entrée)` (le nœud qui la conduit), `removeNode`, `getNodeNames`, `getNodeByName`, `renameNode`, `exportDOT`, `renderOneFrame`, `setPreOp`. |
 | `bbfx.AnimationNode` | Un nœud : `getName`, `getInput`, `getOutput`, `getInputNames`, `getOutputNames`, `getErrorText`, `update`. |
-| `bbfx.AnimationPort` | Une entrée ou une sortie : `getName`, `getFullName`, `getValue`, `setValue`, `getNode`. |
+| `bbfx.AnimationPort` | Une entrée ou une sortie : `getName`, `getFullName`, `getValue`, `setValue`, `getNode`. `asChoice()` dit que chaque nombre entier d'une entrée est un choix : un fondu passe de l'un à l'autre, jamais entre les deux. |
 | `bbfx.RootTimeNode` | L'horloge : `instance()`, `reset`, `getTotalTime`, `getBeat`, `getPreviousBeat`, `seekToBeat`, `advance`, `setBPM`, `getBPM`, `update`. Il n'y en a qu'une : `bbfx.RootTimeNode()` rend la même. |
 | `bbfx.LuaAnimationNode` | Un nœud calculé en Lua : `LuaAnimationNode(nom, fonction)`, `addInput`, `addOutput`, `setUpdateFunction`, `setRestartFunction`, `setSource`, `update`. La fonction donnée à `setRestartFunction` reçoit un nombre de secondes : BBFx l'appelle au départ d'un export, pour que le nœud reprenne de là. Pour les objets reliés à son entrée `entity` : `getTargetNodeName` et `getTargetSceneNode` donnent le premier, `getTargetNodeNames` et `getTargetSceneNodes` les donnent tous. |
-| `bbfx.AccumulatorNode` | Le nœud du même nom : `AccumulatorNode(nom)`. Garde-le dans une variable globale : rangé dans une variable `local`, il disparaît du graphe quand Lua libère la mémoire. |
+| `bbfx.AccumulatorNode` | Le nœud du même nom : `AccumulatorNode([nom])`. |
 | `bbfx.AnimationStateNode` | Le nœud du même nom. |
 | `bbfx.PerlinFxNode` | Le nœud du même nom : `PerlinFxNode(forme, copie)`, `enable`, `disable`. |
 | `bbfx.WaveVertexShader` | Le nœud du même nom : `WaveVertexShader(forme, copie)`, `enable`, `disable`, `renderOneFrame`. |
 | `bbfx.ColorShiftNode` | Le nœud du même nom : `ColorShiftNode(matière)`. |
+| `bbfx.TextureBlendNode` | Deux images mêlées par un masque : `TextureBlendNode(nom)`, `setPictures(a, b, masque)`, `getMaterialName`. Voir `lua/textureset.lua`. |
 | `bbfx.TextureBlitterNode` | Le nœud du même nom : `TextureBlitterNode(texture)`. |
 | `bbfx.ShaderFxNode` | Le nœud du même nom : `ShaderFxNode(nom, forme [, couleur], scène)`, `getMaterialName`. |
 | `bbfx.TheoraClipNode` | Le nœud du même nom : `TheoraClipNode(fichier)`, `play`, `pause`, `stop`, `getClip`. |
@@ -615,8 +642,8 @@ Les objets du moteur. Ils servent surtout aux scripts lancés avec `bbfx.exe`.
 | `bbfx.MouseManager` | La souris : `getX`, `getY`, `getDX`, `getDY`, `isButtonDown`. |
 | `bbfx.GamepadManager` | Les manettes : `getCount`, puis les mêmes fonctions que [`bbfx.gamepad`](#gamepad), de `getName` à `setGyroFilter`. Il se prend par `bbfx.InputManager.instance():getJoystick()`. |
 | `bbfx.JoystickManager` | Autre nom de `GamepadManager`. |
-| `bbfx.InputManager` | Clavier, souris et manettes : `instance()`, `getKeyboard`, `getMouse`, `getJoystick`, `capture`. |
-| `bbfx.InputRecorder` | Enregistre les gestes : `start(fichier)`, `stop`, `isRecording`, `advanceTime`, `recordKey`, `recordAxis`, `recordBeat`. |
+| `bbfx.InputManager` | Clavier, souris et manettes : `instance()`, `getKeyboard`, `getMouse`, `getJoystick`, `capture`, et `play(genre, code, état, valeur)` pour refaire un geste, tenu jusqu'à `releasePlayed`. |
+| `bbfx.InputRecorder` | Enregistre les gestes : `start(fichier)`, `stop`, `isRecording`, `advanceTime`. Pendant une prise, touches et première manette s'écrivent seules, sauf les touches données à `ignore(code)` ; `recordKey`, `recordAxis`, `recordButton` et `recordBeat` ajoutent un geste. |
 | `bbfx.InputPlayer` | Rejoue les gestes : `play(fichier)`, `stop`, `isPlaying`, `getNextEvents`. |
 | `bbfx.VideoExporter` | Écrit une suite d'images : `start(dossier)`, `captureFrame`, `stop`, `isExporting`, `getFrameCount`. |
 | `bbfx.StatsOverlay` | Les mesures à l'écran : `instance()`, `toggle`, `show`, `hide`, `isVisible`. |

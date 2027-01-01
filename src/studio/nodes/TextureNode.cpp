@@ -1,5 +1,6 @@
 #include "TextureNode.h"
 #include "../SettingsManager.h"
+#include "../../core/Language.h"
 #include "../../core/Preload.h"
 
 namespace bbfx {
@@ -34,7 +35,9 @@ TextureNode::TextureNode(const std::string& name) : Covering(name) {
 
 void TextureNode::takeSettings() {
     const auto& texture = mSpec.getParam("texture")->stringVal;
-    if (texture.empty()) cover({});
+    const bool there = texture.empty() || Preload::instance().exists(texture);
+    setErrorText(there ? "" : trWith("texture not found: {}", texture));
+    if (texture.empty() || !there) cover({});
     else if (Preload::instance().readyPicture(texture)) cover(wrapped("TexNode_", texture, mSpec.getParam("lighting_mode")->stringVal));
 }
 

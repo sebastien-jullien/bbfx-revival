@@ -3,8 +3,6 @@
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 #include <OgreMaterial.h>
-#include <OgreColourValue.h>
-#include <OgreBlendMode.h>
 #include <string>
 
 namespace bbfx {
@@ -15,8 +13,8 @@ namespace bbfx {
 /// Equivalent of the BBFx 2006 `TextureScrollControllerValue`,
 /// `TextureRotateControllerValue` and `AlphaControllerValue` engine bricks.
 ///
-/// The node backs up the original TUS state on the first apply and restores
-/// it on cleanup / setEnabled(false).
+/// Several nodes may animate the same material: what it said before is kept once for all of
+/// them, and given back when the last one leaves (cleanup / setEnabled(false)).
 class MaterialAnimNode : public AnimationNode {
 public:
     explicit MaterialAnimNode(const std::string& name);
@@ -41,23 +39,15 @@ private:
     float mRotateOffset  = 0.0f;
     float mCarry = 0.0f;        // temps à rattraper après restartAt
 
-    // Backup state
-    bool  mBackupCaptured = false;
-    Ogre::MaterialPtr mBackupMaterialRef;       // resolved material (cached)
-    int   mBackupLayerIndex = -1;
-    float mBackupTexUScroll = 0.0f, mBackupTexVScroll = 0.0f;
-    float mBackupTexUScale  = 1.0f, mBackupTexVScale  = 1.0f;
-    float mBackupTexRotateRad = 0.0f;
-    Ogre::ColourValue mBackupDiffuse {1, 1, 1, 1};
-    Ogre::ColourValue mBackupAmbient, mBackupGlow;
-    bool mBackupLit = true, mBackupDepthWrite = true;
-    Ogre::SceneBlendType mBackupSceneBlending = Ogre::SBT_REPLACE;
-    // N10 — `mBackupSceneBlendEnabled` retiré (membre mort : jamais lu/écrit).
+    Ogre::MaterialPtr mAnimated;        // la matière prise ; ce qu'elle disait avant est partagé entre les nœuds qui l'animent
+    int mAnimatedLayer = -1;
 
     Ogre::MaterialPtr resolveMaterial();
     Ogre::TextureUnitState* resolveTUS(Ogre::MaterialPtr& outMat);
-    void captureBackupIfNeeded();
-    void restoreBackup();
+    /// Prend la matière et retient ce qu'elle disait, si aucun autre nœud ne l'a déjà fait.
+    void take(const Ogre::MaterialPtr& material, const Ogre::TextureUnitState& layer);
+    /// La rend : sa couche tout de suite, le reste au départ du dernier nœud qui l'anime.
+    void letGo();
 };
 
 } // namespace bbfx

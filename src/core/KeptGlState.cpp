@@ -20,6 +20,7 @@ KeptGlState::KeptGlState() {
         glGetIntegerv(0x8919 /*GL_SAMPLER_BINDING*/, &mSamplers[unit]);
     }
     glGetIntegerv(GL_VIEWPORT, mViewport);
+    gl::drawnBefore(mViewport[2], mViewport[3]);
     glGetIntegerv(GL_POLYGON_MODE, mPolygonMode);
     glGetBooleanv(GL_DEPTH_WRITEMASK, &mDepthMask);
     glGetBooleanv(GL_COLOR_WRITEMASK, mColorMask);

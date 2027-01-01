@@ -16,7 +16,7 @@ Une opération entre deux ou trois valeurs.
 |---|---|---|---|---|
 | A | `a` | `0` | `0` à `1` | Première valeur. |
 | B | `b` | `0` | `0` à `1` | Deuxième valeur. |
-| Opération | `operation` | `0` | `0` à `1` | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
+| Opération | `operation` | `0` | `0` à `1` | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste et l'entrée se suivent : changer l'une change l'autre. |
 | Dosage | `t` | `0` | `0` à `1` | Troisième valeur : dosage de lerp et smoothstep, borne haute de clamp. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
@@ -30,7 +30,7 @@ Une opération entre deux ou trois valeurs.
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Opération | `operation` | choix : Addition (`add`), Soustraction (`subtract`), Multiplication (`multiply`), Division (`divide`), Modulo (`modulo`), Puissance (`power`), Minimum (`min`), Maximum (`max`), Valeur absolue (`abs`), Borner (`clamp`), Mélange (`lerp`), Mélange doux (`smoothstep`), Sinus (`sin`), Cosinus (`cos`), Bruit (`noise`) | Addition | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste ne suit pas l'entrée : si tu changes l'entrée, c'est elle qui compte. |
+| Opération | `operation` | choix : Addition (`add`), Soustraction (`subtract`), Multiplication (`multiply`), Division (`divide`), Modulo (`modulo`), Puissance (`power`), Minimum (`min`), Maximum (`max`), Valeur absolue (`abs`), Borner (`clamp`), Mélange (`lerp`), Mélange doux (`smoothstep`), Sinus (`sin`), Cosinus (`cos`), Bruit (`noise`) | Addition | Calcul : add (a+b), subtract (a-b), multiply (a×b), divide (a/b, 0 si b vaut 0), modulo (reste), power (a puissance b), min, max, abs (sans le signe), clamp (a gardé entre b et t), lerp (de a à b selon t), smoothstep (t adouci), sin, cos, noise (bruit de a, de fréquence b, entre -1 et 1). L'entrée du même nom reçoit le numéro du choix, à partir de 0. La liste et l'entrée se suivent : changer l'une change l'autre. |
 
 ## Conversion de plage (MapperNode)
 
@@ -59,7 +59,7 @@ Change une plage de valeurs en une autre : 0..1 en 20..60, par exemple.
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
 | Courbe | `curve` | choix : Linéaire (`linear`), Douce (`smooth`), Exponentielle (`exponential`), Logarithmique (`logarithmic`) | Linéaire | Courbe : linear (droite), smooth (douce aux deux bouts), exponential (lente puis rapide), logarithmic (rapide puis lente). L'entrée du même nom reçoit le numéro du choix, de 0 à 3. |
-| Borner | `clamp` | case | coché | Garde le résultat dans la plage rendue. |
+| Borner | `clamp` | case | coché | Garde le résultat dans la plage rendue. Décochée, la courbe continue au-delà, dans le même sens. |
 
 ## Mélangeur (MixerNode)
 
@@ -90,4 +90,4 @@ Réunit quatre valeurs en une.
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Mode | `mode` | choix : Moyenne (`average`), Maximum (`max`), Minimum (`min`), Somme (`sum`), Somme pondérée (`weighted`) | Moyenne | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |
+| Mode | `mode` | choix : Moyenne (`average`), Maximum (`max`), Minimum (`min`), Somme (`sum`), Moyenne pondérée (`weighted`) | Moyenne | Calcul : average (moyenne), max, min, sum (somme), weighted (moyenne avec poids). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |

@@ -12,7 +12,8 @@ SOURCE = ROOT / 'docs/documentation/donnees/noeuds.txt'
 REFERENCE = ROOT / 'docs/documentation/donnees/reference.json'
 FRENCH = ROOT / 'resources/lang/fr.json'
 # Choix qui sont aussi des mots français : ils ne changent que dans l'aide de leur propre réglage.
-BOTH = {'point', 'points', 'spot', 'rose', 'mode', 'max', 'min', 'tunnel', 'cycle', 'violet', 'flash', 'zoom', 'glitch', 'tube', 'sin', 'cos', 'centre'}
+BOTH = {'point', 'points', 'spot', 'rose', 'mode', 'max', 'min', 'tunnel', 'cycle', 'violet', 'flash', 'zoom', 'glitch', 'tube', 'sin', 'cos', 'centre',
+        'aluminium', 'front', 'morse', 'note', 'notes', 'place', 'section', 'show', 'triangle'}
 ARTICLE = re.compile(r"^(?:(?:la|le|les|l'|un|une|en|elles|sur|est|reste|par|depuis|seulement) ?)+")
 
 
@@ -43,7 +44,7 @@ def sections():
         if line.startswith('['):
             kind = line.strip()[1:-1]
             out[kind] = {'help': [], 'helps': {}}
-        elif line.startswith('Astuce'):
+        elif line.startswith('Astuce') or re.match(r'[\w.]+ \(réglage\) : ', line):     # la page de référence seule les montre
             continue
         elif (m := re.match(r'([A-Za-z_][\w.]*) : (.+)', line)) and (kind == '*' or out[kind]['help']):
             out[kind]['helps'][m.group(1)] = m.group(2)

@@ -6,6 +6,7 @@ uniform float intensity;    // def 0.5
 uniform float block_size;   // def 48.0
 uniform float color_shift;  // def 0.5
 uniform float speed;        // def 12.0
+uniform float time_speed;     // time x speed, kept smooth when the speed changes
 
 in vec2 oUv0;
 out vec4 fragColor;
@@ -14,7 +15,7 @@ float chance(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453
 
 void main() {
     vec2 size = vec2(textureSize(tex0, 0)), uv = oUv0;
-    float amount = clamp(intensity, 0.0, 1.0), turn = floor(time * max(speed, 0.1));
+    float amount = clamp(intensity, 0.0, 1.0), turn = mod(floor(time_speed), 1024.0);
     float side = max(block_size, 2.0) * size.y / 1080.0;            // la même allure à toutes les tailles d'image
 
     // Des bandes de hauteurs inégales glissent sur le côté.

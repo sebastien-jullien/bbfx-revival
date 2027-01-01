@@ -43,7 +43,8 @@ void WaveVertexShader::renderOneFrame(float dt) {
         wave.frequency = inputs.at("frequency")->getValue();
         wave.speed = inputs.at("speed")->getValue();
         wave.axis = std::clamp(static_cast<int>(inputs.at("axis")->getValue()), 0, 2);
-        wave.renderOneFrame(dt);
+        if (clone.shown) wave.renderOneFrame(dt);
+        else wave.idle(dt);
     }
 }
 
@@ -51,7 +52,8 @@ void WaveVertexShader::renderOneFrame(float dt) {
 static constexpr float kPace = 2.0f;
 
 void WaveVertexShader::restartAt(double seconds) {
-    for (auto& [name, clone] : mClones) static_cast<WaveDeformer&>(*clone.shader).time = kPace * static_cast<float>(seconds);
+    const double speed = getInputs().at("speed")->getValue();
+    for (auto& [name, clone] : mClones) static_cast<WaveDeformer&>(*clone.shader).phase = static_cast<float>(kPace * seconds * speed);
 }
 
 void WaveVertexShader::update() {
@@ -69,7 +71,6 @@ void WaveDeformer::applyWave(VertexData* data, const CpuMeshData& cpuData) {
     size_t needed = nVerts * 3;
     if (mDstPos.size() < needed) {
         mDstPos.resize(needed);
-        mNormals.resize(needed);
     }
 
     float* dstPos = mDstPos.data();
@@ -77,31 +78,14 @@ void WaveDeformer::applyWave(VertexData* data, const CpuMeshData& cpuData) {
         dstPos[i]   = srcPos[i];
         dstPos[i+1] = srcPos[i+1];
         dstPos[i+2] = srcPos[i+2];
-        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + speed * time);
+        dstPos[i + axis] += amplitude * std::sin(frequency * srcPos[i] + phase);
     }
 
-    float* norms = mNormals.data();
-    std::memset(norms, 0, needed * sizeof(float));
-    const uint32_t* indices = cpuData.indices.data();
-    size_t numFaces = cpuData.indexCount / 3;
-    for (size_t f = 0; f < numFaces; f++) {
-        uint32_t p0 = indices[f*3], p1 = indices[f*3+1], p2 = indices[f*3+2];
-        Vector3 v0(dstPos[3*p0], dstPos[3*p0+1], dstPos[3*p0+2]);
-        Vector3 v1(dstPos[3*p1], dstPos[3*p1+1], dstPos[3*p1+2]);
-        Vector3 v2(dstPos[3*p2], dstPos[3*p2+1], dstPos[3*p2+2]);
-        Vector3 fn = (v1 - v2).crossProduct(v1 - v0);
-        norms[3*p0] += fn.x; norms[3*p0+1] += fn.y; norms[3*p0+2] += fn.z;
-        norms[3*p1] += fn.x; norms[3*p1+1] += fn.y; norms[3*p1+2] += fn.z;
-        norms[3*p2] += fn.x; norms[3*p2+1] += fn.y; norms[3*p2+2] += fn.z;
-    }
-    for (size_t i = 0; i < needed; i += 3) {
-        Vector3 n(norms[i], norms[i+1], norms[i+2]);
-        n.normalise();
-        norms[i] = n.x; norms[i+1] = n.y; norms[i+2] = n.z;
-    }
+    cpuData.normals(dstPos, mNormals);
+    const float* norms = mNormals.data();
 
     const auto* posElem = data->vertexDeclaration->findElementBySemantic(VES_POSITION);
-    const auto* normElem = data->vertexDeclaration->findElementBySemantic(VES_NORMAL);
+    const auto* normElem = cpuData.indexCount ? data->vertexDeclaration->findElementBySemantic(VES_NORMAL) : nullptr;    // sans face, les normales du modèle restent
     if (!posElem) return;
 
     auto posBuf = data->vertexBufferBinding->getBuffer(posElem->getSource());
@@ -141,6 +125,9 @@ void WaveDeformer::applyWave(VertexData* data, const CpuMeshData& cpuData) {
 
 void WaveDeformer::renderOneFrame(Real dt) {
     if (!clonedMesh) return;
+    Vector3 more(0.0f);
+    more[static_cast<std::size_t>(axis)] = std::abs(amplitude);
+    reach(more);
     for (unsigned m = 0; m < clonedMesh->getNumSubMeshes(); m++) {
         auto* subMesh = clonedMesh->getSubMesh(m);
         VertexData* vdata = subMesh->useSharedVertices
@@ -149,7 +136,7 @@ void WaveDeformer::renderOneFrame(Real dt) {
             applyWave(vdata, mSubMeshCpuData[m]);
         }
     }
-    time += dt;
+    idle(dt);
 }
 
 } // namespace bbfx

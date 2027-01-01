@@ -12,7 +12,8 @@ void main() {
         for (int x = -3; x <= 3; ++x) {
             float w = exp(-float(x * x + y * y) / 5.0);
             vec2 p = (uv + vec2(x, y) * 0.75 * cell - 0.5) * picture.xy + 0.5;
-            light += w * dot(textureLod(pictureTex, clamp(p, 0.0, 1.0), 0.0).rgb, vec3(0.2126, 0.7152, 0.0722));
+            vec4 c = textureLod(pictureTex, clamp(p, 0.0, 1.0), 0.0);
+            light += w * dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)) * c.a;
             all_ += w;
         }
     light /= all_;

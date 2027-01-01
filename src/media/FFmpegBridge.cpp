@@ -38,12 +38,23 @@ bool fileExists(const std::string& p) {
 
 FFmpegBridge::FFmpegBridge() { mFfmpegPath = findFFmpegBinary(); }
 
-FFmpegBridge::~FFmpegBridge() { close(); }
+FFmpegBridge::~FFmpegBridge() {
+    close();
+    releaseTexture();
+}
+
+void FFmpegBridge::releaseTexture() {
+    // Un script peut garder sa vidéo jusqu'après la fermeture d'OGRE.
+    if (auto* textures = Ogre::TextureManager::getSingletonPtr(); textures && !mTextureName.empty())
+        if (const auto shown = textures->getByName(mTextureName)) textures->remove(shown);
+    mTextureName.clear();
+}
 
 std::string FFmpegBridge::findFFmpegBinary() { return VideoEncoder::findFFmpeg(); }
 
 bool FFmpegBridge::open(const std::string& source, int width, int height, double fps) {
     close();
+    releaseTexture();
     mSource = source;
     mWidth  = (width  > 0) ? width  : 1280;
     mHeight = (height > 0) ? height : 720;
@@ -128,19 +139,18 @@ bool FFmpegBridge::startSubprocess(const std::string& source, double startSecond
     si.hStdError  = GetStdHandle(STD_ERROR_HANDLE);
     si.hStdInput  = GetStdHandle(STD_INPUT_HANDLE);
     si.dwFlags    = STARTF_USESTDHANDLES;
-    PROCESS_INFORMATION pi{};
 
     std::vector<char> mut(cmdLine.begin(), cmdLine.end()); mut.push_back(0);
-    BOOL ok = CreateProcessA(nullptr, mut.data(), nullptr, nullptr, TRUE,
-                              CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    HANDLE process = nullptr;
+    const HANDLE job = startTogether(mut.data(), 0, si, process);
     CloseHandle(writeH);
-    if (!ok) {
+    if (!job) {
         CloseHandle(readH);
         std::cerr << "[FFmpegBridge] CreateProcess failed (ffmpeg not on PATH?)" << std::endl;
         return false;
     }
-    CloseHandle(pi.hThread);
-    mProcessHandle = reinterpret_cast<uintptr_t>(pi.hProcess);
+    mProcessHandle = reinterpret_cast<uintptr_t>(process);
+    mJob           = reinterpret_cast<uintptr_t>(job);
     mStdoutRead    = reinterpret_cast<uintptr_t>(readH);
     return true;
 #else
@@ -187,11 +197,12 @@ void FFmpegBridge::stopSubprocess() {
     mFrameTaken.notify_all();
 #ifdef _WIN32
     // La fin d'ffmpeg ferme son bout du tuyau : la lecture en cours s'arrête d'elle-même.
-    if (mProcessHandle) TerminateProcess(reinterpret_cast<HANDLE>(mProcessHandle), 0);
+    if (mJob) stopTogether(reinterpret_cast<HANDLE>(mJob));
     if (mReaderThread.joinable()) mReaderThread.join();
     if (mProcessHandle) {
-        WaitForSingleObject(reinterpret_cast<HANDLE>(mProcessHandle), 1000);
         CloseHandle(reinterpret_cast<HANDLE>(mProcessHandle));
+        CloseHandle(reinterpret_cast<HANDLE>(mJob));
+        mJob = 0;
     }
     if (mStdoutRead) CloseHandle(reinterpret_cast<HANDLE>(mStdoutRead));
 #else

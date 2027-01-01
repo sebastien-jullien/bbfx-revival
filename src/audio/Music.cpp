@@ -1,6 +1,7 @@
 #include "Music.h"
 #include "AudioCapture.h"
 
+#include "../core/LeftRunning.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/Sha256.h"
 #include "../core/UserPaths.h"
@@ -14,6 +15,8 @@
 #include <fstream>
 #include <iostream>
 #include <optional>
+#include <thread>
+#include <utility>
 
 namespace bbfx {
 
@@ -22,13 +25,14 @@ Music& Music::instance() {
     return music;
 }
 
-Music::~Music() { stopWorker(); }
+Music::Music() : mWork(std::make_shared<Work>()) {}
+
+Music::~Music() { mWork->cancel = true; }
 
 void Music::stopWorker() {
-    mCancel = true;
-    if (mWorker.joinable()) mWorker.join();
-    mCancel = false;
-    mResults.clear();
+    mWork->cancel = true;
+    mWork = std::make_shared<Work>();
+    leaveRunning(mWorker);
 }
 
 std::string Music::mapFile(const std::string& hash) {
@@ -57,19 +61,22 @@ void Music::load(const std::string& path) {
     mPath = path;
     if (path.empty()) return;
     mLoading = true;
-    mProgress = 0.0f;
-    mWorker = std::thread([this, path] {
-        const auto give = [this](Loaded&& result) {
-            const std::lock_guard lock(mMutex);
-            mResults.push_back(std::move(result));
+    mWorker = std::async(std::launch::async, [work = mWork, path] {
+        const auto give = [&work](Loaded&& result) {
+            const std::lock_guard lock(work->mutex);
+            work->results.push_back(std::move(result));
         };
         Loaded result;
         try {
             const auto clip = std::make_shared<AudioClip>(AudioClip::read(path));
+            if (work->cancel) return;
             result.clip = clip;
             result.hash = Sha256::hashFile(path);
+            if (work->cancel) return;
             // La carte livrée avec un morceau est exacte : seule une correction faite ici passe avant.
-            const auto known = readMap(mapFile(result.hash));
+            auto known = readMap(mapFile(result.hash));
+            // Les premières cartes d'un morceau au-dessus de 44,1 kHz annoncent des coups qui n'existent pas : on refait l'analyse.
+            if (known && !known->corrected && known->analysis < 2 && clip->sampleRate > 44100) known.reset();
             const auto beside = known && known->corrected ? std::nullopt : readMap(std::filesystem::path(path).replace_extension(".map.json").string());
             if (const auto& map = beside ? beside : known) {
                 result.map = *map;
@@ -77,10 +84,10 @@ void Music::load(const std::string& path) {
             }
             if (!result.analyzed) {
                 give(Loaded(result));       // on peut déjà écouter
-                result.map = analyzeTrack(clip->mono(), clip->sampleRate, &mProgress, &mCancel);
-                if (mCancel) return;
+                result.map = analyzeTrack(clip->mono(), clip->sampleRate, &work->progress, &work->cancel);
+                if (work->cancel) return;
                 result.analyzed = true;
-                std::ofstream(mapFile(result.hash)) << result.map.toJson().dump();
+                UserPaths::writeWhole(mapFile(result.hash), result.map.toJson().dump());
             }
         } catch (const std::exception& e) {
             result.error = e.what();
@@ -92,7 +99,7 @@ void Music::load(const std::string& path) {
 void Music::unload() {
     stopWorker();
     mPlayer.setClip(nullptr);
-    mMap = {};
+    mMap = mHeard = {};
     mPath.clear();
     mHash.clear();
     mError.clear();
@@ -101,6 +108,13 @@ void Music::unload() {
     mSeconds = 0.0;
     mSounding = false;
     ++mRevision;
+}
+
+void Music::reset() {
+    setLive(false);
+    unload();
+    mPlayer.setVolume(1.0f);
+    mPlayer.setLatency(0.0f);
 }
 
 void Music::setLive(bool on) {
@@ -113,8 +127,8 @@ std::string Music::getLiveError() const { return mMicrophone ? mMicrophone->getE
 void Music::poll() {
     std::vector<Loaded> results;
     {
-        const std::lock_guard lock(mMutex);
-        results.swap(mResults);
+        const std::lock_guard lock(mWork->mutex);
+        results.swap(mWork->results);
     }
     for (auto& result : results) {
         ++mRevision;
@@ -126,18 +140,14 @@ void Music::poll() {
         }
         if (!mPlayer.getClip()) mPlayer.setClip(result.clip);
         mHash = result.hash;
-        mMap = std::move(result.map);
+        mHeard = std::move(result.map);
         mAnalyzed = result.analyzed;
         mLoading = !mAnalyzed;
         if (!mAnalyzed) {
-            mMap.duration = result.clip->duration();
-            if (auto* time = RootTimeNode::instance()) mMap.bpm = time->getBPM();   // en attendant l'analyse
+            mHeard.duration = result.clip->duration();
+            if (auto* time = RootTimeNode::instance()) mHeard.bpm = time->getBPM();   // en attendant l'analyse
         }
-        if (mGridBpm > 0.0) {
-            mMap.setTempo(mGridBpm);
-            mMap.firstBeat = mGridFirst;
-            mMap.corrected = true;
-        }
+        regrid();
     }
 }
 
@@ -148,14 +158,26 @@ void Music::waitReady() {
     }
 }
 
-void Music::setGrid(double bpm, double firstBeat) {
-    if (!isReady() || bpm < 20.0 || bpm > 400.0) return;
-    if (std::abs(bpm - mMap.bpm) > 1e-9) mMap.setTempo(bpm);
-    mMap.firstBeat = firstBeat;
-    mMap.corrected = true;
-    mGridBpm = bpm;
-    mGridFirst = firstBeat;
+// Toute correction repart de la carte de l'analyse : l'annuler rend exactement celle d'avant.
+void Music::regrid() {
+    mMap = mHeard;
+    if (mGridBpm > 0.0) {
+        mMap.setTempo(mGridBpm);
+        mMap.firstBeat = mGridFirst;
+        mMap.corrected = true;
+    }
     ++mRevision;
+}
+
+void Music::putGrid(const Grid& grid) {
+    if (!isReady()) return;
+    mGridBpm = grid.bpm;
+    mGridFirst = grid.first;
+    regrid();
+}
+
+void Music::setGrid(double bpm, double firstBeat) {
+    if (bpm >= 20.0 && bpm <= 400.0) putGrid({bpm, firstBeat});
 }
 
 // ── Lecture ─────────────────────────────────────────────────────────────────
@@ -209,7 +231,7 @@ void Music::drive(RootTimeNode& time, bool running) {
             beat = mLeave + (beat - mLand);
         if (newMap) time.seekToBeat(static_cast<float>(beat)), mSeeks = time.getSeeks();
         else time.follow(std::max(beat, now));
-        mSounding = true;
+        mSounding = position < mMap.duration;       // au-delà, une boucle plus longue que le morceau tourne en silence
     }
     mSeconds = mMap.secondsAt(time.getExactBeat());
 }
@@ -219,7 +241,9 @@ void Music::mirror(const RootTimeNode& time, bool running) {
     mPlayer.pause();
     mSounding = false;
     if (!isReady()) return;
-    mDrivenRevision = mRevision;
+    // Comme dans drive : un lecteur neuf ne connaît pas encore la boucle.
+    if (std::exchange(mDrivenRevision, mRevision) != mRevision && mLeave >= 0.0)
+        mPlayer.setJump(mMap.secondsAt(mLeave), mMap.secondsAt(mLand));
     mSeconds = mMap.secondsAt(time.getExactBeat());
     mSounding = running && mSeconds >= 0.0 && mSeconds < mMap.duration - 0.01;
 }

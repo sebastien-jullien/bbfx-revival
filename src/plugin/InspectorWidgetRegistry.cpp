@@ -9,27 +9,28 @@ InspectorWidgetRegistry& InspectorWidgetRegistry::instance() {
     return inst;
 }
 
+void InspectorWidgetRegistry::put(Entries& entries, const std::string& pluginId, Callback cb) {
+    std::erase_if(entries, [&](const Entry& e) { return e.pluginId == pluginId; });
+    entries.push_back({pluginId, std::move(cb)});
+}
+
 void InspectorWidgetRegistry::registerForPort(const std::string& pluginId,
                                                const std::string& nodeType,
                                                const std::string& portName,
                                                Callback cb) {
-    mExact[nodeType + "." + portName] = { pluginId, std::move(cb) };
+    put(mExact[nodeType + "." + portName], pluginId, std::move(cb));
 }
 
 void InspectorWidgetRegistry::registerForPortWildcard(const std::string& pluginId,
                                                       const std::string& portName,
                                                       Callback cb) {
-    mWildcard[portName] = { pluginId, std::move(cb) };
+    put(mWildcard[portName], pluginId, std::move(cb));
 }
 
 void InspectorWidgetRegistry::unregisterByPlugin(const std::string& pluginId) {
-    for (auto it = mExact.begin(); it != mExact.end();) {
-        if (it->second.pluginId == pluginId) it = mExact.erase(it);
-        else ++it;
-    }
-    for (auto it = mWildcard.begin(); it != mWildcard.end();) {
-        if (it->second.pluginId == pluginId) it = mWildcard.erase(it);
-        else ++it;
+    for (auto* table : {&mExact, &mWildcard}) {
+        for (auto& [key, entries] : *table) std::erase_if(entries, [&](const Entry& e) { return e.pluginId == pluginId; });
+        std::erase_if(*table, [](const auto& kept) { return kept.second.empty(); });
     }
 }
 
@@ -39,12 +40,15 @@ bool InspectorWidgetRegistry::tryDraw(const std::string& nodeType,
                                       ParamDef& param) {
     auto exactKey = nodeType + "." + portName;
     auto itExact = mExact.find(exactKey);
-    if (itExact != mExact.end() && itExact->second.cb) {
-        return itExact->second.cb(nodeName, portName, param);
+    // Une copie : le widget peut arrêter son plugin, et le retirer d'ici.
+    if (itExact != mExact.end() && itExact->second.back().cb) {
+        const auto draw = itExact->second.back().cb;
+        return draw(nodeName, portName, param);
     }
     auto itWild = mWildcard.find(portName);
-    if (itWild != mWildcard.end() && itWild->second.cb) {
-        return itWild->second.cb(nodeName, portName, param);
+    if (itWild != mWildcard.end() && itWild->second.back().cb) {
+        const auto draw = itWild->second.back().cb;
+        return draw(nodeName, portName, param);
     }
     return false;
 }

@@ -33,6 +33,20 @@ ViewportPicker::~ViewportPicker()
     }
 }
 
+namespace {
+
+/// Un objet déformé se vise à sa taille de repos : sa boîte de dessin, plus large, prendrait les clics donnés à côté.
+bool isAimedAt(const Ogre::Ray& ray, const Ogre::MovableObject& object)
+{
+    const auto& still = object.getUserObjectBindings().getUserAny("bbfx_still_box");
+    if (!still.has_value()) return true;
+    auto box = Ogre::any_cast<Ogre::AxisAlignedBox>(still);
+    box.transform(object._getParentNodeFullTransform());
+    return ray.intersects(box).first;
+}
+
+} // namespace
+
 Ogre::MovableObject* ViewportPicker::pick(float nx, float ny)
 {
     if (!mCamera || !mRayQuery) return nullptr;
@@ -43,7 +57,7 @@ Ogre::MovableObject* ViewportPicker::pick(float nx, float ny)
 
     auto& results = mRayQuery->execute();
     for (auto& entry : results) {
-        if (entry.movable && entry.distance > 0) {
+        if (entry.movable && entry.distance > 0 && isAimedAt(ray, *entry.movable)) {
             // Check if the corresponding DAG node is locked
             std::string dagName = findDAGNodeForEntity(entry.movable);
             if (!dagName.empty()) {
@@ -176,10 +190,22 @@ std::string ViewportPicker::findDAGNodeForEntity(Ogre::MovableObject* obj) const
     return "";
 }
 
+int ViewportPicker::chosenVersion() const
+{
+    const auto* object = dynamic_cast<SceneObjectNode*>(Animator::instance()->getRegisteredNode(mSelectedDAGNode));
+    return object ? object->getEntityVersion() : 0;
+}
+
+void ViewportPicker::followEntity()
+{
+    if (!mSelectedDAGNode.empty() && chosenVersion() != mEntityVersion) selectByDAGName(std::string(mSelectedDAGNode));
+}
+
 void ViewportPicker::applyHighlight()
 {
     // Clean up any existing highlight first
     removeHighlight();
+    mEntityVersion = chosenVersion();
 
     if (!mSelected) return;
     auto* entity = dynamic_cast<Ogre::Entity*>(mSelected);

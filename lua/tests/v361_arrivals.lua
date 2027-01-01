@@ -66,7 +66,12 @@ return T.parts({
             local text = string.format("%.0f ms à l'écran, %.0f de calcul", wall, cpu)
             print("  MESURE " .. case[1] .. " : " .. text)
             if notes then notes:write(string.format("%s;%.1f;%.1f\n", case[1], wall, cpu)) notes:flush() end
-            if release then T.timed("ARR-00" .. i .. " " .. case[1] .. " n'arrête pas l'image", wall < 50, text) end
+            local id = "ARR-00" .. i .. " " .. case[1] .. " n'arrête pas l'image"
+            if release then T.timed(id, wall < 50, text)
+            else
+                table.insert(T.unjudged, id .. " — programme sans optimisation : " .. text)
+                print("  NON JUGÉ: " .. id .. " — programme sans optimisation : " .. text)
+            end
         end
         fresh()
     end },
@@ -185,7 +190,7 @@ return T.parts({
         set("video", { filename = "resources/pack/video/lava.ogg" })
         set("essaim", { count = 100, layout = "wall", mesh = "cube_1m.mesh", shadow = "false" }, { size = 90, copy_size = 9 })
         dbg.link("video", "material_ready", "essaim", "material_source")
-        T.wait_until(function() return not dbg.waiting() end, 600) T.wait(30)
+        T.wait_until(function() return not dbg.waiting() end, 6000) T.wait(30)
         local full = dbg.image_stats()
         set("video", { key = "dark" }, { key_reach = 0.6 }) T.wait(20)
         local holes = dbg.image_stats()

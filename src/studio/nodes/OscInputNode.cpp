@@ -1,8 +1,11 @@
 #include "OscInputNode.h"
 #include "SceneNode.h"
+#include "../LightRig.h"
+#include "../../core/Language.h"
 #include "../../core/Score.h"
 #include "../../core/Transport.h"
 #include "../../core/PortRef.h"
+#include "../../osc/OscPattern.h"
 #include "../../osc/OscReceiver.h"
 #include "../../core/AnimationPort.h"
 #include "../../core/Animator.h"
@@ -11,6 +14,7 @@
 #include <iostream>
 #include <algorithm>
 #include <cstring>
+#include <format>
 #include <utility>
 
 namespace bbfx {
@@ -32,19 +36,6 @@ OscInputNode::OscInputNode(const std::string& name) : AnimationNode(name) {
     setParamSpec(&mSpec);
 }
 
-// Simple glob match: * matches any substring, ? matches one char
-static bool globMatch(const std::string& pattern, const std::string& str) {
-    size_t pi = 0, si = 0, starP = std::string::npos, starS = 0;
-    while (si < str.size()) {
-        if (pi < pattern.size() && (pattern[pi] == str[si] || pattern[pi] == '?')) { ++pi; ++si; }
-        else if (pi < pattern.size() && pattern[pi] == '*') { starP = pi++; starS = si; }
-        else if (starP != std::string::npos) { pi = starP + 1; si = ++starS; }
-        else return false;
-    }
-    while (pi < pattern.size() && pattern[pi] == '*') ++pi;
-    return pi == pattern.size();
-}
-
 void OscInputNode::update() {
     const int port = mSpec.getParam("port")->intVal;
     const auto now = std::chrono::steady_clock::now();
@@ -54,6 +45,8 @@ void OscInputNode::update() {
         mReceiver.reset();
         mReceiver = OscReceiver::open(port);
     }
+
+    setErrorText(mReceiver ? "" : trWith("Port {} is taken by another program", port));
 
     auto& outs = getOutputs();
     outs["trigger"]->setValue(0.0f);        // une impulsion dure une image
@@ -108,6 +101,15 @@ void OscInputNode::runCommand(OscMessage& msg) {
         const int index = name.empty() ? msg.getInt(0) - 1 : score.find(name);
         if (index >= 0 && index < static_cast<int>(score.sections.size()))
             Transport::instance().jump(score.sections[index].start(), Score::kBeatsPerBar);
+    } else if (const auto light = after("/bbfx/light/"); !light.empty()) {      // master 0.8, blackout, freeze, flash, look Nom
+        const std::string word = msg.getString(0);
+        const bool told = !msg.args.empty();
+        auto& rig = LightRig::instance();
+        if (light == "master" && told) rig.byHand(std::format("master:{:g}", msg.getFloat(0)));
+        else if (light == "look" && !word.empty()) rig.byHand("look:" + word);
+        else if (light.starts_with("look/")) { if (!told || msg.getFloat(0) != 0.0f) rig.byHand("look:" + light.substr(5)); }
+        else if (light == "blackout" || light == "freeze" || light == "flash")  // sans valeur : l'inverse ; sinon 1 ou 0, comme un bouton
+            rig.byHand(!told ? light : light + (msg.getFloat(0) != 0.0f ? ":on" : ":off"));
     } else if (address == "/bbfx/scene") {              // nom, puis 0 (tout de suite), 1 (temps) ou 4 (mesure)
         if (const auto* scene = SceneNode::find(msg.getString(0))) scene->show(std::max(0, msg.getInt(1)));
     }

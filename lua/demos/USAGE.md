@@ -1,4 +1,4 @@
-# BBFx Demos (v3.8.0)
+# BBFx Demos (v3.9.0)
 
 Two kinds of demos: **ten projects** to open in the Studio, and **22 scripts** to start from a terminal. For the
 options of the programs, the keyboard and the console, read [USAGE.md](../../USAGE.md).
@@ -29,7 +29,7 @@ of each. Both run in the Studio, from the folder of the program.
 From the root of the repository:
 
 ```powershell
-.\run-demo.ps1 demo_geosphere.lua            # engine alone; add -Release for the fast version
+.\run-demo.ps1 demo_geosphere.lua            # engine alone; add -Build the first time, -Release for the fast version
 .\bbfx-studio lua\demos\demo_gamepad.lua     # with the Studio
 ```
 
@@ -55,7 +55,7 @@ frame rate, **F11** switches to full screen and **F12** saves a picture.
 | `demo_media.lua` | A video read by ffmpeg (if installed), a picture, a picture sequence, a GIF and an OBJ model | — |
 | `demo_procedural.lua` | Five computed shapes and a tree, with noise and fractal textures. No file is read | — |
 | `demo_rtt.lua` | A second camera films the head onto a screen of the same scene | — |
-| `demo_shell.lua` | A Lua console in the terminal (`bbfx>`), open to `python lua/shell/client.py` too | `graph()`, `ports('name')`, `set('name', 'port', value)`, `reload('script.lua')`, `watch('file.lua')`, `help()`, `quit()` |
+| `demo_shell.lua` | A Lua console in the terminal (`bbfx>`), open to `python lua/shell/client.py` too (`python3` on Linux) | `graph()`, `ports('name')`, `set('name', 'port', value)`, `reload('script.lua')`, `watch('file.lua')`, `help()`, `quit()` |
 | `demo_production.lua` | Records your gestures, plays them again at a fixed step, writes the pictures | **R** record, **P** play again, **E** write pictures |
 
 `demo_production.lua` keeps its takes in `Documents\BBFx\recordings` and its pictures in a dated folder of

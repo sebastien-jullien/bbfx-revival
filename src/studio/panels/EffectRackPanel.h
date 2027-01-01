@@ -32,11 +32,18 @@ public:
     /// Le prochain bouton de manette enfoncé allumera et éteindra ce nœud.
     void learnGamepad(const std::string& node);
 
+    /// La prochaine touche enfoncée allumera et éteindra ce nœud.
+    void learnKey(const std::string& node) { mKeyLearnNodeName = node; }
+    bool isLearning() const { return !mKeyLearnNodeName.empty() || !mGamepadLearnNodeName.empty(); }
+
     /// Abandonne un apprentissage de touche ou de manette. Rend false s'il n'y en avait pas.
     bool cancelLearn();
 
     /// Un nœud change de nom : sa touche et son bouton de manette le suivent.
     void renameNode(const std::string& from, const std::string& to);
+
+    /// Un nœud disparaît : on n'attend plus de touche pour lui. Sa liaison reste, pour une suppression annulée.
+    void forgetNode(const std::string& name);
 
     /// JSON serialisation for project save/load.
     nlohmann::json toJson() const;
@@ -55,6 +62,9 @@ private:
 
     // ── Helpers ──────────────────────────────────────────────────────────
     static const char* sdlKeyName(SDL_Keycode key);
+    /// Cette touche sert avant d'arriver au Rack : une liaison n'y marcherait jamais.
+    static bool isTaken(const SDL_KeyboardEvent& key);
+    /// Le Rack prend cette touche à un autre raccourci.
     static bool isConflictingKey(SDL_Keycode key);
 };
 

@@ -1,4 +1,6 @@
 #include "TextureThumbnailCache.h"
+#include "../core/Gl.h"
+#include "../core/Preload.h"
 #include <OgreTextureManager.h>
 #include <OgreTexture.h>
 #include <OgreResourceGroupManager.h>
@@ -57,53 +59,27 @@ void TextureThumbnailCache::createPlaceholder() {
     mPlaceholder = static_cast<ImTextureID>(glId);
 }
 
-ImTextureID TextureThumbnailCache::createThumbnailFromOgre(const std::string& textureName) {
+ImTextureID TextureThumbnailCache::getThumbnail(const std::string& name) {
+    // Elle se lit à part ; le damier la remplace en attendant.
+    if (name.empty() || mBroken.contains(name) || !Preload::instance().readyPicture(name)) return mPlaceholder;
     try {
-        // Use OGRE TextureManager to get/load the texture
-        auto& texMgr = Ogre::TextureManager::getSingleton();
-        Ogre::TexturePtr tex;
-
-        // Try to get existing texture first
-        tex = texMgr.getByName(textureName, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME);
-        if (!tex) {
-            // Try to load it
-            tex = texMgr.load(textureName, Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME,
-                              Ogre::TEX_TYPE_2D, 0);
+        auto& textures = Ogre::TextureManager::getSingleton();
+        auto& groups = Ogre::ResourceGroupManager::getSingleton();
+        auto texture = textures.getByName(name, Ogre::RGN_AUTODETECT);
+        if (!texture) {
+            if (!groups.resourceExistsInAnyGroup(name)) return mPlaceholder;     // elle peut encore arriver
+            texture = textures.create(name, groups.findGroupContainingResource(name));
         }
-        // C9 — garde null AVANT tout déréférencement (l'ancien code testait !tex
-        // puis appelait tex->load() sur ce même tex potentiellement nul → crash).
-        if (!tex) return mPlaceholder;
-        if (!tex->isLoaded()) tex->load();
-        if (!tex->isLoaded()) return mPlaceholder;
-
-        // Get the GL texture ID from OGRE
-        unsigned int glId = 0;
-        tex->getCustomAttribute("GLID", &glId);
-        if (glId == 0) return mPlaceholder;
-
-        // Return the OGRE GL texture ID directly — ImGui::Image will scale it to display size
-        return static_cast<ImTextureID>(glId);
+        if (!texture->isLoaded()) texture->load();
+        // Le numéro se relit à chaque image : une texture qui change de taille en change aussi.
+        if (const auto id = gl::idOf(texture)) return static_cast<ImTextureID>(id);
     } catch (const std::exception& e) {
-        std::cerr << "[ThumbCache] Failed to load texture '" << textureName << "': " << e.what() << std::endl;
-        return mPlaceholder;
-    } catch (...) {
-        return mPlaceholder;
+        std::cerr << "[ThumbCache] Failed to load texture '" << name << "': " << e.what() << std::endl;
     }
+    mBroken.insert(name);
+    return mPlaceholder;
 }
 
-ImTextureID TextureThumbnailCache::getThumbnail(const std::string& textureName) {
-    auto it = mCache.find(textureName);
-    if (it != mCache.end()) return it->second;
-
-    ImTextureID thumb = createThumbnailFromOgre(textureName);
-    mCache[textureName] = thumb;
-    return thumb;
-}
-
-void TextureThumbnailCache::invalidate() {
-    // Note: we don't delete the GL textures here because they belong to OGRE
-    // (we reuse OGRE's GL IDs, not copies). Only the placeholder is ours.
-    mCache.clear();
-}
+void TextureThumbnailCache::invalidate() { mBroken.clear(); }
 
 } // namespace bbfx

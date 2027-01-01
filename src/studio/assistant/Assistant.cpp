@@ -67,7 +67,7 @@ Assistant::~Assistant() { close(); }
 
 void Assistant::close() {
     if (mAnswer) stop();
-    forgetCheck();
+    dropCheck();
     mLeaving.clear();
     mChannel.forbids = {};
     mChannel.began = {};
@@ -104,7 +104,13 @@ std::pair<std::string, std::vector<std::string>> Assistant::bridgeFor(const Chan
     return {bridgeOf().string(), {"--channel", channel.file().string(), "--docs", DocumentationPanel::folder().string()}};
 }
 
+void Assistant::dropCalls() {
+    if (mDropped) *std::exchange(mDropped, nullptr) = true;
+}
+
 std::unique_ptr<Answering> Assistant::start(const std::string& provider, Question question) {
+    dropCalls();
+    mDropped = std::make_shared<bool>(false);
     if (provider == kTrial) {
         auto steps = std::move(trial.front());
         trial.pop_front();
@@ -117,29 +123,32 @@ std::unique_ptr<Answering> Assistant::start(const std::string& provider, Questio
     question.effort = choice.effort;
     question.workspace = mFolder / "workspace";
     question.bridge = bridgeOf();
-    question.channel = mChannel.file();
+    question.channel = mChannel.ownFile();
     question.docs = DocumentationPanel::folder();
     question.guide = guide();
     if (provider != kService) return askProgram(provider, std::move(question));
     const bool checking = question.conversation == mCheckConversation;
     const auto tools = toolsFor(question.conversation, kService);
-    return askService({checking ? mCheckedAddress : settings().address, serviceKey.empty() ? secret::unlock(settings().key) : serviceKey, mChannel.pictures()}, std::move(question), tools);
+    const auto key = checking ? mCheckedKey : serviceKey.empty() ? secret::unlock(settings().key) : serviceKey;
+    return askService({checking ? mCheckedAddress : settings().address, key, mChannel.pictures()}, std::move(question), tools);
 }
 
 /// Un fournisseur dont BBFx tient l'échange demande ses outils par le même chemin que les autres, sans le réseau.
 CallTool Assistant::toolsFor(const std::string& conversation, const char* client) {
-    return [this, conversation, client](const std::string& name, const json& args, std::function<void(Reply)> then) {
+    return [this, conversation, client, dropped = mDropped](const std::string& name, const json& args, std::function<void(Reply)> then) {
         Call call;
         call.conversation = conversation;
         call.client = client;
         call.name = name;
         call.args = args;
         call.answer = std::move(then);
+        call.dropped = dropped;
         mChannel.submit(std::move(call));
     };
 }
 
 void Assistant::send(const std::string& text) {
+    mHold = false;
     mProvider = trial.empty() ? settings().provider : kTrial;
     // Ce que le fournisseur doit savoir se lit avant que la question n'entre dans la conversation.
     Question question;
@@ -147,6 +156,7 @@ void Assistant::send(const std::string& text) {
     question.conversation = mConversation.id;
     // Un service en ligne ne retient rien : la conversation lui est redite à chaque fois.
     if (const auto session = mConversation.sessions.find(mProvider); session != mConversation.sessions.end()) question.session = session->second;
+    mResumed = !question.session.empty();
     mSent = question.text;
     if (mConversation.title.empty()) mConversation.title = startOf(text, 60);
     Message mine;
@@ -199,7 +209,7 @@ void Assistant::update() {
         }
     }
     if (!mAnswer) {
-        if (!mQueue.empty() && isReady()) {
+        if (!mHold && !mQueue.empty() && isReady()) {
             const auto next = std::move(mQueue.front());
             mQueue.pop_front();
             send(next);
@@ -238,7 +248,7 @@ void Assistant::hear(std::vector<Signal> signals) {
             case Signal::Kind::Done: return finish({}, false);
             case Signal::Kind::Error: {
                 // Une session que le fournisseur a oubliée : on recommence en lui redisant la conversation.
-                const bool forgotten = answer().text().empty() && mConversation.known.contains(mProvider)
+                const bool forgotten = answer().text().empty() && mResumed
                     && (one.text.find("ession") != std::string::npos || one.text.find("onversation") != std::string::npos) && one.text.find("ound") != std::string::npos;
                 if (forgotten) {
                     mConversation.sessions.erase(mProvider);
@@ -261,9 +271,11 @@ void Assistant::finish(const std::string& trouble, bool quota) {
     std::erase_if(last.pieces, [](const Piece& one) { return one.kind == Piece::Kind::Text && one.text.empty(); });
     last.trouble = trouble;
     last.quota = quota;
+    mHold = !trouble.empty();
     if (mAnswer) mLeaving.push_back(std::move(mAnswer));
     mAnswer.reset();
     mTools.cards().refuseAll(mConversation.id);
+    dropCalls();
     for (auto& one : last.pieces)
         if (one.state == Piece::State::Running) one.state = Piece::State::Bad;
     // Il connaît la conversation jusqu'ici, sauf si elle s'est mal finie : on la lui redira.
@@ -379,7 +391,9 @@ std::string saidOf(const std::string& tool, const json& args) {
     if (tool == "controllers" || tool == "outputs") return tr("looked at the devices");
     if (tool == "node_type") return trWith("read what {} does", Language::instance().nodeName(word("type")));
     if (tool == "doc_read") return tr("read the documentation");
-    if (tool.starts_with("find_") || tool == "doc_search") {
+    if (tool == "light_rig") return tr("looked at the lamps");
+    if (tool == "light_library" && !word("lamp").empty()) return trWith("read the sheet of {}", word("lamp"));
+    if (tool.starts_with("find_") || tool == "doc_search" || tool == "light_library") {
         const auto text = word("text");
         return text.empty() ? std::string(tr("looked in the library")) : trWith("searched for {}", text);
     }
@@ -392,7 +406,9 @@ std::string saidOf(const std::string& tool, const json& args) {
         {"undo_answer", {trLater("undo this answer"), nullptr}}, {"bind_control", {trLater("bind a control"), nullptr}}, {"learn_control", {trLater("bind a control"), nullptr}},
         {"transport", {trLater("play or pause"), nullptr}}, {"go_to_scene", {trLater("change scene"), nullptr}}, {"trigger", {trLater("press a pad"), nullptr}},
         {"open", {trLater("open a panel or a page"), nullptr}}, {"show_me", {trLater("show {}"), "label"}}, {"set_output", {trLater("change an output"), nullptr}},
-        {"live_camera", {trLater("turn the camera on or off"), nullptr}}, {"set_zone", {trLater("change a zone"), nullptr}}, {"open_project", {trLater("open a project"), nullptr}}, {"save_project", {trLater("save the project"), nullptr}},
+        {"live_camera", {trLater("turn the camera on or off"), nullptr}},
+        {"light_place", {trLater("add {}"), "name"}}, {"light_address", {trLater("change the addresses of the lamps"), nullptr}}, {"light_layer", {trLater("put a pattern or a picture on the lamps"), nullptr}},
+        {"light_look", {trLater("keep or change a look"), nullptr}}, {"light_desk", {trLater("change the lights"), nullptr}}, {"set_zone", {trLater("change a zone"), nullptr}}, {"open_project", {trLater("open a project"), nullptr}}, {"save_project", {trLater("save the project"), nullptr}},
         {"export_film", {trLater("export a film"), nullptr}}, {"write_script", {trLater("write the code of {}"), "node"}}, {"write_scene", {trLater("write the scene {}"), "name"}}};
     if (const auto at = kWanted.find(tool); at != kWanted.end()) return at->second.second ? trWith(at->second.first, word(at->second.second)) : std::string(tr(at->second.first));
     return trWith("used the tool {}", tool);
@@ -402,6 +418,7 @@ std::string saidOf(const std::string& tool, const json& args) {
 
 void Assistant::startNew() {
     if (mAnswer) stop();
+    mQueue.clear();                             // ces questions appartenaient à l'autre conversation
     if (!mConversation.isEmpty()) mConversation = Conversations::fresh();
     ++mVersion;
 }
@@ -411,6 +428,7 @@ bool Assistant::open(const std::string& id) {
     auto one = mConversations.read(id);
     if (!one) return false;
     if (mAnswer) stop();
+    mQueue.clear();
     mConversation = std::move(*one);
     ++mVersion;
     return true;
@@ -418,20 +436,21 @@ bool Assistant::open(const std::string& id) {
 
 void Assistant::rename(const std::string& id, const std::string& title) {
     if (title.empty()) return;
-    if (id == mConversation.id) mConversation.title = title, mConversations.save(mConversation);
-    else if (auto one = mConversations.read(id)) one->title = title, mConversations.save(*one);
+    if (id == mConversation.id) mConversation.title = title, mConversations.save(mConversation, false);
+    else if (auto one = mConversations.read(id)) one->title = title, mConversations.save(*one, false);
     ++mVersion;
 }
 
 void Assistant::pin(const std::string& id, bool on) {
-    if (id == mConversation.id) mConversation.pinned = on, mConversations.save(mConversation);
-    else if (auto one = mConversations.read(id)) one->pinned = on, mConversations.save(*one);
+    if (id == mConversation.id) mConversation.pinned = on, mConversations.save(mConversation, false);
+    else if (auto one = mConversations.read(id)) one->pinned = on, mConversations.save(*one, false);
     ++mVersion;
 }
 
 void Assistant::remove(const std::string& id) {
     if (id == mConversation.id) {
         if (mAnswer) stop();
+        mQueue.clear();
         mConversation = Conversations::fresh();
     }
     mConversations.remove(id);
@@ -493,19 +512,27 @@ void Assistant::continueWith(const std::string& provider) {
     send(text);
 }
 
-void Assistant::check(const std::string& provider, const AssistantChoice& choice, const std::string& address) {
+void Assistant::check(const std::string& provider, const AssistantChoice& choice, const std::string& address, std::optional<std::string> key) {
     if (isAnswering()) stop();
-    forgetCheck();
+    dropCheck();
     mChecking = Checking{provider, {}, false, false};
     mCheckedChoice = choice;
     mCheckedAddress = address;
+    mCheckedKey = key ? *key : serviceKey.empty() ? secret::unlock(settings().key) : serviceKey;
     mCheckConversation = "check-" + Conversations::fresh().id;
     mLocalCheck = std::async(std::launch::async, [provider, program = choice.program] { return checkProgram(provider, program); });
 }
 
 void Assistant::forgetCheck() {
+    const bool asking = !mCheckConversation.empty();
+    dropCheck();
+    if (asking) mApp.applyChannel();                            // la boucle se referme si rien d'autre ne la demande
+}
+
+void Assistant::dropCheck() {
     leaveRunning(mLocalCheck);
     if (!mCheckConversation.empty() && mAnswer) {
+        dropCalls();
         mAnswer->stop();
         mLeaving.push_back(std::move(mAnswer));
         mAnswer.reset();
@@ -520,6 +547,7 @@ void Assistant::hearCheck(std::vector<Signal> signals) {
         mChecking->steps.push_back(std::move(step));
         mChecking->over = true;
         mChecking->passed = passed;
+        dropCalls();
         mAnswer->stop();
         mLeaving.push_back(std::move(mAnswer));
         mAnswer.reset();

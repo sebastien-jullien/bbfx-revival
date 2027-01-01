@@ -17,8 +17,14 @@ Change la couleur de toutes les matières d'un objet. Les couleurs d'origine rev
 | Luminosité | `brightness` | `1` | `0` à `2` | Luminosité : 0 = noir, 1 = couleur pleine. |
 | Objet | `entity` | aucun lien | lien | Lien vers un objet : relie la sortie `entity` d'un SceneObjectNode. Ne porte pas de nombre. |
 | Décalage de teinte | `hue_shift` | `0` | `0` à `1` | Teinte, en degrés (0 = rouge, 120 = vert, 240 = bleu). Au-delà de 360, le tour recommence. |
-| Saturation | `saturation` | `1` | `0` à `2` | Vivacité de la couleur : 0 = gris, 1 = couleur pleine. |
+| Saturation | `saturation` | `1` | `0` à `2` | Vivacité de la couleur : 0 = sans couleur (blanc, ou gris si `brightness` est sous 1), 1 = couleur pleine. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
+
+### Réglages du nœud Changement de teinte
+
+| Réglage | Nom technique | Genre | Valeur d'office | Rôle |
+|---|---|---|---|---|
+| Teinte | `scope` | choix : Objet relié (`linked`), Toute la matière (`every_object`) | Objet relié | Ce qui change de couleur : linked (les objets reliés, eux seuls) ou every_object (le premier objet relié et tous ceux qui portent la même matière). Une matière donnée par un autre nœud est teintée sur tous ses objets. Un projet d'avant la 3.9 garde every_object, pour montrer la même image. |
 
 ## Déformation (DeformNode)
 
@@ -46,6 +52,7 @@ Tord, coupe, fait fondre ou éclater l'objet relié, avec la musique. Voir [déf
 | Vitesse | `speed` | nombre de `-4` à `4` | `0.25` | Vitesse de son propre mouvement, en tours par battement. |
 | Son | `sound` | nombre de `0` à `3` | `0.5` | Chaque hauteur de l'objet suit sa propre note. |
 | Coups | `hits` | nombre de `0` à `3` | `0.5` | Sursaute à chaque grosse caisse. |
+| Bruit | `noise` | choix : Régulier (`smooth`), Plissé (`creased`) | Régulier | Allure du bruit de melt et de breathe : smooth (régulier) ou creased (avec des plis). Un projet d'avant la 3.9 garde creased. |
 | Objets reliés | `target_entity` | texte | *(lecture seule)* | Les objets reliés, affichés pour information. |
 
 ## Déformation Perlin (PerlinFxNode)
@@ -58,11 +65,11 @@ Déforme un objet 3D avec un bruit de Perlin : bosses, pointes, respiration. C'e
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| Finesse du bruit | `density` | `4` | `0` à `8` | Largeur des bosses : plus haut = bosses plus larges et moins nombreuses. |
+| Largeur des bosses | `density` | `4` | `0` à `8` | Largeur des bosses : plus haut = bosses plus larges et moins nombreuses. |
 | Amplitude | `displacement` | `0.15` | `0` à `1` | Hauteur des bosses, en proportion de la taille de l'objet (0,25 = un quart). |
 | Durée de l'image | `dt` | reliée d'office à `time.dt` | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
 | Objet | `entity` | aucun lien | lien | Lien vers un objet : relie la sortie `entity` d'un SceneObjectNode. Ne porte pas de nombre. |
-| Vitesse du bruit | `timeDensity` | `1.67` | `0` à `3.34` | Lenteur du bruit : plus haut = plus lent, plus bas = plus rapide. À 0, le bruit va comme à 1. |
+| Lenteur du bruit | `timeDensity` | `1.67` | `0` à `3.34` | Lenteur du bruit : plus haut = plus lent, plus bas = plus rapide. À 0, le bruit va comme à 1. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Déformation Perlin
@@ -76,6 +83,7 @@ Déforme un objet 3D avec un bruit de Perlin : bosses, pointes, respiration. C'e
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
 | Objets reliés | `target_entity` | texte | *(lecture seule)* | Les objets reliés, affichés pour information. |
+| Bruit | `noise` | choix : Régulier (`smooth`), Plissé (`creased`) | Régulier | Allure des bosses : smooth (régulières) ou creased (avec des plis). Un projet d'avant la 3.9 garde creased, pour montrer la même image. |
 
 ## Feedback (TextureFeedbackNode)
 
@@ -86,12 +94,12 @@ Garde l'image précédente et la redessine en la zoomant, la tournant ou la déc
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Effacer | `clear` | `0` | `0` à `1` | Le passage de 0 à 1 efface la traînée. |
-| Retombée | `decay` | `0.95` | `0` à `1` | Part de l'image précédente gardée : 0,95 = longue traînée, 0 = aucune. |
-| Amplitude X | `displacement.x` | `0` | `0` à `1` | Décalage horizontal ajouté à chaque image, en part de la largeur : 0,01 = un centième. |
-| Amplitude Y | `displacement.y` | `0` | `0` à `1` | Décalage vertical ajouté à chaque image, en part de la hauteur. |
-| Rotation | `rotate` | `0` | `0` à `1` | Rotation ajoutée à chaque image, en radians. |
+| Retombée | `decay` | `0.95` | `0` à `1` | Part de la traînée qui reste après chaque soixantième de seconde : 0,95 = longue traînée, 0 = aucune. |
+| Amplitude X | `displacement.x` | `0` | `-0.1` à `0.1` | Décalage horizontal ajouté tous les soixantièmes de seconde, en part de la largeur : 0,01 = un centième. |
+| Amplitude Y | `displacement.y` | `0` | `-0.1` à `0.1` | Décalage vertical ajouté tous les soixantièmes de seconde, en part de la hauteur. |
+| Rotation | `rotate` | `0` | `0` à `1` | Rotation ajoutée tous les soixantièmes de seconde, en radians. |
 | Texture source | `source_texture` | aucun lien | lien | Lien vers le nœud qui produit l'image de départ : une vidéo, un bruit, un spectre… Sans lien, la traînée s'efface. |
-| Zoom | `zoom` | `1` | `0.5` à `2` | Agrandissement à chaque image : plus de 1 = vers l'extérieur. |
+| Zoom | `zoom` | `1` | `0.5` à `2` | Agrandissement appliqué tous les soixantièmes de seconde : plus de 1 = vers l'extérieur. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 
 ### Sorties du nœud Feedback
@@ -104,8 +112,8 @@ Garde l'image précédente et la redessine en la zoomant, la tournant ou la déc
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Retombée | `decay` | nombre de `0` à `1` | `0.95` | Part de l'image précédente gardée : 0,95 = longue traînée, 0 = aucune. |
-| Zoom | `zoom` | nombre de `0.5` à `2` | `1` | Agrandissement à chaque image : plus de 1 = vers l'extérieur. |
+| Retombée | `decay` | nombre de `0` à `1` | `0.95` | Part de la traînée qui reste après chaque soixantième de seconde : 0,95 = longue traînée, 0 = aucune. |
+| Zoom | `zoom` | nombre de `0.5` à `2` | `1` | Agrandissement appliqué tous les soixantièmes de seconde : plus de 1 = vers l'extérieur. |
 | Mode de mélange | `blend_mode` | choix : Addition (`additive`), Écran (`screen`), Le plus clair (`max`) | Écran | Mélange avec la trace : additive (les lumières s'ajoutent), screen (plus doux), max (la plus claire des deux). |
 | Matière produite | `material_out` | texte | *(lecture seule)* | Nom de la matière produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de la texture produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
@@ -229,7 +237,7 @@ Mélange deux textures A et B à travers un masque, avec défilement, rotation e
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Durée de l'image | `dt` | durée de l'image | libre | Durée de l'image, en secondes. Sans lien, c'est la durée réelle de l'image. |
-| Dosage | `factor` | `1` | `0` à `2` | Multiplie la vitesse de défilement de B. Négatif = sens opposé. |
+| Facteur de vitesse | `factor` | `1` | `0` à `2` | Multiplie la vitesse de défilement de B. Négatif = sens opposé. |
 | Masque : décalage X | `mask_offset_u` | `0` | `0` à `1` | Décalage horizontal du masque. |
 | Masque : vitesse X | `mask_offset_u_speed` | `0` | `0` à `1` | Vitesse horizontale du masque, par seconde. |
 | Masque : décalage Y | `mask_offset_v` | `0` | `0` à `1` | Décalage vertical du masque. |
@@ -324,7 +332,7 @@ Applique un shader livré ou écrit par toi à un objet 3D. Il passe par-dessus 
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Objets reliés | `target_entity` | texte | *(lecture seule)* | Les objets reliés, affichés pour information. |
+| Objets reliés | `target_entity` | texte | *(lecture seule)* | L'objet relié, affiché pour information. S'il y en a plusieurs, seul le premier porte le shader. |
 | Shader de déformation | `vert_shader` | shader | *(lecture seule)* | Shader de forme (sommets) utilisé, choisi à la création. |
 | Shader de couleur | `frag_shader` | shader | *(lecture seule)* | Shader de couleur (pixels) utilisé, choisi à la création. |
 
@@ -350,9 +358,10 @@ Dessine le son en image : les fréquences dans une direction, le temps dans l'au
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Largeur | `width` | entier de `64` à `1024` | `256` | Largeur de l'image, en pixels. |
-| Hauteur | `height` | entier de `64` à `1024` | `128` | Hauteur de l'image, en pixels. |
+| Largeur | `width` | entier de `64` à `1024` | `256` | Largeur de l'image, donc la durée montrée : 60 colonnes par seconde. |
+| Hauteur | `height` | entier de `64` à `1024` | `128` | Hauteur de l'image, donc le nombre de bandes de fréquences. |
 | Échelle des fréquences | `frequency_scale` | choix : Linéaire (`linear`), Logarithmique (`log`), Mel (`mel`) | Logarithmique | Répartition des fréquences : linear (régulière), log ou mel (plus de place aux graves). |
+| Graves | `low_notes` | choix : Larges (`wide`), Serrés (`narrow`) | Larges | Place des graves avec log et mel : wide (presque toute la hauteur) ou narrow (serrés, comme dans les projets d'avant la 3.9). |
 | Échelle du niveau | `intensity_scale` | choix : Linéaire (`linear`), Logarithmique (`log`), Décibels (`db`) | Décibels | Répartition des niveaux : linear, log ou db (décibels). |
 | Couleurs | `colormap` | choix : Gris (`grayscale`), Viridis (`viridis`), Plasma (`plasma`), Magma (`magma`) | Gris | Couleurs : grayscale, viridis, plasma ou magma. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de la texture produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
@@ -370,7 +379,7 @@ Fabrique une texture de bruit, sans aucun fichier.
 | Décalage X | `displacement_x` | `0` | `0` à `1` | Décalage horizontal du motif. |
 | Décalage Y | `displacement_y` | `0` | `0` à `1` | Décalage vertical du motif. |
 | Finesse des détails | `lacunarity` | `2` | `1` à `4` | Écart de finesse entre deux couches de détail. |
-| Force des détails | `persistence` | `0.5` | `0.1` à `0.9` | Force des couches de détail par rapport à la première. |
+| Force des détails | `persistence` | `0.5` | `0.1` à `0.9` | Force de chaque couche de détail par rapport à la précédente. |
 | Échelle | `scale` | `4` | `0.1` à `32` | Finesse du motif : plus haut = motif plus petit. |
 | Décalage du temps | `time_offset` | `0` | `0` à `1` | Avance du bruit dans le temps. Pour animer la texture, relie ici la sortie `total` du nœud `time`. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
@@ -388,10 +397,10 @@ Fabrique une texture de bruit, sans aucun fichier.
 | Sorte de bruit | `noise_type` | choix : Perlin (`perlin`), Worley (`worley`), Simplex (`simplex`), Voronoï (`voronoi`) | Perlin | Genre de bruit : perlin et simplex (nuages), worley et voronoi (cellules). |
 | Définition | `resolution` | entier de `64` à `2048` | `256` | Taille de la texture, en pixels. Plus grand = plus fin et plus lent. |
 | Échelle | `scale` | nombre de `0.1` à `32` | `4` | Finesse du motif : plus haut = motif plus petit. |
-| Couches de détail | `octaves` | entier de `1` à `8` | `4` | Nombre de couches de détail. |
+| Couches de détail | `octaves` | entier de `1` à `8` | `4` | Nombre de couches de détail, pour perlin et simplex. |
 | Tirage | `seed` | entier de `0` à `100000` | `0` | Numéro du tirage : change-le pour un autre motif. |
 | Finesse des détails | `lacunarity` | nombre de `1` à `4` | `2` | Écart de finesse entre deux couches de détail. |
-| Force des détails | `persistence` | nombre de `0.1` à `0.9` | `0.5` | Force des couches de détail par rapport à la première. |
+| Force des détails | `persistence` | nombre de `0.1` à `0.9` | `0.5` | Force de chaque couche de détail par rapport à la précédente. |
 | Texture produite | `texture_out` | texte | *(lecture seule)* | Nom de la texture produite, affiché pour information. MaterialBridgeNode la lit tout seul. |
 
 ## Texture unie (TextureBlitterNode)
@@ -402,7 +411,7 @@ Remplit une texture d'une couleur ou d'un motif simple. Aucun autre nœud ne peu
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| A | `a` | `1` | `0` à `2` | Opacité, de 0 à 1. Sans effet visible : cette texture est toujours opaque. |
+| A | `a` | `1` | `0` à `2` | Opacité, de 0 à 1. Sans effet visible : cette texture se montre opaque. |
 | Bleu | `b` | `1` | `0` à `2` | Bleu, de 0 à 1. |
 | Vert | `g` | `1` | `0` à `2` | Vert, de 0 à 1. |
 | Motif | `pattern` | `0` | `0` à `1` | Motif : 0 = uni, 1 = damier, 2 = dégradé horizontal, 3 = dégradé vertical, 4 = bandes horizontales, 5 = bandes verticales. |

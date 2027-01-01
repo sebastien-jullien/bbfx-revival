@@ -17,6 +17,8 @@
 #include <OgreViewport.h>
 
 #include <algorithm>
+#include <cmath>
+#include <tuple>
 
 namespace bbfx {
 
@@ -49,6 +51,17 @@ std::string offeredBy(const AnimationPort& output, std::initializer_list<const c
     for (const char* setting : settings)
         if (const auto* p = spec->getParam(setting); p && !p->stringVal.empty()) return p->stringVal;
     return {};
+}
+
+bool isMovingMixture(const Ogre::MaterialPtr& material) {
+    const auto* animator = Animator::instance();
+    if (!animator || !material || material->getTechnique(0)->getPass(0)->getNumTextureUnitStates() < 2) return false;
+    for (const auto& name : animator->getRegisteredNodeNames()) {
+        const auto* node = animator->getRegisteredNode(name);
+        const auto* spec = node ? node->getParamSpec() : nullptr;
+        if (const auto* made = spec ? spec->getParam("material_out") : nullptr; made && made->stringVal == material->getName()) return true;
+    }
+    return false;
 }
 
 std::string linkedPicture(const AnimationNode& node, const char* port) {
@@ -91,6 +104,13 @@ Ogre::TexturePtr pictureTexture(const std::string& name) {
     return texture->getWidth() ? texture : nullptr;
 }
 
+std::pair<unsigned, unsigned> fitted(unsigned width, unsigned height, unsigned least, unsigned most) {
+    const double wide = std::max(width, 1u), high = std::max(height, 1u);
+    const double by = std::min(std::max(1.0, least / std::min(wide, high)), most / std::max(wide, high));
+    const auto side = [&](double size) { return std::clamp(static_cast<unsigned>(std::lround(size * by)), 1u, most); };
+    return {side(wide), side(high)};
+}
+
 // ── Une matière à plat ──
 
 struct MaterialPicture::Table {
@@ -110,8 +130,7 @@ std::weak_ptr<MaterialPicture::Table> MaterialPicture::sTable;
 
 void MaterialPicture::draw(const Ogre::MaterialPtr& material, unsigned width, unsigned height) {
     if (!mTable && !(mTable = sTable.lock())) sTable = mTable = std::make_shared<Table>();
-    width = std::clamp(width, 16u, 1920u);
-    height = std::clamp(height, 16u, 1920u);
+    std::tie(width, height) = fitted(width, height, 16u, 1920u);
     if (!mTexture || mTexture->getWidth() != width || mTexture->getHeight() != height) {
         mTexture.rebuild(mName, width, height, Ogre::PF_BYTE_RGBA, Ogre::TU_RENDERTARGET);
         mTexture.target()->setAutoUpdated(false);

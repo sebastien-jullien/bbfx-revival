@@ -1,8 +1,11 @@
 #include "SetEditorPanel.h"
 #include "PanelText.h"
+#include "../ToastSystem.h"
 #include "../../core/Language.h"
+#include "../../core/UserPaths.h"
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -22,13 +25,7 @@ constexpr const char* kTransitionHelp = trLater(
     "cut: at once\ncrossfade: the last image melts into the next scene\n"
     "fade_in: the next scene comes out of black\nfade_out: this scene goes to black");
 
-bool inputText(const char* label, std::string& text) {
-    char buffer[512];
-    std::snprintf(buffer, sizeof(buffer), "%s", text.c_str());
-    if (!ImGui::InputText(trLabel(label), buffer, sizeof(buffer))) return false;
-    text = buffer;
-    return true;
-}
+bool inputText(const char* label, std::string& text) { return ImGui::InputText(trLabel(label), &text); }
 
 } // namespace
 
@@ -147,11 +144,30 @@ void SetEditorPanel::render() {
     }
     sameLineIfFits(trLabel("Open..."));
     if (ImGui::Button(trLabel("Open...")) && mHost.chooseSet)
-        if (const auto path = mHost.chooseSet(false); !path.empty()) loadSet(path);
+        if (const auto path = mHost.chooseSet(false); !path.empty()) {
+            if (mSegments.empty() || textOf() == mOnDisk) openList(path);
+            else {
+                mAsked = path;
+                ImGui::OpenPopup("##replace_set");
+            }
+        }
+    if (ImGui::BeginPopupModal("##replace_set", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoTitleBar)) {
+        ImGui::TextUnformatted(tr("This set list is in no file. Opening another one replaces it."));
+        if (ImGui::Button(trLabel("Replace"))) {
+            openList(mAsked);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(trLabel("Cancel"))) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     sameLineIfFits(trLabel("Save As..."));
     ImGui::BeginDisabled(mSegments.empty());
     if (ImGui::Button(trLabel("Save As...")) && mHost.chooseSet)
-        if (const auto path = mHost.chooseSet(true); !path.empty()) saveSet(path);
+        if (const auto path = mHost.chooseSet(true); !path.empty()) {
+            if (saveSet(path)) mOnDisk = textOf();
+            else ToastSystem::instance().toast(trWith("The set could not be saved: {}", path), ToastSeverity::Error, 8.0f);
+        }
     ImGui::EndDisabled();
 
     if (mPlaying && mCurrent < static_cast<int>(mSegments.size())) {
@@ -165,10 +181,23 @@ void SetEditorPanel::render() {
     }
     ImGui::Separator();
 
+    for (auto& segment : mSegments)
+        if (!segment.key) segment.key = ++mLastKey;
+    mSwap = {-1, -1};
     for (int i = 0; i < static_cast<int>(mSegments.size()); ++i) {
         const std::size_t count = mSegments.size();
         renderSegment(i);
-        if (mSegments.size() != count) break;   // segment supprimé
+        if (mSegments.size() != count) {        // segment supprimé
+            mSwap = {-1, -1};
+            break;
+        }
+    }
+    if (const auto [from, to] = mSwap; from >= 0) {
+        std::swap(mSegments[static_cast<std::size_t>(from)], mSegments[static_cast<std::size_t>(to)]);
+        for (int* followed : {&mCurrent, &mLeavingTo}) {        // le segment joué reste le même
+            if (*followed == from) *followed = to;
+            else if (*followed == to) *followed = from;
+        }
     }
 
     if (!mSegments.empty()) {
@@ -183,22 +212,23 @@ void SetEditorPanel::render() {
 
 void SetEditorPanel::renderSegment(int index) {
     auto& segment = mSegments[static_cast<std::size_t>(index)];
-    ImGui::PushID(index);
+    ImGui::PushID(segment.key);
     ImGui::PushStyleColor(ImGuiCol_Text, index != mCurrent ? ImGui::GetStyleColorVec4(ImGuiCol_Text)
                                          : mPlaying ? ImVec4{0.4f, 1.0f, 0.4f, 1.0f} : ImVec4{1.0f, 0.85f, 0.4f, 1.0f});
     const bool open = ImGui::TreeNode("##seg", "%d. %s", index + 1, segment.name.c_str());
     ImGui::PopStyleColor();
 
-    // Glisser une ligne la change de place ; le segment joué reste le même.
-    if (ImGui::IsItemActive() && !ImGui::IsItemHovered()) {
-        const int next = index + (ImGui::GetMouseDragDelta(0).y < 0.0f ? -1 : 1);
-        if (next >= 0 && next < static_cast<int>(mSegments.size())) {
-            std::swap(mSegments[static_cast<std::size_t>(index)], mSegments[static_cast<std::size_t>(next)]);
-            if (mCurrent == index) mCurrent = next;
-            else if (mCurrent == next) mCurrent = index;
-            ImGui::ResetMouseDragDelta();
+    // Glisser une ligne la change de place, une voisine à la fois, tant que la souris est au-delà d'elle.
+    if (ImGui::IsItemActivated()) mDragged = 0;
+    if (ImGui::IsItemActive()) {
+        const float y = ImGui::GetMousePos().y, moved = ImGui::GetIO().MouseDelta.y;
+        const int next = y < ImGui::GetItemRectMin().y && moved < 0.0f ? index - 1 : y > ImGui::GetItemRectMax().y && moved > 0.0f ? index + 1 : index;
+        if (next != index && next >= 0 && next < static_cast<int>(mSegments.size())) {
+            mSwap = {index, next};
+            mDragged = segment.key;
         }
     }
+    if (mDragged == segment.key && ImGui::IsItemToggledOpen()) ImGui::GetStateStorage()->SetBool(ImGui::GetItemID(), !open);
     if (open) {
         ImGui::PushItemWidth(-(ImGui::CalcTextSize(tr("Trans. beats")).x + ImGui::GetStyle().ItemInnerSpacing.x));     // la place du nom le plus long
         inputText(trLater("Name"), segment.name);
@@ -216,15 +246,15 @@ void SetEditorPanel::renderSegment(int index) {
         if (ImGui::Combo(trLabel("Transition"), &kind, shown.c_str())) segment.transition = kTransitions[kind];
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr(kTransitionHelp));
         ImGui::SliderInt(trLabel("Trans. beats"), &segment.transitionBeats, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
-        char notes[512];
-        std::snprintf(notes, sizeof(notes), "%s", segment.notes.c_str());
-        if (ImGui::InputTextMultiline(trLabel("Notes"), notes, sizeof(notes), {ImGui::CalcItemWidth(), 40})) segment.notes = notes;
+        ImGui::InputTextMultiline(trLabel("Notes"), &segment.notes, {ImGui::CalcItemWidth(), 40});
         ImGui::PopItemWidth();
         if (ImGui::Button(trLabel("Delete"))) {
             if (mPlaying && index == mCurrent) stop();
             mSegments.erase(mSegments.begin() + index);
             if (mCurrent > index || mCurrent >= static_cast<int>(mSegments.size())) mCurrent = std::max(0, mCurrent - 1);
-            mLeavingTo = -1;
+            // Le passage au noir en cours continue vers la même étape.
+            if (mLeavingTo == index) mLeavingTo = -1;
+            else if (mLeavingTo > index) --mLeavingTo;
         }
         ImGui::TreePop();
     }
@@ -259,13 +289,13 @@ void SetEditorPanel::fromJson(const nlohmann::json& set) {
     mCurrent = 0;
 }
 
-bool SetEditorPanel::saveSet(const std::string& path) const {
-    std::ofstream file(path, std::ios::trunc);
-    file << toJson().dump(2);
-    file.close();
-    if (file.good()) return true;
-    std::cerr << "[SetEditor] Cannot write " << path << std::endl;
-    return false;
+std::string SetEditorPanel::textOf(int indent) const { return toJson().dump(indent, ' ', false, nlohmann::json::error_handler_t::replace); }
+
+bool SetEditorPanel::saveSet(const std::string& path) const { return UserPaths::writeWhole(path, textOf(2)); }
+
+void SetEditorPanel::openList(const std::string& path) {
+    if (loadSet(path)) mOnDisk = textOf();
+    else ToastSystem::instance().toast(trWith("This set could not be opened: {}", path), ToastSeverity::Error, 8.0f);
 }
 
 bool SetEditorPanel::loadSet(const std::string& path) {
@@ -283,15 +313,22 @@ bool SetEditorPanel::loadSet(const std::string& path) {
 void SetEditorPanel::keepIn(const std::string& path) {
     mKeptPath = path;
     std::error_code ec;
-    if (std::filesystem::exists(path, ec)) loadSet(path);
-    mKept = toJson().dump();
+    if (std::filesystem::exists(path, ec) && !loadSet(path)) {
+        std::string aside = path + ".damaged";
+        for (int i = 2; std::filesystem::exists(aside, ec); ++i) aside = path + ".damaged" + std::to_string(i);
+        std::filesystem::rename(path, aside, ec);
+        if (ec) mKeptPath.clear();      // ni lu ni déplacé : on n'écrit pas dessus
+        ToastSystem::instance().toast(trWith("The set kept from last time could not be read. The file is still there: {}", ec ? path : aside), ToastSeverity::Warning, 12.0f);
+    }
+    mKept = textOf();
 }
 
 void SetEditorPanel::keep() {
     if (mKeptPath.empty()) return;
-    auto now = toJson().dump();
+    auto now = textOf();
     if (now == mKept) return;
-    if (saveSet(mKeptPath)) mKept = std::move(now);
+    mKept = std::move(now);         // un échec se dit une fois ; le changement suivant réessaie
+    if (!saveSet(mKeptPath)) ToastSystem::instance().toast(trWith("The set could not be kept: {}", mKeptPath), ToastSeverity::Error, 8.0f);
 }
 
 } // namespace bbfx

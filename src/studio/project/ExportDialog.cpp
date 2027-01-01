@@ -8,10 +8,11 @@
 #include "../../core/Score.h"
 #include "../../core/UserPaths.h"
 
-#include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -29,17 +30,29 @@ double ExportDialog::showEnd() {
     return end;
 }
 
+/// Où l'export s'écrira : un nom seul va dans les exports de l'utilisateur, une vidéo finit par .mp4.
+static std::string placed(const std::string& typed, bool video) {
+    if (typed.empty()) return typed;
+    std::filesystem::path target = typed;
+    if (target.is_relative()) target = UserPaths::documentsDir("exports") / target;
+    auto end = target.extension().string();
+    std::transform(end.begin(), end.end(), end.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (video && end != ".mp4") target += ".mp4";       // ajouté, pas remplacé : « show v1.2 » garde son nom
+    return target.string();
+}
+
 std::string ExportDialog::freshTarget() const {
     return UserPaths::datedFile(UserPaths::documentsDir("exports"), mVideo ? ".mp4" : "").string();
 }
 
 void ExportDialog::open() {
     if (mExporter.isExporting()) return;
-    if (VideoEncoder::findFFmpeg().empty()) mVideo = false;
+    mEncoder = !VideoEncoder::findFFmpeg().empty();
+    if (!mEncoder) mVideo = false;
     mTarget = freshTarget();
     mPart = showEnd() > 0.0 ? Part::Whole : Part::Playhead;
     mTake.reset();
-    mStarted = false;
+    mStarted = mRefused = mListOpen = false;
     mOpen = true;
 }
 
@@ -71,15 +84,20 @@ ShowExporter::Job ExportDialog::job() const {
 }
 
 void ExportDialog::renderSettings(StudioEngine& engine) {
-    const bool encoder = !VideoEncoder::findFFmpeg().empty();
     int kind = mVideo ? 0 : 1;
-    ImGui::BeginDisabled(!encoder);
+    ImGui::BeginDisabled(!mEncoder);
     ImGui::RadioButton(trLabel("MP4 video"), &kind, 0);
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::RadioButton(trLabel("PNG images"), &kind, 1);
-    if (mVideo != (kind == 0)) { mVideo = kind == 0; mTarget = freshTarget(); }
-    if (!encoder) ImGui::TextWrapped(tr("ffmpeg is not installed on this PC: BBFx writes the images and the sound, to assemble in a video editor."));
+    if (mVideo != (kind == 0)) {        // le dossier et le nom choisis restent
+        mVideo = kind == 0;
+        std::filesystem::path target = mTarget;
+        if (!mVideo && target.extension() == ".mp4") target.replace_extension();
+        else if (mVideo && !target.empty()) target += ".mp4";
+        mTarget = target.string();
+    }
+    if (!mEncoder) ImGui::TextWrapped(tr("ffmpeg is not installed on this PC: BBFx writes the images and the sound, to assemble in a video editor."));
 
     ImGui::SeparatorText(tr("Which part"));
     int part = static_cast<int>(mPart);
@@ -117,22 +135,21 @@ void ExportDialog::renderSettings(StudioEngine& engine) {
     ImGui::Unindent();
 
     ImGui::SeparatorText(tr("Picture"));
+    const auto beside = [](const char* next) { sameLineIfFits(ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(next).x); };
     static constexpr struct { const char* name; int width, height; } sizes[] = {
         {"720p", 1280, 720}, {"1080p", 1920, 1080}, {"1440p", 2560, 1440}, {"4K", 3840, 2160}};
     for (const auto& size : sizes) {
+        if (&size != sizes) beside(size.name);
         if (ImGui::RadioButton(size.name, mWidth == size.width && mHeight == size.height)) { mWidth = size.width; mHeight = size.height; }
-        ImGui::SameLine();
     }
-    ImGui::NewLine();
     ImGui::InputInt(trLabel("Width"), &mWidth, 16, 320);
     ImGui::InputInt(trLabel("Height"), &mHeight, 16, 180);
     for (const int fps : {25, 30, 50, 60}) {
         char label[24];
         std::snprintf(label, sizeof(label), "%d images/s", fps);
+        if (fps != 25) beside(label);
         if (ImGui::RadioButton(label, mFps == fps)) mFps = fps;
-        ImGui::SameLine();
     }
-    ImGui::NewLine();
 
     ImGui::SeparatorText(tr("Where"));
     ImGui::InputText(mVideo ? trLabel("File") : trLabel("Folder"), &mTarget);
@@ -140,18 +157,22 @@ void ExportDialog::renderSettings(StudioEngine& engine) {
     const double seconds = wanted.take ? wanted.take->seconds() : std::max(0.0, wanted.to - wanted.from) * 60.0 / RootTimeNode::instance()->getBPM();
     ImGui::TextDisabled(tr("%d images, %d min %02d s%s"), static_cast<int>(std::lround(seconds * mFps)), static_cast<int>(seconds) / 60, static_cast<int>(seconds) % 60,
                         Music::instance().getClip() ? tr(", with the music") : "");
-    if (!mExporter.getError().empty() && !mStarted) ImGui::TextColored(kWrong, "%s", mExporter.getError().c_str());
+    if (!mExporter.getError().empty() && mRefused) ImGui::TextColored(kWrong, "%s", mExporter.getError().c_str());
     ImGui::Separator();
-    if (wideButton(trLabel("Start Export"), 200.0f)) mStarted = mExporter.start(engine, wanted);
+    if (wideButton(trLabel("Start Export"), 200.0f)) {
+        mTarget = placed(mTarget, mVideo);
+        mStarted = mExporter.start(engine, job());
+        mRefused = !mStarted;
+    }
     ImGui::SameLine();
-    if (wideButton(trLabel("Cancel"), 100.0f) || ImGui::IsKeyPressed(ImGuiKey_Escape)) mOpen = false;
+    if (wideButton(trLabel("Cancel"), 100.0f) || (!mListOpen && ImGui::IsKeyPressed(ImGuiKey_Escape))) mOpen = false;
 }
 
 void ExportDialog::render(StudioEngine& engine) {
     if (!mOpen) return;
-    if (!ImGui::IsPopupOpen(kTitle)) ImGui::OpenPopup(kTitle);
+    if (!openQuestion(kTitle)) return;
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
-    ImGui::SetNextWindowSize({520, 0});
+    ImGui::SetNextWindowSize({std::min(ImGui::GetFontSize() * 37.0f, ImGui::GetMainViewport()->WorkSize.x * 0.95f), 0});
     if (!ImGui::BeginPopupModal(trLabel(kTitle), nullptr, ImGuiWindowFlags_NoResize)) return;
 
     if (mExporter.isExporting()) {
@@ -165,7 +186,7 @@ void ExportDialog::render(StudioEngine& engine) {
         if (wideButton(trLabel("Stop Export"), 150.0f)) mExporter.stop(engine);
     } else if (mStarted) {
         const auto& made = mExporter.getJob();
-        const bool whole = mExporter.getFrameCount() == mExporter.getTotal();
+        const bool whole = mExporter.getError().empty() && mExporter.getFrameCount() == mExporter.getTotal();
         if (!mExporter.getError().empty()) ImGui::TextColored(kWrong, "%s", mExporter.getError().c_str());
         else if (whole) ImGui::Text(made.video ? tr("The video is ready (%d images):") : tr("%d images saved in:"), mExporter.getFrameCount());
         else if (made.video) ImGui::TextUnformatted(tr("Export stopped: nothing was kept."));
@@ -181,6 +202,7 @@ void ExportDialog::render(StudioEngine& engine) {
         renderSettings(engine);
     }
     if (!mOpen) ImGui::CloseCurrentPopup();
+    mListOpen = ImGui::GetCurrentContext()->OpenPopupStack.Size > ImGui::GetCurrentContext()->BeginPopupStack.Size;
     ImGui::EndPopup();
 }
 

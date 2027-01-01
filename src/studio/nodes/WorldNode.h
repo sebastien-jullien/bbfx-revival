@@ -47,7 +47,6 @@ private:
     std::unique_ptr<Drawable> mBody;
     std::unique_ptr<OwnMatter> mMatter;
     Asked mAsked{};
-    double mTravelled = 0.0;                            // en unités : la moitié du passage
     float mUnit = 50.0f, mBend = -1.0f, mBendLength = -1.0f;
     double mWaves[4] = {}, mTurns[4] = {}, mBefore = 0.0, mSeed = -1.0;       // tour de chaque vague du trajet, et ce dont elle tourne par unité
 
@@ -55,7 +54,6 @@ private:
     gl::Program mReachProgram{"world_reach.frag"}, mProbeProgram{"world_probe.frag"};
     GLuint mReader = 0, mGrain = 0;
     int mAge = -1;                                      // images depuis la demande ; -1 : aucune
-    Ogre::Vector3 mEye = Ogre::Vector3::ZERO;
     bool mSeen = false;
 
     ParamSpec mSpec;

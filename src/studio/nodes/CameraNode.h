@@ -10,7 +10,7 @@ class CameraNode : public AnimationNode {
 public:
     CameraNode(const std::string& name, Ogre::SceneManager* scene);
     void update() override;
-    void restartAt(double seconds) override { mTime = static_cast<float>(seconds); mFlyPos = 0.0f; mFlyDir = 1.0f; mAimed = mTransitioning = false; mPace.restart(); }
+    void restartAt(double seconds) override { mTime = seconds; mFlyPos = 0.0f; mFlyDir = 1.0f; mAimed = mTracked = mTransitioning = false; mPace.restart(); }
     void setEnabled(bool en) override;
     void cleanup() override;
     std::string getTypeName() const override { return "CameraNode"; }
@@ -35,12 +35,13 @@ private:
     Ogre::SceneNode* mOwnNode = nullptr;
     ParamSpec mSpec;
     Pace mPace;
-    float mTime = 0.0f;
+    double mTime = 0.0;
     float mOriginalFov = 45.0f;
 
     // Ce que la caméra vise ; fixé d'un coup au premier objet, puis suivi lentement
     Ogre::Vector3 mAim = Ogre::Vector3::ZERO;
     bool mAimed = false;
+    bool mTracked = false;      // le suivi a trouvé son objet
 
     // Fly-through state
     float mFlyPos = 0.0f;

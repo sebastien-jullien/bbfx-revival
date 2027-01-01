@@ -67,6 +67,10 @@ void NetworkConsole::install(sol::state& lua, StudioApp& app) {
     dbg["link_join"] = [link](const std::string& address, const sol::optional<std::string>& code) { link().join(address, code.value_or("")); };
     dbg["link_stop"] = [link] { link().stop(); };
     dbg["link_forget"] = [link] { link().forgetAll(); };
+    dbg["link_friends"] = [link](const sol::optional<std::string>& text) {
+        if (text) link().fromJson(nlohmann::json::parse(*text, nullptr, false));
+        return link().toJson().dump();
+    };
     dbg["link_look"] = [link](bool on) { link().look(on); };
     dbg["link_dismiss"] = [link](int client) { link().dismiss(client); };
     dbg["link_name"] = [link](const std::string& name) { link().setName(name); };

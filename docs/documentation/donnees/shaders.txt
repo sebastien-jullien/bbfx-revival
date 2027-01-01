@@ -18,7 +18,7 @@ edge_blend.frag | image | Bords fondus.
 edge_detect.frag | image | Contours.
 explode.vert | forme | Couvre la surface de bosses mouvantes.
 fbm_warp.frag | couleur | Nuages fluides.
-feedback_node.frag | interne | Traînée du nœud TextureFeedbackNode.
+feedback_node.frag | interne | Ancienne traînée du TextureFeedbackNode, qui emploie maintenant `show/feedback.frag`.
 feedback_zoom.frag | image | Traînée zoomée.
 filmgrain.frag | image | Grain.
 fire.frag | couleur | Flammes.
@@ -27,7 +27,7 @@ flowfield.frag | couleur | Lignes de courant.
 glitch_block.frag | couleur | Blocs et bandes abîmés.
 grid_warp.frag | image | Image posée sur une grille souple.
 halftone.frag | image | Trame de points.
-hexagonal.frag | couleur | Hexagones colorés.
+hexagonal.frag | couleur | Des pastilles colorées, sur une grille penchée.
 inflate.vert | forme | Gonfle la forme.
 invert.frag | image | Couleurs inversées.
 julia.frag | couleur | Fractale de Julia.
@@ -36,9 +36,9 @@ landscape.vert | forme | Collines qui montent au tempo. Pour qu'elles suivent le
 mandelbrot.frag | couleur | Fractale de Mandelbrot.
 moire.frag | couleur | Moiré.
 motion_trail.frag | couleur | Image dédoublée, décalée dans une direction qui tourne.
-noise_generator.frag | interne | Bruit du nœud NoiseTextureNode.
+noise_generator.frag | interne | Ancien bruit du NoiseTextureNode, qui emploie maintenant `show/noise.frag`.
 oil_paint.frag | image | Peinture à l'huile.
-passthrough.frag | couleur | Couleur de l'objet, sans changement.
+passthrough.frag | couleur | Une couleur unie avec une lumière simple, sans l'image de l'objet.
 passthrough.vert | forme | Forme de l'objet, sans changement.
 perlin_deform.glsl | forme | Bruit de Perlin ; le shader d'office du ShaderFxNode.
 perlin_gpu.vert | forme | Bruit de Perlin, autre version.
@@ -51,8 +51,8 @@ pp_motion_trail.frag | image | Traînée des images précédentes.
 quad_warp.frag | image | Quatre coins déplacés.
 radial_blur.frag | image | Flou radial.
 reaction_diffusion.frag | couleur | Taches mouvantes aux couleurs changeantes.
-selection_highlight.frag | interne | Contour orange de l'objet choisi.
-selection_highlight.vert | interne | Contour orange de l'objet choisi.
+selection_highlight.frag | interne | Ancien contour orange de l'objet choisi, dessiné maintenant par le programme lui-même.
+selection_highlight.vert | interne | Ancien contour orange de l'objet choisi, dessiné maintenant par le programme lui-même.
 show/around_make.frag | rendu | Prépare le lieu à partir d'une image à 360° ou d'un lieu calculé.
 show/around_soften.frag | rendu | Prépare les reflets flous du lieu, pour les matières rugueuses.
 show/camera.frag | rendu | L'image d'une caméra : cadrage, rotation, clarté, contraste.
@@ -60,6 +60,20 @@ show/comic.frag | rendu | L'effet d'image `Comic`.
 show/copy.frag | rendu | Recopie une image.
 show/cube_face.glsl | rendu | Trouve la direction d'un point du lieu.
 show/feedback.frag | rendu | La traînée du TextureFeedbackNode.
+show/field_beam.frag | rendu | Le faisceau d'une lampe dans l'air.
+show/field_beam.vert | rendu | Le volume qui porte un faisceau.
+show/field_lay.frag | rendu | Pose la lumière de l'air, calculée en demi-taille, sur l'image, sans déborder des objets.
+show/field_lens.frag | rendu | La lentille allumée d'une lampe et son éblouissement.
+show/field_lens.vert | rendu | Place les lentilles devant l'œil.
+show/field_mirror.frag | rendu | L'image vue dans le sol, avant les faisceaux.
+show/field_panel.frag | rendu | L'image d'un panneau portée par l'air, de loin.
+show/field_panel.vert | rendu | Le volume qui porte la lumière d'un panneau.
+show/field_panel_near.frag | rendu | Les petits faisceaux d'un panneau, un par LED, de près.
+show/field_rod.frag | rendu | Le tube lui-même, LED par LED.
+show/field_rod.vert | rendu | La forme d'un tube allumé.
+show/field_split.frag | rendu | Trouve les bords des objets, là où la lumière de l'air se calcule deux fois.
+show/field_tube.frag | rendu | La lueur d'un tube dans l'air.
+show/field_tube.vert | rendu | Le volume qui porte cette lueur.
 show/fluid.glsl | rendu | Ce que tous les shaders du fluide partagent.
 show/fluid_carry.frag | rendu | Le fluide emporte l'encre.
 show/fluid_curl.frag | rendu | Mesure les tourbillons du fluide.
@@ -74,6 +88,7 @@ show/fluid_spread.frag | rendu | Mesure ce qui sort de chaque case du fluide.
 show/fluid_sum.frag | rendu | Compte l'encre présente.
 show/fluid_watch.frag | rendu | Suit le mouvement d'un film, pour pousser le fluide.
 show/glitch.frag | rendu | L'effet d'image `Glitch`.
+show/gobo_sheet.frag | rendu | Dessine tous les motifs des lampes, une fois.
 show/graphic.frag | rendu | Les formes plates, dans leur propre image.
 show/graphic.glsl | rendu | Les formes plates : disques, rayures, damiers…
 show/graphic_show.frag | rendu | Les formes plates, sur la vue ou sur un panneau.
@@ -110,6 +125,8 @@ show/person_clean.frag | rendu | Retire les points isolés d'une silhouette et b
 show/person_learn.frag | rendu | Apprend la scène vide.
 show/person_look.frag | rendu | Montre la personne, sa silhouette ou son contour.
 show/person_small.frag | rendu | Une petite image, pour mesurer le mouvement.
+show/picture_lights.frag | rendu | Réduit une image à un point par LED.
+show/picture_lights_soften.frag | rendu | Fond une petite image : seules ses grandes couleurs restent.
 show/picture_look.frag | rendu | La transparence et le faux écran d'une vidéo.
 show/ribbon.frag | rendu | La couleur d'un ruban.
 show/ribbon.vert | rendu | La forme d'un ruban.
@@ -132,6 +149,7 @@ show/text.glsl | rendu | L'arrivée et le mouvement d'une lettre.
 show/text.vert | rendu | La forme d'une lettre.
 show/text_shadow.frag | rendu | L'ombre d'un texte coupé en tranches.
 show/text_shadow.vert | rendu | L'ombre d'un texte.
+show/truss.vert | rendu | Un treillis, dont les tubes ne sont jamais plus fins qu'un point de l'image.
 show/tunnel.glsl | rendu | La paroi d'un tunnel : embranchements, dalles, images.
 show/tunnel.vert | rendu | La forme d'un tunnel, anneau par anneau.
 show/tunnel_shadow.frag | rendu | L'ombre d'un tunnel.
@@ -141,8 +159,10 @@ show/world.glsl | rendu | Les mondes sans fin.
 show/world.vert | rendu | Fait couvrir toute l'image à un monde.
 show/world_probe.frag | rendu | Mesure la distance des parois devant la vue.
 show/world_reach.frag | rendu | Un premier calcul réduit, qui rend les mondes plus rapides.
-sphere_trace.frag | couleur | Forme en relief qui tourne, dessinée dans l'image.
+sphere_trace.frag | couleur | Une forme pleine qui tourne, en aplat.
 spiral.vert | forme | Torsion qui tourne sans arrêt.
+stage_body.vert | rendu | La forme des lampes et du public d'une scène, tous les exemplaires d'une pièce à la fois.
+stage_body_shadow.vert | rendu | Leur ombre.
 stage_transition.frag | rendu | Les passages d'une scène à l'autre.
 truchet.frag | couleur | Courbes de Truchet.
 tunnel.frag | couleur | Tunnel.
@@ -150,7 +170,7 @@ twist.vert | forme | Torsion ; l'objet tourne aussi sur lui-même.
 veil.frag | interne | Voile du fondu au noir.
 vhs.frag | image | Cassette vidéo.
 vignette.frag | image | Bords sombres.
-voronoi.frag | couleur | Cellules de Voronoï.
+voronoi.frag | couleur | Des points lumineux qui se promènent ; `edge_width` donne leur taille.
 wave_deform.frag | couleur | Image qui ondule à partir du centre.
 wave_gpu.vert | forme | Onde qui fait monter et descendre la surface.
 waveform.frag | couleur | Courbe verte qui ondule. Elle ne suit pas le son.

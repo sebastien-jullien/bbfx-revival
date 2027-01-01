@@ -10,10 +10,12 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace bbfx {
 
@@ -258,18 +260,28 @@ private:
             if (mPoints.empty()) mFrom = at;
             point.at = Ogre::Vector3(static_cast<float>(at[0] - mFrom[0]), static_cast<float>(at[1] - mFrom[1]), static_cast<float>(at[2] - mFrom[2]));
             point.up = Ogre::Vector3::ZERO;             // un relevé a déjà son épaisseur
-            if (place[3] >= 0) for (int k = 0; k < 3; ++k) point.color[k] = static_cast<float>(std::clamp(values[place[3 + k]] / whole(place[3 + k]), 0.0, 1.0));
+            if (coloured)
+                for (int k = 0; k < 3; ++k) {
+                    const double value = values[place[3 + k]] / whole(place[3 + k]);
+                    point.color[k] = std::isfinite(value) ? static_cast<float>(std::clamp(value, 0.0, 1.0)) : 0.0f;
+                }
+            else if (grey >= 0) mGreys.push_back(values[grey]);
             mPoints.push_back(point);
         }
         if (mPoints.empty()) throw std::runtime_error(trWith("the point cloud \"{}\" is empty", mName));
         if (!coloured && grey >= 0) stretch();
     }
 
-    /// Les mesures d'un scanneur n'ont pas d'échelle convenue : du plus sombre au plus clair.
+    /// Les mesures d'un scanneur n'ont pas d'échelle convenue : du plus sombre au plus clair. Un point sans retour est noir.
     void stretch() {
-        float low = 1.0f, high = 0.0f;
-        for (const auto& p : mPoints) { low = std::min(low, p.color.r); high = std::max(high, p.color.r); }
-        for (auto& p : mPoints) p.color.r = p.color.g = p.color.b = high > low ? (p.color.r - low) / (high - low) : 1.0f;
+        double low = std::numeric_limits<double>::infinity(), high = -low;
+        for (const double grey : mGreys)
+            if (std::isfinite(grey)) { low = std::min(low, grey); high = std::max(high, grey); }
+        for (std::size_t i = 0; i < mPoints.size(); ++i) {
+            const float light = !(high > low) ? 1.0f : !std::isfinite(mGreys[i]) ? 0.0f : static_cast<float>((mGreys[i] - low) / (high - low));
+            mPoints[i].color.r = mPoints[i].color.g = mPoints[i].color.b = light;
+        }
+        mGreys = {};
     }
 
     /// Centre le relevé, le ramène à une taille de 1 et donne un point à chaque grain.
@@ -313,6 +325,7 @@ private:
     bool mText = false, mTurned = false, mKnown = false;
     std::array<double, 3> mFrom{};
     ShapePoints mPoints;
+    std::vector<double> mGreys;         // intensités telles qu'écrites, une par point
 };
 
 } // namespace

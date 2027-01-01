@@ -1,10 +1,13 @@
 #include "bbfx_imgui_bindings.h"
 #include "../core/Language.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <iostream>
+#include <memory>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <imgui.h>
@@ -13,6 +16,8 @@
 #include <OgreTextureManager.h>
 
 #include "ScriptPanelRegistry.h"
+#include "commands/CommandManager.h"
+#include "commands/EditCommands.h"
 #include "../plugin/InspectorWidgetRegistry.h"
 #include "../plugin/PluginManager.h"
 #include "../core/Animator.h"
@@ -43,6 +48,82 @@ ImTextureID pictureOf(const std::string& name, bool& known) {
     sBroken.insert(name);
     known = false;
     return {};
+}
+
+/// Un réglage changé par le widget d'un plugin : appliqué en direct, annulable d'un seul coup quand la main le lâche.
+struct WidgetEdit {
+    std::string node, param;
+    ParamValueSnapshot before, after;
+    bool open = false;
+    int moved = 0;                  // image du dernier changement
+
+    void commit() {
+        if (std::exchange(open, false) && !(before == after))
+            CommandManager::instance().execute(std::make_unique<EditParamCommand>(node, param, before, after));
+    }
+    /// Un widget qui change sa valeur à chaque image ne remplit pas l'historique : la commande s'écrit quand elle ne bouge plus.
+    void follow(const std::string& ofNode, const ParamDef& now, const ParamValueSnapshot& was) {
+        const auto value = ParamValueSnapshot::of(now);
+        const int frame = ImGui::GetFrameCount();
+        const bool same = open && node == ofNode && param == now.name;
+        if (open && !same && frame > moved + 1) commit();       // son widget n'est plus montré
+        if (!(value == was)) {
+            if (open && !same) commit();
+            if (!open) {
+                node = ofNode;
+                param = now.name;
+                before = was;
+                open = true;
+                CommandManager::instance().touch();     // le projet est modifié dès le premier geste
+            }
+            after = value;
+            moved = frame;
+        } else if (same && !ImGui::IsAnyItemActive()) commit();
+    }
+};
+
+/// Dessine le widget d'un plugin ; rend faux s'il n'a pas pu.
+bool drawWidget(const sol::main_function& drawFn, const std::string& nodeName, const std::string& portName, ParamDef& param) {
+    // La valeur choisie va aussi à l'entrée du même nom, que le nœud lit.
+    const auto toPort = [&](float value) {
+        auto* animator = Animator::instance();
+        auto* node = animator ? animator->getRegisteredNode(nodeName) : nullptr;
+        if (!node) return;
+        if (const auto it = node->getInputs().find(portName); it != node->getInputs().end()) it->second->setValue(value);
+    };
+    try {
+        // Pass the current value and expect (changed, newValue).
+        sol::protected_function_result r;
+        if (param.type == ParamType::FLOAT) {
+            r = drawFn(nodeName, portName, param.floatVal);
+            if (r.valid()) {
+                auto ret = r.get<std::tuple<bool, float>>();
+                if (std::get<0>(ret)) toPort(param.floatVal = std::get<1>(ret));
+                return true;
+            }
+        } else if (param.type == ParamType::INT) {
+            r = drawFn(nodeName, portName, param.intVal);
+            if (r.valid()) {
+                auto ret = r.get<std::tuple<bool, int>>();
+                if (std::get<0>(ret)) toPort(static_cast<float>(param.intVal = std::get<1>(ret)));
+                return true;
+            }
+        } else if (param.type == ParamType::STRING) {
+            r = drawFn(nodeName, portName, param.stringVal);
+            if (r.valid()) {
+                auto ret = r.get<std::tuple<bool, std::string>>();
+                if (std::get<0>(ret)) param.stringVal = std::get<1>(ret);
+                return true;
+            }
+        } else {
+            r = drawFn(nodeName, portName);
+            if (r.valid()) return true;
+        }
+    } catch (const std::exception& e) {
+        std::cerr << "[bbfx.ui] inspector widget cb error on "
+                    << portName << ": " << e.what() << std::endl;
+    }
+    return false;
 }
 
 std::vector<const char*> toCStrings(const sol::table& items,
@@ -145,12 +226,16 @@ void registerImguiBindings(sol::state& lua) {
     ui["inputText"] = [](const std::string& label, const std::string& v,
                           sol::optional<int> maxLen)
                             -> std::tuple<bool, std::string> {
-        int cap = maxLen.value_or(256);
-        std::vector<char> buf(cap + 1, 0);
-        std::size_t n = std::min<std::size_t>(v.size(), static_cast<std::size_t>(cap));
-        std::memcpy(buf.data(), v.data(), n);
-        bool changed = ImGui::InputText(label.c_str(), buf.data(), buf.size());
-        return { changed, std::string(buf.data()) };
+        // Sans longueur, ou négative : toujours de la place pour écrire. Un texte déjà long reste entier.
+        constexpr std::size_t kMost = std::size_t{1} << 20;
+        const int asked = maxLen.value_or(-1);
+        const std::size_t room = asked < 0 ? v.size() + 256 : std::min(static_cast<std::size_t>(asked), kMost);
+        std::size_t n = std::min(v.size(), room);
+        while (n > 0 && n < v.size() && (static_cast<unsigned char>(v[n]) & 0xC0) == 0x80) --n;     // jamais au milieu d'un caractère
+        std::vector<char> buf(room + 1, 0);
+        std::copy_n(v.data(), n, buf.data());
+        const bool changed = ImGui::InputText(label.c_str(), buf.data(), buf.size());
+        return { changed, changed ? std::string(buf.data()) : v };
     };
 
     // ── Color ───────────────────────────────────────────────────────────
@@ -288,14 +373,14 @@ void registerImguiBindings(sol::state& lua) {
     };
 
     // ── Registration API — panels & inspector widgets ───────────────────
-    ui["registerPanel"] = [](const std::string& title, sol::function drawFn) {
+    ui["registerPanel"] = [](const std::string& title, sol::main_function drawFn) {
         ScriptPanelRegistry::instance().registerPanel(tCurrentPluginId, title, std::move(drawFn));
     };
     ui["unregisterPanel"] = [](const std::string& title) {
         // Un plugin ne retire que les siens.
         ScriptPanelRegistry::instance().unregisterPanel(title, tCurrentPluginId);
     };
-    ui["registerInspectorWidget"] = [](const std::string& portName, sol::function drawFn) {
+    ui["registerInspectorWidget"] = [](const std::string& portName, sol::main_function drawFn) {
         // Wildcard registration (matches any node type that has a port
         // with that name). Narrow node-type-scoped registration lands
         // later if needed — the registry already supports it.
@@ -303,46 +388,11 @@ void registerImguiBindings(sol::state& lua) {
             tCurrentPluginId, portName,
             [drawFn](const std::string& nodeName, const std::string& portName,
                       ParamDef& param) -> bool {
-                // La valeur choisie va aussi à l'entrée du même nom, que le nœud lit.
-                const auto toPort = [&](float value) {
-                    auto* animator = Animator::instance();
-                    auto* node = animator ? animator->getRegisteredNode(nodeName) : nullptr;
-                    if (!node) return;
-                    if (const auto it = node->getInputs().find(portName); it != node->getInputs().end()) it->second->setValue(value);
-                };
-                try {
-                    // Pass the current value and expect (changed, newValue).
-                    sol::protected_function_result r;
-                    if (param.type == ParamType::FLOAT) {
-                        r = drawFn(nodeName, portName, param.floatVal);
-                        if (r.valid()) {
-                            auto ret = r.get<std::tuple<bool, float>>();
-                            if (std::get<0>(ret)) toPort(param.floatVal = std::get<1>(ret));
-                            return true;
-                        }
-                    } else if (param.type == ParamType::INT) {
-                        r = drawFn(nodeName, portName, param.intVal);
-                        if (r.valid()) {
-                            auto ret = r.get<std::tuple<bool, int>>();
-                            if (std::get<0>(ret)) toPort(static_cast<float>(param.intVal = std::get<1>(ret)));
-                            return true;
-                        }
-                    } else if (param.type == ParamType::STRING) {
-                        r = drawFn(nodeName, portName, param.stringVal);
-                        if (r.valid()) {
-                            auto ret = r.get<std::tuple<bool, std::string>>();
-                            if (std::get<0>(ret)) param.stringVal = std::get<1>(ret);
-                            return true;
-                        }
-                    } else {
-                        r = drawFn(nodeName, portName);
-                        if (r.valid()) return true;
-                    }
-                } catch (const std::exception& e) {
-                    std::cerr << "[bbfx.ui] inspector widget cb error on "
-                                << portName << ": " << e.what() << std::endl;
-                }
-                return false;
+                static WidgetEdit edit;
+                const auto was = ParamValueSnapshot::of(param);
+                const bool drawn = drawWidget(drawFn, nodeName, portName, param);
+                edit.follow(nodeName, param, was);
+                return drawn;
             });
     };
 

@@ -1,5 +1,10 @@
 #include "ToastSystem.h"
 
+#include <imgui_internal.h>
+
+#include <algorithm>
+#include <iterator>
+
 namespace bbfx {
 
 ToastSystem& ToastSystem::instance() {
@@ -9,9 +14,11 @@ ToastSystem& ToastSystem::instance() {
 
 void ToastSystem::toast(const std::string& message, ToastSeverity severity, float durationSec) {
     mToasts.push_back({message, severity, durationSec, durationSec});
-    // Trim oldest if exceeding max
+    // Trop de messages : une simple nouvelle part d'abord, la plus ancienne ; une erreur reste lisible.
     while (static_cast<int>(mToasts.size()) > kMaxToasts) {
-        mToasts.erase(mToasts.begin());
+        const auto last = std::prev(mToasts.end());
+        const auto plain = std::find_if(mToasts.begin(), last, [](const Toast& t) { return t.severity == ToastSeverity::Info; });
+        mToasts.erase(plain != last ? plain : mToasts.begin());
     }
 }
 
@@ -40,10 +47,13 @@ void ToastSystem::render(ImVec2 corner) {
             case ToastSeverity::Error:   col = {0.9f, 0.2f, 0.2f, alpha}; break;
         }
 
-        ImVec2 textSize = ImGui::CalcTextSize(t.message.c_str());
-        float boxW = textSize.x + 20;
-        float boxH = textSize.y + 10;
-        float boxX = corner.x - boxW;
+        // Un message long passe à la ligne : jamais plus large que les deux tiers de la place.
+        const float left = ImGui::GetMainViewport()->WorkPos.x;
+        const float widest = std::max(200.0f, (corner.x - left) * 0.66f);
+        const ImVec2 textSize = ImGui::CalcTextSize(t.message.c_str(), nullptr, false, widest);
+        const float boxW = textSize.x + 20;
+        const float boxH = textSize.y + 10;
+        const float boxX = std::max(left, corner.x - boxW);
         float boxY = yOffset - boxH;
 
         ImGui::SetNextWindowPos({boxX, boxY});
@@ -57,7 +67,10 @@ void ToastSystem::render(ImVec2 corner) {
             ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing |
             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
 
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());      // devant la galerie et les panneaux flottants
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + widest);
         ImGui::TextColored(col, "%s", t.message.c_str());
+        ImGui::PopTextWrapPos();
         ImGui::End();
 
         yOffset -= boxH + 5;

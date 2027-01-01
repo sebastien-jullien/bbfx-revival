@@ -16,7 +16,7 @@ uniform vec4 wave;              // repeats, phase, size of the noise, its own ti
 uniform vec4 spinning;          // turns, offset between copies, sound turns, 1: around the front
 uniform vec4 tintA;             // first colour, w: 0 by order, 1 by movement
 uniform vec4 tintB;             // second colour, w: light added by the movement
-uniform vec4 extent;            // size of the layout, light of the copies, 1: the movement lights their tips only, 0
+uniform vec4 extent;            // size of the layout, light of the copies, 1: the movement lights their tips only, half height of the model
 
 vec3 rotated(vec4 q, vec3 v) { return v + 2.0 * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 float ease(float t) { t = clamp(t, 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -72,6 +72,6 @@ void placeCopy(out vec3 at, out vec3 direction, out vec3 own, out vec4 tint) {
     direction = n;
     float share = clamp(move / max(sway.x + sway.y + sway.z, 1e-3), 0.0, 1.0);        // of all it could move
     float lit = tintB.w * share * share;
-    if (extent.z > 0.5) tip = vec2(lit, clamp(0.5 + (vertex.y - body.y) * body.w * 0.5 / max(copySize.z, 1e-3), 0.0, 1.0));
+    if (extent.z > 0.5) tip = vec2(lit, clamp(0.5 + (vertex.y - body.y) * body.w * 0.5 / max(extent.w, 1e-3), 0.0, 1.0));
     tint = vec4(mix(tintA.rgb, tintB.rgb, tintA.w < 0.5 ? order : share), extent.y + (extent.z > 0.5 ? 0.0 : lit));
 }

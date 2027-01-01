@@ -1,7 +1,7 @@
 -- Des dunes comme des vagues, sous un grand ciel.
 local st, stage = require("show").stage("Dune Sea", { about = "Dunes roll like waves under a wide evening sky", colors = { "peach", "sunset", "ocean", "gold" }, start = { speed = 0.35, light = 0.6, deform = 0.5 } })
 stage:add("EnvironmentNode", "sky", { surroundings = "burning_sky", strength = 0.9, ambient = { 0.16, 0.15, 0.17 }, background = 1, background_blur = 0.25 })
-stage:add("FogNode", "sand", { fog_type = "exp2", density = 0.0011, color = { 0.98, 0.7, 0.55 }, dust = 0.8 })
+stage:add("FogNode", "sand", { fog_type = "exp", density = 0.0011, color = { 0.98, 0.7, 0.55 }, dust = 0.8 })
 stage:add("WorldNode", "dunes", { world = "dunes", position = { 0, 0, 200 }, size = 130, detail = 0.7, bend = 0.5, bend_length = 12, sight = 16, material = "BBFx/PlainMatter", color = { 0.95, 0.76, 0.56 }, mix = 0.4, shine = 0.8 })
 stage:add("LightNode", "sun", { light_type = "directional", direction = { 0.75, -0.35, -0.55 }, diffuse = { 1, 0.84, 0.62 }, reach = 1200 })
 -- Du sable s'envole des crêtes.

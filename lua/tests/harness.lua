@@ -24,6 +24,29 @@ if measured then
     end
 end
 
+-- Une suite peut se jouer en plusieurs passages, donnés par BBFX_SHARE : « 2/4 », la deuxième part sur quatre, pendant que
+-- d'autres essais tournent ; « timed », les seules parties qui jugent une vitesse, quand rien d'autre ne tourne. Sans elle, tout.
+local SHARE = os.getenv("BBFX_SHARE") or ""
+local TIMED = SHARE == "timed"
+local rank, shares = SHARE:match("^(%d+)/(%d+)$")
+assert(rank or TIMED or SHARE == "", "BBFX_SHARE : « 2/4 » ou « timed »")
+local CROWDED = rank ~= nil
+rank, shares = tonumber(rank or 1), tonumber(shares or 1)
+local met, taken, apart = 0, 0, 0       -- parties et contenus rencontrés, joués ici, laissés au passage « timed »
+
+--- Vrai si ce passage joue le contenu suivant : ils se répartissent l'un après l'autre entre les parts.
+function T.mine()
+    met = met + 1
+    local mine = (met - 1) % shares == rank - 1
+    if mine then taken = taken + 1 end
+    return mine
+end
+
+--- Une vitesse ne se juge pas pendant que d'autres essais tournent.
+local function in_the_calm(id)
+    return not CROWDED or T.check(id, false, "une vitesse, jugée au milieu d'autres essais : mettre `timed = true` à sa partie")
+end
+
 local function show(v)
     if type(v) == "string" then return "'" .. v .. "'" end
     return tostring(v)
@@ -60,9 +83,14 @@ function T.near(id, got, expected, tolerance)
     return T.check(id, ok, "obtenu " .. show(got) .. ", attendu " .. show(expected) .. " ± " .. tolerance)
 end
 
+--- En Debug, rien n'est optimisé : un calcul pur y prend jusqu'à dix fois plus longtemps. Sa limite se multiplie par ce
+--- nombre ; en Release, ce que reçoit l'utilisateur, elle reste exacte.
+T.unhurried = dbg.debug_build and 10 or 1
+
 --- Juge une vitesse. Trop lente pendant que d'autres programmes occupent le PC, elle ne dit rien de BBFx :
 --- elle est comptée à part, « non jugée ». BBFX_STRICT=1 : jugée quoi qu'il arrive.
 function T.timed(id, ok, detail)
+    if not in_the_calm(id) then return false end
     local others = dbg.other_load()
     if ok or not T.wsl and others < 0.35 or os.getenv("BBFX_STRICT") == "1" then return T.check(id, ok, detail) end
     local why = tostring(detail) .. (T.wsl and " — carte prêtée par Windows (WSL)" or string.format(" — PC occupé à %.0f %% par d'autres programmes", others * 100))
@@ -73,6 +101,7 @@ end
 --- Un geste plus court qu'une image ne se voit pas : `pass()` rend sa plus longue image, et recommence, trois
 --- fois au plus, tant qu'elle dépasse `most`. Faux si le PC, trop occupé, n'a jamais permis de juger.
 function T.sampled(id, most, pass)
+    if not in_the_calm(id) then return false end
     local longest
     for _ = 1, 3 do
         longest = pass()
@@ -107,9 +136,10 @@ end
 
 --- Laisse passer `frames` images.
 --- À partir de vingt, au moins le temps qu'elles prennent à 60 par seconde : un écran virtuel en montre bien plus.
+--- Une partie rejouée a son propre temps, compté en images : elle n'attend rien.
 function T.wait(frames)
     frames = frames or 1
-    local over = frames >= 20 and dbg.steady and dbg.steady() + frames / 60
+    local over = frames >= 20 and not dbg.replaying() and dbg.steady() + frames / 60
     for _ = 1, frames do coroutine.yield() end
     while over and dbg.steady() < over do coroutine.yield() end
 end
@@ -176,7 +206,7 @@ end
 
 --- Fichier d'essai dans le dossier temporaire.
 function T.tmp(name)
-    return ((os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "."):gsub("[/\\\\]+$", "") .. "/bbfx_test_" .. name):gsub("\\\\", "/")
+    return (((os.getenv("TEMP") or os.getenv("TMP") or os.getenv("TMPDIR") or "."):gsub("[/\\\\]+$", "") .. "/bbfx_test_" .. name):gsub("\\\\", "/"))       -- le chemin seul, sans le compte de gsub
 end
 
 -- ── Windows et Linux ──────────────────────────────────────────────────────
@@ -299,30 +329,57 @@ local function finish()
     for _, e in ipairs(dbg.frame_errors()) do
         table.insert(T.failures, "exception pendant une image — " .. e)
     end
+    -- Un essai n'éclaire jamais la salle de quelqu'un : tout ce que BBFx envoie aux lampes reste sur ce PC.
+    local outside = dbg.dmx and dbg.dmx.outside() or ""
+    if outside ~= "" then table.insert(T.failures, "un paquet de lumière est parti hors de ce PC, vers " .. outside) end
+    -- Deux textures de sortes différentes à la même place : OpenGL refuse de dessiner. Le shader doit dire la place de chacune.
+    local log = io.open((os.getenv("BBFX_USER_DIR") or "") .. "/settings/bbfx.log", "r")
+    local clash = log and log:read("a"):match("([^\r\n]*\n[^\n]*\n[^\n]*\n[^\n]*active samplers[^\r\n]*)")
+    if log then log:close() end
+    if clash then table.insert(T.failures, "deux textures à la même place dans un shader — " .. clash:gsub("%s+", " ")) end
     for _, what in ipairs(dbg.failed_creations()) do
         table.insert(T.failures, "création ratée — " .. what)
+    end
+    -- La recette dit quelle version elle essaie : une Release compilée sans optimisation fausserait toutes les vitesses.
+    local wanted = os.getenv("BBFX_CONFIG")
+    if wanted and (wanted:lower() == "release") == dbg.debug_build then
+        table.insert(T.failures, "le programme lancé n'est pas une version " .. wanted)
     end
     print(string.format("\n=== Results: %d PASS, %d FAIL, %d connus ===", T.pass, #T.failures, #T.known))
     for _, f in ipairs(T.failures) do print("  - " .. f) end
     if #T.unjudged > 0 then print("  " .. #T.unjudged .. " vitesses non jugées : PC occupé") end
+    if SHARE ~= "" then print(string.format("=== Share %s: %d of %d ===", SHARE, taken, met + apart)) end      -- la recette compte que rien ne manque
     dbg.each_frame(nil)
-    dbg.quit(#T.failures == 0 and T.pass > 0 and 0 or 1)
+    dbg.quit(#T.failures == 0 and T.pass + (TIMED and #T.unjudged or 0) > 0 and 0 or 1)
 end
 
---- Suite en plusieurs parties : une partie qui échoue n'empêche pas les suivantes.
+--- Suite en plusieurs parties `{ titre, fonction }` : une partie qui échoue n'empêche pas les suivantes.
+--- `timed = true` : elle juge une vitesse et passe quand rien d'autre ne tourne. `shared = true` : elle entre dans chaque
+--- part et répartit elle-même ses contenus, par `T.mine()`.
 function T.parts(parts)
     local wanted = os.getenv("BBFX_PART")      -- morceaux de titres, séparés par des virgules : ne passer que ces parties-là
     local function chosen(title)
         for piece in (wanted or ""):gmatch("[^,]+") do if title:find(piece, 1, true) then return true end end
         return not wanted
     end
+    local function now(part)
+        if not chosen(part[1]) then return false end
+        if part.timed then
+            if CROWDED then apart = apart + 1 else taken = taken + 1 end
+            if TIMED then met = met + 1 end
+            return not CROWDED
+        end
+        return not TIMED and (part.shared or T.mine())
+    end
     return function()
         for _, part in ipairs(parts) do
-            if chosen(part[1]) then
+            if now(part) then
                 print("  · " .. part[1])
                 dbg.other_load()
+                local from = dbg.steady()
                 local ok, err = pcall(part[2])
                 if not ok then T.check(part[1] .. " s'exécute jusqu'au bout", false, err) end
+                print(string.format("  fin de « %s » : %.1f s", part[1], dbg.steady() - from))
             end
         end
     end

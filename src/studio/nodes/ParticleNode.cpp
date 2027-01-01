@@ -1,4 +1,5 @@
 #include "ParticleNode.h"
+#include "../../core/Language.h"
 #include "../../core/Meter.h"
 #include "../../core/LiveMaterial.h"
 #include "SceneObjectNode.h"
@@ -26,6 +27,10 @@ ParticleNode::ParticleNode(const std::string& name, Ogre::SceneManager* scene)
     zero.stringVal = "stops"; zero.choices = {"stops", "ignored"};
     zero.tooltip = "What an emission rate of 0 does. stops: no new particle.\nignored: the last rate goes on, as in the projects made before BBFx 3.6.1.";
     mSpec.addParam(zero);
+    ParamDef none; none.name = "size_zero"; none.label = "Size, speed and life 0"; none.type = ParamType::ENUM;
+    none.stringVal = "counts"; none.choices = {"counts", "ignored"};
+    none.tooltip = "What a size, a velocity or a lifetime of 0 does. counts: no size, no push, gone at once.\nignored: the value of the template, as in the projects made before BBFx 3.9.";
+    mSpec.addParam(none);
     setParamSpec(&mSpec);
 
     // Default -1.0f = "use template value". Positive = explicit override.
@@ -137,6 +142,7 @@ void ParticleNode::update() {
         try {
             mPsys = mScene->createParticleSystem("psys_" + id, mTemplateName);
             if (mSceneNode) mSceneNode->attachObject(mPsys);
+            showNow();              // un système neuf est visible d'office
             showColours(*mPsys);
             rememberTemplate();
         } catch (...) { mPsys = nullptr; }
@@ -149,6 +155,7 @@ void ParticleNode::update() {
     }
 
     resolveTarget();
+    setErrorText(mPsys ? "" : trWith("Particle template not found: {}", mTemplateName));
     if (!mPsys || !mSceneNode) return;
     auto& in = getInputs();
     mSceneNode->setPosition(in.at("position.x")->getValue(),
@@ -157,6 +164,9 @@ void ParticleNode::update() {
     const float rate = in.at("emission_rate")->getValue();
     const bool zeroStops = mSpec.getParam("rate_zero")->stringVal != "ignored";
     mPsys->setEmitting(in.at("enabled")->getValue() >= 0.5f && (rate != 0.0f || !zeroStops));
+    // -1 garde la valeur du modèle.
+    const bool zeroCounts = mSpec.getParam("size_zero")->stringVal != "ignored";
+    const auto times = [zeroCounts](float asked) { return asked < 0.0f || (asked == 0.0f && !zeroCounts) ? 1.0f : asked; };
     if (mPsys->getNumEmitters() > 0) {
         auto* emitter = mPsys->getEmitter(0);
 
@@ -199,28 +209,24 @@ void ParticleNode::update() {
             mTemplateName.clear();
         }
 
-        // Velocity control (I-1581) — multiplier on template velocity range
-        // Default -1.0f = use template value unchanged
-        const float asked = in.at("velocity")->getValue();
-        if (const float vel = asked > 0.0f ? asked : 1.0f; vel != mPrevVelocity) {
+        if (const float vel = times(in.at("velocity")->getValue()); vel != mPrevVelocity) {
             emitter->setParticleVelocity(mOrigVelMin * vel, mOrigVelMax * vel);
             mPrevVelocity = vel;
         }
 
-        // Lifetime control (I-1581)
-        if (const float lt = std::max(0.0f, in.at("lifetime")->getValue()); lt != mPrevLifetime) {
-            if (lt > 0.0f) emitter->setTimeToLive(lt);
-            else emitter->setTimeToLive(mOrigLifeMin, mOrigLifeMax);
+        const float life = in.at("lifetime")->getValue();
+        const bool own = life < 0.0f || (life == 0.0f && !zeroCounts);
+        if (const float lt = own ? -1.0f : std::max(life, 0.01f); lt != mPrevLifetime) {
+            if (own) emitter->setTimeToLive(mOrigLifeMin, mOrigLifeMax);
+            else emitter->setTimeToLive(lt);
             mPrevLifetime = lt;
         }
     }
 
-    // Particle size control (I-1581) — multiplier on template dimensions
-    // Default -1.0f = use template value unchanged
-    const float size = in.at("particle_size")->getValue();
-    if (const float sz = size > 0.0f ? size : 1.0f; sz != mPrevSize) {
+    if (const float sz = times(in.at("particle_size")->getValue()); sz != mPrevSize) {
         mPsys->setDefaultDimensions(mOrigWidth * sz, mOrigHeight * sz);
         mPrevSize = sz;
+        showNow();              // un modèle dont les grains grossissent en ferait revoir à partir de rien
     }
 
     // OGRE fait avancer les particules au rendu, de la durée réelle de l'image.
@@ -238,13 +244,22 @@ void ParticleNode::update() {
 
 void ParticleNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (mSceneNode) mSceneNode->setVisible(en && mUserVisible);
+    showNow();
     if (mPsys && !en) mPsys->setSpeedFactor(0.0f);   // inactif = figé
 }
 
 void ParticleNode::setUserVisible(bool v) {
     AnimationNode::setUserVisible(v);
-    if (mSceneNode) mSceneNode->setVisible(v && mEnabled);
+    showNow();
+}
+
+void ParticleNode::showNow() {
+    if (!mSceneNode) return;
+    const bool wanted = mEnabled && mUserVisible && mPrevSize != 0.0f;
+    mSceneNode->getUserObjectBindings().setUserAny(SceneObjectNode::kShownMark, Ogre::Any(wanted));     // lue à chaque image par l'objet porteur
+    const auto* animator = Animator::instance();
+    const auto* carrier = animator && !mTargetNodeName.empty() ? dynamic_cast<const SceneObjectNode*>(animator->getRegisteredNode(mTargetNodeName)) : nullptr;
+    mSceneNode->setVisible(wanted && (!carrier || carrier->isNodeVisible()));
 }
 
 void ParticleNode::cleanup() {
@@ -267,13 +282,15 @@ void ParticleNode::resolveTarget() {
             if (srcNode && srcNode->getTypeName() == "SceneObjectNode") {
                 auto* soNode = dynamic_cast<SceneObjectNode*>(srcNode);
                 if (soNode && soNode->getSceneNode()) {
-                    if (mSceneNode->getParentSceneNode() != soNode->getSceneNode()) {
+                    const bool moved = mSceneNode->getParentSceneNode() != soNode->getSceneNode();
+                    if (moved) {
                         auto* oldParent = mSceneNode->getParentSceneNode();
                         if (oldParent) oldParent->removeChild(mSceneNode);
                         soNode->getSceneNode()->addChild(mSceneNode);
                         mSceneNode->setPosition(0, 0, 0);
                     }
                     mTargetNodeName = srcNode->getName();
+                    if (moved) showNow();
                     showTargets({mTargetNodeName});
                     return;
                 }
@@ -282,13 +299,14 @@ void ParticleNode::resolveTarget() {
     }
     // No target: reparent to root
     showTargets({});
-    if (!mTargetNodeName.empty() && mSceneNode) {
-        auto* oldParent = mSceneNode->getParentSceneNode();
-        if (oldParent && oldParent != mScene->getRootSceneNode()) {
-            oldParent->removeChild(mSceneNode);
-            mScene->getRootSceneNode()->addChild(mSceneNode);
+    if (!mTargetNodeName.empty()) {
+        auto* root = mScene->getRootSceneNode();
+        if (auto* oldParent = mSceneNode->getParentSceneNode(); oldParent != root) {    // nul : l'objet porteur vient d'être supprimé
+            if (oldParent) oldParent->removeChild(mSceneNode);
+            root->addChild(mSceneNode);
         }
         mTargetNodeName.clear();
+        showNow();          // un objet caché avait caché ses particules
     }
 }
 

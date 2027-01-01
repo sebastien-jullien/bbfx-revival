@@ -21,8 +21,8 @@ Il te faut un morceau de musique (WAV, MP3, OGG ou FLAC). Pour la vidéo, il te 
 
 Des bandes de couleur apparaissent en haut de la timeline : ce sont les parties du morceau.
 
-![Le panneau Musique, et les sections du morceau en haut de la timeline.](../images/premier_show_musique.webp)
-*Le panneau Musique, et les sections du morceau en haut de la timeline.*
+![Le panneau Musique : le tempo, et les parties trouvées dans le morceau.](../images/premier_show_musique.webp)
+*Le panneau Musique : le tempo, et les parties trouvées dans le morceau.*
 
 ## 3. Ajoute deux scènes
 
@@ -35,12 +35,12 @@ Des bandes de couleur apparaissent en haut de la timeline : ce sont les parties 
 1. Clic droit sur la première bande de couleur.
 2. Dans **Scène**, choisis `galaxy_moon_stage`.
 3. Fais de même sur la partie la plus forte du morceau, avec `steel_ocean_stage`. Dans **Transition**, prends `flash`, et mets **Battements** à 1.
-4. Reviens au début avec **[]**, puis écoute : la scène change exactement sur le premier temps.
+4. Reviens au début avec **[]**, puis appuie sur **Espace** et écoute : la scène change exactement sur le premier temps.
 
 Pour changer la durée d'une partie, tire son bord. Pour travailler un passage en boucle : clic droit, puis **Répéter cette section en boucle**.
 
-![Les réglages d'une section, au clic droit.](../images/premier_show_partition.webp)
-*Les réglages d'une section, au clic droit.*
+![Les sections en haut de la timeline, chacune avec sa scène.](../images/premier_show_partition.webp)
+*Les sections en haut de la timeline, chacune avec sa scène.*
 
 ## 5. Joue avec les commandes
 
@@ -86,4 +86,5 @@ Pour un premier essai plus court, choisis **Une section** et **720p**.
 
 - Comprendre les liens entre les nœuds : [ton premier visuel](premier-visuel.md), puis [le graphe](../guide/graphe.md).
 - Ajouter des plans de caméra : [les caméras](../guide/cameras.md#les-plans).
-- Voir comment les dix shows sont faits : **Comment c'est fait**, dans la [galerie](galerie.md).
+- Ajouter des projecteurs : [la lumière de scène](../guide/lumiere-scene.md).
+- Voir comment les onze shows sont faits : **Comment c'est fait**, dans la [galerie](galerie.md).

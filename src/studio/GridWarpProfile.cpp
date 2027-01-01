@@ -18,7 +18,7 @@ void GridWarpProfile::fromJson(const nlohmann::json& j) {
         auto& arr = j["pts"];
         int cnt = std::min(static_cast<int>(arr.size()), CNT * 2);
         for (int i = 0; i < cnt; ++i)
-            pts[i] = arr[i].get<float>();
+            if (!arr[i].is_null()) pts[i] = arr[i].get<float>();
     }
     if (!j.contains("from")) *this = flipped();
 }

@@ -3,7 +3,7 @@ Refait les aperçus animés de la galerie : une planche de 25 images par contenu
 
     tools\previews\previews.ps1 -Studio <bbfx-studio.exe> [-Only nom,nom] [-Shows <dossier des films des shows>] [-Out <dossier>]
 
-Les scènes et les effets sont filmés par le Studio. Un show est résumé par cinq moments pris dans son film
+Les scènes, les effets et les modèles qui ont leurs consignes sont filmés par le Studio. Un show est résumé par cinq moments pris dans son film
 (<nom>.mp4), s'il est là. Demande ffmpeg.
 #>
 param([Parameter(Mandatory)][string]$Studio, [string[]]$Only = @(), [string]$Shows = '', [string]$Work = (Join-Path $env:TEMP 'bbfx_previews'),
@@ -16,7 +16,7 @@ $Work = Join-Path $Work (Get-Date -Format 'yyyyMMdd_HHmmss')     # un export n'�
 New-Item -ItemType Directory -Force $thumbs, $Work | Out-Null
 $ffmpeg = (Get-Command ffmpeg).Source
 
-# Un show se résume depuis son film ; le Studio ne filme que les scènes et les effets.
+# Un show se résume depuis son film ; le Studio filme le reste.
 $films = @(if ($Shows) { Get-ChildItem $Shows -Filter *.mp4 | Where-Object { Test-Path (Join-Path $PSScriptRoot "..\..\lua\shows\$($_.BaseName).lua") } })
 $toFilm = @($Only | Where-Object { $films.BaseName -notcontains $_ })
 

@@ -2,6 +2,7 @@
 #include "../core/Language.h"
 #include "../core/Animator.h"
 #include "../core/DebugLog.h"
+#include "../core/Preload.h"
 #include <utility>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
@@ -121,13 +122,13 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     mGeneratedMaterialName = "TextureBlend/" + std::to_string(sCounter) + "/" + getName();
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
-    setPortTooltip("scroll_u_a",     "Layer A horizontal scroll speed (uv units / sec). Animatable.");
-    setPortTooltip("scroll_v_a",     "Layer A vertical scroll speed (uv units / sec). Animatable.");
+    setPortTooltip("scroll_u_a",     "Layer A horizontal offset, in widths of the picture.");
+    setPortTooltip("scroll_v_a",     "Layer A vertical offset, in heights of the picture.");
     setPortTooltip("rotate_a",       "Layer A texture rotation (radians). Animatable.");
     setPortTooltip("tex_scale_u_a",  "Layer A horizontal tile scale (1.0 = no tiling).");
     setPortTooltip("tex_scale_v_a",  "Layer A vertical tile scale (1.0 = no tiling).");
-    setPortTooltip("scroll_u_b",     "Layer B horizontal scroll speed (uv units / sec). Animatable.");
-    setPortTooltip("scroll_v_b",     "Layer B vertical scroll speed (uv units / sec). Animatable.");
+    setPortTooltip("scroll_u_b",     "Layer B horizontal offset, in widths of the picture.");
+    setPortTooltip("scroll_v_b",     "Layer B vertical offset, in heights of the picture.");
     setPortTooltip("rotate_b",       "Layer B texture rotation (radians). Animatable.");
     setPortTooltip("tex_scale_u_b",  "Layer B horizontal tile scale (1.0 = no tiling).");
     setPortTooltip("tex_scale_v_b",  "Layer B vertical tile scale (1.0 = no tiling).");
@@ -147,7 +148,7 @@ TextureBlendNode::TextureBlendNode(const std::string& name)
     setPortTooltip("factor", "Multiplies the scroll speeds of layer B. Negative: the opposite direction.");
     setPortTooltip("u_amp",  "Highest horizontal scroll speed of both layers, either way.");
     setPortTooltip("v_amp",  "Highest vertical scroll speed of both layers, either way.");
-    setPortTooltip("material_ready", "Pulses 1.0 when the generated material has all textures bound (out -> MaterialBridge).");
+    setPortTooltip("material_ready", "1 while every picture of the mix is found.");
 }
 
 void TextureBlendNode::buildMaterialIfNeeded() {
@@ -218,6 +219,8 @@ void TextureBlendNode::applyBlendMode() {
     // A et B ont pu changer de couche : tout s'y repose.
     mPrevTexA.clear();
     mPrevTexB.clear();
+    mSought[0].clear();
+    mSought[2].clear();
     mPrevScrollUA = mPrevScrollUB = 999.0f;
 }
 
@@ -260,13 +263,22 @@ void TextureBlendNode::update() {
         mPrevMaskInvert = mMaskInvert;
     }
 
-    const auto setLayer = [this](unsigned short layer, const std::string& texture) {
-        const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
-                           Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(texture);
-        mMissing[layer] = found ? "" : trWith("texture not found: {}", texture);
+    // Pose une image sur une couche dès qu'elle existe et qu'elle est lue ; la couche garde la sienne d'ici là.
+    const auto tell = [this](unsigned short layer, const std::string& missing) {
+        mMissing[layer] = missing;
         setErrorText(mMissing[0] + (mMissing[0].empty() ? "" : " ") + mMissing[1] + (mMissing[1].empty() ? "" : " ") + mMissing[2]);
-        if (!found) return;   // la couche garde son image
+    };
+    const auto follow = [&](unsigned short layer, const std::string& texture, std::string& shown) {
+        if (texture == shown && !mMissing[layer].empty()) tell(layer, {});      // revenu à l'image montrée
+        if (texture.empty() || texture == shown || !Preload::instance().readyPicture(texture)) return;
+        const bool sought = std::exchange(mSought[layer], texture) == texture;  // les dossiers ne sont relus que pour un nom nouveau
+        const bool found = Ogre::TextureManager::getSingleton().resourceExists(texture, Ogre::RGN_AUTODETECT) ||
+                           (!sought && Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(texture));
+        if (!found && sought) return;
+        tell(layer, found ? std::string() : trWith("texture not found: {}", texture));
+        if (!found) return;
         onEveryPass(*mGeneratedMaterial, [&](Ogre::Pass& pass) { pass.getTextureUnitState(layer)->setTextureName(texture); });
+        shown = texture;
     };
 
     // Sync texture names. A linked `tex_a_source` / `tex_b_source` entity-link port (Pattern 3)
@@ -289,17 +301,14 @@ void TextureBlendNode::update() {
         if (it == in.end()) return std::string();
         // Le mirror "spécifique layer" prend la priorité quand il est non vide,
         // sinon on fallback aux mirrors génériques.
-        const char* layerSpecific = nullptr;
-        if      (std::string(portName) == "tex_a_source") layerSpecific = "current_texture_a";
-        else if (std::string(portName) == "tex_b_source") layerSpecific = "current_texture_b";
+        const bool first = std::string(portName) == "tex_a_source";
         for (const auto* output : animator->getSourcePorts(it->second)) {
+            if (!output->getNode()->isEnabled()) continue;      // une source éteinte rend la couche à son réglage
             const auto* sp = output->getNode()->getParamSpec();
             if (!sp) continue;
-            if (layerSpecific) {
-                auto* p = sp->getParam(layerSpecific);
-                if (p && !p->stringVal.empty()) return p->stringVal;
-            }
-            if (auto made = offeredBy(*output, {"current_texture", "texture_out", "texture", "material_out"}); !made.empty()) return made;
+            for (const char* own : {first ? "texture_out_a" : "texture_out_b", first ? "current_texture_a" : "current_texture_b"})
+                if (const auto* p = sp->getParam(own); p && !p->stringVal.empty()) return p->stringVal;
+            if (auto made = offeredBy(*output, {"texture_out", "current_texture", "texture", "material_out"}); !made.empty()) return made;
         }
         return std::string();
     };
@@ -308,18 +317,9 @@ void TextureBlendNode::update() {
     std::string texBName = pullSourceTexture("tex_b_source");
     if (texBName.empty() && texBParam) texBName = texBParam->stringVal;
 
-    if (!texAName.empty() && texAName != mPrevTexA) {
-        setLayer(mLayerA, texAName);
-        mPrevTexA = texAName;
-    }
-    if (!texBName.empty() && texBName != mPrevTexB) {
-        setLayer(mLayerB, texBName);
-        mPrevTexB = texBName;
-    }
-    if (maskParam && maskParam->stringVal != mPrevMask && !maskParam->stringVal.empty()) {
-        setLayer(1, maskParam->stringVal);   // mask = TUS 1
-        mPrevMask = maskParam->stringVal;
-    }
+    follow(mLayerA, texAName, mPrevTexA);
+    follow(mLayerB, texBName, mPrevTexB);
+    if (maskParam) follow(1, maskParam->stringVal, mPrevMask);      // le masque est toujours la couche 1
 
     // Apply per-layer animation transforms (delta-detected internally).
     auto& in = getInputs();
@@ -395,17 +395,34 @@ void TextureBlendNode::update() {
     }
 
     // Le mélange à plat, à la taille de sa plus grande couche.
-    if (!mPicture) mPicture = std::make_unique<MaterialPicture>(mGeneratedMaterialName + "/picture");
-    unsigned width = 256, height = 256;
-    for (const auto& name : {mPrevTexA, mPrevTexB})
-        if (const auto texture = pictureTexture(name)) { width = std::max(width, texture->getWidth()); height = std::max(height, texture->getHeight()); }
-    mPicture->draw(mGeneratedMaterial, width, height);
-    mSpec.getParam("texture_out")->stringVal = mPicture->getName();
+    if (isPictureRead()) {
+        if (!mPicture) mPicture = std::make_unique<MaterialPicture>(mGeneratedMaterialName + "/picture");
+        unsigned width = 0, height = 0;
+        for (const auto& name : {mPrevTexA, mPrevTexB})
+            if (const auto texture = pictureTexture(name)) { width = std::max(width, texture->getWidth()); height = std::max(height, texture->getHeight()); }
+        if (!width || !height) width = height = 256;
+        mPicture->draw(mGeneratedMaterial, width, height);
+        mSpec.getParam("texture_out")->stringVal = mPicture->getName();
+    }
 
     // Material ready flag
     auto& out = getOutputs();
     auto itReady = out.find("material_ready");
-    if (itReady != out.end()) itReady->second->setValue(1.0f);
+    if (itReady != out.end()) itReady->second->setValue(mMissing[0].empty() && mMissing[1].empty() && mMissing[2].empty() ? 1.0f : 0.0f);
+}
+
+bool TextureBlendNode::isPictureRead() {
+    const auto* animator = Animator::instance();
+    if (!animator || std::exchange(mGraphSeen, animator->getChanges()) == animator->getChanges()) return mRead;
+    bool linked = false, read = false;
+    for (const auto& link : animator->getLinks()) {
+        const auto* reader = link.fromNode == getName() ? animator->getRegisteredNode(link.toNode) : nullptr;
+        if (!reader) continue;
+        linked = true;
+        const auto type = reader->getTypeName();
+        read = read || (type != "MaterialBridgeNode" && type != "FullscreenOverlayNode" && type != "BillboardLayerNode");
+    }
+    return mRead = read || !linked;         // sans liaison, un script ou un réglage peut la nommer
 }
 
 void TextureBlendNode::cleanup() {

@@ -44,6 +44,7 @@ Parle-lui comme à quelqu'un qui est assis à côté de toi :
 - « Ce nœud-là, fais-le pulser avec la grosse caisse, mais doucement. »
 - « C'est trop sombre, et ça bouge trop. »
 - « Mets la molette 3 de mon contrôleur sur la vitesse. »
+- « Pose huit lyres en arc au-dessus du groupe, et fais-les balayer. »
 - « Pourquoi mon image est noire ? »
 - « Où est-ce que je règle la latence du son ? »
 
@@ -74,7 +75,26 @@ Certaines choses ne s'annulent pas, ou se voient dehors. Il s'arrête alors et a
 
 Sans réponse au bout de dix minutes, la carte est refusée.
 
-Il ne peut jamais effacer un fichier, installer ou retirer un plugin, publier quoi que ce soit, ouvrir l'accès à distance, ni changer ses propres réglages.
+Il ne peut jamais effacer un fichier, installer ou retirer un plugin, publier quoi que ce soit, ouvrir l'accès à distance, allumer de vrais appareils de lumière, ni changer ses propres réglages.
+
+## Avec la lumière de scène
+
+L'assistant connaît les [appareils de lumière](lumiere-scene.md) et leur bibliothèque.
+
+| Il peut | Par exemple |
+|---|---|
+| chercher un appareil | « Quelles lyres de cette marque connais-tu ? » |
+| poser des appareils et les viser | « Mets quatre panneaux ELIDY derrière le chanteur. » |
+| poser un motif, une image ou une vidéo dessus | « Fais courir une vague bleue de gauche à droite. » |
+| lire et changer les adresses | « Pourquoi ces deux groupes s'allument ensemble ? » |
+| garder un état lumineux et le rappeler | « Garde ça sous le nom Refrain. » |
+| jouer du pupitre | « Fais le noir. » |
+
+Ce qu'il pose et règle s'annule. Un geste du pupitre ne s'annule pas : rappeler un état, faire le noir, baisser le **Général**. Demande-lui le contraire, ou fais-le toi-même.
+
+Il ne peut pas allumer l'envoi, choisir un boîtier, ni changer la limite d'éclats. Il ne voit pas l'adresse de tes boîtiers. Tout cela se fait à la main, dans le panneau **Lumières**.
+
+> Si tu as cliqué sur **Envoyer aux appareils**, les vrais appareils suivent ce qu'il change, comme quand tu le fais toi-même. Coupe l'envoi avant de le laisser essayer.
 
 ## Ce qui sort de ton ordinateur
 

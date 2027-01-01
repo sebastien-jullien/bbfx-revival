@@ -1,7 +1,7 @@
 -- Du chrome liquide dans une lumière colorée.
 local st, stage = require("show").stage("Liquid Chrome", { about = "Drops of chrome melt into each other over a mirror", colors = { "rose", "ocean", "gold", "acid" } })
 stage:add("EnvironmentNode", "studio", { surroundings = "city_river_night", strength = 2.2, background = 0.16, background_blur = 0.5, floor = "Black Mirror", floor_height = -50, floor_size = 480, floor_mirror = 1 })
-stage:add("FogNode", "air", { fog_type = "exp2", density = 0.0012 })
+stage:add("FogNode", "air", { fog_type = "exp", density = 0.0012 })
 stage:add("SculptNode", "drops", { shape = "drops", size = 165, form = 0.3, material = "Matter/Chrome", gradient = 0.25, glow = 0 })
 stage:add("LightNode", "left", { light_type = "point", position = { -90, 30, 70 }, reach = 320 })
 stage:add("LightNode", "right", { light_type = "point", position = { 90, -10, 60 }, reach = 320 })

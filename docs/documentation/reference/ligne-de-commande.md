@@ -52,7 +52,7 @@ Les commandes de plugin rendent 0 si tout va bien, 1 sinon.
 
 Sous Linux, la même ligne commence par `./bbfx-studio`.
 
-À la place du projet, tu peux donner le nom d'un show livré. Le fichier peut aussi finir par `.mov`. Il faut [ffmpeg](../guide/export.md#installer-ffmpeg). Ces options se placent après `--render` :
+À la place du projet, tu peux donner le nom d'un show livré. Pour une vidéo, le nom doit finir par `.mp4`, et il faut [ffmpeg](../guide/export.md#installer-ffmpeg). Tout autre nom devient un dossier : BBFx y écrit les images PNG et le son. Ces options se placent après `--render` :
 
 | Option | Effet |
 |---|---|

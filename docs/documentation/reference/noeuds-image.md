@@ -21,7 +21,8 @@ L'ancien nom du PostProcessNode, gardé pour les projets existants. Mêmes régl
 |---|---|---|---|---|
 | Effet | `compositor` | effet | `Vignette` | Effet choisi. |
 | Allumé | `enabled` | case | coché | La même chose que l'entrée `enabled`, sous forme de case. |
-| Ordre | `order` | entier de `-100` à `100` | `0` | Place dans la chaîne : les plus petits passent en premier. |
+| Ordre | `order` | entier de `-100` à `100` | `0` | Place dans la chaîne : les plus petits passent en premier. Le premier effet reçoit 0, chaque nouvel effet se place après les autres. |
+| Calcul | `calculation` | choix : Actuel (`current`), Avant la 3.9 (`before_3_9`) | Actuel | Calcul de cinq effets (Pixelate, Halftone, Kaleidoscope, FeedbackZoom, ChromaticAberration), montré seulement pour eux : current (les formes gardent leurs proportions dans une image large) ou before_3_9 (étirées). Un projet d'avant la 3.9 garde before_3_9, pour montrer la même image. |
 
 ## Effet d'image (shader) (PostProcessNode)
 
@@ -42,4 +43,5 @@ Un effet appliqué à toute l'image : flou, kaléidoscope, vieille télé… Les
 |---|---|---|---|---|
 | Effet | `compositor` | effet | `Vignette` | Effet choisi. |
 | Allumé | `enabled` | case | coché | La même chose que l'entrée `enabled`, sous forme de case. |
-| Ordre | `order` | entier de `-100` à `100` | `0` | Place dans la chaîne : les plus petits passent en premier. |
+| Ordre | `order` | entier de `-100` à `100` | `0` | Place dans la chaîne : les plus petits passent en premier. Le premier effet reçoit 0, chaque nouvel effet se place après les autres. |
+| Calcul | `calculation` | choix : Actuel (`current`), Avant la 3.9 (`before_3_9`) | Actuel | Calcul de cinq effets (Pixelate, Halftone, Kaleidoscope, FeedbackZoom, ChromaticAberration), montré seulement pour eux : current (les formes gardent leurs proportions dans une image large) ou before_3_9 (étirées). Un projet d'avant la 3.9 garde before_3_9, pour montrer la même image. |

@@ -4,6 +4,7 @@ uniform float time;
 uniform float distortionFreq;
 uniform float distortionScale;
 uniform float distortionRoll;
+uniform float time_speed;     // time x speed, kept smooth when the speed changes
 uniform float interference;
 uniform float frameLimit;
 uniform float frameSharpness;
@@ -36,7 +37,7 @@ void main() {
     uv.x += (jitter - 0.5) * 0.01 * distortionScale;
 
     // Vertical roll
-    uv.y += sin(uv.y * distortionFreq + t * distortionRoll) * 0.01;
+    uv.y += sin(uv.y * distortionFreq + time_speed) * 0.01;
 
     vec4 col = texture(tex0, uv);
 

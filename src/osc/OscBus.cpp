@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <iostream>
 
+#include "OscPattern.h"
 #include "OscReceiver.h"
+#include "../bindings/LuaCall.h"
 
 namespace bbfx {
 
@@ -29,12 +31,12 @@ bool OscBus::listen(int port) {
     if (port <= 0 || port > 65535) return false;
     std::lock_guard<std::mutex> lock(mMutex);
     if (mReceiver && mCurrentPort == port) return true;
-    mReceiver.reset();
-    mReceiver = OscReceiver::open(port);
-    if (!mReceiver) {
+    auto fresh = OscReceiver::open(port);       // un port refusé ne coupe pas l'écoute en cours
+    if (!fresh) {
         std::cerr << "[OscBus] listen(" << port << ") failed" << std::endl;
         return false;
     }
+    mReceiver = std::move(fresh);
     mCurrentPort = port;
     std::cout << "[OscBus] listening on port " << port << std::endl;
     return true;
@@ -49,37 +51,24 @@ void OscBus::tick() {
         msgs = mReceiver->messages();
         for (auto& m : msgs) {
             if (!m.args.empty()) {
-                mLastValues[m.address] = m.args.front();
+                if (mLastValues.size() < UdpServer::kMostAddresses || mLastValues.contains(m.address)) mLastValues[m.address] = m.args.front();
             }
         }
         subsCopy = mSubs;  // copy under lock, dispatch without
     }
     for (auto& m : msgs) {
         for (auto& s : subsCopy) {
-            if (match(s.pattern, m.address)) {
-                // Build a simple table of args for the callback.
-                try {
-                    if (!m.args.empty()) {
-                        const auto& arg0 = m.args.front();
-                        if (std::holds_alternative<float>(arg0))
-                            s.cb(m.address, std::get<float>(arg0));
-                        else if (std::holds_alternative<int32_t>(arg0))
-                            s.cb(m.address, std::get<int32_t>(arg0));
-                        else
-                            s.cb(m.address, std::get<std::string>(arg0));
-                    } else {
-                        s.cb(m.address);
-                    }
-                } catch (const std::exception& e) {
-                    std::cerr << "[OscBus] callback error on " << s.pattern
-                              << ": " << e.what() << std::endl;
-                }
-            }
+            if (!match(s.pattern, m.address)) continue;
+            const std::string from = "bbfx.osc.on " + s.pattern;
+            std::vector<sol::object> values;
+            for (const auto& arg : m.args)
+                values.push_back(std::visit([&s](const auto& value) { return sol::make_object(s.cb.lua_state(), value); }, arg));
+            callLua(s.cb, from.c_str(), m.address, sol::as_args(values));
         }
     }
 }
 
-int OscBus::on(const std::string& pattern, sol::function cb) {
+int OscBus::on(const std::string& pattern, sol::main_function cb) {
     std::lock_guard<std::mutex> lock(mMutex);
     int h = mNextHandle++;
     mSubs.push_back(Subscription{ h, pattern, std::move(cb) });
@@ -107,8 +96,7 @@ std::vector<std::string> OscBus::discoveredAddresses() const {
 }
 
 bool OscBus::match(const std::string& pattern, const std::string& address) {
-    // Very small glob: '*' matches one path segment, exact match otherwise.
-    // Implementation — walk pattern and address in lockstep, splitting on '/'.
+    // Morceau par morceau, entre deux « / » : `*` ne passe pas d'un étage à l'autre.
     auto split = [](const std::string& s) {
         std::vector<std::string> out;
         size_t pos = 0;
@@ -126,10 +114,8 @@ bool OscBus::match(const std::string& pattern, const std::string& address) {
     auto p = split(pattern);
     auto a = split(address);
     if (p.size() != a.size()) return false;
-    for (size_t i = 0; i < p.size(); ++i) {
-        if (p[i] == "*") continue;
-        if (p[i] != a[i]) return false;
-    }
+    for (size_t i = 0; i < p.size(); ++i)
+        if (!globMatch(p[i], a[i])) return false;
     return true;
 }
 

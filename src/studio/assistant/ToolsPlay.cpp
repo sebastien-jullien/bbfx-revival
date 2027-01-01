@@ -1,5 +1,6 @@
 #include "Tools.h"
 #include "../StudioApp.h"
+#include "../commands/CommandManager.h"
 #include "../nodes/SceneNode.h"
 #include "../panels/PerformanceModePanel.h"
 #include "../panels/ScoreTrack.h"
@@ -35,7 +36,18 @@ double placeAsked(const json& args) {
     if (args.contains("bar")) return (args["bar"].get<double>() - 1.0) * Score::kBeatsPerBar;
     if (!args.contains("seconds")) throw std::invalid_argument("go: give bar, section or seconds.");
     const auto& music = Music::instance();
-    return std::max(0.0, music.isReady() ? music.getMap().beatAt(args["seconds"]) : args["seconds"].get<double>() * RootTimeNode::instance()->getBPM() / 60.0);
+    return std::max(0.0, music.isReady() ? music.getMap().beatAt(args["seconds"]) : args["seconds"].get<double>() * args.value("bpm", static_cast<double>(RootTimeNode::instance()->getBPM())) / 60.0);
+}
+
+/// Change le tempo du projet, d'un geste annulable.
+void giveTempo(float wanted) {
+    const float before = RootTimeNode::instance()->getBPM();
+    if (wanted == before) return;
+    const auto put = [](float bpm) {
+        // Un morceau chargé depuis a son propre tempo.
+        return [bpm] { if (auto* clock = RootTimeNode::instance(); clock && Music::instance().getPath().empty()) clock->setBPM(bpm); };
+    };
+    CommandManager::instance().execute(std::make_unique<LambdaCommand>(trWith("Set the tempo to {} BPM", shortNumber(wanted)), put(wanted), put(before)));
 }
 
 Outcome transport(const Desk& desk, const json& args) {
@@ -44,13 +56,14 @@ Outcome transport(const Desk& desk, const json& args) {
     if (!args.contains("action") && !args.contains("bpm")) throw std::invalid_argument("give an action, a tempo, or both.");
     if (lead.isFollowing()) return Reply::refused("invalid", "BBFx is following another clock (another BBFx, or Ableton Link): it decides of the tempo, the place and the pause.");
     if (args.contains("bpm") && !music.getPath().empty()) return Reply::refused("invalid", "A track leads the project: the tempo is the track's own.");
+    const auto action = args.value("action", std::string());
+    const double beat = action == "go" ? placeAsked(args) : 0.0;        // une place inconnue se dit avant tout changement
     std::string text, said;
     if (args.contains("bpm")) {
-        RootTimeNode::instance()->setBPM(args["bpm"]);
+        giveTempo(args["bpm"]);
         addLine(text, "The tempo is " + shortNumber(args["bpm"]) + " BPM.");
         said = trWith("set the tempo to {} BPM", shortNumber(args["bpm"]));
     }
-    const auto action = args.value("action", std::string());
     if (action == "play") {
         lead.setPaused(false);
         addLine(text, "Playing.");
@@ -64,7 +77,6 @@ Outcome transport(const Desk& desk, const json& args) {
         addLine(text, "Stopped, back at the start.");
         said = tr("stopped");
     } else if (action == "go") {
-        const double beat = placeAsked(args);
         const bool playing = !lead.isPaused();
         lead.jump(beat, Score::kBeatsPerBar);
         addLine(text, playing ? "BBFx goes to " + barText(beat) + " at the end of the present bar." : "Now at " + barText(beat) + ", paused.");
@@ -74,12 +86,15 @@ Outcome transport(const Desk& desk, const json& args) {
 }
 
 Told tellTransport(const Desk&, const json& args) {
+    if (!args.contains("action") && !args.contains("bpm")) throw std::invalid_argument("give an action, a tempo, or both.");
     const auto action = args.value("action", std::string());
-    if (action == "play") return {tr("Play"), {}};
-    if (action == "pause") return {tr("Pause"), {}};
-    if (action == "stop") return {tr("Stop"), {}};
-    if (action == "go") return {trWith("Go to bar {}", static_cast<int>(placeAsked(args) / Score::kBeatsPerBar) + 1), {}};
-    return {trWith("Set the tempo to {} BPM", shortNumber(args.value("bpm", 0.0))), {}};
+    const auto tempo = args.contains("bpm") ? trWith("Set the tempo to {} BPM", shortNumber(args["bpm"])) : std::string();
+    if (action.empty()) return {tempo, {}};
+    Told told;
+    if (action == "go") told.title = trWith("Go to bar {}", static_cast<int>(placeAsked(args) / Score::kBeatsPerBar) + 1);
+    else told.title = tr(action == "play" ? trLater("Play") : action == "pause" ? trLater("Pause") : trLater("Stop"));
+    if (!tempo.empty()) told.lines.push_back(tempo);
+    return told;
 }
 
 // ── Scènes et pads ──
@@ -133,7 +148,7 @@ Outcome trigger(const Desk& desk, const json& args) {
     auto& panel = *desk.app.getPerformanceModePanel();
     panel.clickTrigger(page, slot);
     const auto& pad = panel.getTriggerPages()[static_cast<std::size_t>(page)][static_cast<std::size_t>(slot)];
-    return Reply::done("Pressed pad " + padText(desk, page, slot) + " (" + (pad.action.empty() ? "a macro" : pad.action) + "): it is now " + (pad.active ? "on; the same call turns it off." : "off."),
+    return Reply::done("Pressed pad " + padText(desk, page, slot) + " (" + (pad.action.empty() ? "a macro" : pad.action) + "): " + (PerformanceModePanel::launches(pad) ? "launched." : pad.active ? "it is now on; the same call turns it off." : "it is now off."),
                        trWith("pressed pad {}", padText(desk, page, slot)));
 }
 

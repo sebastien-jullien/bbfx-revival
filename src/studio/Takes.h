@@ -16,6 +16,8 @@ namespace bbfx {
 
 class AnimationNode;
 class AnimationPort;
+class PerformanceModePanel;
+class TimelinePanel;
 
 /// Enregistre ce qu'une personne fait pendant un spectacle, et le rejoue à l'identique
 /// (OBJ-360-720 à 722).
@@ -25,13 +27,17 @@ class AnimationPort;
 /// pistes, accords de la timeline) n'est pas un geste : il le refera à la relecture.
 class Takes {
 public:
+    /// Vrai si une piste de la timeline conduit cette entrée.
+    bool isAutomated(const PortRef& port) const;
     Takes(PerformanceModePanel& stage, TimelinePanel& timeline) : mStage(stage), mTimeline(timeline) {}
     ~Takes() { release(); }
 
     // ── Enregistrer ──
     bool record(const std::string& file);
-    void finishRecording();
+    /// Faux si le fichier n'est pas entier sur le disque.
+    bool finishRecording();
     bool isRecording() const { return mWriter.isOpen(); }
+    void refuseWriting() { mWriter.refuse(); }      ///< comme un disque plein (essais)
     /// PANIC : un geste qui ne se voit pas tout entier dans les commandes.
     void notePanic(bool all);
 
@@ -59,6 +65,8 @@ public:
     void restage();
     /// Rejoue ce que l'image a atteint.
     void replay(const std::optional<Transport::Step>& step, double seconds);
+    /// Un nœud change de nom : la suite de la prise le suit.
+    void renameNode(const std::string& from, const std::string& to);
     /// Ce que le show vient de faire de lui-même n'est pas un geste.
     void absorb();
 
@@ -67,6 +75,7 @@ public:
         std::vector<AutomationLane> lanes;
         std::vector<TriggerEvent> events;
         std::vector<std::string> notes;     ///< ce qui ne devient pas une piste
+        bool any = false;                   ///< quelque chose est devenu une piste ou une action
     };
     /// Les gestes d'une prise en pistes et en actions, ajoutés à ceux du projet.
     static Tracks toTracks(const Take& take, const AutomationData& project);
@@ -75,7 +84,6 @@ private:
     void compare(double beat);
     void write(Take::Gesture gesture, double beat);
     void apply(const Take::Gesture& gesture, double now);
-    bool isAutomated(const PortRef& port) const;
     AnimationNode* give(const PortRef& output, float value);
     void release();
 
@@ -87,6 +95,7 @@ private:
     std::unordered_map<const AnimationPort*, float> mKnown;
     StageState mKnownStage;
     unsigned mKnownShot = 0;
+    std::uint64_t mKnownLight = 0;
     float mKnownTempo = 0.0f;
     std::string mKnownSound;
     double mNextSound = 0.0;
@@ -96,7 +105,7 @@ private:
     std::size_t mNext = 0;
     bool mReplaying = false, mAtStart = false;
     unsigned mSeeks = 0;
-    std::set<std::string> mMissing, mGiven;
+    std::set<std::string> mMissing;
 
     // Les deux
     double mClock = 0.0, mBeat = 0.0;

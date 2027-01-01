@@ -82,10 +82,10 @@ bool SequencePlayer::loadSequence(const std::string& dir, const std::string& pat
                    << "' is not a directory" << std::endl;
         return false;
     }
-    // Le motif vient parfois d'un plugin : un seul « %d » ou « %04d », rien d'autre.
-    static const std::regex kPattern("[^%]*%(0?[1-9])?d[^%]*");
+    // Le motif vient parfois d'un plugin : un nom de fichier avec un seul « %d » ou « %04d », jamais un chemin.
+    static const std::regex kPattern("[^%/\\\\]*%(0?[1-9])?d[^%/\\\\]*");
     if (!std::regex_match(pattern, kPattern)) {
-        std::cerr << "[SequencePlayer] loadSequence: '" << pattern << "' needs exactly one %d or %04d" << std::endl;
+        std::cerr << "[SequencePlayer] loadSequence: '" << pattern << "' must be a file name with exactly one %d or %04d" << std::endl;
         return false;
     }
     char buf[512];
@@ -140,8 +140,11 @@ bool SequencePlayer::loadGif(const std::string& path) {
     auto& tm = Ogre::TextureManager::getSingleton();
     std::string stem = std::filesystem::path(path).stem().string();
     size_t stride = static_cast<size_t>(w) * h * 4;
+    // Le même GIF ouvert deux fois : chaque lecteur a ses images, et ne retire que les siennes.
+    static int sOpened = 0;
+    const std::string start = "bbfx_gif_" + std::to_string(++sOpened) + "_" + stem + "_";
     for (int i = 0; i < frames; ++i) {
-        std::string name = "bbfx_gif_" + stem + "_" + std::to_string(i);
+        std::string name = start + std::to_string(i);
         try {
             if (auto existing = tm.getByName(name); existing) tm.remove(existing);
             auto tex = tm.createManual(name,
@@ -161,6 +164,7 @@ bool SequencePlayer::loadGif(const std::string& path) {
                 dst[p + 3] = src[p + 3];
             }
             pb->unlock();
+            ImageLoader::share(name);
             mFrames.push_back(name);
         } catch (const std::exception& e) {
             std::cerr << "[SequencePlayer] loadGif texture create failed: "

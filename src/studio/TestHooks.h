@@ -2,6 +2,8 @@
 
 #include <sol/forward.hpp>
 
+#include <string>
+
 union SDL_Event;
 
 namespace bbfx {
@@ -30,6 +32,12 @@ public:
 
     /// Les entrées de l'image sont relevées, l'interface va les lire : la souris d'un essai passe après la vraie.
     static void beforeInterface();
+
+    /// Relève tous les textes que l'interface dessine à l'image suivante ; `shownText` les rend une fois cette image finie.
+    static void readText();
+    static const std::string& shownText();
+    /// Ce que voit un clic d'essai : taille de l'interface, état de la fenêtre, fenêtres dessinées. Écrit au journal quand un essai de clics échoue.
+    static std::string screenState();
 
     /// L'interface vient d'être dessinée : prend l'image de la fenêtre si un test l'a demandée.
     static void frameDrawn(int width, int height);

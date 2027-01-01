@@ -1,7 +1,7 @@
 -- Un couloir blanc et propre, coupé de lignes de couleur.
 local st, stage = require("show").stage("White Corridor", { about = "A clean white corridor, cut by lines of colored light", colors = { "print", "signal", "cobalt", "candy" }, start = { light = 0.5, deform = 0, speed = 0.45, density = 0.3 } })
 stage:add("EnvironmentNode", "studio", { surroundings = "photo_studio", strength = 0.35, ambient = { 0.2, 0.2, 0.21 } })
-stage:add("FogNode", "white", { fog_type = "exp2", density = 0.0009, color = { 0.93, 0.94, 0.96 } })
+stage:add("FogNode", "white", { fog_type = "exp", density = 0.0009, color = { 0.93, 0.94, 0.96 } })
 stage:add("TunnelNode", "corridor", { section = "square", second_section = "hexagon", size = 120, ring = 46, length = 34, path = "coaster", bend = 0.3, bend_length = 26, material = "Matter/White Ceramic", slabs = "whole picture", slabs_along = 2, slab_sound = 0.6, slab_notes = "away", ahead = 4 })
 stage:add("LightNode", "ceiling", { light_type = "point", diffuse = { 1, 0.99, 0.97 }, reach = 420 })
 for _, axis in ipairs({ "x", "y", "z" }) do st:link("corridor.ahead." .. axis, "ceiling.position." .. axis) end

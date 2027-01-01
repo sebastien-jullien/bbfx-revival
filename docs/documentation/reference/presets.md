@@ -100,7 +100,7 @@ Catégorie **Particules** du panneau Presets : 18 presets.
 | ![laser_beam](../images/presets/laser_beam.webp) | `laser_beam` | Jet vert, étroit et discret. | [Particules](noeuds-scene.md#particules-particlenode) |
 | ![magic_dust](../images/presets/magic_dust.webp) | `magic_dust` | Nuage de poussière blanche et lumineuse. | [Particules](noeuds-scene.md#particules-particlenode) |
 | ![matrix_rain](../images/presets/matrix_rain.webp) | `matrix_rain` | Pluie de particules vertes, si dense qu'elle forme une nappe. | [Particules](noeuds-scene.md#particules-particlenode) |
-| ![neon_trail](../images/presets/neon_trail.webp) | `neon_trail` | Traits verts lumineux qui montent. | [Particules](noeuds-scene.md#particules-particlenode) |
+| ![neon_trail](../images/presets/neon_trail.webp) | `neon_trail` | Traits verts lumineux qui filent vers le fond. | [Particules](noeuds-scene.md#particules-particlenode) |
 | ![particle_tunnel](../images/presets/particle_tunnel.webp) | `particle_tunnel` | Amas lumineux blanc bordé de violet, repris du tunnel de 2006. | [Particules](noeuds-scene.md#particules-particlenode) |
 | ![rain_drops](../images/presets/rain_drops.webp) | `rain_drops` | Gouttes vertes et translucides qui tombent. | [Particules](noeuds-scene.md#particules-particlenode) |
 | ![smoke_rise](../images/presets/smoke_rise.webp) | `smoke_rise` | Fumée épaisse qui monte et remplit la vue. Recule avec la molette. | [Particules](noeuds-scene.md#particules-particlenode) |

@@ -51,21 +51,32 @@ sol::table under(sol::state& lua, const sol::table& parent, const char* key) {
 
 } // namespace
 
+Content Contents::named(Content::Kind kind, const std::string& key, const std::string& file) {
+    Content one;
+    one.kind = kind;
+    one.key = one.title = key;
+    one.file = file;
+    return one;
+}
+
+static std::string templateFile(const std::string& name) { return "lua/templates/" + name + ".lua"; }
+
+Content Contents::readTemplate(sol::state& lua, const std::string& name) {
+    Content one = named(Content::Kind::Template, name, templateFile(name));
+    read(lua, one);
+    return one;
+}
+
 void Contents::list() {
     using Kind = Content::Kind;
-    const auto add = [this](Kind kind, const std::string& key, const std::string& file) {
-        Content one;
-        one.kind = kind;
-        one.key = one.title = key;
-        one.file = file;
-        mAll.push_back(std::move(one));
-    };
+    const auto add = [this](Kind kind, const std::string& key, const std::string& file) { mAll.push_back(named(kind, key, file)); };
     auto shows = scripts("lua/shows");
     std::stable_sort(shows.begin(), shows.end(), [](const std::string& a, const std::string& b) {
         const auto rank = [](const std::string& name) { return std::find(kShows.begin(), kShows.end(), name) - kShows.begin(); };
         return rank(a) < rank(b);
     });
     for (const auto& name : shows) add(Kind::Show, name, "lua/shows/" + name + ".lua");
+    for (const auto& name : ResourceEnumerator::listTemplates()) add(Kind::Template, name, templateFile(name));      // tôt : le menu montre leurs titres
     for (const auto& name : scripts("lua/scenes")) add(Kind::Scene, name, "lua/scenes/" + name + ".lua");
     for (const auto& name : scripts("lua/presets")) add(Kind::Effect, name, "lua/presets/" + name + ".lua");
     for (const auto& name : ResourceEnumerator::listDemos()) add(Kind::Example, name, "lua/demos/projects/" + name + "_builder.lua");
@@ -115,13 +126,16 @@ void Contents::read(sol::state& lua, Content& content) {
     if (!read) return;
     const sol::table& found = *read;
     if (content.kind != Content::Kind::Show) {
-        content.title = found.get_or<std::string>("name", content.key);
-        content.about = found.get_or<std::string>("description", "");
+        const bool written = found["graph"].get_type() == sol::type::table;     // un projet entier, comme un show
+        content.title = found.get_or<std::string>(written ? "title" : "name", content.key);
+        content.about = found.get_or<std::string>(written ? "about" : "description", "");
         content.family = found.get_or<std::string>("category", "");
         for (const auto& tag : strings(found["tags"])) content.tags += tag + ' ';
         // Les presets d'avant la 3.6 restent dans le navigateur de presets.
         if (content.kind == Content::Kind::Effect && found["nodes"].get_type() != sol::type::table) content.key.clear();
-        if (content.kind == Content::Kind::Example) content.bpm = std::floor(found.get_or("bpm", 120.0));
+        if (content.kind == Content::Kind::Example || content.kind == Content::Kind::Template)
+            content.bpm = std::floor((written ? under(lua, found, "timeline") : found).get_or("bpm", 120.0));
+        if (written) readGuide(lua, found, content);
         return;
     }
     content.title = found.get_or<std::string>("title", content.key);
@@ -139,9 +153,12 @@ void Contents::read(sol::state& lua, Content& content) {
     }
     content.bpm = bpm;
     content.length = clock(bars * 240.0 / bpm);
+    readGuide(lua, found, content);
+}
 
+void Contents::readGuide(sol::state& lua, const sol::table& found, Content& content) {
     const sol::table extra = under(lua, found, "extra"), editor = under(lua, extra, "nodeEditor");
-    const sol::table groups = under(lua, editor, "groups"), comments = under(lua, editor, "comments"), tries = under(lua, found, "tries");
+    const sol::table groups = under(lua, editor, "groups"), comments = under(lua, editor, "comments"), tries = under(lua, found, "tries"), guide = under(lua, found, "guide");
     for (std::size_t i = 1; i <= groups.size(); ++i) {
         const sol::table group = groups[i];
         Content::Group one{group.get_or<std::string>("name", ""), "", strings(group["nodes"])};
@@ -151,6 +168,10 @@ void Contents::read(sol::state& lua, Content& content) {
     for (std::size_t i = 1; i <= tries.size(); ++i) {
         const sol::table one = tries[i];
         content.tries.push_back({one.get_or<std::string>("text", ""), strings(one["nodes"])});
+    }
+    for (std::size_t i = 1; i <= guide.size(); ++i) {
+        const sol::table one = guide[i];
+        content.guide.push_back({one.get_or<std::string>("title", ""), one.get_or<std::string>("text", ""), strings(one["nodes"]), one.get_or<std::string>("panel", "")});
     }
 }
 

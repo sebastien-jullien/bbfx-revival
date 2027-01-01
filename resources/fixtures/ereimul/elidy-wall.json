@@ -1,0 +1,213 @@
+{
+  "id": "ereimul/elidy-wall",
+  "maker": "EREIMUL",
+  "model": "ELIDY Wall",
+  "kind": "matrix",
+  "source": "EREIMUL user manual V3.1 (software 3.0.1), brochure V1.1 and drawings of the web site: channel order, ranges and sizes. Beam and light set on press measurements of 2013: 2,320 lux and 11 degrees at 5 m for one tile, 15,350 lux for the Big (announced: 4,000 and 36,000 lm). The dimming curve of the PSX9 (Setup > Curve) must be V1.x or V2.x, not OFF. Not given there: the flash rates of the shutter, shown here between 1 and 15 per second.",
+  "size": [0.9, 0.9505, 0.059],
+  "weight": 20.4,
+  "watts": 768,
+  "joined": 0.9,
+  "curve": "eye",
+  "beam": {"angle": [10.7, 10.7], "softness": 0.8, "lens": 0.0108, "lumens": 14940, "temperature": 2700},
+  "cells": {"columns": 15, "rows": 15, "step": [0.06, 0.06], "colored": false},
+  "body": {
+    "base": "stage_elidy_wall_base.mesh",
+    "head": "stage_elidy_wall_head.mesh",
+    "yoke_drop": 0,
+    "head_drop": 0.48,
+    "lens_drop": 0.0448
+  },
+  "modes": [
+    {"name": "Pixel Engine", "block": 225, "channels": [{"each_cell": ["cell"]}]},
+    {
+      "name": "Animation Maker, 14 channels",
+      "channels": [
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "label": "Shutter",
+          "ranges": [
+            {"dmx": [0, 4], "is": "open"},
+            {"dmx": [5, 66], "is": "flashes", "value": [1, 15]},
+            {"dmx": [67, 69], "is": "open"},
+            {"dmx": [70, 131], "is": "pulses", "value": [1, 15]},
+            {"dmx": [132, 193], "is": "random", "value": [1, 15]},
+            {"dmx": [194, 255], "is": "random", "value": [1, 15], "label": "Random pulse"}
+          ]
+        },
+        {
+          "does": "iris",
+          "label": "Iris",
+          "ranges": [
+            {"dmx": [0, 64], "is": "value", "value": [1, 0], "label": "Round white"},
+            {"dmx": [65, 128], "is": "other", "label": "Round black"},
+            {"dmx": [129, 191], "is": "other", "label": "Square white"},
+            {"dmx": [192, 255], "is": "other", "label": "Square black"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Mix A/B",
+          "ranges": [
+            {"dmx": [0, 127], "is": "other", "label": "A to A+B"},
+            {"dmx": [128, 128], "is": "other", "label": "A+B"},
+            {"dmx": [129, 255], "is": "other", "label": "A+B to B"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Mix type",
+          "ranges": [
+            {"dmx": [0, 7], "is": "other", "label": "Crossfade"},
+            {"dmx": [8, 15], "is": "other", "label": "Manual fade"},
+            {"dmx": [16, 23], "is": "other", "label": "White fade"},
+            {"dmx": [24, 31], "is": "other", "label": "Black fade"},
+            {"dmx": [32, 39], "is": "other", "label": "Mask"},
+            {"dmx": [40, 47], "is": "other", "label": "A nor B"},
+            {"dmx": [48, 55], "is": "other", "label": "B nor A"},
+            {"dmx": [56, 63], "is": "other", "label": "Xor"},
+            {"dmx": [64, 255], "is": "other", "label": "No function"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank A",
+          "ranges": [
+            {"dmx": [0, 2], "is": "open"},
+            {"dmx": [3, 194], "is": "other", "value": [1, 64], "label": "Factory animation"},
+            {"dmx": [195, 255], "is": "other", "value": [1, 20], "label": "User animation"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank A speed",
+          "rest": 0.251,
+          "ranges": [
+            {"dmx": [0, 1], "is": "stop", "label": "Pause"},
+            {"dmx": [2, 126], "is": "other", "label": "Forward, quick to slow"},
+            {"dmx": [127, 128], "is": "stop", "label": "Stop, synchro"},
+            {"dmx": [129, 252], "is": "other", "label": "Backward, slow to quick"},
+            {"dmx": [253, 255], "is": "other", "label": "Stop, flash synchro"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank B",
+          "ranges": [
+            {"dmx": [0, 2], "is": "open"},
+            {"dmx": [3, 194], "is": "other", "value": [1, 64], "label": "Factory animation"},
+            {"dmx": [195, 255], "is": "other", "value": [1, 20], "label": "User animation"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Bank B speed",
+          "rest": 0.251,
+          "ranges": [
+            {"dmx": [0, 2], "is": "stop", "label": "Pause"},
+            {"dmx": [3, 126], "is": "other", "label": "Forward, quick to slow"},
+            {"dmx": [127, 128], "is": "stop", "label": "Pause"},
+            {"dmx": [129, 252], "is": "other", "label": "Backward, slow to quick"},
+            {"dmx": [253, 255], "is": "other", "label": "Stop, flash synchro"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Symmetry",
+          "ranges": [
+            {"dmx": [0, 31], "is": "other", "label": "None"},
+            {"dmx": [32, 63], "is": "other", "label": "Horizontal"},
+            {"dmx": [64, 95], "is": "other", "label": "Vertical"},
+            {"dmx": [96, 127], "is": "other", "label": "Horizontal and vertical"},
+            {"dmx": [128, 159], "is": "other", "label": "Turned 90"},
+            {"dmx": [160, 191], "is": "other", "label": "Turned 90, horizontal"},
+            {"dmx": [192, 223], "is": "other", "label": "Turned 90, vertical"},
+            {"dmx": [224, 255], "is": "other", "label": "Turned 90, horizontal and vertical"}
+          ]
+        },
+        {
+          "does": "effect",
+          "label": "Effect",
+          "ranges": [
+            {"dmx": [0, 7], "is": "other", "label": "None"},
+            {"dmx": [8, 15], "is": "other", "label": "Negative"},
+            {"dmx": [16, 23], "is": "other", "label": "Symmetry"},
+            {"dmx": [24, 31], "is": "other", "label": "Blur"},
+            {"dmx": [32, 39], "is": "other", "label": "Index A"},
+            {"dmx": [40, 47], "is": "other", "label": "Index B"},
+            {"dmx": [48, 55], "is": "other", "label": "Round iris 1"},
+            {"dmx": [56, 63], "is": "other", "label": "Round iris 2"},
+            {"dmx": [64, 71], "is": "other", "label": "Round iris 3"},
+            {"dmx": [72, 79], "is": "other", "label": "Round iris 4"},
+            {"dmx": [80, 87], "is": "other", "label": "Square iris 1"},
+            {"dmx": [88, 95], "is": "other", "label": "Square iris 2"},
+            {"dmx": [96, 103], "is": "other", "label": "Square iris 3"},
+            {"dmx": [104, 111], "is": "other", "label": "Square iris 4"},
+            {"dmx": [112, 255], "is": "other", "label": "No function"}
+          ]
+        },
+        {"does": "effect", "label": "Effect value"},
+        {
+          "does": "effect",
+          "label": "Fade out",
+          "ranges": [
+            {"dmx": [0, 127], "is": "other", "label": "Fade out, short to long"},
+            {"dmx": [128, 254], "is": "other", "label": "Fade out and low voltage, long to short"},
+            {"dmx": [255, 255], "is": "other", "label": "Low voltage only"}
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Animation Maker, 4 channels",
+      "channels": [
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "label": "Shutter",
+          "ranges": [
+            {"dmx": [0, 4], "is": "open"},
+            {"dmx": [5, 66], "is": "flashes", "value": [1, 15]},
+            {"dmx": [67, 69], "is": "open"},
+            {"dmx": [70, 131], "is": "pulses", "value": [1, 15]},
+            {"dmx": [132, 193], "is": "random", "value": [1, 15]},
+            {"dmx": [194, 255], "is": "random", "value": [1, 15], "label": "Random pulse"}
+          ]
+        },
+        {
+          "does": "iris",
+          "label": "Iris",
+          "ranges": [
+            {"dmx": [0, 64], "is": "value", "value": [1, 0], "label": "Round white"},
+            {"dmx": [65, 128], "is": "other", "label": "Round black"},
+            {"dmx": [129, 191], "is": "other", "label": "Square white"},
+            {"dmx": [192, 255], "is": "other", "label": "Square black"}
+          ]
+        }
+      ]
+    },
+    {"name": "Animation Maker, 2 channels", "channels": ["dimmer 16"]},
+    {
+      "name": "Pixel Engine, linked to the 14 channels",
+      "block": 239,
+      "channels": [
+        {"each_cell": ["cell"]},
+        {"does": "fixed", "label": "Animation Maker: dimmer"},
+        {"does": "fixed", "label": "Animation Maker: dimmer, fine"},
+        {"does": "fixed", "label": "Animation Maker: shutter"},
+        {"does": "fixed", "label": "Animation Maker: iris"},
+        {"does": "fixed", "label": "Animation Maker: mix A/B"},
+        {"does": "fixed", "label": "Animation Maker: mix type"},
+        {"does": "fixed", "label": "Animation Maker: bank A"},
+        {"does": "fixed", "label": "Animation Maker: bank A speed", "rest": 0.251},
+        {"does": "fixed", "label": "Animation Maker: bank B"},
+        {"does": "fixed", "label": "Animation Maker: bank B speed", "rest": 0.251},
+        {"does": "fixed", "label": "Animation Maker: symmetry"},
+        {"does": "fixed", "label": "Animation Maker: effect"},
+        {"does": "fixed", "label": "Animation Maker: effect value"},
+        {"does": "fixed", "label": "Animation Maker: fade out"}
+      ]
+    }
+  ]
+}

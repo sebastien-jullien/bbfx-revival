@@ -107,6 +107,12 @@ void Meter::close(Track track) {
     now.line = -1;
 }
 
+void Meter::readBack(GLsizei width, GLsizei height, GLenum format, GLenum type) {
+    const GLuint before = mStarted ? stamp() : 0;
+    glReadPixels(0, 0, width, height, format, type, nullptr);
+    if (mStarted) mPending[mSlot].pauses.push_back({-1, before, stamp()});
+}
+
 void Meter::beginFrame() {
     gl::load();
     const auto now = Clock::now();
@@ -146,11 +152,20 @@ void Meter::collect(int slot) {
     GLuint ready = 0;
     gl::GetQueryObjectuiv(pending.end, GL_QUERY_RESULT_AVAILABLE, &ready);
     if (!ready) return;                         // la carte a plus de trois images de retard : on ne l'attend pas
-    const float whole = static_cast<float>(read(pending.end) - read(pending.start)) * 1e-6f;
+    std::vector<std::pair<GLuint64, GLuint64>> pauses;
+    for (const auto& pause : pending.pauses) pauses.emplace_back(read(pause.from), read(pause.to));
+    /// Le temps entre deux repères, sans l'attente qui suit une lecture.
+    const auto worked = [&](GLuint first, GLuint last) {
+        const GLuint64 from = read(first), to = read(last);
+        GLuint64 waited = 0;
+        for (const auto& [begun, ended] : pauses) if (begun >= from && ended <= to) waited += ended - begun;
+        return static_cast<double>(to - from - waited) * 1e-6;
+    };
+    const auto whole = static_cast<float>(worked(pending.start, pending.end));
     mGpuHistory[pending.cursor] = whole;
     mFrame.gpu += (whole - mFrame.gpu) * 0.1f;
     for (const auto& moment : pending.moments)
-        mLines[moment.line].gpuNow[slot] += static_cast<double>(read(moment.to) - read(moment.from)) * 1e-6;
+        mLines[moment.line].gpuNow[slot] += worked(moment.from, moment.to);
     if (pending.moments.empty()) return;
     for (auto& line : mLines) {
         if (line.name.empty()) continue;

@@ -76,8 +76,13 @@ function LFONode:new(params)
             local time = bbfx.RootTimeNode.instance()
             local beat = time and time:getBeat() or 0.0
             local frac = bfPort:getValue()
-            local apart = math.abs(frac - beat % 1.0)
-            if frac ~= 0.0 and math.min(apart, 1.0 - apart) > 0.02 then   -- relié à autre chose que l'horloge
+            local source = bbfx.Animator.instance():getSource(bfPort)
+            local other = source and time and source:getName() ~= time:getName()   -- relié à autre chose que l'horloge
+            if not source then                                                     -- écrit à la main
+                local apart = math.abs(frac - beat % 1.0)
+                other = frac ~= 0.0 and math.min(apart, 1.0 - apart) > 0.02
+            end
+            if other then
                 if frac < lastFrac - 0.5 then beats = beats + 1 end
                 beat = beats + frac
             end
@@ -104,7 +109,7 @@ function LFONode:new(params)
         outPort:setValue(off + amp * v)
     end)
     -- Une partie rejouée (export) repart de cet instant.
-    node:setRestartFunction(function(seconds) t = seconds restart() end)
+    node:setRestartFunction(function(seconds) t = seconds beats, lastFrac = 0, 0.0 restart() end)
 
     node:addInput("dt")
     node:addInput("frequency")
@@ -121,6 +126,7 @@ function LFONode:new(params)
     node:getInput("amplitude"):setValue(amplitude)
     node:getInput("offset"):setValue(offset)
     node:getInput("waveform"):setValue(waveform)
+    node:getInput("waveform"):asChoice()
     node:getInput("phase"):setValue(phase)
 
     local animator = bbfx.Animator.instance()
@@ -145,6 +151,7 @@ function RampNode:new(params)
     params = params or {}
     local rate_default = params.rate or 1.0
     local current = params.initial or 0.0
+    local fresh = false      -- une partie rejouée (export) part de la valeur visée
 
     local node = bbfx.LuaAnimationNode(params.name or UID("ramp/"), function(self)
         local dtPort     = self:getInput("dt")
@@ -166,8 +173,8 @@ function RampNode:new(params)
 
         local diff = target - current
         local step = rate * dt
-        if math.abs(diff) <= 0.001 then
-            current = target
+        if fresh then
+            current, fresh = target, false
         elseif diff > 0 then
             current = math.min(current + step, target)
         else
@@ -176,6 +183,7 @@ function RampNode:new(params)
 
         outPort:setValue(current)
     end)
+    node:setRestartFunction(function() fresh = true end)
 
     node:addInput("dt")
     node:addInput("target")
@@ -197,20 +205,19 @@ function RampNode:new(params)
 end
 
 -- ============================================================
--- DelayNode — circular buffer, delays signal by delay_time seconds
+-- DelayNode — delays signal by delay_time seconds, one minute at most
 -- Ports: dt(in), in(in), delay_time(in), out(out)
--- Max buffer: 600 entries (~10s at 60fps)
 -- ============================================================
 
 DelayNode = {}
-local DELAY_MAX_BUFFER = 600
+local DELAY_LONGEST = 60.0      -- secondes gardées, quel que soit le nombre d'images par seconde
 
 function DelayNode:new(params)
     params = params or {}
     local delay_default = params.delay_time or 0.0
 
-    local buffer = {}    -- ring buffer: {value, timestamp}
-    local time_acc = 0.0
+    local times, values = {}, {}              -- ce qui a été reçu, du rang `first` au rang `last`
+    local first, last, at, now = 1, 0, 0, 0.0 -- `at` : la valeur rendue, la plus récente qui soit assez ancienne
 
     local node = bbfx.LuaAnimationNode(params.name or UID("delay/"), function(self)
         local dtPort    = self:getInput("dt")
@@ -223,29 +230,23 @@ function DelayNode:new(params)
         local val        = inPort:getValue()
         local delay_time = dPort:getValue()
 
-        time_acc = time_acc + dt
+        now = now + dt
+        if last < first or dt > 0.0 then last = last + 1 end      -- en pause, la dernière valeur est remplacée
+        times[last], values[last] = now, val
 
-        -- Push new sample
-        buffer[#buffer + 1] = {v = val, t = time_acc}
-
-        -- Evict oldest entries beyond buffer capacity
-        while #buffer > DELAY_MAX_BUFFER do
-            table.remove(buffer, 1)
+        -- La plus récente des valeurs trop vieilles reste : c'est elle qu'un retard d'une minute demande.
+        while first < last and times[first + 1] <= now - DELAY_LONGEST do
+            times[first], values[first] = nil, nil
+            first = first + 1
         end
 
-        -- Find oldest sample that is >= delay_time old
-        local target_t = time_acc - delay_time
-        local out_val = 0.0
-        for i = 1, #buffer do
-            if buffer[i].t <= target_t then
-                out_val = buffer[i].v
-            else
-                break
-            end
-        end
-
-        outPort:setValue(out_val)
+        local wanted = now - math.max(0.0, math.min(delay_time, DELAY_LONGEST))
+        at = math.max(at, first - 1)
+        while at < last and times[at + 1] <= wanted do at = at + 1 end
+        while at >= first and times[at] > wanted do at = at - 1 end
+        outPort:setValue(at >= first and values[at] or 0.0)
     end)
+    node:setRestartFunction(function() times, values, first, last, at, now = {}, {}, 1, 0, 0, 0.0 end)
 
     node:addInput("dt")
     node:addInput("in")
@@ -297,13 +298,14 @@ function EnvelopeFollowerNode:new(params)
             local rate = 1.0 / attack
             current = math.min(current + rate * dt, trigger)
         else
-            -- Release phase: fall toward 0
+            -- Release phase: fall toward the signal, never below it
             local rate = 1.0 / release
-            current = math.max(current - rate * dt, 0.0)
+            current = math.max(current - rate * dt, trigger, 0.0)
         end
 
         outPort:setValue(current)
     end)
+    node:setRestartFunction(function() current = 0.0 end)
 
     node:addInput("dt")
     node:addInput("in")

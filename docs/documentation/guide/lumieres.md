@@ -2,6 +2,20 @@
 
 Une lampe donne du relief aux objets. Plusieurs lampes qui bougent en musique font déjà un spectacle.
 
+## Choisir sa lumière
+
+BBFx a trois nœuds pour éclairer. Ils vont ensemble dans une même scène.
+
+| Nœud | Choisis-le pour |
+|---|---|
+| **Lumière** | Éclairer un objet, simplement. La lampe elle-même ne se voit pas. Une seule par nœud. |
+| **Rampe de lampes** | Des faisceaux qui balaient, vite réglés. On voit les points lumineux, pas le corps des lampes. Seize au plus. |
+| **Appareils de lumière** | De vraies lampes de scène : lyres, tubes, panneaux, avec leur corps, leurs gobos, leurs motifs. Jusqu'à 128 par nœud. Ce sont les seules qui peuvent conduire de vraies lampes. |
+
+Cette page parle des deux premiers. Pour le troisième, voir [la lumière de scène](lumiere-scene.md).
+
+**Lumière** et **Rampe de lampes** marchent aussi en rendu classique, sans les faisceaux. Pour éclairer toute la scène d'un coup, prends plutôt [un lieu](rendu.md#éclairer-avec-un-lieu).
+
 ## Une lampe
 
 Crée un nœud **Lumière** : la lampe arrive en haut à droite, devant l'objet, et vise le centre de la scène. Puis choisis sa **Sorte de lampe** :
@@ -57,7 +71,7 @@ Relie un objet à **Cible**, et toutes les lampes le visent.
 
 Pour un éclair à chaque caisse claire, relie la sortie **Snare** d'un nœud [Musique](musique.md#relier-la-musique-au-graphe) à un nœud **Conversion de plage**, puis à **Puissance**.
 
-> Envie d'aller vite ? La famille **Lumière** de la [galerie](../demarrer/galerie.md) a six montages prêts : `Laser Fan`, `Concert Rig`, `Searchlights`…
+> Envie d'aller vite ? La famille **Lumière** de la [galerie](../demarrer/galerie.md) a vingt et un montages prêts. `Laser Fan`, `Concert Rig` et `Searchlights` emploient une rampe ; quinze autres, des [appareils](lumiere-scene.md).
 
 ## Quand c'est trop sombre
 

@@ -49,6 +49,19 @@ function Chord:defState(index, note, start, duration, speed)
     table.insert(self.sequence[index][start], seq)
 end
 
+--- Passe à cet état dans `pos` temps : les notes allumées par cet accord s'éteignent, ce qui attendait est oublié.
+--- `send`, lui, ajoute un état à ceux qui jouent.
+function Chord:switch(index, sync, pos)
+    if not self.sequence[index] then
+        print("[chord] Warning: state " .. index .. " not defined")
+        return
+    end
+    for state in pairs(self.sequence) do
+        for note in pairs(self:getNotes(state)) do sync.sequencer:stopNote(note, pos or 0) end
+    end
+    self:send(index, sync, pos or 0)
+end
+
 -- Send a chord state to the sequencer
 -- @param index: state index
 -- @param sync: Sync object

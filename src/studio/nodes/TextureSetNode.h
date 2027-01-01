@@ -2,6 +2,8 @@
 
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
+#include "PictureFade.h"
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,7 @@ namespace bbfx {
 ///   - current_texture_a : nom de la texture A (= gray) courante
 ///   - current_texture_b : nom de la texture B (= color) courante
 ///   - current_factor   : valeur courante du factor
+///   - texture_out_a / texture_out_b : les deux images mêlées pendant un passage, vides sinon
 class TextureSetNode : public AnimationNode {
 public:
     struct Preset { std::string gray; std::string color; float factor; };
@@ -37,6 +40,9 @@ public:
     ~TextureSetNode() override = default;
 
     void update() override;
+    void holdCount() override;
+    void giveCountBack() override;
+    void cleanup() override { mFadeA.release(); mFadeB.release(); }
     std::string getTypeName() const override { return "TextureSetNode"; }
 
     // Accesseurs pour les tests (TSET-001..006)
@@ -55,11 +61,15 @@ public:
 
 private:
     ParamSpec mSpec;
+    PictureFade mFadeA, mFadeB;
+    std::string mNextA, mNextB;         // les images d'après, dès qu'elles sont lues
     std::vector<Preset> mPresets;
     int  mCurrentIndex = 0;
     int  mNextIndex = 0;
     float mTransitionProgress = 0.0f;
     float mTransitionTime = 1.0f;
+    struct Held { int current, next; float progress; };
+    std::optional<Held> mHeld;          // où en est le direct, pendant un export
 
     // Edge detect
     bool mPrevNextState = false;

@@ -2,10 +2,13 @@
 
 #include "../core/PortRef.h"
 #include <nlohmann/json.hpp>
+#include <functional>
 #include <string>
 #include <vector>
 
 namespace bbfx {
+
+struct MidiMessage;
 
 /// Centralised store + applicator for "Learn" bindings (MIDI / Gamepad /
 /// Keyboard) targeting any DAG port. Designed to live above the per-input
@@ -32,6 +35,12 @@ public:
         float       offset     = 0.0f;
         bool        invert     = false;
         float       lastValue  = 0.0f;      ///< dernière position connue de la commande (non enregistrée)
+        int         channel    = 0;         ///< 1 à 16 ; 0 : n'importe lequel (liaisons d'avant la 3.9)
+        int         deviceId   = -1;        ///< -1 : n'importe lequel
+        bool        released   = false;     ///< relâchée dans l'image de l'appui : le retour attend la suivante (non enregistré)
+
+        /// Cette commande MIDI est la sienne.
+        bool hears(const MidiMessage& message) const;
     };
 
     static LearnBindingManager& instance();
@@ -43,9 +52,13 @@ public:
     void addBinding(const Binding& b);
     bool removeBindingAt(size_t index);
     void clearAll();
+    /// Fait ce geste sur les liaisons, en une étape que Ctrl+Z défait.
+    void change(const std::string& title, const std::function<void()>& gesture);
     size_t bindingCount() const { return mBindings.size(); }
     const Binding& getBinding(size_t i) const { return mBindings.at(i); }
     Binding& getBindingMut(size_t i) { return mBindings.at(i); }
+    const std::vector<Binding>& getBindings() const { return mBindings; }
+    std::vector<Binding>& getBindings() { return mBindings; }
 
     // Apply a raw input value to the matching binding, computing the final
     // remapped value (scale + offset + invert) ready to be pushed onto a port.
@@ -57,7 +70,7 @@ public:
 
     // Enregistré dans le projet, sous extra.learnBindings.
     nlohmann::json toJson() const;
-    void fromJson(const nlohmann::json& j);
+    void fromJson(const nlohmann::json& j, std::vector<std::string>* problems = nullptr);
 
 private:
     std::vector<Binding> mBindings;

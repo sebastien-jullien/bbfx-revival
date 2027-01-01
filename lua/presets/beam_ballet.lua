@@ -1,0 +1,15 @@
+-- Deux rangs de lyres, au pont et au sol, dessinent des cercles en canon : leurs faisceaux se cherchent et se quittent.
+local fx = require("show").new("Beam Ballet", { about = "Two rows of moving heads, above and below, draw the same circles one after the other, like dancers in canon" })
+fx:knobs { { "Size", 0.6 }, { "Speed", 0.4 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.3, snare_fall = 0.3 })
+fx:add("TrussNode", "bridge", { shape = "bridge", section = "triangle", roll = 180, length = 9, finish = "black", position = { 0, 71.7, -64 } })
+fx:add("FixtureNode", "high", { profile = "bbfx/beam-head", count = 12, layout = "line", facing = "down", position = { 0, 68, -64 }, spacing = 0.72, zoom = 0, figure = "circle", spread = 1, tilt = 26, air = 4 })
+fx:add("FixtureNode", "low", { profile = "bbfx/beam-head", count = 12, layout = "line", facing = "up", position = { 0, -23.6, -64 }, spacing = 0.72, zoom = 0, figure = "circle", spread = 1, phase = 0.5, tilt = 26, air = 4 })
+fx:hit("music.kick", "controls.kick", "high.dimmer", 0.6, 0.4)
+fx:hit("music.snare", "controls.kick", "low.dimmer", 0.6, 0.4)
+fx:drive("controls.size", "high.figure_size", 36)
+fx:drive("controls.size", "low.figure_size", 36)
+fx:drive("controls.speed", "high.speed", 0.3)
+fx:drive("controls.speed", "low.speed", 0.3)
+fx:colors({ "ice", "violet", "sunset", "gold" }, { main = { "high.color" }, accent = { "low.color" } })
+return fx:pack("Light", { "light", "beams", "moving head", "dance", "concert" })

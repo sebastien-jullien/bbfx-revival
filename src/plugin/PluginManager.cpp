@@ -5,13 +5,18 @@
 #include <fstream>
 #include <iostream>
 #include <sstream>
+#include <utility>
 
 #include <sol/sol.hpp>
 
 #include <OgreResourceGroupManager.h>
+#include <OgreIteratorWrapper.h>
+#include <OgreParticleSystemManager.h>
+#include <OgreTextureManager.h>
 
 #include "plugin/InspectorWidgetRegistry.h"
 #include "plugin/PluginErrorLog.h"
+#include "plugin/PluginHotReloader.h"
 #include "plugin/PluginNode.h"
 #include "plugin/PluginRegistry.h"
 #include "plugin/PluginSandbox.h"
@@ -66,6 +71,31 @@ bool isRunning(const PluginInfo& info) {
     return info.state == PluginState::LOADED || info.state == PluginState::ENABLED;
 }
 
+/// Retire d'OGRE tout ce que ce plugin y a mis. Les modèles de particules ne partent pas avec leur groupe, ni les images
+/// rangées sous le nom du plugin ; `pictures` faux les garde : rechargé, il relit la même texture, et ce qui la montre suit.
+void dropResources(const PluginInfo& info, bool pictures) {
+    auto* groups = Ogre::ResourceGroupManager::getSingletonPtr();
+    if (!groups || !groups->resourceGroupExists(info.resourceGroupName)) return;
+    try {
+        if (auto* particles = Ogre::ParticleSystemManager::getSingletonPtr()) particles->removeTemplatesByResourceGroup(info.resourceGroupName);
+        if (auto* textures = Ogre::TextureManager::getSingletonPtr(); textures && pictures) {
+            std::vector<Ogre::ResourcePtr> own;
+            for (const auto& [handle, texture] : textures->getResourceIterator())
+                if (texture->getName().starts_with(info.id + "/")) own.push_back(texture);
+            for (const auto& texture : own) textures->remove(texture);
+        }
+        groups->destroyResourceGroup(info.resourceGroupName);
+    } catch (const std::exception& e) {
+        std::cerr << "[PluginManager] " << info.id << ": destroyResourceGroup: " << e.what() << std::endl;
+    }
+}
+
+/// Vide le bac à sable : ses gardes (`load`, `require`…) le tiennent dans le registre de Lua, que le ramasse-miettes ne suit pas.
+void emptySandbox(PluginInfo& info) {
+    if (info.sandbox.valid()) info.sandbox.clear();
+    info.sandbox = {};
+}
+
 } // namespace
 
 void PluginManager::scanDirectories() {
@@ -82,18 +112,41 @@ void PluginManager::scanDirectories() {
     scanSingleDirectory(userDir, /*isBuiltin=*/false);
     scanSingleDirectory(bundledDir, /*isBuiltin=*/true);
 
-    std::vector<std::string> restart;
+    std::vector<PluginInfo*> gone;
     for (auto& [id, old] : previous) {
-        if (!isRunning(old) && old.state != PluginState::DISABLED) continue;
         const auto found = mPlugins.find(id);
-        if (found != mPlugins.end() && found->second.directoryPath == old.directoryPath) {
+        const bool kept = isRunning(old) || old.state == PluginState::DISABLED || (old.state == PluginState::FAILED && old.ran);
+        if (found == mPlugins.end() || found->second.directoryPath != old.directoryPath) {
+            gone.push_back(&old);
+        } else if (kept) {
+            // Éteint ou en erreur : son état reste, son manifeste est celui d'aujourd'hui.
+            if (!isRunning(old)) old.manifest = std::move(found->second.manifest);
             found->second = std::move(old);
-            continue;
         }
-        // Son dossier est parti, ou une version installée prend la place du plugin livré.
-        if (old.state == PluginState::ENABLED && found != mPlugins.end()) restart.push_back(id);
-        dropSandbox(old);
     }
+    if (gone.empty()) return;
+    // Son dossier est parti, ou une version installée prend la place du plugin livré. Ceux qui s'en servent s'arrêtent
+    // avec lui et repartent avec la nouvelle version.
+    std::vector<std::string> restart;
+    ++mReloading;
+    for (const auto* old : gone) {
+        if (old->state == PluginState::ENABLED && mPlugins.contains(old->id)) restart.push_back(old->id);
+        for (const auto& user : runningUsersOf(old->id)) {
+            restart.push_back(user);
+            disable(user);
+        }
+    }
+    --mReloading;
+    for (auto* old : gone) {
+        if (old->state == PluginState::ENABLED && old->onDisable.valid())
+            if (const auto done = old->onDisable(); !done.valid()) {
+                const sol::error error = done;
+                std::cerr << "[PluginManager] " << old->id << ": onDisable error: " << error.what() << std::endl;
+            }
+        dropSandbox(*old);
+        dropResources(*old, /*pictures=*/true);
+    }
+    ResourceEnumerator::invalidateCache();
     for (const auto& id : restart) enable(id, /*restored=*/true);
 }
 
@@ -124,7 +177,9 @@ std::optional<PluginInfo> PluginManager::readPlugin(const fs::path& dir, bool is
     info.manifest = std::move(*manifest);
     info.isBuiltin = isBuiltin;
     info.resourceGroupName = "Plugin_" + info.id;
-    info.installedAt = std::chrono::system_clock::now();
+    // La date du dossier : il est écrit à l'installation.
+    if (const auto written = fs::last_write_time(dir, ec); !ec)
+        info.installedAt = std::chrono::system_clock::now() + std::chrono::duration_cast<std::chrono::system_clock::duration>(written - fs::file_time_type::clock::now());
 
     const PluginValidator::Result res = PluginValidator::validate(info.directoryPath, info.manifest);
     info.state = res.ok ? PluginState::VALIDATED : PluginState::FAILED;
@@ -140,8 +195,10 @@ void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
 
     for (const auto& entry : entriesOf(dir)) {
         if (!entry.is_directory()) continue;
-        // Export en cours ou interrompu.
-        if (entry.path().filename().string().starts_with('.')) continue;
+        // Export ou installation en cours ou interrompus ; reste d'une désinstallation.
+        const auto name = entry.path().filename().string();
+        if (!isBuiltin && name.starts_with(".removed-")) fs::remove_all(entry.path(), ec);
+        if (name.starts_with('.')) continue;
         auto info = readPlugin(entry.path(), isBuiltin);
         if (!info) continue;
         // If we already saw this id from user dir, prefer the user version
@@ -153,16 +210,18 @@ void PluginManager::scanSingleDirectory(const fs::path& dir, bool isBuiltin) {
 }
 
 bool PluginManager::refresh(PluginInfo& info) {
-    tearDownRegistrations(info);
+    dropSandbox(info);
     auto fresh = readPlugin(info.directoryPath, info.isBuiltin);
     if (!fresh || fresh->id != info.id) {
         info.lastError = tr("its folder or its manifest can no longer be read");
         info.state = PluginState::FAILED;
-        return false;
+    } else {
+        fresh->installedAt = info.installedAt;
+        info = std::move(*fresh);
     }
-    fresh->installedAt = info.installedAt;
-    info = std::move(*fresh);
-    return info.state == PluginState::VALIDATED;
+    if (info.state == PluginState::VALIDATED) return true;
+    PluginErrorLog::instance().push(info.id, PluginErrorLog::Severity::Error, info.lastError, "validation");
+    return false;
 }
 
 std::vector<std::string> PluginManager::listPlugins() const {
@@ -206,7 +265,8 @@ void PluginManager::releaseLua() {
 void PluginManager::tearDownRegistrations(PluginInfo& info, const std::string& reason) {
     // Remove every NodeTypeRegistry entry that was contributed by this plugin
     // before the sandbox is destroyed — otherwise the factory would still
-    // hold a sol::function pointing at a dead environment.
+    // hold a function pointing at a dead environment.
+    if (const auto release = std::exchange(info.release, {}); release.valid()) release();
     PluginNode::stop(info.id, reason.empty() ? std::string(tr("its plugin is disabled")) : reason);
     Language::instance().remove("plugin " + info.id);
     NodeTypeRegistry::instance().unregisterByPlugin(info.id);
@@ -230,7 +290,7 @@ void PluginManager::dropSandbox(PluginInfo& info) {
     }
     tearDownRegistrations(info);
     info.onEnable = info.onDisable = info.onUnload = {};
-    info.sandbox = {};
+    emptySandbox(info);
 }
 
 bool PluginManager::fail(PluginInfo& info, const std::string& error, const char* where) {
@@ -251,7 +311,7 @@ std::optional<sol::table> PluginManager::preset(const std::string& fullId) const
     const auto* info = getPlugin(PluginRegistry::instance().ownerOfPreset(fullId));
     if (!info) return std::nullopt;
     const auto it = info->presets.find(fullId);
-    return it == info->presets.end() ? std::nullopt : std::optional<sol::table>(it->second);
+    return it == info->presets.end() ? std::nullopt : std::optional<sol::table>(sol::table(it->second));
 }
 
 bool PluginManager::load(const std::string& id) {
@@ -264,12 +324,10 @@ bool PluginManager::load(const std::string& id) {
     if (info->state == PluginState::LOADED || info->state == PluginState::ENABLED) {
         return true;  // already loaded
     }
-    if (info->state != PluginState::VALIDATED && info->state != PluginState::DISABLED &&
-        info->state != PluginState::UNLOADED) {
-        std::cerr << "[PluginManager] load refused for " << id << ", state " << toString(info->state) << std::endl;
-        return false;
-    }
+    // Rien ne démarre sans que son dossier vienne d'être contrôlé.
+    if (info->state != PluginState::VALIDATED && !refresh(*info)) return false;
     dropSandbox(*info);
+    info->ran = true;
     info->lastError.clear();
     info->state = PluginState::DISCOVERED;  // reset intermediate
 
@@ -324,7 +382,6 @@ bool PluginManager::load(const std::string& id) {
     }
 
     info->state = PluginState::LOADED;
-    info->lastUsedAt = std::chrono::system_clock::now();
     // New shaders/textures/materials/particles declared by init.lua become
     // visible in the AssetBrowser/Inspector dropdowns after this.
     ResourceEnumerator::invalidateCache();
@@ -336,7 +393,9 @@ bool PluginManager::enable(const std::string& id, bool restored) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
     if (info->state == PluginState::ENABLED) return true;
-    if (info->state == PluginState::FAILED && !refresh(*info)) return false;
+    // Arrêté, il a pu être réécrit : ses droits et ses besoins se lisent dans son dossier, pas en mémoire. Une seule fois :
+    // deux plugins peuvent avoir besoin l'un de l'autre.
+    if (!isRunning(*info) && !mStarting.contains(id) && !refresh(*info)) return false;
     if (!startNeeded(*info)) return false;
     if (info->state == PluginState::ENABLED) return true;     // deux plugins qui ont besoin l'un de l'autre
     if (info->state != PluginState::LOADED && !load(id)) return false;
@@ -356,7 +415,6 @@ bool PluginManager::enable(const std::string& id, bool restored) {
     }
     info->state = PluginState::ENABLED;
     Language::instance().add("plugin " + id, info->directoryPath / "lang");     // un fichier par langue, comme resources/lang
-    info->lastUsedAt = std::chrono::system_clock::now();
     persistEnabled(id, true);
     std::cout << "[PluginManager] " << id << " ENABLED" << std::endl;
     if (mOnEnabled) mOnEnabled(id);
@@ -394,12 +452,15 @@ std::vector<std::string> PluginManager::runningUsersOf(const std::string& id) co
 bool PluginManager::disable(const std::string& id) {
     PluginInfo* info = getPluginMutable(id);
     if (!info) return false;
-    if (info->state == PluginState::DISABLED) return true;
-    if (info->state == PluginState::FAILED) {   // déjà arrêté : ne plus l'essayer au lancement
+    if (!mReloading) {      // éteint à la main : il ne se rallume plus tout seul, ni ceux qui attendaient son retour
+        for (auto& [other, users] : mWaiting) users.erase(id);
+        for (const auto& user : std::exchange(mWaiting[id], {})) persistEnabled(user, false);
+    }
+    if (!isRunning(*info) && info->state != PluginState::DISABLED && info->state != PluginState::FAILED) return false;
+    if (!isRunning(*info)) {   // déjà arrêté : ne plus l'essayer au lancement
         persistEnabled(id, false);
         return true;
     }
-    if (!isRunning(*info)) return false;
     if (mStopping.insert(id).second) {
         for (const auto& user : runningUsersOf(id))
             if (!mStopping.contains(user)) disable(user);
@@ -427,16 +488,7 @@ bool PluginManager::unload(const std::string& id) {
     if (!info) return false;
     if (info->state == PluginState::ENABLED) disable(id);
     dropSandbox(*info);
-    if (auto* rgm = Ogre::ResourceGroupManager::getSingletonPtr();
-        rgm && rgm->resourceGroupExists(info->resourceGroupName)) {
-        try {
-            rgm->destroyResourceGroup(info->resourceGroupName);
-        } catch (const std::exception& e) {
-            std::cerr << "[PluginManager] unload " << id
-                      << ": destroyResourceGroup: " << e.what() << std::endl;
-        }
-    }
-
+    dropResources(*info, /*pictures=*/mReloading == 0);
     info->state = PluginState::UNLOADED;
     // Asset listings need to drop the plugin's shaders/textures/etc.
     ResourceEnumerator::invalidateCache();
@@ -447,15 +499,19 @@ bool PluginManager::unload(const std::string& id) {
 bool PluginManager::reload(const std::string& id, bool activate) {
     auto* info = getPluginMutable(id);
     if (!info) return false;
+    PluginHotReloader::instance().noteCurrent(id);      // avant la relecture : ce qui s'écrit pendant se verra encore
     const auto& wanted = SettingsManager::instance().get().enabledPlugins;
     const bool active = activate || info->state == PluginState::ENABLED
         || std::find(wanted.begin(), wanted.end(), id) != wanted.end();
     const auto before = enabledPlugins();
+    ++mReloading;
     unload(id);
+    --mReloading;
+    for (const auto& other : before)      // arrêtés avec lui : ils attendent qu'il reparte, même après une faute
+        if (const auto* user = getPlugin(other); other != id && user && !isRunning(*user)) mWaiting[id].insert(other);
     if (!refresh(*info)) return false;
     if (active && !enable(id, /*restored=*/true)) return false;
-    for (const auto& other : before)      // ceux qui en ont besoin s'étaient arrêtés avec lui
-        if (other != id) enable(other, /*restored=*/true);
+    for (const auto& other : std::exchange(mWaiting[id], {})) enable(other, /*restored=*/true);
     return true;
 }
 
@@ -466,23 +522,23 @@ bool PluginManager::uninstall(const std::string& id) {
         std::cerr << "[PluginManager] uninstall " << id << ": builtin plugins cannot be uninstalled" << std::endl;
         return false;
     }
-    // Unload first (idempotent if already disabled/unloaded).
-    if (info->state == PluginState::ENABLED || info->state == PluginState::LOADED) {
-        unload(id);
-    }
-    // Also scrub the persisted enabled list so a reinstall later does not
-    // auto-enable a stale entry.
-    persistEnabled(id, false);
-
+    unload(id);
+    // Déplacé d'un coup : un fichier encore ouvert empêche tout, et rien n'est à moitié effacé.
     std::error_code ec;
-    std::filesystem::remove_all(info->directoryPath, ec);
+    const auto away = info->directoryPath.parent_path() / (".removed-" + id);
+    fs::remove_all(away, ec);
+    fs::rename(info->directoryPath, away, ec);
     if (ec) {
-        std::cerr << "[PluginManager] uninstall " << id << ": remove_all failed: "
-                  << ec.message() << std::endl;
+        std::cerr << "[PluginManager] uninstall " << id << ": " << ec.message() << std::endl;
+        PluginErrorLog::instance().push(id, PluginErrorLog::Severity::Error, "uninstall: " + ec.message(), "uninstall");
         return false;
     }
-    mPlugins.erase(id);
+    // Réinstallé plus tard, il ne se rallume pas tout seul.
+    persistEnabled(id, false);
+    mWaiting.erase(id);
+    fs::remove_all(away, ec);
     std::cout << "[PluginManager] " << id << " UNINSTALLED" << std::endl;
+    scanDirectories();      // le plugin livré qu'il remplaçait revient
     return true;
 }
 
@@ -533,20 +589,25 @@ std::string PluginManager::installFromPath(const std::filesystem::path& src,
     const std::string id = manifestOpt->id;
 
     std::filesystem::path dest = getUserPluginsDir() / id;
+    if (const auto* known = getPlugin(id); known && !known->isBuiltin && std::filesystem::exists(known->directoryPath, ec))
+        dest = known->directoryPath;        // posé à la main dans un dossier d'un autre nom
     if (std::filesystem::exists(dest, ec)) {
         setErr(trWith("destination already exists: {} (uninstall first if you want to replace)", dest.string()));
         return {};
     }
 
-    // Best-effort copy of the tree. std::filesystem::copy with recursive.
+    // Il ne prend sa place qu'une fois copié en entier.
+    const auto draft = dest.parent_path() / ("." + id + ".new");
     try {
-        std::filesystem::create_directories(dest);
-        std::filesystem::copy(src, dest,
+        std::filesystem::remove_all(draft);
+        std::filesystem::create_directories(draft);
+        std::filesystem::copy(src, draft,
             std::filesystem::copy_options::recursive |
             std::filesystem::copy_options::copy_symlinks);
+        std::filesystem::rename(draft, dest);
     } catch (const std::exception& e) {
         setErr(trWith("copy failed: {}", e.what()));
-        std::filesystem::remove_all(dest, ec);
+        std::filesystem::remove_all(draft, ec);
         return {};
     }
 
@@ -650,6 +711,7 @@ void PluginManager::installFromUrl(const std::string& url,
 }
 
 void PluginManager::persistEnabled(const std::string& id, bool enabled) {
+    if (!enabled && mReloading) return;
     auto& s = SettingsManager::instance();
     auto settings = s.get();
     auto& list = settings.enabledPlugins;
@@ -675,7 +737,7 @@ void PluginManager::autoEnableFromSettings() {
                       << "' is in settings but not installed - skipped" << std::endl;
             continue;
         }
-        if (info->state != PluginState::VALIDATED) continue;
+        if (isRunning(*info)) continue;     // un plugin refusé est relu, et le refus écrit au journal
         if (!enable(id, /*restored=*/true)) {
             std::cerr << "[PluginManager] autoEnable: '" << id
                       << "' failed: " << info->lastError << std::endl;

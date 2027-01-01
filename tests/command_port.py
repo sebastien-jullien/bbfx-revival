@@ -2,6 +2,7 @@
 # Mêmes contrôles que command_port.ps1, pour Linux. Rend une ligne « PASS: … » ou « FAIL: … » par contrôle.
 import socket
 import subprocess
+import threading
 import time
 
 PORT = 33195
@@ -43,12 +44,13 @@ def run():
     def check(name, ok, detail=""):
         lines.append(f"PASS: {name}" if ok else f"FAIL: {name} — {detail}")
 
-    def ask(link, text):
+    def ask(link, text, seconds=20.0):
         send(link, text + "\n")
-        return receive(link)[0].strip()
+        return receive(link, seconds)[0].strip()
 
     first = connect()
-    answer = ask(first, "1+1")
+    # Le port s'ouvre avant la préparation du premier démarrage, plus longue quand d'autres essais tournent : la première réponse l'attend.
+    answer = ask(first, "1+1", 180.0)
     check("POR-001 connexion locale acceptée", answer == "--> 2", answer)
     # Lancé avec un lien bbfx:// : sa question se voit, la galerie ne la couvre pas.
     time.sleep(2)
@@ -102,6 +104,27 @@ def run():
     send(first, "('y'):rep(900000)\n")
     text = receive(first)[0]
     check("POR-009 longue réponse reçue en entier", len(text) == 900005, len(text))
+    half = connect()
+    send(half, "5+5\n")
+    half.shutdown(socket.SHUT_WR)
+    text = receive(half)[0].strip()
+    check("POR-011 un client qui a fini d'écrire lit encore sa réponse", text == "--> 10", text)
+    half.close()
+    time.sleep(0.3)
+    flood = connect()
+
+    def pour():
+        try:
+            flood.sendall(b"\n" * (1 << 25))
+        except OSError:
+            pass
+
+    threading.Thread(target=pour, daemon=True).start()
+    from_ = time.monotonic()
+    answer = ask(first, "6+6")
+    waited = time.monotonic() - from_
+    check("POR-012 un client qui n'arrête pas d'écrire ne retient pas les autres", answer == "--> 12" and waited < 2.0, f"{answer} en {waited:.1f} s")
+    flood.close()
     send(first, "dbg.quit(0)\n")
     first.close()
     return lines

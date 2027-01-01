@@ -7,7 +7,7 @@ Un nœud **Caméra en direct** met dans le show l'image d'une caméra branchée 
 ## Allumer la caméra
 
 1. Crée un nœud **Caméra en direct**.
-2. BBFx te demande ton accord. Clique sur **L'allumer**.
+2. Si le PC a une caméra, BBFx te demande ton accord. Clique sur **L'allumer**.
 3. Relie sa sortie **Texture prête** à un nœud **Image plein écran**, à un tunnel, à un essaim ou à un fluide.
 
 Tant que tu n'as pas dit oui, la caméra reste éteinte et un film joue à sa place. Ton oui est retenu pour ce projet, sur ce PC : un projet venu d'ailleurs te le demande toujours.
@@ -53,11 +53,11 @@ Si la caméra se débranche, sa dernière image reste. Rebranche-la : elle repar
 Un nœud **Silhouette** sépare une personne du décor. Il ne reconnaît pas les gens : il compare l'image à la scène vide.
 
 1. Relie la caméra à **Image à découper**.
-2. Sors du champ.
-3. Monte **Apprendre le fond** à 1 : BBFx attend le **Temps pour sortir du champ**, puis retient la scène vide.
+2. Monte **Apprendre le fond** à 1.
+3. Sors du champ. BBFx te laisse 3 secondes, réglées par **Temps pour sortir du champ**, puis retient la scène vide.
 4. Reviens : tu es seul à l'image.
 
-Pour que cela marche bien, la caméra ne doit pas bouger et la lumière doit rester la même. Si elle change, apprends le fond de nouveau.
+Pour que cela marche bien, la caméra ne doit pas bouger et la lumière doit rester la même. Si elle change, ramène **Apprendre le fond** à 0, puis recommence à l'étape 2.
 
 | Réglage | Effet |
 |---|---|

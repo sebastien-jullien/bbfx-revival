@@ -30,6 +30,10 @@ public:
     AnimationPort* linkOnly() { mLinkOnly = true; return this; }
     bool isLinkOnly() const { return mMultiLink || mLinkOnly; }
 
+    /// Entrée dont chaque nombre entier est un choix (forme d'onde) : un fondu passe de l'un à l'autre, jamais entre les deux.
+    void asChoice() { mChoice = true; }
+    bool isChoice() const { return mChoice; }
+
 protected:
     AnimationNode* mNode = nullptr;
     string mName;
@@ -39,6 +43,7 @@ protected:
     Ogre::Real mPassed = 0.0f;  ///< valeur déjà donnée au réglage du même nom (AnimationNode::settingsFollow)
     bool mMultiLink = false;
     bool mLinkOnly = false;
+    bool mChoice = false;
     bool mInput = false;        ///< entrée du nœud : un changement le réveille
 };
 

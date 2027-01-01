@@ -1,6 +1,6 @@
 # Tous les shows, scènes et effets
 
-La [galerie](../demarrer/galerie.md) contient **10 shows**, **35 scènes** et **68 effets**. Dans la galerie, laisse la souris sur une image : elle s'anime.
+La [galerie](../demarrer/galerie.md) contient **11 shows**, **50 scènes** et **83 effets**. Dans la galerie, laisse la souris sur une image : elle s'anime.
 
 Dans cette page : [les shows](#les-shows), [les scènes](#les-scènes), [les essaims](#les-essaims), [les particules](#les-particules), [la lumière](#la-lumière), [la vidéo](#la-vidéo), [les déformations](#les-déformations), [les formes sculptées](#les-formes-sculptées), [les rubans et les textes](#les-rubans-et-les-textes), [l'image entière](#limage-entière), [les tunnels](#les-tunnels), [les mondes sans fin](#les-mondes-sans-fin), [les fluides](#les-fluides), [les nuages de points](#les-nuages-de-points), [le graphisme](#le-graphisme), [la caméra en direct](#la-caméra-en-direct).
 
@@ -52,7 +52,7 @@ Breakbeat. La vidéo de 2006 revient : coupée, rayée, inversée à chaque coup
 
 House. De la matière vivante : du métal liquide, une fractale où l'on entre, de l'encre qui envahit l'eau.
 
-122 BPM, 60 mesures, soit 1 min 58. Ses parties : Goutte, Fusion, Traversée, Encre, Retour.
+122 BPM, 60 mesures, soit 1 min 58. Ses parties : Goutte, Fusion, Traversée, Dedans, Encre, Retour.
 
 ### Néon 2084
 
@@ -78,6 +78,14 @@ Hip-hop lent. Une goutte tombe sur une feuille : l'encre prend le rythme, dessin
 
 92 BPM, 48 mesures, soit 2 min 05. Ses parties : Papier, Taches, Affiches, Trame, Points, Lavis.
 
+### Lumière
+
+![lumiere](../images/galerie/lumiere.webp)
+
+Néo-soul et électro. Un plateau de concert accroché dans le noir : la lumière de scène le découvre, un étage après l'autre, puis s'en va comme elle est venue, par un filament. Panneaux ELIDY, tubes, lyres et blinders.
+
+98 BPM, 88 mesures, soit 3 min 36. Ses parties : Filament, Seul, Trio, Colonnes, Losanges, Montée, Plein feu, Braise.
+
 ### Régie
 
 ![regie](../images/galerie/regie.webp)
@@ -92,15 +100,21 @@ Chaque scène a les mêmes [huit commandes](../guide/scenes-partition.md#les-hui
 
 | Image | Scène | Description | Densité | Déformation | Surprise |
 |---|---|---|---|---|---|
+| ![amber_columns](../images/galerie/amber_columns.webp) | **Amber Columns** | Huit panneaux de LED à plat au-dessus d'un groupe : des colonnes de lumière ambrée tombent dans la brume. | lumière plus large sur les panneaux | chaque paire de panneaux prend sa propre hauteur | éclat de tous les panneaux sur la caisse claire |
 | ![aurora_field](../images/galerie/aurora_field.webp) | **Aurora Field** | Des voiles de lumière ondulent au-dessus d'un lac noir. | largeur des voiles | voiles plus écartés et plus longs | éclair des voiles sur la caisse claire |
+| ![backlit_diamonds](../images/galerie/backlit_diamonds.webp) | **Backlit Diamonds** | Des losanges de lumière font face au public, dont les ombres se découpent dans la brume. | dessins plus larges sur les losanges | losanges des côtés qui tournent | éclat de tous les panneaux sur la caisse claire |
+| ![beam_cathedral](../images/galerie/beam_cathedral.webp) | **Beam Cathedral** | Soixante lyres dessinent les piliers et les voûtes d'une cathédrale qui n'existe pas. | nombre de travées allumées | voûtes plus écartées, toit plus ouvert | éclat et toit grand ouvert sur la caisse claire |
 | ![black_and_white](../images/galerie/black_and_white.webp) | **Black and White** | De grandes formes noires et blanches qui n'existent que l'une par l'autre. | nombre de formes et de rayures | la statue se tord, les rayures ondulent | noir et blanc échangés sur la grosse caisse, nouveau dessin sur la caisse claire |
 | ![black_sun](../images/galerie/black_sun.webp) | **Black Sun** | Un astre noir se hérisse avec la batterie, dans une couronne de rubans. | rubans plus opaques | pointes plus longues | éclair des rubans sur la caisse claire |
 | ![clockwork](../images/galerie/clockwork.webp) | **Clockwork** | Des roues de cuivre s'engrènent et tournent sur le temps. | nombre de roues | roues en désordre | roues projetées par la caisse claire |
+| ![crossing_corridor](../images/galerie/crossing_corridor.webp) | **Crossing Corridor** | Vingt-quatre croix de lumière l'une derrière l'autre : une seule vue de face, un couloir entier vu d'un pas de côté. | nombre de croix qui avancent | croix qui tournent, chacune un peu plus que la précédente | la lumière repart vers le fond |
 | ![crossroads](../images/galerie/crossroads.webp) | **Crossroads** | Des galeries la nuit : à chaque carrefour, la musique choisit le chemin. | carrefours plus rapprochés | la galerie change de forme et se resserre | onde sur la caisse claire |
 | ![crowd_in_dots](../images/galerie/crowd_in_dots.webp) | **Crowd in Dots** | La salle, vue par la caméra, devient un relief de points. Sans caméra, un danseur prend sa place. | points plus gros | relief plus profond, points plus libres | souffle sur la caisse claire |
 | ![crystal_cave](../images/galerie/crystal_cave.webp) | **Crystal Cave** | Un couloir sans fin de cristaux lumineux. | nombre de cristaux | cristaux en désordre | cristaux projetés par la caisse claire |
+| ![dancer_on_light](../images/galerie/dancer_on_light.webp) | **Dancer on Light** | Une danseuse tourne sur un sol de lumière, dans la colonne qui monte autour d'elle. | cercle de lumière plus large | le cercle s'ouvre en pétales | éclat du sol sur la caisse claire |
 | ![deep_shoal](../images/galerie/deep_shoal.webp) | **Deep Shoal** | Trois cent mille lumières nagent comme un banc de poissons. | lumières plus opaques | courants plus forts | éclatement sur la grosse caisse |
 | ![dune_sea](../images/galerie/dune_sea.webp) | **Dune Sea** | Des dunes roulent comme des vagues sous un grand ciel du soir. | sable qui s'envole, rides plus fines | dunes plus hautes | dunes soulevées par la grosse caisse |
+| ![festival_night](../images/galerie/festival_night.webp) | **Festival Night** | La grande scène vue du public : ponts, lyres, lampes de couleur et blinders. | nombre de lampes allumées | faisceaux plus ouverts et plus agités | blinders sur la caisse claire |
 | ![film_descent](../images/galerie/film_descent.webp) | **Film Descent** | Une vidéo descend les parois d'un tunnel qui se divise sans cesse. | nombre de dalles sur les parois | tunnel tordu, qui ondule et change de forme | saut dans la vidéo et étranglement sur la caisse claire |
 | ![fire_bull](../images/galerie/fire_bull.webp) | **Fire Bull** | Une tête de taureau forgée dans une tempête de braises. | braises plus opaques | la tête frappe, les braises tourbillonnent | éclatement des braises sur la grosse caisse |
 | ![fractal_canyon](../images/galerie/fractal_canyon.webp) | **Fractal Canyon** | Un canyon d'or qui se replie sur lui-même, jusqu'à la plus petite pierre. | finesse des parois | plis du canyon | parois soulevées par la grosse caisse |
@@ -111,21 +125,30 @@ Chaque scène a les mêmes [huit commandes](../guide/scenes-partition.md#les-hui
 | ![gold_rain](../images/galerie/gold_rain.webp) | **Gold Rain** | Un lion d'or sous une pluie de pierres taillées et d'étincelles. | nombre de pierres | le lion gonfle | pierres projetées par la grosse caisse |
 | ![ink_on_paper](../images/galerie/ink_on_paper.webp) | **Ink on Paper** | De l'encre noire et rouge éclate et s'enroule sur des feuilles blanches. | plus d'encre, qui reste plus longtemps | feuilles soulevées par la musique | feuille essuyée sur la caisse claire |
 | ![laser_nave](../images/galerie/laser_nave.webp) | **Laser Nave** | Des rayons fins balaient une nef de pierre. | longueur des rayons | éventail plus ouvert | second éventail sur la caisse claire |
+| ![light_rose](../images/galerie/light_rose.webp) | **Light Rose** | Trois couronnes de barres derrière un guitariste : le spectre de la musique y pousse en rayons. | pétales de lumière plus nombreux et plus forts | les barres pivotent : rayons, spirale, puis cercles | la rosace ouvre un œil |
 | ![liquid_chrome](../images/galerie/liquid_chrome.webp) | **Liquid Chrome** | Des gouttes de chrome se fondent l'une dans l'autre au-dessus d'un miroir. | nombre de gouttes | gouttes plus fondues | gouttes rassemblées par la grosse caisse |
+| ![lit_path](../images/galerie/lit_path.webp) | **Lit Path** | Un homme marche sur un sol de lumière : les dalles s'allument sous ses pas, le mur écrit un mot. | dalles qui restent allumées plus longtemps | tache plus large sous les pas | lettres qui sautent sur la caisse claire |
 | ![living_cube](../images/galerie/living_cube.webp) | **Living Cube** | Un cube dans le noir : derrière chaque face, une pièce où il se passe quelque chose. | étincelles plus opaques, dessins plus serrés | pièces plus profondes | images qui changent de face sur la caisse claire |
 | ![mandala_machine](../images/galerie/mandala_machine.webp) | **Mandala Machine** | Un bijou tourne, replié en mandala. | nombre de parts du mandala | le bijou change de forme | éclatement sur la grosse caisse |
 | ![marble_hall](../images/galerie/marble_hall.webp) | **Marble Hall** | Une reine de pierre entre des piliers, tordue par la musique. | brume au sol | la statue se tord | torsion par la caisse claire |
+| ![nested_frames](../images/galerie/nested_frames.webp) | **Nested Frames** | Cinq cadres de lumière l'un dans l'autre, qui forment un entonnoir, un plateau ou une pyramide. | plus d'ondes et de balayages | cadres plus inclinés | cadres qui descendent, et passage au rouge |
 | ![night_city](../images/galerie/night_city.webp) | **Night City** | Une ville la nuit, dont chaque tour joue sa note. | largeur des tours | tours en désordre | fenêtres plus vives sur la caisse claire |
 | ![oil_and_light](../images/galerie/oil_and_light.webp) | **Oil and Light** | Une nappe d'huile irisée, vue de tout près. | plus d'huile, qui reste plus longtemps | la nappe ondule, les gouttes gonflent | nappe essuyée sur la caisse claire |
 | ![poster_machine](../images/galerie/poster_machine.webp) | **Poster Machine** | Une affiche par mesure : des mots, des formes plates, trois couleurs. | formes plus nombreuses et plus petites | l'affiche ondule et se bombe | nouvelle affiche et nouveau mot sur la caisse claire |
+| ![rain_ceiling](../images/galerie/rain_ceiling.webp) | **Rain Ceiling** | Un plafond de tubes suspendus, vu d'en dessous, où la lumière tombe goutte à goutte. | nombre de gouttes | une partie des tubes descend | un trou noir s'ouvre au milieu, plus grand sur la caisse claire |
 | ![smoke_dancer](../images/galerie/smoke_dancer.webp) | **Smoke Dancer** | Une silhouette de fumée danse dans le noir. Avec la caméra, c'est toi. | fumée qui reste plus longtemps, étincelles plus opaques | tourbillons plus forts | la silhouette part en fumée sur la caisse claire |
 | ![stage_set](../images/galerie/stage_set.webp) | **Stage Set** | Un fond de scène en grands panneaux s'ouvre sur la lumière, puis se referme. | panneaux plus larges | chaque panneau tourne à son tour | panneaux écartés par la caisse claire |
 | ![stairwell](../images/galerie/stairwell.webp) | **Stairwell** | Des escaliers sans haut ni bas, dans une lumière de matin. | plus de marches et de détails | escaliers courbés, qui changent de plan | escaliers secoués par la grosse caisse |
 | ![steel_ocean](../images/galerie/steel_ocean.webp) | **Steel Ocean** | Dix mille colonnes d'acier roulent comme la mer et jouent le morceau. | largeur des colonnes | houle plus haute | colonnes projetées par la grosse caisse |
+| ![strip_arcs](../images/galerie/strip_arcs.webp) | **Strip Arcs** | Sur trois ponts cintrés, quatre-vingt-dix barres dessinent des rideaux qui s'ouvrent et se ferment. | ondes plus larges | rideaux plus ouverts | éclat sur la caisse claire |
 | ![television_wall](../images/galerie/television_wall.webp) | **Television Wall** | Un mur courbe d'écrans se partage une vidéo ; un petit poste la joue aussi. | nombre d'écrans | écrans en désordre | saut dans la vidéo sur la caisse claire |
+| ![the_cage](../images/galerie/the_cage.webp) | **The Cage** | Une danseuse au milieu de quarante barres de lumière qui tournent autour d'elle. | lumière plus large qui fait le tour | barres qui pivotent | la porte de la cage se lève |
+| ![the_twist](../images/galerie/the_twist.webp) | **The Twist** | Quarante-huit barres décalées sur un même axe : une hélice qui s'enroule et se déroule. | nombre de vagues de lumière | hélice plus enroulée | toutes les barres se remettent à plat |
+| ![trio_in_haze](../images/galerie/trio_in_haze.webp) | **Trio in Haze** | Trois musiciens dans le noir, et deux panneaux chauds derrière eux. | soleil plus large, étincelles plus nombreuses | panneaux qui se relèvent | éclat sur la caisse claire |
 | ![video_temple](../images/galerie/video_temple.webp) | **Video Temple** | Une rosace faite de vidéo éclaire une nef. | poussière plus grosse et plus opaque | la rosace ondule, la poussière s'agite | saut dans la vidéo sur la caisse claire |
+| ![warehouse](../images/galerie/warehouse.webp) | **Warehouse** | Un long hangar vu du public : la lumière part du fond et file vers toi. | courses plus nombreuses et plus longues | nacelles qui descendent du toit | tout s'éteint, sauf la première nacelle |
 | ![white_corridor](../images/galerie/white_corridor.webp) | **White Corridor** | Un couloir blanc et propre, coupé de lignes de couleur. | nombre de lignes | couloir tordu, qui change de forme | étranglement sur la caisse claire |
-| ![windy_flags](../images/galerie/windy_flags.webp) | **Windy Flags** | Des rangées de drapeaux se partagent une image et se retournent avec la musique. | nombre de drapeaux | drapeaux plus agités | drapeaux qui tournent sur la caisse claire |
+| ![windy_flags](../images/galerie/windy_flags.webp) | **Windy Flags** | Des rangées de drapeaux se partagent une image et se retournent avec la musique. | nombre de drapeaux | drapeaux plus agités | drapeaux qui se retournent d'un demi-tour, puis reviennent, sur la caisse claire |
 | ![wormhole](../images/galerie/wormhole.webp) | **Wormhole** | Une chute sans fin dans un tunnel vivant. | comètes plus opaques | tunnel plus tordu | éclair sur la caisse claire |
 
 ## Les effets
@@ -160,16 +183,31 @@ Famille **Particules** : 6 effets.
 
 ## La lumière
 
-Famille **Lumière** : 6 effets. Ils éclairent ce qui est déjà dans la scène : ajoute-les à un projet qui contient des objets.
+Famille **Lumière** : 21 effets. Ils éclairent ce qui est déjà dans la scène : ajoute-les à un projet qui contient des objets. Les [appareils de lumière](../guide/lumiere-scene.md) se voient aussi seuls.
 
 | Image | Effet | Description | Réglages |
 |---|---|---|---|
 | ![concert_rig](../images/galerie/concert_rig.webp) | **Concert Rig** | Une rampe de projecteurs qui se balancent sur le temps et s'allument avec la grosse caisse. | **Puissance** : Lumière<br>**Balancement** : Largeur du balancement<br>**Éventail** : Ouverture de l'éventail<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
-| ![halo_ring](../images/galerie/halo_ring.webp) | **Halo Ring** | Une couronne de lampes au-dessus de la scène ; la lumière en fait le tour. | **Puissance** : Lumière<br>**Lancer** : De toutes les lampes (0) à une lumière qui court (1)<br>**Vitesse** : Vitesse<br>**Inclinaison** : Inclinaison des lampes<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
-| ![laser_fan](../images/galerie/laser_fan.webp) | **Laser Fan** | Des rayons fins qui s'ouvrent et se ferment en éventail. | **Puissance** : Lumière<br>**Ouvrir** : Ouverture de l'éventail<br>**Vitesse** : Vitesse<br>**Chenillard** : De toutes les lampes (0) à une lumière qui court (1)<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![halo_ring](../images/galerie/halo_ring.webp) | **Halo Ring** | Une couronne de lampes au-dessus de la scène ; la lumière en fait le tour. | **Puissance** : Lumière<br>**Course** : De toutes les lampes (0) à une lumière qui court (1)<br>**Vitesse** : Vitesse<br>**Inclinaison** : Inclinaison des lampes<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![laser_fan](../images/galerie/laser_fan.webp) | **Laser Fan** | Des rayons fins qui s'ouvrent et se ferment en éventail. | **Puissance** : Lumière<br>**Ouverture** : Ouverture de l'éventail<br>**Vitesse** : Vitesse<br>**Chenillard** : De toutes les lampes (0) à une lumière qui court (1)<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
 | ![cathedral_light](../images/galerie/cathedral_light.webp) | **Rose Light** | Un large faisceau découpé par une rosace, plein de poussière. | **Puissance** : Lumière<br>**Faisceau** : Force du faisceau dans l'air<br>**Largeur** : Largeur du faisceau<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
 | ![searchlights](../images/galerie/searchlights.webp) | **Searchlights** | De grands faisceaux montent du sol, balaient la nuit et se croisent. | **Puissance** : Lumière<br>**Balayage** : Largeur du balayage<br>**Vitesse** : Vitesse<br>**Largeur** : Largeur des faisceaux<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
-| ![strobe_wall](../images/galerie/strobe_wall.webp) | **Strobe Wall** | Un mur de lampes face au public, allumé par la caisse claire. | **Puissance** : Force des éclats<br>**Chenillard** : De toutes les lampes (0) à une lumière qui court (1)<br>**Vitesse** : Vitesse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![strobe_wall](../images/galerie/strobe_wall.webp) | **Strobe Wall** | Un mur de lampes face au public, allumé par la caisse claire ; une poursuite court le long. | **Puissance** : Force des éclats<br>**Chenillard** : De toutes les lampes (0) à une lumière qui court (1)<br>**Vitesse** : Vitesse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![beam_fan](../images/galerie/beam_fan.webp) | **Beam Fan** | Des faisceaux montent du sol et s'ouvrent en éventail ; chaque grosse caisse court du milieu vers les bords. | **Ouverture** : Ouverture de l'éventail<br>**Balancement** : Largeur du va-et-vient<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![beam_ballet](../images/galerie/beam_ballet.webp) | **Beam Ballet** | Deux rangées de lyres, en haut et au sol, tracent les mêmes cercles l'une après l'autre. | **Taille** : Taille des cercles<br>**Vitesse** : Vitesse<br>**Kick** : Force de la grosse caisse et de la caisse claire<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![crossing_beams](../images/galerie/crossing_beams.webp) | **Crossing Beams** | Deux tours de lyres face à face ; leurs faisceaux se croisent derrière le sujet. | **Croisement** : Ouverture des deux éventails<br>**Déplacement** : Trajet du croisement<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![light_halo](../images/galerie/light_halo.webp) | **Light Halo** | Un cercle de lyres au-dessus du sujet : ses faisceaux se ferment en cage ou s'ouvrent en couronne. | **Puissance** : Lumière<br>**Ouverture** : De la cage (0) à la couronne (1)<br>**Torsion** : Torsion des faisceaux<br>**Kick** : Faisceaux plus larges sur la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![gobo_forest](../images/galerie/gobo_forest.webp) | **Gobo Forest** | Des rais de lumière découpés par des feuilles, que le vent balance. | **Puissance** : Lumière<br>**Vent** : Force du vent<br>**Largeur** : Largeur des faisceaux<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![color_wash](../images/galerie/color_wash.webp) | **Color Wash** | Une lumière douce sur tout le plateau, où une couleur gagne lentement sur l'autre. | **Puissance** : Lumière<br>**Vitesse** : Vitesse du passage<br>**Kick** : Force de la grosse caisse et de la caisse claire<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![chase_bars](../images/galerie/chase_bars.webp) | **Chase Bars** | Deux rangées de barres : la lumière file à droite en haut, à gauche au sol, sur le temps. | **Vitesse** : Vitesse<br>**Traînée** : Longueur de la traîne<br>**Kick** : Force de la grosse caisse et de la caisse claire<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![blinder_hit](../images/galerie/blinder_hit.webp) | **Blinder Hit** | Une arche de blinders : chaque grosse caisse descend des deux côtés, et les filaments s'éteignent en rougissant. | **Puissance** : Lumière<br>**Braise** : Lueur qui reste entre deux coups<br>**Vitesse** : Vitesse de la course |
+| ![strobe_bar](../images/galerie/strobe_bar.webp) | **Strobe Bar** | Une rampe de stroboscopes : la caisse claire les allume tous, le charleston saute de l'un à l'autre. | **Puissance** : Lumière<br>**Charley** : Force du charleston<br>**Stroboscope** : Éclats continus |
+| ![spectrum_tubes](../images/galerie/spectrum_tubes.webp) | **Spectrum Tubes** | De grands tubes jouent le spectre de la musique : les graves au milieu, les aigus sur les bords. | **Hauteur** : Hauteur des colonnes<br>**Halo** : Lueur autour des tubes<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![tube_curtain](../images/galerie/tube_curtain.webp) | **Tube Curtain** | Un rideau de tubes aux plis lents, qui frémit à chaque grosse caisse. | **Puissance** : Lumière<br>**Ouverture** : Ouverture du rideau, au milieu<br>**Vitesse** : Vitesse des plis<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![falling_drops](../images/galerie/falling_drops.webp) | **Falling Drops** | Des gouttes de lumière descendent le long de tubes suspendus, une averse à chaque grosse caisse. | **Pluie** : Nombre de gouttes<br>**Chute** : Vitesse de la chute<br>**Kick** : Force de l'averse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![elidy_wall](../images/galerie/elidy_wall.webp) | **ELIDY Sun** | Un mur de panneaux ELIDY : un soleil bat avec les basses, chaque grosse caisse en fait partir un anneau. | **Puissance** : Lumière<br>**Taille** : Taille du soleil<br>**Kick** : Force de l'anneau<br>**Stores** : Un store par-dessus |
+| ![elidy_floor](../images/galerie/elidy_floor.webp) | **ELIDY Floor** | Un sol de panneaux ELIDY : un cercle chaud sous le sujet, des colonnes de lumière à chaque grosse caisse. | **Puissance** : Lumière<br>**Cercle** : Taille du cercle<br>**Dalles** : Nombre de dalles allumées<br>**Kick** : Force des colonnes |
+| ![picture_in_the_haze](../images/galerie/picture_in_the_haze.webp) | **Picture in the Haze** | Un film joué par des panneaux de LED : l'image se prolonge dans la brume. Relie ta propre vidéo. | **Puissance** : Lumière<br>**Brume** : Force des faisceaux dans l'air<br>**Contraste** : Contraste de l'image<br>**Kick** : Force de la grosse caisse |
 
 ## La vidéo
 
@@ -177,8 +215,8 @@ Famille **Vidéo** : 6 effets.
 
 | Image | Effet | Description | Réglages |
 |---|---|---|---|
-| ![beat_scratch](../images/galerie/beat_scratch.webp) | **Beat Scratch** | La caisse claire fait sauter la vidéo, montrée sur un écran courbe. | **Lumière** : Lumière de l'écran<br>**Saut** : Endroit du saut, du début (0) à la fin (1)<br>**Hachage** : À 0,5 ou plus, le même morceau se répète<br>**Longueur** : Durée de ce morceau |
-| ![hologram](../images/galerie/hologram.webp) | **Hologram** | Les parties sombres de la vidéo disparaissent ; le reste flotte dans l'air. | **Lumière** : Lumière de l'image<br>**Portée** : Étendue de ce qui disparaît<br>**Lignes** : Nombre de lignes<br>**Nombre** : Hauteur du flottement<br>**Kick** : Force de la grosse caisse |
+| ![beat_scratch](../images/galerie/beat_scratch.webp) | **Beat Scratch** | La caisse claire fait sauter la vidéo, le charleston la hache ; un écran courbe la montre. | **Lumière** : Lumière de l'écran<br>**Saut** : Endroit du saut, du début (0) à la fin (1)<br>**Hachage** : À chaque coup de charleston, le même morceau se répète (0 : jamais)<br>**Longueur** : Durée de ce morceau |
+| ![hologram](../images/galerie/hologram.webp) | **Hologram** | Les parties sombres de la vidéo disparaissent ; le reste flotte dans l'air. | **Lumière** : Lumière de l'image<br>**Portée** : Étendue de ce qui disparaît<br>**Lignes** : Nombre de lignes<br>**Flottement** : Hauteur du flottement<br>**Kick** : Force de la grosse caisse |
 | ![old_television](../images/galerie/old_television.webp) | **Old Television** | Un poste des années cinquante. La vidéo ne joue que sur son écran. | **Lumière** : Lumière de l'écran<br>**Lignes** : Nombre de lignes<br>**Secousse** : Secousse sur la grosse caisse<br>**Tourner** : Tourne l'objet : 0,5 = de face |
 | ![video_statue](../images/galerie/video_statue.webp) | **Projected Statue** | Un projecteur envoie la vidéo sur une sculpture. | **Lumière** : Lumière de l'image<br>**Taille** : Taille de l'image<br>**Faisceau** : Force du faisceau dans l'air<br>**Tourner** : Tourne l'objet : 0,5 = de face<br>**Kick** : Force de la grosse caisse |
 | ![video_mosaic](../images/galerie/video_mosaic.webp) | **Video Mosaic** | La vidéo couvre un mur de cubes ; chaque cube suit sa note. | **Relief** : Force du son<br>**Lumière** : Lumière de l'image<br>**Éclatement** : Du mur (0) aux cubes dispersés (1)<br>**Rotation** : Rotation des cubes avec le son |
@@ -204,7 +242,7 @@ Famille **Formes sculptées** : 6 effets.
 | Image | Effet | Description | Réglages |
 |---|---|---|---|
 | ![black_star](../images/galerie/black_star.webp) | **Black Star** | Un astre noir dont les pointes jaillissent avec la batterie. | **Pointes** : Longueur des pointes<br>**Son** : Force du son<br>**Kick** : Force des coups<br>**Halo** : Lumière<br>**Couleur** : Passe par quatre jeux de couleurs |
-| ![breathing_coral](../images/galerie/breathing_coral.webp) | **Breathing Coral** | Un corail qui s'ouvre et se ferme lentement, éclairé du dedans. | **Ouvrir** : Ouverture<br>**Détail** : Nombre de branches<br>**Son** : Force du son<br>**Halo** : Lumière<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![breathing_coral](../images/galerie/breathing_coral.webp) | **Breathing Coral** | Un corail qui s'ouvre et se ferme lentement, éclairé du dedans. | **Ouverture** : Ouverture<br>**Détail** : Nombre de branches<br>**Son** : Force du son<br>**Halo** : Lumière<br>**Couleur** : Passe par quatre jeux de couleurs |
 | ![fractal_bulb](../images/galerie/fractal_bulb.webp) | **Fractal Bulb** | Une fractale en volume, qui n'en finit pas de se déplier. | **Dépliage** : Forme des plis<br>**Détail** : Finesse des plis<br>**Vitesse** : Vitesse<br>**Profondeur** : Part de la seconde couleur<br>**Couleur** : Passe par quatre jeux de couleurs |
 | ![golden_maze](../images/galerie/golden_maze.webp) | **Golden Maze** | Une surface sans fin, pliée, fine comme une feuille d'or. | **Épaisseur** : Épaisseur<br>**Plis** : Nombre de plis<br>**Vitesse** : Vitesse<br>**Son** : Force du son<br>**Couleur** : Passe par quatre jeux de couleurs |
 | ![floating_gems](../images/galerie/floating_gems.webp) | **Living Gem** | Une pierre taillée dont les facettes changent sans cesse. | **Taille** : Forme de la pierre<br>**Son** : Force du son<br>**Kick** : Force des coups<br>**Halo** : Lumière<br>**Couleur** : Passe par quatre jeux de couleurs |
@@ -275,7 +313,7 @@ Famille **Nuages de points** : 3 effets.
 | Image | Effet | Description | Réglages |
 |---|---|---|---|
 | ![falling_apart](../images/galerie/falling_apart.webp) | **Falling Apart** | Un buste de marbre s'écroule en grains au début de chaque mesure, puis se relève. | **Chute** : Force de la chute<br>**Grains** : Taille des grains<br>**Halo** : Lumière<br>**Vent** : Force du vent<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
-| ![film_in_relief](../images/galerie/film_in_relief.webp) | **Film in Relief** | Une vidéo devient un relief de points : ce qui est clair avance. Relie ta vidéo ou une caméra. | **Relief** : Profondeur<br>**Taille** : Taille des points<br>**Halo** : Lumière<br>**Liberté** : Des points tenus (0) aux points libres (1)<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
+| ![film_in_relief](../images/galerie/film_in_relief.webp) | **Film in Relief** | Une vidéo devient un relief de points : ce qui est clair avance. Relie ta vidéo ou une caméra. | **Relief** : Profondeur<br>**Taille** : Taille des points<br>**Halo** : Lumière<br>**Liberté** : Des points tenus (0) aux points libres (1)<br>**Kick** : Force de la grosse caisse |
 | ![scanned_nave](../images/galerie/scanned_nave.webp) | **Scanned Nave** | Une nef dessinée en points. Une onde la traverse et l'ouvre un instant. | **Dispersion** : De la nef (0) aux points dispersés (1)<br>**Taille** : Taille des points<br>**Halo** : Lumière<br>**Son** : Force du son<br>**Kick** : Force de la grosse caisse<br>**Couleur** : Passe par quatre jeux de couleurs |
 
 ## Le graphisme

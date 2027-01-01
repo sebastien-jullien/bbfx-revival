@@ -4,6 +4,7 @@ La documentation donne le nom affiché ; le nom technique, gardé dans les proje
 """
 import json
 import pathlib
+import re
 
 FICHIER = pathlib.Path(__file__).resolve().parents[3] / "resources" / "lang" / "fr.json"
 MOTS = json.loads(FICHIER.read_text(encoding="utf-8"))
@@ -12,6 +13,12 @@ MOTS = json.loads(FICHIER.read_text(encoding="utf-8"))
 def texte(anglais):
     """Un texte de l'interface, écrit en anglais dans le programme."""
     return MOTS["texts"].get(anglais, anglais)
+
+
+def commande(anglais):
+    """Un gros réglage de scène ou d'effet, nommé comme par le programme (Language::knobName)."""
+    propre = re.sub(r"[^a-z0-9]", "_", anglais.lower())
+    return MOTS["nodes"].get("ControlsNode", {}).get("names", {}).get(propre) or texte(anglais)
 
 
 def noeud(sorte):

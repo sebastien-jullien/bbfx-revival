@@ -19,7 +19,8 @@ vec4 keyed(vec2 at) {
         float far = length(t - k);
         c.a *= smoothstep(key.y, key.y + max(key.z, 0.001), far);
         // What is left of the key colour on the edges turns grey.
-        vec2 way = normalize(k + 1e-5);
+        float strong = length(k);
+        vec2 way = strong > 0.03 ? k / strong : vec2(0.0);      // white, grey and black have no hue to clean
         float spill = max(dot(t, way) - 0.02, 0.0) * key.w;
         vec2 fixed_ = t - way * spill;
         float y = dot(c.rgb, vec3(0.299, 0.587, 0.114));

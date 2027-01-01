@@ -1,4 +1,5 @@
 #include "LineClient.h"
+#include "../core/OwnSocket.h"
 
 #include <chrono>
 #include <utility>
@@ -10,6 +11,9 @@
 #include <sys/select.h>
 #include <unistd.h>
 #define closesocket close
+static constexpr int kSending = MSG_NOSIGNAL;       // une prise fermée en face rend une erreur, au lieu d'arrêter le programme
+#else
+static constexpr int kSending = 0;
 #endif
 
 namespace bbfx {
@@ -61,7 +65,7 @@ SocketType LineClient::open(const std::string& address, int port, const std::str
     to.sin_family = AF_INET;
     to.sin_port = htons(static_cast<unsigned short>(port));
     if (inet_pton(AF_INET, address.c_str(), &to.sin_addr) != 1) return INVALID_SOCK;
-    SocketType sock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    SocketType sock = ownSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (sock == INVALID_SOCK) return sock;
     if (sockaddr_in here{}; !from.empty() && inet_pton(AF_INET, from.c_str(), &here.sin_addr) == 1) {
         here.sin_family = AF_INET;
@@ -117,7 +121,7 @@ void LineClient::run(std::string address, int port, std::string from) {
                 std::string out;
                 { std::lock_guard<std::mutex> lock(mMutex); out.swap(mOut); }
                 for (std::size_t sent = 0; alive && sent < out.size();) {
-                    const int n = static_cast<int>(::send(sock, out.data() + sent, static_cast<int>(out.size() - sent), 0));
+                    const int n = static_cast<int>(::send(sock, out.data() + sent, static_cast<int>(out.size() - sent), kSending));
                     if (n > 0) sent += static_cast<std::size_t>(n);
                     else alive = waitFor(sock, true, 1000);
                 }

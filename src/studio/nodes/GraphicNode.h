@@ -31,6 +31,7 @@ public:
 private:
     float in(const std::string& name) const;
     int pick(const char* name) const;
+    bool redrawIsLinked() const;
     /// Les deux couches, leur croisement et leurs carreaux, tels que réglés ou tirés au sort.
     struct Layer { float kind = -1.0f, size = 0.7f, repeat = 1.0f, fill = 0.5f, x = 0.0f, y = 0.0f, turn = 0.0f; };
     struct Drawing { Layer one, two; float crossing = 0.0f, tiles = 1.0f; bool alternate = false; };
@@ -55,7 +56,7 @@ private:
     std::array<Pace, 2> mSteps, mTurns;
     Pace mWaves;
     int mPlace = -1;
-    long long mByHand = 0;                  ///< dessins demandés par « Redraw »
+    long long mByHand = 0, mPlayed = 0;     ///< dessins demandés par « Redraw », en direct et dans la relecture en cours
     bool mAsked = false;
     gl::Program mProgram{"graphic.frag"};
 };

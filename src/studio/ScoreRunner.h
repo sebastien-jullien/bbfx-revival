@@ -4,6 +4,9 @@
 #include "../core/Transport.h"
 
 #include <functional>
+#include <map>
+#include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -26,11 +29,19 @@ public:
     /// Lance un plan ou une animation, `late` battements après le moment prévu.
     void launch(const std::string& node, double late);
 
+    struct Top { double beat; std::string action; };
+    /// Tous les tops du morceau, dans l'ordre.
+    const std::vector<Top>& getTops() const { return mTops; }
+
 private:
     struct Shot { double beat; std::string node; };
-    struct Top { double beat; std::string action; };
     void refresh();                                         // relit la partition si elle a changé
-    void enter(int section, double beat, bool exact);
+    /// Comment on arrive à un battement : en jouant, par un saut pendant la lecture, ou parce qu'on l'a choisi.
+    enum class Way { Flowing, Jumped, Exact };
+    void enter(int section, double beat, Way way);
+    void showScene(int last, int index, double beat, Way way);
+    void setPatterns(int last, int index, Way way);
+    void placeShots(double beat, Way way);
 
     Score mScore;                       // celle dont viennent les listes
     bool mKnown = false;
@@ -39,6 +50,12 @@ private:
     std::vector<Top> mTops;
     int mSection = -1;
     std::vector<std::string> mPulsed;   // entrées `activate` à relâcher à l'image suivante
+    /// Ce que la partition a mis, et ce qu'il y avait avant elle : y revenir le rend. Un choix fait à la main depuis
+    /// n'est plus à elle.
+    struct Given { std::string before, given; };
+    std::optional<Given> mStage;
+    std::map<std::string, Given> mPatterns;     // par séquenceur
+    std::set<std::string> mAired;               // plans qu'elle a lancés
 };
 
 } // namespace bbfx

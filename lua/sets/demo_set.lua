@@ -195,6 +195,7 @@ animator:addNode(mainNode)
 animator:addPort(tn, "dt", mainNode, "dt")
 
 -- Export DOT
-animator:exportDOT("demo_set_graph.dot")
-print("[set] Graph exported to demo_set_graph.dot")
+local graphFile = bbfx.userFile("exports", ".dot")
+animator:exportDOT(graphFile)
+print("[set] Graph exported to " .. graphFile)
 print("[set] Ready. Press ESC to exit.")

@@ -1,4 +1,5 @@
 #include "MidiActivityPanel.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiMessage.h"
@@ -27,6 +28,7 @@ std::string MidiActivityPanel::typeName(uint8_t type) {
         case MidiMessage::Start:        return "Start";
         case MidiMessage::Continue:     return "Continue";
         case MidiMessage::Stop:         return "Stop";
+        case MidiMessage::SongPosition: return "Position";
         default: return "???";
     }
 }
@@ -74,6 +76,12 @@ void MidiActivityPanel::render() {
         } else if (entry.type == MidiMessage::PitchBend) {
             int bend = (m.data2 << 7) | m.data1;
             entry.decoded = "Bend=" + std::to_string(bend - 8192);
+        } else if (entry.type == MidiMessage::SongPosition) {
+            entry.decoded = std::to_string((m.data2 << 7) | m.data1);
+        } else if (entry.type == MidiMessage::PolyAftertouch) {
+            entry.decoded = noteName(m.data1) + " =" + std::to_string(m.data2);
+        } else if (entry.type == MidiMessage::ChannelAftertouch) {
+            entry.decoded = "=" + std::to_string(m.data1);
         }
 
         mLog.push_back(entry);
@@ -87,12 +95,12 @@ void MidiActivityPanel::render() {
     if (ImGui::SmallButton(trLabel("Clear"))) { mLog.clear(); mMessageCount = 0; }
 
     // Filters
-    ImGui::SetNextItemWidth(100);
+    ImGui::SetNextItemWidth(wideEnough("16", 0.0f) + 2.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x));
     ImGui::InputInt(trLabel("Ch Filter"), &mFilterChannel);
     if (mFilterChannel < 0) mFilterChannel = 0;
     if (mFilterChannel > 16) mFilterChannel = 16;
     ImGui::SameLine();
-    ImGui::SetNextItemWidth(100);
+    ImGui::SetNextItemWidth(wideEnough("16", 0.0f) + 2.0f * (ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x));
     ImGui::InputInt(trLabel("Dev Filter"), &mFilterDevice);
     if (mFilterDevice < -1) mFilterDevice = -1;
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("-1 = all devices"));
@@ -116,7 +124,8 @@ void MidiActivityPanel::render() {
             col = {1.0f, 0.8f, 0.2f, 1.0f}; // yellow
 
         const std::string channel = e.channel > 0 ? "Ch" + std::to_string(e.channel) + " " : "";
-        ImGui::TextColored(col, "%s%s %s", channel.c_str(), typeName(e.type).c_str(), e.decoded.c_str());
+        const std::string device = e.deviceId >= 0 ? mgr->getInputDeviceName(e.deviceId) + "  " : "";       // vide : message injecté
+        ImGui::TextColored(col, "%s%s%s %s", device.c_str(), channel.c_str(), typeName(e.type).c_str(), e.decoded.c_str());
     }
     if (mAutoScroll && !mLog.empty()) ImGui::SetScrollHereY(1.0f);
     ImGui::EndChild();

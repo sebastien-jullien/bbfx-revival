@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 namespace bbfx {
 
@@ -83,7 +84,9 @@ void SculptNode::update() {
     const auto* shape = mSpec.getParam("shape");
     const auto which = std::find(shape->choices.begin(), shape->choices.end(), shape->stringVal) - shape->choices.begin();
     const auto* time = RootTimeNode::instance();
-    const auto beats = static_cast<float>(std::fmod(mPace.at(time ? time->getExactBeat() : 0.0, v("speed")), 8192.0));
+    // Une boucle où chaque vitesse des formes fait un nombre entier de tours : rien ne saute quand elle se referme.
+    const double loop = 2.0 * std::numbers::pi * (shape->stringVal == "tunnel" ? 4520.0 : 2000.0);
+    const auto beats = static_cast<float>(std::fmod(mPace.at(time ? time->getExactBeat() : 0.0, v("speed")), loop));
     const float quality = std::clamp(v("quality"), 0.1f, 1.0f);
     const Ogre::Vector4 first(static_cast<float>(which), std::clamp(v("form"), 0.0f, 1.0f), std::clamp(v("detail"), 0.0f, 1.0f), beats);
     const Ogre::Vector4 more(30.0f + 130.0f * quality, std::max(v("sound"), 0.0f), v("hits") * hit, std::clamp(v("melting"), 0.0f, 1.0f));

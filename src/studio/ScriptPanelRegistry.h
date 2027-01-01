@@ -23,7 +23,7 @@ public:
     /// plugin's panels when it's disabled/uninstalled.
     void registerPanel(const std::string& pluginId,
                           const std::string& title,
-                          sol::function drawFn);
+                          sol::main_function drawFn);
 
     /// Remove a specific panel; safe if it does not exist. `pluginId` non vide : seulement s'il
     /// est à ce plugin.
@@ -38,8 +38,10 @@ public:
     /// and respects the internal `visible` flag.
     void drawAll();
 
-    /// List titles (for the Windows menu so the user can toggle panels).
-    std::vector<std::string> titles() const;
+    struct Panel { std::string pluginId, title; bool visible; };
+    /// Pour le menu Affichage, d'où un panneau fermé par sa croix se rouvre.
+    std::vector<Panel> panels() const;
+    void setVisible(const std::string& pluginId, const std::string& title, bool on);
 
 private:
     ScriptPanelRegistry() = default;
@@ -47,11 +49,11 @@ private:
     ScriptPanelRegistry& operator=(const ScriptPanelRegistry&) = delete;
 
     struct Entry {
-        std::string   pluginId;
-        std::string   title;
-        sol::function drawFn;
-        bool          visible = true;
-        std::string   lastError;   // dite une fois, tant que la même revient
+        std::string        pluginId;
+        std::string        title;
+        sol::main_function drawFn;
+        bool               visible = true;
+        std::string        lastError;   // dite une fois, tant que la même revient
     };
     mutable std::mutex mMutex;
     std::vector<Entry> mPanels;

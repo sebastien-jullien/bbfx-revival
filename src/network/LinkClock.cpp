@@ -1,5 +1,7 @@
 #include "LinkClock.h"
 #include "Secret.h"
+#include "../core/OwnSocket.h"
+#include "../light/DmxSocket.h"
 
 #include <algorithm>
 #include <chrono>
@@ -18,9 +20,14 @@ namespace bbfx {
 
 std::atomic<double> LinkClock::sSkew{0.0};
 
-double LinkClock::now() {
-    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count() + sSkew;
+/// L'heure du PC, sans le décalage des essais.
+static double steady() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
 }
+
+double LinkClock::now() { return steady() + sSkew; }
+
+double LinkClock::getSilence() const { return steady() - mAnswered; }
 
 namespace {
 
@@ -32,7 +39,7 @@ struct Network {
 };
 
 SocketType udp() {
-    return socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    return ownSocket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
 }
 
 sockaddr_in place(const std::string& address, int port) {
@@ -119,7 +126,7 @@ void LinkClockServer::removeKey(int client) {
 
 void LinkClockServer::run() {
     while (mRunning) {
-        if (!readable(mSocket, 100)) continue;
+        if (!readable(mSocket, 5)) continue;            // l'arrêt, demandé par le fil de l'image, n'attend pas
         sockaddr_in from{};
         const std::string text = receive(mSocket, from);
         const double at = LinkClock::now();
@@ -173,7 +180,7 @@ void LinkClock::run(std::string address, int port, int client, std::string key) 
         sendTo(sock, to, ask);
         const double limit = sent + 0.1;
         while (mRunning && now() < limit) {
-            if (!readable(sock, std::max(1, static_cast<int>((limit - now()) * 1000.0)))) break;
+            if (!readable(sock, std::clamp(static_cast<int>((limit - now()) * 1000.0), 1, 5))) continue;     // l'arrêt n'attend pas
             sockaddr_in from{};
             const std::string text = receive(sock, from);
             const double received = now();
@@ -187,6 +194,7 @@ void LinkClock::run(std::string address, int port, int client, std::string key) 
             const auto best = std::min_element(samples.begin(), samples.end(), [](const auto& a, const auto& b) { return a.roundTrip < b.roundTrip; });
             mOffset = best->offset;
             mRoundTrip = best->roundTrip;
+            mAnswered = steady();
             if (samples.size() >= 4) mReady = true;
             break;
         }
@@ -231,8 +239,10 @@ void LinkSearch::run(int port) {
             // Ce PC aussi : une diffusion n'y revient pas toujours.
             sendTo(sock, place("255.255.255.255", port), "BBFX WHO");
             sendTo(sock, place("127.0.0.1", port), "BBFX WHO");
+            // Et chaque carte : la diffusion générale ne part que par une, choisie par le système.
+            for (const auto& card : light::networkCards()) sendTo(sock, place(light::Endpoint{card.broadcast(), 0}.address(), port), "BBFX WHO");
         }
-        if (!readable(sock, 100)) continue;
+        if (!readable(sock, 5)) continue;
         sockaddr_in from{};
         std::istringstream in(receive(sock, from));
         std::string bbfx, show;

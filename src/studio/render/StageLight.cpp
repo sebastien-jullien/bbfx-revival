@@ -1,7 +1,9 @@
 #include "StageLight.h"
 
+#include "Drawable.h"
 #include "Lamp.h"
 #include "../../core/KeptGlState.h"
+#include "../../core/Meter.h"
 #include "../StudioEngine.h"
 #include "../../core/Engine.h"
 #include "../../core/PrimitiveNodes.h"
@@ -41,15 +43,14 @@ static Ogre::Matrix4 storedViewProj(const Ogre::Camera& camera) {
     return projection * Ogre::Matrix4(camera.getViewMatrix(true));
 }
 
-std::array<Ogre::Camera*, StageLight::kShadows + 1>& StageLight::camerasOf(Ogre::SceneManager& scene) {
-    auto& cameras = mCameras[&scene];
-    if (!cameras[0])
-        for (std::size_t i = 0; i < cameras.size(); ++i) {
-            cameras[i] = scene.createCamera("BbfxHelper" + std::to_string(i));
-            cameras[i]->setAutoAspectRatio(false);
-            scene.getRootSceneNode()->createChildSceneNode()->attachObject(cameras[i]);
-        }
-    return cameras;
+Ogre::Camera& StageLight::cameraOf(Ogre::SceneManager& scene, std::size_t which) {
+    auto*& camera = mCameras[&scene][which];
+    if (!camera) {
+        camera = scene.createCamera("BbfxHelper" + std::to_string(which));
+        camera->setAutoAspectRatio(false);
+        scene.getRootSceneNode()->createChildSceneNode()->attachObject(camera);
+    }
+    return *camera;
 }
 
 void StageLight::gatherLights(const HdrChain::View& view) {
@@ -87,9 +88,15 @@ void StageLight::lookFrom(const Ogre::Camera& camera, uint32_t width, uint32_t h
     mBlock.viewProj = columns(viewProj);
     mBlock.invViewProj = columns(viewProj.inverse());
     auto eye = camera.getDerivedPosition();
-    if (camera.isReflected()) eye = camera.getReflectionMatrix() * eye;
+    // OGRE rend déjà la position reflétée ; la refléter encore, comme jusqu'à la 3.8, la ramène au-dessus du sol et déplace
+    // les reflets brillants. Les projets d'avant, sans appareil, gardent cette erreur : leur image ne bouge pas.
+    if (camera.isReflected() && mShiftedShine) eye = camera.getReflectionMatrix() * eye;
     mBlock.eye = four(eye, camera.getFarClipDistance());
     mBlock.screen = {static_cast<float>(width), static_cast<float>(height), 1.0f / width, 1.0f / height};
+    if (!mField.isLit()) return;
+    const KeptGlState kept;
+    mField.lookFrom(eye, viewProj, 2.0f / height / std::abs(static_cast<float>(camera.getProjectionMatrix()[1][1])));
+    mBlock.fieldMore = mField.getFieldMore();
 }
 
 void StageLight::upload() {
@@ -108,22 +115,36 @@ void StageLight::bind() {
         glBindTexture(kind, texture);
     };
     put(10, GL_TEXTURE_CUBE_MAP, mAround);
-    put(11, GL_TEXTURE_2D, gl::idOf(mShadowMap.get()));
-    put(12, GL_TEXTURE_2D, mMirror.id());
+    put(11, GL_TEXTURE_2D, mShadowShown);
+    put(12, GL_TEXTURE_2D, mMirrorShown);
     gl::ActiveTexture(GL_TEXTURE0);
+    mField.bind();
 }
 
-void StageLight::drawShadows(const HdrChain::View& view) {
-    if (std::none_of(mCasters.begin(), mCasters.end(), [](const Caster& c) { return c.light; })) return;
-    auto& cameras = camerasOf(view.scene);
-    if (!mShadowMaterials) mShadowMaterials = std::make_unique<ShadowMaterials>();
-    if (!mShadowMap) {
-        mShadowMap.rebuild("StudioShadowMap", kAtlasWidth, kAtlasHeight, Ogre::PF_DEPTH32F, Ogre::TU_RENDERTARGET);
-        auto* target = mShadowMap.target();
+/// Place d'une ombre dans sa planche. Les cinq premières ont une planche de 4096 × 2048 ; les huit des appareils, dessous,
+/// en demandent une deux fois plus haute.
+struct ShadowPlace { float left, top, wide, high; };
+static ShadowPlace shadowPlace(int i, bool tall) {
+    const float part = tall ? 0.5f : 1.0f;
+    if (i == 0) return {0.0f, 0.0f, 0.5f, part};
+    if (i < StageLight::kShadows) return {0.5f + 0.25f * static_cast<float>((i - 1) & 1), 0.5f * part * static_cast<float>((i - 1) >> 1), 0.25f, 0.5f * part};
+    i -= StageLight::kShadows;
+    return {0.25f * static_cast<float>(i & 3), 0.5f + 0.25f * static_cast<float>(i >> 2), 0.25f, 0.25f};
+}
+/// Du monde à la case de cette lampe.
+static Ogre::Matrix4 toShadowPlace(const ShadowPlace& p, const Ogre::Camera& camera) {
+    return Ogre::Matrix4(p.wide * 0.5f, 0, 0, p.left + p.wide * 0.5f, 0, p.high * 0.5f, 0, p.top + p.high * 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0, 1) * storedViewProj(camera);
+}
+
+OwnedTexture& StageLight::shadowMap(bool tall) {
+    auto& map = tall ? mTallMap : mShadowMap;
+    if (!map) {
+        map.rebuild(tall ? "StudioTallShadowMap" : "StudioShadowMap", kAtlasWidth, tall ? 2 * kAtlasHeight : kAtlasHeight, Ogre::PF_DEPTH32F, Ogre::TU_RENDERTARGET);
+        auto* target = map.target();
         target->setAutoUpdated(false);
-        for (int i = 0; i < kShadows; ++i) {
-            const float left = i == 0 ? 0.0f : 0.5f + 0.25f * ((i - 1) & 1), top = i == 0 ? 0.0f : 0.5f * ((i - 1) >> 1);
-            auto* viewport = target->addViewport(cameras[i], i, left, top, i == 0 ? 0.5f : 0.25f, i == 0 ? 1.0f : 0.5f);
+        for (int i = 0; i < (tall ? kShadows + StageField::kShadows : kShadows); ++i) {
+            const auto place = shadowPlace(i, tall);
+            auto* viewport = target->addViewport(nullptr, i, place.left, place.top, place.wide, place.high);
             viewport->setMaterialScheme(kShadowScheme);
             viewport->setOverlaysEnabled(false);
             viewport->setSkiesEnabled(false);
@@ -131,7 +152,7 @@ void StageLight::drawShadows(const HdrChain::View& view) {
             viewport->setVisibilityMask(~(StudioEngine::kEditorAids | kFloor));
         }
         const KeptGlState kept;
-        glBindTexture(GL_TEXTURE_2D, gl::idOf(mShadowMap.get()));
+        glBindTexture(GL_TEXTURE_2D, gl::idOf(map.get()));
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_FUNC, GL_LEQUAL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -139,12 +160,39 @@ void StageLight::drawShadows(const HdrChain::View& view) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     }
-    auto* target = mShadowMap.target();
+    return map;
+}
+
+/// Tant qu'il existe, seuls se dessinent les objets qui font une ombre. Une erreur en route n'y laisse pas le décor.
+struct OnlyCasters {
+    OnlyCasters() { Drawable::sCastersOnly = true; Drawable::sCast = 0; }
+    ~OnlyCasters() { Drawable::sCastersOnly = false; }
+    OnlyCasters(const OnlyCasters&) = delete;
+    OnlyCasters& operator=(const OnlyCasters&) = delete;
+};
+
+void StageLight::drawShadows(const HdrChain::View& view) {
+    const auto& fixtures = mField.getCasters();
+    const bool tall = !fixtures.empty();
+    mBlock.field = mField.getField(tall);
+    mBlock.fieldMore = {};
+    if (!tall && std::none_of(mCasters.begin(), mCasters.end(), [](const Caster& c) { return c.light; })) return;
+    if (!mShadowMaterials) mShadowMaterials = std::make_unique<ShadowMaterials>();
+    auto& map = shadowMap(tall);
+    mShadowShown = gl::idOf(map.get());
+    auto* target = map.target();
     target->_beginUpdate();
+    const OnlyCasters only;
+    const auto draw = [&](int i, Ogre::Camera* camera) {
+        auto* viewport = target->getViewportByZOrder(i);
+        if (viewport->getCamera() != camera) viewport->setCamera(camera);
+        target->_updateViewport(viewport, false);
+        return toShadowPlace(shadowPlace(i, tall), *camera);
+    };
     for (int i = 0; i < kShadows; ++i) {
         if (!mCasters[i].light) continue;
         const auto& caster = mCasters[i];
-        auto* camera = cameras[i];
+        auto* camera = &cameraOf(view.scene, i);
         auto* node = camera->getParentSceneNode();
         const auto direction = caster.light->getDerivedDirection();
         node->setDirection(direction, Ogre::Node::TS_WORLD);
@@ -170,14 +218,21 @@ void StageLight::drawShadows(const HdrChain::View& view) {
             node->setPosition(caster.light->getDerivedPosition());
         }
         node->_update(true, true);
-        auto* viewport = target->getViewportByZOrder(i);
-        if (viewport->getCamera() != camera) viewport->setCamera(camera);
-        target->_updateViewport(viewport, false);
-        // Du monde à la case de cette lampe.
-        const float left = i == 0 ? 0.0f : 0.5f + 0.25f * ((i - 1) & 1), top = i == 0 ? 0.0f : 0.5f * ((i - 1) >> 1);
-        const float wide = i == 0 ? 0.5f : 0.25f, high = i == 0 ? 1.0f : 0.5f;
-        const Ogre::Matrix4 toPlace(wide * 0.5f, 0, 0, left + wide * 0.5f, 0, high * 0.5f, 0, top + high * 0.5f, 0, 0, 0.5f, 0.5f, 0, 0, 0, 1);
-        mBlock.shadow[i] = columns(toPlace * storedViewProj(*camera));
+        mBlock.shadow[i] = columns(draw(i, camera));
+    }
+    for (std::size_t i = 0; i < fixtures.size(); ++i) {
+        const auto& caster = fixtures[i];
+        auto* camera = &cameraOf(view.scene, kShadows + 1 + i);
+        auto* node = camera->getParentSceneNode();
+        camera->setProjectionType(Ogre::PT_PERSPECTIVE);
+        camera->setFOVy(Ogre::Radian(std::min(caster.angle * 1.06f + 0.02f, 2.9f)));
+        camera->setAspectRatio(1.0f);
+        camera->setNearClipDistance(caster.nearest);
+        camera->setFarClipDistance(caster.farthest);
+        node->setPosition(caster.place);
+        node->setDirection(caster.way, Ogre::Node::TS_WORLD);
+        node->_update(true, true);
+        mField.castBy(i, draw(kShadows + static_cast<int>(i), camera));
     }
     target->_endUpdate();
     // À l'export, la carte d'ombre est remise à la carte graphique avant que l'image ne la lise. Sans cela, avec le
@@ -187,7 +242,7 @@ void StageLight::drawShadows(const HdrChain::View& view) {
 }
 
 void StageLight::drawMirror(const HdrChain::View& view, uint32_t width, uint32_t height) {
-    auto* camera = camerasOf(view.scene)[kShadows];
+    auto* camera = &cameraOf(view.scene, kShadows);
     const auto& source = view.camera;
     auto* node = camera->getParentSceneNode();
     node->setPosition(source.getDerivedPosition());
@@ -202,42 +257,76 @@ void StageLight::drawMirror(const HdrChain::View& view, uint32_t width, uint32_t
     camera->enableCustomNearClipPlane(floor);
 
     const uint32_t w = std::max(width / 2, 64u), h = std::max(height / 2, 64u);
-    if (!mMirrorScene || mMirrorScene->getWidth() != w || mMirrorScene->getHeight() != h) {
-        mMirrorScene.rebuild("StudioFloorPicture", w, h, Ogre::PF_FLOAT16_RGBA, Ogre::TU_RENDERTARGET);
-        mMirrorScene.target()->setAutoUpdated(false);
-        auto* viewport = mMirrorScene.target()->addViewport(camera);
+    auto& mirror = mMirrors.at(w, h);
+    if (!mirror.scene) {
+        mirror.scene.rebuild("StudioFloorPicture_" + std::to_string(w) + "x" + std::to_string(h), w, h, Ogre::PF_FLOAT16_RGBA, Ogre::TU_RENDERTARGET);
+        mirror.scene.target()->setAutoUpdated(false);
+        ++mMade;
+        auto* viewport = mirror.scene.target()->addViewport(camera);
         viewport->setOverlaysEnabled(false);
         viewport->setVisibilityMask(~(StudioEngine::kEditorAids | kFloor));
     }
-    auto* viewport = mMirrorScene.target()->getViewport(0);
+    auto* target = mirror.scene.target();
+    auto* viewport = target->getViewport(0);
     if (viewport->getCamera() != camera) viewport->setCamera(camera);
     viewport->setBackgroundColour(view.background);
 
     lookFrom(*camera, w, h);
     upload();
     bind();
-    mMirrorScene.target()->update();
+    target->update();
 
     const KeptGlState kept;
+    const int width_ = static_cast<int>(w), height_ = static_cast<int>(h);
     int levels = 1;
     while (std::min(w, h) >> levels >= 4) ++levels;
-    mMirror.ensure(static_cast<int>(w), static_cast<int>(h), GL_RGBA16F, levels);
-    gl::drawInto(mMirror);
-    if (mCopy.use()) { mCopy.read("imageTex", gl::idOf(mMirrorScene.get())); gl::drawScreen(); }
+    mMade += mirror.picture.ensure(width_, height_, GL_RGBA16F, levels);
+    if (mField.isLit()) {
+        // Les faisceaux se reflètent aussi : il leur faut la profondeur de ce reflet, qu'OGRE garde pour lui.
+        if (!mirror.depth) mirror.depth.rebuild("StudioFloorDepth_" + std::to_string(w) + "x" + std::to_string(h), w, h, Ogre::PF_DEPTH32F, Ogre::TU_RENDERTARGET);
+        GLint from = 0;
+        target->getCustomAttribute("GL_FBOID", &from);
+        gl::BindFramebuffer(GL_FRAMEBUFFER, static_cast<GLuint>(from));
+        gl::ActiveTexture(GL_TEXTURE0);
+        const GLuint depth = gl::idOf(mirror.depth.get());
+        glBindTexture(GL_TEXTURE_2D, depth);
+        glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, width_, height_);
+        mMade += mirror.linear.ensure(width_, height_, GL_RGBA16F);
+        const StageField::Picture seen{mirror.linear.id(), depth, width_, height_, view.air.mirrorHeight, true};
+        bind();
+        mField.lightAir(seen, view.air.dust);
+        // Comme dans HdrChain : la passe qui grandit a sa propre texture, et les faisceaux s'ajoutent à une copie.
+        mMade += mirror.plain.ensure(width_, height_, GL_RGBA16F);
+        gl::drawInto(mirror.plain);
+        if (mToLinear.use()) { mToLinear.read("imageTex", gl::idOf(mirror.scene.get())); gl::drawScreen(); }
+        gl::drawInto(mirror.linear);
+        if (mCopy.use()) { mCopy.read("imageTex", mirror.plain.id()); gl::drawScreen(); }
+        bind();
+        mField.shine(seen, view.air.dust);
+        gl::drawInto(mirror.picture);
+        if (mToScreen.use()) { mToScreen.read("colorTex", mirror.linear.id()); gl::drawScreen(); }
+    } else {
+        gl::drawInto(mirror.picture);
+        if (mCopy.use()) { mCopy.read("imageTex", gl::idOf(mirror.scene.get())); gl::drawScreen(); }
+    }
     gl::ActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, mMirror.id());
+    glBindTexture(GL_TEXTURE_2D, mirror.picture.id());
     gl::GenerateMipmap(GL_TEXTURE_2D);
+    mMirrorShown = mirror.picture.id();
 }
 
-void StageLight::prepare(const HdrChain::View& view, uint32_t width, uint32_t height) {
+void StageLight::prepare(const HdrChain::View& view, uint32_t width, uint32_t height, bool classic) {
     gl::load();
     gatherLights(view);
     const auto& air = view.air;
+    // Leur présence, et non ce qui brille à cette image : ni l'ambiance ni les reflets ne sautent quand le pupitre passe au noir.
+    const bool fixtures = !Engine::instance()->settingOf(&view.scene).lights.empty();
+    mShiftedShine = (classic || air.shiftedShine) && !fixtures;
     {
         const KeptGlState kept;
-        // Sans EnvironmentNode, un studio neutre éclaire les objets ; faiblement si le décor a ses lampes.
+        // Sans EnvironmentNode, un studio neutre éclaire les objets ; faiblement si le décor a ses lampes ou ses appareils.
         static const std::string kPlain = "studio_softbox";
-        const float strength = air.given ? air.aroundStrength : mBlock.counts[0] > 0.0f ? 0.2f : 0.8f;
+        const float strength = air.given ? air.aroundStrength : mBlock.counts[0] > 0.0f || fixtures ? 0.2f : 0.8f;
         const auto* light = mSurroundings.get(air.given ? air.around : kPlain, mShownAround[&view.scene]);
         mAround = light ? light->cube : 0;
         const float turn = air.turn * 3.14159265f / 180.0f;
@@ -247,9 +336,10 @@ void StageLight::prepare(const HdrChain::View& view, uint32_t width, uint32_t he
             const auto v = light ? light->soft[i] : Ogre::Vector4::ZERO;
             mBlock.soft[i] = {v.x, v.y, v.z, v.w};
         }
+        mField.gather(view.scene);
     }
     mBlock.ambient = four(linear(air.ambient));
-    mBlock.air = {air.airColor.r, air.airColor.g, air.airColor.b, air.density};
+    mBlock.air = {air.airColor.r, air.airColor.g, air.airColor.b, air.steep ? -air.density : air.density};        // le signe dit la sorte de brume (scene.glsl)
     mBlock.ground = {air.ground, air.groundHeight, air.drift, air.patches};
     mBlock.airMore = {air.start, air.dust, air.mirrorHeight, air.sky ? 1.0f : 0.0f};
     const auto* time = RootTimeNode::instance();
@@ -259,11 +349,15 @@ void StageLight::prepare(const HdrChain::View& view, uint32_t width, uint32_t he
     mBlock.hits = {Sound::pulse(sound.kick(), 0.25f), Sound::pulse(sound.snare(), 0.2f), Sound::pulse(sound.hat(), 0.08f), 0.0f};
     mBlock.time = {view.time, time ? static_cast<float>(time->getExactBeat()) : view.time * 2.0f, view.dt, 0.0f};
 
-    lookFrom(view.camera, width, height);
-    mBlock.mirrorViewProj = mBlock.viewProj;
+    const auto seen = storedViewProj(view.camera);
+    mBlock.viewProj = mBlock.mirrorViewProj = columns(seen);
+    mBlock.invViewProj = columns(seen.inverse());
+    mBlock.eye = four(view.camera.getDerivedPosition(), view.camera.getFarClipDistance());
+    mBlock.screen = {static_cast<float>(width), static_cast<float>(height), 1.0f / width, 1.0f / height};
     upload();               // les formes calculées par un programme en ont besoin pour leur ombre
     drawShadows(view);
     if (air.mirror) drawMirror(view, width, height);
+    else mMirrorShown = 0;
     lookFrom(view.camera, width, height);
     mBlock.counts[2] = air.mirror ? 1.0f : 0.0f;
     upload();
@@ -279,13 +373,29 @@ GLuint StageLight::haze(const HdrChain::View& view, const HdrChain::Buffers& buf
     const int count = static_cast<int>(mBlock.counts[0]);
     const bool beams = view.air.dust > 0.0f && std::any_of(mBlock.more, mBlock.more + count, [](const Vec4& more) { return more[3] > 0.0f; });
     if (!beams && !view.air.misty()) return 0;
-    mHaze.ensure(std::max(1, buffers.width / 2), std::max(1, buffers.height / 2), GL_RGBA16F);
-    gl::drawInto(mHaze);
+    const int width = std::max(1, buffers.width / 2), height = std::max(1, buffers.height / 2);
+    auto& haze = mHazes.at(static_cast<uint32_t>(width), static_cast<uint32_t>(height));
+    mMade += haze.ensure(width, height, GL_RGBA16F);
+    gl::drawInto(haze);
     if (!mHazeProgram.use()) return 0;
     bind();
     mHazeProgram.read("depthTex", buffers.depth).set("steps", 18.0f);
     gl::drawScreen();
-    return mHaze.id();
+    return haze.id();
+}
+
+bool StageLight::beams(const HdrChain::View& view, const HdrChain::Buffers& buffers) {
+    if (!mField.isLit()) return false;
+    Meter::instance().mark(Meter::Steps, "Fixture beams");
+    bind();
+    mField.lightAir({0, buffers.depth, buffers.width, buffers.height}, view.air.dust);
+    return true;
+}
+
+void StageLight::shine(const HdrChain::View& view, const HdrChain::Buffers& buffers, const gl::Texture& picture) {
+    Meter::instance().mark(Meter::Steps, "Fixture beams");
+    bind();
+    mField.shine({picture.id(), buffers.depth, buffers.width, buffers.height}, view.air.dust);
 }
 
 void StageLight::forget(Ogre::SceneManager* scene) {
@@ -293,7 +403,9 @@ void StageLight::forget(Ogre::SceneManager* scene) {
     mShownAround.erase(scene);
     // Les vues gardent leur dernière caméra : elles ne doivent pas survivre à la sienne.
     mShadowMap.release();
-    mMirrorScene.release();
+    mTallMap.release();
+    mMirrors.clear();
+    mShadowShown = mMirrorShown = 0;
 }
 
 void StageLight::release() {
@@ -301,11 +413,12 @@ void StageLight::release() {
     if (mBuffer && gl::DeleteBuffers) gl::DeleteBuffers(1, &mBuffer);
     mBuffer = 0;
     mShadowMap.release();
-    mMirrorScene.release();
-    mMirror.release();
-    mHaze.release();
-    mCopy.release();
-    mHazeProgram.release();
+    mTallMap.release();
+    mMirrors.clear();
+    mHazes.clear();
+    mShadowShown = mMirrorShown = 0;
+    for (auto* program : {&mCopy, &mHazeProgram, &mToLinear, &mToScreen}) program->release();
+    mField.release();
     mSurroundings.release();
     mCameras.clear();
 }

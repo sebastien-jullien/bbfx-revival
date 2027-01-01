@@ -27,7 +27,7 @@ public:
     /// Battements du passage depuis le plan d'avant ; 0 : coupe.
     double getBlend() const;
     /// Le cadrage, tant de battements après le début du plan.
-    CameraPose poseAt(double beat) const;
+    CameraPose poseAt(double beat, double seconds) const;
 
     /// Reprend le cadrage d'une vue : le début du plan, sa fin, ou un point de plus de la courbe.
     enum class Take { Start, End, Point };

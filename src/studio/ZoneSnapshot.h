@@ -2,14 +2,16 @@
 
 #include "WarpProfile.h"
 #include "BlendProfile.h"
+#include "SurfaceMap.h"
 #include <nlohmann/json.hpp>
+#include <optional>
+#include <string>
 #include <vector>
 
 namespace Ogre { class Camera; }
 
 namespace bbfx {
 
-class SurfaceMap;
 class OutputManager;
 
 /// Per-zone warp/blend state captured at a point in time.
@@ -32,7 +34,11 @@ public:
     ZoneSnapshot();
 
     /// Capture current state from SurfaceMap zones and OGRE camera.
-    void capture(const SurfaceMap& map, const Ogre::Camera* cam);
+    /// `scene` : celle à qui appartient la caméra, vide pour le décor commun.
+    void capture(const SurfaceMap& map, const Ogre::Camera* cam, const std::string& scene);
+    /// Inconnue dans un projet d'avant.
+    const std::optional<std::string>& scene() const { return mScene; }
+    void renameScene(const std::string& from, const std::string& to) { if (mScene == from) mScene = to; }
 
     /// Interpolate between two snapshots and apply to SurfaceMap + OutputManager + Camera.
     /// t = 0.0 → 100% a, t = 1.0 → 100% b.
@@ -48,17 +54,16 @@ public:
 
     const std::vector<ZoneSceneEntry>& getEntries() const { return mEntries; }
 
-    float camPosX() const { return mCamPosX; }
-    float camPosY() const { return mCamPosY; }
-    float camPosZ() const { return mCamPosZ; }
-    float camFov()  const { return mCamFov; }
+    float camPosX() const { return mCamera.position[0]; }
+    float camPosY() const { return mCamera.position[1]; }
+    float camPosZ() const { return mCamera.position[2]; }
+    float camFov()  const { return mCamera.fov; }
 
 private:
     std::vector<ZoneSceneEntry> mEntries;
-    float mCamPosX = 0.f;
-    float mCamPosY = 5.f;
-    float mCamPosZ = 10.f;
-    float mCamFov  = 60.f;
+    ZoneCamera mCamera{{0.f, 5.f, 10.f}, 0.f, 0.f, 60.f};
+    std::optional<std::string> mScene;
+    bool mAimed = false;        ///< la direction est connue ; elle ne l'est pas dans un projet d'avant
 
     /// Find entry by zoneId (nullptr if not found).
     static const ZoneSceneEntry* findEntry(const std::vector<ZoneSceneEntry>& entries, int zoneId);

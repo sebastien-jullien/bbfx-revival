@@ -2,6 +2,7 @@
 #include "../core/Animator.h"
 #include "../studio/nodes/SceneObjectNode.h"
 #include "../core/Engine.h"
+#include "../core/Language.h"
 #include "../core/Meter.h"
 #include <OgreMeshManager.h>
 #include <OgreEntity.h>
@@ -10,6 +11,7 @@
 #include <OgreSceneManager.h>
 #include <iostream>
 #include <algorithm>
+#include <utility>
 
 namespace bbfx {
 
@@ -30,8 +32,14 @@ void MeshFxNode::declareTarget() {
 }
 
 void MeshFxNode::follow() {
+    linkedObjects();
+    makeClones();
     createDeferredEntities();
-    resolveTargets();
+    placeClones();
+    std::string error;
+    if (mOther) error = tr("Only a 3D object can be deformed");
+    else if (!mRefused.empty()) error = trWith("This model cannot be deformed: {}", mRefused.begin()->second);
+    if (error != mSaid) setErrorText(mSaid = error);
 }
 
 SceneObjectNode* MeshFxNode::findTargetSceneObj(const std::string& targetName) {
@@ -42,32 +50,30 @@ SceneObjectNode* MeshFxNode::findTargetSceneObj(const std::string& targetName) {
     return targetNode ? dynamic_cast<SceneObjectNode*>(targetNode) : nullptr;
 }
 
+/// Le maillage que l'objet montre vraiment : importé, reçu par `mesh_source` ou nommé. Vide tant qu'il n'en montre pas.
 std::string MeshFxNode::meshOf(const std::string& targetName) {
-    if (auto* sceneObj = findTargetSceneObj(targetName))
-        if (auto* spec = sceneObj->getParamSpec())
-            if (auto* mesh = spec->getParam("mesh_file"); mesh && !mesh->stringVal.empty()) return mesh->stringVal;
-    return mFallbackMesh;
+    const auto* object = findTargetSceneObj(targetName);
+    return object && object->getEntity() ? object->getMeshName() : std::string();
 }
 
-void MeshFxNode::addCloneForTarget(const std::string& targetName) {
-    if (mClones.count(targetName)) return;
-    const std::string sourceMesh = meshOf(targetName);
-
-    // Create unique clone names
-    std::string suffix = "_" + std::to_string(sCloneCounter++);
-    std::string cloneName = mPrefix + suffix;
-    std::string entName = "fx_ent" + suffix;
-    std::string snName = "fx_sn" + suffix;
-
+void MeshFxNode::addCloneForTarget(const std::string& targetName, const std::string& mesh) {
+    const std::string suffix = "_" + std::to_string(sCloneCounter++);
     FxClone clone;
-    clone.sourceMesh = sourceMesh;
-    clone.cloneMeshName = cloneName;
-    clone.entityName = entName;
-    clone.sceneNodeName = snName;
-    clone.shader = makeShader(sourceMesh, cloneName);
-    clone.shader->enable();
-    clone.entityCreated = false;
-
+    clone.sourceMesh = mesh;
+    clone.cloneMeshName = mPrefix + suffix;
+    clone.entityName = "fx_ent" + suffix;
+    clone.sceneNodeName = "fx_sn" + suffix;
+    try {
+        clone.shader = makeShader(mesh, clone.cloneMeshName);
+        clone.shader->setDagDrivenTime(true);
+        clone.shader->enable();
+    } catch (const std::exception& e) {
+        std::cerr << "[MeshFx] '" << mesh << "' cannot be deformed: " << e.what() << std::endl;
+        mRefused[targetName] = mesh;        // l'objet reste tel quel ; un autre modèle sera essayé
+        return;
+    }
+    if (const auto source = Ogre::MeshManager::getSingleton().getByName(mesh, Ogre::RGN_AUTODETECT)) clone.sourceHandle = source->getHandle();
+    mRefused.erase(targetName);
     mClones[targetName] = std::move(clone);
 }
 
@@ -78,10 +84,8 @@ void MeshFxNode::removeClone(const std::string& targetName) {
     auto& clone = it->second;
     clone.shader->disable();
 
-    // Restore target visibility (undo the setFxHidden(true) from resolveTargets)
-    auto* sceneObj = findTargetSceneObj(targetName);
-    if (sceneObj)
-        sceneObj->setFxHidden(false);
+    // L'objet revient, si cette copie le remplaçait.
+    if (auto* object = clone.worn ? findTargetSceneObj(targetName) : nullptr) object->setFxHidden(false);
 
     // Remove OGRE objects
     auto* sceneMgr = getScene();
@@ -126,6 +130,7 @@ void MeshFxNode::createDeferredEntities() {
             // can map picks on FX clones back to the original SceneObjectNode
             entity->getUserObjectBindings().setUserAny(
                 "bbfx_target_dag", Ogre::Any(targetName));
+            entity->getUserObjectBindings().setUserAny("bbfx_still_box", Ogre::Any(clone.shader->getStillBounds()));
             auto* sceneNode = sceneMgr->getRootSceneNode()->createChildSceneNode(clone.sceneNodeName);
             sceneNode->attachObject(entity);
             Meter::own(*sceneNode, *this);
@@ -138,104 +143,100 @@ void MeshFxNode::createDeferredEntities() {
 
 void MeshFxNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (en) {
-        for (auto& [name, clone] : mClones) clone.shader->enable();
-    } else {
-        for (auto& [name, clone] : mClones) clone.shader->disable();
+    bool left = false;
+    for (auto& [name, clone] : mClones) {
+        if (en) { clone.shader->enable(); continue; }       // `follow` remontre la copie à la même image
+        clone.shader->disable();
+        setCloneVisible(name, false);
+        if (!std::exchange(clone.worn, false)) continue;
+        left = true;
+        if (auto* object = findTargetSceneObj(name)) object->setFxHidden(false);
+    }
+    // Une autre déformation des mêmes objets prend la suite sans attendre : elle est peut-être déjà calculée pour cette image.
+    if (auto* animator = left ? Animator::instance() : nullptr)
+        for (auto* other : animator->nodesOf<MeshFxNode>())
+            if (other != this && other->isEnabled()) other->placeClones();
+}
+
+void MeshFxNode::linkedObjects() {
+    std::vector<std::string> names;
+    mOther = false;
+    if (const auto* animator = Animator::instance())
+        for (const auto* source : animator->getSourceNodes(getInputs().at("entity"))) {
+            if (dynamic_cast<const SceneObjectNode*>(source)) names.push_back(source->getName());
+            else mOther = true;
+        }
+    for (const auto& before : mTargetNodeNames)
+        if (std::find(names.begin(), names.end(), before) == names.end()) {
+            removeClone(before);
+            mRanks.erase(before);
+            mRefused.erase(before);
+        }
+    for (const auto& name : names)
+        if (!mRanks.count(name)) mRanks[name] = nextCascadeApplySeq();
+    if (names != mTargetNodeNames) showTargets(names);
+    mTargetNodeNames = std::move(names);
+}
+
+/// La copie attend, comme l'objet, que les images du modèle soient lues : sinon OGRE les lit toutes sur place et
+/// l'image s'arrête un quart de seconde.
+void MeshFxNode::makeClones() {
+    for (const auto& name : mTargetNodeNames) {
+        const auto mesh = meshOf(name);
+        if (mesh.empty()) { removeClone(name); continue; }
+        const auto source = Ogre::MeshManager::getSingleton().getByName(mesh, Ogre::RGN_AUTODETECT);
+        const auto known = mClones.find(name);
+        if (known != mClones.end() && known->second.sourceMesh == mesh && (!source || known->second.sourceHandle == source->getHandle())) continue;
+        if (const auto refused = mRefused.find(name); refused != mRefused.end() && refused->second == mesh) continue;
+        if (!SceneObjectNode::isMeshReady(mesh)) continue;      // l'ancienne copie reste, le temps de la lecture
+        const float moment = known != mClones.end() ? known->second.shader->moment() : 0.0f;
+        removeClone(name);
+        addCloneForTarget(name, mesh);
+        if (const auto made = mClones.find(name); made != mClones.end()) made->second.shader->resumeAt(moment);
     }
 }
 
-void MeshFxNode::resolveTargets() {
-    // Read target list from the DAG graph
-    std::vector<std::string> newTargets;
-    auto* animator = Animator::instance();
-    if (animator) {
-        auto& inputs = getInputs();
-        auto it = inputs.find("entity");
-        if (it != inputs.end()) {
-            auto sources = animator->getSourceNodes(it->second);
-            for (auto* srcNode : sources) {
-                if (srcNode && !srcNode->getName().empty())
-                    newTargets.push_back(srcNode->getName());
+bool MeshFxNode::wins(const std::string& object) const {
+    const auto mine = mRanks.find(object);
+    if (mine == mRanks.end()) return false;
+    for (const auto* other : Animator::instance()->nodesOf<MeshFxNode>()) {
+        if (other == this || !other->isEnabled()) continue;
+        const auto clone = other->mClones.find(object);
+        const auto rank = other->mRanks.find(object);
+        if (clone != other->mClones.end() && clone->second.entityCreated && rank != other->mRanks.end() && rank->second > mine->second) return false;
+    }
+    return true;
+}
+
+void MeshFxNode::placeClones() {
+    auto* scene = getScene();
+    if (!scene) return;
+    for (const auto& name : mTargetNodeNames) {
+        auto* object = findTargetSceneObj(name);
+        const auto found = mClones.find(name);
+        if (!object || !object->getSceneNode() || found == mClones.end()) continue;
+        auto& clone = found->second;
+        clone.worn = clone.entityCreated && wins(name);
+        clone.shown = clone.worn && object->isNodeVisible();
+        setCloneVisible(name, clone.shown);
+        if (!clone.worn) continue;
+        object->setFxHidden(true);          // la copie prend sa place ; `isNodeVisible` dit toujours ce que veut l'utilisateur
+        const auto* body = object->getEntity();
+        try {
+            if (scene->hasSceneNode(clone.sceneNodeName)) {
+                auto* place = scene->getSceneNode(clone.sceneNodeName);
+                place->setPosition(object->getSceneNode()->_getDerivedPosition());
+                place->setScale(object->getSceneNode()->_getDerivedScale());
+                place->setOrientation(object->getSceneNode()->_getDerivedOrientation());
             }
-        }
-    }
-
-    // Detect removed targets
-    for (auto& old : mTargetNodeNames) {
-        if (std::find(newTargets.begin(), newTargets.end(), old) == newTargets.end()) {
-            removeClone(old);
-        }
-    }
-
-    // Detect added targets. La copie attend, comme l'objet, que les images du modèle soient lues : sinon OGRE les
-    // lit toutes sur place et l'image s'arrête un quart de seconde.
-    std::vector<std::string> followed;
-    for (auto& nt : newTargets) {
-        const auto known = mClones.find(nt);
-        const std::string mesh = meshOf(nt);
-        if (known == mClones.end() || known->second.sourceMesh != mesh) {
-            if (!SceneObjectNode::isMeshReady(mesh)) {
-                if (known != mClones.end()) followed.push_back(nt);     // l'ancienne copie reste, le temps de la lecture
-                continue;
-            }
-            if (known != mClones.end()) removeClone(nt);                // l'objet a changé de modèle
-            addCloneForTarget(nt);
-        }
-        followed.push_back(nt);
-    }
-
-    mTargetNodeNames = followed;
-    showTargets(newTargets);
-
-    // Sync each clone with its target
-    auto* sceneMgr = getScene();
-
-    for (auto& targetName : mTargetNodeNames) {
-        auto* sceneObj = findTargetSceneObj(targetName);
-        if (!sceneObj || !sceneObj->getSceneNode()) continue;
-        auto it = mClones.find(targetName);
-        if (it == mClones.end()) continue;
-
-        if (!sceneObj->isEnabled()) {
-            setCloneVisible(targetName, false);
-            continue;
-        }
-
-        // Respect the SceneObjectNode's intended visibility (ParamSpec BOOL / DAG port).
-        // The clone replaces the original, so the original must stay hidden.
-        // Use setFxHidden(true) — separate from mUserVisible so isNodeVisible() still works.
-        setCloneVisible(targetName, sceneObj->isNodeVisible());
-
-        sceneObj->setFxHidden(true);
-
-        // Position clone at target + transfer materials
-        if (sceneMgr && it->second.entityCreated) {
-            try {
-                if (sceneMgr->hasSceneNode(it->second.sceneNodeName)) {
-                    auto* fxSn = sceneMgr->getSceneNode(it->second.sceneNodeName);
-                    fxSn->setPosition(sceneObj->getSceneNode()->_getDerivedPosition());
-                    fxSn->setScale(sceneObj->getSceneNode()->_getDerivedScale());
-                    fxSn->setOrientation(sceneObj->getSceneNode()->_getDerivedOrientation());
-                }
-                // Transfer materials from original entity to clone
-                auto* origEntity = sceneObj->getEntity();
-                if (origEntity && wearsTarget() && sceneMgr->hasEntity(it->second.entityName)) {
-                    auto* cloneEntity = sceneMgr->getEntity(it->second.entityName);
-                    const auto origSubs = origEntity->getNumSubEntities();
-                    const auto cloneSubs = cloneEntity->getNumSubEntities();
-
-                    // Transfer materials from original to clone
-                    const auto numSubs = std::min(origSubs, cloneSubs);
-                    for (std::size_t i = 0; i < numSubs; ++i) {
-                        auto matName = origEntity->getSubEntity(i)->getMaterialName();
-                        auto cloneMatName = cloneEntity->getSubEntity(i)->getMaterialName();
-                        if (!matName.empty() && matName != cloneMatName) {
-                            cloneEntity->getSubEntity(i)->setMaterialName(matName);
-                        }
-                    }
-                }
-            } catch (...) {}
+            if (!body || !wearsTarget() || !scene->hasEntity(clone.entityName)) continue;
+            if (clone.shown) clone.shader->pose(*body);
+            const auto* copy = scene->getEntity(clone.entityName);
+            for (std::size_t i = 0; i < std::min(body->getNumSubEntities(), copy->getNumSubEntities()); ++i)
+                if (const auto& worn = body->getSubEntity(i)->getMaterial(); worn && worn != copy->getSubEntity(i)->getMaterial())
+                    copy->getSubEntity(i)->setMaterial(worn);
+        } catch (const std::exception& e) {
+            std::cerr << "[MeshFx] '" << name << "': " << e.what() << std::endl;
         }
     }
 }
@@ -245,7 +246,7 @@ void MeshFxNode::deformOwnCopy() {
     copy.cloneMeshName = mPrefix;
     copy.shader = makeShader(mFallbackMesh, mPrefix);
     copy.shader->enable();
-    copy.entityCreated = true;   // l'objet est au script
+    copy.entityCreated = copy.worn = true;      // l'objet est au script
     mClones[""] = std::move(copy);
 }
 
@@ -262,9 +263,7 @@ void MeshFxNode::cleanup() {
     auto* sceneMgr = getScene();
     for (auto& [name, clone] : mClones) {
         clone.shader->disable();
-        auto* sceneObj = findTargetSceneObj(name);
-        if (sceneObj)
-            sceneObj->setFxHidden(false);
+        if (auto* object = clone.worn ? findTargetSceneObj(name) : nullptr) object->setFxHidden(false);
         // Destroy clone OGRE objects (not just hide)
         if (sceneMgr && clone.entityCreated && !clone.sceneNodeName.empty()) {
             try {
@@ -282,8 +281,7 @@ void MeshFxNode::cleanup() {
     mClones.clear();
 }
 
-void MeshFxNode::onLinkChanged() {
-    resolveTargets();
-}
+/// Appelé hors de `tick`, donc sans garde : aucune copie ici, `follow` les fait à l'image suivante.
+void MeshFxNode::onLinkChanged() { linkedObjects(); }
 
 } // namespace bbfx

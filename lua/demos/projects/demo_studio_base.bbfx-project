@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:50Z",
+  "created": "2026-12-31T10:32:17Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -232,9 +233,9 @@
           "subdivision": "beat"
         },
         "ports": {
-          "beat": 0.18533539772033691,
-          "beatFrac": 0.18533539772033691,
-          "dt": 0.016410600394010544,
+          "beat": 0.13035880029201508,
+          "beatFrac": 0.13035880029201508,
+          "dt": 0.016156399622559547,
           "enabled": 1.0
         },
         "position": {
@@ -253,11 +254,14 @@
           "saturation"
         ],
         "outputNames": [],
+        "params": {
+          "scope": "linked"
+        },
         "ports": {
           "brightness": 2.3429999351501465,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 11.056571960449219,
+          "hue_shift": 7.799394607543945,
           "saturation": 0.5519999861717224
         },
         "position": {
@@ -342,7 +346,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.18427619338035583,
+          "a": 0.12998990714550018,
           "b": 60.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -370,7 +374,7 @@
           "operation": "sin"
         },
         "ports": {
-          "a": 0.18533539772033691,
+          "a": 0.13035880029201508,
           "b": 0.0,
           "enabled": 1.0,
           "operation": 12.0,
@@ -395,11 +399,13 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {},
+        "params": {
+          "noise": "smooth"
+        },
         "ports": {
           "density": 4.0,
           "displacement": 0.15000000596046448,
-          "dt": 0.016410600394010544,
+          "dt": 0.016156399622559547,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.6699999570846558
@@ -432,13 +438,14 @@
         "params": {
           "enabled": false,
           "rate_zero": "stops",
+          "size_zero": "counts",
           "template": "BBFx/Snowfall"
         },
         "ports": {
-          "color.a": 0.18533539772033691,
-          "color.b": 0.18533539772033691,
-          "color.g": 0.09266769886016846,
-          "color.r": 0.016410600394010544,
+          "color.a": 0.13035880029201508,
+          "color.b": 0.13035880029201508,
+          "color.g": 0.06517940014600754,
+          "color.r": 0.016156399622559547,
           "emission_rate": -1.0,
           "enabled": 0.0,
           "entity": 0.0,
@@ -502,7 +509,7 @@
           "position.z": 0.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.18533539772033691,
+          "rotation.y": 0.13035880029201508,
           "rotation.z": 0.0,
           "scale.x": 1.0,
           "scale.y": 1.0,
@@ -601,14 +608,15 @@
         "params": {
           "enabled": true,
           "rate_zero": "stops",
+          "size_zero": "counts",
           "template": "Examples/Swarm"
         },
         "ports": {
-          "color.a": 0.18533539772033691,
+          "color.a": 0.13035880029201508,
           "color.b": -1.0,
-          "color.g": 0.09266769886016846,
+          "color.g": 0.06517940014600754,
           "color.r": -1.0,
-          "emission_rate": 42.586585998535156,
+          "emission_rate": 44.785648345947266,
           "enabled": 1.0,
           "entity": 0.0,
           "lifetime": -1.0,
@@ -646,7 +654,7 @@
         "ports": {
           "curve": 0.0,
           "enabled": 1.0,
-          "in": 0.18533539772033691,
+          "in": 0.13035880029201508,
           "in_max": 1.0,
           "in_min": 0.0,
           "out_max": 10.0,
@@ -750,7 +758,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:50Z",
+  "modified": "2026-12-31T10:32:17Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -910,5 +918,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

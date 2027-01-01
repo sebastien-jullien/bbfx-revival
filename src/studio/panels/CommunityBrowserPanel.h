@@ -28,13 +28,13 @@ public:
 
     void render(bool* open);
 
-    // Trigger a refresh on the next frame (used by the Manage > Community
-    // button + by the Ctrl+Shift+P "Refresh community" command).
-    void requestRefresh() { mRefreshPending = true; }
+    /// Le panneau s'ouvre : la liste se relit à l'image suivante, sur le disque si sa copie est récente.
+    /// `fromWeb` (bouton Refresh) : elle est redemandée à GitHub quoi qu'il arrive.
+    void requestRefresh(bool fromWeb = false) { mRefreshPending = true; mForced = mForced || fromWeb; mFailed = false; }
 
     // Focus the grid on a specific entry (e.g. a `bbfx://install/<id>`
-    // deep link or a Command Palette selection). If the entry doesn't
-    // exist yet, a toast is emitted and the selection clears.
+    // deep link or a Command Palette selection). Une liste encore en route est attendue. If the entry
+    // doesn't exist, a toast is emitted and the selection clears.
     void focusOnEntry(const std::string& id);
 
     // Author profile integration (Lot I): the browser holds a weak ref
@@ -58,8 +58,8 @@ private:
     std::vector<std::string> mLicenses;     // active licenses
     std::string mAuthor;
     float       mMinRating = 0.0f;
-    std::string mMinBbfxVersion;
-    int         mSortMode = 0;              // 0=Trending 1=Installs 2=Updated 3=Top 4=New 5=Name
+    bool        mOnlyFitting = false;       // seulement les plugins qui marchent avec ce BBFx
+    int         mSortMode = 0;              // 0=Trending 1=Installs 2=Updated 3=Top 4=Name
     bool        mShowFeaturedOnly = false;
 
     // Selection
@@ -69,14 +69,13 @@ private:
     // Loading state
     bool mRefreshPending = false;
     bool mLoading = false;
-
-    // Known taxonomy — built from the current index on refresh.
-    std::vector<std::string> mAllCategories;
-    std::vector<std::string> mAllLicenses;
-    std::vector<std::string> mAllAuthors;
+    bool mForced = false;           // redemander la liste à GitHub, même si la copie du disque est récente
+    bool mFailed = false;           // dernière demande sans réponse : pas de nouvel essai tout seul
+    std::string mWaiting;           // plugin à montrer dès que la liste est là
 
     // Cached README bodies per entry id (simple LRU-ish capped map).
-    std::unordered_map<std::string, std::string> mReadmeByEntry;
+    struct Readme { bool here = false; std::string text; };
+    std::unordered_map<std::string, Readme> mReadmeByEntry;
 
     std::function<void(const std::string& author)> mOnOpenAuthor;
 };

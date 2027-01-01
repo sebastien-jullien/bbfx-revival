@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:49Z",
+  "created": "2026-12-31T10:32:15Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -128,11 +129,12 @@
         ],
         "outputNames": [],
         "params": {
+          "animated_objects": "all",
           "animation_name": "Walk",
           "loop": true
         },
         "ports": {
-          "dt": 0.019708599895238876,
+          "dt": 0.02892960049211979,
           "enabled": 1.0,
           "entity": 0.0,
           "play": 1.0,
@@ -189,7 +191,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.019708599895238876,
+          "dt": 0.02892960049211979,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -528,7 +530,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:49Z",
+  "modified": "2026-12-31T10:32:15Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -688,5 +690,5 @@
     "bpm": 120.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

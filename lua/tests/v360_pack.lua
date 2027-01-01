@@ -9,9 +9,7 @@ local function shipped_files()
     if not list then return files end
     for line in list:lines() do
         local path = line:gsub("\r$", ""):match("^%x+ (.+)$")
-        -- Les copies de travail du film d'archives restent dans le dépôt (CMakeLists.txt, `install`).
-        local kept = path and (not path:match("^resources/video/bombe_") or path == "resources/video/bombe_reverse.ogg")
-        if kept and not path:match("^resources/video/.*%.dll$") then table.insert(files, path) end
+        if path and not path:match("^resources/video/.*%.dll$") then table.insert(files, path) end
     end
     list:close()
     return files
@@ -84,9 +82,9 @@ return function()
     T.check("PCK-030 vingt-quatre modèles au moins", count.models >= 24, count.models)
     T.equal("PCK-031 huit ambiances photographiées", count.environments, 8)
     T.equal("PCK-032 quatorze boucles vidéo", count.video, 14)
-    T.equal("PCK-033 dix morceaux", count.music, 10)
+    T.equal("PCK-033 onze morceaux", count.music, 11)
 
-    -- ── Aperçus ── Une planche de vingt-cinq images par show, scène et effet.
+    -- ── Aperçus ── Une planche de vingt-cinq images par show, scène, effet et modèle qui a ses consignes.
     dbg.gallery_open(true)
     T.wait_until(function() return dbg.gallery_state().read end, 600)
     local s = dbg.gallery_state()
@@ -96,6 +94,9 @@ return function()
         for _, key in ipairs(s[kind]) do
             if not T.shipped("resources/pack/thumbs/" .. key .. ".jpg") then table.insert(missing, key) end
         end
+    end
+    for _, key in ipairs(s.templates) do
+        if dofile("lua/templates/" .. key .. ".lua").guide and not T.shipped("resources/pack/thumbs/" .. key .. ".jpg") then table.insert(missing, key) end
     end
     T.equal("PCK-040 un aperçu animé par contenu", table.concat(missing, ", "), "")
 

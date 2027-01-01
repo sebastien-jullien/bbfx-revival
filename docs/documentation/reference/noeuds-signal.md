@@ -29,7 +29,7 @@ Les curseurs d'une scène ou d'un effet, réunis au même endroit. Chacun ressor
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Commandes | `knobs` | texte | `Amount=0.5; Speed=0.5` | Les curseurs et leur valeur de départ, séparés par des points-virgules : `Energy=0.5; Speed=0.3`. |
+| Commandes | `knobs` | texte | `Amount=0.5; Speed=0.5` | Les curseurs et leur valeur de départ, séparés par des points-virgules : `Energy=0.5; Speed=0.3`. La liste est prise quand tu quittes le champ. |
 | Intensité | `amount` | nombre de `0` à `1` | `0.5` | Premier curseur d'un nœud neuf. Les entrées et les sorties suivent la liste **Commandes**. |
 | Vitesse | `speed` | nombre de `0` à `1` | `0.5` | Deuxième curseur d'un nœud neuf. |
 
@@ -52,14 +52,14 @@ Surveille une valeur et réagit quand elle franchit un seuil.
 | Sortie | Nom technique | Rôle |
 |---|---|---|
 | Appui | `gate` | Vaut 1 tant que la valeur est du côté surveillé : sous le seuil pour falling et below, au-dessus pour les autres modes. |
-| Déclencheur | `trigger` | Vaut 1 après un franchissement, pendant `hold_time`. |
+| Déclencheur | `trigger` | Vaut 1 après un franchissement, pendant `hold_time`. Avec above et below, reste à 1 tant que la condition est vraie, puis encore pendant `hold_time`. |
 
 ### Réglages du nœud Déclencheur
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
 | Mode | `mode` | choix : À la montée (`rising`), À la descente (`falling`), Dans les deux sens (`both`), Au-dessus du seuil (`above`), En dessous du seuil (`below`) | À la montée | Condition : rising (monte au-dessus), falling (descend en dessous), both (les deux), above (reste au-dessus), below (reste en dessous). L'entrée du même nom reçoit le numéro du choix, de 0 à 4. |
-| Durée de maintien | `hold_time` | nombre de `0` à `5` | `0.1` | Durée pendant laquelle `trigger` reste à 1, en secondes. |
+| Durée de maintien | `hold_time` | nombre de `0` à `5` | `0.1` | Durée pendant laquelle `trigger` reste à 1, en secondes ; 0 = une seule image. |
 
 ## Déclencheur au battement (BeatTriggerNode)
 
@@ -169,7 +169,7 @@ Recopie une valeur sur plusieurs sorties.
 
 ## Retard (DelayNode)
 
-Rend la valeur reçue un peu plus tard. Garde au plus 600 images, soit environ dix secondes à 60 images par seconde. Au-delà, la sortie vaut 0.
+Rend la valeur reçue un peu plus tard, d'une minute au plus.
 
 ### Entrées du nœud Retard
 

@@ -1,7 +1,7 @@
 -- Un fond de scène en panneaux, qui s'ouvre sur la lumière et se referme.
 local st, stage = require("show").stage("Stage Set", { about = "A backdrop of tall panels opens on the light behind, then closes again", colors = { "sunset", "ocean", "gold", "neon" }, start = { light = 0.55, deform = 0.35, density = 0.5 } })
 stage:add("EnvironmentNode", "hall", { surroundings = "studio_neon", strength = 0.3, ambient = { 0.03, 0.03, 0.04 }, floor = "Black Marble", floor_height = -62, floor_size = 620, floor_gloss = 1.2 })
-stage:add("FogNode", "haze", { fog_type = "exp2", density = 0.0012, dust = 1.4 })
+stage:add("FogNode", "haze", { fog_type = "exp", density = 0.0012, dust = 1.4 })
 stage:add("TheoraClipNode", "film", { filename = "resources/pack/video/liquid.ogg" })
 -- Trois rangs de lames : un même film passe de l'une à l'autre.
 stage:add("SwarmNode", "panels", { mesh = "cube.mesh", layout = "wall", count = 60, columns = 15, size = 320, copy_size = 20, copy_height = 2, position = { 0, 0, 0 }, moves = "size", order = "columns", spin_around = "front", spin_offset = 0.5, material = "Matter/White Ceramic", picture_place = "the swarm", variety = 0, sound = 0 })
@@ -16,8 +16,7 @@ st:drive("controls.camera", "view.radius", -120, 285)
 st:drive("controls.light", "panels.screen", 1.8, 0.2)
 st:swell("controls.light", "behind.power", 9, 0.3, "music.kick", "controls.energy", 9)
 st:drive("controls.light", "front.power", 3)
-st:hit("music.low", "controls.energy", "panels.spin_sound", 0.12)
-st:drive("controls.deform", "panels.spin_offset", 1)
+st:swell("controls.deform", "panels.spin_offset", 1, 0, "music.low", "controls.energy", 0.25)
 st:hit("music.snare", "controls.surprise", "panels.burst", 45)
 st:tint("colors.main", "behind.color", "front.diffuse")
 st:tint("colors.accent", "behind.second")

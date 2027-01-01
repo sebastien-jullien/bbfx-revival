@@ -278,7 +278,7 @@ return T.parts {
         T.check("PTS-029 un bon fichier efface le message", T.wait_until(function() return why() == "" end, 200), why())
     end },
 
-    { "Deux millions", function()
+    { "Deux millions", timed = true, function()
         stage { shape = "cloud", shape_size = 160, count = 500000 }
         T.ready(400)
         local path = ply("deux_millions", "binary_little_endian", 2000000, function(i)
@@ -408,7 +408,7 @@ return T.parts {
         clean("PTS-056")
     end },
 
-    { "Coût", function()
+    { "Coût", timed = true, function()
         stage { count = 200000, relief = 0.3 }
         add("TheoraClipNode", "film", { filename = "resources/pack/video/lava.ogg" })
         dbg.link("film", "playing", "grains", "material_source")

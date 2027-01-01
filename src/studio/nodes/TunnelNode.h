@@ -13,6 +13,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace Ogre { class SceneManager; class SceneNode; }
@@ -45,6 +46,7 @@ private:
     void build();
     void makeRoom(std::size_t pieces);                  // le tampon des tronçons grandit avec le besoin
     void takeSection();                                 // la section du moment, mélange de deux
+    void cutSection(int first, int second, float passage);      // refaite seulement quand elle change
     int chosen(long long fork);
     void placeRings(double here, double beat);
     void paper(double here, double beat);               // images, dalles et lumières
@@ -65,6 +67,7 @@ private:
     std::map<long long, int> mSides;                    // côtés déjà pris
     float mReach = 1.0f, mAround = 6.28f, mMiddle = 0.125f;      // de la section, pour une taille de 1 : rayon, tour, part de la paroi de droite
     int mWalls = 4;
+    std::tuple<int, int, float> mCut{-1, -1, 0.0f};     // sections et mélange du tampon
     double mRing = 40.0, mHere = 0.0, mPictureLength = 40.0;      // longueur d'un anneau, place le long du trajet, longueur d'une image
 
     OwnedTexture mPast;                                 // les dernières images, en damier
@@ -76,7 +79,7 @@ private:
     ParamSpec mSpec;
     Pace mPace, mRoll, mWaves, mScroll, mShift;
     // Ce qui se répète le long du trajet : changé en direct, il s'étire autour de l'œil au lieu de défiler depuis le départ.
-    Pace mTwists{16.0}, mSqueezes{16.0}, mRipples{16.0}, mPictures{16.0};
+    Pace mTwists{16.0}, mSqueezes{16.0}, mRipples{16.0}, mPictures{16.0}, mBends{16.0};
     std::unique_ptr<ColorSetting> mColor, mSecond, mDarks, mLights;
 };
 

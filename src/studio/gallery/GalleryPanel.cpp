@@ -25,12 +25,18 @@ constexpr std::array kFamilies = {trLater("Swarms"), trLater("Particles"), trLat
 
 struct PageText { const char* name; const char* sentence; };
 constexpr std::array<PageText, 5> kPages = {{
-    {trLater("Shows"), trLater("Complete shows, written to the beat. One click and the lights go down.")},
+    {trLater("Shows"), trLater("Complete shows, written to the beat. One click and the lights go down. First time here? Press Play on Ignition; Esc brings you back.")},
     {trLater("Scenes"), trLater("Worlds to play on any music: the same eight faders command every one of them.")},
     {trLater("Effects"), trLater("Ready to drop into your project. They follow the music at once, with a few big controls.")},
-    {trLater("Technical examples"), trLater("Small projects that each explain one part of BBFx, kept from the previous version.")},
+    {trLater("Technical examples"), trLater("Light rigs explained step by step, and small projects that each explain one part of BBFx.")},
     {trLater("Your music"), trLater("Give BBFx a track: it listens to it, writes a show for it, and plays it.")},
 }};
+
+/// Les pages de fiches, les effets à la fin : ce sont les plus nombreux.
+constexpr std::array kCardPages = {GalleryPanel::Page::Shows, GalleryPanel::Page::Scenes, GalleryPanel::Page::Examples, GalleryPanel::Page::Effects};
+
+/// Un exemple ou un modèle ne se joue pas en plein écran : il s'ouvre dans l'espace de travail.
+bool opensOnly(const Content& content) { return content.kind == Content::Kind::Example || content.kind == Content::Kind::Template; }
 
 /// Texte sur plusieurs lignes, coupé après la dernière qui tient.
 void wrapped(ImDrawList* draw, ImVec2 at, float width, int lines, ImU32 color, const std::string& text) {
@@ -68,7 +74,10 @@ bool entry(const char* label, bool chosen) {
 void GalleryPanel::show(bool on) {
     mShown = on;
     if (on) mContents.refresh();
-    else mPreviews.clear();
+    else {
+        mPreviews.clear();
+        mSearch.clear();        // rouverte, elle montre tout
+    }
 }
 
 void GalleryPanel::update(float dt) {
@@ -108,17 +117,21 @@ void GalleryPanel::render(const std::vector<std::string>& recent) {
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 2.1f);
     ImGui::TextUnformatted(tr(page.name));
     ImGui::PopFont();
+    if (mPage != Page::Music) {     // la même recherche sur toutes les pages, à droite du titre
+        const float wide = ImGui::GetFontSize() * 17.0f;
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - wide));
+        ImGui::SetNextItemWidth(-1.0f);
+        ImGui::InputTextWithHint("##search", tr("Search the whole gallery"), &mSearch);
+    }
     ImGui::PushStyleColor(ImGuiCol_Text, kQuiet);
+    ImGui::PushTextWrapPos(0.0f);
     ImGui::TextUnformatted(tr(page.sentence));
+    ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
     ImGui::Dummy({0.0f, 6.0f});
-    switch (mPage) {
-    case Page::Shows: renderCards(Content::Kind::Show); break;
-    case Page::Scenes: renderCards(Content::Kind::Scene); break;
-    case Page::Effects: renderCards(Content::Kind::Effect); break;
-    case Page::Examples: renderCards(Content::Kind::Example); break;
-    case Page::Music: renderMusic(); break;
-    }
+    if (mPage == Page::Music) renderMusic();
+    else renderCards();
     ImGui::EndChild();
     ImGui::End();
     ImGui::PopStyleColor(2);
@@ -163,39 +176,66 @@ void GalleryPanel::renderColumn(const std::vector<std::string>& recent) {
     ImGui::SetItemTooltip(tr("Esc. The gallery is always in the File menu."));
 }
 
-void GalleryPanel::renderCards(Content::Kind kind) {
-    if (kind == Content::Kind::Effect) {
-        // À la suite, ou à la ligne quand la place manque.
-        const auto follow = [](float width) {
-            ImGui::SameLine();
-            if (ImGui::GetContentRegionAvail().x < width) ImGui::NewLine();
-        };
-        const auto tab = [&](const char* label, const std::string& family) {
-            if (!family.empty()) follow(ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-            const bool chosen = mFamily == family;
-            if (chosen) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
-            if (ImGui::Button(label)) mFamily = family;
-            if (chosen) ImGui::PopStyleColor();
-        };
-        tab(trLabel("All"), "");
-        for (const char* family : kFamilies) tab(trLabel(family), family);
-        follow(120.0f);
-        ImGui::SetNextItemWidth(std::max(120.0f, std::min(260.0f, ImGui::GetContentRegionAvail().x)));
-        ImGui::InputTextWithHint("##search", tr("Search"), &mSearch);
-        ImGui::Dummy({0.0f, 4.0f});
+std::vector<const Content*> GalleryPanel::cardsOf(Page page) const {
+    using Kind = Content::Kind;
+    auto list = mContents.of(page == Page::Shows ? Kind::Show : page == Page::Scenes ? Kind::Scene : page == Page::Effects ? Kind::Effect : Kind::Example);
+    if (page == Page::Examples) {       // les modèles qui ont leurs consignes d'abord ; les autres se lancent du menu Fichier
+        auto models = mContents.of(Kind::Template);
+        std::erase_if(models, [](const Content* one) { return one->guide.empty(); });
+        list.insert(list.begin(), models.begin(), models.end());
     }
-    auto list = mContents.of(kind);
-    if (kind == Content::Kind::Effect) {
-        std::erase_if(list, [this](const Content* one) {
-            return (!mFamily.empty() && one->family != mFamily) || !one->matches(mSearch);
-        });
+    const bool family = page == Page::Effects && page == mPage && !mFamily.empty();
+    std::erase_if(list, [&](const Content* one) { return (family && one->family != mFamily) || !one->matches(mSearch); });
+    if (page == Page::Effects)
         std::stable_sort(list.begin(), list.end(), [](const Content* a, const Content* b) {
             const auto rank = [](const Content* one) { return std::find(kFamilies.begin(), kFamilies.end(), one->family) - kFamilies.begin(); };
             return rank(a) < rank(b);
         });
-    }
+    return list;
+}
+
+void GalleryPanel::renderFamilies() {
+    const auto tab = [&](const char* label, const std::string& family) {
+        if (!family.empty()) {      // à la suite, ou à la ligne quand la place manque
+            ImGui::SameLine();
+            if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(label, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2.0f) ImGui::NewLine();
+        }
+        const bool chosen = mFamily == family;
+        if (chosen) ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
+        if (ImGui::Button(label)) mFamily = family;
+        if (chosen) ImGui::PopStyleColor();
+    };
+    tab(trLabel("All"), "");
+    for (const char* family : kFamilies) tab(trLabel(family), family);
+    ImGui::Dummy({0.0f, 4.0f});
+}
+
+void GalleryPanel::renderCards() {
+    if (mPage == Page::Effects) renderFamilies();
+    const float narrow = ImGui::GetFontSize() * 21.0f, wide = ImGui::GetFontSize() * 27.0f;
     ImGui::BeginChild("##cards", {0.0f, 0.0f}, ImGuiChildFlags_NavFlattened);
-    const float gap = 18.0f, wanted = ImGui::GetFontSize() * (kind == Content::Kind::Show ? 27.0f : 21.0f);
+    const auto list = cardsOf(mPage);
+    renderGrid(list, mPage == Page::Shows ? wide : narrow);
+    bool any = !list.empty();
+    // Ce qu'on cherche est peut-être sur une autre page.
+    for (const Page page : kCardPages) {
+        if (mSearch.empty() || page == mPage) continue;
+        const auto others = cardsOf(page);
+        if (others.empty()) continue;
+        if (any) ImGui::Dummy({0.0f, 10.0f});
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.45f);
+        ImGui::TextUnformatted(tr(kPages[static_cast<int>(page)].name));
+        ImGui::PopFont();
+        ImGui::Dummy({0.0f, 2.0f});
+        renderGrid(others, narrow);
+        any = true;
+    }
+    if (!any) ImGui::TextDisabled(mContents.isRead() ? tr("Nothing matches.") : tr("Reading..."));
+    ImGui::EndChild();
+}
+
+void GalleryPanel::renderGrid(const std::vector<const Content*>& list, float wanted) {
+    const float gap = 18.0f;
     const float room = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize * (ImGui::GetScrollMaxY() > 0.0f ? 0.0f : 1.0f);
     const int columns = std::max(1, static_cast<int>((room + gap) / (wanted + gap)));
     const float width = std::floor((room - gap * (columns - 1)) / columns);
@@ -210,15 +250,13 @@ void GalleryPanel::renderCards(Content::Kind kind) {
         renderCard(*one, width);
     }
     ImGui::PopStyleVar();
-    if (list.empty()) ImGui::TextDisabled(mContents.isRead() ? tr("Nothing matches.") : tr("Reading..."));
-    ImGui::EndChild();
 }
 
 void GalleryPanel::renderCard(const Content& content, float width) {
     const float line = ImGui::GetTextLineHeight(), picture = std::floor(width / Previews::kRatio);
     const float buttons = ImGui::GetFrameHeight(), foot = line * 1.2f * static_cast<float>(mAboutLines) + buttons + 24.0f;
     const ImVec2 at = ImGui::GetCursorScreenPos(), end{at.x + width, at.y + picture + foot};
-    ImGui::PushID(content.file.c_str());
+    ImGui::PushID(content.key.c_str());
     ImGui::BeginGroup();
     if (!ImGui::IsRectVisible(at, end)) {
         ImGui::Dummy({width, picture + foot});
@@ -227,7 +265,7 @@ void GalleryPanel::renderCard(const Content& content, float width) {
         return;
     }
     auto* draw = ImGui::GetWindowDrawList();
-    const bool playable = content.kind != Content::Kind::Example;
+    const bool playable = !opensOnly(content);
     const bool pressed = ImGui::InvisibleButton("##picture", {width, picture}, ImGuiButtonFlags_EnableNav);
     const bool hovered = ImGui::IsItemHovered() || ImGui::IsItemFocused();
     draw->AddRectFilled(at, end, IM_COL32(24, 26, 31, 255), 7.0f);
@@ -259,6 +297,7 @@ void GalleryPanel::renderCard(const Content& content, float width) {
         draw->AddText({end.x - size.x - 14.0f, at.y + 11.0f}, IM_COL32(230, 230, 230, 255), facts.c_str());
     }
     wrapped(draw, {at.x + 12.0f, at.y + picture + 6.0f}, width - 24.0f, mAboutLines, kQuiet, content.error.empty() ? tr(content.about) : content.error);
+    if (!content.error.empty() && ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(at, end)) ImGui::SetTooltip("%s", content.error.c_str());
 
     ImGui::SetCursorScreenPos({at.x + 12.0f, end.y - buttons - 10.0f});
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {8.0f, 0.0f});
@@ -271,10 +310,12 @@ void GalleryPanel::renderCard(const Content& content, float width) {
     }
     if (content.kind == Content::Kind::Show) {
         if (ImGui::Button(trLabel("How it's made"))) actions.explain(content);
-    } else if (content.kind == Content::Kind::Example) {
+    } else if (!playable) {
         if (ImGui::Button(trLabel("Open")) || pressed) actions.explain(content);
     } else {
+        ImGui::BeginDisabled(!content.error.empty());
         if (ImGui::Button(trLabel("Add to my project"))) actions.add(content);
+        ImGui::EndDisabled();
     }
     ImGui::PopStyleVar();
     if (play) actions.play(content);
@@ -286,7 +327,7 @@ void GalleryPanel::renderCard(const Content& content, float width) {
 
 void GalleryPanel::renderMusic() {
     const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImVec2 size{std::min(720.0f, ImGui::GetContentRegionAvail().x), 230.0f};
+    const ImVec2 size{std::min(720.0f, ImGui::GetContentRegionAvail().x), std::max(230.0f, ImGui::GetFontSize() * 13.0f)};
     auto* draw = ImGui::GetWindowDrawList();
     draw->AddRectFilled(at, {at.x + size.x, at.y + size.y}, IM_COL32(24, 26, 31, 255), 8.0f);
     draw->AddRect(at, {at.x + size.x, at.y + size.y}, IM_COL32(0, 130, 136, 255), 8.0f, 0, 1.5f);
@@ -302,7 +343,7 @@ void GalleryPanel::renderMusic() {
         ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 102, 108, 255));
         if (ImGui::Button(trLabel("Choose a track..."), {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.chooseTrack();
         ImGui::PopStyleColor();
-        ImGui::SameLine();
+        sameLineIfFits(trLabel("Play live, with the microphone"));
         if (ImGui::Button(trLabel("Play live, with the microphone"), {0.0f, ImGui::GetFrameHeight() * 1.4f})) actions.listen();
     } else {
         ImGui::Dummy({0.0f, 10.0f});

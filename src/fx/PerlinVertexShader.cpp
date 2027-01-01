@@ -1,5 +1,7 @@
 #include "PerlinVertexShader.h"
 #include "Perlin.h"
+#include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace bbfx {
@@ -20,49 +22,29 @@ void PerlinVertexShader::_applyNoise(VertexData* data, const CpuMeshData& cpuDat
     size_t needed = nVerts * 3;
     if (mDstPos.size() < needed) {
         mDstPos.resize(needed);
-        mNormals.resize(needed);
     }
 
     // 1. Compute displaced positions on CPU (float-only, zero alloc)
-    // `timeDensity` (port DAG) module la vitesse d'évolution temporelle du bruit,
-    // en parallèle de `density` qui module l'échelle spatiale. Auparavant le membre
-    // était bien renseigné par le node mais JAMAIS utilisé ici → port mort.
     float* dstPos = mDstPos.data();
-    const float tScaled = (timeDensity > 1e-4f) ? (time / timeDensity) : time;
+    // À 0, une division donnerait des points sans place : l'objet disparaîtrait.
+    const float wide = std::copysign(std::max(std::abs(density), 1e-3f), density);
     for (size_t i = 0; i < needed; i += 3) {
         float nv = 1.0f + displacement * softNoise(
-            srcPos[i]   / density + tScaled,
-            srcPos[i+1] / density + tScaled,
-            srcPos[i+2] / density + tScaled);
+            srcPos[i]   / wide + phase,
+            srcPos[i+1] / wide + phase,
+            srcPos[i+2] / wide + phase, creased);
         dstPos[i]   = srcPos[i]   * nv;
         dstPos[i+1] = srcPos[i+1] * nv;
         dstPos[i+2] = srcPos[i+2] * nv;
     }
 
     // 2. Compute normals from displaced positions + CPU indices
-    float* norms = mNormals.data();
-    std::memset(norms, 0, needed * sizeof(float));
-    const uint32_t* indices = cpuData.indices.data();
-    size_t numFaces = cpuData.indexCount / 3;
-    for (size_t f = 0; f < numFaces; f++) {
-        uint32_t p0 = indices[f*3], p1 = indices[f*3+1], p2 = indices[f*3+2];
-        Vector3 v0(dstPos[3*p0], dstPos[3*p0+1], dstPos[3*p0+2]);
-        Vector3 v1(dstPos[3*p1], dstPos[3*p1+1], dstPos[3*p1+2]);
-        Vector3 v2(dstPos[3*p2], dstPos[3*p2+1], dstPos[3*p2+2]);
-        Vector3 fn = (v1 - v2).crossProduct(v1 - v0);
-        norms[3*p0] += fn.x; norms[3*p0+1] += fn.y; norms[3*p0+2] += fn.z;
-        norms[3*p1] += fn.x; norms[3*p1+1] += fn.y; norms[3*p1+2] += fn.z;
-        norms[3*p2] += fn.x; norms[3*p2+1] += fn.y; norms[3*p2+2] += fn.z;
-    }
-    for (size_t i = 0; i < needed; i += 3) {
-        Vector3 n(norms[i], norms[i+1], norms[i+2]);
-        n.normalise();
-        norms[i] = n.x; norms[i+1] = n.y; norms[i+2] = n.z;
-    }
+    cpuData.normals(dstPos, mNormals);
+    const float* norms = mNormals.data();
 
     // 3. Write back into the clone buffer using lock (clone is HBU_CPU_TO_GPU)
     const auto* posElem = data->vertexDeclaration->findElementBySemantic(VES_POSITION);
-    const auto* normElem = data->vertexDeclaration->findElementBySemantic(VES_NORMAL);
+    const auto* normElem = cpuData.indexCount ? data->vertexDeclaration->findElementBySemantic(VES_NORMAL) : nullptr;    // sans face, les normales du modèle restent
     if (!posElem) return;
 
     auto posBuf = data->vertexBufferBinding->getBuffer(posElem->getSource());
@@ -103,6 +85,7 @@ void PerlinVertexShader::_applyNoise(VertexData* data, const CpuMeshData& cpuDat
 
 void PerlinVertexShader::renderOneFrame(Real dt) {
     if (!clonedMesh) return;
+    reach(Vector3::ZERO, 1.0f + std::abs(displacement));
 
     for (unsigned m = 0; m < clonedMesh->getNumSubMeshes(); m++) {
         auto* subMesh = clonedMesh->getSubMesh(m);
@@ -112,7 +95,7 @@ void PerlinVertexShader::renderOneFrame(Real dt) {
             _applyNoise(vdata, mSubMeshCpuData[m]);
         }
     }
-    time += dt;
+    idle(dt);
 }
 
 } // namespace bbfx

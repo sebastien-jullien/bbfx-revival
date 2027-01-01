@@ -1,7 +1,7 @@
 -- Un astre noir, sa couronne de rubans.
 local st, stage = require("show").stage("Black Sun", { about = "A dark star that spikes with the drums, wrapped in ribbons of light", colors = { "ember", "violet", "ice", "acid" } })
 stage:add("EnvironmentNode", "void", { surroundings = "studio_rim", strength = 0.7, ambient = { 0.004, 0.003, 0.003 }, floor = "Black Mirror", floor_height = -64, floor_size = 480, floor_mirror = 0.9 })
-stage:add("FogNode", "smoke", { fog_type = "exp2", density = 0.0006 })
+stage:add("FogNode", "smoke", { fog_type = "exp", density = 0.0006 })
 stage:add("SculptNode", "star", { shape = "spikes", size = 86, detail = 0.55, material = "Matter/Obsidian", gradient = 0.55, glow = 1.2 })
 stage:add("RibbonNode", "crown", { path = "orbit", count = 26, size = 190, spread = 0.35, length = 5, width = 0.9, taper = 0.8, pulse = 0.6 })
 stage:add("LightRigNode", "halo", { layout = "circle", count = 8, position = { 0, 100, 0 }, size = 150, tilt = 26, angle = 15, reach = 360, beam = 0.2, sweep = 18, speed = 0.25, spread = 1, gradient = 1, lamp_size = 4 })

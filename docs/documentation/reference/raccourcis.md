@@ -2,7 +2,7 @@
 
 Sur un clavier français comme sur un clavier anglais, les chiffres se prennent sans Maj. La liste est aussi dans le programme : **Aide > Raccourcis clavier**.
 
-En [mode Performance](../guide/performance.md), les touches du graphe, de la vue 3D, des repères et de la boucle ne répondent pas.
+En [mode Performance](../guide/performance.md), les touches du graphe, de la vue 3D, des repères et de la boucle ne répondent pas. Celles qui ouvrent un panneau ou une fenêtre non plus : un message demande de quitter d'abord ce mode, par **F5**.
 
 ![La fenêtre Raccourcis clavier.](../images/p_shortcuts.webp)
 *La fenêtre Raccourcis clavier.*
@@ -24,7 +24,7 @@ En [mode Performance](../guide/performance.md), les touches du graphe, de la vue
 
 | Touche | Panneau |
 |---|---|
-| F1 | À propos |
+| F1 | Documentation |
 | F2 | Console |
 | F3 | Inspecteur |
 | F4 | Timeline |
@@ -33,10 +33,11 @@ En [mode Performance](../guide/performance.md), les touches du graphe, de la vue
 | F7 | Graphe |
 | F8 | Objets de la scène |
 | F9 | Rack d'effets |
-| F11 | Plein écran de la sortie |
+| F11 | Plein écran : la sortie, ou BBFx s'il n'y a pas de sortie |
 | Ctrl+I | Assistant |
 | Ctrl+Maj+A | Ressources |
 | Ctrl+Maj+C | Plugins en ligne |
+| Ctrl+Maj+D | Lumières |
 | Ctrl+Maj+E | Erreurs des plugins |
 | Ctrl+Maj+G | Manette |
 | Ctrl+Maj+L | Liaisons |
@@ -52,7 +53,7 @@ En [mode Performance](../guide/performance.md), les touches du graphe, de la vue
 | Touche | Effet |
 |---|---|
 | Espace | Lecture ou pause |
-| + / - | Tempo plus ou moins 1 ; avec Ctrl : 5. Sur un clavier français, prends le - du pavé numérique : celui du haut est la touche 6 |
+| + ou = / - | Tempo plus ou moins 1 ; avec Ctrl : 5. Sur un clavier français, prends le - du pavé numérique : celui du haut est la touche 6 |
 | M | Repère à la tête de lecture |
 | Ctrl+← / Ctrl+→ | Repère précédent, suivant |
 | L | Boucle |
@@ -79,7 +80,7 @@ En [mode Performance](../guide/performance.md), les touches du graphe, de la vue
 | X / Y / Z | Pendant ce geste : un seul axe |
 | F | Cadrer l'objet choisi |
 | H | Cacher ou montrer le choix |
-| Home | Caméra de départ |
+| Début | Caméra de départ |
 | 1 / 3 / 7 du pavé numérique | Face, droite, dessus ; avec Ctrl : le côté opposé |
 | Clic droit + Z Q S D | Voler dans la scène |
 | Clic droit + E / C | Monter, descendre |
@@ -91,6 +92,7 @@ En [mode Performance](../guide/performance.md), les touches du graphe, de la vue
 | Touche | Effet |
 |---|---|
 | Ctrl+Maj+1 | PANIC ALL |
+| Ctrl+Maj+B | Noir : éteint toutes les lumières de scène, les vrais appareils compris. Un deuxième appui le lève |
 | Échap | Une chose par appui : ferme le menu ou la question, annule le geste ou l'apprentissage en cours, quitte le mode Performance, ou ne choisit plus rien |
 | 1 à 9 | Pads 1 à 9, en mode Performance |
 | A Z E R T (Q W E R T en QWERTY) | Pads 10 à 14, en mode Performance |

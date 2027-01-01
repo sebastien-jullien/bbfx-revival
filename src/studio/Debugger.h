@@ -17,6 +17,8 @@ class Debugger {
 public:
     /// Install all debugger commands into the Lua state.
     /// Must be called after StudioApp and all panels are initialized.
+    /// Vrai pendant qu'une commande tapée dans la console s'exécute.
+    static bool typed;
     static void install(sol::state& lua, StudioApp* app);
 
     /// v3.5.2 Sprint S6 Lot X — register a callback fired after each preset load

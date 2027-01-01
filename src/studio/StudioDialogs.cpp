@@ -24,6 +24,7 @@
 
 #include <cstring>
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <SDL3/SDL.h>
 #include <utility>
 
@@ -34,10 +35,7 @@ namespace bbfx {
 // ── About dialog ────────────────────────────────────────────────────────────
 
 void StudioApp::renderAboutDialog() {
-    if (mShowAbout) {
-        ImGui::OpenPopup("About BBFx Studio");
-        mShowAbout = false;
-    }
+    if (mShowAbout && openQuestion("About BBFx Studio")) mShowAbout = false;
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
@@ -62,10 +60,7 @@ void StudioApp::renderAboutDialog() {
 // ── Shortcuts dialog ────────────────────────────────────────────────────────
 
 void StudioApp::renderShortcutsDialog() {
-    if (mShowShortcuts) {
-        ImGui::OpenPopup("Keyboard Shortcuts");
-        mShowShortcuts = false;
-    }
+    if (mShowShortcuts && openQuestion("Keyboard Shortcuts")) mShowShortcuts = false;
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
@@ -103,11 +98,12 @@ void StudioApp::renderShortcutsDialog() {
             row("Ctrl+S",  "Save project");
             row("Ctrl+E",  "Export a video or images");
             row("Ctrl+,",  "Settings");
+            row("Ctrl+I",  "Assistant");
             row("Ctrl+Z",  "Undo");
             row("Ctrl+Y",  "Redo");
             row("Space",   "Play / Pause");
             row("+ / -",   "Tempo +1 / -1 BPM (Ctrl: 5)");
-            row("F1",      "About");
+            row("F1",      "Documentation");
             row("F2",      "Toggle Console");
             row("F3",      "Toggle Inspector");
             row("F4",      "Toggle Timeline");
@@ -118,7 +114,7 @@ void StudioApp::renderShortcutsDialog() {
             row("F9",      "Toggle Effect Rack");
             row("Escape",  "Close popup / leave current mode / deselect");
             row("Ctrl+Q",  "Quit (Timeline focused: quantize keyframes)");
-            row("F11",     "Toggle output fullscreen");
+            row("F11",     "Full screen: the output, or BBFx when no output is open");
 
             part("Selection and 3D view");
             row("Delete",       "Delete the selected nodes, links, keyframes or cue");
@@ -147,6 +143,8 @@ void StudioApp::renderShortcutsDialog() {
             row("Ctrl+Shift+N", "Network - several PCs, one show");
             row("Ctrl+Shift+M", "Master View - unified dashboard (outputs + scene)");
             row("Ctrl+Shift+1", "PANIC ALL - scene, outputs and DMX back to rest");
+            row("Ctrl+Shift+B", "Blackout - every lamp off, for real too");
+            row("Ctrl+Shift+D", "Lights - lamps, DMX map and boxes");
             row("Ctrl+Shift+P", "Command Palette");
 
             part("Connect");
@@ -163,6 +161,8 @@ void StudioApp::renderShortcutsDialog() {
                 pads += std::string(pads.back() == ' ' ? "" : "-") + SDL_GetKeyName(SDL_GetKeyFromScancode(code, SDL_KMOD_NONE, false));
             row(pads.c_str(), "Trigger shortcuts (F5 mode)");
             row("Tab",      "Cycle trigger pages (F5 mode)");
+            row(trLater("Left / Right"), "Choose a fader (F5 mode)");
+            row(trLater("Up / Down"),    "Move the chosen fader (F5 mode)");
 
             part("Plugins");
             row("Ctrl+Shift+X", "Plugin Manager");
@@ -182,7 +182,7 @@ void StudioApp::renderShortcutsDialog() {
 // ── Settings dialog ─────────────────────────────────────────────────────────
 
 void StudioApp::renderRecoveryDialog() {
-    if (mShowRecoveryDialog) {
+    if (mShowRecoveryDialog && !ImGui::GetTopMostPopupModal()) {     // une question à la fois : la suivante attend
         ImGui::OpenPopup("Recover Autosave");
         mShowRecoveryDialog = false;
     }
@@ -199,13 +199,12 @@ void StudioApp::renderRecoveryDialog() {
         ImGui::Separator();
         ImGui::Spacing();
         if (wideButton(trLabel("Recover"), 180.0f)) {
-            mBetweenFrames.push_back([this] { recover(); });
+            leaveProject([this] { recover(); });
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         if (wideButton(trLabel("Ignore"), 100.0f)) {
-            mRecovery = {};
-            writeSession();
+            ignoreRecovery();
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -229,7 +228,7 @@ void StudioApp::runFromLink(const std::string& id, const std::string& type) {
 }
 
 void StudioApp::renderDeepLinkConfirmDialog() {
-    if (mShowDeepLinkConfirm) {
+    if (mShowDeepLinkConfirm && !ImGui::GetTopMostPopupModal()) {
         ImGui::OpenPopup("Deep-link Confirmation");
         mShowDeepLinkConfirm = false;
     }
@@ -256,13 +255,10 @@ void StudioApp::renderDeepLinkConfirmDialog() {
             if (mDeepLinkAction == "run") {
                 mBetweenFrames.push_back([this, id, type] { runFromLink(id, type); });
             } else {
-                if (!PluginManager::instance().enable(id)) {
-                    ToastSystem::instance().toast(
-                        trWith("Enable failed for {}", id), ToastSeverity::Error, 5.0f);
-                } else {
-                    ToastSystem::instance().toast(
-                        trWith("Enabled {}", id), ToastSeverity::Info, 3.0f);
-                }
+                later([id] {
+                    if (PluginManager::instance().enable(id)) ToastSystem::instance().toast(trWith("Enabled {}", id), ToastSeverity::Info, 3.0f);
+                    else ToastSystem::instance().toast(trWith("Enable failed for {}", id), ToastSeverity::Error, 5.0f);
+                });
             }
             ImGui::CloseCurrentPopup();
         }
@@ -277,11 +273,27 @@ void StudioApp::renderDeepLinkConfirmDialog() {
     }
 }
 
+/// Enregistre ce que montre la fenêtre des réglages, et rien d'autre : ce qui a changé ailleurs entre-temps reste.
+static void keepShownSettings(const Settings& shown) {
+    auto now = SettingsManager::instance().get();
+    now.language = shown.language;
+    now.autoSaveInterval = shown.autoSaveInterval;
+    now.fontSize = shown.fontSize;
+    now.viewportScale = shown.viewportScale;
+    now.adaptiveScale = shown.adaptiveScale;
+    now.defaultLightingMode = shown.defaultLightingMode;
+    now.defaultBPM = shown.defaultBPM;
+    now.musicDevice = shown.musicDevice;
+    now.musicMuted = shown.musicMuted;
+    now.commandPortEnabled = shown.commandPortEnabled;
+    now.communityCacheTTL = shown.communityCacheTTL;
+    now.assistant = shown.assistant;
+    SettingsManager::instance().set(now);
+    SettingsManager::instance().save();
+}
+
 void StudioApp::renderSettingsDialog() {
-    if (mShowSettings) {
-        ImGui::OpenPopup("Settings");
-        mShowSettings = false;
-    }
+    if (mShowSettings && openQuestion("Settings")) mShowSettings = false;
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, {0.5f, 0.5f});
@@ -295,6 +307,7 @@ void StudioApp::renderSettingsDialog() {
             sSettingsLoaded = true;
         }
 
+        bool leaves = false;
         const bool tabs = ImGui::BeginTabBar("##tabs");
         if (tabs && ImGui::BeginTabItem(trLabel("General"))) {
         ImGui::Separator();
@@ -311,8 +324,8 @@ void StudioApp::renderSettingsDialog() {
                 ImGui::EndCombo();
             }
         }
-        ImGui::SliderInt(trLabel("Auto-save interval (sec)"), &sSettingsEdit.autoSaveInterval, 30, 600);
-        ImGui::SliderInt(trLabel("Font size"), &sSettingsEdit.fontSize, 10, 24);
+        ImGui::SliderInt(trLabel("Auto-save interval (sec)"), &sSettingsEdit.autoSaveInterval, 30, 600, "%d", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SliderInt(trLabel("Font size"), &sSettingsEdit.fontSize, 10, 24, "%d", ImGuiSliderFlags_AlwaysClamp);
         ImGui::Spacing();
 
         ImGui::Text(tr("Rendering"));
@@ -333,7 +346,7 @@ void StudioApp::renderSettingsDialog() {
 
         ImGui::Text(tr("Tempo"));
         ImGui::Separator();
-        ImGui::SliderFloat(trLabel("Default BPM"), &sSettingsEdit.defaultBPM, 60.0f, 240.0f, "%.1f");
+        ImGui::SliderFloat(trLabel("Default BPM"), &sSettingsEdit.defaultBPM, 60.0f, 240.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Tempo of a new project"));
         ImGui::Spacing();
 
@@ -363,16 +376,14 @@ void StudioApp::renderSettingsDialog() {
             ImGui::SetTooltip(tr("Lets tools running on this PC send Lua commands to BBFx."));
         }
         ImGui::SameLine();
-        if (ImGui::SmallButton(trLabel("Other PCs..."))) {
-            mShowNetworkPanel = true;
-            ImGui::CloseCurrentPopup();
-        }
+        const bool toNetwork = ImGui::SmallButton(trLabel("Other PCs..."));      // ce qui vient d'être changé est gardé
+        if (toNetwork) mShowNetworkPanel = leaves = true;
         ImGui::Spacing();
 
         ImGui::Text(tr("Plugins and links"));
         ImGui::Separator();
         int cacheMinutes = sSettingsEdit.communityCacheTTL / 60;
-        if (ImGui::SliderInt(trLabel("Community list cache (min)"), &cacheMinutes, 0, 1440)) sSettingsEdit.communityCacheTTL = cacheMinutes * 60;
+        if (ImGui::SliderInt(trLabel("Community list cache (min)"), &cacheMinutes, 0, 1440, "%d", ImGuiSliderFlags_AlwaysClamp)) sSettingsEdit.communityCacheTTL = cacheMinutes * 60;
         const std::string opener = DeepLinkRegistry::associatedProgram(), self = UserPaths::programFile().string();
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * 34.0f);      // un emplacement long passe à la ligne
         ImGui::TextDisabled(tr("Projects and bbfx:// links open with: %s"), opener.empty() ? tr("nothing") : opener == self ? tr("this BBFx") : opener.c_str());
@@ -389,24 +400,23 @@ void StudioApp::renderSettingsDialog() {
         ImGui::Spacing();
 
         ImGui::Separator();
-        if (wideButton(trLabel("Save"), 100.0f)) {
-            SettingsManager::instance().set(sSettingsEdit);
-            SettingsManager::instance().save();
+        if (wideButton(trLabel("Save"), 100.0f) || leaves) {
+            keepShownSettings(sSettingsEdit);
             applySettings();
             sSettingsLoaded = false;
-            mAssistantSetUp->closed();
+            mAssistantSetUp->closed(true);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
         if (wideButton(trLabel("Cancel"), 100.0f)) {
             sSettingsLoaded = false;
-            mAssistantSetUp->closed();
+            mAssistantSetUp->closed(false);
             ImGui::CloseCurrentPopup();
         }
 
         ImGui::EndPopup();
     } else if (std::exchange(sSettingsLoaded, false)) {         // fermée autrement que par un bouton
-        mAssistantSetUp->closed();
+        mAssistantSetUp->closed(false);
     }
 }
 

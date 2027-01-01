@@ -288,7 +288,9 @@ Trouble explained(const std::string& provider, const std::string& raw) {
     if (has({"model_not_found", "model is not supported", "not supported when using codex", "model not found", "invalid model", "does not exist or you do not have access"}))
         return {What::Model, provider == kCodex ? std::string(tr("Codex refuses this model: your subscription or this version of Codex does not have it. Update Codex, or choose another model in Settings, Assistant."))
                                                 : trWith("{} refuses this model. Choose another one in Settings, Assistant.", name)};
-    if (has({"usage limit", "rate limit", "limit reached", "quota", "429", "hit your limit", "too many requests"}))
+    // « You've hit your session limit », « … weekly limit », « … Opus limit » : le mot du milieu change.
+    const auto hit = low.find("hit your");
+    if (has({"usage limit", "rate limit", "limit reached", "quota", "429", "too many requests"}) || (hit != std::string::npos && low.find("limit", hit) != std::string::npos))
         return {What::Quota, service ? std::string(tr("The online service says the limit of your account is reached. Try again later, or check your account.")) : trWith("The limit of your {} subscription is reached for now. Try again later.", name)};
     if (has({"not logged in", "please run /login", "unauthorized", "401", "authentication", "login required", "invalid api key", "incorrect api key", "invalid_api_key"}))
         return {What::Login, provider == kCodex ? tr("Codex is not signed in any more: run \"codex login\" in a terminal, then try again.")

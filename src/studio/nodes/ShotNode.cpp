@@ -190,7 +190,7 @@ Ogre::Vector3 ShotNode::keepOut(const Ogre::Vector3& place, const Ogre::Vector3&
     return ray.getPoint(std::min(step, distance - std::min(kNear, distance * 0.5f)));
 }
 
-CameraPose ShotNode::poseAt(double beat) const {
+CameraPose ShotNode::poseAt(double beat, double seconds) const {
     CameraPose pose;
     const auto& kind = mSpec.getParam("kind")->stringVal;
     const auto look = target();
@@ -198,7 +198,6 @@ CameraPose ShotNode::poseAt(double beat) const {
 
     const float hold = std::max(in("wobble"), kind == "shoulder" ? 0.35f : 0.0f);
     const float distance = std::max((look - pose.position).length(), 1.0f);
-    const double seconds = beat * 60.0 / RootTimeNode::instance()->getBPM();
     if (hold > 0.0f)
         for (int axis = 0; axis < 3; ++axis) pose.position[axis] += hand(seconds * 0.45, axis) * hold * distance * 0.03f;
     if (mSpec.getParam("avoid")->boolVal) pose.position = keepOut(pose.position, look);
@@ -210,9 +209,14 @@ CameraPose ShotNode::poseAt(double beat) const {
 
     // Direction : la cible, puis la main et les secousses, assez petites pour qu'elle reste dans l'image.
     const auto ahead = (look - pose.position).normalisedCopy();
-    const bool above = std::abs(ahead.y) > 0.98f;
+    const float steep = std::abs(ahead.y);
     const float lean = in("roll") + (kind == "top" ? in("angle") + in("turn") * part(beat) : 0.0f);
-    const auto side = above ? Ogre::Vector3::UNIT_X : ahead.crossProduct(Ogre::Vector3::UNIT_Y).normalisedCopy();
+    auto side = ahead.crossProduct(Ogre::Vector3::UNIT_Y).normalisedCopy();
+    if (steep > 0.98f) {        // près de la verticale, l'horizon ne dit plus rien : le côté vient peu à peu de l'angle du plan
+        const float turned = Ogre::Math::DegreesToRadians(in("angle") + in("turn") * part(beat));
+        side = kind != "orbit" && kind != "crane" ? Ogre::Vector3::UNIT_X
+             : Ogre::Math::lerp(side, Ogre::Vector3(std::cos(turned), 0.0f, -std::sin(turned)), std::min((steep - 0.98f) * 50.0f, 1.0f)).normalisedCopy();
+    }
     const auto up = side.crossProduct(ahead).normalisedCopy();
     pose.turn = Ogre::Quaternion(ahead.crossProduct(up).normalisedCopy(), up, -ahead);
     const float limit = pose.lens * 0.2f;

@@ -42,6 +42,8 @@ private:
     bool mAdd;
     sol::state& mLua;
     std::vector<std::string> mCreated, mProblems;
+    std::string mScene;                         // à l'image quand le geste a été fait ; vide : décor commun
+    std::string mShownBefore, mShownAfter;      // scènes à remettre à l'image
 };
 
 /// Refait des nœuds à partir de leur état modifié, sous leur nom et avec tous leurs liens. Sert à
@@ -59,9 +61,12 @@ public:
 private:
     std::string mTitle;
     std::set<std::string> mNames, mBuilt;
+    /// Montre ce qui n'a pas pu être refait.
+    static void tell(const std::vector<std::string>& problems);
     Edit mEdit;
     sol::state& mLua;
     nlohmann::json mBefore;
+    std::string mShownBefore, mShownAfter;      // scènes à remettre à l'image
 };
 
 // ── Scènes (voir SceneNode) ── Toutes annulables, à appeler entre deux images.
@@ -75,11 +80,16 @@ void moveToScene(const std::vector<std::string>& nodes, const std::string& scene
 /// Retire une scène en gardant ses nœuds, dans le décor commun.
 void dissolveScene(const std::string& scene, sol::state& lua);
 
+/// Montre une scène qu'un geste vient d'ajouter, et rend celle d'avant quand il s'annule. `before` se range en premier
+/// dans le groupe, `after` en dernier : l'annulation se joue à rebours.
+struct SceneShown { std::unique_ptr<Command> before, after; };
+SceneShown showAddedScene(std::function<std::string()> name);
+
 /// Une scène comme fichier réutilisable (`.bbfx-scene`) : ses nœuds, ses liens et ses réglages.
 nlohmann::json captureSceneFile(const std::string& scene);
 /// Ajoute une scène lue dans un fichier. Rend le nom qu'elle a reçu ; `problems` reçoit ce qui
-/// manque. Lève une exception si le document n'est pas une scène.
-std::string addSceneFile(const nlohmann::json& document, sol::state& lua, std::vector<std::string>* problems = nullptr);
+/// manque, `made` tous les nœuds créés. Lève une exception si le document n'est pas une scène. Elle passe à l'image.
+std::string addSceneFile(const nlohmann::json& document, sol::state& lua, std::vector<std::string>* problems = nullptr, std::vector<std::string>* made = nullptr);
 
 /// Remplace les sorties.
 class ApplyOutputsCommand : public Command {

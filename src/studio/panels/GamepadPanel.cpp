@@ -1,5 +1,6 @@
 #include "GamepadPanel.h"
 #include "../assistant/Pointer.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 
 #include <algorithm>
@@ -159,7 +160,6 @@ GamepadPanel::~GamepadPanel() = default;
 void GamepadPanel::render(bool* open) {
     if (!open || !*open) return;
 
-    ImGui::SetNextWindowSize({ 720, 600 }, ImGuiCond_FirstUseEver);
     if (!ImGui::Begin(trLabel("Gamepad##gp_panel"), open)) {
         ImGui::End();
         return;
@@ -176,7 +176,7 @@ void GamepadPanel::render(bool* open) {
     if (mIndex >= count) mIndex = 0;
 
     double now = ImGui::GetTime();
-    double dt  = std::max(0.0, now - mLastUpdateSec);
+    double dt  = std::clamp(now - mLastUpdateSec, 0.0, 0.1);      // panneau rouvert : le temps passé fermé ne compte pas
     mLastUpdateSec = now;
 
     // Device selector
@@ -264,14 +264,15 @@ void GamepadPanel::renderTriggers(GamepadManager& g) {
     float rt = std::max(0.0f, g.getAxisValue(mIndex, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
     ImVec2 sz{ 28.0f, 100.0f };
     drawTrigger(dl, { p.x + 10,                 p.y }, sz, lt, "L2");
-    drawTrigger(dl, { p.x + 10 + sz.x + 30,     p.y }, sz, rt, "R2");
+    const float column = std::max(58.0f, ImGui::CalcTextSize("L2 100%").x + 10.0f);     // le texte sous une gâchette ne touche pas l'autre
+    drawTrigger(dl, { p.x + 10 + column,        p.y }, sz, rt, "R2");
 
-    ImGui::Dummy({ sz.x * 2 + 60, sz.y + 20 });
+    ImGui::Dummy({ 10 + 2 * column, sz.y + ImGui::GetTextLineHeight() + 6 });
 }
 
 void GamepadPanel::renderButtons(GamepadManager& g) {
     ImGui::Text(tr("Buttons"));
-    ImVec2 cellSz{ 56.0f, 24.0f };
+    ImVec2 cellSz{ ImGui::GetFontSize() * 4.0f, ImGui::GetFrameHeight() };
     int cols = 5;
     for (int i = 0; i < kStickButtonCount; ++i) {
         bool down = g.isButtonDown(mIndex, i);
@@ -300,7 +301,7 @@ void GamepadPanel::renderGyroSphere(GamepadManager& g, double dt) {
     mGyroAccumX += gx * static_cast<float>(dt);
     mGyroAccumY += gy * static_cast<float>(dt);
     mGyroAccumZ += gz * static_cast<float>(dt);
-    constexpr float kDecay = 0.97f;
+    const float kDecay = std::pow(0.97f, static_cast<float>(dt) * 60.0f);
     mGyroAccumX *= kDecay;
     mGyroAccumY *= kDecay;
     mGyroAccumZ *= kDecay;
@@ -365,12 +366,11 @@ void GamepadPanel::renderLED(GamepadManager& g, double now) {
     ImGui::SetNextItemWidth(200);
     ImGui::ColorEdit3("##ledColor", mLedRgb);
     ImGui::SameLine();
-    if (ImGui::Button(trLabel("Apply"))) {
-        g.setLED(mIndex,
-                  (uint8_t)std::round(mLedRgb[0] * 255.0f),
-                  (uint8_t)std::round(mLedRgb[1] * 255.0f),
-                  (uint8_t)std::round(mLedRgb[2] * 255.0f));
-    }
+    const auto shine = [&](float r, float green, float b) {
+        const auto byte = [](float v) { return static_cast<uint8_t>(std::round(v * 255.0f)); };
+        g.setLED(mIndex, byte(r), byte(green), byte(b));
+    };
+    if (ImGui::Button(trLabel("Apply"))) shine(mLedRgb[0], mLedRgb[1], mLedRgb[2]);
     ImGui::PopID();
 
     // While cycling, rotate the hue.
@@ -378,12 +378,12 @@ void GamepadPanel::renderLED(GamepadManager& g, double now) {
         double t = now - mLedCycleStart;
         if (t > 3.0) {
             mLedCycling = false;
+            shine(mLedRgb[0], mLedRgb[1], mLedRgb[2]);          // l'essai fini, la couleur choisie revient
         } else {
             float hue = static_cast<float>(std::fmod(t * 0.5, 1.0));
             float r, gg, b;
             ImGui::ColorConvertHSVtoRGB(hue, 1.0f, 1.0f, r, gg, b);
-            mLedRgb[0] = r; mLedRgb[1] = gg; mLedRgb[2] = b;
-            g.setLED(mIndex, uint8_t(r * 255), uint8_t(gg * 255), uint8_t(b * 255));
+            shine(r, gg, b);
         }
     }
 }
@@ -393,16 +393,18 @@ void GamepadPanel::renderTestButtons(GamepadManager& g, double now) {
     if (ImGui::Button(trLabel("Rumble test"))) {
         g.rumble(mIndex, 0.5f, 0.8f, 500);
     }
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("Trigger rumble test"));
     if (ImGui::Button(trLabel("Trigger rumble test"))) {
         g.rumbleTriggers(mIndex, 0.7f, 0.7f, 500);
     }
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("LED cycle 3s"));
+    ImGui::BeginDisabled(!g.hasLED(mIndex));
     if (ImGui::Button(trLabel("LED cycle 3s"))) {
         mLedCycling    = true;
         mLedCycleStart = now;
     }
-    ImGui::SameLine();
+    ImGui::EndDisabled();
+    sameLineIfFits(trLabel("Stop rumble"));
     if (ImGui::Button(trLabel("Stop rumble"))) {
         g.stopRumble(mIndex);
     }
@@ -432,23 +434,25 @@ void GamepadPanel::applyProfile(const std::string& path) {
     // Les liaisons du profil prennent la place de celles de la manette ; MIDI et clavier restent.
     using Source = LearnBindingManager::SourceType;
     auto& bindings = LearnBindingManager::instance();
-    for (size_t i = bindings.bindingCount(); i-- > 0;) {
-        const auto source = bindings.getBinding(i).sourceType;
-        if (source == Source::GamepadButton || source == Source::GamepadAxis) bindings.removeBindingAt(i);
-    }
     int applied = 0, missing = 0;
-    for (const auto& entry : profile.mappings) {
-        const auto* control = findGamepadControl(entry.source);
-        if (entry.target.empty() || !control) continue;
-        LearnBindingManager::Binding binding;
-        binding.target = PortRef::split(entry.target);
-        binding.sourceType = control->button ? Source::GamepadButton : Source::GamepadAxis;
-        binding.sourceId = control->id;
-        binding.scale = entry.scale; binding.offset = entry.offset; binding.invert = entry.invert;
-        bindings.addBinding(binding);
-        ++applied;
-        if (binding.target.node != LearnBindingManager::kPerformance && !findInput(binding.target)) ++missing;
-    }
+    bindings.change(trWith("Apply mapping: {}", profile.name), [&] {
+        for (size_t i = bindings.bindingCount(); i-- > 0;) {
+            const auto source = bindings.getBinding(i).sourceType;
+            if (source == Source::GamepadButton || source == Source::GamepadAxis) bindings.removeBindingAt(i);
+        }
+        for (const auto& entry : profile.mappings) {
+            const auto* control = findGamepadControl(entry.source);
+            if (entry.target.empty() || !control) continue;
+            LearnBindingManager::Binding binding;
+            binding.target = PortRef::split(entry.target);
+            binding.sourceType = control->button ? Source::GamepadButton : Source::GamepadAxis;
+            binding.sourceId = control->id;
+            binding.scale = entry.scale; binding.offset = entry.offset; binding.invert = entry.invert;
+            bindings.addBinding(binding);
+            ++applied;
+            if (binding.target.node != LearnBindingManager::kPerformance && !findInput(binding.target)) ++missing;
+        }
+    });
     const auto said = missing ? trWith("Applied mapping: {} ({} bindings, {} waiting for nodes that this project does not have: see the Learn panel)", profile.name, applied, missing)
                               : trWith("Applied mapping: {} ({} bindings)", profile.name, applied);
     ToastSystem::instance().toast(said, missing ? ToastSeverity::Warning : ToastSeverity::Info, missing ? 8.0f : 4.0f);

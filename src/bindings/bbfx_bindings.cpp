@@ -1,15 +1,21 @@
 #include "bbfx_bindings.h"
+#include "LuaCall.h"
 #include "LuaJson.h"
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <map>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <chrono>
+#include <stdexcept>
+#include <utility>
 #include "../core/Engine.h"
 #include "../core/FolderOrder.h"
 #include "../core/UserPaths.h"
 #include "../core/Animator.h"
+#include "../core/LiveMaterial.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/StatsOverlay.h"
 #include "../input/InputManager.h"
@@ -20,10 +26,16 @@
 #include "../midi/MidiLearnManager.h"
 #include "../midi/MidiMessage.h"
 #include "../osc/OscBus.h"
+#include "fixture_bindings.h"
 #include "show_bindings.h"
 #include "../osc/OscMessage.h"
 #include "../network/UdpServer.h"
 #include "../network/ArtnetInput.h"
+#include "../core/Language.h"
+#include "../light/Desk.h"
+#include "../light/DmxReceiver.h"
+#include "../light/DmxSender.h"
+#include "../light/DmxUniverses.h"
 #include "../studio/TextureShareReceiver.h"
 // v3.5 Lot N — Noise + Tempo + Timeline bindings
 #include "../procedural/NoiseGenerator.h"
@@ -55,6 +67,7 @@
 #include "../fx/WaveVertexShader.h"
 #include "../fx/ColorShiftNode.h"
 #include "../fx/ShaderFxNode.h"
+#include "../fx/TextureBlendNode.h"
 #include "../video/TheoraClip.h"
 #include "../video/ReversableClip.h"
 #include "../video/TextureCrossfader.h"
@@ -77,6 +90,7 @@
 #include "../network/WebSocketClient.h"
 #include "../core/AssetManifest.h"
 #include "../core/Sha256.h"
+#include "../core/LuaAnimationNode.h"
 #include <OgreOverlayManager.h>
 #include <OgreOverlay.h>
 #include <OgreOverlayContainer.h>
@@ -88,6 +102,7 @@
 #include <OgreParticleSystem.h>
 #include <OgreCompositorChain.h>
 #include <OgreCompositorManager.h>
+#include <OgreDepthBuffer.h>
 #include <OgreHardwarePixelBuffer.h>
 #include <OgreImage.h>
 #include <OgreRenderTarget.h>
@@ -97,8 +112,43 @@
 
 namespace bbfx {
 
+namespace {
+
+/// Ce qu'un script crée part avec sa dernière variable. Lua se ferme après OGRE : un objet encore tenu à ce moment ne
+/// saurait plus rendre ses textures, et le programme s'arrête ; il est laissé tel quel.
+struct ScriptOwned {
+    template <typename T> void operator()(T* object) const { if (Ogre::Root::getSingletonPtr()) delete object; }
+};
+template <typename T, typename... Args> auto owned(Args&&... args) { return std::unique_ptr<T, ScriptOwned>(new T(std::forward<Args>(args)...)); }
+std::shared_ptr<AudioCapture> microphone(int sampleRate = 44100, int bufferSize = 2048) { return {new AudioCapture(sampleRate, bufferSize), ScriptOwned{}}; }
+
+/// La caméra d'une texture : une caméra d'OGRE ne sert qu'une vue. Elle se tient là où est l'autre, avec son objectif et
+/// les proportions de la texture.
+Ogre::Camera* cameraFor(const std::string& texture, const Ogre::Camera& source, float aspect) {
+    auto& scene = *source.getSceneManager();
+    const std::string name = texture + "/view";
+    auto* camera = scene.hasCamera(name) ? scene.getCamera(name) : scene.createCamera(name);
+    if (camera->getParentSceneNode() != source.getParentSceneNode()) {
+        camera->detachFromParent();
+        if (auto* node = source.getParentSceneNode()) node->attachObject(camera);
+    }
+    camera->setProjectionType(source.getProjectionType());
+    camera->setFOVy(source.getFOVy());
+    camera->setNearClipDistance(source.getNearClipDistance());
+    camera->setFarClipDistance(source.getFarClipDistance());
+    camera->setPolygonMode(source.getPolygonMode());
+    camera->setAspectRatio(aspect);
+    if (source.getProjectionType() == Ogre::PT_ORTHOGRAPHIC) camera->setOrthoWindowHeight(source.getOrthoWindowHeight());
+    return camera;
+}
+
+} // namespace
+
 BbfxBindings::~BbfxBindings() {
     HttpClient::instance().shutdown();
+    TempoManager::instance().clear();
+    light::DmxSender::instance().stop();        // les vraies lampes s'éteignent avant que BBFx se taise
+    light::DmxReceiver::instance().stop();
     ArtnetInput::instance().stop();
     ArtnetInput::instance().clearCallbacks();
     OscBus::instance().shutdown();
@@ -110,6 +160,7 @@ BbfxBindings::~BbfxBindings() {
 void register_bbfx_bindings(sol::state& lua) {
     auto bbfx = lua.create_named_table("bbfx");
     registerShowBindings(lua);
+    registerFixtureBindings(lua);
 
     // ── v3.5.2 Phase 1: bbfx.assets — manifest + content-hash + resolve ─
     {
@@ -142,13 +193,25 @@ void register_bbfx_bindings(sol::state& lua) {
         assets["entry_count"] = []() -> size_t {
             return AssetManifest::instance().entryCount();
         };
-        // Synchronous HTTPS download with SHA-256 verification. Returns the
-        // local cache path on success, empty string on failure (and an error
-        // string is returned as second value via sol multi-return).
-        assets["download"] = [](const std::string& url, const std::string& expectedHash) {
-            std::string err;
-            std::string p = AssetManifest::downloadToCache(url, expectedHash, err);
-            return std::make_tuple(p, err);
+        // Télécharge en https, avec contrôle SHA-256. Avec une fonction : rend la main tout de suite, puis l'appelle entre
+        // deux images avec le chemin et l'erreur. Sans elle : l'image s'arrête jusqu'à la réponse, qui est rendue.
+        assets["download"] = [](const std::string& url, const std::string& expectedHash, sol::optional<sol::main_function> done,
+                                sol::this_state lua) -> sol::variadic_results {
+            sol::variadic_results out;
+            if (done) {
+                AssetManifest::fetch(url, expectedHash, [tell = *done](const std::string& path, const std::string& error) {
+                    const auto told = tell(path, error);
+                    if (told.valid()) return;
+                    const sol::error why = told;
+                    std::cerr << "[bbfx.assets.download] " << why.what() << std::endl;
+                });
+                return out;
+            }
+            std::string error;
+            const std::string path = AssetManifest::downloadToCache(url, expectedHash, error);
+            out.push_back(sol::make_object(lua, path));
+            out.push_back(sol::make_object(lua, error));
+            return out;
         };
     }
 
@@ -192,6 +255,7 @@ void register_bbfx_bindings(sol::state& lua) {
         sol::no_constructor,
         "instance", []() -> Animator* { return Animator::instance(); },
         "addNode", [](Animator& self, AnimationNode* node) {
+            if (!node) throw std::runtime_error("addNode: this node does not exist");
             // Register all ports of the node
             for (auto& [name, port] : node->getInputs()) {
                 self.add(port);
@@ -204,15 +268,27 @@ void register_bbfx_bindings(sol::state& lua) {
         },
         "addPort", [](Animator& self, AnimationNode* nodeA, const std::string& outputName,
                        AnimationNode* nodeB, const std::string& inputName) {
+            if (!nodeA || !nodeB) throw std::runtime_error("addPort: the " + std::string(nodeA ? "second" : "first") + " node does not exist");
             auto& outputs = nodeA->getOutputs();
             auto& inputs = nodeB->getInputs();
             auto oi = outputs.find(outputName);
             auto ii = inputs.find(inputName);
-            if (oi != outputs.end() && ii != inputs.end()) {
+            if (oi == outputs.end())
+                std::cerr << "[Animator] addPort: '" << nodeA->getName() << "' has no output '" << outputName << "'" << std::endl;
+            else if (ii == inputs.end())
+                std::cerr << "[Animator] addPort: '" << nodeB->getName() << "' has no input '" << inputName << "'" << std::endl;
+            else
                 self.link(oi->second, ii->second);
-            }
         },
-        "removeNode", &Animator::removeNode,
+        // Le nœud qui conduit cette entrée : la dernière liaison ; nil si elle est libre.
+        "getSource", [](Animator& self, AnimationPort* input) -> AnimationNode* {
+            const auto sources = self.getSourceNodes(input);
+            return sources.empty() ? nullptr : sources.back();
+        },
+        "removeNode", [](Animator& self, AnimationNode* node) {
+            if (!node) throw std::runtime_error("removeNode: this node does not exist");
+            self.removeNode(node);
+        },
         "getNodeNames", [](Animator& self) -> std::vector<std::string> {
             // Collect unique node names from all registered ports
             std::set<std::string> names;
@@ -229,10 +305,8 @@ void register_bbfx_bindings(sol::state& lua) {
         "exportDOT", &Animator::exportDOT,
         "renderOneFrame", &Animator::renderOneFrame,
         "setPreOp", [](Animator& self, bool isLink, AnimationPort* from, AnimationPort* to, float time) {
+            if (!from || !to) throw std::runtime_error("setPreOp: both ports must exist");
             self.schedule(Operation(isLink, from, to), time);
-        },
-        "setPostOp", [](Animator& /*self*/) {
-            // Post-ops are handled internally by the Animator
         }
     );
     bbfx["Animator"] = lua["bbfx_Animator"];
@@ -244,6 +318,7 @@ void register_bbfx_bindings(sol::state& lua) {
         "getFullName", &AnimationPort::getFullName,
         "getValue", &AnimationPort::getValue,
         "setValue", &AnimationPort::setValue,
+        "asChoice", &AnimationPort::asChoice,
         "getNode", &AnimationPort::getNode
     );
     bbfx["AnimationPort"] = lua["bbfx_AnimationPort"];
@@ -297,7 +372,7 @@ void register_bbfx_bindings(sol::state& lua) {
 
     lua.new_usertype<LuaAnimationNode>("bbfx_LuaAnimationNode",
         sol::call_constructor, sol::factories(
-            [](const std::string& name, sol::function update) {
+            [](const std::string& name, sol::main_function update) {
                 auto* node = new LuaAnimationNode(name, std::move(update));
                 node->setScripted(true);
                 return node;
@@ -389,7 +464,9 @@ void register_bbfx_bindings(sol::state& lua) {
         "getKeyboard", &InputManager::getKeyboard,
         "getMouse", &InputManager::getMouse,
         "getJoystick", &InputManager::getJoystick,
-        "capture", &InputManager::capture
+        "capture", &InputManager::capture,
+        "play", &InputManager::play,
+        "releasePlayed", &InputManager::releasePlayed
     );
     bbfx["InputManager"] = lua["bbfx_InputManager"];
     bbfx["KeyboardManager"] = lua["bbfx_KeyboardManager"];
@@ -645,17 +722,12 @@ void register_bbfx_bindings(sol::state& lua) {
     };
     // bbfx.midi.learn(nom, fonction) : appelle fonction(genre, canal, numéro, valeur) au prochain
     // contrôle ou à la prochaine note, une seule fois.
-    midiNs["learn"] = [](const std::string& paramName, sol::function cb) {
+    midiNs["learn"] = [](const std::string& paramName, sol::main_function cb) {
         MidiLearnTarget target;
         target.type = "lua";
         target.portName = paramName;
         MidiLearnManager::instance().startLearn(target, [cb = std::move(cb)](const MidiMessage& m) {
-            const char* kind = m.type() == MidiMessage::ControlChange ? "cc" : "note";
-            const sol::protected_function& call = cb;
-            if (auto done = call(kind, m.channel(), static_cast<int>(m.data1), m.data2 / 127.0f); !done.valid()) {
-                const sol::error error = done;
-                std::cerr << "[MidiLearn] " << error.what() << std::endl;
-            }
+            callLua(cb, "bbfx.midi.learn", m.type() == MidiMessage::ControlChange ? "cc" : "note", m.channel(), static_cast<int>(m.data1), m.data2 / 127.0f);
         });
     };
     midiNs["cancelLearn"] = []() {
@@ -671,10 +743,16 @@ void register_bbfx_bindings(sol::state& lua) {
                         sol::variadic_args va) {
         OscMessage m;
         m.address = address;
-        for (auto v : va) {
-            if (v.is<float>())         m.args.emplace_back(v.get<float>());
-            else if (v.is<int32_t>())  m.args.emplace_back(v.get<int32_t>());
-            else if (v.is<std::string>()) m.args.emplace_back(v.get<std::string>());
+        // Lua sépare les entiers (42) des nombres à virgule (42.0) : chacun part sous son type.
+        for (const auto& v : va) {
+            auto* state = v.lua_state();
+            const int at = v.stack_index(), kind = lua_type(state, at);
+            const lua_Integer whole = lua_isinteger(state, at) ? lua_tointeger(state, at) : 0;
+            if (kind == LUA_TBOOLEAN) m.args.emplace_back(static_cast<int32_t>(lua_toboolean(state, at)));
+            else if (kind == LUA_TNUMBER && lua_isinteger(state, at) && whole == static_cast<int32_t>(whole)) m.args.emplace_back(static_cast<int32_t>(whole));
+            else if (kind == LUA_TNUMBER) m.args.emplace_back(static_cast<float>(lua_tonumber(state, at)));
+            else if (kind == LUA_TSTRING) m.args.emplace_back(v.get<std::string>());
+            else throw std::runtime_error("osc.send: a value must be a number, a text, true or false");
         }
         // destination format : "ip:port". Default port is 8000 if omitted.
         std::string ip = destination; int port = 8000;
@@ -685,7 +763,7 @@ void register_bbfx_bindings(sol::state& lua) {
         }
         return UdpServer::send(ip, port, m);
     };
-    oscNs["on"] = [](const std::string& pattern, sol::function cb) -> int {
+    oscNs["on"] = [](const std::string& pattern, sol::main_function cb) -> int {
         return OscBus::instance().on(pattern, std::move(cb));
     };
     oscNs["off"] = [](int handle) {
@@ -714,37 +792,49 @@ void register_bbfx_bindings(sol::state& lua) {
     auto artnetNs = bbfx.get_or("artnet", sol::table(lua, sol::create));
     bbfx["artnet"] = artnetNs;
 
-    // Dernier état envoyé à chaque univers : un canal modifié laisse les autres où ils sont.
-    static std::map<std::pair<std::string, int>, std::vector<uint8_t>> sentUniverses;
-    const auto universeOf = [](const std::string& ip, int universe) -> std::vector<uint8_t>& {
-        auto& data = sentUniverses[{ip, universe}];
-        data.resize(512, 0);
-        return data;
-    };
-    artnetNs["send"] = [universeOf](const std::string& ip, int universe, int channel, int value) -> bool {
-        if (universe < 0 || universe > ArtnetInput::kLastUniverse) return false;
-        if (channel < 1  || channel > 512)  return false;
-        auto& data = universeOf(ip, universe);
-        data[channel - 1] = static_cast<uint8_t>(std::clamp(value, 0, 255));
-        auto pkt = ArtnetInput::buildDmxPacket(universe, data, 0);
-        return ArtnetInput::sendRaw(ip, ArtnetInput::ARTNET_PORT, pkt);
-    };
-    artnetNs["sendBulk"] = [universeOf](const std::string& ip, int universe, int start,
-                                sol::table values) -> bool {
-        if (universe < 0 || universe > ArtnetInput::kLastUniverse) return false;
-        auto& data = universeOf(ip, universe);
-        int i = start;
-        for (auto& kv : values) {
-            if (i < 1 || i > 512) break;
-            int v = kv.second.is<int>() ? kv.second.as<int>()
-                                          : static_cast<int>(kv.second.as<float>() * 255.0f);
-            data[i - 1] = static_cast<uint8_t>(std::clamp(v, 0, 255));
-            ++i;
+    // Les valeurs données restent jusqu'aux suivantes et passent par le service commun : maître, noir et limite d'éclats
+    // s'y appliquent. Rien n'est pris tant que l'envoi est fermé : faux, et la raison.
+    using Given = std::tuple<bool, sol::optional<std::string>>;
+    const auto give = [](const std::string& ip, int universe, int channel, const std::vector<uint8_t>& values) -> Given {
+        auto& universes = light::DmxUniverses::instance();
+        if (channel < 1 || channel > 512) return Given(false, tr("A channel goes from 1 to 512"));
+        std::string problem;
+        if (!universes.pageFor(ip, universe, &problem)) return Given(false, problem);
+        if (const auto why = light::Desk::instance().whyClosed(); !why.empty()) {
+            universes.ask(ip, universe);
+            return Given(false, why);
         }
-        auto pkt = ArtnetInput::buildDmxPacket(universe, data, 0);
-        return ArtnetInput::sendRaw(ip, ArtnetInput::ARTNET_PORT, pkt);
+        universes.keep("Lua", ip, universe, channel, values.data(), static_cast<int>(values.size()));
+        return Given(true, sol::nullopt);
     };
-    artnetNs["onReceive"] = [](int universe, sol::function cb) -> int {
+    artnetNs["send"] = [give](const std::string& ip, int universe, int channel, int value) {
+        return give(ip, universe, channel, {static_cast<uint8_t>(std::clamp(value, 0, 255))});
+    };
+    // Des valeurs de 0 à 255. Écrites à virgule et toutes entre 0 et 1 (1.0, 0.5), ce sont des parts.
+    artnetNs["sendBulk"] = [give](const std::string& ip, int universe, int start, sol::table values) {
+        std::vector<double> numbers;
+        bool written = false, small = true;
+        for (std::size_t i = 1; i <= values.size() && numbers.size() < 512; ++i) {
+            const sol::object one = values[i];
+            numbers.push_back(one.is<double>() ? one.as<double>() : 0.0);
+            one.push();
+            written = written || (lua_type(one.lua_state(), -1) == LUA_TNUMBER && !lua_isinteger(one.lua_state(), -1));
+            lua_pop(one.lua_state(), 1);
+            small = small && numbers.back() <= 1.0;
+        }
+        const double most = written && small ? 255.0 : 1.0;
+        std::vector<uint8_t> bytes;
+        for (const double number : numbers) bytes.push_back(static_cast<uint8_t>(std::clamp(std::lround(number * most), 0L, 255L)));
+        return give(ip, universe, start, bytes);
+    };
+    // Ne tient plus cet univers : ses canaux retombent à zéro.
+    artnetNs["release"] = [](const std::string& ip, int universe) { light::DmxUniverses::instance().release(ip, universe); };
+    // Pourquoi rien n'arrive (port pris par un autre programme…), ou nil.
+    artnetNs["problem"] = []() -> sol::optional<std::string> {
+        const auto why = light::DmxReceiver::instance().problem("artnet");
+        return why.empty() ? sol::nullopt : sol::optional<std::string>(why);
+    };
+    artnetNs["onReceive"] = [](int universe, sol::main_function cb) -> int {
         return ArtnetInput::instance().on(universe, std::move(cb));
     };
     artnetNs["off"] = [](int handle) {
@@ -883,26 +973,14 @@ void register_bbfx_bindings(sol::state& lua) {
     tempoNs["getSource"]     = []() {
         return std::string(TempoManager::sourceName(TempoManager::instance().getSource()));
     };
-    tempoNs["onNextBeat"] = [](sol::function cb) -> int {
-        return TempoManager::instance().onNextBeat([cb]() {
-            try { cb(); } catch (const std::exception& e) {
-                std::cerr << "[bbfx.tempo] onNextBeat cb: " << e.what() << std::endl;
-            }
-        });
+    tempoNs["onNextBeat"] = [](const sol::main_function& cb) -> int {
+        return TempoManager::instance().onNextBeat([cb] { callLua(cb, "bbfx.tempo.onNextBeat"); });
     };
-    tempoNs["onNextBar"] = [](sol::function cb) -> int {
-        return TempoManager::instance().onNextBar([cb]() {
-            try { cb(); } catch (const std::exception& e) {
-                std::cerr << "[bbfx.tempo] onNextBar cb: " << e.what() << std::endl;
-            }
-        });
+    tempoNs["onNextBar"] = [](const sol::main_function& cb) -> int {
+        return TempoManager::instance().onNextBar([cb] { callLua(cb, "bbfx.tempo.onNextBar"); });
     };
-    tempoNs["onSubdivision"] = [](int n, sol::function cb) -> int {
-        return TempoManager::instance().onSubdivision(n, [cb]() {
-            try { cb(); } catch (const std::exception& e) {
-                std::cerr << "[bbfx.tempo] onSubdivision cb: " << e.what() << std::endl;
-            }
-        });
+    tempoNs["onSubdivision"] = [](int n, const sol::main_function& cb) -> int {
+        return TempoManager::instance().onSubdivision(n, [cb] { callLua(cb, "bbfx.tempo.onSubdivision"); });
     };
     tempoNs["off"] = [](int handle) { TempoManager::instance().off(handle); };
 
@@ -922,26 +1000,23 @@ void register_bbfx_bindings(sol::state& lua) {
         h["addKey"]       = [tl](float t, float v, sol::optional<std::string> e) {
             tl->addKey(t, v, e ? *e : std::string());
         };
-        h["addEvent"]     = [tl](float t, sol::function cb) { tl->addEvent(t, std::move(cb)); };
+        h["addEvent"]     = [tl](float t, sol::main_function cb) { tl->addEvent(t, std::move(cb)); };
         h["play"]         = [tl]()            { tl->play(); };
         h["pause"]        = [tl]()            { tl->pause(); };
         h["stop"]         = [tl]()            { tl->stop(); };
         h["seek"]         = [tl](float t)     { tl->seek(t); };
         h["setSpeed"]     = [tl](float s)     { tl->setSpeed(s); };
         h["setLoop"]      = [tl](bool on)     { tl->setLoop(on); };
-        h["getValue"]     = [tl]()            { return tl->getValue(); };
+        h["getValue"]     = [tl, &lua]() {
+            const sol::object easing = lua["bbfx"]["easing"];
+            return tl->getValue(easing.get_type() == sol::type::table ? easing.as<sol::table>() : sol::table());
+        };
         h["getCurrentTime"] = [tl]()          { return tl->getCurrentTime(); };
         h["getDuration"]  = [tl]()            { return tl->getDuration(); };
         h["isPlaying"]    = [tl]()            { return tl->isPlaying(); };
         h["clearKeys"]    = [tl]()            { tl->clearKeys(); };
         h["clearEvents"]  = [tl]()            { tl->clearEvents(); };
-        h["update"]       = [tl, &lua](float dt) {
-            sol::object easingObj = lua["bbfx"]["easing"];
-            sol::table easingLib = easingObj.is<sol::table>()
-                                    ? easingObj.as<sol::table>()
-                                    : sol::table();
-            tl->update(dt, easingLib);
-        };
+        h["update"]       = [tl](float dt)    { tl->update(dt); };
         return h;
     };
 
@@ -1020,10 +1095,21 @@ void register_bbfx_bindings(sol::state& lua) {
     );
     bbfx["ColorShiftNode"] = lua["bbfx_ColorShiftNode"];
 
+    // ── TextureBlendNode ────────────────────────────────────────────────
+    lua.new_usertype<TextureBlendNode>("bbfx_TextureBlendNode",
+        sol::call_constructor, sol::factories([](const std::string& name) { return new TextureBlendNode(name); }),
+        "getMaterialName", &TextureBlendNode::getGeneratedMaterialName,
+        "setPictures", [](TextureBlendNode& node, const std::string& a, const std::string& b, const std::string& mask) {
+            for (const auto& [setting, picture] : {std::pair{"tex_a", &a}, {"tex_b", &b}, {"mask", &mask}}) node.getParamSpec()->getParam(setting)->stringVal = *picture;
+        },
+        sol::base_classes, sol::bases<AnimationNode>()
+    );
+    bbfx["TextureBlendNode"] = lua["bbfx_TextureBlendNode"];
+
     // ── v2.4 Theora Video bindings ──────────────────────────────────────
     lua.new_usertype<TheoraClip>("bbfx_TheoraClip",
         sol::call_constructor, sol::factories(
-            [](const std::string& filename) { return new TheoraClip(filename); }
+            [](const std::string& filename) { return owned<TheoraClip>(filename); }
         ),
         "play", &TheoraClip::play,
         "pause", &TheoraClip::pause,
@@ -1045,7 +1131,7 @@ void register_bbfx_bindings(sol::state& lua) {
     lua.new_usertype<ReversableClip>("bbfx_ReversableClip",
         sol::call_constructor, sol::factories(
             [](const std::string& fwd, const std::string& rev) {
-                return new ReversableClip(fwd, rev);
+                return owned<ReversableClip>(fwd, rev);
             }
         ),
         "doReverse", &ReversableClip::doReverse,
@@ -1056,7 +1142,7 @@ void register_bbfx_bindings(sol::state& lua) {
     lua.new_usertype<TextureCrossfader>("bbfx_TextureCrossfader",
         sol::call_constructor, sol::factories(
             [](const std::string& mat, const std::string& t1, const std::string& t2) {
-                return new TextureCrossfader(mat, t1, t2);
+                return owned<TextureCrossfader>(mat, t1, t2);
             }
         ),
         "crossfade", &TextureCrossfader::crossfade,
@@ -1079,7 +1165,7 @@ void register_bbfx_bindings(sol::state& lua) {
     // ── v2.6: StdinReader bindings ───────────────────────────────────────
     lua.new_usertype<StdinReader>("bbfx_StdinReader",
         sol::call_constructor, sol::factories(
-            []() { return new StdinReader(); }
+            []() { return owned<StdinReader>(); }
         ),
         "poll", [&lua](StdinReader& self) -> sol::object {
             auto line = self.poll();
@@ -1100,9 +1186,9 @@ void register_bbfx_bindings(sol::state& lua) {
     };
     lua.new_usertype<TcpServer>("bbfx_TcpServer",
         sol::call_constructor, sol::factories(
-            [](int port, int maxClients, const std::string& address) { return new TcpServer(port, maxClients, address); },
-            [](int port, int maxClients) { return new TcpServer(port, maxClients); },
-            [](int port) { return new TcpServer(port); }
+            [](int port, int maxClients, const std::string& address) { return owned<TcpServer>(port, maxClients, address); },
+            [](int port, int maxClients) { return owned<TcpServer>(port, maxClients); },
+            [](int port) { return owned<TcpServer>(port); }
         ),
         "start", &TcpServer::start,
         "stop", &TcpServer::stop,
@@ -1117,9 +1203,9 @@ void register_bbfx_bindings(sol::state& lua) {
     // ── v2.7: Audio bindings ───────────────────────────────────────────
     lua.new_usertype<AudioCapture>("bbfx_AudioCapture",
         sol::call_constructor, sol::factories(
-            [](int sampleRate, int bufferSize) { return new AudioCapture(sampleRate, bufferSize); },
-            [](int sampleRate) { return new AudioCapture(sampleRate); },
-            []() { return new AudioCapture(); }
+            [](int sampleRate, int bufferSize) { return microphone(sampleRate, bufferSize); },
+            [](int sampleRate) { return microphone(sampleRate); },
+            []() { return microphone(); }
         ),
         "start", &AudioCapture::start,
         "stop", &AudioCapture::stop,
@@ -1131,8 +1217,8 @@ void register_bbfx_bindings(sol::state& lua) {
 
     lua.new_usertype<AudioCaptureNode>("bbfx_AudioCaptureNode",
         sol::call_constructor, sol::factories(
-            [](const std::string& name, AudioCapture* capture) {
-                return new AudioCaptureNode(name, capture);
+            [](const std::string& name, const sol::optional<std::shared_ptr<AudioCapture>>& capture) {
+                return new AudioCaptureNode(name, capture.value_or(nullptr));
             }
         ),
         "hasFreshData", &AudioCaptureNode::hasFreshData,
@@ -1199,9 +1285,24 @@ void register_bbfx_bindings(sol::state& lua) {
 
     ogre.set_function("createParticleSystem",
         [](Ogre::SceneManager* sm, const std::string& name, const std::string& templateName) -> Ogre::ParticleSystem* {
+            if (!sm) throw std::runtime_error("createParticleSystem: no scene");
             return sm->createParticleSystem(name, templateName);
         }
     );
+    ogre.set_function("setSkyDome", [](Ogre::SceneManager* sm, bool enable, const std::string& material, float curvature) {
+        if (!sm) throw std::runtime_error("setSkyDome: no scene");
+        sm->setSkyDome(enable, material, curvature);
+    });
+    ogre.set_function("setShadowTechnique", [](Ogre::SceneManager* sm, int technique) {
+        if (!sm) throw std::runtime_error("setShadowTechnique: no scene");
+        sm->setShadowTechnique(static_cast<Ogre::ShadowTechnique>(technique));
+    });
+    // Retire un nœud de scène, ses enfants et tout ce qu'ils portent.
+    ogre.set_function("destroyNode", [](Ogre::SceneNode* node) {
+        if (!node) return;
+        node->destroyAllChildrenAndObjects();
+        node->getCreator()->destroySceneNode(node);
+    });
 
     // ── Ogre::CompositorManager bindings (lightweight table approach) ──
     // Lua code uses: Ogre.CompositorManager.getSingleton():addCompositor(vp, name)
@@ -1211,12 +1312,15 @@ void register_bbfx_bindings(sol::state& lua) {
         cmgr["getSingleton"] = [&lua]() {
             sol::table inst = lua.create_table();
             inst["addCompositor"] = [](sol::table, Ogre::Viewport* vp, const std::string& name) {
+                if (!vp) throw std::runtime_error("addCompositor: no viewport");
                 Ogre::CompositorManager::getSingleton().addCompositor(vp, name);
             };
             inst["removeCompositor"] = [](sol::table, Ogre::Viewport* vp, const std::string& name) {
+                if (!vp) throw std::runtime_error("removeCompositor: no viewport");
                 Ogre::CompositorManager::getSingleton().removeCompositor(vp, name);
             };
             inst["setCompositorEnabled"] = [](sol::table, Ogre::Viewport* vp, const std::string& name, bool enabled) {
+                if (!vp) throw std::runtime_error("setCompositorEnabled: no viewport");
                 Ogre::CompositorManager::getSingleton().setCompositorEnabled(vp, name, enabled);
             };
             return inst;
@@ -1245,11 +1349,17 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx.set_function("texturedMaterial", [](const std::string& texture) {
         const std::string name = "textured/" + texture;
         auto& materials = Ogre::MaterialManager::getSingleton();
-        if (!materials.getByName(name)) {
-            auto* pass = materials.create(name, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)->getTechnique(0)->getPass(0);
-            pass->setLightingEnabled(false);
-            pass->createTextureUnitState(texture);
+        if (const auto known = materials.getByName(name)) {
+            // Refaite sous le même nom, une texture est un autre objet : la matière la suit.
+            if (const auto shown = Ogre::TextureManager::getSingleton().getByName(texture))
+                onEveryPass(*known, [&](Ogre::Pass& pass) {
+                    if (pass.getNumTextureUnitStates() && pass.getTextureUnitState(0)->_getTexturePtr() != shown) pass.getTextureUnitState(0)->setTexture(shown);
+                });
+            return name;
         }
+        auto* pass = materials.create(name, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME)->getTechnique(0)->getPass(0);
+        pass->setLightingEnabled(false);
+        pass->createTextureUnitState(texture);
         return name;
     });
 
@@ -1269,8 +1379,10 @@ void register_bbfx_bindings(sol::state& lua) {
             Ogre::OverlayManager::getSingleton().createOverlayElement("Panel", name));
     });
     ogre.set_function("OverlayManager_createTextArea", [](const std::string& name) -> Ogre::TextAreaOverlayElement* {
-        return static_cast<Ogre::TextAreaOverlayElement*>(
+        auto* text = static_cast<Ogre::TextAreaOverlayElement*>(
             Ogre::OverlayManager::getSingleton().createOverlayElement("TextArea", name));
+        text->setFontName(overlayFont());
+        return text;
     });
 
     lua.new_usertype<Ogre::Overlay>("Ogre_Overlay",
@@ -1319,20 +1431,22 @@ void register_bbfx_bindings(sol::state& lua) {
 
     // ── v2.9: InputRecorder bindings ───────────────────────────────────
     lua.new_usertype<InputRecorder>("bbfx_InputRecorder",
-        sol::call_constructor, sol::factories([]() { return new InputRecorder(); }),
+        sol::call_constructor, sol::factories([]() { return owned<InputRecorder>(); }),
         "start", &InputRecorder::start,
         "stop", &InputRecorder::stop,
         "isRecording", &InputRecorder::isRecording,
         "advanceTime", &InputRecorder::advanceTime,
         "recordKey", &InputRecorder::recordKey,
         "recordAxis", &InputRecorder::recordAxis,
+        "recordButton", &InputRecorder::recordButton,
+        "ignore", &InputRecorder::ignore,
         "recordBeat", &InputRecorder::recordBeat
     );
     bbfx["InputRecorder"] = lua["bbfx_InputRecorder"];
 
     // ── v2.9: InputPlayer bindings ──────────────────────────────────────
     lua.new_usertype<InputPlayer>("bbfx_InputPlayer",
-        sol::call_constructor, sol::factories([]() { return new InputPlayer(); }),
+        sol::call_constructor, sol::factories([]() { return owned<InputPlayer>(); }),
         "play", &InputPlayer::play,
         "stop", &InputPlayer::stop,
         "isPlaying", &InputPlayer::isPlaying,
@@ -1442,11 +1556,8 @@ void register_bbfx_bindings(sol::state& lua) {
     // ── v2.6: fileModTime binding ───────────────────────────────────────
     bbfx["fileModTime"] = [](const std::string& path) -> double {
         try {
-            auto ftime = std::filesystem::last_write_time(path);
-            auto sctp = std::chrono::time_point_cast<std::chrono::seconds>(
-                std::chrono::clock_cast<std::chrono::system_clock>(ftime)
-            );
-            return static_cast<double>(sctp.time_since_epoch().count());
+            const auto written = std::chrono::clock_cast<std::chrono::system_clock>(std::filesystem::last_write_time(path));
+            return std::chrono::duration<double>(written.time_since_epoch()).count();
         } catch (...) {
             return 0.0;
         }
@@ -1556,12 +1667,10 @@ void register_bbfx_bindings(sol::state& lua) {
     // thread (marshalled by HttpClient::pumpMainThread()).
     pluginNs["installFromUrl"] = [](const std::string& url,
                                      sol::optional<std::string> sha256,
-                                     sol::optional<sol::function> onCompleteLua) {
-        std::string s = sha256.value_or("");
-        sol::function cb = onCompleteLua.value_or(sol::function());
-        PluginManager::instance().installFromUrl(url, s,
-            [cb](bool ok, const std::string& id, const std::string& err) mutable {
-                if (cb.valid()) cb(ok, id, err);
+                                     sol::optional<sol::main_function> onCompleteLua) {
+        PluginManager::instance().installFromUrl(url, sha256.value_or(""),
+            [cb = onCompleteLua.value_or(sol::main_function())](bool ok, const std::string& id, const std::string& err) {
+                callLua(cb, "bbfx.plugin.installFromUrl", ok, id, err);
             });
     };
 
@@ -1578,35 +1687,31 @@ void register_bbfx_bindings(sol::state& lua) {
     // plugin declared the `network` permission (Lot O wires that gating).
     auto httpNs = bbfx.get_or("http", sol::table(lua, sol::create));
     bbfx["http"] = httpNs;
-    httpNs["get"] = [&lua](const std::string& url, sol::function cb, sol::optional<int> timeout) {
-        int t = timeout.value_or(30);
-        HttpClient::instance().get(url, [cb, &lua](HttpResponse r) mutable {
-            if (!cb.valid()) return;
-            sol::table t = lua.create_table();
-            t["status"] = r.status;
-            t["body"]   = r.body;
-            t["bytes"]  = r.bytes;
-            t["error"]  = r.error;
-            sol::table h = lua.create_table();
-            for (auto& kv : r.headers) h[kv.first] = kv.second;
-            t["headers"] = h;
-            cb(t);
-        }, t);
-    };
-    httpNs["getSync"] = [&lua](const std::string& url, sol::optional<int> timeout) -> sol::table {
-        int t = timeout.value_or(30);
-        HttpResponse r = HttpClient::instance().getSync(url, t);
-        sol::table tbl = lua.create_table();
-        tbl["status"] = r.status;
-        tbl["body"]   = r.body;
-        tbl["bytes"]  = r.bytes;
-        tbl["error"]  = r.error;
+    const auto answerTable = [&lua](const HttpResponse& r) {
+        sol::table t = lua.create_table();
+        t["status"] = r.status;
+        t["body"]   = r.body;
+        t["bytes"]  = r.bytes;
+        t["error"]  = r.error;
         sol::table h = lua.create_table();
         for (auto& kv : r.headers) h[kv.first] = kv.second;
-        tbl["headers"] = h;
-        return tbl;
+        // Rangés en minuscules ; un script les trouve sous n'importe quelle écriture.
+        h[sol::metatable_key] = lua.create_table_with("__index", sol::as_function([](const sol::table& own, const sol::object& name) -> sol::optional<std::string> {
+            if (name.get_type() != sol::type::string) return sol::nullopt;
+            std::string key = name.as<std::string>();
+            for (char& c : key) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            return own.raw_get<sol::optional<std::string>>(key);
+        }));
+        t["headers"] = h;
+        return t;
     };
-    httpNs["post"] = [&lua](const std::string& url, sol::table opts, sol::function cb) {
+    httpNs["get"] = [answerTable](const std::string& url, const sol::main_function& cb, sol::optional<int> timeout) {
+        HttpClient::instance().get(url, [cb, answerTable](const HttpResponse& r) { callLua(cb, "bbfx.http.get", answerTable(r)); }, timeout.value_or(30));
+    };
+    httpNs["getSync"] = [answerTable](const std::string& url, sol::optional<int> timeout) -> sol::table {
+        return answerTable(HttpClient::instance().getSync(url, timeout.value_or(30)));
+    };
+    httpNs["post"] = [answerTable](const std::string& url, sol::table opts, const sol::main_function& cb) {
         std::string body = opts["body"].get_or<std::string>("");
         std::map<std::string, std::string> headers;
         sol::optional<sol::table> ht = opts["headers"];
@@ -1617,19 +1722,8 @@ void register_bbfx_bindings(sol::state& lua) {
                 }
             }
         }
-        int timeout = opts["timeout"].get_or(30);
-        HttpClient::instance().post(url, body, headers, [cb, &lua](HttpResponse r) mutable {
-            if (!cb.valid()) return;
-            sol::table t = lua.create_table();
-            t["status"] = r.status;
-            t["body"]   = r.body;
-            t["bytes"]  = r.bytes;
-            t["error"]  = r.error;
-            sol::table h = lua.create_table();
-            for (auto& kv : r.headers) h[kv.first] = kv.second;
-            t["headers"] = h;
-            cb(t);
-        }, timeout);
+        HttpClient::instance().post(url, body, headers, [cb, answerTable](const HttpResponse& r) { callLua(cb, "bbfx.http.post", answerTable(r)); },
+                                    opts["timeout"].get_or(30));
     };
     httpNs["download"] = [](const std::string& url, const std::string& destPath, sol::table opts) {
         HttpDownloadRequest req;
@@ -1637,21 +1731,11 @@ void register_bbfx_bindings(sol::state& lua) {
         req.destPath = destPath;
         req.expectedSha256 = opts["sha256"].get_or<std::string>("");
         req.timeoutSeconds = opts["timeout"].get_or(300);
-        sol::optional<sol::function> onProgress = opts["onProgress"];
-        sol::optional<sol::function> onComplete = opts["onComplete"];
-        if (onProgress) {
-            sol::function pf = *onProgress;
-            req.onProgress = [pf](size_t d, size_t t) mutable {
-                if (pf.valid()) pf(double(d), double(t));
-            };
-        }
-        if (onComplete) {
-            sol::function cf = *onComplete;
-            req.onComplete = [cf](bool ok, const std::string& path, const std::string& err) mutable {
-                if (cf.valid()) cf(ok, path, err);
-            };
-        }
-        HttpClient::instance().download(req);
+        if (sol::optional<sol::main_function> tell = opts["onProgress"])
+            req.onProgress = [cb = *tell](size_t done, size_t total) { callLua(cb, "bbfx.http.download", double(done), double(total)); };
+        if (sol::optional<sol::main_function> tell = opts["onComplete"])
+            req.onComplete = [cb = *tell](bool ok, const std::string& path, const std::string& err) { callLua(cb, "bbfx.http.download", ok, path, err); };
+        HttpClient::instance().download(std::move(req));
     };
     httpNs["sha256File"] = [](const std::string& path) -> std::string {
         return HttpClient::sha256File(path);
@@ -1667,28 +1751,13 @@ void register_bbfx_bindings(sol::state& lua) {
     wsNs["connect"] = [&lua](const std::string& url, sol::table cbs)
                           -> std::shared_ptr<WebSocketConnection> {
         WebSocketCallbacks c;
-        if (auto o = cbs.get<sol::optional<sol::function>>("onOpen"); o) {
-            sol::function f = *o;
-            c.onOpen = [f]() mutable { if (f.valid()) f(); };
-        }
-        if (auto o = cbs.get<sol::optional<sol::function>>("onMessage"); o) {
-            sol::function f = *o;
-            c.onMessage = [f](const std::string& msg, bool binary) mutable {
-                if (f.valid()) f(msg, binary);
-            };
-        }
-        if (auto o = cbs.get<sol::optional<sol::function>>("onClose"); o) {
-            sol::function f = *o;
-            c.onClose = [f](int code, const std::string& reason) mutable {
-                if (f.valid()) f(code, reason);
-            };
-        }
-        if (auto o = cbs.get<sol::optional<sol::function>>("onError"); o) {
-            sol::function f = *o;
-            c.onError = [f](const std::string& err) mutable {
-                if (f.valid()) f(err);
-            };
-        }
+        const auto given = [&cbs](const char* name) { return cbs.get<sol::optional<sol::main_function>>(name); };
+        if (const auto f = given("onOpen")) c.onOpen = [f = *f] { callLua(f, "bbfx.websocket.connect"); };
+        if (const auto f = given("onMessage"))
+            c.onMessage = [f = *f](const std::string& msg, bool binary) { callLua(f, "bbfx.websocket.connect", msg, binary); };
+        if (const auto f = given("onClose"))
+            c.onClose = [f = *f](int code, const std::string& reason) { callLua(f, "bbfx.websocket.connect", code, reason); };
+        if (const auto f = given("onError")) c.onError = [f = *f](const std::string& err) { callLua(f, "bbfx.websocket.connect", err); };
         return WebSocketClient::instance().connect(url, std::move(c));
     };
     lua.new_usertype<WebSocketConnection>("bbfx_WebSocket",
@@ -1722,10 +1791,7 @@ void register_bbfx_bindings(sol::state& lua) {
         return sol::make_object(lua, body);
     };
     fsNs["writeFile"] = [](const std::string& path, const std::string& content) -> bool {
-        std::ofstream f(path, std::ios::binary);
-        if (!f) return false;
-        f.write(content.data(), static_cast<std::streamsize>(content.size()));
-        return static_cast<bool>(f);
+        return UserPaths::writeWhole(path, content);
     };
     fsNs["readLines"] = [&lua](const std::string& path) -> sol::table {
         sol::table out = lua.create_table();
@@ -1733,7 +1799,10 @@ void register_bbfx_bindings(sol::state& lua) {
         if (!f) return out;
         std::string line;
         int i = 1;
-        while (std::getline(f, line)) out[i++] = line;
+        while (std::getline(f, line)) {
+            if (!line.empty() && line.back() == '\r') line.pop_back();
+            out[i++] = line;
+        }
         return out;
     };
     fsNs["exists"] = [](const std::string& path) -> bool {
@@ -1753,12 +1822,9 @@ void register_bbfx_bindings(sol::state& lua) {
     auto jsonNs = bbfx.get_or("json", sol::table(lua, sol::create));
     bbfx["json"] = jsonNs;
 
-    jsonNs["encode"] = [](sol::object o) -> std::string {
-        try { return luaToJson(o).dump(); }
-        catch (const std::exception& e) {
-            std::cerr << "[bbfx.json.encode] " << e.what() << std::endl;
-            return "null";
-        }
+    jsonNs["encode"] = [](const sol::object& o) -> std::string {
+        // Un caractère illisible est remplacé ; une table qui se contient est une erreur du script.
+        return luaToJson(o).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
     };
     jsonNs["decode"] = [&lua](const std::string& s) -> sol::object {
         try {
@@ -1802,7 +1868,7 @@ void register_bbfx_bindings(sol::state& lua) {
         handle["setSpeed"]= [bridge](double m)    { bridge->setSpeed(m); };
         handle["setLoop"] = [bridge](bool on)     { bridge->setLoop(on);  };
         handle["update"]  = [bridge](float dt)    { bridge->update(dt); };
-        handle["close"]   = [bridge]()            { bridge->close(); };
+        handle["close"]   = [bridge]()            { bridge->close(); bridge->releaseTexture(); };
         handle["getTextureName"] = [bridge]()     { return bridge->getTextureName(); };
         handle["isOpen"]   = [bridge]()           { return bridge->isOpen(); };
         handle["isPlaying"]= [bridge]()           { return bridge->isPlaying(); };
@@ -1821,7 +1887,7 @@ void register_bbfx_bindings(sol::state& lua) {
         sol::table handle = lua.create_table();
         handle["_name"] = name;
         handle["getTextureName"] = [name]() { return name; };
-        handle["release"] = [name]() { ImageLoader::release(name); };
+        handle["release"] = [name, done = false]() mutable { if (!std::exchange(done, true)) ImageLoader::release(name); };
         return handle;
     };
 
@@ -1881,32 +1947,37 @@ void register_bbfx_bindings(sol::state& lua) {
     auto geomNs = bbfx.get_or("geometry", sol::table(lua, sol::create));
     bbfx["geometry"] = geomNs;
 
-    geomNs["createMesh"] = [](const std::string& name,
-                                sol::table vertsTbl, sol::table idxTbl,
-                                sol::optional<std::string> material) -> std::string {
-        std::vector<float> verts;
-        verts.reserve(vertsTbl.size());
-        for (auto& kv : vertsTbl) {
-            if (kv.second.is<double>())      verts.push_back(static_cast<float>(kv.second.as<double>()));
-            else if (kv.second.is<int>())    verts.push_back(static_cast<float>(kv.second.as<int>()));
+    // Une liste de nombres, lue place par place : `pairs` ne garantit pas l'ordre.
+    const auto numbersOf = [](const sol::table& list, const char* what) {
+        std::vector<double> out;
+        const size_t count = list.size();
+        out.reserve(count);
+        for (size_t i = 1; i <= count; ++i) {
+            const sol::object value = list[i];
+            if (value.get_type() != sol::type::number) throw std::runtime_error(std::string(what) + ": value " + std::to_string(i) + " is not a number");
+            out.push_back(value.as<double>());
         }
+        return out;
+    };
+    const auto placesOf = [numbersOf](const sol::table& list, const char* what) {
+        std::vector<float> out;
+        out.reserve(list.size());
+        for (const double n : numbersOf(list, what)) out.push_back(static_cast<float>(n));
+        return out;
+    };
+    geomNs["createMesh"] = [numbersOf, placesOf](const std::string& name, const sol::table& vertsTbl, const sol::table& idxTbl,
+                                sol::optional<std::string> material) -> std::string {
+        const auto places = placesOf(vertsTbl, "createMesh, vertices");
         std::vector<uint32_t> idx;
         idx.reserve(idxTbl.size());
-        for (auto& kv : idxTbl) {
-            if (kv.second.is<int>())         idx.push_back(static_cast<uint32_t>(kv.second.as<int>()));
-            else if (kv.second.is<double>()) idx.push_back(static_cast<uint32_t>(kv.second.as<double>()));
+        for (const double n : numbersOf(idxTbl, "createMesh, indices")) {
+            if (n < 0.0 || n > 4294967295.0 || n != std::floor(n)) throw std::runtime_error("createMesh, indices: a point number is a whole number from 0");
+            idx.push_back(static_cast<uint32_t>(n));
         }
-        return GeometryGenerator::createMesh(name, verts, idx,
-                                                material ? *material : std::string());
+        return GeometryGenerator::createMesh(name, places, idx, material.value_or(""));
     };
-    geomNs["updateVertices"] = [](const std::string& meshName, sol::table vertsTbl) -> bool {
-        std::vector<float> verts;
-        verts.reserve(vertsTbl.size());
-        for (auto& kv : vertsTbl) {
-            if (kv.second.is<double>())      verts.push_back(static_cast<float>(kv.second.as<double>()));
-            else if (kv.second.is<int>())    verts.push_back(static_cast<float>(kv.second.as<int>()));
-        }
-        return GeometryGenerator::updateVertices(meshName, verts);
+    geomNs["updateVertices"] = [placesOf](const std::string& meshName, const sol::table& vertsTbl) -> bool {
+        return GeometryGenerator::updateVertices(meshName, placesOf(vertsTbl, "updateVertices"));
     };
     geomNs["createSphere"] = [](const std::string& name, float r, int rings, int segs) {
         return GeometryGenerator::createSphere(name, r, rings, segs);
@@ -1933,19 +2004,15 @@ void register_bbfx_bindings(sol::state& lua) {
     sdfNs["opIntersection"] = &SDFPrimitives::opIntersection;
     sdfNs["opSubtraction"]  = &SDFPrimitives::opSubtraction;
     sdfNs["opSmoothUnion"]  = &SDFPrimitives::opSmoothUnion;
-    sdfNs["toMesh"] = [](const std::string& meshName, sol::function field,
+    sdfNs["toMesh"] = [](const std::string& meshName, const sol::protected_function& field,
                            float x0, float y0, float z0,
                            float x1, float y1, float z1,
                            int resolution) -> std::string {
-        auto fn = [field](float x, float y, float z) -> float {
-            try {
-                sol::object r = field(x, y, z);
-                if (r.is<float>())  return r.as<float>();
-                if (r.is<double>()) return static_cast<float>(r.as<double>());
-            } catch (const std::exception& e) {
-                std::cerr << "[bbfx.sdf.toMesh] field error: " << e.what() << std::endl;
-            }
-            return 0.0f;
+        const auto fn = [&field](float x, float y, float z) -> float {
+            const sol::protected_function_result r = field(x, y, z);
+            if (!r.valid()) throw std::runtime_error(r.get<sol::error>().what());
+            if (r.get_type() != sol::type::number) throw std::runtime_error("sdf.toMesh: the function must return a number");
+            return r.get<float>();
         };
         return SDFPrimitives::toMesh(meshName, fn,
                                         x0, y0, z0, x1, y1, z1, resolution);
@@ -2048,14 +2115,22 @@ void register_bbfx_bindings(sol::state& lua) {
                 rt->addViewport(nullptr);
             }
             rt->getViewport(0)->setBackgroundColour(Ogre::ColourValue::Black);
-            (void)depth;  // OGRE picks an auto depth buffer by default.
+            if (!depth) rt->setDepthBufferPool(Ogre::DepthBuffer::POOL_NO_DEPTH);      // le dernier dessiné couvre les autres
 
             sol::table h = lua.create_table();
             h["_name"] = name;
             h["getTextureName"] = [name]() { return name; };
             h["getWidth"]  = [w]() { return w; };
             h["getHeight"] = [height]() { return height; };
-            h["setCamera"] = [name](const std::string& cameraName) -> bool {
+            const auto followed = std::make_shared<std::pair<std::string, std::string>>();     // scène d'OGRE, caméra
+            const auto sourceOf = [followed]() -> const Ogre::Camera* {
+                auto& root = Ogre::Root::getSingleton();
+                if (followed->second.empty() || !root.hasSceneManager(followed->first)) return nullptr;
+                const auto* scene = root.getSceneManager(followed->first);
+                return scene->hasCamera(followed->second) ? scene->getCamera(followed->second) : nullptr;
+            };
+            const float aspect = static_cast<float>(w) / static_cast<float>(height);
+            h["setCamera"] = [name, followed, aspect](const std::string& cameraName) -> bool {
                 auto* eng = Engine::instance();
                 auto* sm = eng ? eng->getSceneManager() : nullptr;
                 if (!sm || !sm->hasCamera(cameraName)) return false;
@@ -2066,14 +2141,19 @@ void register_bbfx_bindings(sol::state& lua) {
                 if (!rt2) return false;
                 if (rt2->getNumViewports() > 0)
                     rt2->removeViewport(rt2->getViewport(0)->getZOrder());
-                rt2->addViewport(sm->getCamera(cameraName));
-                rt2->getViewport(0)->setBackgroundColour(Ogre::ColourValue::Black);
+                *followed = {sm->getName(), cameraName};
+                auto* view = rt2->addViewport(cameraFor(name, *sm->getCamera(cameraName), aspect));
+                view->setBackgroundColour(Ogre::ColourValue::Black);
+                // La scène seule : ni textes superposés, ni repères de l'éditeur.
+                view->setOverlaysEnabled(false);
+                view->setVisibilityMask(~Engine::kEditorAids);
                 return true;
             };
-            h["update"] = [name]() {
+            h["update"] = [name, sourceOf, aspect]() {
                 auto& tm2 = Ogre::TextureManager::getSingleton();
                 auto tex = tm2.getByName(name);
                 if (!tex) return;
+                if (const auto* source = sourceOf()) cameraFor(name, *source, aspect);
                 auto* rt2 = tex->getBuffer()->getRenderTarget();
                 if (rt2) rt2->update();
             };
@@ -2085,10 +2165,8 @@ void register_bbfx_bindings(sol::state& lua) {
                 try {
                     int tw = static_cast<int>(tex->getWidth());
                     int th = static_cast<int>(tex->getHeight());
-                    Ogre::Image img;
-                    img.loadDynamicImage(nullptr, tw, th, 1, Ogre::PF_A8R8G8B8);
                     std::vector<uint8_t> buf(static_cast<size_t>(tw) * th * 4);
-                    Ogre::PixelBox pb(tw, th, 1, Ogre::PF_A8R8G8B8, buf.data());
+                    Ogre::PixelBox pb(tw, th, 1, Ogre::PF_BYTE_RGBA, buf.data());
                     tex->getBuffer()->blitToMemory(pb);
                     // Flatten to a contiguous array of ints in the Lua table.
                     int i = 1;
@@ -2099,9 +2177,11 @@ void register_bbfx_bindings(sol::state& lua) {
                 }
                 return out;
             };
-            h["release"] = [name]() {
+            h["release"] = [name, sourceOf]() {
                 auto& tm2 = Ogre::TextureManager::getSingleton();
                 if (auto tex = tm2.getByName(name); tex) { tex->unload(); tm2.remove(tex); }
+                if (const auto* source = sourceOf())
+                    if (const auto own = name + "/view"; source->getSceneManager()->hasCamera(own)) source->getSceneManager()->destroyCamera(own);
             };
             return h;
         } catch (const std::exception& e) {
@@ -2203,16 +2283,18 @@ void register_bbfx_bindings(sol::state& lua) {
     compNs["registerCustom"] = [](const std::string& name,
                                       const std::string& scriptBody) -> bool {
         // Parse an inline compositor script via OGRE's script loader. The
-        // body must be a valid .compositor text. On success the compositor
-        // becomes callable with enable(name).
+        // body must be a valid .compositor text that defines `name`. On success the
+        // compositor becomes callable with enable(name).
         try {
             auto stream = std::make_shared<Ogre::MemoryDataStream>(
                 const_cast<char*>(scriptBody.data()), scriptBody.size(), false);
             Ogre::DataStreamPtr dp(stream);
             Ogre::CompositorManager::getSingleton().parseScript(
                 dp, Ogre::ResourceGroupManager::DEFAULT_RESOURCE_GROUP_NAME);
-            (void)name;
-            return true;
+            // OGRE écrit les fautes du texte au journal, sans lever d'erreur.
+            if (Ogre::CompositorManager::getSingleton().getByName(name)) return true;
+            std::cerr << "[bbfx.compositor] registerCustom: the script does not define '" << name << "'" << std::endl;
+            return false;
         } catch (const std::exception& e) {
             std::cerr << "[bbfx.compositor] registerCustom failed: " << e.what() << std::endl;
             return false;
@@ -2314,7 +2396,7 @@ void register_bbfx_bindings(sol::state& lua) {
     bbfx["hotreload"] = hotNs;
     hotNs["setEnabled"] = [](bool on) { PluginHotReloader::instance().setEnabled(on); };
     hotNs["isEnabled"]  = []() { return PluginHotReloader::instance().isEnabled(); };
-    hotNs["tick"]       = []() { PluginHotReloader::instance().tick(); };
+    hotNs["tick"]       = []() { PluginHotReloader::instance().checkNow(); };
     hotNs["invalidate"] = []() { PluginHotReloader::instance().invalidateAll(); };
     hotNs["watchedCount"] = []() -> int {
         return static_cast<int>(PluginHotReloader::instance().watchedFileCount());
@@ -2460,10 +2542,8 @@ void register_bbfx_bindings(sol::state& lua) {
         t["tags"] = tags;
         return t;
     };
-    communityNs["refresh"] = [](sol::function cb) {
-        CommunityIndex::instance().refresh([cb](bool ok) mutable {
-            if (cb.valid()) cb(ok);
-        });
+    communityNs["refresh"] = [](const sol::main_function& cb) {
+        CommunityIndex::instance().refresh([cb](bool ok) { callLua(cb, "bbfx.community.refresh", ok); });
     };
     communityNs["indexUrl"] = []() -> std::string {
         return CommunityIndex::instance().indexUrl();

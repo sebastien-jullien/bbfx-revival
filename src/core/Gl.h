@@ -17,6 +17,7 @@ namespace bbfx::gl {
 #define BBFX_GL_CALLS(X) \
     X(ACTIVETEXTURE, ActiveTexture) X(ATTACHSHADER, AttachShader) X(BINDBUFFER, BindBuffer) X(BINDBUFFERBASE, BindBufferBase) \
     X(BINDFRAMEBUFFER, BindFramebuffer) X(BINDSAMPLER, BindSampler) X(BINDVERTEXARRAY, BindVertexArray) X(BLITFRAMEBUFFER, BlitFramebuffer) \
+    X(BLENDEQUATIONSEPARATE, BlendEquationSeparate) X(BLENDFUNCSEPARATE, BlendFuncSeparate) \
     X(BUFFERDATA, BufferData) X(CHECKFRAMEBUFFERSTATUS, CheckFramebufferStatus) \
     X(CLEARBUFFERFV, ClearBufferfv) X(COMPILESHADER, CompileShader) X(COMPRESSEDTEXIMAGE2D, CompressedTexImage2D) \
     X(CREATEPROGRAM, CreateProgram) X(CREATESHADER, CreateShader) X(DELETEBUFFERS, DeleteBuffers) \
@@ -91,7 +92,7 @@ public:
     Texture(const Texture&) = delete;
     Texture& operator=(const Texture&) = delete;
 
-    /// La met à cette taille. Vrai si elle vient d'être (re)faite : son contenu est alors noir.
+    /// La met à cette taille. Vrai si elle vient d'être (re)faite : son contenu est alors noir, sauf une profondeur.
     bool ensure(int width, int height, GLint format, int levels = 1, GLint filter = GL_LINEAR, GLint wrap = GL_CLAMP_TO_EDGE);
     GLuint id() const { return mId; }
     int width(int level = 0) const { return (mWidth >> level) > 0 ? mWidth >> level : 1; }
@@ -128,7 +129,18 @@ private:
 void drawInto(GLuint texture, int width, int height, int level = 0);
 inline void drawInto(const Texture& texture, int level = 0) { drawInto(texture.id(), texture.width(level), texture.height(level), level); }
 /// Dessine le triangle qui couvre l'image, avec le programme actif.
+///
+/// Sur un PC chargé, le pilote AMD oublie parfois de rouvrir sa limite de dessin quand une passe est plus grande que celle
+/// d'avant : seule la surface de la précédente est écrite, le reste garde ce qu'il portait. La passe suivante est entière.
+/// Une passe qui grandit écrit donc sans mélange dans une texture qui n'a que ce rôle : son ancien contenu, presque le même,
+/// ne se voit pas. À pas fixe (export), elle est dessinée deux fois : la seconde, de même taille que la première, est entière.
 void drawScreen();
+/// La taille du dernier dessin fait par OGRE : la passe qui suit grandit-elle ? Appelé par `KeptGlState`.
+void drawnBefore(int width, int height);
+/// Essais : la n-ième passe qui grandit, à partir de maintenant, sera coupée ainsi. Rend combien de passes ont grandi depuis l'appel d'avant.
+int cutGrowingPass(int rank);
+/// Prépare un dessin dont le programme de points calcule tout, d'après `gl_VertexID`.
+void drawNothing();
 /// Numéro OpenGL d'une texture d'OGRE.
 GLuint idOf(const Ogre::TexturePtr& texture);
 /// Rend tout ce que ce fichier partage. À appeler tant que le contexte existe.

@@ -1,5 +1,6 @@
 #version 330 core
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform float scale; // def 1.0
 uniform float speed; // def 3.0
 uniform float complexity; // def 3.0
@@ -7,7 +8,7 @@ in vec2 oUv0;
 out vec4 fragColor;
 void main() {
     vec2 uv = oUv0 * scale;
-    float t = time * speed;
+    float t = time_speed;
     float v = 0.0;
     v += sin(uv.x * 10.0 + t);
     v += sin((uv.y * 10.0 + t) * 0.5);

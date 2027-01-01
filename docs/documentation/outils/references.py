@@ -21,7 +21,7 @@ manques = []
 
 CATEGORIES = {
     "Core": ("temps", "L'horloge"), "Signal": ("signal", "Les signaux"), "Math": ("calcul", "Les calculs"), "Logic": ("logique", "La logique"),
-    "Scene": ("scene", "La scène"), "FX": ("effets", "Les déformations et les textures"), "Animation": ("animation", "Les animations"),
+    "Scene": ("scene", "La scène"), "Light": ("lumiere", "La lumière de scène"), "FX": ("effets", "Les déformations et les textures"), "Animation": ("animation", "Les animations"),
     "Color": ("couleurs", "Les couleurs"), "Environment": ("environnement", "Le lieu, le ciel et la brume"), "PostProcess": ("image", "Les effets d'image"), "Audio": ("audio", "Le son"),
     "Video": ("video", "La vidéo"), "Input": ("entrees", "Les entrées (MIDI, OSC, DMX, manettes)"),
     "Output": ("envois", "Les envois (MIDI, OSC, DMX, partage d'image)"), "Stage": ("sorties", "Les sorties (déformation et raccord)"),
@@ -132,7 +132,9 @@ def page_noeud(n, textes):
     for p in sorted(n["inputs"], key=lambda p: (p["name"] == "enabled", p["name"])):
         nom = p["name"]
         p = {**p, **{b: bornes[nom][b] for b in ("min", "max")}} if nom in bornes else p    # l'Inspecteur montre le curseur du réglage
-        if p.get("link") or role(nom).startswith("Lien vers"):
+        if nom == "audio" and nom in d_office:
+            office, plage = "relié tout seul à un " + ("AudioCaptureNode" if n["type"] == "AudioAnalyzerNode" else "AudioAnalyzerNode"), "lien"
+        elif p.get("link") or role(nom).startswith("Lien vers"):
             office, plage = "aucun lien", "lien"
         elif nom in d_office:
             source = d_office[nom]
@@ -158,7 +160,7 @@ def page_noeud(n, textes):
             genre = GENRES.get(p["type"], p["type"])
             if p.get("choices"):
                 genre = "choix : " + ", ".join(f"`{c}`" if langue.choix(sorte, c) == c else f"{langue.choix(sorte, c)} (`{c}`)" for c in p["choices"])
-            elif p["type"] in ("float", "int") and p.get("min") is not None and p["min"] < p["max"]:
+            elif p["type"] in ("float", "int") and not p.get("read_only") and p.get("min") is not None and p["min"] < p["max"]:
                 genre += f" de `{nombre(p['min'])}` à `{nombre(p['max'])}`"
             office = "*(lecture seule)*" if p.get("read_only") else valeur(p)
             if p.get("choices") and office.strip("`") in p["choices"]:
@@ -212,7 +214,7 @@ GENRES_GALERIE = {"show": "shows", "scene": "scenes", "effet": "effets_galerie"}
 FAMILLES = {"Swarms": "Les essaims", "Particles": "Les particules", "Light": "La lumière", "Video": "La vidéo", "Deformations": "Les déformations",
             "Sculpted Shapes": "Les formes sculptées", "Ribbons and Text": "Les rubans et les textes", "Picture": "L'image entière",
             "Tunnels": "Les tunnels", "Worlds": "Les mondes sans fin", "Fluids": "Les fluides", "Point Clouds": "Les nuages de points", "Graphic": "Le graphisme", "Live Camera": "La caméra en direct"}
-PRECISIONS = {"Light": " Ils éclairent ce qui est déjà dans la scène : ajoute-les à un projet qui contient des objets.",
+PRECISIONS = {"Light": " Ils éclairent ce qui est déjà dans la scène : ajoute-les à un projet qui contient des objets. Les [appareils de lumière](../guide/lumiere-scene.md) se voient aussi seuls.",
               "Picture": " Ils transforment ce qui est déjà à l'image : dans un projet vide, on ne voit rien."}
 COMMUNS = {"Color": "Passe par quatre jeux de couleurs", "Turn": "Tourne l'objet : 0,5 = de face"}
 
@@ -252,7 +254,7 @@ def galerie():
             comparer(f"effet {cle}", e["reglages"], detail)
             if e["famille"] != famille:
                 manques.append(f"effet {cle} : famille {e['famille']}")
-            s.append(f"| {image(cle)} | **{nom}** | {cellule(texte)} | " + "<br>".join(f"**{langue.texte(n)}** : {detail.get(n, '')}" for n in e["reglages"]) + " |")
+            s.append(f"| {image(cle)} | **{nom}** | {cellule(texte)} | " + "<br>".join(f"**{langue.commande(n)}** : {detail.get(n, '')}" for n in e["reglages"]) + " |")
         s.append("")
     ecrire("galerie.md", "\n".join(s))
 
@@ -350,7 +352,7 @@ def shaders():
     titres = {"couleur": ("Les shaders de couleur", "Ils peignent la surface d'un objet. À utiliser avec la galerie de shaders ou un nœud Shader."),
               "forme": ("Les shaders de forme", "Ils déplacent les points d'un objet. Avec leurs valeurs de départ, on ne voit souvent rien : les images les montrent sur une tête d'ogre, avec des réglages poussés. `passthrough.vert` montre la forme d'origine."),
               "image": ("Les shaders d'effets d'image", "Ils sont faits pour toute l'image : passe par le nœud Effet d'image (shader), comme dans [les effets d'image](effets-image.md). Posés sur un objet, comme ici, la plupart ne changent presque rien, et quelques-uns donnent du noir."),
-              "interne": ("Les shaders internes", "Le programme s'en sert lui-même."),
+              "interne": ("Les shaders internes", "Ils ne sont pas faits pour tes objets. Le programme se sert de `crossfade.frag` et de `veil.frag` ; les autres restent des versions d'avant."),
               "rendu": ("Les shaders du rendu", "Ils dessinent les matières physiques, les essaims, les particules, les textes et le [rendu à grande dynamique](../guide/rendu.md). "
                         "Le programme s'en sert lui-même. Ils sont dans `resources/shaders`.")}
     s = ["# Tous les shaders\n", f"BBFx est livré avec **{len(textes)} shaders**, dans `resources/shaders`. Les images les montrent sur une boule habillée de pierre : "
@@ -417,13 +419,15 @@ def dbg():
             vus.append(nom)
             familles[-1][1].append((nom, texte))
     comparer("dbg", R["dbg"], vus)
+    manques.extend(f"dbg : sans signature : {n}" for n in vus if n not in signatures)
     s = ["# Toutes les commandes dbg\n", f"Les **{len(R['dbg'])} commandes** `dbg` se tapent dans la [console](../guide/console.md) ou s'écrivent dans un script Lua. "
          "Entre crochets : ce qui peut être laissé de côté.\n",
          "> Beaucoup de ces commandes servent aux essais du programme. Celles des premières familles sont utiles à tout le monde.\n",
          "Dans cette page : " + ", ".join(f"[{t}](#{ancre(t)})" for t, _ in familles) + ".\n"]
     for titre, membres in familles:
         s.append(f"## {titre}\n\n| Commande | Rôle |\n|---|---|")
-        s += [f"| `dbg.{n}({signatures.get(n, '')})` | {cellule(t)} |" for n, t in membres]
+        # Une signature nulle : une table ou une valeur, qui s'écrit sans parenthèses.
+        s += [f"| `dbg.{n}{'' if signatures.get(n, '') is None else '(' + signatures.get(n, '') + ')'}` | {cellule(t)} |" for n, t in membres]
         s.append("")
     ecrire("dbg.md", "\n".join(s))
 

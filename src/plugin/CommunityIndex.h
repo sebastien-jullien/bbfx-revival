@@ -93,8 +93,8 @@ public:
         std::vector<std::string> licenses;         // empty = all
         std::string     author;       // exact (case-insensitive prefix)
         float           minRating = 0.0f;
-        std::string     minBbfxVersion;            // e.g. "3.5"
-        int             sortMode = 0;              // 0=Trending,1=Installs,2=Updated,3=Top,4=New,5=Name
+        std::string     worksWith;                 // version de BBFx, « 3.9.0 » ; vide : toutes
+        int             sortMode = 0;              // 0=Trending,1=Installs,2=Updated,3=Top,4=Name
     };
     std::vector<const CommunityIndexEntry*> filtered(const Filter& f) const;
 

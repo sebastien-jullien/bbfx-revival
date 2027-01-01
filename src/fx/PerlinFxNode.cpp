@@ -1,4 +1,5 @@
 #include "PerlinFxNode.h"
+#include "../core/NodeSettings.h"
 
 namespace bbfx {
 
@@ -14,6 +15,7 @@ PerlinFxNode::PerlinFxNode(const string& defaultMesh, const string& clonePrefix,
     setPortTooltip("timeDensity", "Slowness: the time is divided by it. 1 moves twice as fast as 2.");
     addOutput(new AnimationPort("mesh_dirty", 0.0f));
     declareTarget();
+    NodeSettings(*this, mSpec).choice("noise", "Noise", "smooth", {"smooth", "creased"}, "smooth: even bumps.\ncreased: with folds, as in the projects made before BBFx 3.9.");
 }
 
 std::unique_ptr<SoftwareVertexShader> PerlinFxNode::makeShader(const std::string& mesh, const std::string& clone) {
@@ -21,7 +23,11 @@ std::unique_ptr<SoftwareVertexShader> PerlinFxNode::makeShader(const std::string
 }
 
 void PerlinFxNode::restartAt(double seconds) {
-    for (auto& [name, clone] : mClones) static_cast<PerlinVertexShader&>(*clone.shader).setTime(static_cast<float>(seconds));
+    for (auto& [name, clone] : mClones) {
+        auto& shader = static_cast<PerlinVertexShader&>(*clone.shader);
+        shader.setTimeDensity(getInputs().at("timeDensity")->getValue());
+        shader.restart(seconds);
+    }
 }
 
 void PerlinFxNode::update() {
@@ -32,8 +38,11 @@ void PerlinFxNode::update() {
         shader.setDisplacement(inputs.at("displacement")->getValue());
         shader.setDensity(inputs.at("density")->getValue());
         shader.setTimeDensity(inputs.at("timeDensity")->getValue());
+        shader.setCreased(mSpec.getParam("noise")->stringVal == "creased");
         shader.setDagDrivenTime(true);
-        shader.renderOneFrame(inputs.at("dt")->getValue());
+        const float dt = inputs.at("dt")->getValue();
+        if (clone.shown) shader.renderOneFrame(dt);
+        else shader.idle(dt);
     }
     getOutputs().at("mesh_dirty")->setValue(1.0f);
 }

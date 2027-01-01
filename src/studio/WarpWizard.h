@@ -57,8 +57,6 @@ public:
     /// Access to the 4 clicked points (normalised 0-1, pairs of x,y).
     const float* getClickedPoints() const { return mClickedPoints; }
 
-    /// La projection d'avant, que rend l'annulation.
-    const OutputManager::Projection& getBefore() const { return mBefore; }
     /// The warp computed from the 4 clicks (valid after DONE).
     const WarpProfile& getComputedWarp()  const { return mComputedWarp; }
 
@@ -78,7 +76,6 @@ private:
     int             mOutputSlotId = -1;
     OutputManager*  mManager      = nullptr;
 
-    OutputManager::Projection mBefore;
     WarpProfile mComputedWarp;  ///< Result after COMPUTING.
 
     /// Up to 4 clicked points (x0,y0, x1,y1, x2,y2, x3,y3), normalised 0-1.

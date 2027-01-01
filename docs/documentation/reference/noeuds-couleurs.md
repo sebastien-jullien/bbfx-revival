@@ -22,9 +22,9 @@ Trois couleurs accordées, tirées de quatre palettes. Voir [des couleurs qui vo
 | Couleur d'accent : bleu | `accent.b` | Bleu de la couleur qui tranche. |
 | Couleur d'accent : vert | `accent.g` | Vert de la couleur qui tranche. |
 | Couleur d'accent : rouge | `accent.r` | Rouge de la couleur qui tranche. |
-| Couleur sombre : bleu | `deep.b` | Bleu de la couleur sombre, pour les fonds. |
-| Couleur sombre : vert | `deep.g` | Vert de la couleur sombre, pour les fonds. |
-| Couleur sombre : rouge | `deep.r` | Rouge de la couleur sombre, pour les fonds. |
+| Couleur de fond : bleu | `deep.b` | Bleu de la couleur de fond. |
+| Couleur de fond : vert | `deep.g` | Vert de la couleur de fond. |
+| Couleur de fond : rouge | `deep.r` | Rouge de la couleur de fond : sombre dans la plupart des palettes, claire ou vive dans quelques-unes. |
 | Couleur principale : bleu | `main.b` | Bleu de la couleur principale. |
 | Couleur principale : vert | `main.g` | Vert de la couleur principale. |
 | Couleur principale : rouge | `main.r` | Rouge de la couleur principale. |

@@ -40,10 +40,10 @@ VideoCrossfadeNode::VideoCrossfadeNode(const std::string& name)
     mGeneratedMaterialName = "video/crossfader/" + std::to_string(sCounter) + "/" + getName();
 
     // v3.5.2 Sprint S7 Lot Z — port tooltips
-    setPortTooltip("clip_a",             "Entity-link to TheoraClipNode A. Connect from clip A's 'entity' output port.");
-    setPortTooltip("clip_b",             "Entity-link to TheoraClipNode B. Connect from clip B's 'entity' output port.");
+    setPortTooltip("clip_a",             "Entity-link to TheoraClipNode A. Connect from clip A's 'material_ready' output port.");
+    setPortTooltip("clip_b",             "Entity-link to TheoraClipNode B. Connect from clip B's 'material_ready' output port.");
     setPortTooltip("beta",               "Crossfade weight 0..1 (0 = full A, 1 = full B). Animatable for manual control.");
-    setPortTooltip("auto_crossfade_bpm", "If > 0, oscillates beta automatically at this BPM. 0 = manual control.");
+    setPortTooltip("auto_crossfade_bpm", "If > 0, goes back and forth by itself every N beats. 0 = manual control.");
     setPortTooltip("material_ready",     "1 while the crossfaded material is ready. Link it to MaterialBridge, then to an object.");
 }
 
@@ -79,19 +79,26 @@ void VideoCrossfadeNode::update() {
     if (texA.empty() && !texB.empty()) texA = texB;
     if (texB.empty() && !texA.empty()) texB = texA;
 
-    // (Re)build crossfader if textures changed (or first build).
-    if ((texA != mPrevTexA || texB != mPrevTexB) && !texA.empty() && !texB.empty()) {
-        mCrossfader.reset();  // destroys old material
-        mCrossfader = std::make_unique<TextureCrossfader>(mGeneratedMaterialName, texA, texB);
+    // Plus aucune vidéo : rien à montrer, et rien à reprendre quand elles reviennent.
+    if (texA.empty() && mFromClips) {
+        mFromClips = false;
+        mPrevTexA.clear();
+        mPrevTexB.clear();
+        mSpec.getParam("material_out")->stringVal.clear();
+        mSpec.getParam("texture_out")->stringVal.clear();
+    }
+    // La matière reste la même : ce qui la montre la garde.
+    if (!texA.empty() && (texA != mPrevTexA || texB != mPrevTexB)) {
+        if (mCrossfader) mCrossfader->show(texA, texB);
+        else mCrossfader = std::make_unique<TextureCrossfader>(mGeneratedMaterialName, texA, texB);
         mPrevTexA = texA;
         mPrevTexB = texB;
         mPrevBeta = -1.0f; // force first crossfade() apply
-
-        auto* mirror = mSpec.getParam("material_out");
-        if (mirror) mirror->stringVal = mGeneratedMaterialName;
+        mFromClips = true;
+        mSpec.getParam("material_out")->stringVal = mGeneratedMaterialName;
     }
 
-    if (!mCrossfader) {
+    if (!mCrossfader || mPrevTexA.empty()) {
         auto& out = getOutputs();
         auto itReady = out.find("material_ready");
         if (itReady != out.end()) itReady->second->setValue(0.0f);
@@ -107,9 +114,10 @@ void VideoCrossfadeNode::update() {
     auto itAuto = in.find("auto_crossfade_bpm");
     float autoBpm = (itAuto != in.end()) ? itAuto->second->getValue() : 0.0f;
     if (autoBpm > 0.0f) {
-        // Une oscillation complète toutes les `autoBpm` temps.
+        // Un aller et retour tous les `autoBpm` temps ; la durée change en direct sans que l'image saute.
         const auto* time = RootTimeNode::instance();
-        beta = std::sin((time ? time->getBeat() : 0.0f) / autoBpm * 6.2831853f) * 0.5f + 0.5f;
+        const double turns = mTurns.at(time ? time->getExactBeat() : 0.0, 1.0 / autoBpm, true);
+        beta = std::sin(static_cast<float>(std::fmod(turns, 1.0)) * 6.2831853f) * 0.5f + 0.5f;
     }
 
     if (beta < 0.0f) beta = 0.0f; else if (beta > 1.0f) beta = 1.0f;
@@ -144,14 +152,7 @@ void VideoCrossfadeNode::_buildWithMockTextures(const std::string& texA,
 void VideoCrossfadeNode::cleanup() {
     if (mPicture) mPicture->release();
     mCrossfader.reset();
-    // bbfx::TextureCrossfader's default destructor does not remove the material
-    // it created via MaterialManager::create. We do it here to avoid a leak.
-    if (!mGeneratedMaterialName.empty()) {
-        auto& mm = Ogre::MaterialManager::getSingleton();
-        if (mm.getByName(mGeneratedMaterialName)) {
-            mm.remove(mGeneratedMaterialName);
-        }
-    }
+    mFromClips = false;
     mPrevTexA.clear();
     mPrevTexB.clear();
     mPrevBeta = -1.0f;

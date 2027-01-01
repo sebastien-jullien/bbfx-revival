@@ -1,11 +1,11 @@
 -- Template: VJ Hybrid 3D + Overlay  (v3.5.2 Sprint S8 Lot AF — CDC OBJ-352-116)
 -- Description: Scène 3D (Geosphere + PerlinFx vertex deform) + FullscreenOverlay video
--- par-dessus en blend additif (alpha 0.4) → mix 3D + vidéo plein écran.
+-- par-dessus, à 0,4 d'opacité.
 -- BPM: 128
 return {
     name = "VJ Hybrid 3D + Overlay",
     bpm = 128,
-    description = "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay screen-blended on top.",
+    description = "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay blended on top.",
     setup = function()
         -- ── Phase 1 : all creates ──
         dbg.create("CameraNode", "cam")

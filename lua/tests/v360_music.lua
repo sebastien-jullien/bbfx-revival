@@ -129,7 +129,7 @@ return T.parts({
         T.check("MUS-018 un morceau déposé devient celui du projet", T.wait_until(function() return dbg.music_info().ready end, 900) and dbg.music_info().path:find("nuee", 1, true))
     end },
 
-    { "Horloge", function()
+    { "Horloge", timed = true, function()
         load(PACK .. "regie.ogg")
         dbg.seek(0)
         dbg.music_play()
@@ -208,7 +208,7 @@ return T.parts({
         os.remove(project)
     end },
 
-    { "Analyse", function()
+    { "Analyse", timed = true, function()
         for _, name in ipairs({ "ignition", "cathedrale", "neon", "xray", "nuee", "organique", "regie", "facade" }) do
             local truth = exact(name)
             -- Copié sans sa carte : BBFx doit tout trouver seul.
@@ -268,7 +268,7 @@ return T.parts({
         T.check("MUS-052 un tempo impossible est refusé", not pcall(bbfx.music.setGrid, 5, 0))
     end },
 
-    { "Sorties", function()
+    { "Sorties", timed = true, function()
         dbg.new()
         T.wait(4)
         local truth = exact("regie")
@@ -324,8 +324,8 @@ return T.parts({
         dbg.set_param("ecoute", "source", "microphone")
         T.wait(20)
         dbg.audio_feed(0.6, 90)
-        T.wait(6)
-        local mic = dbg.get("analyse", "peak")
+        local mic = 0       -- le coup s'éteint vite : sur un PC lent, six images le laisseraient passer
+        for _ = 1, 6 do T.wait(1) mic = math.max(mic, dbg.get("analyse", "peak")) end
         T.check("MUS-066 et le micro quand le morceau se tait", mic > 0.1, mic)
         dbg.new()
         T.wait(4)

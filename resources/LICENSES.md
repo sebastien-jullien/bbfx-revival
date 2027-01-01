@@ -10,10 +10,11 @@ Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
 
 | Files | What it is |
 |---|---|
-| `pack/music/*` | The ten tracks and their maps, composed and computed for BBFx by `tools/music` |
+| `pack/music/*` | The eleven tracks and their maps, composed and computed for BBFx by `tools/music` |
 | `pack/video/*` | The fourteen video loops, computed by `tools/loops`. `portrait` is filmed in BBFx itself: the marble bust of Poly Haven listed below |
 | `pack/clouds/*` | The two point clouds, a nave and a street: places built from our own models, then scanned by `tools/models/clouds.py` |
-| `pack/thumbs/*` | Animated previews of the effects, scenes and shows, recorded by BBFx |
+| `pack/stage/*` | The stage lights, trusses, instruments, musicians, dancers and spectators, computed by `tools/models/stage.py`. The EREIMUL panels and strips are drawn from the dimensions and pictures their maker publishes |
+| `pack/thumbs/*` | Animated previews of the effects, scenes, shows and light rigs, recorded by BBFx |
 | `pack/models/bead.mesh` `pack/models/brick.mesh` `pack/models/brilliant.mesh` `pack/models/crystal.mesh` `pack/models/crt_tv.mesh` `pack/models/curved_screen.mesh` `pack/models/dna_helix.mesh` `pack/models/facade*.mesh` `pack/models/round_opening.mesh` `pack/models/gear.mesh` `pack/models/gothic_arch.mesh` `pack/models/gothic_pillar.mesh` `pack/models/mobius_band.mesh` `pack/models/pennant.mesh` `pack/models/rose_window.mesh` `pack/models/soft_box.mesh` `pack/models/spiral_shell.mesh` `pack/models/support_arch.mesh` `pack/models/support_classic.mesh` `pack/models/support_cube.mesh` `pack/models/support_modern.mesh` `pack/models/support_panels.mesh` `pack/models/support_three_cubes.mesh` `pack/models/torus_knot.mesh` `pack/models/tower_*.mesh` | Models computed by `tools/models` |
 | `shaders/*` | Shaders. Perlin noise, fractals and the usual image effects follow published techniques |
 | `materials/scripts/bbfx*` `materials/scripts/debug_compositor.compositor` `materials/scripts/skybox.material` `materials/scripts/smoke.material` `materials/scripts/Particles.material` | Materials and image effects |
@@ -22,6 +23,8 @@ Copyright (c) 2006-2026 Sebastien JULLIEN, Thomas LEFORT.
 | `particles/bbfx*.particle` | Particle systems |
 | `sequences/*` | Picture sequences computed for the demos |
 | `mappings/*` | Gamepad profiles |
+| `fixtures/bbfx/*` | Ten generic lights, written for BBFx: they describe no maker's product |
+| `fixtures/ereimul/*` | EREIMUL panels and strips, written for BBFx from the published manual, brochure and web site of their maker |
 | `models/gem.obj` | Test model |
 | `lang/*` | Languages of the interface |
 | `assistant/*` | Guide given to the model that answers in the assistant |
@@ -82,6 +85,18 @@ Torus Knot Software Ltd. The credits below are those given by OGRE in `Docs/Lice
 | `materials/textures/*` | Textures of the OGRE samples |
 | `particles/Example*.particle` `particles/smoke.particle` | Particle systems of the OGRE samples |
 
+## Library of lights — Open Fixture Library and QLC+
+
+`tools/fixtures/build.py` turns both libraries into the format of BBFx: channels, ranges, colors, sizes and beams are kept, what
+is missing is estimated from the kind and size of the light and marked so, pictures and gobo drawings are left out. Each
+light names its source and its authors. The names of makers and products belong to their owners and only say which light
+is meant.
+
+| Files | What it is |
+|---|---|
+| `fixtures/catalogue.zip` | About 2,000 lights, modified as said above. A quarter come from the Open Fixture Library, https://open-fixture-library.org, MIT License, Copyright (c) 2017 Florian & Felix Edelmann. The others come from the fixture definitions of QLC+, https://www.qlcplus.org, Apache License 2.0, by Massimo Callegari, Heikki Junnila and the QLC+ contributors |
+| `fixtures/open-fixture-library.LICENSE.txt` `fixtures/qlcplus.LICENSE.txt` | The full text of both licenses |
+
 ## Archive film
 
 | Files | What it is |
@@ -92,4 +107,4 @@ Torus Knot Software Ltd. The credits below are those given by OGRE in `Docs/Lice
 
 | Files | What it is |
 |---|---|
-| `video/*.dll` | Ogg and Theora libraries of the first versions, kept in the repository and not installed |
+| `video/*.dll` | Ogg and Theora libraries of the first versions, left in the author's folder, neither in the repository nor installed |

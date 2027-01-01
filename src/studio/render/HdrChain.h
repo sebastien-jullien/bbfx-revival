@@ -54,10 +54,16 @@ public:
     struct Buffers { GLuint color, depth; int width, height; Ogre::Matrix4 invViewProj; };
     /// Rend la brume (couleur ajoutée, part de lumière qui passe) ou 0.
     std::function<GLuint(const View&, const Buffers&)> haze;
+    /// Calcule, à demi-taille, la lumière des appareils dans l'air. Vrai si `shine` a quelque chose à ajouter.
+    std::function<bool(const View&, const Buffers&)> beams;
+    /// Ajoute à l'image linéaire ce qui brille par lui-même : les appareils de lumière.
+    std::function<void(const View&, const Buffers&, const gl::Texture&)> shine;
     /// La brume vient d'être posée au milieu du décor : ce qui se dessine ensuite s'y voile lui-même.
     std::function<void()> afterHaze;
     /// Distance des points de la dernière image dessinée.
     const Ogre::TexturePtr& getDepth() const { return mDepth.get(); }
+    /// Pourquoi cette table de couleurs ne peut pas servir ; vide si elle est bonne.
+    static std::string tableProblem(const std::string& file);
 
 private:
     void fit(uint32_t width, uint32_t height, Ogre::Camera& camera);
@@ -67,13 +73,15 @@ private:
     std::string mName;
     OwnedTexture mColor, mDepth;                    // rendu des objets
     Ogre::MultiRenderTarget* mTarget = nullptr;
-    static constexpr int kGlowLevels = 7;
-    gl::Texture mLinear[2], mShade[2], mGlow[kGlowLevels], mGraded, mReady, mBlurred;
+    static constexpr int kGlowLevels = 7, kFineLevels = 2;      // les secondes, au-dessus du 1080p : même largeur de halo à l'écran
+    // Une texture par rôle : une passe que le pilote coupe y laisse l'image d'avant, presque la même (gl::drawScreen).
+    gl::Texture mSettled, mLinear[2], mShade[2], mGlow[kGlowLevels + kFineLevels], mRise[kGlowLevels + kFineLevels], mGraded, mReady, mBlurred;
     std::string mTableName;
     GLuint mTable = 0;
+    Ogre::Vector3 mTableLow, mTableHigh;            // DOMAIN_MIN, DOMAIN_MAX
 
     gl::Program mShadeProgram{"hdr_occlusion.frag"}, mSoftenProgram{"hdr_occlusion_blur.frag"};
-    gl::Program mResolve{"hdr_resolve.frag"}, mBack{"hdr_back.frag"}, mStreak{"hdr_motion.frag"}, mFocusReady{"hdr_focus_ready.frag"}, mFocus{"hdr_focus.frag"}, mFocusMix{"hdr_focus_mix.frag"};
+    gl::Program mResolve{"hdr_resolve.frag"}, mCopy{"copy.frag"}, mBack{"hdr_back.frag"}, mStreak{"hdr_motion.frag"}, mFocusReady{"hdr_focus_ready.frag"}, mFocus{"hdr_focus.frag"}, mFocusMix{"hdr_focus_mix.frag"};
     gl::Program mDown{"hdr_bloom_down.frag"}, mUp{"hdr_bloom_up.frag"}, mMeter{"hdr_exposure.frag"};
     gl::Program mGrade{"hdr_grade.frag"}, mFinish{"hdr_finish.frag"};
 };

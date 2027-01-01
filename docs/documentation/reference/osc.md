@@ -18,7 +18,7 @@ BBFx écoute dès qu'un [OscInputNode](noeuds-entrees.md#entrée-osc-oscinputnod
 
 Ces commandes n'agissent que si l'adresse passe le filtre d'un `OscInputNode` de la scène.
 
-Les messages groupés (`#bundle`) sont lus un par un, dans leur ordre.
+Les messages groupés (`#bundle`) sont lus un par un, dans leur ordre. Vrai et faux comptent pour 1 et 0.
 
 Tout message accepté, commandes comprises, donne ses valeurs aux sorties `value1` à `value8` du nœud. `trigger` vaut alors 1 pendant une image.
 

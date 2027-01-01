@@ -4,6 +4,7 @@
 #include "../platform.h"
 #include "../core/Animator.h"
 #include "../core/CrashDump.h"
+#include "../core/Language.h"
 #include "../core/PrimitiveNodes.h"
 #include "../bindings/bbfx_bindings.h"
 #include "bbfx_imgui_bindings.h"
@@ -20,7 +21,14 @@
 #include <filesystem>
 #include <cstdlib>
 
+/// Un démarrage raté se lit à l'écran : personne ne regarde le terminal.
+static void tellFailure(const std::string& why) {
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "BBFx",
+        bbfx::trWith("BBFx could not start.\n\nCheck first that the graphics driver is up to date: BBFx needs OpenGL 3.3.\n\n{}", why).c_str(), nullptr);
+}
+
 int main(int argc, char* argv[]) {
+    bool tells = !bbfx::UserPaths::isOverridden();     // ni pendant un essai, ni pour une commande sans fenêtre, ni une fois ouvert
     try {
         bbfx::UserPaths::keepErrorsInLog();
         bbfx::keepCrashDumps();
@@ -106,24 +114,8 @@ int main(int argc, char* argv[]) {
                 std::cout << "[Studio] --clear: factory reset (settings + layout deleted)" << std::endl;
                 forceDefault = true;
             } else if (arg == "--build") {
-                std::cout << "[Studio] --build: rebuilding..." << std::endl;
-#ifdef BBFX_WIN32
-                char exePathBuf[MAX_PATH] = {};
-                GetModuleFileNameA(nullptr, exePathBuf, MAX_PATH);
-                auto exeDir = std::filesystem::path(exePathBuf).parent_path();
-                // exe is at build/windows-debug/Debug/ → cmake bundled 3 levels up
-                auto cmakeExe = (exeDir / ".." / ".." / ".." / "extern" / "cmake" / "bin" / "cmake.exe").lexically_normal();
-                auto buildDir = (exeDir / "..").lexically_normal();
-                std::string cmd = "\"" + cmakeExe.string() + "\" --build \"" + buildDir.string() + "\" --config Debug --target bbfx-studio";
-#else
-                std::string cmd = "cmake --build \"" + bbfx::UserPaths::programDir().string() + "\" --target bbfx-studio";
-#endif
-                int rc = std::system(cmd.c_str());
-                if (rc != 0) {
-                    std::cerr << "[Studio] Build failed (exit " << rc << ")" << std::endl;
-                    return 1;
-                }
-                std::cout << "[Studio] Build OK, continuing..." << std::endl;
+                // Un programme ouvert ne peut pas être remplacé : c'est au lanceur de compiler.
+                std::cout << "[Studio] --build belongs to the launcher: .\\bbfx-studio --build (on Linux, bash bbfx-studio --build)" << std::endl;
             } else if (arg == "--d3d11") {
                 // Les programmes graphiques du Studio sont écrits pour OpenGL ; seul bbfx.exe accepte Direct3D 11.
                 std::cout << "[Studio] --d3d11 is for bbfx.exe only: the Studio draws with OpenGL" << std::endl;
@@ -133,7 +125,9 @@ int main(int argc, char* argv[]) {
             } else if (arg == "--render" && i + 2 < argc) {
                 // --render projet fichier.mp4 [--size 1920x1080] [--fps 60] [--section nom | --bars 1-8 | --seconds 10] [--loop]
                 const std::string what = argv[++i];      // un projet, ou le nom d'un show livré
-                (bbfx::StudioApp::deliveredScript(what).empty() ? initialProject : initialDemo) = bbfx::UserPaths::fromCommandLine(what);
+                if (bbfx::StudioApp::deliveredScript(what).empty()) initialProject = bbfx::UserPaths::fromCommandLine(what);
+                else initialDemo = what;        // un nom, à garder tel quel
+                tells = false;
                 render.emplace().target = bbfx::UserPaths::outputFromCommandLine(argv[++i]);
                 SDL_SetHint(SDL_HINT_AUDIO_DRIVER, "dummy");
             } else if (render && arg == "--size" && i + 1 < argc) {
@@ -177,13 +171,15 @@ int main(int argc, char* argv[]) {
                 // and exit with status 0 on success, 1 on failure. The
                 // caller chains these before opening the GUI.
                 const std::string& op = arg;
+                tells = false;
                 std::string target;
                 if (op != "--list-plugins") {
                     if (i + 1 >= argc) {
                         std::cerr << "[Studio] " << op << " requires an argument" << std::endl;
                         return 1;
                     }
-                    target = bbfx::UserPaths::fromCommandLine(argv[++i]);
+                    ++i;
+                    target = op == "--uninstall" ? std::string(argv[i]) : bbfx::UserPaths::fromCommandLine(argv[i]);     // un identifiant n'est pas un chemin
                 }
                 bbfx::PluginManager::instance().scanDirectories();
                 int rc = 0;
@@ -224,9 +220,17 @@ int main(int argc, char* argv[]) {
                     }
                 }
                 return rc;
+            } else if (arg == "--render") {
+                return usage("--render project.bbfx-project film.mp4");
+            } else if (arg == "--show" || arg == "--demo") {
+                return usage("--show ignition");
+            } else if (arg == "--size" || arg == "--fps" || arg == "--section" || arg == "--bars" || arg == "--seconds" || arg == "--loop") {
+                return usage("--render project.bbfx-project film.mp4, then --size, --fps, --section, --bars, --seconds or --loop");
             } else if (arg[0] != '-') {
                 // Un projet (double-clic dans l'explorateur) ou un script de scène.
-                const bool project = std::filesystem::path(arg).extension() == ".bbfx-project";
+                auto kind = std::filesystem::path(arg).extension().string();
+                std::ranges::transform(kind, kind.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+                const bool project = kind == ".bbfx-project";
                 (project ? initialProject : initialScript) = bbfx::UserPaths::fromCommandLine(arg);
             }
         }
@@ -249,21 +253,22 @@ int main(int argc, char* argv[]) {
         bbfx::StudioApp app(lua, initialScript, forceDefault, forceReset, initialDemo, initialProject);
         if (playShow) app.playAtStart();
         if (showcase) app.showcaseAtStart();
-        if (fullscreen) {
-            SDL_SetWindowFullscreen(app.getEngine()->getSDLWindow(), true);
-        }
+        if (fullscreen) app.setFullScreen(true);
 
         if (!deepLink.empty()) app.followAtStart(deepLink);
 
         if (render) app.renderAndQuit(*render);
+        tells = false;
         app.run();
         return app.exitCode();
 
     } catch (const Ogre::Exception& e) {
         std::cerr << "OGRE Exception: " << e.getFullDescription() << '\n';
+        if (tells) tellFailure(e.getDescription());
         return 1;
     } catch (const std::exception& e) {
         std::cerr << "Exception: " << e.what() << '\n';
+        if (tells) tellFailure(e.what());
         return 1;
     }
 }

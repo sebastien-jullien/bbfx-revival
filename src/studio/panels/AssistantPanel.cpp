@@ -7,6 +7,8 @@
 #include "../commands/CommandManager.h"
 #include "../../core/Language.h"
 
+#include <imgui_internal.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -52,9 +54,9 @@ void AssistantPanel::renderBeside(bool* open, float width) {
 }
 
 void AssistantPanel::renderInside() {
-    if (!mAssistant.isReady() && mAssistant.conversation().isEmpty()) return renderSetUp();
     renderHead();
-    if (mListed) return renderList();
+    if (mListed) return renderList();           // éteint, il laisse relire ses conversations
+    if (!mAssistant.isReady() && mAssistant.conversation().isEmpty()) return renderSetUp();
     if (ImGui::BeginChild("##talk", {0.0f, -mFoot})) mAssistant.conversation().isEmpty() ? renderStart() : renderTalk();
     ImGui::EndChild();
     const float before = ImGui::GetCursorPosY();
@@ -237,7 +239,7 @@ void AssistantPanel::drawMine(const Message& message) const {
     ImGui::Dummy({width, size.y + pad * 1.5f});
     if (ImGui::BeginPopupContextItem("##mine")) {
         if (ImGui::MenuItem(trLabel("Copy"))) ImGui::SetClipboardText(message.text().c_str());
-        if (ImGui::MenuItem(trLabel("Ask again"))) const_cast<AssistantPanel*>(this)->write(message.text());
+        if (ImGui::MenuItem(trLabel("Ask again"), nullptr, false, !mInput[0])) const_cast<AssistantPanel*>(this)->write(message.text());
         ImGui::EndPopup();
     }
 }
@@ -315,7 +317,6 @@ void AssistantPanel::drawPiece(const Piece& piece, int index) {
 // ── Les accords ──
 
 void AssistantPanel::drawCard(const Card& card) {
-    mDrawn.insert(card.id);
     ImGui::PushID(card.id);
     ImGui::PushStyleColor(ImGuiCol_Border, ImGui::GetStyleColorVec4(ImGuiCol_CheckMark));
     if (ImGui::BeginChild("##card", {0.0f, 0.0f}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY)) {
@@ -343,6 +344,10 @@ void AssistantPanel::drawCard(const Card& card) {
         }
     }
     ImGui::EndChild();
+    // Montrée si ses boutons le sont : hors de la vue, elle s'ouvre aussi dans sa fenêtre. Une carte neuve a le temps de se placer.
+    const auto low = ImGui::GetItemRectMax();
+    const bool fresh = mTools.cards().timeLeft(card.id) > static_cast<double>(mTools.cards().patience.count()) - 0.5;
+    if (fresh || ImGui::IsRectVisible({ImGui::GetItemRectMin().x, low.y - ImGui::GetFrameHeightWithSpacing()}, low)) mDrawn.insert(card.id);
     ImGui::PopStyleColor();
     ImGui::PopID();
 }
@@ -358,13 +363,15 @@ void AssistantPanel::renderCards() {
     ImGui::SetNextWindowPos({view->WorkPos.x + view->WorkSize.x * 0.5f, view->WorkPos.y + view->WorkSize.y * 0.15f}, ImGuiCond_Appearing, {0.5f, 0.0f});
     ImGui::SetNextWindowSizeConstraints({width, 0.0f}, {width, view->WorkSize.y * 0.8f});
     constexpr auto kFlags = ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoFocusOnAppearing;
-    if (ImGui::Begin((std::string(tr("Permission needed")) + "###AssistantCards").c_str(), nullptr, kFlags))
+    if (ImGui::Begin((std::string(tr("Permission needed")) + "###AssistantCards").c_str(), nullptr, kFlags)) {
+        if (ImGui::IsWindowAppearing()) ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());     // devant, sans prendre le clavier
         for (const auto* card : others) {
             const auto who = !card->conversation.empty() ? std::string(tr("The assistant asks:"))
                            : trWith("Another AI program, {}, asks:", fitText(MarkdownRenderer::printable(card->client), width * 0.5f));
             ImGui::TextDisabled("%s", who.c_str());
             drawCard(*card);
         }
+    }
     ImGui::End();
     mDrawn.clear();
 }
@@ -408,6 +415,9 @@ void AssistantPanel::renderFoot() {
     const auto at = ImGui::GetCursorScreenPos();
     constexpr auto kFlags = ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CtrlEnterForNewLine | ImGuiInputTextFlags_WordWrap;
     const bool entered = ImGui::InputTextMultiline("##question", mInput.data(), mInput.size(), {width, std::clamp(needed + line, line * 2.0f, line * 9.0f) + style.FramePadding.y * 2.0f}, kFlags);
+    // Échap quitte le champ : ImGui rend alors le texte d'avant la saisie, on garde celui qui était écrit.
+    if (ImGui::IsItemActive()) mWritten = mInput.data();
+    else if (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape)) mInput[mWritten.copy(mInput.data(), mInput.size() - 1)] = 0;
     if (!mInput[0] && !ImGui::IsItemActive())
         ImGui::GetWindowDrawList()->AddText({at.x + style.FramePadding.x, at.y + style.FramePadding.y}, ImGui::GetColorU32(ImGuiCol_TextDisabled), tr("Your question"));
     const std::string text = mInput.data();

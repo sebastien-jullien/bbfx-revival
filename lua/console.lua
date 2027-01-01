@@ -72,19 +72,26 @@ function reload(script)
     ErrorHandler.dofile(script)
 end
 
+local COMMANDS = {
+    { "graph()",                  "list all DAG nodes" },
+    { "ports('nodeName')",        "list ports of a node" },
+    { "set('node', 'port', val)", "set a port value" },
+    { "reload('script.lua')",     "reload a Lua script" },
+    { "watch('script.lua')",      "add to hot reload watch list" },
+    { "unwatch('script.lua')",    "remove from watch list" },
+    { "watchlist()",              "show watched files" },
+    { "audio()",                  "show audio capture status" },
+    { "hud()",                    "toggle HUD overlay" },
+    { "help()",                   "show this help" },
+    { "quit()",                   "stop the engine" },
+}
+
+--- Les commandes que ce script a vraiment : `watch` vient de `hotreload`, `hud` de `hud`.
 function help()
     print("=== BBFx Console Commands ===")
-    print("  graph()                    — list all DAG nodes")
-    print("  ports('nodeName')          — list ports of a node")
-    print("  set('node', 'port', val)   — set a port value")
-    print("  reload('script.lua')       — reload a Lua script")
-    print("  watch('script.lua')        — add to hot reload watch list")
-    print("  unwatch('script.lua')      — remove from watch list")
-    print("  watchlist()                — show watched files")
-    print("  audio()                    — show audio capture status")
-    print("  hud()                      — toggle HUD overlay")
-    print("  help()                     — show this help")
-    print("  quit()                     — stop the engine")
+    for _, line in ipairs(COMMANDS) do
+        if _G[line[1]:match("^%a+")] then print(string.format("  %-26s — %s", line[1], line[2])) end
+    end
     print("  <any Lua expression>       — evaluate and print result")
 end
 

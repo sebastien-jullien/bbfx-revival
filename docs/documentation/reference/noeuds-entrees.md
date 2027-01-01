@@ -35,7 +35,9 @@ Combine un bouton et un axe de manette : l'axe ne passe que si le bouton le perm
 
 ## Entrée Art-Net (ArtnetInputNode)
 
-Reçoit des canaux DMX envoyés par une console de lumière, par le réseau (Art-Net).
+Reçoit des canaux DMX envoyés par une console de lumière, par le réseau (Art-Net), à partir du canal 1.
+
+> **Astuce.** Pour écouter en sACN, ou choisir le premier canal, prends le DmxInputNode.
 
 ### Entrées du nœud Entrée Art-Net
 
@@ -47,6 +49,7 @@ Reçoit des canaux DMX envoyés par une console de lumière, par le réseau (Art
 
 | Sortie | Nom technique | Rôle |
 |---|---|---|
+| Âge du signal | `age` | Temps depuis la dernière réception, en secondes. -1 = personne n'envoie. |
 | Canal 1 | `ch1` | Canal 1, de 0 à 1. |
 | Canal 2 | `ch2` | Canal 2, de 0 à 1. |
 | Canal 3 | `ch3` | Canal 3, de 0 à 1. |
@@ -55,13 +58,15 @@ Reçoit des canaux DMX envoyés par une console de lumière, par le réseau (Art
 | Canal 6 | `ch6` | Canal 6, de 0 à 1. |
 | Canal 7 | `ch7` | Canal 7, de 0 à 1. |
 | Canal 8 | `ch8` | Canal 8, de 0 à 1. |
+| Signal reçu | `connected` | Vaut 1 tant que quelqu'un envoie cet univers. |
 
 ### Réglages du nœud Entrée Art-Net
 
 | Réglage | Nom technique | Genre | Valeur d'office | Rôle |
 |---|---|---|---|---|
-| Univers | `universe` | entier de `0` à `32767` | `0` | Univers écouté. |
+| Univers | `universe` | entier de `0` à `32767` | `0` | Univers écouté, compté à partir de 0. |
 | Nombre de canaux | `channel_count` | entier de `1` à `512` | `8` | Nombre de canaux lus ; il y a une sortie par canal. |
+| Sans signal | `when_lost` | choix : Garde la dernière valeur (`hold`), Tout à zéro (`zero`) | Garde la dernière valeur | Quand plus rien n'arrive : hold (garde la dernière valeur) ou zero (tout à zéro). |
 
 ## Entrée MIDI (MidiInputNode)
 
@@ -81,14 +86,14 @@ Reçoit les notes, les boutons et le tempo d'un appareil MIDI.
 | Aftertouch | `aftertouch` | Pression après l'appui, de 0 à 1. |
 | Banque (LSB) | `bank_lsb` | Numéro de banque, deuxième partie. |
 | Banque (MSB) | `bank_msb` | Numéro de banque, première partie. |
-| CC 1 | `cc1` | Contrôleur 1, de 0 à 1. |
-| CC 2 | `cc2` | Contrôleur 2, de 0 à 1. |
-| CC 3 | `cc3` | Contrôleur 3, de 0 à 1. |
-| CC 4 | `cc4` | Contrôleur 4, de 0 à 1. |
-| CC 5 | `cc5` | Contrôleur 5, de 0 à 1. |
-| CC 6 | `cc6` | Contrôleur 6, de 0 à 1. |
-| CC 7 | `cc7` | Contrôleur 7, de 0 à 1. |
-| CC 8 | `cc8` | Contrôleur 8, de 0 à 1. |
+| CC 1 | `cc1` | Valeur du contrôleur choisi par `cc1_number`, de 0 à 1. |
+| CC 2 | `cc2` | Valeur du contrôleur choisi par `cc2_number`, de 0 à 1. |
+| CC 3 | `cc3` | Valeur du contrôleur choisi par `cc3_number`, de 0 à 1. |
+| CC 4 | `cc4` | Valeur du contrôleur choisi par `cc4_number`, de 0 à 1. |
+| CC 5 | `cc5` | Valeur du contrôleur choisi par `cc5_number`, de 0 à 1. |
+| CC 6 | `cc6` | Valeur du contrôleur choisi par `cc6_number`, de 0 à 1. |
+| CC 7 | `cc7` | Valeur du contrôleur choisi par `cc7_number`, de 0 à 1. |
+| CC 8 | `cc8` | Valeur du contrôleur choisi par `cc8_number`, de 0 à 1. |
 | Numéro de CC | `cc_number` | Numéro du dernier contrôleur bougé. |
 | Valeur du CC | `cc_value` | Valeur du dernier contrôleur bougé, de 0 à 1. |
 | Horloge : battement | `clock_beat` | Impulsion à chaque battement de l'horloge MIDI. |

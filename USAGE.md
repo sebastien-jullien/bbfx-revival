@@ -1,7 +1,7 @@
-# BBFx — Usage (v3.8.0)
+# BBFx — Usage (v3.9.0)
 
 Options, variables, folders and everyday commands, on one page. To learn BBFx, start with the
-[user manual](docs/user_manual.md); in French, with [your first show](docs/premier_show.md) and the
+[user manual](docs/user_manual.md); in French, with [your first show](docs/documentation/demarrer/premier-show.md) and the
 [complete documentation](docs/documentation/index.md).
 
 - [Start](#start)
@@ -12,6 +12,7 @@ Options, variables, folders and everyday commands, on one page. To learn BBFx, s
 - [The console](#the-console)
 - [Write a scene in Lua](#write-a-scene-in-lua)
 - [Link things together](#link-things-together)
+- [Stage lighting](#stage-lighting)
 - [Drive BBFx from outside](#drive-bbfx-from-outside)
 - [Shared files](#shared-files)
 - [Plugins](#plugins)
@@ -31,7 +32,7 @@ From the root of the repository, in PowerShell:
 | `.\bbfx-studio "D:\shows\my show.bbfx-project"` | Opens a project |
 | `.\bbfx-studio --show ignition` | Plays a delivered show |
 | `.\bbfx-studio lua\demos\demo_midi_live.lua` | Runs a script |
-| `.\run-demo.ps1 demo_geosphere.lua` | Runs a script with the engine alone (`-Release` for the fast version) |
+| `.\run-demo.ps1 demo_geosphere.lua` | Runs a script with the engine alone (`-Build` the first time, `-Release` for the fast version) |
 
 On Linux and in Git Bash: `bash bbfx-studio`, `bash bbfx` and `bash run-demo.sh`, with `--build` and `--release`. From the delivered
 folder, call `bbfx-studio` and `bbfx` directly (`.exe` on Windows).
@@ -40,7 +41,7 @@ Everything else is passed on to the program:
 
 | Option | Effect |
 |---|---|
-| `--show <name>` | Opens a show and plays it: `ignition`, `cathedrale`, `neon`, `xray`, `nuee`, `organique`, `regie`, `facade` |
+| `--show <name>` | Opens a show and plays it: `ignition`, `cathedrale`, `neon`, `xray`, `nuee`, `organique`, `regie`, `facade`, `vertige`, `encre`, `lumiere` |
 | `--showcase` | Plays every show, one after the other, until **Esc** |
 | `--demo <name>` | Opens a technical example, for instance `demo_mesh_morph` |
 | `--render <project or show> <file.mp4>` | Writes a video, then quits: see [below](#write-a-video-without-opening-the-interface) |
@@ -52,7 +53,8 @@ Everything else is passed on to the program:
 | `--uninstall <id>`, `--list-plugins`, `--validate-plugin <folder>` | Removes a plugin, lists them, checks one, then quits. The code is 0 when all is well, 1 otherwise |
 | `--deep-link <address>` | Follows a `bbfx://` address |
 
-`--d3d11` only changes the engine alone (`bbfx`), on Windows: the Studio always draws with OpenGL.
+Two options belong to the engine alone (`bbfx`): `--d3d11`, on Windows, draws with Direct3D 11 (the Studio always draws with OpenGL), and
+`--dmx` sends to the real lamps **without asking**. Without it, the engine sends nothing to them.
 
 ---
 
@@ -85,7 +87,8 @@ On Linux, `Documents\BBFx` is the folder `BBFx` of your documents, and `%APPDATA
 |---|---|
 | `projects`, `presets`, `scenes`, `sets` | What you make |
 | `mappings` | MIDI mappings |
-| `exports`, `recordings`, `screenshots` | Videos and pictures, takes, captures |
+| `fixtures` | The models of lamps you imported |
+| `exports`, `recordings`, `screenshots` | Videos and pictures; takes, and recordings of a lighting desk; captures |
 | `videos` | Your videos, once converted |
 | `plugins` | Installed plugins |
 | `Assistant` | Conversations saved as text |
@@ -113,6 +116,8 @@ is written in the folder of the program.
 | `SDL_AUDIO_DRIVER=dummy` | No sound, played or heard. A show still follows its track |
 | `BBFX_MIDI=off` | No MIDI |
 | `BBFX_CAMERA=off` | No camera: a film plays in its place |
+| `BBFX_DMX=off` | Nothing goes to the lamps, nothing is received. With `local`, nothing leaves this PC |
+| `BBFX_DMX_PORT=47600` | Art-Net on this port and sACN on the next one, for a try beside another lighting program |
 | `BBFX_LANGUAGE=en` | The language of the interface, for this launch: `en` or `fr` |
 | `BBFX_COMMAND_PORT=33196` | Another command port, to run two BBFx at once |
 | `BBFX_NO_GPU_SIM=1` | Computes the particles of `GpuParticleNode` on the processor, to compare |
@@ -148,6 +153,8 @@ BBFX_USER_DIR=~/try bash bbfx-studio             # Linux: for this launch only
 | **Ctrl+Shift+P** | Command palette |
 | **Ctrl+Shift+L** | Learn Panel: link a knob, a button or a key to any setting |
 | **Ctrl+Shift+O / S / M / N** | Output Manager, Surface Editor, Master View, Network |
+| **Ctrl+Shift+D** | Lights: lamps, light desk, boxes |
+| **Ctrl+Shift+B** | Blackout of the lamps |
 | **Ctrl+Shift+1** | PANIC ALL |
 | **Esc** | One thing at a time: closes the menu, cancels the gesture, leaves the mode, clears the selection. Never closes the Studio |
 
@@ -187,7 +194,7 @@ The `dbg` commands do everything the interface does. They answer in the terminal
 `dbg.create` acts between two frames. `dbg.link`, `dbg.set` and `dbg.set_param` wait for a node that was just
 created; `dbg.get` does not.
 
-All 574 commands: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
+All the commands, more than 600: [dbg reference](docs/documentation/reference/dbg.md). The functions of the engine:
 [bbfx reference](docs/documentation/reference/api-lua.md) (both in French).
 
 ---
@@ -233,11 +240,12 @@ dbg.link("clip", "material_ready", "ball", "material_source")
 **A button that opens a gesture.** `JoystickRouterNode` lets an axis through only while a button is held
 (`hold_gate`), or gives a pulse (`press_trigger`), or a switch (`toggle`).
 
-**LEDs by Art-Net.** `ArtnetVideoMapperNode` turns a picture into pixels, on as many universes as needed:
+**LEDs by Art-Net.** `ArtnetVideoMapperNode` turns a picture into pixels, on as many universes as needed. Nothing leaves
+before **Send to the lamps**, in the [Lights panel](#stage-lighting):
 
 ```lua
 dbg.create("ArtnetVideoMapperNode", "leds")
-dbg.set_param("leds", "target_ip", "192.168.1.42")
+dbg.set_param("leds", "target_ip", "192.168.1.42")     -- empty: the universes of the project
 dbg.set_param("leds", "pixel_count_x", "16")
 dbg.set_param("leds", "pixel_count_y", "16")
 dbg.set_param("leds", "pixel_layout", "serpentine_horizontal")
@@ -252,18 +260,51 @@ and say so.
 
 ---
 
+## Stage lighting
+
+**Connect → Lights** (**Ctrl+Shift+D**) holds the light desk, the lamps, their addresses and the boxes of the network. The whole
+chapter: [Stage lighting](docs/user_manual.md#28-stage-lighting).
+
+Eight moving heads and a wave of light that runs along them:
+
+```lua
+dbg.create("FixtureNode", "beams")
+dbg.set_param("beams", "profile", "bbfx/beam-head")
+dbg.set_param("beams", "count", "8")
+dbg.set("beams", "tilt", 30)
+dbg.create("LightPatternNode", "run")
+dbg.set_param("run", "pattern", "wave")
+dbg.link("run", "light", "beams", "light")
+```
+
+The gestures of the desk, from the console or a script. The answer is `false` when a gesture is not understood:
+
+```lua
+bbfx.light("master:0.8")
+bbfx.light("look:Chorus@8")     -- in eight beats
+bbfx.light("blackout:on")
+```
+
+To drive the real lamps: in **Boxes**, say where each universe goes, then press **Send to the lamps**. BBFx asks the first
+time, waits for your click each time the project opens, and flashes the whole light four times per second at most. What it sends was
+checked on the network of one computer, not yet on a real lamp: try it calmly, well before the show.
+
+---
+
 ## Drive BBFx from outside
 
 | Way | How |
 |---|---|
 | **MIDI, gamepad, keyboard** | **View → Learn Panel**: **Learn**, then move the control |
 | **OSC** | `OscInputNode`, or **View → OSC Browser**. [Addresses](docs/documentation/reference/osc.md) (in French) |
+| **Light desk** | `/bbfx/light/master 0.8`, `/bbfx/light/blackout`, `/bbfx/light/look "Chorus"`… by OSC |
+| **A lighting desk** | Art-Net or sACN, into a `DmxInputNode` or lamps whose **Source** is `network`. **Lights → Boxes → Listen to what arrives** shows what comes in |
 | **This PC** | Each line sent to TCP port 33195 is Lua. **File → Settings...** closes it |
 | **Another PC** | **Stage → Network**: a password opens the remote control, and lets up to four BBFx follow yours |
 | **A web page** | `bbfx://install/<id>`, `bbfx://enable/<id>`, `bbfx://disable/<id>`, `bbfx://run/<id>/<node>` |
 
 ```powershell
-python lua\shell\client.py                 # BBFx on this PC
+python lua\shell\client.py                 # BBFx on this PC (on Linux, python3 lua/shell/client.py)
 python lua\shell\client.py 192.168.1.20    # another PC: asks for the password
 ```
 
@@ -312,6 +353,6 @@ write one: [plugin guide](docs/plugin-authoring-guide.md), [API](docs/plugin-api
 .\bbfx-tests -Config Release       # one version
 ```
 
-On Linux: `bash bbfx-tests`, with `--build`, `--only presets,ui` and `--config Release`.
+On Linux: `bash bbfx-tests`, with `--build` and `--only presets,ui`. It tests Release; add `--config Both` for Debug as well.
 
 The report is written in `build/tests`. The stages are described in the [README](README.md#tests).

@@ -78,7 +78,7 @@ public:
         std::vector<Check> steps;
         bool over = false, passed = false;
     };
-    void check(const std::string& provider, const AssistantChoice& choice, const std::string& address);
+    void check(const std::string& provider, const AssistantChoice& choice, const std::string& address, std::optional<std::string> key = {});
     const std::optional<Checking>& checking() const { return mChecking; }
     void forgetCheck();
     /// La boucle locale doit être ouverte, même si l'assistant n'est pas encore allumé.
@@ -105,6 +105,10 @@ private:
     Message& answer() { return mConversation.messages.back(); }
     std::unique_ptr<Answering> start(const std::string& provider, Question question);
 
+    void dropCheck();
+    /// Plus personne n'attend les outils de cette réponse.
+    void dropCalls();
+
     CallTool toolsFor(const std::string& conversation, const char* client);
     std::optional<Reply> forbids(const Call& call);
     std::optional<Tools::Group> groupOf(const Call& call) const;
@@ -124,6 +128,9 @@ private:
     std::unique_ptr<Answering> mAnswer;
     std::vector<std::unique_ptr<Answering>> mLeaving;       // arrêtées, encore à lire jusqu'au bout
     std::string mProvider, mGroup, mGroupTitle, mSent;
+    std::shared_ptr<bool> mDropped;             // de la réponse en cours, pour ses outils
+    bool mResumed = false;                      // cette question reprend une session du fournisseur
+    bool mHold = false;                         // une réponse s'est mal finie : la file attend un geste
     std::deque<std::string> mQueue;
     int mCalls = 0;
     double mElapsed = 0.0;
@@ -131,7 +138,7 @@ private:
     std::optional<Checking> mChecking;
     std::future<std::vector<Check>> mLocalCheck;
     AssistantChoice mCheckedChoice;
-    std::string mCheckConversation, mCheckSaid, mCheckedAddress;
+    std::string mCheckConversation, mCheckSaid, mCheckedAddress, mCheckedKey;
     bool mCheckTool = false;
 };
 

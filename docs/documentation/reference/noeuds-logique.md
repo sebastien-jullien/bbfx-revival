@@ -37,7 +37,7 @@ Un nœud dont tu écris le calcul en Lua, directement dans l'Inspecteur. **Appli
 
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
-| Objet | `entity` | aucun lien | lien | Lien vers un objet, que ton code retrouve avec `node:getTargetSceneNode()`. S'il y en a plusieurs, le code tourne une fois pour chacun. |
+| Objet | `entity` | aucun lien | lien | Lien vers un objet, que ton code retrouve avec `node:getTargetSceneNode()`. S'il y en a plusieurs, un code qui appelle cette fonction tourne une fois pour chacun. |
 | Entrée | `in` | `0` | `0` à `1` | Valeur mise à la disposition du script. |
 | Allumé | `enabled` | `1` | `0` ou `1` | Allume (1) ou éteint (0) le nœud. Éteint, il n'est plus calculé et retire son effet. |
 

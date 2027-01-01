@@ -1,4 +1,5 @@
 #include "MeshGenerator.h"
+#include "../../core/MeshNormals.h"
 #include <OgreMeshManager.h>
 #include <OgreSubMesh.h>
 #include <OgreHardwareBufferManager.h>
@@ -85,6 +86,7 @@ static MeshPtr createMeshFromData(const std::string& name,
     mesh->_setBounds(aabb);
     mesh->_setBoundingSphereRadius(aabb.getHalfSize().length());
     mesh->load();
+    MeshNormals::instance().processMeshCompleted(mesh.get());       // un modèle fabriqué ne passe pas par le lecteur de fichiers
 
     return mesh;
 }
@@ -707,11 +709,17 @@ MeshPtr MeshGenerator::generateStar3D(float outerRadius, float innerRadius, int 
         uint32_t f2 = frontStart + (i + 1) % totalPts;
         uint32_t b1 = backStart + i;
         uint32_t b2 = backStart + (i + 1) % totalPts;
-        // Two triangles per side quad
-        idx.push_back(f1); idx.push_back(b1); idx.push_back(f2);
-        idx.push_back(b1); idx.push_back(b2); idx.push_back(f2);
-        // Side normals (approximate)
-        // Already have position normals set, which will be face normals — acceptable for a faceted look
+        // Quatre sommets à part : `MeshNormals` leur donne la normale du flanc dans le rendu en grande dynamique. Le rendu
+        // classique garde celles des faces, donc l'image des projets d'avant.
+        const auto first = static_cast<uint32_t>(pos.size() / 3);
+        for (const uint32_t from : {f1, f2, b1, b2}) {
+            const float p[3] = {pos[from * 3], pos[from * 3 + 1], pos[from * 3 + 2]}, n = norm[from * 3 + 2];
+            const float u = uv[from * 2], v = uv[from * 2 + 1];
+            pos.insert(pos.end(), {p[0], p[1], p[2]});
+            norm.insert(norm.end(), {0.0f, 0.0f, n});
+            uv.insert(uv.end(), {u, v});
+        }
+        for (const uint32_t corner : {0u, 2u, 1u, 2u, 3u, 1u}) idx.push_back(first + corner);
     }
 
     return createMeshFromData(name, pos, norm, uv, idx);

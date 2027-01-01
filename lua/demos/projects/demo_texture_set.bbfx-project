@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:51Z",
+  "created": "2026-12-31T10:32:17Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -224,7 +225,7 @@
           "tex_b": "RustySteel.jpg"
         },
         "ports": {
-          "dt": 0.016700800508260727,
+          "dt": 0.017935099080204964,
           "enabled": 1.0,
           "factor": -0.699999988079071,
           "mask_offset_u": 0.0,
@@ -531,10 +532,11 @@
         ],
         "params": {
           "presets": "BumpyMetal.jpg|RustySteel.jpg|-0.7;Chrome.jpg|Water01.jpg|-0.7;clouds.jpg|BumpyMetal.jpg|-0.5",
+          "transition": "crossfade",
           "transition_time": 0.20000000298023224
         },
         "ports": {
-          "dt": 0.016700800508260727,
+          "dt": 0.017935099080204964,
           "enabled": 1.0,
           "goto_index": -1.0,
           "next": 0.0,
@@ -553,7 +555,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:51Z",
+  "modified": "2026-12-31T10:32:17Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -713,5 +715,5 @@
     "bpm": 144.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

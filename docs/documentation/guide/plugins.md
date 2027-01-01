@@ -21,7 +21,7 @@ Une case allume ou éteint chaque plugin. Le mot devant son nom dit son état :
 
 Sous un plugin, **A besoin de :** nomme ceux dont il a besoin. L'allumer les allume aussi ; en éteindre un éteint ceux qui en dépendent. S'il en manque un, le plugin ne démarre pas et dit lequel.
 
-Trois exemples sont livrés, éteints au départ. Ils ne se retirent pas, et **Tout activer** ne les allume pas : coche leur case. **Tout désactiver** éteint tout.
+Trois exemples sont livrés, éteints au départ. Ils ne se retirent pas, et **Tout activer** ne les allume pas : coche leur case. **Tout activer** ne remplace pas non plus la scène ouverte : pour poser celle d'un plugin, coche sa case. **Tout désactiver** éteint tout. Un seul Ctrl+Z annule l'un ou l'autre.
 
 | Plugin | Apporte |
 |---|---|

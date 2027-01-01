@@ -1,6 +1,8 @@
 #pragma once
 #include "../osc/OscMessage.h"
+#include <cstddef>
 #include <string>
+#include <unordered_set>
 #include <vector>
 #include <queue>
 #include <mutex>
@@ -22,12 +24,16 @@ public:
 
     /// Drain all pending messages (call from main thread each frame).
     std::vector<OscMessage> poll();
+    /// Messages reçus et pas encore lus.
+    std::size_t waiting() const;
 
     /// Send an OSC message to a target IP:port.
     static bool send(const std::string& ip, int port, const OscMessage& msg);
 
     /// Get all unique addresses seen (for browser).
     std::vector<std::string> getDiscoveredAddresses() const;
+    /// Au-delà, une adresse nouvelle n'est plus retenue ; ses messages arrivent toujours.
+    static constexpr std::size_t kMostAddresses = 5000;
 
 private:
     void listenLoop();
@@ -40,7 +46,8 @@ private:
     mutable std::mutex mQueueMutex;
 
     // Discovered addresses
-    std::vector<std::string> mDiscoveredAddresses;
+    std::vector<std::string> mDiscoveredAddresses;          // dans l'ordre d'arrivée
+    std::unordered_set<std::string> mKnownAddresses;
     mutable std::mutex mAddressMutex;
 
 #ifdef _WIN32

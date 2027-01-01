@@ -87,24 +87,64 @@ bool OscMessage::parse(const uint8_t* data, size_t len, OscMessage& out) {
     // Parse arguments based on type tags — borne explicite par type pour ne jamais
     // lire au-delà de `len` (datagramme potentiellement malformé/hostile).
     constexpr size_t kMaxArgs = 256; // garde-fou anti-allocation pathologique
+    const auto room = [&](size_t bytes) { return bytes <= len && offset <= len - bytes; };
+    const auto long64 = [&] {
+        return static_cast<uint64_t>(static_cast<uint32_t>(readInt32BE(data + offset))) << 32 | static_cast<uint32_t>(readInt32BE(data + offset + 4));
+    };
     for (size_t i = 1; i < typeTags.size() && out.args.size() < kMaxArgs; ++i) {
         switch (typeTags[i]) {
             case 'f':
-                if (offset + 4 > len) return true;   // tronqué → on garde ce qu'on a
+                if (!room(4)) return true;              // tronqué : on garde ce qu'on a
                 out.args.push_back(readFloat32BE(data + offset));
                 offset += 4;
                 break;
-            case 'i':
-                if (offset + 4 > len) return true;
+            case 'i': case 'c': case 'r': case 'm':     // entier, lettre, couleur, message MIDI
+                if (!room(4)) return true;
                 out.args.push_back(readInt32BE(data + offset));
                 offset += 4;
                 break;
-            case 's':
+            case 's': case 'S':
                 if (offset >= len) return true;
                 out.args.push_back(readString(data, len, offset));
                 break;
+            case 'T': case 'I':
+                out.args.push_back(int32_t{1});
+                break;
+            case 'F': case 'N':
+                out.args.push_back(int32_t{0});
+                break;
+            case 'd': {
+                if (!room(8)) return true;
+                const uint64_t bits = long64();
+                double value;
+                std::memcpy(&value, &bits, 8);
+                out.args.push_back(static_cast<float>(value));
+                offset += 8;
+                break;
+            }
+            case 'h':
+                if (!room(8)) return true;
+                out.args.push_back(static_cast<int32_t>(std::clamp<int64_t>(static_cast<int64_t>(long64()), INT32_MIN, INT32_MAX)));
+                offset += 8;
+                break;
+            case 't':                                   // une heure : rien à en faire, mais sa place compte
+                if (!room(8)) return true;
+                out.args.push_back(int32_t{0});
+                offset += 8;
+                break;
+            case 'b': {                                 // un bloc : sa taille, puis ses octets
+                if (!room(4)) return true;
+                const auto size = static_cast<size_t>(static_cast<uint32_t>(readInt32BE(data + offset)));
+                offset += 4;
+                if (!room(size)) return true;
+                out.args.push_back(std::string());
+                offset += padTo4(size);
+                break;
+            }
+            case '[': case ']':
+                break;
             default:
-                break; // skip unknown types
+                return true;                            // genre inconnu : sa taille aussi, la suite serait fausse
         }
     }
 

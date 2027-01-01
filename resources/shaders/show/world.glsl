@@ -18,7 +18,7 @@ vec2 wayAt(float z) { vec4 s = wayWide * sin(wayTurn * z + wayFrom); return vec2
 float luckOf(vec3 cell) { return hash13(cell + vec3(0.5, 0.5, 0.5 + worldKind.w)); }
 /// Noise whose grid follows the cells: `often` grid lines a unit, a whole number of them in a cell.
 /// Its draws are ready in a texture: each point holds its own and those of its neighbours, across, up and both.
-uniform sampler3D grainTex;
+layout(binding = 13) uniform sampler3D grainTex;
 const float GRAINS = 64.0;
 ivec3 grainAt(vec3 line) { return ivec3(line + floor(worldKind.w * vec3(3.0, 7.0, 0.0))) & 63; }
 float evenNoise(vec3 p, float often) {

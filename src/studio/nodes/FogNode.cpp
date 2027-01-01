@@ -34,9 +34,10 @@ void FogNode::update() {
     air.airColor = color;
     // Une brume linéaire est presque opaque à sa fin : trois fois la longueur caractéristique.
     air.density = type == "none" ? 0.0f : type == "linear" ? 3.0f / std::max(end - start, 1.0f) : density;
+    air.steep = type == "exp2";
     air.start = type == "linear" ? std::max(start, 0.0f) : 0.0f;
     air.ground = std::max(valueOf(*this, "ground"), 0.0f);
-    air.groundHeight = valueOf(*this, "ground_height");
+    air.groundHeight = std::max(valueOf(*this, "ground_height"), 0.5f);         // la brume se divise par elle
     air.patches = std::clamp(valueOf(*this, "patches"), 0.0f, 1.0f);
     air.drift = valueOf(*this, "drift");
     air.dust = std::max(valueOf(*this, "dust"), 0.0f);

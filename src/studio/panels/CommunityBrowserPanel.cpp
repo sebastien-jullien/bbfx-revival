@@ -2,10 +2,11 @@
 #include "../assistant/Pointer.h"
 #include "PanelText.h"
 #include "../../core/Language.h"
+#include "../../core/Version.h"
 
 #include <algorithm>
 #include <cstdio>
-#include <set>
+#include <utility>
 
 #include <imgui.h>
 
@@ -26,7 +27,7 @@ namespace {
 
 const char* kSortLabels[] = {
     trLater("Trending"), trLater("Most Installed"), trLater("Recently Updated"),
-    trLater("Top Rated"), trLater("New"), trLater("Name")
+    trLater("Top Rated"), trLater("Name")
 };
 
 const char* kLicenseOptions[] = {
@@ -41,18 +42,15 @@ const char* kCategoryOptions[] = {
 
 std::string formatInstalls(int n) {
     char buf[32];
-    if (n < 1000)           std::snprintf(buf, sizeof(buf), tr("%d installs"), n);
-    else if (n < 1'000'000) std::snprintf(buf, sizeof(buf), tr("%.1fk installs"), n / 1000.0);
+    if (n < 1000) return trCounted(n, "%d install", "%d installs");
+    if (n < 1'000'000) std::snprintf(buf, sizeof(buf), tr("%.1fk installs"), n / 1000.0);
     else                    std::snprintf(buf, sizeof(buf), tr("%.1fM installs"), n / 1'000'000.0);
     return buf;
 }
 
 std::string starsString(float rating) {
-    // 0..5 with half-steps. ImGui's default font doesn't carry Unicode
-    // stars reliably, so we use ASCII approximations.
-    int full = static_cast<int>(rating + 0.25f);
     char buf[16];
-    std::snprintf(buf, sizeof(buf), "%d/5", full);
+    std::snprintf(buf, sizeof(buf), "%.1f/5", static_cast<double>(rating));
     return buf;
 }
 
@@ -62,6 +60,10 @@ CommunityBrowserPanel::CommunityBrowserPanel() = default;
 
 void CommunityBrowserPanel::focusOnEntry(const std::string& id) {
     ensureLoaded();
+    if (mLoading) {             // la liste arrive : le plugin y sera cherché
+        mWaiting = id;
+        return;
+    }
     if (CommunityIndex::instance().findById(id)) {
         mSelectedId = id;
     } else {
@@ -72,40 +74,32 @@ void CommunityBrowserPanel::focusOnEntry(const std::string& id) {
 }
 
 void CommunityBrowserPanel::ensureLoaded() {
-    if (!mRefreshPending && CommunityIndex::instance().isLoaded()) return;
+    auto& index = CommunityIndex::instance();
+    if (mLoading || (!mRefreshPending && (index.isLoaded() || mFailed))) return;
+    const bool forced = std::exchange(mForced, false);
     mRefreshPending = false;
-
-    if (mLoading) return;
+    mFailed = false;
     mLoading = true;
     ToastSystem::instance().toast(tr("Loading community index..."),
                                     ToastSeverity::Info, 2.0f);
-    CommunityIndex::instance().loadOrRefresh([this](bool ok) {
+    const auto done = [this](bool ok) {
         mLoading = false;
+        mFailed = !ok;
         if (!ok) {
+            mWaiting.clear();
             ToastSystem::instance().toast(
                 trWith("Community index load failed: {}", CommunityIndex::instance().lastError()),
                 ToastSeverity::Error, 6.0f);
             return;
         }
 
-        // Rebuild taxonomy caches.
-        mAllCategories.clear();
-        mAllLicenses.clear();
-        mAllAuthors.clear();
-        std::set<std::string> cats, lics, auths;
-        for (const auto& e : CommunityIndex::instance().entries()) {
-            if (!e.category.empty()) cats.insert(e.category);
-            if (!e.license.empty())  lics.insert(e.license);
-            if (!e.author.empty())   auths.insert(e.author);
-        }
-        mAllCategories.assign(cats.begin(), cats.end());
-        mAllLicenses.assign(lics.begin(), lics.end());
-        mAllAuthors.assign(auths.begin(), auths.end());
-
         ToastSystem::instance().toast(
             trWith("Community index loaded ({} plugins)", CommunityIndex::instance().size()),
             ToastSeverity::Info, 3.0f);
-    });
+        if (!mWaiting.empty()) focusOnEntry(std::exchange(mWaiting, {}));
+    };
+    if (forced) index.refresh(done);
+    else index.loadOrRefresh(done);
 }
 
 void CommunityBrowserPanel::render(bool* open) {
@@ -124,21 +118,25 @@ void CommunityBrowserPanel::render(bool* open) {
     const float detailsW = 380.0f;
     const float spacing  = 8.0f;
     const float available = ImGui::GetContentRegionAvail().x;
-    const float gridW = std::max(200.0f, available - sidebarW - detailsW - 2 * spacing);
+    const bool narrow = available < sidebarW + detailsW + 200.0f + 2.0f * spacing;      // la fiche passe sous la liste
+    const float gridW = narrow ? 0.0f : available - sidebarW - detailsW - 2.0f * spacing;
 
     ImGui::BeginChild("##cb_sidebar", { sidebarW, 0 }, true);
     renderSidebar();
     ImGui::EndChild();
 
     ImGui::SameLine();
-    ImGui::BeginChild("##cb_grid", { gridW, 0 }, true);
+    ImGui::BeginGroup();
+    ImGui::BeginChild("##cb_grid", { gridW, narrow && !mSelectedId.empty() ? ImGui::GetContentRegionAvail().y * 0.5f : 0.0f }, true);
     renderGrid();
     ImGui::EndChild();
-
-    ImGui::SameLine();
-    ImGui::BeginChild("##cb_details", { 0, 0 }, true);
-    renderDetails(detailsW);
-    ImGui::EndChild();
+    if (!narrow) ImGui::SameLine();
+    if (!narrow || !mSelectedId.empty()) {
+        ImGui::BeginChild("##cb_details", { 0, 0 }, true);
+        renderDetails(detailsW);
+        ImGui::EndChild();
+    }
+    ImGui::EndGroup();
 
     ImGui::End();
 }
@@ -197,21 +195,15 @@ void CommunityBrowserPanel::renderSidebar() {
         ImGui::SetNextItemWidth(-1);
         ImGui::SliderFloat("##cb_minrating", &mMinRating, 0.0f, 5.0f,
                             tr("Min rating: %.1f"));
-        static const char* kVers[] = { "any", "3.5", "3.6", "3.7", "4.0" };
-        int vi = 0;
-        for (int i = 0; i < IM_ARRAYSIZE(kVers); ++i)
-            if (mMinBbfxVersion == kVers[i]) { vi = i; break; }
-        ImGui::SetNextItemWidth(-1);
-        assistant::nameItem("##cb_minver", {kVers[vi]});
-        if (ImGui::Combo("##cb_minver", &vi, kVers, IM_ARRAYSIZE(kVers))) {
-            mMinBbfxVersion = (vi == 0) ? "" : kVers[vi];
-        }
+        ImGui::Checkbox(trLabel("Works with this BBFx"), &mOnlyFitting);
     }
 
     ImGui::Spacing();
-    if (ImGui::Button(trLabel("Refresh"), {-1, 0})) mRefreshPending = true;
-    ImGui::TextDisabled(tr("%zu plugins in index"),
-                         CommunityIndex::instance().size());
+    if (ImGui::Button(trLabel("Refresh"), {-1, 0})) {
+        requestRefresh(true);
+        mReadmeByEntry.clear();
+    }
+    ImGui::TextDisabled("%s", trCounted(static_cast<long long>(CommunityIndex::instance().size()), "%d plugin in index", "%d plugins in index").c_str());
 }
 
 void CommunityBrowserPanel::renderGrid() {
@@ -230,7 +222,7 @@ void CommunityBrowserPanel::renderGrid() {
     f.licenses        = mLicenses;
     f.author          = mAuthor;
     f.minRating       = mMinRating;
-    f.minBbfxVersion  = mMinBbfxVersion;
+    if (mOnlyFitting) f.worksWith = BBFX_VERSION_STRING;
     f.sortMode        = mSortMode;
 
     auto entries = CommunityIndex::instance().filtered(f);
@@ -247,7 +239,9 @@ void CommunityBrowserPanel::renderGrid() {
         if (!featured.empty()) {
             ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, tr("* Featured"));
             ImGui::Separator();
+            ImGui::PushID("featured");              // les mêmes plugins reviennent dans la liste
             for (const auto* e : featured) renderCard(*e);
+            ImGui::PopID();
             ImGui::Spacing();
             ImGui::Separator();
             ImGui::Spacing();
@@ -265,11 +259,12 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
     ImGui::PushID(e.id.c_str());
     bool selected = (mSelectedId == e.id);
 
+    const float line = ImGui::GetTextLineHeightWithSpacing();       // la carte suit la taille du texte
     const ImVec2 padding{8, 6};
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, padding);
     if (ImGui::Selectable(("##cb_sel_" + e.id).c_str(), selected,
-                           ImGuiSelectableFlags_AllowDoubleClick,
-                           {0, 70})) {
+                           ImGuiSelectableFlags_AllowDoubleClick | ImGuiSelectableFlags_AllowOverlap,
+                           {0, 3.0f * line + 8.0f})) {
         mSelectedId = e.id;
         if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
             startInstall(e);
@@ -291,12 +286,12 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
         ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, tr("[Featured]"));
     }
 
-    ImGui::SetCursorScreenPos({p0.x + 8, p0.y + 24});
+    ImGui::SetCursorScreenPos({p0.x + 8, p0.y + 4 + line});
     ImGui::TextDisabled(tr("by %s"), e.author.c_str());
     ImGui::SameLine();
-    ImGui::TextDisabled("(%s)", e.category.c_str());
+    ImGui::TextDisabled("(%s)", tr(e.category.c_str()));
 
-    ImGui::SetCursorScreenPos({p0.x + 8, p0.y + 42});
+    ImGui::SetCursorScreenPos({p0.x + 8, p0.y + 4 + 2 * line});
     if (e.rating > 0) {
         ImGui::TextColored({1.0f, 0.85f, 0.35f, 1.0f}, "%s", starsString(e.rating).c_str());
         ImGui::SameLine();
@@ -306,8 +301,8 @@ void CommunityBrowserPanel::renderCard(const CommunityIndexEntry& e) {
     ImGui::TextDisabled("%s", formatInstalls(e.installs).c_str());
 
     // Quick install icon on the right (small ▼ — plain text "Install")
-    float btnW = 80.0f;
-    ImGui::SetCursorScreenPos({p1.x - btnW - 6, p0.y + 24});
+    const float btnW = wideEnough(trLabel("Install"), 80.0f);
+    ImGui::SetCursorScreenPos({p1.x - btnW - 6, p0.y + 4 + line});
     if (ImGui::SmallButton(trLabel("Install##" + e.id).c_str())) {
         startInstall(e);
     }
@@ -353,19 +348,19 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
         ImGui::SameLine();
         ImGui::TextDisabled("-  %s  -  %s",
                              e->license.c_str(),
-                             e->category.c_str());
+                             tr(e->category.c_str()));
     } else {
         ImGui::TextDisabled(tr("by %s  -  %s  -  %s"),
                              e->author.c_str(),
                              e->license.c_str(),
-                             e->category.c_str());
+                             tr(e->category.c_str()));
     }
 
     // v3.5 Lot I — request the live rating from GitHub Reactions when the
     // details pane opens a plugin that has a `githubIssue` wired. The
     // call is cached (1h TTL) so leaving and returning to the same entry
     // doesn't re-hit the API.
-    if (e->githubIssue > 0 && !e->liveRatingValid) {
+    if (e->githubIssue > 0 && !e->liveRatingValid && GithubReactionsFetcher::instance().shouldAsk(e->githubIssue)) {
         int issue = e->githubIssue;
         std::string id = e->id;
         GithubReactionsFetcher::instance().fetch(issue,
@@ -404,9 +399,9 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
         ImGui::TextDisabled(tr("Permissions:"));
         for (auto p : e->permissions) {
             const auto& d = describePermission(p);
-            ImGui::BulletText("%s  %s", d.icon, d.label);
+            ImGui::BulletText("%s  %s", d.icon, tr(d.label));
             ImGui::Indent();
-            ImGui::TextDisabled("%s", d.description);
+            ImGui::TextDisabled("%s", tr(d.description));
             ImGui::Unindent();
         }
     } else {
@@ -420,7 +415,9 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     // Action buttons
     if (wideButton(trLabel("Install"), 140.0f)) startInstall(*e);
     ImGui::SameLine();
+    ImGui::BeginDisabled(e->homepage.empty());
     if (wideButton(trLabel("Homepage"), 120.0f)) openLink(e->homepage);
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (wideButton(trLabel("Report"), 80.0f)) {
         std::string reportUrl = e->homepage;
@@ -431,30 +428,16 @@ void CommunityBrowserPanel::renderDetails(float /*detailWidth*/) {
     ImGui::Spacing();
     if (ImGui::BeginTabBar("##cb_details_tabs")) {
         if (ImGui::BeginTabItem(trLabel("README"))) {
-            auto it = mReadmeByEntry.find(e->id);
-            if (it == mReadmeByEntry.end()) {
-                ImGui::TextDisabled(tr("Loading README..."));
-                if (!e->readmeUrl.empty()) {
-                    std::string id = e->id;
-                    std::string url = e->readmeUrl;
-                    HttpClient::instance().get(url, [this, id](const HttpResponse& r) {
-                        if (r.status == 200 && r.error.empty()) {
-                            mReadmeByEntry[id] = r.body;
-                        } else {
-                            mReadmeByEntry[id] = trWith("(README fetch failed: {})", r.error);
-                        }
-                    });
-                    mReadmeByEntry[e->id] = "";   // placeholder so we don't re-fetch
-                } else {
-                    mReadmeByEntry[e->id] = tr("(no README URL provided by index entry)");
-                }
-            } else {
-                if (it->second.empty()) {
-                    ImGui::TextDisabled(tr("Loading..."));
-                } else {
-                    MarkdownRenderer::draw(it->second);
-                }
-            }
+            const auto [it, fresh] = mReadmeByEntry.try_emplace(e->id);
+            if (fresh && e->readmeUrl.empty()) it->second = {true, tr("(no README URL provided by index entry)")};
+            else if (fresh)
+                HttpClient::instance().get(e->readmeUrl, [this, id = e->id](const HttpResponse& r) {
+                    const auto why = r.error.empty() ? "HTTP " + std::to_string(r.status) : r.error;
+                    mReadmeByEntry[id] = {true, r.status == 200 && r.error.empty() ? r.body : trWith("(README fetch failed: {})", why)};
+                });
+            if (!it->second.here) ImGui::TextDisabled(tr("Loading README..."));
+            else if (it->second.text.empty()) quietText(tr("(this README is empty)"));
+            else MarkdownRenderer::draw(it->second.text);
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem(trLabel("Details"))) {

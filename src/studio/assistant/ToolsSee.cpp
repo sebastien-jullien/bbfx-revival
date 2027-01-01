@@ -23,6 +23,7 @@
 #include "../nodes/MissingNode.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../project/NodeState.h"
+#include "../../core/LuaAnimationNode.h"
 
 #include <SDL3/SDL.h>
 #include <imgui.h>
@@ -88,6 +89,7 @@ std::vector<Problem> findProblems(StudioApp& app) {
         for (const auto& one : outputs->softOutputs())
             found.push_back({std::format("output {} is soft: the picture is {} x {} and the output {} x {}", one.id, one.picture.width, one.picture.height, one.output.width, one.output.height),
                              "a larger picture_size with set_output, if the frame rate allows it"});
+    addLampProblems(found);
     return found;
 }
 
@@ -124,6 +126,7 @@ Outcome state(const Desk& desk, const json&) {
         if (*shown) open.push_back(name);
     addLine(out, std::string("Mode: ") + (app.isPerformanceMode() ? "Performance (a show may be running)" : "design") + "; open panels: " + joined(open));
     if (auto* outputs = app.getEngine()->getOutputManager()) addLine(out, std::format("Outputs open: {}", outputs->count()));
+    if (const auto lamps = lampsState(); !lamps.empty()) addLine(out, lamps);
     if (app.getExporter().isExporting()) addLine(out, std::format("A film is being exported: {} of {} frames", app.getExporter().getFrameCount(), app.getExporter().getTotal()));
     addLine(out, std::format("{:.0f} frames per second; language of the interface: {}", ImGui::GetIO().Framerate, Language::instance().code()));
     if (const auto problems = findProblems(app); !problems.empty()) addLine(out, std::format("{} problems: read them with problems", problems.size()));
@@ -212,7 +215,8 @@ std::string settingLine(const AnimationNode& node, const ParamDef& param) {
     else if (param.type == ParamType::BOOL) line += " [true or false]";
     else if (!param.choices.empty() && param.choices.size() <= 24) line += " [one of: " + joined(param.choices) + "]";
     else if (!param.choices.empty()) line += std::format(" [one of {} choices]", param.choices.size());
-    if (param.readOnly) line += " (shown only)";
+    if (param.creationOnly) line += " (chosen when the node is made: changing it makes the node again)";
+    else if (param.readOnly) line += " (shown only)";
     if (!param.tooltip.empty()) line += ": " + param.tooltip;
     else if (const auto help = Language::instance().portHelp(node.getTypeName(), param.name, {}); !help.empty()) line += ": " + help;
     return line;
@@ -454,12 +458,16 @@ Outcome score(const Desk& desk, const json&) {
 
 // ── Matériel ──
 
+} // namespace
+
 std::string midiPlace(const MidiLearnTarget& target) {
     if (target.type == "fader") return std::format("fader {}", target.index + 1);
     if (target.type == "trigger") return std::format("pad {}", target.index + 1);
     if (target.type == "port") return target.nodeName + "." + target.portName;
     return target.type;
 }
+
+namespace {
 
 Outcome controllers(const Desk& desk, const json&) {
     std::string out;
@@ -480,7 +488,7 @@ Outcome controllers(const Desk& desk, const json&) {
     static constexpr const char* kSources[] = {"midi_cc", "midi_note", "gamepad button", "gamepad axis", "key"};
     for (std::size_t i = 0; i < learned.bindingCount(); ++i) {
         const auto& one = learned.getBinding(i);
-        std::string source = std::string(kSources[static_cast<int>(one.sourceType)]) + " " + std::to_string(one.sourceId);
+        std::string source = std::string(kSources[static_cast<int>(one.sourceType)]) + " " + std::to_string(one.sourceId) + (one.channel ? " on channel " + std::to_string(one.channel) : "");
         for (const auto& control : gamepadControls())
             if (control.id == one.sourceId && (one.sourceType == LearnBindingManager::SourceType::GamepadButton) == control.button &&
                 (one.sourceType == LearnBindingManager::SourceType::GamepadButton || one.sourceType == LearnBindingManager::SourceType::GamepadAxis)) source = std::string("gamepad ") + control.name;

@@ -1,7 +1,7 @@
 -- Une tête de taureau dans les braises.
 local st, stage = require("show").stage("Fire Bull", { about = "A bull's head forged in a storm of embers", colors = { "ember", "acid", "violet", "ice" } })
 stage:add("EnvironmentNode", "forge", { surroundings = "burning_sky", strength = 0.25, ambient = { 0.006, 0.003, 0.001 }, floor = "Black Mirror", floor_height = -48, floor_size = 460, floor_mirror = 1 })
-stage:add("FogNode", "smoke", { fog_type = "exp2", density = 0.0016, ground = 0.004, ground_height = 12, dust = 1.3 })
+stage:add("FogNode", "smoke", { fog_type = "exp", density = 0.0016, ground = 0.004, ground_height = 12, dust = 1.3 })
 stage:add("SceneObjectNode", "bull", { mesh_file = "bull_head.mesh", scale = { 8.4, 8.4, 8.4 }, material = "Matter/Hammered Bronze" })
 stage:add("DeformNode", "rage", { kind = "slices", amount = 0, detail = 10, speed = 0.5 })
 st:link("bull.entity", "rage.entity")

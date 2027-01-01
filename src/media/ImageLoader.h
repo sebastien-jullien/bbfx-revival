@@ -19,7 +19,9 @@ public:
     /// so a subsequent call with the same `source` is a no-op.
     static std::string load(const std::string& source);
 
-    /// Release the OGRE texture. Safe to call on an unknown name.
+    /// Compte un utilisateur de plus pour une texture faite d'un fichier (les images d'un GIF).
+    static void share(const std::string& textureName);
+    /// Rend un `load` ou un `share` : la texture part avec son dernier utilisateur. Safe to call on an unknown name.
     static void release(const std::string& textureName);
 };
 

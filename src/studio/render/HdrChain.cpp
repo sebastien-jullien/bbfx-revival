@@ -1,4 +1,5 @@
 #include "HdrChain.h"
+#include "../../core/Language.h"
 #include "../../core/Meter.h"
 #include "../../core/KeptGlState.h"
 
@@ -11,12 +12,14 @@
 #include <OgreResourceGroupManager.h>
 #include <OgreRoot.h>
 #include <OgreSceneManager.h>
+#include <OgreString.h>
 #include <OgreViewport.h>
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <sstream>
+#include <stdexcept>
 #include <vector>
 
 namespace bbfx {
@@ -24,20 +27,31 @@ namespace bbfx {
 
 // ── Table de couleurs ───────────────────────────────────────────────────────
 
-struct ColorTable { int size = 0; std::vector<float> colors; };     // le rouge varie le plus vite
+struct ColorTable {
+    int size = 0;
+    std::vector<float> colors;          // le rouge varie le plus vite
+    Ogre::Vector3 low = Ogre::Vector3::ZERO, high = Ogre::Vector3::UNIT_SCALE;      // DOMAIN_MIN, DOMAIN_MAX
+};
 
 static ColorTable readTable(const std::string& file) {
     auto& groups = Ogre::ResourceGroupManager::getSingleton();
     const auto& any = Ogre::ResourceGroupManager::AUTODETECT_RESOURCE_GROUP_NAME;
     ColorTable table;
-    if (file.size() > 5 && file.compare(file.size() - 5, 5, ".cube") == 0) {
+    auto kind = file.substr(std::min(file.size(), file.rfind('.')));
+    Ogre::StringUtil::toLowerCase(kind);
+    if (kind == ".cube") {
         std::istringstream lines(groups.openResource(file, any)->getAsString());
         for (std::string line; std::getline(lines, line);) {
             std::istringstream words(line);
+            std::string word;
             float r, g, b;
-            if (line.rfind("LUT_3D_SIZE", 0) == 0) { std::string word; words >> word >> table.size; }
+            if (line.rfind("LUT_1D_SIZE", 0) == 0) throw std::runtime_error(tr("it has a single dimension, only 3D tables are read"));
+            if (line.rfind("LUT_3D_SIZE", 0) == 0) words >> word >> table.size;
+            else if (line.rfind("DOMAIN_MIN", 0) == 0) words >> word >> table.low.x >> table.low.y >> table.low.z;
+            else if (line.rfind("DOMAIN_MAX", 0) == 0) words >> word >> table.high.x >> table.high.y >> table.high.z;
             else if (words >> r >> g >> b) table.colors.insert(table.colors.end(), {r, g, b});
         }
+        if (!(table.high.x > table.low.x && table.high.y > table.low.y && table.high.z > table.low.z)) throw std::runtime_error(tr("it is not a color table"));
     } else {
         // Une bande de carrés côte à côte, le bleu croissant de gauche à droite.
         Ogre::Image strip;
@@ -52,8 +66,14 @@ static ColorTable readTable(const std::string& file) {
                     }
     }
     if (table.size < 2 || table.size > 128 || table.colors.size() != static_cast<size_t>(table.size) * table.size * table.size * 3)
-        throw std::runtime_error("not a color table");
+        throw std::runtime_error(tr("it is not a color table"));
     return table;
+}
+
+std::string HdrChain::tableProblem(const std::string& file) {
+    if (file.empty()) return {};
+    try { readTable(file); return {}; }
+    catch (const std::exception& problem) { return problem.what(); }
 }
 
 GLuint HdrChain::colorTable(const std::string& file) {
@@ -64,6 +84,8 @@ GLuint HdrChain::colorTable(const std::string& file) {
     if (file.empty()) return 0;
     try {
         const auto table = readTable(file);
+        mTableLow = table.low;
+        mTableHigh = table.high;
         glGenTextures(1, &mTable);
         glBindTexture(GL_TEXTURE_3D, mTable);
         gl::TexImage3D(GL_TEXTURE_3D, 0, GL_RGB16F, table.size, table.size, table.size, 0, GL_RGB, GL_FLOAT, table.colors.data());
@@ -87,9 +109,9 @@ void HdrChain::release() {
     dropTarget();
     mColor.release();
     mDepth.release();
-    for (auto* texture : {&mLinear[0], &mLinear[1], &mShade[0], &mShade[1], &mGraded, &mReady, &mBlurred}) texture->release();
-    for (auto& texture : mGlow) texture.release();
-    for (auto* program : {&mShadeProgram, &mSoftenProgram, &mResolve, &mBack, &mStreak, &mFocusReady, &mFocus, &mFocusMix, &mDown, &mUp, &mMeter, &mGrade, &mFinish}) program->release();
+    for (auto* texture : {&mSettled, &mLinear[0], &mLinear[1], &mShade[0], &mShade[1], &mGraded, &mReady, &mBlurred}) texture->release();
+    for (auto* levels : {mGlow, mRise}) for (int i = 0; i < kGlowLevels + kFineLevels; ++i) levels[i].release();
+    for (auto* program : {&mShadeProgram, &mSoftenProgram, &mResolve, &mCopy, &mBack, &mStreak, &mFocusReady, &mFocus, &mFocusMix, &mDown, &mUp, &mMeter, &mGrade, &mFinish}) program->release();
     if (mTable) glDeleteTextures(1, &mTable);
     mTable = 0;
     mTableName.clear();
@@ -161,7 +183,7 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     int turn = 0;
     const auto linear = [&](int which) -> gl::Texture& { mLinear[which].ensure(w, h, GL_RGBA16F); return mLinear[which]; };
 
-    // Ombre de contact et brume, d'après la profondeur des objets pleins : le résultat va dans mLinear[0].
+    // Ombre de contact, brume et faisceaux, d'après la profondeur des objets pleins. Rend l'image obtenue.
     const auto settle = [&] {
         meter.mark(Meter::Steps, "Contact shade");
         const float shade = look.get("occlusion");
@@ -179,22 +201,33 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
         }
 
         meter.mark(Meter::Steps, "Beams and mist");
-        const GLuint mist = haze ? haze(view, {color, depth, w, h, viewProj.inverse()}) : 0;
-        gl::drawInto(linear(0));
+        const Buffers drawn{color, depth, w, h, viewProj.inverse()};
+        const GLuint mist = haze ? haze(view, drawn) : 0;
+        const bool shines = beams && beams(view, drawn);       // tout ce qui est à demi-taille d'abord
+        if (shines) meter.mark(Meter::Steps, "Beams and mist");
+        mSettled.ensure(w, h, GL_RGBA16F);
+        gl::drawInto(mSettled);
         if (mResolve.use()) {
             mResolve.read("sceneTex", color).read("shadeTex", mShade[1].id()).read("hazeTex", mist).read("depthTex", depth).set("shade", shade).set("hazy", mist ? 1.0f : 0.0f);
             gl::drawScreen();
         }
+        if (!shines) return mSettled.id();
+        // Les faisceaux s'ajoutent à une copie : posés sur `mSettled`, ils compteraient deux fois là où une passe a manqué.
+        gl::drawInto(linear(0));
+        if (mCopy.use()) { mCopy.read("imageTex", mSettled.id()); gl::drawScreen(); }
+        shine(view, drawn, mLinear[0]);
+        return mLinear[0].id();
     };
 
     // Une lumière flottante n'a pas de profondeur : posée après elle, la brume l'effacerait dès qu'il n'y a rien derrière.
     bool settled = false;
+    GLuint light = 0;           // l'image linéaire, d'étape en étape
     {
         const BeforeTransparents split(view.scene, [&] {
             const KeptGlState kept;
-            settle();
+            const GLuint solid = settle();
             gl::drawInto(color, w, h);
-            if (mBack.use()) { mBack.read("colorTex", mLinear[0].id()); gl::drawScreen(); }
+            if (mBack.use()) { mBack.read("colorTex", solid); gl::drawScreen(); }
             if (afterHaze) afterHaze();
             meter.mark(Meter::Steps, "Scene");
         });
@@ -203,9 +236,10 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     }
     meter.stop(Meter::Objects);
     const KeptGlState kept;
-    if (!settled) settle();
+    if (!settled) light = settle();
     else {
         gl::drawInto(linear(0));
+        light = mLinear[0].id();
         if (mResolve.use()) { mResolve.read("sceneTex", color).read("shadeTex", 0).read("hazeTex", 0).set("shade", 0.0f).set("hazy", 0.0f); gl::drawScreen(); }
     }
     meter.mark(Meter::Steps, "Lens");
@@ -214,23 +248,25 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     if (view.lens.motionBlur > 0.0f && !history.fresh && mStreak.use()) {
         gl::drawInto(linear(1 - turn));
         mStreak.use();
-        mStreak.read("colorTex", mLinear[turn].id()).read("depthTex", depth).set("toBefore", history.viewProj * viewProj.inverse()).set("shutter", view.lens.motionBlur);
+        mStreak.read("colorTex", light).read("depthTex", depth).set("toBefore", history.viewProj * viewProj.inverse()).set("shutter", view.lens.motionBlur);
         gl::drawScreen();
         turn = 1 - turn;
+        light = mLinear[turn].id();
     }
     if (view.lens.aperture > 0.0f && mFocusReady.use()) {
         mReady.ensure(halfW, halfH, GL_RGBA16F);
         mBlurred.ensure(halfW, halfH, GL_RGBA16F);
         gl::drawInto(mReady);
         mFocusReady.use();
-        mFocusReady.read("colorTex", mLinear[turn].id()).read("depthTex", depth).set("planes", view.camera.getNearClipDistance(), view.camera.getFarClipDistance())
-            .set("focus", view.lens.focus).set("strength", view.lens.aperture * h / 45.0f);
+        mFocusReady.read("colorTex", light).read("depthTex", depth).set("planes", view.camera.getNearClipDistance(), view.camera.getFarClipDistance())
+            .set("focus", view.lens.focus).set("strength", view.lens.aperture * std::min(h, 1080) / 45.0f);
         gl::drawScreen();
         gl::drawInto(mBlurred);
-        if (mFocus.use()) { mFocus.read("readyTex", mReady.id()); gl::drawScreen(); }
+        if (mFocus.use()) { mFocus.read("readyTex", mReady.id()).set("spread", std::max(1.0f, h / 1080.0f)); gl::drawScreen(); }
         gl::drawInto(linear(1 - turn));
-        if (mFocusMix.use()) { mFocusMix.read("colorTex", mLinear[turn].id()).read("blurTex", mBlurred.id()); gl::drawScreen(); }
+        if (mFocusMix.use()) { mFocusMix.read("colorTex", light).read("blurTex", mBlurred.id()); gl::drawScreen(); }
         turn = 1 - turn;
+        light = mLinear[turn].id();
     }
 
     meter.mark(Meter::Steps, "Glow");
@@ -243,17 +279,22 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
         }
     // Couleurs exactes : ni exposition, ni courbe de film ; seul ce qui dépasse le blanc garde un halo.
     const float exact = look.get("exact"), exposure = look.get("exposure") * (1.0f - exact) + exact, threshold = look.get("bloom_threshold");
+    // Au-dessus du 1080p, une ou deux réductions de plus : la suite est celle du 1080p, donc le même halo à l'écran.
+    const int fine = std::clamp(static_cast<int>(std::lround(std::log2(std::min(w, h) / 1080.0))), 0, kFineLevels);
     int levels = 1;
-    while (levels < kGlowLevels && std::min(halfW, halfH) >> levels >= 4) ++levels;
+    while (levels < kGlowLevels + fine && std::min(halfW, halfH) >> levels >= 4) ++levels;
     // Une texture par taille. Une seule texture dont on lisait un niveau en écrivant le voisin était parfois relue de travers
     // par le pilote AMD quand d'autres programmes 3D occupaient la carte : l'image se couvrait de petits carrés.
     for (int level = 0; level < levels; ++level) mGlow[level].ensure(std::max(1, halfW >> level), std::max(1, halfH >> level), GL_RGBA16F);
-    for (int level = 0; level < levels && mDown.use(); ++level) {
-        gl::drawInto(mGlow[level]);
-        mDown.read("colorTex", level == 0 ? mLinear[turn].id() : mGlow[level - 1].id()).read("exposureTex", history.exposure[history.turn].id())
-            .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", threshold + (std::max(threshold, 1.02f) - threshold) * exact).set("hard", exact);
-        gl::drawScreen();
-    }
+    const auto reduce = [&] {
+        for (int level = 0; level < levels && mDown.use(); ++level) {
+            gl::drawInto(mGlow[level]);
+            mDown.read("colorTex", level == 0 ? light : mGlow[level - 1].id()).read("exposureTex", history.exposure[history.turn].id())
+                .set("first", level == 0 ? 1.0f : 0.0f).set("exposure", exposure).set("threshold", threshold + (std::max(threshold, 1.02f) - threshold) * exact).set("hard", exact);
+            gl::drawScreen();
+        }
+    };
+    reduce();
     const float automatic = look.get("auto_exposure");
     if (view.keep || history.fresh) {
         const int next = 1 - history.turn;
@@ -263,16 +304,18 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
                 .set("speed", history.fresh ? 1.0f : 1.0f - std::exp(-view.dt * 2.5f));
             gl::drawScreen();
             history.turn = next;
+            if (history.fresh && automatic > 0.0f) reduce();        // la première image prend sa propre exposition
         }
     }
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    GLuint glow = mGlow[levels - 1].id();
     for (int level = levels - 1; level > 0 && mUp.use(); --level) {
-        gl::drawInto(mGlow[level - 1]);
-        mUp.read("colorTex", mGlow[level].id()).set("part", 0.35f + 0.6f * look.get("bloom_radius"));
+        const auto& sharp = mGlow[level - 1];
+        mRise[level - 1].ensure(sharp.width(), sharp.height(), GL_RGBA16F);
+        gl::drawInto(mRise[level - 1]);
+        mUp.read("colorTex", glow).read("sharpTex", sharp.id()).set("part", level <= fine ? 1.0f : 0.35f + 0.6f * look.get("bloom_radius"));
         gl::drawScreen();
+        glow = mRise[level - 1].id();
     }
-    glDisable(GL_BLEND);
 
     meter.mark(Meter::Steps, "Film and colors");
     // Courbe de film et couleurs, puis lissage des contours.
@@ -283,13 +326,13 @@ void HdrChain::draw(const View& view, HdrHistory& history, OwnedTexture& target)
     mGraded.ensure(w, h, GL_RGB10_A2);
     gl::drawInto(mGraded);
     if (mGrade.use()) {
-        mGrade.read("colorTex", mLinear[turn].id()).read("bloomTex", mGlow[0].id()).read("exposureTex", history.exposure[history.turn].id()).read("tableTex", table, GL_TEXTURE_3D)
+        mGrade.read("colorTex", light).read("bloomTex", glow).read("exposureTex", history.exposure[history.turn].id()).read("tableTex", table, GL_TEXTURE_3D)
             .set("exposure", exposure).set("bloom", look.get("bloom")).set("aberration", look.get("aberration")).set("vignette", look.get("vignette"))
             .set("aspect", static_cast<float>(w) / h).set("temperature", look.get("temperature")).set("tint", look.get("tint"))
             .set("contrast", look.get("contrast")).set("saturation", look.get("saturation"))
             .set("shadows", part(Ogre::Vector3::ZERO, mood.shadows)).set("mids", part(Ogre::Vector3::UNIT_SCALE, mood.mids)).set("lights", part(Ogre::Vector3::UNIT_SCALE, mood.lights))
             .set("moodContrast", part(1.0f, mood.contrast)).set("moodSaturation", part(1.0f, mood.saturation)).set("fade", part(0.0f, mood.fade))
-            .set("tableAmount", table ? look.get("table_amount") : 0.0f).set("exact", exact);
+            .set("tableAmount", table ? look.get("table_amount") : 0.0f).set("tableLow", mTableLow).set("tableHigh", mTableHigh).set("exact", exact);
         gl::drawScreen();
     }
     gl::drawInto(gl::idOf(target.get()), w, h);

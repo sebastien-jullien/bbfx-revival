@@ -1,7 +1,11 @@
 #include "studio/dialogs/PermissionPromptDialog.h"
 #include "../../core/Language.h"
+#include "../panels/PanelText.h"
 
 #include <imgui.h>
+
+#include <algorithm>
+#include <utility>
 
 namespace bbfx {
 
@@ -97,37 +101,34 @@ PermissionPromptDialog& PermissionPromptDialog::instance() {
 void PermissionPromptDialog::open(const PluginManifest& manifest,
                                    std::function<void()> onAccept,
                                    std::function<void()> onCancel) {
-    mManifest = manifest;
-    mOnAccept = std::move(onAccept);
-    mOnCancel = std::move(onCancel);
-    mPending = true;
+    mWaiting.push_back({manifest, std::move(onAccept), std::move(onCancel)});
 }
 
 void PermissionPromptDialog::draw() {
-    if (!mPending) return;
+    if (mWaiting.empty()) return;
     static const char* kTitle = trLater("Install plugin##bbfx_perm_prompt");
 
-    if (!ImGui::IsPopupOpen(kTitle)) {
-        ImGui::OpenPopup(kTitle);
-    }
+    if (!openQuestion(kTitle)) return;
+    const auto& manifest = mWaiting.front().manifest;
 
-    ImGui::SetNextWindowSize({ 520, 0 }, ImGuiCond_Always);
-    if (ImGui::BeginPopupModal(kTitle, nullptr,
+    ImGui::SetNextWindowSize({ImGui::GetFontSize() * 38.0f, 0}, ImGuiCond_Always);
+    if (ImGui::BeginPopupModal(trLabel(kTitle), nullptr,
             ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::PushTextWrapPos(0.0f);           // une phrase longue passe à la ligne, elle n'est jamais coupée
         ImGui::Text(tr("Install \"%s\" %s by %s?"),
-                    mManifest.name.c_str(),
-                    mManifest.version.c_str(),
-                    mManifest.author.name.c_str());
-        if (!mManifest.description.empty()) {
-            ImGui::TextWrapped("%s", mManifest.description.c_str());
+                    manifest.name.c_str(),
+                    manifest.version.c_str(),
+                    manifest.author.name.c_str());
+        if (!manifest.description.empty()) {
+            ImGui::TextWrapped("%s", manifest.description.c_str());
         }
         ImGui::Separator();
 
-        if (mManifest.permissions.empty()) {
+        if (manifest.permissions.empty()) {
             ImGui::TextDisabled(tr("No special permissions requested."));
         } else {
             ImGui::TextDisabled(tr("Requested permissions:"));
-            for (auto p : mManifest.permissions) {
+            for (auto p : manifest.permissions) {
                 const auto& d = describePermission(p);
                 ImGui::BulletText("%s  %s", d.icon, tr(d.label));
                 ImGui::Indent();
@@ -136,34 +137,24 @@ void PermissionPromptDialog::draw() {
             }
         }
         ImGui::Separator();
-        ImGui::TextDisabled(tr("The plugin will run inside a sandbox - it cannot access"));
-        ImGui::TextDisabled(tr("system files or execute programs regardless of your choice."));
+        ImGui::TextDisabled("%s", tr("The plugin will run inside a sandbox: it cannot access system files or execute programs, regardless of your choice."));
+        ImGui::PopTextWrapPos();
         ImGui::Separator();
 
-        const float buttonW = 120.0f;
-        ImGui::Dummy({ImGui::GetContentRegionAvail().x - 2 * buttonW - 8, 4});
+        const float buttons = wideEnough(trLabel("Cancel"), 120.0f) + wideEnough(trLabel("Install"), 120.0f) + 2.0f * ImGui::GetStyle().ItemSpacing.x;
+        ImGui::Dummy({std::max(ImGui::GetContentRegionAvail().x - buttons, 0.0f), 4.0f});
         ImGui::SameLine();
-        if (ImGui::Button(trLabel("Cancel"), { buttonW, 0 }) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
-            auto cb = std::move(mOnCancel);
-            mOnAccept = {};
-            mPending = false;
-            ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-            if (cb) cb();
-            return;
-        }
+        const bool cancel = wideButton(trLabel("Cancel"), 120.0f) || ImGui::IsKeyPressed(ImGuiKey_Escape);
         ImGui::SameLine();
-        if (ImGui::Button(trLabel("Install"), { buttonW, 0 })) {
-            auto cb = std::move(mOnAccept);
-            mOnCancel = {};
-            mPending = false;
+        const bool accept = wideButton(trLabel("Install"), 120.0f);
+        Request answered;
+        if (cancel || accept) {
+            answered = std::move(mWaiting.front());
+            mWaiting.pop_front();
             ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-            if (cb) cb();
-            return;
         }
-
         ImGui::EndPopup();
+        if (const auto& then = cancel ? answered.onCancel : answered.onAccept; then) then();
     }
 }
 

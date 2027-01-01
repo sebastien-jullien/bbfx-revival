@@ -1,8 +1,11 @@
 #include "ScoreTrack.h"
 #include "../../core/Language.h"
 
+#include "../LightLooks.h"
+#include "../LightRig.h"
 #include "../ToastSystem.h"
 #include "../commands/CommandManager.h"
+#include "../nodes/FixtureNode.h"
 #include "../nodes/SceneNode.h"
 #include "../nodes/StepSequencerNode.h"
 #include "../../audio/Music.h"
@@ -15,10 +18,13 @@
 #include <cmath>
 #include <cstdio>
 #include <memory>
+#include <vector>
 
 namespace bbfx {
 
-static constexpr float kTrackHeight = 34.0f, kSectionHeight = 32.0f, kEdge = 6.0f;
+static constexpr float kTrackHeight = 34.0f, kEdge = 6.0f;
+/// Deux lignes de texte : la section, puis sa scène.
+static float sectionHeight() { return std::max(32.0f, 2.0f * ImGui::GetTextLineHeight() + 6.0f); }
 
 static ImU32 tint(float hue, float saturation, float value, int alpha) {
     float r, g, b;
@@ -31,8 +37,18 @@ void ScoreTrack::edit(const std::string& title, const std::function<void(Score&)
     Score after = before;
     change(after);
     if (after == before) return;
+    // Un seul nom parti et un seul venu, pour autant de sections : l'une d'elles a changé de nom.
+    const auto alone = [](const Score& in, const Score& other) {
+        std::vector<std::string> names;
+        for (const auto& s : in.sections)
+            if (other.find(s.name) < 0) names.push_back(s.name);
+        return names.size() == 1 ? names[0] : std::string();
+    };
+    std::string from, to;
+    if (before.sections.size() == after.sections.size()) from = alone(before, after), to = alone(after, before);
+    const auto tell = [](const std::string& gone, const std::string& come) { if (!gone.empty() && !come.empty() && onRename) onRename(gone, come); };
     CommandManager::instance().execute(std::make_unique<LambdaCommand>(title,
-        [after] { Score::instance() = after; }, [before] { Score::instance() = before; }));
+        [after, tell, from, to] { Score::instance() = after; tell(from, to); }, [before, tell, from, to] { Score::instance() = before; tell(to, from); }));
 }
 
 void ScoreTrack::append() {
@@ -56,7 +72,7 @@ void ScoreTrack::jumpTo(const std::string& name) {
 }
 
 float ScoreTrack::height() const {
-    return kSectionHeight + (Music::instance().getPath().empty() ? 0.0f : kTrackHeight);
+    return sectionHeight() + (Music::instance().getPath().empty() ? 0.0f : kTrackHeight);
 }
 
 std::optional<ImVec2> ScoreTrack::pointOf(const std::string& name, float part) const {
@@ -64,10 +80,17 @@ std::optional<ImVec2> ScoreTrack::pointOf(const std::string& name, float part) c
     const int index = score.find(name);
     if (index < 0) return std::nullopt;
     const auto& s = score.sections[index];
-    return ImVec2{mView.x(s.start() + s.length() * part), mTop + kSectionHeight / 2};
+    return ImVec2{mView.x(s.start() + s.length() * part), mTop + sectionHeight() / 2};
+}
+
+void ScoreTrack::letGo() {
+    if (!mDrag || mDrawnFrame == ImGui::GetFrameCount()) return;
+    Score::instance() = mDrag->before;
+    mDrag.reset();
 }
 
 void ScoreTrack::render(const View& view) {
+    mDrawnFrame = ImGui::GetFrameCount();
     mView = view;
     float top = view.pos.y;
     auto* draw = ImGui::GetWindowDrawList();
@@ -84,7 +107,7 @@ void ScoreTrack::render(const View& view) {
     ImGui::SetCursorScreenPos({view.pos.x - 24.0f, top + 5.0f});
     if (ImGui::SmallButton("+##section")) append();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(tr("Add a section after the last one"));
-    ImGui::PushClipRect({view.pos.x, top}, {view.pos.x + view.width, top + kSectionHeight}, true);
+    ImGui::PushClipRect({view.pos.x, top}, {view.pos.x + view.width, top + sectionHeight()}, true);
     drawSections(view, top);
     ImGui::PopClipRect();
     menu();
@@ -135,12 +158,17 @@ void ScoreTrack::drawTrack(const View& view, float top) const {
 void ScoreTrack::drawSections(const View& view, float top) {
     auto& score = Score::instance();
     auto* draw = ImGui::GetWindowDrawList();
-    const float bottom = top + kSectionHeight - 3.0f;
+    const float bottom = top + sectionHeight() - 3.0f;
     const auto pending = Transport::instance().getPendingJump();
     const double now = RootTimeNode::instance() ? RootTimeNode::instance()->getExactBeat() : 0.0;
     const int playing = score.sectionAt(now);
     if (score.sections.empty())
         draw->AddText({view.pos.x + 6.0f, top + 8.0f}, IM_COL32(130, 130, 130, 220), tr("No section yet: press +, or double-click here."));
+
+    std::vector<double> lights;             // battements où la partition change la lumière
+    for (const auto& cue : score.cues)
+        if (LightRig::isAction(cue.action) && !cue.every)
+            for (const double beat : score.instants(cue)) lights.push_back(beat);
 
     bool overSection = false;
     for (int i = 0; i < static_cast<int>(score.sections.size()); ++i) {
@@ -155,11 +183,14 @@ void ScoreTrack::drawSections(const View& view, float top) {
         draw->AddText({x0 + 6, top + 1}, IM_COL32(255, 255, 255, 240), Language::instance().partName(s.name).c_str());
         if (!s.scene.empty()) {
             const bool known = SceneNode::find(s.scene) != nullptr;
-            const std::string text = s.transition == "cut" ? s.scene : s.scene + "  (" + s.transition + ")";
-            draw->AddText({x0 + 6, top + 15}, known ? IM_COL32(220, 220, 220, 190) : IM_COL32(255, 120, 100, 255), text.c_str());
+            const std::string text = s.transition == "cut" ? s.scene : s.scene + "  (" + Language::instance().choiceName("Score", s.transition) + ")";
+            draw->AddText({x0 + 6, top + 1 + ImGui::GetTextLineHeight()}, known ? IM_COL32(220, 220, 220, 190) : IM_COL32(255, 120, 100, 255), text.c_str());
         }
         // Un trait par plan de caméra, une rampe pour le passage d'entrée.
         for (const auto& shot : s.shots) draw->AddLine({view.x(s.start() + shot.beat), bottom - 6}, {view.x(s.start() + shot.beat), bottom}, IM_COL32(255, 255, 255, 220), 2.0f);
+        // En haut, un trait ambré par changement de lumière.
+        for (const double beat : lights)
+            if (beat >= s.start() && beat < s.start() + s.length()) draw->AddLine({view.x(beat) + 1, top + 1}, {view.x(beat) + 1, top + 7}, IM_COL32(255, 200, 80, 255), 2.0f);
         if (!s.scene.empty() && s.transition != "cut" && s.transitionBeats > 0.0)
             draw->AddTriangleFilled({x0 + 1, bottom}, {view.x(s.start() + std::min(s.transitionBeats, s.length())), bottom}, {view.x(s.start() + std::min(s.transitionBeats, s.length())), bottom - 7}, IM_COL32(255, 255, 255, 70));
         draw->PopClipRect();
@@ -182,7 +213,7 @@ void ScoreTrack::drawSections(const View& view, float top) {
                 ImGui::OpenPopup("SectionMenu");
             }
             if (part == Drag::Part::Whole && ImGui::IsItemHovered() && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
-                ImGui::SetTooltip(tr("%s: bars %d to %d\nDouble-click: go there at the end of the bar. Right-click: scene, shots, patterns."),
+                ImGui::SetTooltip(tr("%s: bars %d to %d\nDouble-click: go there at the end of the bar. Right-click: scene, shots, lights, patterns."),
                                   Language::instance().partName(s.name).c_str(), s.bar + 1, s.bar + s.bars);
         };
         // Les bords d'abord : ils passent devant le corps.
@@ -254,6 +285,76 @@ static std::vector<std::string> launchable() {
     return names;
 }
 
+/// Un geste de lumière, dit avec les mots du pupitre.
+static std::string lightGesture(const std::string& action) {
+    if (const auto look = LightRig::lookOf(action); !look.empty()) return trWith("Look {}", Language::instance().partName(look));
+    const auto colon = action.find(':');
+    const auto kind = action.substr(0, colon), how = colon == std::string::npos ? std::string() : action.substr(colon + 1);
+    if (kind == "blackout") return tr(how == "off" ? "End of the blackout" : "Blackout");
+    if (kind == "freeze") return tr(how == "off" ? "End of the freeze" : "Freeze");
+    if (kind == "flash") return tr("Flash");
+    return std::string(tr("Master")) + ' ' + how;
+}
+
+/// La mesure où poser un plan ou un changement de lumière ; les deux listes du menu ont la même.
+static int barField(int bars) {
+    static int atBar = 1;
+    ImGui::SetNextItemWidth(80.0f);
+    if (ImGui::InputInt("##atBar", &atBar)) atBar = std::clamp(atBar, 1, bars);
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(200.0f);
+    return std::min(atBar, bars);
+}
+
+/// Ce que la lumière fait pendant cette section : états, noir, figer, posés à une mesure.
+void ScoreTrack::lightMenu(int index) {
+    const auto& score = Score::instance();
+    const ScoreSection s = score.sections[index];
+    struct Change { std::size_t cue; double beat; };
+    std::vector<Change> changes;
+    for (std::size_t k = 0; k < score.cues.size(); ++k) {
+        if (!LightRig::isAction(score.cues[k].action)) continue;
+        for (const double beat : score.instants(score.cues[k]))
+            if (beat >= s.start() && beat < s.start() + s.length()) { changes.push_back({k, beat - s.start()}); break; }
+    }
+    const auto looks = LightLooks::instance().names();
+    if (changes.empty() && looks.empty() && Animator::instance()->nodesOf<FixtureNode>().empty()) return;       // un projet sans lampes
+    std::stable_sort(changes.begin(), changes.end(), [](const Change& a, const Change& b) { return a.beat < b.beat; });
+
+    ImGui::SeparatorText(tr("Lights"));
+    ImGui::PushID("lights");
+    const std::string title = trWith("Lights of {}", Language::instance().partName(s.name));
+    for (std::size_t k = 0; k < changes.size(); ++k) {
+        ImGui::PushID(static_cast<int>(k));
+        ImGui::Text(tr("Bar %.4g: %s"), changes[k].beat / Score::kBeatsPerBar + 1.0, lightGesture(score.cues[changes[k].cue].action).c_str());
+        ImGui::SameLine();
+        const bool removed = ImGui::SmallButton(trLabel("Remove"));
+        ImGui::PopID();
+        if (!removed) continue;
+        edit(title, [&](Score& all) { all.cues.erase(all.cues.begin() + static_cast<std::ptrdiff_t>(changes[k].cue)); });
+        break;              // les rangs suivants ont bougé
+    }
+    const int bar = barField(s.bars);
+    if (ImGui::BeginCombo(trLabel("Add at this bar"), tr("Choose..."))) {
+        const auto offer = [&](const std::string& action) {
+            if (!ImGui::Selectable((lightGesture(action) + "###" + action).c_str())) return;
+            const double beat = (bar - 1) * Score::kBeatsPerBar;
+            edit(title, [&](Score& all) {
+                // Deux états, ou le noir et sa fin, à la même mesure : le dernier choisi remplace l'autre.
+                const auto kind = action.substr(0, action.find(':'));
+                std::erase_if(all.cues, [&](const ScoreCue& cue) { return cue.section == s.name && cue.on == "beat" && cue.beat == beat && cue.action.substr(0, cue.action.find(':')) == kind; });
+                all.cues.push_back({action, "beat", beat, s.name});
+            });
+        };
+        for (const auto& look : looks) offer("look:" + look);
+        if (looks.empty()) ImGui::TextDisabled("%s", tr("(no look kept yet)"));
+        ImGui::Separator();
+        for (const char* action : {"blackout:on", "blackout:off", "freeze:on", "freeze:off"}) offer(action);
+        ImGui::EndCombo();
+    }
+    ImGui::PopID();
+}
+
 void ScoreTrack::menu() {
     if (!ImGui::BeginPopup("SectionMenu")) return;
     const auto& score = Score::instance();
@@ -299,7 +400,7 @@ void ScoreTrack::menu() {
             static float beats = 0.0f;
             if (!ImGui::IsAnyItemActive()) beats = static_cast<float>(s.transitionBeats);
             ImGui::SetNextItemWidth(200.0f);
-            ImGui::SliderFloat(trLabel("Beats"), &beats, 0.0f, 32.0f, "%.1f");
+            ImGui::SliderFloat(trLabel("Beats"), &beats, 0.0f, 32.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
             if (ImGui::IsItemDeactivatedAfterEdit()) change(trLater("Transition of {}"), [](ScoreSection& all) { all.transitionBeats = std::round(beats * 2.0f) / 2.0f; });
         }
     }
@@ -312,21 +413,18 @@ void ScoreTrack::menu() {
         if (ImGui::SmallButton(trLabel("Remove"))) change(trLater("Shots of {}"), [&](ScoreSection& all) { all.shots.erase(all.shots.begin() + k); });
         ImGui::PopID();
     }
-    static int atBar = 1;
-    ImGui::SetNextItemWidth(80.0f);
-    if (ImGui::InputInt("##atBar", &atBar)) atBar = std::clamp(atBar, 1, s.bars);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(200.0f);
+    const int bar = barField(s.bars);
     if (ImGui::BeginCombo(trLabel("Add at this bar"), tr("Choose..."))) {
         const auto names = launchable();
         for (const auto& name : names)
             if (ImGui::Selectable(name.c_str())) change(trLater("Shots of {}"), [&](ScoreSection& all) {
-                all.shots.push_back({name, static_cast<double>((std::min(atBar, all.bars) - 1) * Score::kBeatsPerBar)});
+                all.shots.push_back({name, static_cast<double>((bar - 1) * Score::kBeatsPerBar)});
                 std::stable_sort(all.shots.begin(), all.shots.end(), [](const auto& a, const auto& b) { return a.beat < b.beat; });
             });
         if (names.empty()) ImGui::TextDisabled(tr("Nothing to launch: add a shot or an animation node"));
         ImGui::EndCombo();
     }
+    lightMenu(index);
 
     std::vector<std::string> sequencers;
     for (const auto& name : Animator::instance()->getRegisteredNodeNames())

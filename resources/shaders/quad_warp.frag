@@ -44,8 +44,7 @@ void main() {
 
     if (abs(k2) < 1e-6) {
         // Linear (degenerate quad) case
-        float denom = k1 - k0;
-        t = (abs(denom) > 1e-9) ? -k0 / denom : 0.0;
+        t = (abs(k1) > 1e-9) ? -k0 / k1 : 0.0;
         float ex = e.x + g.x * t;
         float ey = e.y + g.y * t;
         s = (abs(ex) > abs(ey)) ? (h.x - f.x * t) / (ex + 1e-12)

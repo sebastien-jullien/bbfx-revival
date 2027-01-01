@@ -2,7 +2,7 @@
 
 Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les [commandes dbg](../reference/dbg.md) et l'[API Lua](../reference/api-lua.md) ont leur propre liste.
 
-[A](#a) [B](#b) [C](#c) [D](#d) [E](#e) [F](#f) [G](#g) [H](#h) [I](#i) [J](#j) [K](#k) [L](#l) [M](#m) [N](#n) [O](#o) [P](#p) [R](#r) [S](#s) [T](#t) [V](#v) [W](#w) [Z](#z)
+[A](#a) [B](#b) [C](#c) [D](#d) [E](#e) [F](#f) [G](#g) [H](#h) [I](#i) [J](#j) [K](#k) [L](#l) [M](#m) [N](#n) [O](#o) [P](#p) [R](#r) [S](#s) [T](#t) [U](#u) [V](#v) [W](#w) [Z](#z)
 
 ## A
 
@@ -12,6 +12,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Accumulateur** : [le nœud](../reference/noeuds-logique.md#accumulateur-accumulatornode)
 - **AccumulatorNode** : [le nœud](../reference/noeuds-logique.md#accumulateur-accumulatornode)
 - **Adresses bbfx://** : [Les options de lancement](../reference/ligne-de-commande.md#les-adresses-bbfx)
+- **Adresses DMX** : [Le DMX et l'Art-Net](../guide/dmx.md#univers-et-adresses)
 - **Aiguillage de manette** : [le nœud](../reference/noeuds-entrees.md#aiguillage-de-manette-joystickrouternode)
 - **Ambiances** : [L'image : halo, couleurs, ambiance](../guide/rendu.md#donner-un-ton-à-limage)
 - **Analyse du son** : [le nœud](../reference/noeuds-audio.md#analyse-du-son-audioanalyzernode)
@@ -20,6 +21,8 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **AnimationStateNode** : [le nœud](../reference/noeuds-animation.md#animation-dun-personnage-animationstatenode)
 - **Annuler, rétablir** : [Les projets et la sauvegarde](../guide/projets.md#annuler)
 - **API Lua** : [L'API Lua bbfx](../reference/api-lua.md)
+- **Appareils de lumière** : [le nœud](../reference/noeuds-scene.md#appareils-de-lumière-fixturenode)
+- **Appareils de scène** : [La lumière de scène](../guide/lumiere-scene.md), [La régie lumière](../guide/regie-lumiere.md)
 - **Architecture** : [L'architecture](../developpeurs/architecture.md)
 - **Arrêt brutal** : [Dépannage](../annexes/depannage.md), [Les réglages et les fichiers](../reference/reglages-fichiers.md#où-sont-mes-fichiers)
 - **Art-Net** : [Le DMX et l'Art-Net](../guide/dmx.md)
@@ -41,6 +44,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Billboard** : [le nœud](../reference/noeuds-scene.md#billboard-billboardlayernode)
 - **BillboardLayerNode** : [le nœud](../reference/noeuds-scene.md#billboard-billboardlayernode)
 - **BlendNode** : [le nœud](../reference/noeuds-sorties.md#bords-fondus-blendnode)
+- **Boîtier Art-Net ou sACN** : [Le DMX et l'Art-Net](../guide/dmx.md#choisir-le-boîtier)
 - **Bords fondus** : [le nœud](../reference/noeuds-sorties.md#bords-fondus-blendnode)
 - **Bords fondus (edge blending)** : [Les sorties et le mapping](../guide/sorties-mapping.md#raccorder-deux-projecteurs)
 - **Boucle** : [La timeline](../guide/timeline.md#la-lecture)
@@ -52,7 +56,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Calcul** : [le nœud](../reference/noeuds-calcul.md#calcul-mathnode)
 - **Caler sur le tempo (quantize)** : [La timeline](../guide/timeline.md#dessiner-un-mouvement)
 - **Caméra** : [le nœud](../reference/noeuds-scene.md#caméra-cameranode)
-- **Caméra en direct** : [le nœud](../reference/noeuds-video.md#caméra-en-direct-livecameranode)
+- **Caméra en direct** : [La caméra en direct](../guide/camera-direct.md), [le nœud](../reference/noeuds-video.md#caméra-en-direct-livecameranode)
 - **CameraNode** : [le nœud](../reference/noeuds-scene.md#caméra-cameranode)
 - **Caméras** : [Les caméras](../guide/cameras.md)
 - **Capture du son** : [Écouter une entrée son](../guide/son-tempo.md#choisir-la-source)
@@ -68,6 +72,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Compiler** : [Compiler](../developpeurs/compiler.md)
 - **CompositorNode** : [le nœud](../reference/noeuds-image.md#effet-dimage-compositornode)
 - **Console** : [La console](../guide/console.md), [Toutes les commandes dbg](../reference/dbg.md)
+- **Console de lumière** : [Le DMX et l'Art-Net](../guide/dmx.md#recevoir-dune-console-de-lumière)
 - **ControlsNode** : [le nœud](../reference/noeuds-signal.md#commandes-controlsnode)
 - **Conversations** : [L'assistant](../guide/assistant.md#les-conversations)
 - **Conversion de plage** : [le nœud](../reference/noeuds-calcul.md#conversion-de-plage-mappernode)
@@ -87,17 +92,24 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Dessin sculpté (SDF)** : [Essaims, particules, textes et formes](../guide/essaims-formes.md#des-formes-sculptées)
 - **Détecteur de battements** : [le nœud](../reference/noeuds-audio.md#détecteur-de-battements-beatdetectornode)
 - **DMX** : [Le DMX et l'Art-Net](../guide/dmx.md)
+- **DmxInputNode** : [le nœud](../reference/noeuds-lumiere.md#entrée-dmx-dmxinputnode)
+- **DmxOutputNode** : [le nœud](../reference/noeuds-lumiere.md#sortie-dmx-dmxoutputnode)
+- **DmxTapeNode** : [le nœud](../reference/noeuds-lumiere.md#enregistrement-dmx-dmxtapenode)
 - **Droits des plugins** : [Les plugins](../guide/plugins.md#les-droits-dun-plugin), [La sécurité](../developpeurs/securite.md#les-droits)
 
 ## E
 
+- **Éclats (limite d')** : [La régie lumière](../guide/regie-lumiere.md#la-limite-déclats)
 - **Éditeur de matières** : [Les matières et les textures](../guide/matieres-textures.md#fabriquer-une-matière)
 - **Effet d'image** : [le nœud](../reference/noeuds-image.md#effet-dimage-compositornode)
 - **Effet d'image (shader)** : [le nœud](../reference/noeuds-image.md#effet-dimage-shader-postprocessnode)
 - **Effets d'image** : [Les effets d'image](../guide/effets-image.md), [Tous les effets d'image](../reference/effets-image.md)
 - **Effets de la galerie** : [Les presets et les modèles](../guide/presets-modeles.md#ajouter-un-effet), [Tous les shows, scènes et effets](../reference/galerie.md)
+- **ELIDY, PIXELIDY** : [Les panneaux ELIDY](../guide/panneaux-elidy.md)
+- **Enregistrement DMX** : [le nœud](../reference/noeuds-lumiere.md#enregistrement-dmx-dmxtapenode)
 - **Enregistrer ses gestes** : [Enregistrer une prise](../guide/prises.md), [La timeline](../guide/timeline.md#enregistrer-ses-gestes)
 - **Entrée Art-Net** : [le nœud](../reference/noeuds-entrees.md#entrée-art-net-artnetinputnode)
+- **Entrée DMX** : [le nœud](../reference/noeuds-lumiere.md#entrée-dmx-dmxinputnode)
 - **Entrée du son** : [le nœud](../reference/noeuds-audio.md#entrée-du-son-audiocapturenode)
 - **Entrée MIDI** : [le nœud](../reference/noeuds-entrees.md#entrée-midi-midiinputnode)
 - **Entrée OSC** : [le nœud](../reference/noeuds-entrees.md#entrée-osc-oscinputnode)
@@ -106,6 +118,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Essaim** : [le nœud](../reference/noeuds-scene.md#essaim-swarmnode)
 - **Essaims** : [Essaims, particules, textes et formes](../guide/essaims-formes.md#un-essaim)
 - **Essais** : [Les essais](../developpeurs/essais.md)
+- **États lumineux** : [La lumière de scène](../guide/lumiere-scene.md#garder-un-état-lumineux), [La régie lumière](../guide/regie-lumiere.md#les-états-lumineux)
 - **Exemples techniques** : [Les exemples techniques](../reference/demos.md)
 - **Exporter une vidéo, des images** : [Exporter une vidéo](../guide/export.md)
 
@@ -113,10 +126,15 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 - **FacesNode** : [le nœud](../reference/noeuds-scene.md#images-par-face-facesnode)
 - **Faders** : [Le mode Performance](../guide/performance.md#les-faders)
+- **Faisceaux** : [La lumière de scène](../guide/lumiere-scene.md#voir-le-faisceau), [Dépannage](../annexes/depannage.md#je-ne-vois-pas-les-faisceaux)
 - **Feedback** : [le nœud](../reference/noeuds-effets.md#feedback-texturefeedbacknode)
+- **Feuille de patch** : [La régie lumière](../guide/regie-lumiere.md#la-feuille-de-patch)
 - **ffmpeg** : [Exporter une vidéo](../guide/export.md#installer-ffmpeg)
+- **Fiches d'appareils** : [Les fiches d'appareils](../guide/fiches-appareils.md), [Le format d'une fiche d'appareil](../reference/format-fiche.md)
 - **Fichiers de l'utilisateur** : [Les réglages et les fichiers](../reference/reglages-fichiers.md#où-sont-mes-fichiers)
+- **FixtureNode** : [le nœud](../reference/noeuds-scene.md#appareils-de-lumière-fixturenode)
 - **Fluide** : [le nœud](../reference/noeuds-effets.md#fluide-fluidnode)
+- **Fluides** : [Les fluides](../guide/fluides.md)
 - **FluidNode** : [le nœud](../reference/noeuds-effets.md#fluide-fluidnode)
 - **FogNode** : [le nœud](../reference/noeuds-environnement.md#brume-fognode)
 - **Fondu** : [Le mode Performance](../guide/performance.md#le-fondu)
@@ -124,17 +142,21 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Format des projets** : [Le format des projets](../reference/format-projet.md)
 - **Forme sculptée** : [le nœud](../reference/noeuds-scene.md#forme-sculptée-sculptnode)
 - **Formes à plat** : [le nœud](../reference/noeuds-scene.md#formes-à-plat-graphicnode)
+- **Formes plates** : [Les formes à plat](../guide/formes-plates.md)
 - **FullscreenOverlayNode** : [le nœud](../reference/noeuds-scene.md#image-plein-écran-fullscreenoverlaynode)
 
 ## G
 
 - **Galerie** : [La galerie et ta musique](../demarrer/galerie.md), [Tous les shows, scènes et effets](../reference/galerie.md)
 - **GamepadNode** : [le nœud](../reference/noeuds-entrees.md#manette-gamepadnode)
+- **GDTF, MVR, QLC+** : [Les fiches d'appareils](../guide/fiches-appareils.md#importer-une-fiche)
+- **Gobos** : [La lumière de scène](../guide/lumiere-scene.md#les-sortes-dappareils)
 - **GpuParticleNode** : [le nœud](../reference/noeuds-scene.md#grains-gpuparticlenode)
 - **Grains** : [le nœud](../reference/noeuds-scene.md#grains-gpuparticlenode)
 - **Graphe** : [Le graphe de nœuds](../guide/graphe.md)
 - **GraphicNode** : [le nœud](../reference/noeuds-scene.md#formes-à-plat-graphicnode)
 - **GrayscaleNode** : [le nœud](../reference/noeuds-effets.md#noir-et-blanc-grayscalenode)
+- **Groupe d'appareils** : [La lumière de scène](../guide/lumiere-scene.md#régler-plusieurs-nœuds-ensemble), [le nœud](../reference/noeuds-lumiere.md#groupe-dappareils-lightgroupnode)
 - **Groupes de nœuds** : [Le graphe de nœuds](../guide/graphe.md#le-menu-dun-nœud)
 
 ## H
@@ -147,6 +169,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 ## I
 
+- **Image en lumière** : [le nœud](../reference/noeuds-lumiere.md#image-en-lumière-picturelightsnode)
 - **Image plein écran** : [le nœud](../reference/noeuds-scene.md#image-plein-écran-fullscreenoverlaynode)
 - **Images clés** : [La timeline](../guide/timeline.md#dessiner-un-mouvement)
 - **Images par face** : [le nœud](../reference/noeuds-scene.md#images-par-face-facesnode)
@@ -166,7 +189,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 ## L
 
-- **Lampes, projecteurs** : [Les lumières](../guide/lumieres.md), [Les objets 3D](../guide/objets-3d.md#éclairer)
+- **Lampes, projecteurs** : [Les lumières](../guide/lumieres.md), [La lumière de scène](../guide/lumiere-scene.md), [Les objets 3D](../guide/objets-3d.md#éclairer)
 - **Langue** : [La langue de BBFx](../guide/langue.md)
 - **LED** : [Le DMX et l'Art-Net](../guide/dmx.md#un-mur-de-led)
 - **LFO** : [le nœud](../reference/noeuds-signal.md#lfo-lfonode)
@@ -175,13 +198,16 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Liens entre nœuds** : [Le graphe de nœuds](../guide/graphe.md#relier)
 - **Lieu** : [le nœud](../reference/noeuds-environnement.md#lieu-environmentnode)
 - **Lieu, ciel** : [L'image : halo, couleurs, ambiance](../guide/rendu.md#éclairer-avec-un-lieu)
+- **LightGroupNode** : [le nœud](../reference/noeuds-lumiere.md#groupe-dappareils-lightgroupnode)
 - **LightNode** : [le nœud](../reference/noeuds-scene.md#lumière-lightnode)
+- **LightPatternNode** : [le nœud](../reference/noeuds-lumiere.md#motif-de-lumière-lightpatternnode)
 - **LightRigNode** : [le nœud](../reference/noeuds-scene.md#rampe-de-lampes-lightrignode)
 - **Ligne de commande** : [Les options de lancement](../reference/ligne-de-commande.md)
 - **LiveCameraNode** : [le nœud](../reference/noeuds-video.md#caméra-en-direct-livecameranode)
 - **Look** : [L'image : halo, couleurs, ambiance](../guide/rendu.md)
 - **LuaAnimationNode** : [le nœud](../reference/noeuds-logique.md#code-lua-luaanimationnode)
 - **Lumière** : [le nœud](../reference/noeuds-scene.md#lumière-lightnode)
+- **Lyres** : [La lumière de scène](../guide/lumiere-scene.md#les-sortes-dappareils)
 
 ## M
 
@@ -206,8 +232,12 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **MixerNode** : [le nœud](../reference/noeuds-calcul.md#mélangeur-mixernode)
 - **Modèles** : [Les presets et les modèles](../guide/presets-modeles.md#partir-dun-modèle), [Tous les modèles](../reference/modeles.md)
 - **Monde sans fin** : [le nœud](../reference/noeuds-scene.md#monde-sans-fin-worldnode)
+- **Mondes sans fin** : [Les mondes sans fin](../guide/mondes.md)
 - **Morceau de musique** : [La musique](../guide/musique.md)
+- **Motif de lumière** : [le nœud](../reference/noeuds-lumiere.md#motif-de-lumière-lightpatternnode)
+- **Motifs de lumière** : [La lumière de scène](../guide/lumiere-scene.md#dessiner-avec-un-motif)
 - **MultiTextureBankNode** : [le nœud](../reference/noeuds-scene.md#banque-de-textures-multitexturebanknode)
+- **Mur de panneaux** : [La lumière de scène](../guide/lumiere-scene.md#un-mur-de-panneaux), [Les panneaux ELIDY](../guide/panneaux-elidy.md)
 - **MusicNode** : [le nœud](../reference/noeuds-audio.md#musique-musicnode)
 - **Musique** : [le nœud](../reference/noeuds-audio.md#musique-musicnode)
 
@@ -216,9 +246,11 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **NDI** : [Les sorties et le mapping](../guide/sorties-mapping.md#envoyer-limage-à-un-autre-logiciel)
 - **NdiOutputNode** : [le nœud](../reference/noeuds-envois.md#sortie-ndi-ndioutputnode)
 - **Nœuds** : [Tous les nœuds](../reference/noeuds.md)
+- **Noir (lumière)** : [La régie lumière](../guide/regie-lumiere.md#le-pupitre)
 - **Noir et blanc** : [le nœud](../reference/noeuds-effets.md#noir-et-blanc-grayscalenode)
 - **NoiseTextureNode** : [le nœud](../reference/noeuds-effets.md#texture-de-bruit-noisetexturenode)
 - **Noms techniques** : [La langue de BBFx](../guide/langue.md#ce-qui-change-et-ce-qui-ne-change-pas), [Tous les nœuds](../reference/noeuds.md)
+- **Nuages de points** : [Les nuages de points](../guide/nuages-points.md)
 
 ## O
 
@@ -244,11 +276,13 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Performance** : [Le mode Performance](../guide/performance.md)
 - **Performances** : [Garder une image fluide](../guide/vitesse.md)
 - **PerlinFxNode** : [le nœud](../reference/noeuds-effets.md#déformation-perlin-perlinfxnode)
+- **PictureLightsNode** : [le nœud](../reference/noeuds-lumiere.md#image-en-lumière-picturelightsnode)
 - **Plan de caméra** : [le nœud](../reference/noeuds-scene.md#plan-de-caméra-shotnode)
 - **Plans de caméra** : [Les caméras](../guide/cameras.md#les-plans)
 - **Plugins** : [Les plugins](../guide/plugins.md), [Écrire un plugin](../developpeurs/ecrire-plugin.md)
 - **Plugins en ligne** : [Les plugins](../guide/plugins.md#installer)
 - **Plusieurs ordinateurs** : [Un show sur plusieurs ordinateurs](../guide/plusieurs-pc.md)
+- **Ponts, structures** : [La lumière de scène](../guide/lumiere-scene.md#une-rangée-sous-un-pont)
 - **Pose d'une matière** : [le nœud](../reference/noeuds-scene.md#pose-dune-matière-materialbridgenode)
 - **PostProcessNode** : [le nœud](../reference/noeuds-image.md#effet-dimage-shader-postprocessnode)
 - **Premier show** : [Ton premier show](../demarrer/premier-show.md)
@@ -256,6 +290,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Presets** : [Les presets et les modèles](../guide/presets-modeles.md#les-presets-davant), [Les presets d'avant](../reference/presets.md)
 - **Prises (REC)** : [Enregistrer une prise](../guide/prises.md)
 - **Projets** : [Les projets et la sauvegarde](../guide/projets.md)
+- **Pupitre de lumière** : [La régie lumière](../guide/regie-lumiere.md#le-pupitre)
 
 ## R
 
@@ -278,6 +313,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 
 ## S
 
+- **sACN** : [Le DMX et l'Art-Net](../guide/dmx.md#art-net-ou-sacn)
 - **Sauvegarde automatique** : [Les projets et la sauvegarde](../guide/projets.md#la-sauvegarde-automatique)
 - **Scène** : [le nœud](../reference/noeuds-scene.md#scène-scenenode)
 - **SceneNode** : [le nœud](../reference/noeuds-scene.md#scène-scenenode)
@@ -295,13 +331,14 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Shaders** : [Les shaders](../guide/shaders.md), [Tous les shaders](../reference/shaders.md), [Écrire un shader](../developpeurs/ecrire-shader.md)
 - **ShotNode** : [le nœud](../reference/noeuds-scene.md#plan-de-caméra-shotnode)
 - **Showcase** : [La galerie et ta musique](../demarrer/galerie.md)
-- **Shows** : [La galerie et ta musique](../demarrer/galerie.md#les-dix-shows), [Tous les shows, scènes et effets](../reference/galerie.md)
+- **Shows** : [La galerie et ta musique](../demarrer/galerie.md#les-onze-shows), [Tous les shows, scènes et effets](../reference/galerie.md)
 - **Silhouette** : [le nœud](../reference/noeuds-video.md#silhouette-silhouettenode)
 - **SilhouetteNode** : [le nœud](../reference/noeuds-video.md#silhouette-silhouettenode)
 - **SkyboxNode** : [le nœud](../reference/noeuds-environnement.md#ciel-skyboxnode)
 - **Sol** : [L'image : halo, couleurs, ambiance](../guide/rendu.md#un-sol)
 - **Son, micro** : [Écouter une entrée son](../guide/son-tempo.md), [La musique](../guide/musique.md#jouer-avec-un-micro)
 - **Sortie Art-Net** : [le nœud](../reference/noeuds-envois.md#sortie-art-net-artnetoutputnode)
+- **Sortie DMX** : [le nœud](../reference/noeuds-lumiere.md#sortie-dmx-dmxoutputnode)
 - **Sortie MIDI** : [le nœud](../reference/noeuds-envois.md#sortie-midi-midioutputnode)
 - **Sortie NDI** : [le nœud](../reference/noeuds-envois.md#sortie-ndi-ndioutputnode)
 - **Sortie OSC** : [le nœud](../reference/noeuds-envois.md#sortie-osc-oscoutputnode)
@@ -315,6 +352,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **SpoutOutputNode** : [le nœud](../reference/noeuds-envois.md#sortie-spout-spoutoutputnode)
 - **Squelettes et animations** : [Les objets 3D](../guide/objets-3d.md#jouer-une-animation)
 - **StepSequencerNode** : [le nœud](../reference/noeuds-signal.md#séquenceur-stepsequencernode)
+- **Structure** : [le nœud](../reference/noeuds-scene.md#structure-trussnode)
 - **SubgraphNode** : [le nœud](../reference/noeuds-logique.md#sous-graphe-subgraphnode)
 - **Suite de textures** : [le nœud](../reference/noeuds-scene.md#suite-de-textures-texturecyclenode)
 - **Suiveur d'enveloppe** : [le nœud](../reference/noeuds-signal.md#suiveur-denveloppe-envelopefollowernode)
@@ -344,13 +382,20 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Traduire BBFx** : [La langue de BBFx](../guide/langue.md#traduire-bbfx-dans-une-autre-langue)
 - **Transitions** : [Les scènes et la partition](../guide/scenes-partition.md#les-transitions)
 - **TriggerNode** : [le nœud](../reference/noeuds-signal.md#déclencheur-triggernode)
+- **TrussNode** : [le nœud](../reference/noeuds-scene.md#structure-trussnode)
 - **Tunnel** : [le nœud](../reference/noeuds-scene.md#tunnel-tunnelnode)
 - **TunnelNode** : [le nœud](../reference/noeuds-scene.md#tunnel-tunnelnode)
+- **Tunnels** : [Les tunnels](../guide/tunnels.md)
+
+## U
+
+- **Univers DMX** : [Le DMX et l'Art-Net](../guide/dmx.md#univers-et-adresses)
 
 ## V
 
 - **Vague** : [le nœud](../reference/noeuds-effets.md#vague-wavevertexshader)
 - **Vidéo** : [La vidéo](../guide/video.md), [le nœud](../reference/noeuds-video.md#vidéo-theoraclipnode)
+- **Vidéo sur des lampes** : [La lumière de scène](../guide/lumiere-scene.md#une-image-sur-des-lampes)
 - **Vidéo vers LED (Art-Net)** : [le nœud](../reference/noeuds-envois.md#vidéo-vers-led-art-net-artnetvideomappernode)
 - **VideoCrossfadeNode** : [le nœud](../reference/noeuds-video.md#fondu-entre-vidéos-videocrossfadenode)
 - **VideoLibraryNode** : [le nœud](../reference/noeuds-video.md#vidéothèque-videolibrarynode)
@@ -358,6 +403,7 @@ Les sujets et les nœuds, de A à Z. Les [presets](../reference/presets.md), les
 - **Vidéothèque** : [le nœud](../reference/noeuds-video.md#vidéothèque-videolibrarynode)
 - **Visite guidée** : [La galerie et ta musique](../demarrer/galerie.md#la-visite-guidée)
 - **Vitesse de l'image** : [Garder une image fluide](../guide/vitesse.md)
+- **Volumes, façades** : [Projeter sur un volume](../guide/volumes.md)
 - **Vue 3D** : [La vue 3D](../guide/vue-3d.md)
 
 ## W

@@ -59,6 +59,7 @@ private:
     Host mHost;
 
     std::vector<char> mInput = std::vector<char>(16384, 0);
+    std::string mWritten;                                       // la question en cours, telle qu'à la dernière image de saisie
     bool mFocus = false, mListed = false, mAtEnd = true;
     float mFoot = 90.0f;                                        // place prise par le bas du panneau, à l'image d'avant
     std::set<int> mDrawn;                                       // cartes montrées dans la conversation à cette image

@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <fstream>
 #include <iostream>
+#include <stdexcept>
 #include <system_error>
 
 #ifdef _WIN32
@@ -12,6 +15,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <crtdbg.h>
 #include <shlobj.h>
 #else
 #include <SDL3/SDL_filesystem.h>
@@ -26,15 +30,20 @@ namespace bbfx {
 
 namespace {
 
+fs::path& launchDir() {
+    static fs::path dir = fs::current_path();
+    return dir;
+}
+
+/// Un dossier relatif se compte depuis celui du lancement, pas depuis celui du programme.
 const fs::path& overrideDir() {
     static const fs::path dir = [] {
 #ifdef _WIN32
         const wchar_t* value = _wgetenv(L"BBFX_USER_DIR");
-        return value ? fs::path(value) : fs::path();
 #else
         const char* value = std::getenv("BBFX_USER_DIR");
-        return value ? fs::path(value) : fs::path();
 #endif
+        return value && *value ? launchDir() / value : fs::path();
     }();
     return dir;
 }
@@ -58,12 +67,7 @@ fs::path homeDir() {
 fs::path ensure(fs::path dir) {
     std::error_code ec;
     fs::create_directories(dir, ec);
-    if (ec) std::cerr << "[UserPaths] Dossier inaccessible : " << dir << " (" << ec.message() << ")" << std::endl;
-    return dir;
-}
-
-fs::path& launchDir() {
-    static fs::path dir = fs::current_path();
+    if (ec) std::cerr << "[UserPaths] Folder not accessible: " << dir << " (" << ec.message() << ")" << std::endl;
     return dir;
 }
 
@@ -100,6 +104,24 @@ void UserPaths::putInPlace(const fs::path& draft, const fs::path& file) {
     fs::rename(draft, file);
 }
 
+bool UserPaths::writeWhole(const fs::path& file, const std::string& content) {
+    fs::path draft = file;
+    draft += ".part";
+    try {
+        std::ofstream out(draft, std::ios::binary | std::ios::trunc);
+        out.write(content.data(), static_cast<std::streamsize>(content.size()));
+        out.close();
+        if (!out) throw std::runtime_error("the file could not be written to the disk");
+        putInPlace(draft, file);
+        return true;
+    } catch (const std::exception& e) {
+        std::cerr << "[UserPaths] " << file.string() << ": " << e.what() << std::endl;
+        std::error_code ec;
+        fs::remove(draft, ec);
+        return false;
+    }
+}
+
 fs::path UserPaths::programDir() {
     const auto file = programFile();
     return file.empty() ? fs::current_path() : file.parent_path();
@@ -111,6 +133,16 @@ void UserPaths::keepErrorsInLog() {
     _set_error_mode(_OUT_TO_STDERR);
     _set_abort_behavior(0, _WRITE_ABORT_MSG);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+#ifdef _DEBUG
+    // Mémoire abîmée, vérification qui échoue : la bibliothèque du C l'écrit au journal et le programme s'arrête là, au lieu d'ouvrir une fenêtre.
+    _CrtSetReportHook2(_CRT_RPTHOOK_INSTALL, [](int kind, char* message, int* stop) -> int {
+        if (kind == _CRT_WARN) return FALSE;
+        std::fputs(message, stderr);
+        std::fflush(stderr);
+        *stop = 1;
+        return TRUE;
+    });
+#endif
 #endif
 }
 

@@ -54,14 +54,14 @@ void AnimationNode::tick() {
         }
         if (!mEnabled) { mStill = 0; return; }
         if (mGiven) return;
-        const bool touched = std::exchange(mTouched, false);
+        const bool touched = std::exchange(mTouched, false), refused = std::exchange(mRefusedNow, false);
         if (restsWhenStill()) {
             const auto now = fingerprint();
             if (!touched && now == mStill) return;
             mStill = now;
         }
         ++mUpdateCount;
-        mRefused.clear();
+        if (!refused) mRefused.clear();
         const StageScope scope(mStage);
         update();
         mUpdateError.clear();
@@ -97,6 +97,7 @@ AnimationNode::Ports& AnimationNode::getOutputs() { return mOutputs; }
 void AnimationNode::update() {}
 
 void AnimationNode::refuseValue(const AnimationPort& port) {
+    mRefusedNow = true;
     mRefused = "'" + port.getName() + "' was given an impossible number: the last good value is kept";
     if (mReported.insert(port.getName()).second)
         std::cerr << "[" << getTypeName() << "] '" << mName << "' : " << mRefused << std::endl;
@@ -236,8 +237,10 @@ std::optional<std::pair<float, float>> AnimationNode::knownRange(const string& p
     if (const auto* param = mParamSpec ? mParamSpec->getParam(port) : nullptr;
         param && (param->type == ParamType::FLOAT || param->type == ParamType::INT) && param->maxVal > param->minVal)
         return std::pair{param->minVal, param->maxVal};
-    if (port.starts_with("rotation.")) return std::pair{-360.0f, 360.0f};   // degrés
-    if (port.starts_with("position.")) return std::pair{-100.0f, 100.0f};
+    // Une place, un angle ou une direction va dans les deux sens.
+    static constexpr std::pair<std::string_view, float> kBothWays[] = {
+        {"rotation.", 360.0f}, {"copy_turn.", 360.0f}, {"position.", 100.0f}, {"look.", 100.0f}, {"center.", 100.0f}, {"direction.", 1.0f}, {"displacement.", 0.1f}};
+    for (const auto& [name, most] : kBothWays) if (port.starts_with(name)) return std::pair{-most, most};
     // Composante d'un réglage de couleur : « diffuse.r » pour « diffuse ».
     if (const auto dot = port.rfind('.'); mParamSpec && dot != string::npos)
         if (const auto* color = mParamSpec->getParam(port.substr(0, dot)); color && color->type == ParamType::COLOR)

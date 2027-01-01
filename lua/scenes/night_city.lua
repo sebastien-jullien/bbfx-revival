@@ -1,7 +1,7 @@
 -- Une ville la nuit, dont les tours jouent le morceau.
 local st, stage = require("show").stage("Night City", { about = "A city at night; every tower plays its own note", colors = { "neon", "ocean", "gold", "blood" }, start = { deform = 0.4 } })
 stage:add("EnvironmentNode", "sky", { surroundings = "studio_neon", strength = 0.45, ambient = { 0.012, 0.009, 0.024 }, floor = "Wet Asphalt", floor_height = 0, floor_size = 1100, floor_mirror = 0.9 })
-stage:add("FogNode", "smog", { fog_type = "exp2", density = 0.0013, ground = 0.002, ground_height = 14 })
+stage:add("FogNode", "smog", { fog_type = "exp", density = 0.0013, ground = 0.002, ground_height = 14 })
 stage:add("SwarmNode", "towers", { mesh = "cube.mesh", layout = "grid", count = 400, columns = 20, size = 640, copy_height = 40, order = "random", moves = "height", noise_size = 90, noise_speed = 0.05, material = "Matter/City Windows", gradient = "movement", glow_moves = 0.8 })
 stage:add("LightRigNode", "beams", { layout = "grid", count = 9, position = { 0, 4, 0 }, size = 420, tilt = 176, fan = 20, sweep = 24, spread = 0.7, angle = 5, reach = 620, beam = 1, gradient = 1, lamp_size = 0 })
 stage:camera(400, 190, 150, 60, { look = { 0, 56, 0 }, lens = 50 })

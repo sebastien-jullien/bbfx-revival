@@ -18,6 +18,7 @@ struct ParamDef;       // forward (src/core/ParamSpec.h)
 /// Keying: a widget can be registered against a specific `<nodeType>.<portName>`
 /// pair (narrow) or just a `<portName>` (wildcard across node types). The
 /// wildcard lookup happens as a second-chance when no exact match is found.
+/// Plusieurs plugins peuvent viser la même entrée : le dernier inscrit dessine, les autres reprennent la place quand il part.
 class InspectorWidgetRegistry {
 public:
     // Returns `true` if the callback drew the widget for this port; in that
@@ -54,10 +55,12 @@ private:
         std::string pluginId;
         Callback cb;
     };
+    using Entries = std::vector<Entry>;
+    static void put(Entries& entries, const std::string& pluginId, Callback cb);
     // "<nodeType>.<portName>" -> Entry
-    std::map<std::string, Entry> mExact;
+    std::map<std::string, Entries> mExact;
     // "<portName>" -> Entry
-    std::map<std::string, Entry> mWildcard;
+    std::map<std::string, Entries> mWildcard;
 };
 
 } // namespace bbfx

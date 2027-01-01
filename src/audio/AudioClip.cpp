@@ -71,6 +71,10 @@ void take(AudioClip& clip, std::int16_t* data, std::int64_t frames, unsigned cha
 
 AudioClip AudioClip::read(const std::string& path) {
     const auto bytes = readFile(path);
+    // Une étiquette ID3 précède parfois un FLAC : le format se lit derrière elle.
+    const auto size7 = [&](std::size_t at) { return static_cast<std::size_t>(bytes[at] & 0x7F); };
+    const std::size_t tag = bytes.size() >= 10 && std::memcmp(bytes.data(), "ID3", 3) == 0
+        ? 10 + ((size7(6) << 21) | (size7(7) << 14) | (size7(8) << 7) | size7(9)) : 0;
     const auto starts = [&](const char* mark, std::size_t at = 0) {
         return bytes.size() >= at + 4 && std::memcmp(bytes.data() + at, mark, 4) == 0;
     };
@@ -82,7 +86,7 @@ AudioClip AudioClip::read(const std::string& path) {
             drwav_uint64 frames = 0;
             auto* data = drwav_open_memory_and_read_pcm_frames_s16(bytes.data(), bytes.size(), &channels, &rate, &frames, nullptr);
             take(clip, data, static_cast<std::int64_t>(frames), channels, rate, [](std::int16_t* p) { drwav_free(p, nullptr); });
-        } else if (starts("fLaC")) {
+        } else if (starts("fLaC", tag)) {
             drflac_uint64 frames = 0;
             auto* data = drflac_open_memory_and_read_pcm_frames_s16(bytes.data(), bytes.size(), &channels, &rate, &frames, nullptr);
             take(clip, data, static_cast<std::int64_t>(frames), channels, rate, [](std::int16_t* p) { drflac_free(p, nullptr); });

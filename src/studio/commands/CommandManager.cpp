@@ -58,7 +58,7 @@ CommandManager::Place CommandManager::placeOf(const std::string& key) const {
 }
 
 bool CommandManager::undoGroup(const std::string& key) {
-    if (placeOf(key) != Place::Top) return false;
+    if (placeOf(key) != Place::Top || !ready(mUndoStack) || placeOf(key) != Place::Top) return false;
     undo();
     return true;
 }
@@ -92,8 +92,14 @@ void CommandManager::keep(std::unique_ptr<Command> cmd) {
     }
 }
 
+// La pile se regarde de nouveau après l'appel : ce que la prise vient de ranger a vidé « Rétablir ».
+bool CommandManager::ready(const std::deque<std::unique_ptr<Command>>& stack) const {
+    if (!stack.empty() && beforeStep) beforeStep(stack.back()->mSerial);
+    return !stack.empty();
+}
+
 void CommandManager::undo() {
-    if (mUndoStack.empty()) return;
+    if (!ready(mUndoStack)) return;
     auto cmd = std::move(mUndoStack.back());
     mUndoStack.pop_back();
     cmd->undo();
@@ -101,7 +107,7 @@ void CommandManager::undo() {
 }
 
 void CommandManager::redo() {
-    if (mRedoStack.empty()) return;
+    if (!ready(mRedoStack)) return;
     auto cmd = std::move(mRedoStack.back());
     mRedoStack.pop_back();
     cmd->execute();

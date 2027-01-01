@@ -43,7 +43,7 @@ LightRigNode::LightRigNode(const std::string& name, Ogre::SceneManager* scene) :
         .number("chase_width", "Chase width", 0.35f, 0.05f, 1.0f)
         .number("spread", "Offset per lamp", 1.0f, 0.0f, 4.0f, "0: every lamp does the same thing at the same time")
         .number("speed", "Speed", 0.25f, 0.0f, 4.0f, "Turns per beat")
-        .number("phase", "Phase", 0.0f, 0.0f, 1.0f, "Added to the speed: link an LFO or a sequencer")
+        .number("phase", "Phase", 0.0f, 0.0f, 1.0f, "Moves it ahead by this share of a turn: link an LFO or a sequencer")
         .number("lamp_size", "Lamp size", 3.0f, 0.0f, 20.0f, "Size of the visible light source. 0: hidden");
     setParamSpec(&mSpec);
     mColor = std::make_unique<ColorSetting>(*this, mSpec, "color");
@@ -159,7 +159,7 @@ void LightRigNode::update() {
 
         // La lumière de la poursuite arrive d'un coup et s'éteint doucement.
         const float level = 1.0f - chase * (1.0f - std::pow(std::max(1.0f - turn / width, 0.0f), 1.5f));
-        const float mix = valueOf(*this, "gradient") * (layout == "circle" ? 1.0f - std::abs(2.0f * around - 1.0f) : across);
+        const float mix = valueOf(*this, "gradient") * (layout == "circle" ? 1.0f - std::abs(2.0f * around - 1.0f) : count > 1 ? across : 0.0f);     // seule, une lampe a la première couleur
         const auto color = first * (1.0f - mix) + second * mix;
         spot.light->setDiffuseColour(color);
         spot.light->setPowerScale(power * level);

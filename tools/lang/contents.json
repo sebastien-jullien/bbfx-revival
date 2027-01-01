@@ -21,7 +21,7 @@
   "A film, one point of light at a time. 'relief' brings its light parts forward.",
   "Write your own words: each poster has its text node, word_1 to word_11.",
   "Put your own film, or a camera, in place of the portrait: the face, the print and the points all follow.",
-  "Change the ink: the first and second colors of the fluid."
+  "Change the ink: the colors of jets 1, 2 and 3 for the drops, 7 and 8 for the snare."
  ],
  "lua/shows/facade.lua": [
   "A building as a screen: its edges light up, its wall crumbles and rebuilds, every window plays a film.",
@@ -40,14 +40,40 @@
  "lua/shows/ignition.lua": [
   "Ten thousand steel columns play the spectrum, then forge a name.",
   "The field",
-  "The field: ten thousand columns that play the spectrum. Try 'sound' and 'order' on it.",
+  "The field: ten thousand columns that play the spectrum. Try 'order' on it.",
   "Lights of the field",
   "Back light, rig and heat. Their power is written on the Timeline.",
   "The forge",
   "The same columns become letters: change 'words' to write your own name.",
   "Write your own name in the words of the letters, and in those of the sparks.",
   "Set the order of the columns to columns or random: the same spectrum draws another landscape.",
-  "Choose crystal.mesh for the columns, with a copy height of 3: the field becomes a crystal plain."
+  "Choose crystal.mesh for the columns, with a copy size of 3: the field becomes a crystal plain."
+ ],
+ "lua/shows/lumiere.lua": [
+  "One stage, hung in the dark. The light uncovers it a floor at a time, then leaves as it came: by a filament.",
+  "The first line",
+  "A line one point wide on two panels. It widens to the whole panel, then comes back at the end. Its width is on the Timeline.",
+  "The trio",
+  "Everyone has a light: two panels for the guitar, nine tiles under the drums, four lines of bars for the four strings of the bass. A low glow lies behind them.",
+  "The columns",
+  "Six panels hang flat above the band. Each one has a motor: its height is on the Timeline, and moves in the dark.",
+  "The diamonds",
+  "Four panels each, turned an eighth of a turn. One for each chord.",
+  "The lines",
+  "Seven lines of tubes: one more for each bar of the rise.",
+  "Everything",
+  "Twenty-five moving heads and six blinders. Most of them wait for bar 65.",
+  "The desk",
+  "Left half, right half, everything: the same layer reaches every lamp. The fader Light comes after it.",
+  "Choose another pattern for the sun of the guitar: checks, clouds or drawing.",
+  "Give the tubes another color: their seven lines are together.",
+  "Replace the panels of the columns with bbfx/wash-head: the same motors, another light.",
+  "Open the panel Lights: universes 1 to 28 are ready for the real lamps, with the addresses of their manuals.",
+  "Light",
+  "Haze",
+  "Beams",
+  "Punch",
+  "Surprise"
  ],
  "lua/shows/neon.lua": [
   "A night city made of video: every tower, every television and at last the whole town is a screen.",
@@ -86,7 +112,7 @@
   "The ink",
   "Link another video to the drop.",
   "Choose Matter/Gold for the drops, then coral as their shape.",
-  "Set the shape of the flower to sponge or gem and move its form.",
+  "Set the shape of the flower to sponge or gem.",
   "Choose liquid.ogg in the ink film: the drop changes its skin."
  ],
  "lua/shows/regie.lua": [
@@ -126,7 +152,7 @@
   "The stairs",
   "Stairs with no up and no down. They stand still for one bar, then the whole place turns.",
   "The canyon",
-  "The same cliffs by day and by night. Try 'form' and 'detail'.",
+  "The same cliffs by day and by night. Try 'detail'.",
   "The galleries",
   "White galleries that come back together: the tunnel runs backwards through its own divisions.",
   "Choose your own films for the walls: the two video nodes at the start.",
@@ -149,8 +175,44 @@
   "Set the second layout of the wall to tunnel: the picture folds around the camera.",
   "Choose Matter/Clear Glass, then Matter/Chrome, for the new head."
  ],
+ "lua/scenes/amber_columns.lua": [
+  "Eight panels hang flat above a band: columns of amber light fall through the haze",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/aurora_field.lua": [
   "Curtains of light wave over a black lake",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/backlit_diamonds.lua": [
+  "Diamonds of light face the crowd: raised hands cut their shadows in the haze",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/beam_cathedral.lua": [
+  "Sixty moving heads draw the pillars and the vaults of a cathedral that is not there",
   "Scenes",
   "Energy",
   "Speed",
@@ -197,6 +259,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/crossing_corridor.lua": [
+  "Twenty-four crosses of light in a row: a single one from the front, a whole corridor one step aside",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/crossroads.lua": [
   "A maze of galleries at night: at every crossroads, the music picks the way",
   "Scenes",
@@ -233,6 +307,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/dancer_on_light.lua": [
+  "A dancer turns on a floor of light, inside the column that rises around her",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/deep_shoal.lua": [
   "Three hundred thousand lights swim like a shoal",
   "Scenes",
@@ -247,6 +333,18 @@
  ],
  "lua/scenes/dune_sea.lua": [
   "Dunes roll like waves under a wide evening sky",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/festival_night.lua": [
+  "The big stage seen from the crowd: trusses, moving heads, washes and blinders",
   "Scenes",
   "Energy",
   "Speed",
@@ -377,8 +475,32 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/light_rose.lua": [
+  "Three crowns of bars behind a guitarist: the spectrum grows in rays, then the rose opens an eye",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/liquid_chrome.lua": [
   "Drops of chrome melt into each other over a mirror",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/lit_path.lua": [
+  "A man walks on a floor of light: only the tiles under his steps shine, and the wall spells a word as he goes by",
   "Scenes",
   "Energy",
   "Speed",
@@ -425,6 +547,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/nested_frames.lua": [
+  "Five square frames of light, one inside the other, make a funnel, a plateau, then a pyramid, and turn red at the peak",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/night_city.lua": [
   "A city at night; every tower plays its own note",
   "Scenes",
@@ -451,6 +585,18 @@
  ],
  "lua/scenes/poster_machine.lua": [
   "One poster a bar: words, flat shapes, three colors",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/rain_ceiling.lua": [
+  "A ceiling of hanging tubes seen from below, where the light falls drop by drop",
   "Scenes",
   "Energy",
   "Speed",
@@ -509,6 +655,18 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/strip_arcs.lua": [
+  "Ninety bars of light on three curved trusses draw curtains that open and close",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/television_wall.lua": [
   "A curved wall of screens shares one video; a small set plays it too",
   "Scenes",
@@ -521,8 +679,56 @@
   "Deform",
   "Surprise"
  ],
+ "lua/scenes/the_cage.lua": [
+  "Forty bars of light around a dancer: the light turns, the bars lean, and the door opens",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/the_twist.lua": [
+  "Forty-eight bars on a single axle, each a few degrees further than the last: a helix that winds and unwinds",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/trio_in_haze.lua": [
+  "Three musicians in the dark, and two warm panels behind them",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
  "lua/scenes/video_temple.lua": [
   "A rose window made of video lights a nave",
+  "Scenes",
+  "Energy",
+  "Speed",
+  "Density",
+  "Color",
+  "Camera",
+  "Light",
+  "Deform",
+  "Surprise"
+ ],
+ "lua/scenes/warehouse.lua": [
+  "A long hall seen from the crowd: bars on the walls, pods under the roof, and light that races towards you",
   "Scenes",
   "Energy",
   "Speed",
@@ -592,6 +798,22 @@
   "Barrel mesh with inflate vertex deformation",
   "Composition"
  ],
+ "lua/presets/beam_ballet.lua": [
+  "Two rows of moving heads, above and below, draw the same circles one after the other, like dancers in canon",
+  "Light",
+  "Size",
+  "Speed",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/beam_fan.lua": [
+  "Beams rise from the floor and open like a fan; every kick runs from the middle to the edges",
+  "Light",
+  "Open",
+  "Swing",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/beat_scratch.lua": [
   "The snare makes the video jump, the hi-hat chops it. A curved screen shows it",
   "Video",
@@ -608,6 +830,13 @@
   "Kick",
   "Glow",
   "Color"
+ ],
+ "lua/presets/blinder_hit.lua": [
+  "An arch of audience blinders behind the subject: every kick runs down both sides, and the filaments die out in red",
+  "Light",
+  "Power",
+  "Ember",
+  "Speed"
  ],
  "lua/presets/bloom_dream.lua": [
   "Overexposed bloom for dreamy ethereal look",
@@ -665,6 +894,14 @@
   "Procedural Game of Life approximation",
   "Shader"
  ],
+ "lua/presets/chase_bars.lua": [
+  "Two rows of beam bars, above and on the floor; sheets of light run right on top and left below, on the beat",
+  "Light",
+  "Speed",
+  "Trail",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/color_grade_cinematic.lua": [
   "Cinematic warm color grading with increased contrast",
   "PostProcess"
@@ -675,6 +912,14 @@
  ],
  "lua/presets/color_shift.lua": [
   "Runs an object through every color of the rainbow, over and over",
+  "Color"
+ ],
+ "lua/presets/color_wash.lua": [
+  "Soft floods of light over the whole stage; one color slowly washes over the other, from side to side",
+  "Light",
+  "Power",
+  "Speed",
+  "Kick",
   "Color"
  ],
  "lua/presets/comet_orbits.lua": [
@@ -707,6 +952,14 @@
  "lua/presets/confetti.lua": [
   "Colorful confetti falling with gravity and rotation",
   "Particle"
+ ],
+ "lua/presets/crossing_beams.lua": [
+  "Two towers of moving heads face each other; their beams meet in a knot that travels behind the subject",
+  "Light",
+  "Cross",
+  "Travel",
+  "Kick",
+  "Color"
  ],
  "lua/presets/crystal_storm.lua": [
   "Ice crystals hang in the air; the kick throws them outwards",
@@ -762,6 +1015,22 @@
   "Fast cyan-white electric arcs shooting upward",
   "Particle"
  ],
+ "lua/presets/elidy_floor.lua": [
+  "A floor of LED panels: a warm circle under the subject, and columns of light that rise from its tiles on every kick",
+  "Light",
+  "Power",
+  "Circle",
+  "Tiles",
+  "Kick"
+ ],
+ "lua/presets/elidy_wall.lua": [
+  "A wall of LED panels behind the subject: a warm sun beats with the bass in the haze, every kick sends a ring out of it",
+  "Light",
+  "Power",
+  "Size",
+  "Kick",
+  "Blinds"
+ ],
  "lua/presets/endless_arches.lua": [
   "Stone arches as far as the eye can see, with veins of light that follow the notes",
   "Worlds",
@@ -794,8 +1063,16 @@
   "Kick",
   "Color"
  ],
+ "lua/presets/falling_drops.lua": [
+  "Drops of light fall along hanging tubes, a shower for every kick, and splash at the bottom",
+  "Light",
+  "Rain",
+  "Fall",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/fanions_dans_la_plaine.lua": [
-  "Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele",
+  "The 2006 set: ten pairs of textures blended through a mask. Button A: next pair. B held: the stick makes them scroll",
   "VJ"
  ],
  "lua/presets/fbm_clouds.lua": [
@@ -817,8 +1094,7 @@
   "Size",
   "Glow",
   "Loose",
-  "Kick",
-  "Color"
+  "Kick"
  ],
  "lua/presets/film_tunnel.lua": [
   "A film runs down the walls of a tunnel, one ring after the other. Link your own video",
@@ -924,6 +1200,15 @@
   "Damage",
   "Blocks",
   "Always"
+ ],
+ "lua/presets/gobo_forest.lua": [
+  "Slanted shafts of light cut by leaves, like the sun through a forest: the wind sways them and their shadows run on the floor",
+  "Light",
+  "Power",
+  "Wind",
+  "Width",
+  "Kick",
+  "Color"
  ],
  "lua/presets/golden_maze.lua": [
   "An endless folded surface, thin as gold leaf",
@@ -1057,6 +1342,15 @@
   "Open",
   "Speed",
   "Chase",
+  "Kick",
+  "Color"
+ ],
+ "lua/presets/light_halo.lua": [
+  "A turning ring of moving heads above the subject: its beams close on it like a cage or open like a crown, and widen on the kick",
+  "Light",
+  "Power",
+  "Open",
+  "Twist",
   "Kick",
   "Color"
  ],
@@ -1250,6 +1544,14 @@
   "Iconic BonneBalle with Perlin displacement on geosphere",
   "Composition"
  ],
+ "lua/presets/picture_in_the_haze.lua": [
+  "A film, or your own video, played by LED panels: every point is a small beam, so the picture comes out into the haze",
+  "Light",
+  "Power",
+  "Haze",
+  "Contrast",
+  "Kick"
+ ],
  "lua/presets/pixel_sort.lua": [
   "Pixel sorting glitch effect",
   "Shader"
@@ -1395,6 +1697,14 @@
   "Width",
   "Color"
  ],
+ "lua/presets/spectrum_tubes.lua": [
+  "Tall tubes of light play the spectrum of the music: the lows in the middle, the highs at the edges",
+  "Light",
+  "Height",
+  "Glow",
+  "Kick",
+  "Color"
+ ],
  "lua/presets/spiral_galaxy.lua": [
   "Two hundred thousand stars turning around a bright heart",
   "Particles",
@@ -1429,8 +1739,15 @@
   "BBFx 2006 StarWars tribute — multiple particle systems under an orbiting camera",
   "Composition"
  ],
+ "lua/presets/strobe_bar.lua": [
+  "A bar of strobes low behind the subject: the snare lights them all, the hi-hat jumps from one to the next, and a drum roll keeps it lit instead of making it flicker",
+  "Light",
+  "Power",
+  "Hats",
+  "Strobe"
+ ],
  "lua/presets/strobe_wall.lua": [
-  "A wall of lamps facing the audience: the snare lights it, the hi-hat runs along it",
+  "A wall of lamps facing the audience: the snare lights it, and a chase runs along it",
   "Light",
   "Power",
   "Chase",
@@ -1448,6 +1765,15 @@
  "lua/presets/theora_on_geosphere.lua": [
   "A video wrapped around a sphere",
   "VJ"
+ ],
+ "lua/presets/tube_curtain.lua": [
+  "A curtain of light tubes with slow folds behind the subject: it opens in the middle and shivers on every kick",
+  "Light",
+  "Power",
+  "Open",
+  "Speed",
+  "Kick",
+  "Color"
  ],
  "lua/presets/tunnel_infinite.lua": [
   "Infinite tunnel with pulsation",
@@ -1600,6 +1926,57 @@
  "lua/templates/house.lua": [
   "Warm pulsing visuals for house music"
  ],
+ "lua/templates/light_elidy_wall.lua": [
+  "Two LED panels behind a singer, on one Art-Net universe: one power supply each, at 1.1 and 1.226",
+  "Set the PSX9",
+  "One PSX9 for each panel. On both screens:\n- Patch Mode: 1x Big/Wall\n- Animation Maker > Mode: Off\n- Pixel Engine > Mode: 225 channels\n- Pixel Engine > Artnet.Universe: 0\n\nPixel Engine > DMX.Addr: 1 for the panel on the left, seen from the audience, 226 for the one on the right.",
+  "Send to the panels",
+  "Plug this PC and both PSX9 into the same network. In the panel Lights, tab Boxes, press Look for boxes, then Use it for each PSX9: one line each, both on universe 1.\n\nNo answer? This PC needs an address that starts like the one shown in Network > IP address: 2.0.0.1, with the mask 255.0.0.0, for instance.\n\nThen press Send to the lamps.",
+  "Nothing lights up?",
+  "At the top of the panel Lights, the bar says what stops the lamps on this side. The rest is on the PSX9:\n- Test > Test Full lights the panel without this PC. If it stays dark, look at its cables and its power supply.\n- Utility > Data In says what the Pixel Engine receives. None: the network, the universe, or Artnet in Pixel Engine > Source. DMX or sACN: another source plays too, unplug it.\n- Setup > Rotation turns a panel hung upside down.",
+  "The panels",
+  "Two ELIDY Wall panels, one PSX9 power supply each. Pixel Engine: 225 channels, Artnet.Universe 0, DMX.Addr 1 on the left and 226 on the right, seen from the audience.",
+  "What they show",
+  "Each layer covers the one before. The looks of the desk turn them on and off.",
+  "The room",
+  "The haze carries the light: without it, only the panels show.",
+  "Press F5, then the pads Sun, Blinds, Embers and Full: each one is a look kept in the light desk. F5 again comes back here.",
+  "In the Inspector, set Lamps to 4: the wall grows, and the two new panels take universe 2. Their PSX9 are set to Artnet.Universe 1, with DMX.Addr 1 and 226 again."
+ ],
+ "lua/templates/light_small_concert.lua": [
+  "A club stage: six beams behind the band, four washes above it, four blinders for the choruses, on a single DMX universe",
+  "Set your lamps",
+  "The lamps of this stage are house models. Yours have their own channels: in the panel Lights, tab Rig, right-click a line, then Change the model. Choose the mode shown on the screen of the lamp.\n\nThen give each lamp its address. The beams start at 1, the washes at 101 and the blinders at 201; the button Patch sheet writes the whole list.",
+  "Send to the lamps",
+  "One universe, one box, one DMX cable from lamp to lamp. In the panel Lights, tab Boxes, press Look for boxes, then Use it. No answer? Press Add a box and write the address shown on its screen.\n\nThen press Send to the lamps. Nothing leaves this PC before that.",
+  "Nothing lights up?",
+  "At the top of the panel Lights, the bar says what stops the lamps: no box, another network, a blackout.\n\nIn the tab Rig, Locate lights one line fully. If a real lamp stays dark then, check its address, its mode and its cable.",
+  "The rig",
+  "Beams from address 1, washes from 101, blinders from 201: one universe, one cable. Change a model or a number of lamps in the Inspector, and check the addresses in the panel Lights.",
+  "What moves",
+  "A chase on the beams, a slow breath on the washes, the snare on the blinders.",
+  "The band",
+  "Replace them with your own objects: the lamps stay where they are.",
+  "Press F5, then the pads Verse, Chorus and Bridge: each look fades in over four beats. F5 again comes back here.",
+  "Set the figure of the beams to wave or eight, and its size to 30."
+ ],
+ "lua/templates/light_tubes.lua": [
+  "Twenty-five standing tubes in two arcs around a visitor: 32 colored cells each, five tubes per universe",
+  "Set the tubes",
+  "These tubes are house models: 32 cells of red, green and blue, 96 channels. For yours, in the panel Lights, tab Rig, right-click a line, then Change the model.\n\nThen give each tube its universe and its address: the button Patch sheet writes the whole list.",
+  "Send to the tubes",
+  "Five universes: one box with several outputs, or tubes that take the network themselves. In the panel Lights, tab Boxes, Choose their box sends the five universes to one address. For several boxes, press Look for boxes, then Use it on each one.\n\nThen press Send to the lamps. Nothing leaves this PC before that.",
+  "Nothing lights up?",
+  "At the top of the panel Lights, the bar says what stops the lamps: no box, another network, a blackout.\n\nIn the tab Rig, Locate lights one line fully. If a real lamp stays dark then, check its address, its mode and its cable.",
+  "The tubes",
+  "Five tubes per universe, 96 channels each: 1, 97, 193, 289 and 385. The front arc takes universes 1 and 2, the back arc 3 to 5.",
+  "What crosses them",
+  "Three patterns to choose from, and a shiver on every kick. The looks keep one of them.",
+  "The place",
+  "A black floor doubles the tubes. The visitor gives the scale.",
+  "Press F5, then the pads Tide, Wind and Rain. F5 again comes back here.",
+  "Set the pan of an arc to 45: its tubes lean, the light keeps its way."
+ ],
  "lua/templates/mapping_cube.lua": [
   "A cube seen by its edge, one projector for each side: only the corners are left to adjust"
  ],
@@ -1622,10 +1999,10 @@
   "2 video sources with crossfade"
  ],
  "lua/templates/vj_dual_video_crossfade.lua": [
-  "Live dual-video crossfade for VJ performance — gamepad-driven beta + per-channel next-trigger."
+  "Two videos crossfaded live from a gamepad: hold A and push the left stick to fade, X and B start each video again."
  ],
  "lua/templates/vj_hybrid_3d_overlay.lua": [
-  "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay screen-blended on top."
+  "Hybrid scene: 3D geosphere with Perlin vertex deformation + video overlay blended on top."
  ],
  "lua/templates/vj_texture_set_classic.lua": [
   "Texture set classic VJ pattern (BBFx 2006 Fanions structure) — cycle + sweep blend + joystick scroll."

@@ -205,8 +205,10 @@ void SceneObjectNode::update() {
     dress();
     if (!mSceneNode) return;
 
-    // Periodically refresh which ports are DAG-linked
-    if (mDAGPriority && ++mLinkRefreshCounter >= 30) {
+    // Quelles entrées sont reliées : relu quand le graphe change, et deux fois par seconde pour une source qu'on éteint.
+    const auto* animator = Animator::instance();
+    const bool graphMoved = animator && std::exchange(mGraphSeen, animator->getChanges()) != animator->getChanges();
+    if (graphMoved || (mDAGPriority && ++mLinkRefreshCounter >= 30)) {
         mLinkRefreshCounter = 0;
         onLinkChanged();
     }
@@ -231,7 +233,7 @@ void SceneObjectNode::update() {
         float sx = in.at("scale.x")->getValue() * effScl.x;
         float sy = in.at("scale.y")->getValue() * effScl.y;
         float sz = in.at("scale.z")->getValue() * effScl.z;
-        if (sx > 0.001f && sy > 0.001f && sz > 0.001f)
+        if (sx > 1e-6f && sy > 1e-6f && sz > 1e-6f && std::isfinite(sx) && std::isfinite(sy) && std::isfinite(sz))
             mSceneNode->setScale(sx, sy, sz);
     }
 
@@ -259,14 +261,13 @@ void SceneObjectNode::update() {
     // Reliée, la case montre ce que dit le lien (settingsFollow) ; lien retiré, elle reprend ce qui était coché.
     auto* visible = in.at("visible");
     const bool wasLinked = mLinkedVis;
-    if (const auto* animator = Animator::instance(); animator && std::exchange(mGraphSeen, animator->getChanges()) != animator->getChanges())
-        mLinkedVis = !animator->getSourcePorts(visible).empty();
+    if (graphMoved) mLinkedVis = !animator->getSourcePorts(visible).empty();
     if (auto* box = mSpec.getParam("visible"); box && !mLinkedVis) {
         if (wasLinked) box->boolVal = mTicked, mVisibleSetting = !mTicked;
         mTicked = box->boolVal;
         if (std::exchange(mVisibleSetting, mTicked) != mTicked) visible->setValue(mTicked ? 1.0f : 0.0f);
     }
-    show(isNodeVisible() && !mFxHidden);
+    show(isNodeVisible());
 }
 
 SceneObjectNode::Offsets SceneObjectNode::effectiveOffsets() const {
@@ -284,10 +285,14 @@ SceneObjectNode::Offsets SceneObjectNode::effectiveOffsets() const {
 }
 
 void SceneObjectNode::show(bool visible) {
-    mSceneNode->setVisible(visible, false);
-    for (auto* child : mSceneNode->getChildren())
-        if (auto* node = static_cast<Ogre::SceneNode*>(child); !node->getUserObjectBindings().getUserAny(kObjectMark).has_value())
-            node->setVisible(visible);
+    mSceneNode->setVisible(visible && !mFxHidden, false);
+    for (auto* child : mSceneNode->getChildren()) {
+        auto* node = static_cast<Ogre::SceneNode*>(child);
+        const auto& marks = node->getUserObjectBindings();
+        if (marks.getUserAny(kObjectMark).has_value()) continue;
+        const auto& wanted = marks.getUserAny(kShownMark);
+        node->setVisible(visible && (!wanted.has_value() || Ogre::any_cast<bool>(wanted)));
+    }
 }
 
 // ── Attache ─────────────────────────────────────────────────────────────────
@@ -364,7 +369,8 @@ void SceneObjectNode::attachTo(const std::string& carrier) {
     const auto put = [&](int port, float value) { getInputs().at(kPlacePorts[port])->setValue(std::abs(value) < 1e-3f ? 0.0f : value); };
     for (int axis = 0; axis < 3; ++axis) {
         put(axis, at[axis] - offsets.pos[axis]);
-        put(3 + axis, offsets.scale[axis] != 0.0f ? scale[axis] / offsets.scale[axis] : scale[axis]);
+        // Sans l'arrondi de `put` : sous un modèle minuscule, une juste échelle est plus petite que lui.
+        getInputs().at(kPlacePorts[3 + axis])->setValue(offsets.scale[axis] != 0.0f ? scale[axis] / offsets.scale[axis] : scale[axis]);
         if (!scripted) put(6 + axis, angles[axis] - offsets.rot[axis]);
     }
     if (!scripted) mTurned = true;      // l'image d'après reprend les entrées, même toutes à zéro
@@ -480,14 +486,14 @@ bool SceneObjectNode::isNodeVisible() const {
 void SceneObjectNode::setEnabled(bool en) {
     bool wasDisabled = !mEnabled;
     AnimationNode::setEnabled(en);
-    if (mSceneNode) show(isNodeVisible() && !mFxHidden);
+    if (mSceneNode) show(isNodeVisible());
     // Re-apply current port values immediately so rotation/position resume
     if (en && wasDisabled && mSceneNode) update();
 }
 
 void SceneObjectNode::setUserVisible(bool v) {
     AnimationNode::setUserVisible(v);
-    if (mSceneNode) show(isNodeVisible() && !mFxHidden);
+    if (mSceneNode) show(isNodeVisible());
 }
 
 void SceneObjectNode::cleanup() {

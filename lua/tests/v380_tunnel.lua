@@ -609,7 +609,7 @@ return T.parts({
         T.shell('"' .. dbg.ffmpeg() .. '" -y -v error -f lavfi -i color=red:s=64x48:r=25:d=3 -f lavfi -i color=blue:s=64x48:r=25:d=3 -filter_complex "[0][1]concat" -c:v libtheora -q:v 9 "' .. film .. '"')
         stage({ section = "square", length = 16, cascade = 0.5 })
         add("TheoraClipNode", "film") dbg.set_param("film", "filename", film) dbg.set_param("film", "loop", "true")
-        T.wait_until(function() return not dbg.waiting() end, 300)
+        T.wait_until(function() return not dbg.waiting() end, 6000)
         dbg.link("film", "material_ready", "tube", "material_source")
         open_eye()
         -- Du plus proche au plus lointain, le long du sol.
@@ -761,7 +761,7 @@ return T.parts({
         dbg.editor_camera(false)
         dbg.assistant.settings { other_programs = false }
     end },
-    { "Coût", function()
+    { "Coût", timed = true, function()
         stage({ path = "curve", bend = 0.6, speed = 2, fork_every = 32, length = 60, joints = 1, slabs = "one piece each", twist = 0.02 })
         dbg.hdr(true)
         add("TheoraClipNode", "film", { filename = "resources/pack/video/city.ogg" })

@@ -209,7 +209,8 @@ Outcome findCommand(const Desk& desk, const json& args) {
     desk.app.listCommands(commands);
     for (const auto& command : commands) {
         // Les projets récents et les panneaux ont déjà leur ligne.
-        if (command.label.starts_with("Toggle ") || command.label.starts_with("Open ") || command.label.starts_with("Play ") || command.label.starts_with("New from ")) continue;
+        static const std::set<std::string> kElsewhere = {"Show", "Recent project", "Template", "Demo"};
+        if (kElsewhere.contains(command.detail) || command.label.starts_with("Toggle ")) continue;
         const auto shown = command.text();
         add(matchOf(text, command.label + '\n' + shown, language.searchableEverywhere({command.label, command.detail})),
             "- command \"" + command.label + "\"" + (shown == command.label ? "" : ", \"" + shown + "\" on screen") + (command.detail.empty() ? "" : ", " + std::string(trKeys(command.detail.c_str()))) +
@@ -254,14 +255,6 @@ std::string panelNamed(StudioApp& app, const std::string& asked) {
     throw std::invalid_argument(unknownName("No panel is called", asked, names));
 }
 
-/// Le titre de la fenêtre d'un panneau, qui en est l'identité.
-std::string windowOf(const std::string& panel) {
-    static const std::map<std::string, std::string> kTitles = {{"Preset Browser", "Presets"}, {"Learn Panel", "Learn Bindings"}, {"Gamepad", "Gamepad##gp_panel"}, {"Plugin Errors", "Plugin Errors##pmgr_err"},
-        {"Plugin Manager", "Plugin Manager##v35"}, {"Community Browser", "Community Browser##v35"}, {"About", "About BBFx Studio"}, {"Shortcuts", "Keyboard Shortcuts"}};
-    const auto it = kTitles.find(panel);
-    return it == kTitles.end() ? panel : it->second;
-}
-
 /// Un panneau ne se voit pas en mode Performance, qui prend toute la fenêtre.
 void needsDesign(const StudioApp& app) {
     if (app.isPerformanceMode()) throw std::invalid_argument("BBFx is in Performance mode, where panels are hidden: ask the user to press F5 first.");
@@ -274,20 +267,20 @@ Outcome open(const Desk& desk, const json& args) {
         if (const auto mark = page.find('#'); mark != std::string::npos) section = page.substr(mark + 1), page.resize(mark);
         needsDesign(desk.app);
         if (!desk.app.getDocumentationPanel().show(page, section)) throw std::invalid_argument("No page is called \"" + page + "\": doc_read \"index\" lists them.");
-        desk.app.showPanel("Documentation", true);
+        desk.app.bringForward("Documentation");
         return Reply::done("The page \"" + page + "\" is open on screen.", trWith("opened the page {}", page));
     }
     needsDesign(desk.app);
     if (args.contains("node")) {
         const auto& node = nodeNamed(args["node"]);
-        desk.app.showPanel("Node Editor", true);
+        desk.app.bringForward("Node Editor");
         desk.app.showSelection(node.getName(), nullptr);
         desk.app.getNodeEditorPanel()->showNodes({node.getName()});
         return Reply::done("\"" + node.getName() + "\" is selected and shown in the graph; its settings are in the Inspector.", trWith("showed {}", shownNode(node)));
     }
     const auto panel = panelNamed(desk.app, args["panel"]);
     desk.app.showPanel(panel, true);
-    if (panel != "Gallery") desk.tools.pointer().show(windowOf(panel), "");
+    if (panel != "Gallery") desk.tools.pointer().show(StudioApp::windowOf(panel), "");
     return Reply::done("The panel \"" + panel + "\"" + (panel == tr(panel) ? "" : std::string(", \"") + tr(panel) + "\" on screen,") + " is open.", trWith("opened the panel {}", tr(panel)));
 }
 
@@ -300,9 +293,9 @@ Outcome showMe(const Desk& desk, const json& args) {
     std::vector<std::string> ids;
     // Dans l'Inspecteur, un réglage a souvent son texte à côté de sa case, et son nom technique dans son identité.
     if (panel == "Inspector")
-        for (const char* start : {"##ps_", "##in_", "##n_", "##enum_"}) ids.push_back(start + label);
+        for (const char* start : {"##ps_", "##in_", "##n_"}) ids.push_back(start + label);
     auto& pointer = desk.tools.pointer();
-    pointer.show(windowOf(panel), label, std::move(ids));
+    pointer.show(StudioApp::windowOf(panel), label, std::move(ids));
     return Later([&pointer, panel, label]() -> std::optional<Reply> {
         if (pointer.state() == Pointer::State::Searching) return std::nullopt;
         if (pointer.state() == Pointer::State::Found)

@@ -1,4 +1,5 @@
 #include "plugin/PluginErrorLog.h"
+#include "../core/Language.h"
 
 namespace bbfx {
 
@@ -59,9 +60,9 @@ size_t PluginErrorLog::totalCount() const {
 
 const char* PluginErrorLog::severityName(Severity s) {
     switch (s) {
-        case Severity::Info:    return "Info";
-        case Severity::Warning: return "Warning";
-        case Severity::Error:   return "Error";
+        case Severity::Info:    return trLater("Info");
+        case Severity::Warning: return trLater("Warning");
+        case Severity::Error:   return trLater("Error");
     }
     return "?";
 }

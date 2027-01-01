@@ -22,13 +22,16 @@ public:
     void fit(uint32_t width, uint32_t height);
     /// Texture où écrire la passe suivante.
     OwnedTexture& next();
-    const Ogre::TexturePtr& previous() const { return mPrevious.get(); }
-    /// Garde l'image pour les traînées de la suivante ; vide, elles repartent de noir.
+    /// L'image d'avant ; vide quand rien n'est gardé.
+    Ogre::TexturePtr previous() const { return mHeld ? mPrevious.get() : Ogre::TexturePtr{}; }
+    /// Garde l'image pour les traînées de la suivante ; vide, elles repartent de l'image reçue.
     void remember(const Ogre::TexturePtr& image);
     /// Ce qu'un effet a donné à l'image d'avant. La première fois, l'image qu'il reçoit.
     OwnedTexture& own(const std::string& effect, const Ogre::TexturePtr& received);
     /// Oublie l'image propre à chaque effet.
     void forgetOwn();
+    /// Oublie l'image des effets qui ne sont plus allumés : la reprendre au rallumage montrerait un vieux moment.
+    void keepOnly(const std::vector<PostProcessEffect>& effects);
     void release();
 
 private:
@@ -37,6 +40,7 @@ private:
     std::map<std::string, OwnedTexture> mOwn;       // par effet
     uint32_t mWidth = 0, mHeight = 0;
     bool mToPing = true;
+    bool mHeld = false;         // `mPrevious` est bien l'image d'avant
 };
 
 /// Distance des points d'une image, telle que la carte la garde, et les bornes de la caméra qui l'a prise.
@@ -114,8 +118,8 @@ public:
     static std::map<std::string, float> settings(const std::string& materialName);
 
     /// Fait avancer les effets animés (grain, vieille télévision…) de la durée d'une image.
-    void advance(float dt) { mTime += dt; mFrames = dt * 60.0f; }
-    void startAt(float seconds) { mTime = seconds; }
+    void advance(float dt);
+    void startAt(float seconds);
 
 private:
     OwnedTexture mHeldTex;                  // image gardée, pour un fondu enchaîné

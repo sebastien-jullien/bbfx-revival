@@ -1,7 +1,7 @@
 -- Un banc de lumière qui tourne sur lui-même.
 local st, stage = require("show").stage("Deep Shoal", { about = "Three hundred thousand lights swim like a shoal", colors = { "ocean", "aurora", "ember", "violet" } })
 stage:add("EnvironmentNode", "deep", { surroundings = "studio_rim", strength = 0.2, ambient = { 0, 0.002, 0.004 }, floor = "Black Mirror", floor_height = -70, floor_size = 520, floor_mirror = 0.7 })
-stage:add("FogNode", "water", { fog_type = "exp2", density = 0.0014 })
+stage:add("FogNode", "water", { fog_type = "exp", density = 0.0014 })
 stage:add("GpuParticleNode", "shoal", { count = 300000, birth = "sphere", birth_size = 100, life = 6, speed = 2, flow_size = 58, flow_speed = 0.35, swirl = 18, pull = 10, drag = 0.7, grain = 0.15, trail = 0.04, look = "light", color_by = "speed", glow = 0.8, blow_force = 90 })
 stage:add("RibbonNode", "wake", { path = "orbit", count = 16, size = 150, spread = 0.5, length = 6, width = 0.5, taper = 0.8, glow = 1.1, opacity = 0.6 })
 stage:camera(230, 90, 44, 4, { look = { 0, 0, 0 } })

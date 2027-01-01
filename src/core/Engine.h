@@ -77,6 +77,10 @@ public:
     /// techniques par un changement de brume ou de lampes y est aussi remise en état.
     static void watchDrawing(Ogre::SceneManager& scene);
 
+    /// Repères de l'éditeur (grille, poignées, contour de sélection) : les objets concernés portent ce seul bit de
+    /// visibilité. Seule la vue du Studio les montre.
+    static constexpr unsigned kEditorAids = 1u << 31;
+
 protected:
     /// Le même geste par le CompositorManager d'OGRE, sur ce qui se dessine là.
     static bool setCompositor(Ogre::RenderTarget* target, const std::string& name, bool on);

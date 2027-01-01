@@ -38,6 +38,8 @@ public:
     std::string getInputDeviceName(int id) const;
     /// Numéro d'un appareil, réservé dès maintenant s'il n'a jamais été vu.
     int getInputDeviceId(const std::string& name);
+    /// Numéro d'une sortie ; -1 si elle n'a jamais été branchée depuis le lancement.
+    int getOutputDeviceId(const std::string& name) const;
 
     /// Une entrée ouverte l'est de nouveau à chaque retour de l'appareil.
     bool openInput(int id);
@@ -52,6 +54,10 @@ public:
     const std::vector<MidiMessage>& messages() const { return mMessages; }
     /// Reçoit un message comme s'il venait d'un appareil.
     void injectMessage(const MidiMessage& message);
+    /// Pendant un export, ce qui vient de la salle n'entre pas dans le film. Notes tenues et boutons restent suivis.
+    void setDeaf(bool deaf) { if (mDeaf && !deaf) ++mSilences; mDeaf = deaf; }
+    /// Combien de fois l'écoute a repris : un nœud qui a manqué des messages relit l'état des notes et des boutons.
+    unsigned getSilences() const { return mSilences; }
     /// Écrit chaque message reçu dans le journal.
     void setMonitor(bool on) { mMonitor = on; }
 
@@ -59,12 +65,14 @@ public:
     /// Envoie un message ; la sortie s'ouvre au premier.
     void sendMessage(int outputId, uint8_t status, uint8_t data1, uint8_t data2);
 
-    // ── Dernier état reçu, canaux 1 à 16 ────────────────────────────────
+    // ── Dernier état reçu, canaux 1 à 16 ; 0 : tous ─────────────────────
     /// Dernière valeur d'un contrôle, de 0 à 1 ; 0 s'il n'a jamais bougé.
     float getLastCCValue(int channel, int cc) const;
     bool isNoteDown(int channel, int note) const { return getNoteVelocity(channel, note) > 0.0f; }
     /// Force de la note tenue, de 0 à 1 ; 0 si elle est relâchée.
     float getNoteVelocity(int channel, int note) const;
+    /// Dit si l'horloge reçue est en lecture : dernier départ ou arrêt entendu.
+    bool isPlaying() const { std::lock_guard<std::mutex> lock(mMutex); return mPlaying; }
 
 private:
     struct Device {
@@ -76,6 +84,7 @@ private:
     struct Input : Device {
         std::shared_ptr<void> opened;
         bool wanted = false;            // à ouvrir dès qu'il est là
+        std::chrono::steady_clock::time_point next{};   // refusé, souvent déjà pris par un autre programme : on redemande
     };
     struct Output : Device {
         std::shared_ptr<MidiDriver::Output> opened;
@@ -84,6 +93,10 @@ private:
     struct Note {
         float velocity = 0.0f;
         int device = -1;
+    };
+    struct Control {
+        float value = 0.0f;
+        unsigned long when = 0;         // rang du message ; 0 : jamais bougé
     };
 
     template <class D> static std::vector<std::string> present(const std::vector<D>& devices) {
@@ -104,13 +117,17 @@ private:
     std::vector<Output> mOutputs;
     bool mOpenNew = false;
     bool mMonitor = false;
+    bool mDeaf = false;
+    unsigned mSilences = 0;
     std::chrono::steady_clock::time_point mNextScan;
     std::vector<MidiMessage> mMessages;
 
     mutable std::mutex mMutex;          // ce que partage le fil du pilote
     std::vector<MidiMessage> mReceived;
-    std::vector<float> mControls;       // 16 canaux × 128
+    std::vector<Control> mControls;     // 16 canaux × 128
     std::vector<Note> mNotes;           // 16 canaux × 128
+    unsigned long mControlCount = 0;
+    bool mPlaying = false;
 
     static MidiDeviceManager* sInstance;
 };

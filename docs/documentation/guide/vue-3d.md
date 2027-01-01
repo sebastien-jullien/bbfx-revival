@@ -15,7 +15,7 @@ La **Vue 3D** montre la scène. Le public verra la même image, sans la grille n
 | **Clic droit maintenu** | Vole dans la scène : la souris regarde, **Z Q S D** avancent (W A S D sur un clavier QWERTY), **E** monte, **C** descend. La molette change la vitesse. |
 | Clic droit maintenu + **Ctrl** | Tourne autour de l'objet placé au centre de l'image. |
 | **F** | Cadre l'objet choisi. |
-| **Home** | Revient à la vue de départ. |
+| **Début** | Revient à la vue de départ. |
 | **1**, **3**, **7** du pavé numérique | Vue de face, de droite, de dessus. Avec Ctrl : le côté opposé. |
 
 Ces gestes déplacent la caméra de travail. Quand la scène a des [plans de caméra](cameras.md#les-plans), un bouton en haut de la vue dit qui tient la caméra : **Plan :** suivi du nom du plan, ou **Caméra libre** quand c'est toi. Bouger la vue te la donne ; un clic sur le bouton la rend au show.
@@ -47,7 +47,7 @@ Un clic droit bref, sans bouger la souris :
 | Tourner | **E:Tourner** | E |
 | Agrandir | **T:Taille** | T |
 
-Attrape ensuite une flèche, un cercle ou un petit carré. X est en rouge, Y en vert, Z en bleu : les trois traits en bas à gauche de la vue rappellent où ils sont. Pour tourner, attrape un cercle : l'objet suit la souris le long de ce cercle. Pour agrandir, glisse un petit carré vers la droite ; vers la gauche, il rétrécit. Le cube du centre change les trois tailles à la fois.
+Attrape ensuite une flèche, un cercle ou un petit carré. **Échap** pendant le geste remet l'objet à sa place. X est en rouge, Y en vert, Z en bleu : les trois traits en bas à gauche de la vue rappellent où ils sont. Pour tourner, attrape un cercle : l'objet suit la souris le long de ce cercle. Pour agrandir, glisse un petit carré vers la droite ; vers la gauche, il rétrécit. Le cube du centre change les trois tailles à la fois.
 
 ![L'outil de rotation.](../images/viewport_tourner.webp)
 *L'outil de rotation.*

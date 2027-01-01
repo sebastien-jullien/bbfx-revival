@@ -18,8 +18,6 @@ local show = require("show").new("Régie", {
     look = { exposure = 1.1, bloom = 0.5, bloom_radius = 0.72, grade = "neutre", vignette = 0.35, grain = 0.1, occlusion = 0.7, contrast = 1.08 },
 })
 
-show:add("MusicNode", "music", {})
-
 local SCENES = {
     { "night_city", "Night City", 0.55 }, { "crystal_cave", "Crystal Cave", 0.75 }, { "gold_rain", "Gold Rain", 0.12 }, { "laser_nave", "Laser Nave", 0.33 },
     { "black_sun", "Black Sun", 0.05 }, { "liquid_chrome", "Liquid Chrome", 0.6 }, { "video_temple", "Video Temple", 0.85 }, { "mandala_machine", "Mandala Machine", 0.92 },
@@ -33,7 +31,7 @@ for i, line in ipairs(SCENES) do
 end
 show:pads(pads)
 show:try("In Performance mode, press 1 to 8: every scene waits for the next bar to come in.", stages.night_city, stages.crystal_cave)
-show:try("Drop your own track on the window: the eight scenes follow it, no setting needed.", "music")
+show:try("Drop your own track on the window: the eight scenes follow it, no setting needed.", stages.night_city)
 show:try("Left and Right choose a control, Up and Down push it. Start with Surprise, on the snare.", "black_sun/controls")
 
 if not bbfx.unattended then

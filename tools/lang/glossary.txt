@@ -44,7 +44,7 @@ ribbon | ruban |
 glow | halo / lueur | « halo » : ce qui déborde à l'image ; « lueur » : la lumière qu'une matière émet
 bloom | halo |
 grain | = |
-look | = / apparen / regard / cherch | le ton de l'image : ambiance, courbe, grain
+look | = / apparen / regard / cherch / état | le ton de l'image : ambiance, courbe, grain ; pour les appareils de scène, un « état lumineux »
 mood | ambiance |
 exposure | exposition |
 blur | flou |
@@ -109,6 +109,44 @@ universe | univers |
 channel | canal / canaux |
 monitor | écran |
 
+[La lumière de scène]
+# Mots des éclairagistes. « Projecteur » reste au vidéoprojecteur ; une lampe de scène est un « appareil ».
+fixture | appareil |
+lamp | appareil / lampe | « appareil » dans le panneau Lumières ; « lampe » pour la rampe de lampes et une lumière simple
+moving head | lyre | une tête motorisée qui tourne dans les deux sens ; ses trois genres se disent « lyre beam », « lyre spot » et « lyre wash »
+profile spot | découpe | un projecteur au bord net, avec des couteaux
+wash | = | une lumière large et douce
+truss | pont / structure | « Structure » : le nœud ; « pont » : la poutre en treillis
+dimmer | intensité / gradateur | « Intensité » pour le réglage ; « gradateur » pour le canal
+strobe | stroboscope / éclat | « éclat » : un seul coup de lumière
+flash | éclat / flash / plein feu | « Plein feu » : le bouton du pupitre qui met tous les appareils au maximum tant qu'il est tenu
+gobo | = | une découpe dans le faisceau, qui projette un dessin
+prism | prisme |
+frost | diffuseur / dépoli / givre | rend le bord du faisceau doux
+iris | = |
+afterglow | rémanence | le temps que met une lampe à s'éteindre
+base plate | embase | la plaque d'acier sous un mât de structure
+zoom | = / ouverture | l'angle du faisceau
+beam | faisceau / rayon / lyre beam | « lyre beam » : la lyre au faisceau très étroit
+blackout | noir | toutes les lampes à zéro
+master | général / toutes les sorties / envoyée | « Général » : le curseur du pupitre qui baisse tous les appareils
+freeze | fige | les vrais appareils gardent leur dernière valeur
+locate | repér | allumer un appareil à fond pour le trouver
+blinder | = | une lampe tournée vers le public
+patch | = / adress | donner une adresse à chaque appareil ; « feuille de patch » : le tableau des adresses
+unpatched | sans adresse |
+light look | état lumineux / état | l'état enregistré de tous les appareils : on l'enregistre, puis on le rappelle ; « look » seul reste le ton de l'image
+light pattern | motif de lumière / motif |
+chase | course / chenillard |
+rig | installation / appareils / parc | l'ensemble des appareils d'un projet
+Art-Net node | boîtier | ce qui reçoit l'Art-Net et sort du DMX
+box | boîtier |
+desk | console / pupitre / panneau Lumières | « console » : une table de lumière qui envoie à BBFx ; « pupitre » : les commandes en haut du panneau Lumières
+light desk | pupitre / panneau Lumières |
+cell | cellule | une partie d'un appareil qui a sa propre lumière
+sACN | = |
+RDM | = |
+
 [Le reste]
 plugin | = |
 undo | annul / historique |
@@ -142,6 +180,20 @@ scale | taille / échelle | « taille » pour un objet
 = Subgraph as Plugin...
 = Scene Preset Plugin...
 = Output Template Plugin...
-= Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: wait:
+= Types: scene: section: chord: enable: disable: preset: reset: compositor: set_param: look: blackout freeze flash wait:
 = Checking, this takes a few seconds...
 = no build() function and no nodes list
+= Art-Net node: {}, universe {}
+= Strobe light
+= Open Fixture Library (MIT), by {}
+= Profile spot
+= Lamps
+= Lamps on
+= Lamps off
+= Fast flashes can trigger epileptic seizures, even in people who never had one.
+= The flash limit is off: fast flashes can trigger epileptic seizures.
+= How long the lamps take from one look to the next
+= This is not an address. It looks like 192.168.1.20
+= Frames sent each second: up to 40 while the lamps change, 1 when they do not. No box says whether it received them
+= Box universe
+= Nothing goes to the lamps

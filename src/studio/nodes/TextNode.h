@@ -12,7 +12,9 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace Ogre { class SceneManager; class SceneNode; }
@@ -28,6 +30,8 @@ public:
     ~TextNode() override;
     void update() override;
     void restartAt(double seconds) override;
+    void holdCount() override { if (!mHeld) mHeld = mByHand; }
+    void giveCountBack() override { if (mHeld) mByHand = *std::exchange(mHeld, std::nullopt); }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -79,7 +83,8 @@ private:
     long long mCount = 0, mByHand = 0, mDrawnTo = 0;
     std::size_t mDrawnWord = 0;
     double mSince = 0.0;                        // battement où ce mot est arrivé
-    bool mAsked = false;
+    bool mAsked = false, mFresh = true;         // `next` appuyé ; liste de mots nouvelle
+    std::optional<long long> mHeld;             // mots passés à la main en direct, pendant un export
 
     std::string mName, mPainted;                // nom public de l'image, et ce qu'elle montre
     OwnedTexture mTexture;

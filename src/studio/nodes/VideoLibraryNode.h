@@ -5,6 +5,7 @@
 #include "../../core/ParamSpec.h"
 #include "../../video/ClipOpening.h"
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -14,7 +15,7 @@ namespace bbfx {
 /// BBFx 2006 banque vidéo pattern (8 clips test1..test8, cf. setFanions.materials.lua).
 ///
 /// Inputs (DAG):
-///   - dt, index (int-as-float), next, prev, goto_index, play, pause, stop, seek (0..1)
+///   - dt, index (int-as-float), next, prev, goto_index, play, pause, stop, seek (seconds)
 /// Outputs (DAG):
 ///   - material_ready, time, progress, current_index, duration, is_playing
 ///
@@ -33,6 +34,8 @@ public:
 
     void update() override;
     void restartAt(double seconds) override;
+    void holdCount() override;
+    void giveCountBack() override;
     void cleanup() override;
     std::string getTypeName() const override { return "VideoLibraryNode"; }
 
@@ -50,12 +53,16 @@ private:
         std::unique_ptr<TheoraClip> clip;
         ClipOpening opening;
         bool loaded = false;
+        std::string error;           // pourquoi elle n'a pas pu s'ouvrir
     };
 
     ParamSpec mSpec;
     std::vector<ClipEntry> mClips;
     std::unique_ptr<TheoraClip> mLeaving;   ///< vidéo d'avant, montrée jusqu'à ce que la nouvelle soit ouverte
+    std::size_t mLeavingPlace = 0;          ///< place qu'elle occupait
     int  mCurrentIndex = 0;
+    struct Held { int index; bool playing; };
+    std::optional<Held> mHeld;              ///< vidéo du direct, pendant un export
     bool mStartOnArrival = false;           ///< une vidéo choisie pendant son ouverture part dès qu'elle est là
     PlayMode mPlayMode = PlayMode::Loop;
     bool mBpmSync = false;

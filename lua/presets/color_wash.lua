@@ -1,0 +1,16 @@
+-- Un bain de couleur qui passe d'un bord à l'autre : lyres larges au pont, projecteurs au sol, deux faces de la salle.
+local fx = require("show").new("Color Wash", { about = "Soft floods of light over the whole stage; one color slowly washes over the other, from side to side" })
+fx:knobs { { "Power", 0.6 }, { "Speed", 0.4 }, { "Kick", 0.5 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.35, snare_fall = 0.35 })
+fx:add("TrussNode", "bridge", { shape = "bridge", section = "triangle", roll = 180, length = 9, finish = "black", position = { 0, 71.7, -64 } })
+fx:add("LightPatternNode", "tide", { pattern = "fill", fill_by = "shutter", direction = "width", colors = "pass", tail = 1.2 })
+fx:add("FixtureNode", "back", { profile = "bbfx/wash-head", count = 8, layout = "line", facing = "down", position = { 0, 68, -64 }, spacing = 1.1, zoom = 0.45, tilt = 34, air = 3 })
+fx:add("FixtureNode", "ground", { profile = "bbfx/par-led", count = 10, layout = "line", facing = "up", position = { 0, -23.6, -90 }, spacing = 0.95, zoom = 0, air = 4 })
+fx:add("FixtureNode", "front", { profile = "bbfx/wash-head", count = 2, layout = "line", facing = "down", position = { 0, 60, 100 }, spacing = 9, zoom = 0.5, tilt = -58, fan = -70, air = 0 })
+fx:link("tide.light", "back.light", "ground.light", "front.light")
+fx:swell("controls.power", "back.dimmer", 0.75, 0, "music.kick", "controls.kick", 0.7)
+fx:swell("controls.power", "ground.dimmer", 0.75, 0, "music.snare", "controls.kick", 0.7)
+fx:drive("controls.power", "front.dimmer")
+fx:drive("controls.speed", "tide.speed", 0.25)
+fx:colors({ "candy", "copper", "sunset", "ocean" }, { main = { "tide.color" }, accent = { "tide.second" } })
+return fx:pack("Light", { "light", "wash", "color", "flood", "mood" })

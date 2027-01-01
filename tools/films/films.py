@@ -11,7 +11,7 @@ import argparse, os, subprocess, sys
 
 from annonce import trailer
 
-SHOWS = ["ignition", "cathedrale", "neon", "xray", "nuee", "organique", "regie", "facade", "vertige", "encre"]
+SHOWS = ["ignition", "cathedrale", "neon", "xray", "nuee", "organique", "regie", "facade", "vertige", "encre", "lumiere"]
 SIZE, FPS = "1920x1080", 60
 
 

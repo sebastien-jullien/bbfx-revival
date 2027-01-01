@@ -129,10 +129,13 @@ void RibbonNode::update() {
 
     // Qui suivre ?
     std::vector<Ogre::Vector3> heads;
+    bool awaited = false;           // des grains reliés, dont les places ne sont pas encore relevées
     if (auto* animator = Animator::instance())
         for (auto* source : animator->getSourceNodes(getInputs().at("follow"))) {
-            if (auto* particles = dynamic_cast<GpuParticleNode*>(source)) heads = particles->follow(mRibbons);
-            else if (source)
+            if (auto* particles = dynamic_cast<GpuParticleNode*>(source)) {
+                heads = particles->follow(mRibbons);
+                awaited = heads.empty();
+            } else if (source)
                 if (const auto place = placeOf(*source)) {
                     const auto* object = dynamic_cast<const SceneObjectNode*>(source);
                     const auto facing = object && object->getSceneNode() ? object->getSceneNode()->_getDerivedOrientation() : Ogre::Quaternion::IDENTITY;
@@ -145,6 +148,11 @@ void RibbonNode::update() {
             if (!heads.empty()) break;
         }
     const bool following = !heads.empty();
+    if (!following && awaited) {    // sans cela, il montrerait une image de son propre tracé
+        mTrails.clear();
+        show(false);
+        return;
+    }
     if (following) {
         mTrails.resize(mRibbons);
         mClock += dt;
@@ -163,17 +171,19 @@ void RibbonNode::update() {
 
     const auto& path = mSpec.getParam("path")->stringVal;
     const float speed = v("speed");
-    const double base = std::fmod(mPace.at(beat, speed), 4096.0);
+    const double base = std::fmod(mPace.at(beat, speed), 4000.0);
     Ogre::Vector3 low(1e9f), high(-1e9f);
     std::vector<Ogre::Vector3> line(kPoints);
     for (int r = 0; r < mRibbons; ++r) {
         const float place = mRibbons > 1 ? static_cast<float>(r) / mRibbons : 0.0f;
+        std::deque<Point>::const_iterator older;
+        if (following) older = mTrails[r].cbegin();
         for (int k = 0; k < kPoints; ++k) {
             const float back = static_cast<float>(k) / (kPoints - 1);
             if (following) {
                 const auto& trail = mTrails[r];
                 const double when = mClock - back * length / std::max(beatsPerSecond, 0.1);
-                const auto older = std::find_if(trail.begin(), trail.end(), [when](const Point& p) { return p.when <= when; });
+                while (older != trail.end() && older->when > when) ++older;     // les temps demandés ne font que reculer
                 if (older == trail.end()) line[k] = trail.back().at;
                 else if (older == trail.begin()) line[k] = trail.front().at;
                 else {

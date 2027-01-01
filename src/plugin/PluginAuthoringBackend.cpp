@@ -8,6 +8,7 @@
 #include <regex>
 
 #include "PluginManager.h"
+#include "PluginSandboxApi.h"
 #include "PluginValidator.h"
 #include "../bindings/LuaJson.h"
 
@@ -58,34 +59,23 @@ bool PluginAuthoringBackend::isValidId(const std::string& id) {
 std::vector<std::string> PluginAuthoringBackend::detectPermissions(
     const std::string& luaSource)
 {
-    static const std::pair<const char*, const char*> kMap[] = {
-        {"bbfx.midi",         "midi"},
-        {"bbfx.osc",          "osc"},
-        {"bbfx.artnet",       "artnet"},
-        {"bbfx.textureShare", "texture-share"},
-        {"bbfx.gamepad",      "gamepad"},
-        {"bbfx.joystick",     "gamepad"},
-        {"bbfx.http",         "network"},
-        {"bbfx.websocket",    "network"},
-        {"bbfx.fs",           "fs"},
-        {"bbfx.ui",           "ui"},
-        {"bbfx.scene",        "scene"},
-        {"bbfx.output",       "scene"},
-        {"bbfx.renderTexture", "scene"},
-        {"bbfx.assets",       "network"},
-        {"frameBuffer.saveToFile", "fs"},
-        {"bbfx.models",       "models"},
-        {"bbfx.audio",        "audio"},
-    };
     std::vector<std::string> out;
-    for (auto& kv : kMap) {
-        if (luaSource.find(kv.first) != std::string::npos) {
-            // Avoid duplicates (e.g. gamepad + joystick both map to "gamepad").
-            if (std::find(out.begin(), out.end(), kv.second) == out.end()) {
-                out.emplace_back(kv.second);
-            }
+    const auto need = [&](PluginPermission permission) {
+        const std::string name = toString(permission);
+        if (std::find(out.begin(), out.end(), name) == out.end()) out.push_back(name);
+    };
+    /// Le nom entier : « bbfx.scene » n'est pas dans « bbfx.scenery ».
+    const auto uses = [&](const std::string& name) {
+        for (auto at = luaSource.find(name); at != std::string::npos; at = luaSource.find(name, at + 1)) {
+            const auto end = at + name.size();
+            if (end == luaSource.size() || (!std::isalnum(static_cast<unsigned char>(luaSource[end])) && luaSource[end] != '_')) return true;
         }
-    }
+        return false;
+    };
+    for (const auto& [space, permission] : spacesForPlugins())
+        if (permission != PluginPermission::UNKNOWN && uses("bbfx." + space)) need(permission);
+    // Écrire un fichier demande un droit de plus (`confineWriter`, PluginSandboxApi.cpp).
+    if (uses("frameBuffer.saveToFile") || uses("gamepadMapping.saveFile")) need(PluginPermission::FS);
     return out;
 }
 
@@ -186,8 +176,7 @@ fs::path PluginAuthoringBackend::writeForUser(const Metadata& meta, const std::s
     auto& manager = PluginManager::instance();
     const auto dir = writePlugin(manager.getUserPluginsDir(), meta, init, extraFiles, error);
     if (dir.empty()) return dir;
-    const auto* known = manager.getPlugin(meta.id);
-    if (known && known->state == PluginState::ENABLED) manager.reload(meta.id);
+    if (manager.getPlugin(meta.id)) manager.reload(meta.id);      // éteint, ses droits et ses besoins se relisent aussi
     manager.scanDirectories();
     return dir;
 }

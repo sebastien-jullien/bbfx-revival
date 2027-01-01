@@ -4,6 +4,7 @@
 #include <map>
 #include <vector>
 #include <functional>
+#include <imgui.h>
 #include <sol/forward.hpp>
 #include "../commands/EditCommands.h"  // M11 — ParamValueSnapshot
 
@@ -20,8 +21,14 @@ public:
     explicit InspectorPanel(sol::state& lua);
 
     void render();
-    void setSelectedNode(const std::string& name) { mSelectedNode = name; }
-    void setSelectedNodes(const std::set<std::string>& names) { mSelectedNodes = names; }
+    void setSelectedNode(const std::string& name) { if (name != mSelectedNode) closeEdit(); mSelectedNode = name; }
+    void setSelectedNodes(const std::set<std::string>& names) { if (names != mSelectedNodes) closeEdit(); mSelectedNodes = names; }
+    /// Termine l'édition en cours : une commande pour ce qui a changé, l'image essayée rendue. À appeler
+    /// quand ses champs ne seront plus dessinés.
+    void closeEdit();
+    /// Un nœud change de nom ou s'en va : ce qui est en cours le suit.
+    void renameNode(const std::string& from, const std::string& to);
+    void forgetNode(const std::string& name);
 
     /// Callback for "Add to Timeline" context menu on float params
     using AddToTimelineCb = std::function<void(const std::string& nodeName,
@@ -40,7 +47,6 @@ private:
     void renderOwnControls();
     void renderShot(class ShotNode& shot);
     void renderFloatPorts();
-    void renderEnumPorts();
     void renderLuaEditor();
     /// Menu du clic droit sur le dernier élément dessiné : piste de la timeline et commande MIDI.
     void portMenu(const class AnimationNode& node, const std::string& port, float lowest, float highest);
@@ -55,18 +61,28 @@ private:
     std::string mLuaSourceNode;    // nœud auquel il appartient
     bool mLuaModified = false;
     std::string mLuaError;
+    std::map<std::string, std::string> mLuaDrafts;      // code écrit, pas encore appliqué, des autres nœuds
 
-    struct CoalescingState {
-        bool active = false;
-        std::string nodeName, portName;
-        float oldValue = 0.0f;
+    /// Champ en cours d'édition, et sa valeur d'avant. `node` vide : aucun.
+    struct Edit {
+        ImGuiID item = 0;
+        std::string node, name;
+        bool setting = false;           ///< un réglage ; sinon une entrée
+        ParamValueSnapshot from;        ///< d'un réglage
+        float value = 0.0f;             ///< d'une entrée
     };
-    CoalescingState mCoalescing;
-
-    // M11 — édition undoable des params ParamSpec : on capture la valeur en début
-    // d'édition (pré-mutation du frame) et on pousse une EditParamCommand à la fin.
-    ParamValueSnapshot mParamEditOld;
-    bool mParamEditing = false;
+    Edit mEdit;
+    /// Chemin en cours de saisie : le fichier n'est ouvert qu'une fois ce chemin entier.
+    struct Typed { std::string node, param, text; };
+    Typed mTyped;
+    /// Image essayée au survol, dans le choix ouvert d'un réglage. `shown` vide : aucune.
+    struct Preview { std::string node, param, original, shown; };
+    Preview mPreview;
+    void endPreview();
+    /// Réglage commun de plusieurs nœuds : leur valeur au début du geste.
+    struct Batch { std::string port; std::map<std::string, float> before; };
+    Batch mBatch;
+    void keepBatch();
     AddToTimelineCb mAddToTimelineCb;
     RecordValueCb mRecordValueCb;
     bool mIsRecording = false;
@@ -75,21 +91,14 @@ private:
     // Asset pickers (v3.2.4)
     class TextureThumbnailCache* mThumbCache = nullptr;
     char mPickerSearch[128] = {};
-    std::string mPreviewOriginalTexture;
-    bool mPreviewActive = false;
-    std::string mPreviewCurrentTexture;
-
-    // FX Stack order per SceneObjectNode (v3.2.5)
-    std::map<std::string, std::vector<std::string>> mFxStackOrder;
-    void syncFxOrder(const std::string& soNode, std::vector<std::string>& fxNodes);
 
 public:
     void setThumbCache(class TextureThumbnailCache* cache) { mThumbCache = cache; }
-    auto& getFxStackOrder() { return mFxStackOrder; }
     std::function<void(const std::string&)> mDeleteFn;
     std::function<std::string(const char*)> mChooseFileFn;
     void fileField(const std::string& id, const ParamDef& param, const std::string& tip);
-    std::string mTypedFile, mTypedFileId;   // chemin en cours de saisie, et son champ
+    void typedText(const std::string& id, const ParamDef& param);
+    void giveText(const ParamDef& param, const std::string& text);
 };
 
 } // namespace bbfx

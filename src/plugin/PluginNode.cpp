@@ -1,11 +1,14 @@
 #include "plugin/PluginNode.h"
 #include "../core/Language.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <stdexcept>
 #include <utility>
 
 #include "plugin/PluginErrorLog.h"
+#include "core/LuaAnimationNode.h"
 
 namespace bbfx {
 
@@ -27,34 +30,88 @@ std::shared_ptr<PluginNodeType> PluginNode::type(const std::string& typeName) {
     return entry;
 }
 
+PluginNode& PluginNodeHandle::node() const {
+    for (auto* one : type->nodes)
+        if (one->number() == number) return *one;
+    throw std::runtime_error("this node no longer exists");
+}
+
+AnimationPort& PluginPortHandle::port() const {
+    auto& node = owner.node();
+    const auto& ports = output ? node.getOutputs() : node.getInputs();
+    if (const auto it = ports.find(name); it != ports.end()) return *it->second;
+    throw std::runtime_error("'" + name + "' no longer exists on " + node.getName());
+}
+
+/// L'objet relié, tel qu'un plugin le voit : il redemande à chaque appel le nœud de scène du moment. Ce qui rend ou prend
+/// un autre objet du moteur (parent, enfants, attaches) n'y est pas.
+static constexpr const char* kTarget = R"lua(
+    local find = ...
+    local error, places = error, setmetatable({}, { __mode = 'k' })
+    local class = { __index = {}, __metatable = false }
+    for _, name in ipairs({ 'getName', 'setPosition', 'getPosition', 'setOrientation', 'getOrientation', 'setScale', 'getScale',
+                            'translate', 'yaw', 'pitch', 'roll', 'lookAt', 'setVisible' }) do
+        class.__index[name] = function(self, ...)
+            local place = places[self]
+            local node = place and find(place[1], place[2])
+            if not node then error('the linked object no longer exists', 2) end
+            return node[name](node, ...)
+        end
+    end
+    return function(owner, rank)
+        local target = setmetatable({}, class)
+        places[target] = { owner, rank }
+        return target
+    end
+)lua";
+
 void PluginNode::bind(sol::state& lua) {
     static lua_State* bound = nullptr;
     if (std::exchange(bound, lua.lua_state()) == lua.lua_state()) return;
-    lua.new_usertype<PluginNode>("bbfx_PluginNode", sol::no_constructor,
-        "getName", [](PluginNode& self) { return self.getName(); },
-        "getErrorText", [](PluginNode& self) { return self.getErrorText(); },
-        "getInput", [](PluginNode& self, const std::string& name) -> AnimationPort* {
-            const auto it = self.getInputs().find(name);
-            return it == self.getInputs().end() ? nullptr : it->second;
+    lua.new_usertype<PluginPortHandle>("bbfx_PluginPort", sol::no_constructor,
+        "getName", [](const PluginPortHandle& self) { return self.port().getName(); },
+        "getFullName", [](const PluginPortHandle& self) { return self.port().getFullName(); },
+        "getValue", [](const PluginPortHandle& self) { return self.port().getValue(); },
+        "setValue", [](const PluginPortHandle& self, float value) { self.port().setValue(value); },
+        "getNode", [](const PluginPortHandle& self) { return self.owner; });
+    const auto port = [](const PluginNodeHandle& self, const std::string& name, bool output) -> sol::optional<PluginPortHandle> {
+        auto& node = self.node();
+        if (!(output ? node.getOutputs() : node.getInputs()).count(name)) return sol::nullopt;
+        return PluginPortHandle{self, name, output};
+    };
+    const auto names = [](const auto& ports) {
+        std::vector<std::string> all;
+        for (const auto& one : ports) all.push_back(one.first);
+        return all;
+    };
+    const sol::function make = lua.load(kTarget, "=plugin_target");
+    const sol::function target = make(sol::as_function([](const PluginNodeHandle& self, std::size_t rank) -> Ogre::SceneNode* {
+        const auto all = self.node().getTargetSceneNodes();
+        return rank < all.size() ? all[rank] : nullptr;
+    }));
+    lua.new_usertype<PluginNodeHandle>("bbfx_PluginNode", sol::no_constructor,
+        "getName", [](const PluginNodeHandle& self) { return self.node().getName(); },
+        "getErrorText", [](const PluginNodeHandle& self) { return self.node().getErrorText(); },
+        "getInput", [port](const PluginNodeHandle& self, const std::string& name) { return port(self, name, false); },
+        "getOutput", [port](const PluginNodeHandle& self, const std::string& name) { return port(self, name, true); },
+        "getInputNames", [names](const PluginNodeHandle& self) { return names(self.node().getInputs()); },
+        "getOutputNames", [names](const PluginNodeHandle& self) { return names(self.node().getOutputs()); },
+        "getTargetNodeName", [](const PluginNodeHandle& self) { return self.node().getTargetNodeName(); },
+        "getTargetNodeNames", [](const PluginNodeHandle& self) { return self.node().getTargetNodeNames(); },
+        "getTargetSceneNode", [target](const PluginNodeHandle& self) -> sol::object {
+            const auto& node = self.node();
+            Ogre::SceneNode* const now = node.getTargetSceneNode();
+            const auto all = node.getTargetSceneNodes();
+            const auto it = std::find(all.begin(), all.end(), now);
+            if (!now || it == all.end()) return sol::nil;
+            return target(self, static_cast<std::size_t>(it - all.begin())).get<sol::object>();
         },
-        "getOutput", [](PluginNode& self, const std::string& name) -> AnimationPort* {
-            const auto it = self.getOutputs().find(name);
-            return it == self.getOutputs().end() ? nullptr : it->second;
-        },
-        "getInputNames", [](PluginNode& self) {
-            std::vector<std::string> names;
-            for (const auto& [name, port] : self.getInputs()) names.push_back(name);
-            return names;
-        },
-        "getOutputNames", [](PluginNode& self) {
-            std::vector<std::string> names;
-            for (const auto& [name, port] : self.getOutputs()) names.push_back(name);
-            return names;
-        },
-        "getTargetNodeName", [](PluginNode& self) { return self.getTargetNodeName(); },
-        "getTargetNodeNames", [](PluginNode& self) { return self.getTargetNodeNames(); },
-        "getTargetSceneNode", [](PluginNode& self) { return self.getTargetSceneNode(); },
-        "getTargetSceneNodes", [](PluginNode& self) { return self.getTargetSceneNodes(); });
+        "getTargetSceneNodes", [target](const PluginNodeHandle& self) {
+            std::vector<sol::object> all;
+            const auto count = self.node().getTargetSceneNodes().size();
+            for (std::size_t i = 0; i < count; ++i) all.push_back(target(self, i).get<sol::object>());
+            return sol::as_table(all);
+        });
 }
 
 void PluginNode::start(PluginNodeType& type) {
@@ -75,6 +132,8 @@ void PluginNode::stop(const std::string& pluginId, const std::string& reason) {
 
 PluginNode::PluginNode(const string& name, std::shared_ptr<PluginNodeType> type)
     : LuaAnimationNode(name, {}), mType(std::move(type)) {
+    static std::uint64_t sLast = 0;
+    mNumber = ++sLast;
     setTypeName(mType->typeName);
     mType->nodes.insert(this);
     adopt();
@@ -105,16 +164,22 @@ void PluginNode::adopt() {
         mSpec.addParam(def);
     }
     sol::state_view lua(mType->lua);
+    mSelf = sol::make_object(lua, PluginNodeHandle{mType, mNumber});
     mPorts = lua.create_table();
     mState = lua.create_table();
+    mOthers.clear();
+    mLive.reset();
     mErrors = 0;
     mSuspended = false;
     setErrorText("");
 }
 
 void PluginNode::idle() {
+    mSelf = sol::object();
     mPorts = {};
     mState = {};
+    mOthers.clear();
+    mLive.reset();
     setErrorText(mType->idleReason);
 }
 
@@ -147,12 +212,37 @@ void PluginNode::update() {
     }
 }
 
+void PluginNode::restartAt(double) {
+    if (!mType->active) return;
+    mState = sol::state_view(mType->lua).create_table();
+    mOthers.clear();
+}
+
+void PluginNode::holdCount() {
+    if (mType->active && !mLive) mLive.emplace(mState, mOthers);
+}
+
+void PluginNode::giveCountBack() {
+    if (!mLive) return;
+    mState = mLive->first;
+    mOthers = mLive->second;
+    mLive.reset();
+}
+
+/// La table `state` de ce calcul. Relié à plusieurs objets, le nœud est appelé pour chacun : chacun a la sienne.
+sol::table& PluginNode::stateNow() {
+    if (mTargetNodeNames.size() < 2 || mTargetNodeName == mTargetNodeNames.front()) return mState;
+    auto& own = mOthers[mTargetNodeName];
+    if (!own.valid()) own = sol::state_view(mType->lua).create_table();
+    return own;
+}
+
 std::string PluginNode::runHook() {
     const auto process = mType->process;   // le plugin peut être arrêté par son propre calcul
     if (!process.valid()) return {};
     for (const auto& [name, setting] : mType->settings) mPorts[name] = mSpec.getParam(name)->floatVal;
     for (const auto& [name, port] : getInputs()) mPorts[name] = port->getValue();
-    const auto result = process(this, mPorts, mState);
+    const auto result = process(mSelf, mPorts, stateNow());
     if (!result.valid()) {
         const sol::error error = result;
         return error.what();

@@ -58,19 +58,21 @@ public:
 private:
     std::string mNodeName;
     bool mOldEnabled, mNewEnabled;
+    bool mWasShown = false;     // une scène éteinte quitte l'image : l'annulation l'y remet
 };
 
 class RenameNodeCommand : public Command {
 public:
     RenameNodeCommand(const std::string& oldName, const std::string& newName);
-    void execute() override { rename(mOldName, mNewName); }
-    void undo() override { rename(mNewName, mOldName); }
+    void execute() override;
+    void undo() override;
     std::string description() const override;
     /// Prévenu après chaque changement de nom : tout ce qui désigne le nœud le suit.
     static std::function<void(const std::string& from, const std::string& to)> sFollow;
 private:
     static void rename(const std::string& from, const std::string& to);
     std::string mOldName, mNewName;
+    std::function<void()> mLooksBack;   // rend aux looks ce qu'ils gardaient d'un ancien nœud du nouveau nom
 };
 
 } // namespace bbfx

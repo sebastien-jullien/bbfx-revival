@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Lanceur du moteur seul, sans l'interface, sous Linux et dans Git Bash.
 #
-#   ./bbfx lua/demos/demo_geosphere.lua
-#   ./bbfx -r --build lua/demos/demo_geosphere.lua      # version Release, compilée avant
+#   bash bbfx lua/demos/demo_geosphere.lua
+#   bash bbfx -r --build lua/demos/demo_geosphere.lua      # version Release, compilée avant
 exec bash "$(dirname "${BASH_SOURCE[0]}")/tools/launch.sh" bbfx "$@"

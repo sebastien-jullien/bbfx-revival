@@ -49,10 +49,13 @@ SCENES = {
     "scenes_graphe": GRAPHE, "partition": BAS, "inspector_sequenceur": INSP % 850, "inspector_plan": INSP % 960,
     "premier_show_musique": None, "premier_show_partition": BAS, "premier_show_performance": None, "premier_show_video": None,
     "p_music": "400:560:600:220", "p_look": "400:620:600:190", "p_network": "560:420:520:190", "p_performance_meter": "560:620:520:190", "dialogue_code": "534:201:531:399",
+    # La lumière de scène (captures_neuves.lua)
+    "appareils_premier": "1408:682:192:20", "appareils_bibliotheque": "643:475:478:262", "appareils_etats": "868:350:366:178,crop=868:350:0:0",
 }
 # Vues de la scène seule : réduites, sans découpe.
-SEULES = ("rampe", "sol_miroir", "essaim", "galaxie", "titre", "rubans", "sculpture", "deforme", "mon_essaim", "ma_grotte",
-         "tunnel", "tunnel_dalles", "monde", "fluide", "fluide_mot", "nuage", "nuage_film", "formes", "formes_film", "volume", "volume_piece", "silhouette")
+SEULES = ("rampe", "sol_miroir", "essaim", "galaxie", "titre", "rubans", "sculpture", "deforme", "mon_essaim", "ma_grotte", "mes_lyres",
+         "tunnel", "tunnel_dalles", "monde", "fluide", "fluide_mot", "nuage", "nuage_film", "formes", "formes_film", "volume", "volume_piece", "silhouette",
+         "appareils_pont", "appareils_film")
 PANNEAUX = {"00_accueil": ("interface_origine", None), "p_settings": ("p_settings", "920:566:340:216"), "p_shortcuts": ("p_shortcuts", "616:994:492:3"),
             "p_about": ("p_about", "345:142:627:429"), "p_community_browser": ("p_community_browser", "1100:620:60:60"),
             "p_plugin_errors": ("p_plugin_errors", "680:400:60:60")}
@@ -94,6 +97,20 @@ def matieres(sorte):
 
 SHADERS = [l.split(" | ") for l in (SORTIE.parent / "donnees/shaders.txt").read_text(encoding="utf-8").splitlines() if " | " in l and l[0] != "#"]
 SORTES = {"matieres": matieres("objet"), "ciels": matieres("ciel"), "shaders": {n for n, genre, _ in SHADERS if genre != "rendu"}}
+def autour(image, fond=9, marge=1.25):
+    """Découpe en 16/9 autour de l'objet photographié sur fond noir : du plus petit câble à l'estrade, chacun remplit sa vignette."""
+    lu = subprocess.run(["ffmpeg", "-v", "error", "-i", str(image), "-vf", "scale=640:360,format=gray", "-f", "rawvideo", "-"], capture_output=True, check=True).stdout
+    lignes = [y for y in range(360) if max(lu[y * 640:(y + 1) * 640]) > fond]
+    colonnes = [x for x in range(640) if max(lu[x::640]) > fond]
+    if not lignes:
+        return ""
+    haut = min(360, max((lignes[-1] - lignes[0] + 1) * marge, (colonnes[-1] - colonnes[0] + 1) * marge * 9 / 16, 60))
+    large = haut * 16 / 9
+    x = min(max(0, (colonnes[0] + colonnes[-1] - large) / 2), 640 - large)
+    y = min(max(0, (lignes[0] + lignes[-1] - haut) / 2), 360 - haut)
+    return f"crop=iw*{large / 640:.4f}:ih*{haut / 360:.4f}:iw*{x / 640:.4f}:ih*{y / 360:.4f},"
+
+
 travaux = []
 suivis = cadres("scenes")
 for nom, zone in SCENES.items():
@@ -113,6 +130,8 @@ for dossier, cible in (("v_presets", "presets"), ("v_templates", "modeles"), ("v
         if cible == "presets" and (SORTIE / "galerie" / f"{image.stem}.webp").exists():      # l'image du catalogue suffit
             continue
         serre = "crop=iw*0.62:ih*0.62," if image.stem in ("mapping_facade", "mapping_stage") else ""      # le point de vue du projecteur laisse de larges bords noirs
+        if image.stem.startswith("stage_"):      # du matériel de scène, noir sur fond noir
+            serre = autour(image) + "eq=gamma=1.5,"
         travaux.append((image, SORTIE / cible / f"{image.stem}.webp", serre + ("scale=480:-2" if cible in ("modeles", "demos") else "scale=320:-2"), 82))
 
 # Le tour de l'interface : la fenêtre, avec un numéro sur chaque zone.
@@ -145,6 +164,32 @@ if all((BRUT / "scenes" / f"monde_{m}.png").exists() for m in MONDES):
     filtre = (f"{taille}[a];" + "".join(f"{entrees % m},{taille}[{c}];" for m, c in zip(MONDES[1:], "bcdef"))
               + "[a][b][c]hstack=3[h];[d][e][f]hstack=3[g];[h][g]vstack")
     travaux.append((BRUT / "scenes" / "monde_arches.png", SORTIE / "mondes.webp", filtre, 90))
+
+
+
+def planche(cible, noms, colonnes, coupe, largeur, legendes, qualite=88):
+    """Plusieurs photos de la scène en une seule image, chacune avec son nom écrit dessous."""
+    if not all((BRUT / "scenes" / f"{n}.png").exists() for n in noms):
+        return
+    dossier = (BRUT / "scenes").as_posix().replace(":", "\\:")
+    morceaux = []
+    for i, (nom, legende) in enumerate(zip(noms, legendes)):
+        debut = "" if i == 0 else f"movie='{dossier}/{nom}.png',"
+        mot = f"pad=iw:ih+32:0:0:0x101010,drawtext=fontfile='{POLICE}':text='{legende}':fontsize=17:fontcolor=white:x=(w-tw)/2:y=h-26:y_align=font"
+        morceaux.append(f"{debut}{coupe},scale={largeur}:-2,{mot},format=yuv420p[p{i}]")
+    rangs = [range(i, min(i + colonnes, len(noms))) for i in range(0, len(noms), colonnes)]
+    morceaux += ["".join(f"[p{i}]" for i in rang) + f"hstack={len(rang)}[r{n}]" for n, rang in enumerate(rangs)]
+    filtre = ";".join(morceaux) + (";" + "".join(f"[r{n}]" for n in range(len(rangs))) + f"vstack={len(rangs)}" if len(rangs) > 1 else "")
+    travaux.append((BRUT / "scenes" / f"{noms[0]}.png", SORTIE / f"{cible}.webp", filtre.removesuffix("[r0]") if len(rangs) == 1 else filtre, qualite))
+
+
+# La lumière de scène : la brume, les sortes d'appareils, les dispositions et les motifs.
+planche("appareils_brume", [f"appareils_brume_{i}" for i in range(1, 4)], 3, "crop=ih*0.62:ih", 320, ("Poussière 0", "Poussière 1", "Poussière 3"))
+planche("appareils_sortes", [f"appareils_sorte_{i:02d}" for i in range(1, 11)], 5, "crop=ih:ih", 256,
+        ("Lyre beam", "Lyre spot", "Lyre wash", "PAR à LED", "Découpe", "Barre de 18 faisceaux", "Tubes à pixels", "Blinder", "Stroboscope", "Panneaux ELIDY Wall"))
+planche("appareils_dispositions", [f"appareils_rang_{i}" for i in range(1, 9)], 4, "crop=iw*0.7:ih", 320,
+        ("Ligne", "Cercle", "Grille", "Éventail", "Arche", "Mur", "Colonne", "Cercle, vers le centre"))
+planche("appareils_motifs", [f"appareils_motif_{i}" for i in range(1, 5)], 2, "crop=iw*0.8:ih", 480, ("Vague", "Gouttes", "Feu", "Dessin animé"))
 
 if sys.argv[1] == "--catalogue":
     # Un film du catalogue est une planche de 5 images sur 5 ; « clé case » choisit la case, comptée à partir de 0. La case 12 est celle du milieu.

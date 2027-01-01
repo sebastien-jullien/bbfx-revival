@@ -10,7 +10,7 @@ Les libellés sont ceux du programme en français : `references.py` et `verifier
 |---|---|
 | `demarrer`, `guide`, `developpeurs`, `annexes` | Pages écrites à la main, sauf `annexes/index.md`, fabriquée à partir de `donnees/index.txt`. |
 | `reference` | Pages fabriquées, sauf `menus`, `raccourcis`, `reglages-fichiers`, `format-projet`, `osc` et `ligne-de-commande`. |
-| `donnees` | `reference.json`, dit par le programme, et les textes français (`.txt`). |
+| `donnees` | `reference.json`, dit par le programme, `signatures.json`, ce que reçoit chaque commande `dbg`, et les textes français (`.txt`). |
 | `images` | Captures. |
 | `outils` | Scripts. |
 | `site` | Site fabriqué par `outils/site.py`, comme le PDF. Absent du dépôt. Ne le modifie pas à la main. |
@@ -21,8 +21,8 @@ Les libellés sont ceux du programme en français : `references.py` et `verifier
 
 Garde les réglages de l'utilisateur à l'écart, avec les variables de [la page des essais](essais.md#essayer-sans-risque). Lance le Studio dans son propre dossier.
 
-1. **Interroger le programme** : lance `extraire.lua` une fois par partie. `BBFX_DOC_PART` nomme la partie : `commands,resources,plugins` ensemble, puis `types`, `effects`, `presets`, `templates` et `demos`. `BBFX_DOC_OUT` donne le chemin complet du fichier à écrire : `ref_commands.json`, puis `ref_types.json`, et ainsi de suite, dans un même dossier.
-2. **Réunir** : `python fusionner.py <dossier des ref_*.json> <racine du dépôt>`.
+1. **Interroger le programme** : lance `extraire.lua` une fois par partie. `BBFX_DOC_PART` nomme la partie : `commands,resources,plugins` ensemble, puis `types`, `effects`, `presets`, `templates` et `demos`. `BBFX_DOC_OUT` donne le chemin complet du fichier à écrire : `ref_commands.json`, puis `ref_types.json`, et ainsi de suite, dans un même dossier. Pour quelques nœuds seulement, `BBFX_DOC_TYPES` donne leurs noms techniques, séparés par des virgules.
+2. **Réunir** : `python fusionner.py <dossier des ref_*.json> <racine du dépôt>`. Ce que le dossier ne contient pas reste comme avant.
 3. **Compléter les textes** de `donnees` : `python references.py` s'arrête sur chaque nœud, preset ou commande sans texte, et sur chaque texte sans objet.
 4. **Reprendre les images** : `captures_scenes.lua`, `captures_neuves.lua`, `captures_gestes.lua`, `captures_panneaux.lua`, `vignettes.lua`, `vignettes_effets.lua`, `tutoriels.lua` et `premier_show.lua`, puis `python images.py <dossier>`. Avant chaque script, copie `disposition.ini` sous le nom `imgui.ini` dans le dossier `settings` du dossier d'essai (`BBFX_USER_DIR`) : les panneaux sont alors toujours à la même place. Lance le Studio sans `--default`, qui efface cette disposition. Les images des shows, des scènes et des effets viennent du catalogue : `python images.py --catalogue <docs/catalogue/images>`.
 5. **Rejouer les pas à pas** : `tutoriels.lua` et `premier_show.lua` les déroulent et vérifient leur résultat ; `exemples.lua` exécute les exemples Lua des pages.

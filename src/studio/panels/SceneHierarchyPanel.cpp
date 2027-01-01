@@ -22,7 +22,7 @@ SceneHierarchyPanel::SceneHierarchyPanel(Animator* animator)
 bool SceneHierarchyPanel::isSceneNode(AnimationNode* node) const {
     if (!node) return false;
     auto type = node->getTypeName();
-    return type == "SceneObjectNode" || type == "LightNode" || type == "LightRigNode" || type == "EnvironmentNode" ||
+    return type == "SceneObjectNode" || type == "LightNode" || type == "LightRigNode" || type == "FixtureNode" || type == "TrussNode" || type == "EnvironmentNode" ||
            type == "ParticleNode" || type == "CameraNode" || type == "ShotNode" ||
            type == "SkyboxNode" || type == "FogNode" || type == "SwarmNode" || type == "GpuParticleNode" ||
            type == "TextNode" || type == "RibbonNode" || type == "SculptNode" || type == "TunnelNode" || type == "WorldNode" || type == "GraphicNode" ||
@@ -30,10 +30,11 @@ bool SceneHierarchyPanel::isSceneNode(AnimationNode* node) const {
 }
 
 const char* SceneHierarchyPanel::getIconForType(const std::string& typeName) const {
-    if (typeName == "SceneObjectNode" || typeName == "SculptNode" || typeName == "SwarmNode" || typeName == "TunnelNode" || typeName == "WorldNode") return "[M]";
+    if (typeName == "SceneObjectNode" || typeName == "SculptNode" || typeName == "SwarmNode" || typeName == "TunnelNode" || typeName == "WorldNode" || typeName == "TrussNode") return "[M]";
     if (typeName == "TextNode") return "[T]";
+    if (typeName == "GraphicNode") return "[G]";
     if (typeName == "GpuParticleNode" || typeName == "RibbonNode") return "[P]";
-    if (typeName == "LightNode" || typeName == "LightRigNode") return "[L]";
+    if (typeName == "LightNode" || typeName == "LightRigNode" || typeName == "FixtureNode") return "[L]";
     if (typeName == "EnvironmentNode") return "[E]";
     if (typeName == "ParticleNode")    return "[P]";
     if (typeName == "CameraNode" || typeName == "ShotNode") return "[C]";
@@ -65,9 +66,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
 
     // Lock toggle
     bool locked = node->isLocked();
-    if (ImGui::SmallButton(locked ? "#" : ".")) {
-        node->setLocked(!locked);
-    }
+    if (ImGui::SmallButton(locked ? "#" : ".")) toggleNodesLocked({name});
     if (ImGui::IsItemHovered()) ImGui::SetTooltip(locked ? tr("Unlock") : tr("Lock"));
     ImGui::SameLine();
 
@@ -108,9 +107,7 @@ void SceneHierarchyPanel::renderItem(AnimationNode* node, const std::string& nam
             if (mFocusCallback) mFocusCallback(name);
         }
         if (ImGui::MenuItem(visible ? trLabel("Hide") : trLabel("Show"))) toggleNodesVisible({name});
-        if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) {
-            node->setLocked(!locked);
-        }
+        if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) toggleNodesLocked({name});
         ImGui::Separator();
         if (ImGui::MenuItem(trLabel("Delete"))) {
             mSelectedNode = name;

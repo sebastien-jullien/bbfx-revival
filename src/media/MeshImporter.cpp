@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <filesystem>
+#include <system_error>
 #include <future>
 #include <iostream>
 #include <map>
@@ -60,7 +61,15 @@ using Reading = std::unique_ptr<Read>;
 struct Model {
     std::future<Reading> coming;
     std::string mesh;
+    std::filesystem::file_time_type written;    // date du fichier lu
 };
+
+std::filesystem::file_time_type writtenAt(const std::string& path) {
+    std::error_code none;
+    const auto at = std::filesystem::last_write_time(path, none);
+    return none ? std::filesystem::file_time_type::min() : at;
+}
+
 std::map<std::string, Model>& models() {
     static std::map<std::string, Model> all;
     return all;
@@ -127,7 +136,9 @@ Model* imported(const std::string& path) {
     const auto found = models().find(path);
     if (found == models().end()) return nullptr;
     auto& model = found->second;
-    if (model.coming.valid() || model.mesh.empty() || Ogre::MeshManager::getSingleton().resourceExists(model.mesh, Ogre::RGN_AUTODETECT)) return &model;
+    if (model.coming.valid()) return &model;
+    // Un fichier illisible, corrigé depuis, est relu.
+    if (model.mesh.empty() ? model.written == writtenAt(path) : Ogre::MeshManager::getSingleton().resourceExists(model.mesh, Ogre::RGN_AUTODETECT)) return &model;
     models().erase(found);
     return nullptr;
 }
@@ -138,6 +149,7 @@ std::string MeshImporter::import(const std::string& path) {
     if (path.empty()) return {};
     if (const auto* known = imported(path); known && !known->coming.valid() && !known->mesh.empty()) return known->mesh;
     auto& model = models()[path];
+    if (!model.coming.valid()) model.written = writtenAt(path);
     const auto reading = model.coming.valid() ? model.coming.get() : read(path);
     return model.mesh = build(path, *reading);
 }
@@ -151,6 +163,7 @@ std::string MeshImporter::meshOf(const std::string& setting) {
             return name.empty() ? setting : name;
         }
         model = &models()[setting];
+        model->written = writtenAt(setting);
         model->coming = std::async(std::launch::async, read, setting);
     }
     if (model->coming.valid()) {

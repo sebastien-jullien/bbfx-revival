@@ -23,6 +23,8 @@ public:
     }
 
     void clear() { mToasts.clear(); }
+    /// Retire ce message : ce qu'il annonçait n'est plus vrai.
+    void dismiss(const std::string& message) { std::erase_if(mToasts, [&](const Toast& one) { return one.message == message; }); }
 
     /// À appeler à chaque image. `corner` : coin en bas à droite de la pile.
     void render(ImVec2 corner);

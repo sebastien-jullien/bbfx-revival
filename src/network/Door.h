@@ -105,6 +105,9 @@ private:
     std::map<std::string, Watch> mWatch;
 };
 
+/// La raison d'un refus, telle qu'elle voyage, dans la langue de l'interface.
+std::string spokenRefusal(const std::string& why);
+
 /// Côté visiteur : à nourrir des lignes reçues jusqu'à `isOpen()`.
 class Visitor {
 public:

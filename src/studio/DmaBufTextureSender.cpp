@@ -1,7 +1,9 @@
 #include "DmaBufTextureSender.h"
+#include <nlohmann/json.hpp>
 #include <iostream>
 
 #ifdef BBFX_HAS_DMABUF
+#  include "../core/OwnSocket.h"
 #  include <EGL/egl.h>
 #  include <EGL/eglext.h>
 #  include <gbm.h>
@@ -202,7 +204,7 @@ bool DmaBufTextureSender::initSocket() {
     mkdir(dir.c_str(), 0700);
 
     // Create Unix domain socket for fd passing.
-    mListenSocket = socket(AF_UNIX, SOCK_STREAM, 0);
+    mListenSocket = ownSocket(AF_UNIX, SOCK_STREAM, 0);
     if (mListenSocket < 0) return false;
 
     std::string sockPath = getSocketPath();

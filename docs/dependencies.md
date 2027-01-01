@@ -4,7 +4,7 @@
 
 ---
 
-## Les dépendances d'aujourd'hui (3.8.0)
+## Les dépendances d'aujourd'hui (3.9.0)
 
 Ce chapitre donne la liste exacte. Les suivants racontent comment elle a changé depuis 2006 ; leurs versions sont celles de leur époque.
 
@@ -30,10 +30,10 @@ Deux recettes viennent du dépôt, dans `vcpkg-ports`, que `vcpkg-configuration.
 | rtmidi | 6.0.0 | MIDI |
 | assimp | 6.0.4 | Modèles 3D d'autres formats |
 | libcurl | 8.19.0 | Internet, limité à `http` et `https` |
-| minizip-ng | 4.1.0 | Archives des plugins |
-| asio | 1.32.0 | Liée, mais le code ne l'emploie plus |
+| minizip-ng | 4.1.0 | Archives des plugins et des fiches d'appareils |
+| pugixml | 1.15 | Fiches d'appareils en XML : GDTF, MVR, QLC+ |
 
-Elles amènent les leurs : FreeType, zlib, libpng, libjpeg-turbo, FreeImage, pugixml et d'autres. Toutes les licences partent avec le programme, dans son dossier `licenses`.
+Elles amènent les leurs : FreeType, zlib, libpng, Brotli et d'autres. Toutes les licences partent avec le programme, dans son dossier `licenses`.
 
 ### Prises par CMake
 
@@ -50,21 +50,21 @@ Chacune est figée à une révision dans `CMakeLists.txt`.
 
 ### Le système et les autres programmes
 
-- **Compilation** : sous Windows 10 ou 11, outils C++ de Visual Studio 2019 ou 2022 ; sous Linux (Debian 13, Ubuntu 24.04), GCC 14 et les paquets de `tools/linux-packages.txt`. CMake 3.25 ou plus.
+- **Compilation** : sous Windows 10 ou 11, outils C++ de Visual Studio 2019 ou 2022 ; sous Linux (Debian 13, Ubuntu 24.04), GCC 14 et les paquets de `tools/linux-packages.txt`. CMake 3.26 ou plus.
 - **Windows** : DPAPI (`crypt32`) pour le jeton GitHub, `dbghelp` pour l'état gardé après un arrêt brutal.
 - **Linux** : X11 et GLX pour les fenêtres et le dessin (XWayland sous Wayland), ALSA pour le MIDI. Facultatifs : `libsecret` et un trousseau de bureau pour le jeton GitHub et les ordinateurs associés, `zenity` ou un portail de bureau pour choisir un fichier. Le triplet de vcpkg est `x64-linux-bbfx`, dans `vcpkg-triplets`.
 - **ffmpeg**, dans le PATH, facultatif : export MP4, import de vidéos, `bbfx.media`. Sans lui, un export laisse ses images et son fichier son.
-- **Python 3**, facultatif : seulement pour refaire des contenus ou le site de la documentation (`tools`, `docs/documentation/outils`).
+- **Python 3** : pour la recette, et pour refaire des contenus ou le site de la documentation (`tools`, `docs/documentation/outils`).
 
 ### Facultatives, absentes de la version livrée
 
 | Définition du compilateur | Bibliothèque | Effet |
 |---|---|---|
-| `BBFX_HAS_SPOUT`, option de CMake | SDK Spout, à relier soi-même | Partage de l'image avec un autre programme, sous Windows |
+| `BBFX_HAS_SPOUT`, option de CMake | SDK Spout | Aucun pour l'instant : le partage de l'image avec un autre programme, sous Windows, est préparé mais pas écrit |
 | `BBFX_HAS_NDI`, à définir soi-même | SDK NDI, à relier soi-même | Vidéo par le réseau |
-| `BBFX_HAS_DMABUF`, option de CMake | EGL et GBM | Le même partage sous Linux |
+| `BBFX_HAS_DMABUF`, option de CMake | EGL et GBM | Aucun pour l'instant : le même partage sous Linux, préparé mais pas écrit |
 
-Sans elles, les nœuds existent et écrivent dans l'Inspecteur que rien n'est envoyé.
+Les nœuds existent dans tous les cas. Celui du partage d'image, toujours, et celui de NDI, sans son SDK, écrivent dans l'Inspecteur que rien n'est envoyé.
 
 ---
 
@@ -852,6 +852,14 @@ Identique a v3.5 (voir tableau ci-dessus). Aucun ajout, aucun retrait.
 - **Système** : `dbghelp` écrit l'état du programme après un arrêt brutal.
 - **Livraison** : les licences de toutes les bibliothèques sont copiées dans `licenses`, à côté du programme.
 - **CMake** : `tools/find-cmake.ps1` prend celui du PC s'il convient ; le lanceur et la recette l'emploient.
+
+---
+
+## Stack v3.9.0
+
+- **pugixml** ajoutée : elle lit les fiches d'appareils de lumière. OGRE l'amenait déjà ; BBFx l'emploie maintenant lui-même, donc `vcpkg.json` la nomme.
+- **Art-Net et sACN** sont écrits dans `src/light`, sans bibliothèque.
+- **Fiches d'appareils** : le catalogue vient de l'Open Fixture Library et de QLC+. Ses sources et leurs licences sont nommées dans `resources/LICENSES.md`.
 
 ---
 

@@ -170,6 +170,11 @@ fs::path findProgram(const std::string& provider, const std::string& chosen) {
     std::error_code ec;
     if (provider == kClaude) {
         if (const auto one = ChildProgram::find(std::string("claude") + kSuffix); !one.empty()) return one;
+#ifdef _WIN32
+        // Installé par npm, le PATH ne donne que des lanceurs : le programme est dans son paquet.
+        if (const auto launcher = ChildProgram::find("claude.cmd"); !launcher.empty())
+            if (const auto packed = launcher.parent_path() / "node_modules" / "@anthropic-ai" / "claude-code" / "bin" / "claude.exe"; fs::is_regular_file(packed, ec)) return packed;
+#endif
         const auto own = folderFrom(kHome) / ".local" / "bin" / (std::string("claude") + kSuffix);
         return fs::is_regular_file(own, ec) ? own : fs::path();
     }

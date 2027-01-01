@@ -110,6 +110,19 @@ Ajoute `#include "nodes/TriggerNode.h"` en haut de `StudioNodeTypes.cpp` et le f
 
 Un réglage ne se relie pas. Pour piloter un `FLOAT` ou un `INT` depuis le graphe, la timeline ou le MIDI, ajoute une entrée du même nom et lis-la dans `update()` : le curseur de l'Inspecteur l'écrit aussi.
 
+### En peu de lignes
+
+`NodeSettings` (`src/core/NodeSettings.h`) déclare d'un coup le réglage, l'entrée du même nom et leur aide :
+
+```cpp
+NodeSettings(*this, mSpec)
+    .number("dimmer", "Dimmer", 1.0f, 0.0f, 1.0f, "Master of every fixture linked to this group")
+    .choice("blend", "Blend", "multiply", light::blendNames(), "How the color of the group covers what is already on the fixtures");
+setParamSpec(&mSpec);
+```
+
+`number`, `place` et `link` donnent des entrées, que le graphe peut conduire. `count`, `choice`, `toggle` et `text` donnent des réglages seuls.
+
 ## Agir sur un objet
 
 Ajoute une entrée marquée comme lien d'objet, puis retrouve l'objet :
@@ -120,7 +133,25 @@ addInput(new AnimationPort("entity", 0.0f, true));
 auto sources = Animator::instance()->getSourceNodes(getInputs().at("entity"));
 ```
 
-Regarde `TextureNode` pour un exemple complet, avec la remise en place quand le lien est retiré.
+Regarde `TextureNode` et sa classe mère, `Covering`, pour un exemple complet : c'est `Covering` qui retrouve l'objet, et qui le remet en place quand le lien est retiré.
+
+## Une couche de lumière
+
+Un nœud qui éclaire des [appareils](../guide/lumiere-scene.md) hérite aussi de `light::LightLayer` (`src/light/LightLayer.h`), et a une sortie `light`. Son utilisateur la relie à l'entrée `light` d'un ou plusieurs `FixtureNode`. Chaque groupe d'appareils appelle alors `paint` :
+
+```cpp
+void LightGroupNode::paint(const std::vector<light::CellSite>& sites, std::vector<light::CellPaint>& paint) {
+    for (auto& cell : paint) light::blend(mBlend, mAmount, mPaint, cell);
+}
+```
+
+- `sites` donne la place de chaque cellule dans la scène, son rang dans l'appareil et le rang de l'appareil.
+- `paint` contient déjà ce qu'ont fait les couches d'avant. Peins par-dessus, avec `light::blend`.
+- Un appareil sans cellules en compte une : sa lentille.
+- Ne garde rien d'une image à l'autre qui ne vienne du battement ou de la musique : deux exports doivent être pareils.
+- N'envoie rien toi-même. La même couleur va à l'image et aux vrais appareils.
+
+`LightGroupNode` est le plus court exemple. `LightPatternNode` emploie `LitGroup` pour qu'un motif traverse plusieurs groupes.
 
 ## Avant de finir
 

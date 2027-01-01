@@ -52,8 +52,9 @@ Tes fichiers sont dans `Documents\BBFx`. Sous Linux, dans le dossier `BBFx` de t
 | `videos` | Tes vidéos, une fois converties. |
 | `mappings` | Tes liaisons MIDI. |
 | `sets` | Tes sets. |
+| `fixtures` | Tes [fiches d'appareils de lumière](format-fiche.md), une par fichier, dans un dossier par marque. Celles que tu importes y arrivent, et leurs objets 3D dans `fixtures\bodies`. |
 | `exports` | Les vidéos et les images exportées. |
-| `recordings` | Tes [prises](../guide/prises.md). |
+| `recordings` | Tes [prises](../guide/prises.md), et les enregistrements d'une console de lumière. |
 | `screenshots` | Les captures d'écran. |
 | `plugins` | Les plugins installés. |
 | `Assistant` | Les conversations enregistrées en texte. |
@@ -63,7 +64,7 @@ Les réglages du programme sont dans `%APPDATA%\BBFx`. Sous Linux, dans `~/.conf
 
 | Fichier | Contenu |
 |---|---|
-| `settings.json` | Les réglages. |
+| `settings.json` | Les réglages. S'y trouvent aussi l'adresse de tes boîtiers DMX et l'empreinte des projets autorisés à envoyer de la lumière. |
 | `imgui.ini` | La place des panneaux. |
 | `session.json` | Ce qu'il faut pour reprendre après une coupure. |
 | `set.json` | Le set en cours. |
@@ -100,8 +101,12 @@ D'autres variables servent aux essais et à la recherche d'un défaut :
 | `SDL_AUDIO_DRIVER=dummy` | Aucun son, ni joué ni écouté. Un show continue de suivre son morceau. |
 | `BBFX_MIDI=off` | Coupe le MIDI. |
 | `BBFX_CAMERA=off` | Aucune caméra : un film joue à la place. |
+| `BBFX_DMX=off` | Aucun paquet Art-Net ni sACN, ni envoyé ni reçu. Aucun appareil ne s'allume. |
+| `BBFX_DMX=local` | Les paquets ne quittent pas ce PC, pour essayer avec un simulateur. |
+| `BBFX_DMX_PORT=47600` | Change le port d'Art-Net ; sACN prend le suivant, ici 47601. D'office : 6454 et 5568. |
 | `BBFX_LANGUAGE=en` | Ouvre BBFx dans cette langue, sans changer ton réglage. |
 | `BBFX_COMMAND_PORT=33196` | Change le port des commandes, pour lancer deux BBFx à la fois. |
+| `BBFX_GITHUB_API=http://127.0.0.1:38600` | Avec `BBFX_USER_DIR` : la publication des plugins et les avis du catalogue vont à ce site d'essai, jamais à GitHub. |
 | `BBFX_NO_GPU_SIM=1` | Calcule les particules du nœud Grains avec le processeur, pour comparer. |
 | `BBFX_GL_DEBUG=1` | Écrit dans le journal ce que le pilote graphique refuse. |
 | `BBFX_DEBUG_LOG=1` | Écrit plus de détails dans le terminal où BBFx a été lancé. |
@@ -117,4 +122,8 @@ D'autres variables servent aux essais et à la recherche d'un défaut :
 | `.bbfx-mapping` | Des liaisons MIDI. |
 | `.bbfx-gamepad-mapping` | Des liaisons de manette. |
 | `.bbfx-session` | Une prise enregistrée. |
+| `.bbfx-dmx` | Le show d'une console de lumière, enregistré par le réseau. |
+| `.json` | Une [fiche d'appareil](format-fiche.md), dans `fixtures`. |
+| `.qxf`, `.gdtf` | La fiche d'un appareil, faite pour QLC+ ou par son fabricant. Dépose le fichier sur BBFx pour l'ajouter. |
+| `.mvr` | Une installation entière, dessinée dans un autre logiciel. |
 | `.lua` | Un script, un preset ou un modèle. |

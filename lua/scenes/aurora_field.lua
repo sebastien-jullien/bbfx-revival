@@ -1,7 +1,7 @@
 -- Des voiles de lumière au-dessus d'un lac.
 local st, stage = require("show").stage("Aurora Field", { about = "Curtains of light wave over a black lake", colors = { "aurora", "rose", "ocean", "sunset" } })
 stage:add("EnvironmentNode", "lake", { surroundings = "moonless_night", strength = 0.3, ambient = { 0.002, 0.003, 0.006 }, floor = "Black Mirror", floor_height = -36, floor_size = 1400, floor_mirror = 1 })
-stage:add("FogNode", "cold", { fog_type = "exp2", density = 0.0004, ground = 0.0015, ground_height = 6 })
+stage:add("FogNode", "cold", { fog_type = "exp", density = 0.0004, ground = 0.0015, ground_height = 6 })
 stage:add("RibbonNode", "curtains", { path = "wave", count = 120, position = { 0, 46, -190 }, size = 760, length = 14, taper = 0, pulse = 0.4 })
 stage:add("SwarmNode", "reeds", { mesh = "crystal.mesh", layout = "grid", count = 900, size = 460, copy_size = 3.4, position = { 0, -36, -60 }, variety = 0.8, material = "Matter/Ice", order = "random", moves = "height", glow_moves = 2 })
 stage:camera(230, 120, 0, 26, { look = { 0, 26, -60 }, turn = 26, angle = -13, after = "back and forth", ease = "smooth", lens = 52 })

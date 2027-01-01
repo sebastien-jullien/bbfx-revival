@@ -35,10 +35,12 @@ Un accord est une partie du morceau : Intro, Couplet, Refrain… Le bouton **+**
 | Ligne | Effet |
 |---|---|
 | Nom et **Couleur** | Le nomme (valide avec **Entrée**) et le colore. |
-| **Garder l'instantané** | Retient les valeurs du moment, pour les entrées qui ont une [piste](#dessiner-un-mouvement), même vide. Les pistes muettes sont ignorées. |
+| **Garder l'instantané** | Retient les valeurs du moment, pour les entrées qui ont une [piste](#dessiner-un-mouvement), même vide. Les pistes muettes sont ignorées ; sans aucune piste, la ligne est grisée. |
 | **Rappeler l'instantané** | Les remet tout de suite. La ligne apparaît après **Garder l'instantané**. |
 | **Transition** | Durée du passage vers ces valeurs, en battements. |
 | **Supprimer** | Le supprime. |
+
+Chacun de ces changements s'annule avec **Ctrl+Z**. Deux accords ne peuvent pas porter le même nom.
 
 Quand la lecture entre dans un accord, ses valeurs retenues reviennent toutes seules. Mais une piste qui a des images clés garde la main sur son entrée : pour qu'une entrée suive les accords, laisse sa piste vide.
 
@@ -52,7 +54,7 @@ Un accord qui retient des valeurs porte la lettre **S**. Un **Z** signale une sc
 
 Une piste donne une valeur à une entrée, au fil du temps.
 
-1. Crée la piste : dans l'Inspecteur, clic droit sur l'entrée, **Ajouter à la timeline**. Ou, dans la timeline : **+Piste**, puis clic droit sur le nom de la piste, **Attribuer une entrée**, le nœud et l'entrée.
+1. Crée la piste : dans l'Inspecteur, clic droit sur l'entrée, **Ajouter à la timeline**. Ou, dans la timeline : **+Piste**, puis clic droit sur le nom de la piste, **Attribuer une entrée**, le nœud et l'entrée. Une entrée n'a qu'une piste : si elle en a déjà une, c'est elle qui est choisie.
 
 ![Clic droit sur le nom d'une piste.](../images/timeline_menu_piste.webp)
 *Clic droit sur le nom d'une piste.*
@@ -79,7 +81,7 @@ Le clic droit sur une image clé ouvre un menu. **Supprimer l'image clé** la su
 ### Choisir et copier des images clés
 
 - Un clic en choisit une, Maj + clic en ajoute une autre. Glisser dans le vide de la piste choisit toutes celles du rectangle.
-- **Ctrl+C** les copie. **Ctrl+V** les colle à la tête de lecture, sur la piste choisie. **Suppr** les supprime.
+- **Ctrl+C** les copie. **Ctrl+V** les colle à la tête de lecture, sur la piste choisie : un clic dans une piste, même vide, la choisit. Copiées sur plusieurs pistes, elles reviennent chacune dans la leur. **Suppr** les supprime.
 - **Ctrl+Q**, après un clic dans la timeline, les cale sur le rythme : **1 temps**, **1/2 temps**, **1/4 de temps** ou **1 mesure (4 temps)**. Si aucune n'est choisie, toute la piste est calée. Depuis un autre panneau, **Ctrl+Q** quitte BBFx.
 
 ### Agir sur toute la piste
@@ -94,7 +96,7 @@ Le clic droit sur une image clé ouvre un menu. **Supprimer l'image clé** la su
 | **Période (battements)** | La durée d'une vague, en battements. |
 | **Cycles** | Le nombre de vagues. |
 | **Décalage** | La valeur du milieu. |
-| **Amplitude** | L'écart de chaque côté. Ce qui dépasse la plage de la piste est coupé. |
+| **Amplitude** | L'écart de chaque côté. Ce qui dépasse la plage de la piste est coupé. Au départ, la vague occupe toute la plage. |
 
 En pause, déplacer la tête de lecture montre l'image à cet endroit.
 
@@ -117,7 +119,7 @@ Pour enregistrer depuis l'Inspecteur, saute l'étape 3 ; à l'étape 5, bouge l'
 ![Une prise au fader : les images clés sont posées sur la piste.](../images/timeline_prise.webp)
 *Une prise au fader : les images clés sont posées sur la piste.*
 
-Un message bleu, **Prise gardée**, s'affiche à chaque arrêt, même si rien n'a été noté : vérifie que la piste a reçu ses images clés. **Ctrl+Z** annule la prise d'un coup.
+Un message bleu, **Prise gardée**, s'affiche à chaque arrêt, même si rien n'a été noté : vérifie que la piste a reçu ses images clés. **Ctrl+Z** annule la prise d'un coup. Un message rouge t'avertit si le disque n'a pas pu tout garder.
 
 Si la piste a déjà des images clés, le bouton qui apparaît à droite de **REC** pendant l'enregistrement dit quoi en faire. Un clic change son choix :
 

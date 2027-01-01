@@ -31,17 +31,14 @@ std::string toLower(std::string s) {
     return s;
 }
 
-// Directory size on disk (in bytes). Best-effort — IO errors counted as 0.
+// Taille d'un dossier, en octets. Ce qui ne se lit pas compte pour rien.
 uint64_t dirSize(const std::filesystem::path& p) {
     uint64_t total = 0;
     std::error_code ec;
-    if (!std::filesystem::exists(p, ec)) return 0;
-    for (auto& e : std::filesystem::recursive_directory_iterator(p, ec)) {
-        if (ec) break;
-        if (e.is_regular_file(ec)) {
-            auto sz = e.file_size(ec);
-            if (!ec) total += sz;
-        }
+    for (std::filesystem::recursive_directory_iterator it(p, std::filesystem::directory_options::skip_permission_denied, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code unread;
+        if (!it->is_regular_file(unread)) continue;
+        if (const auto size = it->file_size(unread); !unread) total += size;
     }
     return total;
 }
@@ -89,6 +86,8 @@ bool matchesSearch(const PluginInfo& p, const std::string& query, bool regex) {
         if (std::regex_search(p.manifest.name, r)) return true;
         if (std::regex_search(p.id, r)) return true;
         if (std::regex_search(p.manifest.description, r)) return true;
+        for (const auto& tag : p.manifest.tags)
+            if (std::regex_search(tag, r)) return true;
     } catch (const std::exception&) {
         return false; // malformed regex — treat as no match
     }
@@ -96,6 +95,16 @@ bool matchesSearch(const PluginInfo& p, const std::string& query, bool regex) {
 }
 
 } // anonymous
+
+uint64_t PluginManagerPanel::sizeOf(const PluginInfo& plugin) {
+    const auto [known, isNew] = mSizes.try_emplace(plugin.id);
+    auto& [read, size] = known->second;
+    if (isNew || read != plugin.installedAt) {
+        size = dirSize(plugin.directoryPath);
+        read = plugin.installedAt;
+    }
+    return size;
+}
 
 void PluginManagerPanel::render(bool* open) {
     if (!open || !*open) return;
@@ -106,6 +115,7 @@ void PluginManagerPanel::render(bool* open) {
         return;
     }
 
+    if (ImGui::IsWindowAppearing()) mSizes.clear();         // un plugin peut écrire dans son dossier
     if (ImGui::BeginTabBar("##pmgrTabs")) {
         if (ImGui::BeginTabItem(trLabel("Installed"))) {
             mActiveTab = 0;
@@ -135,30 +145,32 @@ void PluginManagerPanel::renderInstalledTab() {
     ImGui::Checkbox(trLabel("regex"), &mUseRegex);
     sameLineIfFits(140.0f + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(tr("Sort")).x);
 
-    const char* kSortLabels[] = { trLabel("Name"), trLabel("Installed"), trLabel("Last used"), trLabel("Size") };
+    const char* kSortLabels[] = { trLabel("Name"), trLabel("Installed"), trLabel("Size") };
     ImGui::SetNextItemWidth(140.0f);
     ImGui::Combo(trLabel("Sort"), &mSortMode, kSortLabels, IM_ARRAYSIZE(kSortLabels));
 
     sameLineIfFits(wideEnough(tr("Enable all"), 0.0f) + wideEnough(tr("Disable all"), 0.0f) + ImGui::GetStyle().ItemSpacing.x);
     if (ImGui::SmallButton(trLabel("Enable all"))) {
-        for (const auto& id : ids) {
-            const auto* p = pm.getPlugin(id);
-            if (p && p->state != PluginState::ENABLED && !p->isBuiltin) {
-                CommandManager::instance().execute(
-                    std::make_unique<PluginEnableCommand>(id));
+        auto all = std::make_unique<CompoundCommand>(tr("Enable all plugins"));
+        std::vector<std::string> asked;
+        for (const auto& id : ids)
+            if (const auto* p = pm.getPlugin(id); p && p->state != PluginState::ENABLED && !p->isBuiltin) {
+                all->add(std::make_unique<PluginEnableCommand>(id, /*restored=*/true));
+                asked.push_back(id);
             }
-        }
-        ToastSystem::instance().toast(tr("Enabled all plugins"), ToastSeverity::Info, 2.5f);
+        if (!asked.empty()) CommandManager::instance().execute(std::move(all));
+        std::string failed;
+        for (const auto& id : asked)
+            if (const auto* p = pm.getPlugin(id); !p || p->state != PluginState::ENABLED) failed += (failed.empty() ? "" : ", ") + id;
+        if (failed.empty()) ToastSystem::instance().toast(trCounted(static_cast<long long>(asked.size()), "%d plugin enabled", "%d plugins enabled"), ToastSeverity::Info, 2.5f);
+        else ToastSystem::instance().toast(trWith("Not enabled: {}", failed), ToastSeverity::Error, 8.0f);
     }
     ImGui::SameLine();
     if (ImGui::SmallButton(trLabel("Disable all"))) {
-        for (const auto& id : ids) {
-            const auto* p = pm.getPlugin(id);
-            if (p && p->state == PluginState::ENABLED) {
-                CommandManager::instance().execute(
-                    std::make_unique<PluginDisableCommand>(id));
-            }
-        }
+        auto all = std::make_unique<CompoundCommand>(tr("Disable all plugins"));
+        for (const auto& id : ids)
+            if (const auto* p = pm.getPlugin(id); p && p->state == PluginState::ENABLED) all->add(std::make_unique<PluginDisableCommand>(id));
+        if (!all->empty()) CommandManager::instance().execute(std::move(all));
         ToastSystem::instance().toast(tr("Disabled all plugins"), ToastSeverity::Info, 2.5f);
     }
 
@@ -180,7 +192,7 @@ void PluginManagerPanel::renderInstalledTab() {
         Row r;
         r.id = id;
         r.p = p;
-        r.sizeBytes = dirSize(p->directoryPath);
+        r.sizeBytes = sizeOf(*p);
         totalSize += r.sizeBytes;
         rows.push_back(std::move(r));
     }
@@ -188,15 +200,22 @@ void PluginManagerPanel::renderInstalledTab() {
     auto cmp = [this](const Row& a, const Row& b) {
         switch (mSortMode) {
             case 1: return a.p->installedAt > b.p->installedAt;
-            case 2: return a.p->lastUsedAt  > b.p->lastUsedAt;
-            case 3: return a.sizeBytes      > b.sizeBytes;
+            case 2: return a.sizeBytes      > b.sizeBytes;
             default: return a.p->manifest.name < b.p->manifest.name;
         }
     };
     std::sort(rows.begin(), rows.end(), cmp);
 
     if (rows.empty()) {
-        ImGui::TextDisabled(tr("No plugins match the current filter."));
+        bool readable = true;
+        if (mUseRegex) {
+            try {
+                [[maybe_unused]] const std::regex tried(q, std::regex::icase);
+            } catch (const std::regex_error&) {
+                readable = false;
+            }
+        }
+        ImGui::TextDisabled("%s", readable ? tr("No plugins match the current filter.") : tr("This expression cannot be read."));
     }
 
     // ── Rows ──────────────────────────────────────────────────────────────
@@ -208,15 +227,12 @@ void PluginManagerPanel::renderInstalledTab() {
 
         // Cocher un plugin en erreur le relit et le réessaie.
         if (ImGui::Checkbox("##enabled", &enabled)) {
-            if (enabled) {
-                CommandManager::instance().execute(
-                    std::make_unique<PluginEnableCommand>(row.id));
-                if (const auto* now = pm.getPlugin(row.id); now && now->state != PluginState::ENABLED)
-                    ToastSystem::instance().toast(row.id + ": " + now->lastError, ToastSeverity::Error, 6.0f);
-            } else {
-                CommandManager::instance().execute(
-                    std::make_unique<PluginDisableCommand>(p->id));
-            }
+            PluginInstall::later([id = p->id, enabled] {
+                if (!enabled) return CommandManager::instance().execute(std::make_unique<PluginDisableCommand>(id));
+                CommandManager::instance().execute(std::make_unique<PluginEnableCommand>(id));
+                if (const auto* now = PluginManager::instance().getPlugin(id); now && now->state != PluginState::ENABLED)
+                    ToastSystem::instance().toast(id + ": " + now->lastError, ToastSeverity::Error, 6.0f);
+            });
         }
         ImGui::SameLine();
 

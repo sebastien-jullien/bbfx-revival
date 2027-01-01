@@ -22,7 +22,7 @@ local function damaged()
     dbg.save(file)
     local saved = read(file)
     T.check("FIL-004 la valeur manquante est oubliée, les autres gardées", not saved:find('"value"%s*:%s*null') and saved:find('"position.y"', 1, true) ~= nil)
-    T.equal("FIL-005 aucun brouillon ne reste", #dbg.list_files(file:match("^(.*)/"), "abime.bbfx-project.tmp"), 0)
+    T.equal("FIL-005 aucun brouillon ne reste", #dbg.list_files(file:match("^(.*)/"), "abime.bbfx-project.part"), 0)
 end
 
 --- Deux Studios sans nom écrivaient la même copie automatique.

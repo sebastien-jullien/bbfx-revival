@@ -13,6 +13,7 @@
 #include "../commands/CommandManager.h"
 #include "../commands/EditCommands.h"
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <OgreRoot.h>
 #include <OgreFrameListener.h>
 #include <OgrePlane.h>
@@ -50,7 +51,12 @@ void ViewportPanel::followStage() {
     if (mViewed != shown.get() || !mCameraController) {
         const std::string selected = mPicker ? mPicker->getSelectedNodeName() : std::string();
         if (mPicker) mPicker->selectByDAGName({});
-        if (mGizmo) mGizmo->clearTarget();
+        // Une vue cachée ne garde l'adresse de rien : ses objets peuvent partir sans elle.
+        if (mGizmo) {
+            mGizmo->settle();
+            mGizmo->clearTarget();
+        }
+        if (mCameraController) mCameraController->setOrbitLockTarget(nullptr);
         mViewed = shown.get();
         auto& view = mViews[mViewed];
         if (!view.camera) {
@@ -74,6 +80,7 @@ void ViewportPanel::followStage() {
     }
     if (const auto* scene = shown ? SceneNode::find(shown->getName()) : nullptr)
         scene->getParamSpec()->getParam("view")->stringVal = mCameraController->getView();
+    mPicker->followEntity();
 }
 
 void ViewportPanel::setCameraMode(ViewportCameraController::Mode mode) {
@@ -131,17 +138,31 @@ ImVec2 ViewportPanel::pointOnImage(const ImVec2& at, const ImVec2& imageMin, con
 
 std::string ViewportPanel::objectUnderDrop(const ImVec2& imageMin, const ImVec2& imageMax) {
     if (!mPicker) return {};
-    const std::string chosen = mPicker->getSelectedNodeName();
     const auto mouse = pointOnImage(ImGui::GetMousePos(), imageMin, imageMax);
-    if (auto* hit = mPicker->pick(mouse.x, mouse.y)) mPicker->select(hit);
-    // Un objet sans nœud (copie d'un effet Perlin) laisse la place au choix précédent.
-    const std::string under = mPicker->getSelectedNodeName();
-    return under.empty() ? chosen : under;
+    // Rien, ou un objet sans nœud (copie d'un effet) : le choix reste ce qu'il est.
+    if (auto* hit = mPicker->pick(mouse.x, mouse.y); hit && !mPicker->findDAGNodeForEntity(hit).empty()) {
+        mPicker->select(hit);
+        showSelected(mPicker->getSelectedNodeName());
+    }
+    return mPicker->getSelectedNodeName();
+}
+
+void ViewportPanel::releaseMouse() {
+    if (!mFpsCaptured) return;
+    mFpsCaptured = mRightMouseDown = false;
+    ImGui::GetIO().ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
+    SDL_SetWindowRelativeMouseMode(mEngine->getSDLWindow(), false);
+    SDL_WarpMouseInWindow(mEngine->getSDLWindow(), mSavedMouseX, mSavedMouseY);
 }
 
 void ViewportPanel::render() {
-    ImGui::Begin(trLabel("Viewport"), nullptr,
-        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    if (!ImGui::Begin(trLabel("Viewport"), nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) {
+        // Un autre onglet est devant : rien à montrer, la caméra finit seulement son mouvement.
+        releaseMouse();
+        if (mCameraController) mCameraController->update(ImGui::GetIO().DeltaTime);
+        ImGui::End();
+        return;
+    }
 
     ImVec2 panelSize = ImGui::GetContentRegionAvail();
     if (panelSize.x < 1.0f) panelSize.x = 1.0f;
@@ -205,13 +226,10 @@ void ViewportPanel::render() {
         mLookTravel = mLookTime = 0.0f;
         SDL_SetWindowRelativeMouseMode(mEngine->getSDLWindow(), true);
         io.ConfigFlags |= ImGuiConfigFlags_NoMouse;
+        ImGui::ClearActiveID();     // un champ de saisie rend le clavier : les touches conduisent la caméra
     }
     if (!rightDown && wasRightDown && mFpsCaptured) {
-        mFpsCaptured = false;
-        io.ConfigFlags &= ~ImGuiConfigFlags_NoMouse;
-        SDL_SetWindowRelativeMouseMode(mEngine->getSDLWindow(), false);
-        SDL_WarpMouseInWindow(mEngine->getSDLWindow(),
-                              mSavedMouseX, mSavedMouseY);
+        releaseMouse();
         // Un clic bref et sans mouvement demande le menu ; tenir le bouton fait regarder autour.
         if (mLookTravel < 6.0f && mLookTime < 0.35f) openMenu({mSavedMouseX, mSavedMouseY}, mImageMin, mImageMax);
     }
@@ -225,6 +243,13 @@ void ViewportPanel::render() {
         mGizmo->setSpace(mToolbar.getSpace() == ViewportToolbar::Space::Local ? ViewportGizmo::Space::Local : ViewportGizmo::Space::World);
         mGizmo->setSnap(mToolbar.isSnapOn() || io.KeyCtrl, mToolbar.getSnapSize());
         mGizmo->update();
+    }
+
+    // Un geste commencé sur l'image se suit et se termine même au-dehors.
+    if (mGizmo && mGizmo->isDragging() && !mIsHovered) {
+        const auto [nx, ny] = pointOnImage(ImGui::GetMousePos(), mImageMin, mImageMax);
+        if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) mGizmo->handleMouseMove(nx, ny, io.MouseDelta.x, io.MouseDelta.y, io.KeyCtrl);
+        else mGizmo->settle();
     }
 
     // Hovered interactions (picking, gizmo, orbit, pan, zoom)
@@ -244,7 +269,7 @@ void ViewportPanel::render() {
             if (mGizmo->isInKeyboardMode()) {
                 gizmoConsumed = mGizmo->handleMouseMove(nx, ny, dx, dy, io.KeyCtrl);
                 if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-                    mGizmo->confirmKeyboardTransform();
+                    mGizmo->settle();
                     gizmoConsumed = true;
                 }
             }
@@ -256,7 +281,7 @@ void ViewportPanel::render() {
                 if (mGizmo->isDragging()) {
                     gizmoConsumed = mGizmo->handleMouseMove(nx, ny, dx, dy, io.KeyCtrl);
                 }
-                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && mGizmo->isDragging()) {
+                if (!ImGui::IsMouseDown(ImGuiMouseButton_Left) && mGizmo->isDragging()) {
                     mGizmo->handleMouseUp(0);
                     gizmoConsumed = true;
                 }
@@ -274,9 +299,9 @@ void ViewportPanel::render() {
             }
         }
 
-        // Camera interaction (non-FPS: orbit, pan)
+        // Camera interaction (non-FPS: orbit, pan) ; un bouton droit tenu depuis un autre panneau n'y a pas de rôle
         if (!mFpsCaptured && (dx != 0 || dy != 0)) {
-            mCameraController->handleMouseMove(dx, dy, leftDown, rightDown, middleDown, altDown);
+            mCameraController->handleMouseMove(dx, dy, leftDown, false, middleDown, altDown);
         }
 
         // Mouse wheel — zoom (only in orbit mode, not FPS)
@@ -454,9 +479,7 @@ void ViewportPanel::render() {
             bool vis = selectedNode->isUserVisible();
             if (ImGui::MenuItem(vis ? trLabel("Hide") : trLabel("Show"), "H")) toggleNodesVisible({selectedName});
             bool locked = selectedNode->isLocked();
-            if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) {
-                selectedNode->setLocked(!locked);
-            }
+            if (ImGui::MenuItem(locked ? trLabel("Unlock") : trLabel("Lock"))) toggleNodesLocked({selectedName});
         }
         ImGui::EndPopup();
     }
@@ -500,6 +523,8 @@ void ViewportPanel::render() {
 
 void ViewportPanel::showSelected(const std::string& nodeName) {
     auto* node = nodeName.empty() ? nullptr : Animator::instance()->getRegisteredNode(nodeName);
+    // Le geste en cours est pour l'objet d'avant : il s'arrête là.
+    if (mGizmo && mGizmo->getNode() != node) mGizmo->settle();
     if (mPicker) mPicker->selectByDAGName(node && node->getStage().get() != mViewed ? std::string() : nodeName);
     // Un objet d'une autre scène est choisi, sans poignées : il n'est pas à l'image.
     auto* sceneNode = node && node->getStage().get() == mViewed ? sceneNodeOf(node) : nullptr;

@@ -36,6 +36,8 @@ public:
     void play();
     void pause();
     void stop();
+    /// Reprend sans revenir au début.
+    void resume() { mPlaying = true; }
     /// À appeler une fois par image affichée.
     void frameUpdate(float dt);
 
@@ -61,6 +63,8 @@ public:
     /// Vidéo jumelle dont les images sont rangées dans l'ordre inverse. Elle n'est plus nécessaire :
     /// sans elle, les images d'avant sont décodées à l'avance.
     void loadReverseStream(const std::string& reverseFilename);
+    /// La même, déjà ouverte ; nulle : la retire. Lève si sa taille diffère.
+    void setTwin(std::unique_ptr<TheoraReader> twin);
     /// Change de sens sur l'image affichée.
     void setReverse(bool reverse);
     bool isReversed() const { return mReversed; }

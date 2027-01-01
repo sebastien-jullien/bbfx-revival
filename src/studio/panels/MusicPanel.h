@@ -1,6 +1,10 @@
 #pragma once
 
+#include "../commands/CommandManager.h"
+
 #include <functional>
+#include <optional>
+#include <utility>
 #include <vector>
 
 namespace bbfx {
@@ -22,6 +26,7 @@ private:
     static void renderMicrophone();
     static void correct(const char* title, double bpm, double firstBeat);
     std::vector<double> mTaps;
+    std::optional<std::pair<CommandManager::Revision, CommandManager::Revision>> mTapped;   // avant et après la correction de cette série
 };
 
 } // namespace bbfx

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MaterialOpacity.h"
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
 #include <OgreSceneManager.h>
@@ -38,20 +39,19 @@ private:
     bool        mLocked = false;
     ParamSpec   mSpec;
     std::string mCurrentMaterialName;
-    float       mPrevAlpha = -1.0f;        // -1 forces first apply
+    Ogre::ResourceHandle mSourceHandle = 0; ///< la matière d'origine : refaite sous le même nom, elle se recopie
+    std::vector<std::string> mWraps;        ///< matières faites ici pour montrer une texture
+    Fade mFade;
     bool mOpenGround = false;               ///< l'image reliée n'a pas de fond : ce qui est derrière se voit
 
     static int  sCounter;
 
     void rebuildScreenQuad();
     void destroyScreenQuad();
-    void applyMaterial(const std::string& name, bool live);
-    /// v3.5.2 Sprint S8 Lot AC — Pattern 3 consumer. `outLive` is set true when
-    /// the resolved material comes from a runtime producer's `material_out`
-    /// mirror (TextureBlend, VideoCrossfade, TheoraClip, …) — the caller must
-    /// then bind it WITHOUT cloning so the producer's live TUS mutations
-    /// (scrolls, texture name swaps) are visible on the overlay quad.
-    std::string resolveMaterialFromSource(bool& outLive);
+    void applyMaterial(const Ogre::MaterialPtr& base, bool live);
+    /// La matière que donne la source reliée, vide si elle n'a rien. `outLive` : ses couches bougent (un mélange), elle
+    /// se montre sans copie. `linked` : une source est reliée, même éteinte.
+    std::string resolveMaterialFromSource(bool& outLive, bool& linked);
 };
 
 } // namespace bbfx

@@ -27,6 +27,7 @@ struct Span {
 
 /// L'adresse d'un lien, sans ses chevrons. Vers un endroit de BBFx, « %20 » redevient une espace.
 std::string addressOf(std::string_view written) {
+    if (const auto title = written.find(" \""); title != std::string_view::npos) written = written.substr(0, title);
     if (written.size() > 1 && written.front() == '<' && written.back() == '>') written = written.substr(1, written.size() - 2);
     if (!written.starts_with("panel:") && !written.starts_with("node:") && !written.starts_with("page:")) return std::string(written);
     std::string out;
@@ -41,10 +42,23 @@ std::string addressOf(std::string_view written) {
     return out;
 }
 
+/// Où se ferme le crochet ou la parenthèse ouvert à cette place, en comptant ceux du dedans.
+std::size_t closingOf(std::string_view line, std::size_t open) {
+    const char in = line[open], out = in == '[' ? ']' : ')';
+    int depth = 0;
+    for (auto i = open; i < line.size(); ++i) {
+        if (line[i] == '\\') ++i;
+        else if (line[i] == in) ++depth;
+        else if (line[i] == out && --depth == 0) return i;
+    }
+    return std::string_view::npos;
+}
+
 /// Découpe une ligne. Une marque sans sa pareille reste un caractère comme un autre.
 std::vector<Span> spansOf(std::string_view line) {
     std::vector<Span> spans;
     Span now;
+    char mark = 0;                  // ce qui a ouvert l'italique
     const auto flush = [&] {
         if (!now.text.empty()) spans.push_back(now);
         now.text.clear();
@@ -65,8 +79,10 @@ std::vector<Span> spansOf(std::string_view line) {
             }
         }
         if (c == '[') {
-            const auto middle = line.find("](", i);
-            const auto close = middle == std::string_view::npos ? middle : line.find(')', middle);
+            // Un lien : le crochet se ferme, et la parenthèse suit aussitôt.
+            const auto middle = closingOf(line, i);
+            const bool link = middle != std::string_view::npos && middle + 1 < line.size() && line[middle + 1] == '(';
+            const auto close = link ? closingOf(line, middle + 1) : std::string_view::npos;
             if (close != std::string_view::npos) {
                 flush();
                 for (auto one : spansOf(line.substr(i + 1, middle - i - 1))) {
@@ -86,12 +102,17 @@ std::vector<Span> spansOf(std::string_view line) {
             continue;
         }
         if (c == '*' || c == '_') {
-            const auto letter = [&](std::size_t at) { return at < line.size() && !std::isspace(static_cast<unsigned char>(line[at])); };
-            const bool inWord = c == '_' && i > 0 && std::isalnum(static_cast<unsigned char>(line[i - 1])) && !now.italic;
-            const auto close = line.find(c, i + 1);
-            if (now.italic || (!inWord && letter(i + 1) && close != std::string_view::npos && letter(close - 1))) {
+            const auto blank = [&](std::size_t at) { return at >= line.size() || std::isspace(static_cast<unsigned char>(line[at])); };
+            const auto word = [&](std::size_t at) { return at < line.size() && (std::isalnum(static_cast<unsigned char>(line[at])) || static_cast<unsigned char>(line[at]) >= 0x80); };
+            // Un tiret bas au milieu d'un mot n'est pas une marque ; seule la marque qui a ouvert ferme.
+            const auto closes = [&](std::size_t at) { return line[at] == c && !blank(at - 1) && !(c == '_' && word(at + 1)); };
+            bool turns = now.italic && c == mark && closes(i);
+            if (!now.italic && !blank(i + 1) && !(c == '_' && i > 0 && word(i - 1)))
+                for (auto at = i + 2; at < line.size() && !turns; ++at) turns = closes(at);
+            if (turns) {
                 flush();
                 now.italic = !now.italic;
+                mark = c;
                 ++i;
                 continue;
             }
@@ -200,10 +221,14 @@ std::string_view trimmed(std::string_view text) {
 std::vector<std::string> cells(std::string_view line) {
     line = trimmed(line);
     if (line.starts_with('|')) line.remove_prefix(1);
-    if (line.ends_with('|')) line.remove_suffix(1);
+    if (line.ends_with('|') && !line.ends_with("\\|")) line.remove_suffix(1);
     std::vector<std::string> out{""};
     bool code = false;
     for (std::size_t i = 0; i < line.size(); ++i) {
+        if (line[i] == '\\' && i + 1 < line.size() && line[i + 1] == '|') {
+            out.back() += line[++i];
+            continue;
+        }
         if (line[i] == '`') code = !code;
         if (line[i] == '|' && !code) out.emplace_back();
         else out.back() += line[i];
@@ -219,7 +244,10 @@ bool isRule(std::string_view line) {
 void table(const std::vector<std::string_view>& lines, int id, const MarkdownRenderer::OnLink& onLink) {
     const auto head = cells(lines.front());
     const auto count = static_cast<int>(head.size());
-    if (count > 32) return;
+    if (count > 32) {               // trop de colonnes pour un tableau : le texte reste lisible
+        for (const auto line : lines) ImGui::TextWrapped("%s", std::string(line).c_str());
+        return;
+    }
     ImGui::PushID(id);
     if (ImGui::BeginTable("##table", count, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         for (std::size_t row = 0; row < lines.size(); ++row) {
@@ -278,6 +306,13 @@ std::string MarkdownRenderer::printable(const std::string& text) {
     }
     return out;
 }
+
+std::vector<MarkdownRenderer::Piece> MarkdownRenderer::pieces(const std::string& line) {
+    std::vector<Piece> out;
+    for (const auto& one : spansOf(line)) out.push_back({one.text, one.url, one.italic});
+    return out;
+}
+std::vector<std::string> MarkdownRenderer::cellsOf(const std::string& line) { return cells(line); }
 
 void MarkdownRenderer::draw(const std::string& written, const OnLink& onLink) {
     gLinks = 0;

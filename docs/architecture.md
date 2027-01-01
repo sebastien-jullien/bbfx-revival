@@ -1,12 +1,12 @@
 # Architecture de BBFx
 
-> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.8.0. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
+> L'architecture de BBFx (BonneBalleFX), du moteur de 2006 à la version 3.9.0. Le premier chapitre décrit le programme d'aujourd'hui. L'architecture originale a été établie en 2026 à partir de l'intégralité du code source du snapshot `2006.06.10 (Gron)`.
 
 ---
 
 ## Table des matieres
 
-**[BBFx aujourd'hui (3.8.0)](#bbfx-aujourdhui-380)** — par où commencer
+**[BBFx aujourd'hui (3.9.0)](#bbfx-aujourdhui-390)** — par où commencer
 
 **Architecture originale (2006)**
 1. [Vue d'ensemble](#1-vue-densemble)
@@ -39,7 +39,7 @@
 24. [BBFx Studio Content (v3.2)](#24-bbfx-studio-content-v32)
 25. [BBFx Studio Interactive Viewport (v3.2.1)](#25-bbfx-studio-interactive-viewport-v321)
 
-**Sections compactes (v3.2.2 → v3.8.0)**
+**Sections compactes (v3.2.2 → v3.9.0)**
 - [v3.2.2 — Multi-Object Scene](#v322--multi-object-scene)
 - [v3.2.3 — Timeline Automation](#v323--timeline-automation)
 - [v3.2.4 — Asset Pipeline & Visual Application](#v324--asset-pipeline--visual-application)
@@ -54,10 +54,11 @@
 - [v3.6.2 — Linux](#v362--linux)
 - [v3.7.0 — Internationalization & AI Assistant](#v370--internationalization--ai-assistant)
 - [v3.8.0 — New Worlds](#v380--new-worlds)
+- [v3.9.0 — Limelight](#v390--limelight)
 
 ---
 
-## BBFx aujourd'hui (3.8.0)
+## BBFx aujourd'hui (3.9.0)
 
 Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa construction, version par version : leurs nombres et leurs noms sont ceux de leur époque. **Quand deux chapitres se contredisent, le plus récent a raison.** La page [L'architecture](documentation/developpeurs/architecture.md) de la documentation donne la version courte, avec les règles à suivre pour écrire du code.
 
@@ -74,7 +75,7 @@ Ce chapitre décrit le programme tel qu'il est. Les suivants racontent sa constr
 │  LIAISON (sol2)      src/bindings · ogre-lua · src/studio/*Console     │
 ├───────────────────────────────────────────────────────────────────────┤
 │  MOTEUR (C++20)      graphe · temps et musique · effets · vidéo        │
-│  bbfx-core, bbfx.exe manettes · MIDI · OSC · Art-Net · réseau          │
+│  bbfx-core, bbfx.exe manettes · MIDI · OSC · Art-Net · sACN · réseau   │
 ├───────────────────────────────────────────────────────────────────────┤
 │  BIBLIOTHÈQUES       OGRE 14.5 · SDL3 · Lua 5.5 · Dear ImGui …         │
 └───────────────────────────────────────────────────────────────────────┘
@@ -91,18 +92,19 @@ Trois cibles principales : `bbfx-core`, la bibliothèque commune ; `bbfx`, le mo
 | `src/audio` | `Music`, `MusicPlayer`, `AudioClip`, `TrackMap`, `Sound`, micro (`AudioCapture`, `AudioAnalyzer`, `BeatDetector`) |
 | `src/video`, `src/media` | Lecture Theora ; images, séquences, modèles et vidéos d'autres formats (assimp, `ffmpeg`) |
 | `src/input`, `src/midi`, `src/osc` | Clavier, souris, manettes ; appareils et horloge MIDI ; messages OSC |
-| `src/network` | `HttpClient`, Art-Net, `ShowLink` et `LinkClock` (deux BBFx ensemble), `Door` et `Secret` (mot de passe) |
+| `src/light` | La lumière de scène, sans rien dessiner : fiches (`FixtureProfile`, `FixtureLibrary` et ses imports), couches (`LightLayer`), canaux (`FixtureSignal`, `DmxUniverses`), envoi et réception (`DmxSender`, `DmxReceiver`), pupitre (`Desk`), enregistrements (`DmxTape`) |
+| `src/network` | `HttpClient`, anciens nœuds Art-Net, `ShowLink` et `LinkClock` (deux BBFx ensemble), `Door` et `Secret` (mot de passe) |
 | `src/timing`, `src/record`, `src/procedural` | Tempo et timelines Lua ; prises et vidéo exportée ; bruits, formes, volumes, L-systèmes |
 | `src/plugin` | Lecture, bac à sable, installation, publication, liens `bbfx://` |
 | `src/bindings` | Ce que Lua voit du C++ |
 | `src/mcp` | `Bridge` : le protocole MCP, sur l'entrée et la sortie standard |
-| `src/studio` | L'application : `StudioApp`, un sujet par fichier (`StudioApp.cpp` boucle et raccourcis, `StudioProject.cpp` projets, `StudioNodeTypes.cpp` types de nœuds, `StudioDialogs.cpp` fenêtres, `StudioTests.cpp` essais d'interface), `Debugger` (commandes `dbg`) et `Autotest` (`dbg.test()`), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort` |
+| `src/studio` | L'application : `StudioApp`, un sujet par fichier (`StudioApp.cpp` boucle et raccourcis, `StudioProject.cpp` projets, `StudioNodeTypes.cpp` types de nœuds, `StudioDialogs.cpp` fenêtres, `StudioTests.cpp` essais d'interface), `Debugger` (commandes `dbg`) et `Autotest` (`dbg.test()`), `StudioEngine` (images rendues), `OutputManager` (sorties), `ScoreRunner`, `SharedShow`, `CommandPort`, `LightRig`, `LightLooks`, `LightPatch` et `LightConsent` (états lumineux, adresses, accord d'envoi) |
 | `src/studio/panels`, `dialogs`, `gallery`, `viewport` | Les fenêtres, la galerie et la vue 3D |
 | `src/studio/nodes`, `commands`, `project` | Nœuds du Studio, gestes annulables, projets et export |
 | `src/studio/assistant` | L'assistant : outils, boucle locale, programmes et service qui répondent, cartes, conversations |
-| `src/studio/render` | `HdrChain`, `StageLight`, `Matter`, `Surroundings`, `Fonts`, `Shapes`, `FirstStart` |
+| `src/studio/render` | `HdrChain`, `StageLight`, `StageField` et `FixtureBodies` (appareils de lumière), `Matter`, `Surroundings`, `Fonts`, `Shapes`, `FirstStart` |
 | `lua` | Contenus, `show.lua` (écriture courte), essais (`lua/tests`) |
-| `resources`, `data` | Modèles, matières, shaders, pack ; mappings MIDI |
+| `resources`, `data` | Modèles, matières, shaders, pack, fiches d'appareils ; mappings MIDI |
 | `tools`, `docs` | Fabrication du pack et des aperçus ; documentation |
 
 ### Une image
@@ -112,7 +114,7 @@ La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, pu
 1. **Ce qui attendait** : créations, suppressions et ouvertures demandées par l'interface ou un script (`mBetweenFrames`). `Preload` donne à la carte ce qui vient d'être lu.
 2. **Les entrées** : fenêtre, clavier, souris, manettes, MIDI.
 3. **Le temps** : `Music` est l'horloge quand un morceau joue, sinon le tempo. `ScoreRunner` lance ce qui est écrit, `AutomationEngine` pose les valeurs des pistes.
-4. **Le graphe** : `Animator::renderOneFrame` prend les nœuds dans l'ordre de leurs dépendances, copie leurs entrées, et appelle `tick()` une fois chacun. Les nœuds d'une scène endormie sont sautés.
+4. **Le graphe** : `Animator::renderOneFrame` prend les nœuds dans l'ordre de leurs dépendances, copie leurs entrées, et appelle `tick()` une fois chacun. Les nœuds d'une scène endormie sont sautés. `DmxUniverses` est vidé juste avant ; juste après, `Desk` s'applique et `DmxSender` reçoit les canaux, si l'envoi est ouvert.
 5. **Le dessin** : `Stages` dit quelles scènes sont visibles, `HdrChain` les dessine (ou le rendu classique, pour un ancien projet), `PostProcessStack` passe les effets.
 6. **Les sorties** : chaque `OutputManager` slot reçoit sa partie de l'image, avec ses zones, sa déformation et ses bords. L'export enregistre l'image.
 7. **Le réseau**, puis **l'interface**.
@@ -134,6 +136,9 @@ La boucle est dans `StudioApp::run`. Une erreur y est notée dans le journal, pu
 | Assistant, boucle locale, MCP | `Tools`, `Channel`, `Provider`, `Assistant`, `Bridge` | [3.7.0](#v370--internationalization--ai-assistant) |
 | Tunnels, mondes, fluides, formes, faces | `TunnelNode`, `WorldNode`, `FluidNode`, `GraphicNode`, `FacesNode` | [3.8.0](#v380--new-worlds) |
 | Caméra en direct | `Cameras`, `CameraConsent`, `LiveCameraNode`, `SilhouetteNode` | [3.8.0](#v380--new-worlds) |
+| Appareils de lumière, faisceaux, ombres | `FixtureNode`, `StageField`, `FixtureBodies`, `LightLayer` | [3.9.0](#v390--limelight) |
+| Art-Net, sACN, accord d'envoi | `DmxUniverses`, `DmxSender`, `DmxReceiver`, `Desk`, `LightConsent` | [3.9.0](#v390--limelight) |
+| Fiches d'appareils | `FixtureProfile`, `FixtureLibrary`, `GdtfImport`, `QlcImport` | [3.9.0](#v390--limelight) |
 | Windows et Linux | `Secret`, `CrashDump`, `DeepLinkRegistry`, `AnyCaseFolder`, `entriesOf` | [3.6.2](#v362--linux) |
 
 ### Noms remplacés
@@ -1100,7 +1105,7 @@ Tous implementes en Lua pur, pas en C++ — crees via `LuaAnimationNode` avec de
 |-------|----------|-----------|-------------|
 | `LFONode` | in, frequency, min, max | out | Oscillateur (sin/tri/square/saw) |
 | `RampNode` | in, start, end, duration | out | Rampe lineaire |
-| `DelayNode` | in | out | Retarde le signal de N frames |
+| `DelayNode` | in | out | Retarde le signal de `delay_time` secondes, une minute au plus |
 | `EnvelopeFollowerNode` | in | out | Lissage exponentiel (suit l'enveloppe) |
 
 ### SubgraphNode
@@ -1222,7 +1227,7 @@ Un artiste cree un nouvel effet en ecrivant un `.glsl` + un `.lua` wrapper — s
 ### ShaderLoader Lua
 
 ```lua
-Shader:load("perlin.glsl", {mesh = geosphere, uniforms = {displacement = 0.5}})
+Shader:load("perlin_deform.glsl", { mesh = geosphere, displacement = 4.0, frequency = 0.04, speed = 1.0 })
 ```
 
 `ShaderManager` : registre global des shaders charges.
@@ -1406,7 +1411,7 @@ Le FBO ID est decouvert au premier render et cache dans `mCachedFBO`. Il est inv
 
 | Raccourci | Action |
 |-----------|--------|
-| F1 | About |
+| F1 | Documentation |
 | F2 | Toggle Console |
 | F3 | Toggle Inspector |
 | F4 | Toggle Timeline |
@@ -2033,35 +2038,35 @@ Remplacement de JoystickManager (alias retrocompat conserve). SDL3 gamepad API c
 
 | Namespace | Description |
 |-----------|-------------|
-| `bbfx.plugin` | scan/list/info/load/enable/disable/unload/validatePath |
-| `bbfx.midi` | listPorts/getCC/getNotes/send/learn |
-| `bbfx.osc` | send/on/get |
-| `bbfx.artnet` | send/sendBulk/onReceive/getChannels |
-| `bbfx.textureShare` | create/send/release/listReceivers |
-| `bbfx.gamepad` | list/rumble/setLED/getGyro/getAccel/getTouchpad/getBattery |
-| `bbfx.gamepadMapping` | load/save/listProfiles/apply |
+| `bbfx.plugin` | autoEnableFromSettings/bundledDir/currentBBFxVersion/disable/enable/info/install/installFromUrl/list/load/reload/scan/uninstall/unload/userDir/validatePath |
+| `bbfx.midi` | cancelLearn/getCC/getNoteVelocity/isNoteOn/learn/listInputPorts/listOutputPorts/sendCC/sendNoteOff/sendNoteOn |
+| `bbfx.osc` | discoveredAddresses/get/listen/off/on/send |
+| `bbfx.artnet` | getChannels/listen/off/onReceive/problem/release/send/sendBulk/stop |
+| `bbfx.textureShare` | backend/createReceiver/listSources ; objet rendu : getTextureName/update/release/backend (pas inclus : aucune image ne part) |
+| `bbfx.gamepad` | calibrateGyro/count/getAccel/getAxisValue/getBatteryPercent/getBatteryState/getGyro/getLeftStick/getName/getRightStick/getTouchpadFingers/getTriggers/getType/hasAccel/hasGyro/hasLED/hasTouchpad/isButtonDown/isPressed/rumble/rumbleTriggers/setGyroFilter/setLED/stopRumble |
+| `bbfx.gamepadMapping` | loadFile/saveFile |
 | `bbfx.joystick` | alias retrocompat → bbfx.gamepad |
-| `bbfx.noise` | simplex/worley/curl/fbm/generateTexture |
-| `bbfx.easing` | 30 fonctions (linear→bounce) + lerp/bezier helpers |
-| `bbfx.tempo` | getBPM/setBPM/getPhase/onBeat/setSource |
-| `bbfx.timeline` | create/addKeyframe/addEvent/play/pause/seek |
-| `bbfx.http` | get/post/download (async, sandboxed) |
-| `bbfx.websocket` | connect/send/onMessage (stub) |
-| `bbfx.fs` | readFile/writeFile/readLines/exists/listDir (sandboxed plugin dir) |
-| `bbfx.json` | encode/decode |
-| `bbfx.ui` | 40+ ImGui widgets + registerPanel/registerInspectorWidget |
-| `bbfx.media` | openVideo (FFmpegBridge) |
-| `bbfx.images` | load/create/getPixel/setPixel/toTexture |
-| `bbfx.sequences` | loadGif/loadPngSequence/play/stop |
-| `bbfx.models` | import/listFormats |
-| `bbfx.geometry` | createMesh/updateVertices/primitives |
-| `bbfx.sdf` | sphere/box/torus + union/intersection/difference + marchingCubes |
-| `bbfx.fractals` | mandelbrot/julia (GLSL shaders) |
-| `bbfx.lsystem` | create/generate/generateMesh |
-| `bbfx.renderTexture` | create/setCamera/update/readPixels |
-| `bbfx.frameBuffer` | saveToFile/getPixel/getResolution |
-| `bbfx.compositor` | enable/disable/registerCustom |
-| `bbfx.authoring` | slugify/isValidId/detectPermissions/writePlugin |
+| `bbfx.noise` | curl2D/curl3D/fbm2D/generateTexture/simplex2D/simplex3D/simplex4D/worley2D/worley3D |
+| `bbfx.easing` | 25 courbes (de linear à easeInOutBounce), names, lerp, lerpVec3, lerpColor, bezier |
+| `bbfx.tempo` | getBPM/getBeat/getBeatPhase/getSource/off/onNextBar/onNextBeat/onSubdivision/setManualBPM/setSource |
+| `bbfx.timeline` | create ; objet rendu : addKey/addEvent/play/pause/stop/seek/setSpeed/setLoop/getValue/getCurrentTime/getDuration/isPlaying/clearKeys/clearEvents/update |
+| `bbfx.http` | download/get/getSync/post/pump/sha256File/waitIdle (en arrière-plan, restreint pour un plugin) |
+| `bbfx.websocket` | connect ; objet rendu : send/sendBinary/close/isSupported/lastError (pas inclus : la liaison est toujours refusée) |
+| `bbfx.fs` | exists/listDir/readFile/readLines/writeFile (limité au dossier du plugin) |
+| `bbfx.json` | decode/encode |
+| `bbfx.ui` | éléments ImGui (text, button, sliderFloat, image…), registerPanel, registerInspectorWidget, unregisterPanel |
+| `bbfx.media` | ffmpegAvailable/openVideo ; objet rendu : ok/play/pause/stop/seek/setSpeed/setLoop/update/close/getTextureName/isOpen/isPlaying/getWidth/getHeight/getFPS (par ffmpeg) |
+| `bbfx.images` | load ; objet rendu : getTextureName/release |
+| `bbfx.sequences` | loadGif/loadSequence ; objet rendu : setFPS/getFPS/setLoop/play/pause/stop/update/release/getTextureName/frameCount/currentIndex/isPlaying |
+| `bbfx.models` | import/isAvailable |
+| `bbfx.geometry` | createCylinder/createMesh/createPlane/createSphere/createTorus/updateVertices |
+| `bbfx.sdf` | box/opIntersection/opSmoothUnion/opSubtraction/opUnion/sphere/toMesh/torus |
+| `bbfx.fractals` | julia/mandelbrot (shaders) |
+| `bbfx.lsystem` | create ; objet rendu : derive/generateMesh/setIterations/setAngle/setStep |
+| `bbfx.renderTexture` | create ; objet rendu : getTextureName/getWidth/getHeight/setCamera/update/readPixels/release |
+| `bbfx.frameBuffer` | getPixel/getResolution/saveToFile |
+| `bbfx.compositor` | disable/enable/listAvailable/registerCustom |
+| `bbfx.authoring` | detectPermissions/exportOutputTemplate/exportScenePreset/exportSubgraph/isValidId/slugify/suggestId/validatePath/writePlugin |
 
 #### Securite sandbox
 
@@ -2456,7 +2461,7 @@ Ce chapitre s'ajoute à celui de la 3.6.0, qui reste valable sauf ce qui suit.
 - **`gl::compileInPlace`** (`Engine::initOGRE`) demande au pilote de compiler les programmes dans le fil de l'image. Compilés à côté, ils bloquaient au hasard le pilote AMD au moment de montrer l'image.
 - **`gl::Sending`** (`src/core/Gl.h`) remet une grande image à la carte par bandes de 2 Mo, une à chaque appel de `step()`. `Preload`, `Surroundings` et `GpuParticleNode` l'emploient ; une image n'est montrée qu'une fois entière. `setAtOnce(true)` envoie tout d'un coup.
 - **`ShapeRecipe`** (`render/Shapes.h`) contient tout ce qu'il faut pour calculer une forme (modèle, texte, image) dans un autre fil, sans toucher à OGRE. `leaveRunning` (`src/core/LeftRunning.h`) laisse finir un calcul devenu inutile au lieu de l'attendre.
-- **`FirstStart`** (`render/FirstStart.h`) dessine une fois chaque sorte de contenu, hors de la vue, au premier démarrage : le pilote assemble alors les programmes. `settings/shaders.ready` retient que c'est fait. `dbg.prepare_graphics()` recommence.
+- **`FirstStart`** (`render/FirstStart.h`) dessine une fois chaque sorte de contenu, hors de la vue, au premier démarrage : le pilote assemble alors les programmes. `settings/shaders-3.3.ready` (la version d'OpenGL du programme) retient que c'est fait. `dbg.prepare_graphics()` recommence.
 - **`ShaderCache`** écrit l'identité (carte, pilote, version) à la fin de son fichier, là où il la relit.
 - **Essaim** : un premier dessin (`BBFx/SwarmDepth`) ne note que la profondeur, puis la matière n'est calculée que pour les points visibles. Il est sauté quand la matière laisse voir au travers. Les deux programmes de sommets déclarent `invariant gl_Position` : ils tombent sur les mêmes points.
 - **Formes sculptées** : ce qui est le même pour toute l'image se calcule dans le nœud (`SculptNode`, places des gouttes). Un tableau rempli par le programme de points est rangé en mémoire lente par les pilotes AMD.
@@ -2511,7 +2516,7 @@ Ce chapitre s'ajoute à ceux de la 3.6.1 et de la 3.6.2, qui restent valables.
 - `tools/lang/check.py` relève un texte sans traduction, une traduction sans texte, un `%d` perdu, un mot hors du glossaire, un nœud ou un réglage sans nom. L'étape `texts` de la recette le lance.
 
 ### Les outils
-- **`Catalogue`** contient les 45 outils : nom, aide, valeurs acceptées. C'est la seule liste : le pont la déclare, un service en ligne la reçoit, `Tools` la vérifie à chaque appel.
+- **`Catalogue`** contient les 52 outils : nom, aide, valeurs acceptées. C'est la seule liste : le pont la déclare, un service en ligne la reçoit, `Tools` la vérifie à chaque appel.
 - **`Tools`** les exécute dans le fil de l'image, entre deux images. Un outil répond tout de suite, sur plusieurs images (une photo, une analyse), ou par une carte (`Cards`).
 - Ce qui change le projet passe par `CommandManager`. Les gestes d'une réponse sont réunis en un seul, qui porte son titre ; un geste de l'utilisateur au même moment garde le sien.
 - **`Photographer`** réduit l'image sur la carte graphique, la relit trois images plus tard et l'écrit dans un autre fil. Il la mesure aussi : clarté, couleurs, image noire, image figée.
@@ -2567,3 +2572,53 @@ Ce chapitre s'ajoute à ceux de la 3.6.1 et de la 3.6.2, qui restent valables.
 
 ### Essais
 - Étapes `tunnel`, `fluid`, `camera`, `points`, `worlds`, `graphic` et `volumes`. `docs/documentation/outils/relecture_38.lua` rejoue les manipulations des sept pages du guide.
+
+---
+
+## v3.9.0 — Limelight
+
+Une seule valeur par cellule, calculée une fois par image sur le processeur, va à l'image et au câble. Ce qui se voit est ce que reçoit l'appareil.
+
+### Les fiches
+- **`FixtureProfile`** décrit un appareil : corps, faisceau, mouvement, cellules, modes. Longueurs en mètres ; `light::kMetre` vaut 20 unités.
+- **`FixtureLibrary`** réunit les fiches livrées (`resources/fixtures`, et `catalogue.zip`), celles de l'utilisateur (`Documents/BBFx/fixtures`) et celles du projet. À nom égal, celle du projet l'emporte, puis celle de l'utilisateur. La liste se lit dans un autre fil.
+- **`FixtureImport`**, **`QlcImport`** et **`GdtfImport`** lisent l'Open Fixture Library, QLC+, GDTF et MVR. **`FixtureDraft`** réunit ce qu'ils trouvent et complète ce qui manque. **`ZipBox`** lit l'archive en mémoire, avec des tailles bornées ; **`BodyPieces`** fait des `.mesh` avec les corps reçus.
+- Une fiche introuvable ou fautive est remplacée par un projecteur simple à quatre canaux : le projet s'ouvre toujours.
+
+### Les appareils et leurs couches
+- **`FixtureNode`** porte de 1 à 128 appareils du même modèle, 500 par scène. **`LampLayout`** les place, **`FixtureSignal`** passe de leur état à des canaux, et l'inverse pour une console externe.
+- **`LightLayer`** : motif (`LightPatternNode`), image (`PictureLightsNode`) et groupe (`LightGroupNode`) peignent les cellules dans l'ordre des liens. **`LitGroup`** donne à un motif tous les appareils qu'il touche, comme un seul ensemble.
+- Une vitesse passe par `Pace` ; rien ne vient de l'horloge du PC. Deux exports de la même partie donnent les mêmes images et les mêmes canaux.
+
+### Le rendu
+- **`StageField`** dessine les appareils en nombre. La vue est coupée en 32 × 18 × 16 cases ; chaque point ne lit que les lampes de sa case. Les faisceaux sont des volumes ajoutés dans la brume, calculés à la moitié de la taille, puis posés sur l'image linéaire.
+- Huit lampes au plus font une ombre, dans une planche à elles.
+- Il demande le rendu HDR. Sans appareil dans le décor, aucun de ses programmes ne tourne, et les 24 lampes de `StageLight` gardent leur place : un projet d'avant ne change pas.
+- **`FixtureBodies`** : une pièce, un dessin, quel que soit le nombre d'appareils. **`TrussNode`** construit ponts, totems et grilles.
+
+### Le DMX
+- **`DmxUniverses`** est vidé à chaque image : ce que plus personne n'écrit revient au repos. Sur un canal d'intensité, la valeur la plus haute gagne ; ailleurs, la dernière. Les conflits d'adresse sont comptés.
+- **`DmxSender`** a son fil : 40 trames par seconde au plus, un univers immobile rappelé toutes les 0,8 seconde. Un univers retiré reçoit trois fois le noir.
+- **`DmxReceiver`** écoute Art-Net et sACN, garde chaque source à part, et oublie celle qui se tait : 2,5 secondes en sACN, dix en Art-Net. `ArtnetWire` et `SacnWire` écrivent et lisent les paquets ; `DmxSocket` est le seul fichier du dossier à différer entre Windows et Linux.
+- **`DmxTape`** et **`DmxRecorder`** gardent le show d'une console (`.bbfx-dmx`), avec une somme de contrôle.
+- Les anciens nœuds Art-Net et `bbfx.artnet` passent par le même chemin, donc par le même accord. Dans un projet d'avant, `keepOldLamps` leur rend leurs adresses et leur calcul du blanc.
+
+### L'accord et le pupitre
+- **`Desk`** porte les gestes **Général**, **Noir**, **Figer** et **Plein feu**, la limite d'éclats (4 par seconde d'office) et l'état de l'envoi. L'envoi est coupé à l'ouverture de tout projet.
+- **`LightConsent`** garde l'accord par projet et par PC, sous forme d'empreinte, dans les réglages. Il ne rouvre jamais l'envoi seul. Rien ne part à l'export, en relecture à pas fixe, ou avec `BBFX_DMX=off`.
+- Le noir part quand l'envoi se coupe, au changement de projet, à la fermeture. `DmxSender::lastBreath` l'envoie lors d'un arrêt brutal, avant tout le reste (`CrashDump`).
+- **`LightLooks`** garde l'état de chaque appareil et fond de l'un à l'autre. **`LightRig`** joue les gestes (`look:`, `blackout`, `freeze`, `flash`, `master:`) venus d'un pad, de la partition, d'une prise ou d'un autre PC. Entre deux BBFx, seul celui qui mène envoie.
+- L'envoi est vérifié octet par octet avec un boîtier simulé (`tests/fake_dmx.py`). Il n'a pas été essayé sur du vrai matériel.
+
+### L'assistant
+- Sept outils de plus, 52 en tout (`ToolsLight.cpp`). Aucun n'ouvre l'envoi, ne choisit un boîtier ni ne change la limite d'éclats.
+
+### Essais
+- Étapes `field`, `bodies`, `library`, `dmx`, `fixture`, `layers`, `desk`, `tools` et `tape`. Un essai n'envoie qu'à 127.0.0.1 (`BBFX_DMX=local`), sur des ports à lui.
+- La recette mène cinq essais à la fois, coupe les trois plus longs en parts (`BBFX_SHARE`), et garde pour la fin ce qui juge une vitesse. Une partie rejouée à pas fixe n'attend plus l'écran (`StudioEngine::playFixed`).
+- `cmake/optimized` compile les mesures d'image en version rapide, même en Debug.
+
+### Compilation
+- Les en-têtes de la bibliothèque standard, d'OGRE, de sol2 et de json sont lus une fois par programme (`BBFX_PRECOMPILED_HEADERS`). Une compilation complète passe de 614 à 356 secondes.
+- `LuaAnimationNode` a son en-tête à part : `Animator.h` ne donne plus sol2 à qui n'en a pas besoin.
+- `cmake/SyncRuntimeFiles.cmake` ne recopie que les ressources qui ont changé.

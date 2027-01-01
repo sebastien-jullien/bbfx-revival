@@ -1,5 +1,6 @@
 #include "GraphicNode.h"
 #include "../../audio/Sound.h"
+#include "../../core/Animator.h"
 #include "../../core/Chance.h"
 #include "../../core/KeptGlState.h"
 #include "../../core/Meter.h"
@@ -99,7 +100,6 @@ GraphicNode::GraphicNode(const std::string& name, Ogre::SceneManager* scene) : A
     mMatter = std::make_unique<OwnMatter>("BBFx/GraphicMatter");
     mBody = std::make_unique<Drawable>("Graphic_" + std::to_string(sCount));
     mBody->setMaterial(mMatter->get());
-    mBody->setCastShadows(false);
     mBody->addCounted(6);
     mNode->attachObject(mBody.get());
 }
@@ -120,8 +120,13 @@ void GraphicNode::restartAt(double) {
     for (auto& pace : mSteps) pace.restart();
     for (auto& pace : mTurns) pace.restart();
     mWaves.restart();
-    mByHand = 0;
-    mAsked = false;
+    mPlayed = 0;
+    mAsked = !redrawIsLinked() && in("redraw") >= 0.5f;         // laissée appuyée, elle ne demande pas un autre dessin
+}
+
+bool GraphicNode::redrawIsLinked() const {
+    auto* animator = Animator::instance();
+    return animator && !animator->getSourcePorts(getInputs().at("redraw")).empty();
 }
 
 GraphicNode::Drawing GraphicNode::asSet() const {
@@ -163,11 +168,15 @@ void GraphicNode::gather() {
     const auto* time = RootTimeNode::instance();
     const double beat = time ? time->getExactBeat() : 0.0;
     const bool asked = in("redraw") >= 0.5f;
-    if (asked && !mAsked) ++mByHand;
+    // Une relecture ou un export compte à part. Le dessin choisi à la main s'y retrouve ; conduit par un lien, « Redraw »
+    // y refait la même suite à chaque fois. Le direct retrouve ensuite son compte.
+    const bool replayed = time && time->getFixedStep() > 0.0f;
+    if (asked && !mAsked) ++(replayed ? mPlayed : mByHand);
     mAsked = asked;
+    const long long redrawn = !replayed ? mByHand : redrawIsLinked() ? mPlayed : mByHand + mPlayed;
     const double renew = std::max(in("renew"), 0.0f);
-    const bool chosen = renew > 0.0 || mByHand > 0;             // un dessin tiré au sort
-    const long long number = mByHand + (renew > 0.0 ? static_cast<long long>(std::floor(beat / renew + 1e-6)) : 0);
+    const bool chosen = renew > 0.0 || redrawn > 0;             // un dessin tiré au sort
+    const long long number = redrawn + (renew > 0.0 ? static_cast<long long>(std::floor(beat / renew + 1e-6)) : 0);
     const auto drawing = chosen ? drawn(number) : asSet();
     for (std::size_t i = 0; i < 2; ++i) {
         const std::string end = i ? "_2" : "";

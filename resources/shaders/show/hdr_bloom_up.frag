@@ -1,6 +1,7 @@
 #version 330 core
-// Doubles the size with a soft tent, laid over the sharper level below.
+// Doubles the size with a soft tent, mixed with the sharper level below.
 uniform sampler2D colorTex;
+uniform sampler2D sharpTex;     // as large as the picture written
 uniform float part;
 in vec2 uv;
 out vec4 fragColor;
@@ -11,5 +12,5 @@ void main() {
         + texture(colorTex, uv + vec2(0, t.y)).rgb + texture(colorTex, uv - vec2(0, t.y)).rgb) * 2.0;
     c += texture(colorTex, uv + t).rgb + texture(colorTex, uv - t).rgb
        + texture(colorTex, uv + vec2(t.x, -t.y)).rgb + texture(colorTex, uv + vec2(-t.x, t.y)).rgb;
-    fragColor = vec4(c / 16.0, part);
+    fragColor = vec4(mix(texelFetch(sharpTex, ivec2(gl_FragCoord.xy), 0).rgb, c / 16.0, part), 1.0);
 }

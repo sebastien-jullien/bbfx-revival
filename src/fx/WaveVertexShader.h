@@ -10,10 +10,13 @@ class WaveDeformer : public SoftwareVertexShader {
 public:
     using SoftwareVertexShader::SoftwareVertexShader;
     void renderOneFrame(Real dt) override;
+    void idle(Real dt) override { phase += dt * speed; }
+    float moment() const override { return phase; }
+    void resumeAt(float at) override { phase = at; }
 
     float amplitude = 5.0f, frequency = 2.0f, speed = 1.0f;
     int axis = 1;                       // 0=X, 1=Y, 2=Z
-    float time = 0.0f;
+    float phase = 0.0f;                 // temps × vitesse : la vitesse change sans saut
 
 private:
     void applyWave(VertexData* data, const CpuMeshData& cpuData);

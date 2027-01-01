@@ -1,10 +1,13 @@
 #include "GitHubPublisher.h"
 
 #include <algorithm>
+#include <cctype>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <sstream>
 
+#include "../core/UserPaths.h"
 #include "../network/HttpClient.h"
 #include "../network/Secret.h"
 #include "../studio/SettingsManager.h"
@@ -27,7 +30,24 @@ std::map<std::string, std::string> authHeaders(const std::string& token) {
     };
 }
 
+/// Chemin d'un fichier du dépôt, écrit pour une adresse : une espace ou un accent ne la coupe plus.
+std::string inAddress(const std::string& path) {
+    static const char* const kHex = "0123456789ABCDEF";
+    std::string out;
+    for (const char ch : path) {
+        const auto byte = static_cast<unsigned char>(ch);
+        if (std::isalnum(byte) || std::strchr("/-._~", ch)) out += ch;
+        else { out += '%'; out += kHex[byte >> 4]; out += kHex[byte & 15]; }
+    }
+    return out;
+}
+
 } // anonymous
+
+std::string GitHubPublisher::api(const char* real) {
+    const char* other = UserPaths::isOverridden() ? std::getenv("BBFX_GITHUB_API") : nullptr;
+    return other && *other ? other : real;
+}
 
 void GitHubPublisher::protectStoredToken() {
     auto settings = SettingsManager::instance().get();
@@ -63,7 +83,7 @@ GitHubPublisher::DeviceCode GitHubPublisher::beginDeviceFlow() {
         { "Content-Type", "application/json" },
     };
     auto r = HttpClient::instance().postSync(
-        "https://github.com/login/device/code", body.dump(), h, 20);
+        api("https://github.com") + "/login/device/code", body.dump(), h, 20);
     if (r.status != 200) {
         c.error = "HTTP " + std::to_string(r.status) + " : " + r.body;
         return c;
@@ -94,7 +114,7 @@ GitHubPublisher::TokenResult GitHubPublisher::pollDeviceFlow(const DeviceCode& c
         { "Content-Type", "application/json" },
     };
     auto r = HttpClient::instance().postSync(
-        "https://github.com/login/oauth/access_token", body.dump(), h, 20);
+        api("https://github.com") + "/login/oauth/access_token", body.dump(), h, 20);
     if (r.status != 200) {
         t.error = "HTTP " + std::to_string(r.status);
         return t;
@@ -119,6 +139,7 @@ void GitHubPublisher::storeToken(const std::string& token, const std::string& lo
     s.githubLogin = login;
     SettingsManager::instance().set(s);
     SettingsManager::instance().save();
+    if (login.empty() && !token.empty()) whoami();      // sans nom, rien ne pourrait être publié
 }
 
 std::string GitHubPublisher::storedToken() const {
@@ -132,13 +153,7 @@ std::string GitHubPublisher::storedLogin() const {
 std::optional<std::string> GitHubPublisher::whoami() {
     auto token = storedToken();
     if (token.empty()) return std::nullopt;
-    auto hdrs = authHeaders(token);
-    auto r = HttpClient::instance().getSync("https://api.github.com/user", 15);
-    // getSync doesn't take headers — fall back to postSync with GET method
-    // is overkill ; instead issue a manual curl via the async post path.
-    // For now, reject gracefully if getSync doesn't carry auth (we can
-    // see the 401 response body).
-    (void)hdrs;
+    auto r = HttpClient::instance().getSync(api() + "/user", 15, authHeaders(token));
     if (r.status == 200) {
         try {
             auto j = nlohmann::json::parse(r.body);
@@ -199,8 +214,7 @@ nlohmann::json GitHubPublisher::put(const std::string& url, const nlohmann::json
 // ── High-level publish steps ──────────────────────────────────────────────
 
 bool GitHubPublisher::forkUpstream() {
-    std::string url = std::string("https://api.github.com/repos/")
-                    + kUpstreamOwner + "/" + kUpstreamRepo + "/forks";
+    std::string url = api() + "/repos/" + kUpstreamOwner + "/" + kUpstreamRepo + "/forks";
     auto r = post(url, nlohmann::json::object(), /*withAuth=*/true);
     // GitHub returns 202 Accepted synchronously on fork (already exists
     // or was created).
@@ -210,18 +224,14 @@ bool GitHubPublisher::forkUpstream() {
 bool GitHubPublisher::ensureBranch(const std::string& branch, const std::string& fromSha) {
     std::string login = storedLogin();
     if (login.empty()) return false;
-    std::string url = std::string("https://api.github.com/repos/")
-                    + login + "/" + kUpstreamRepo + "/git/refs";
+    std::string url = api() + "/repos/" + login + "/" + kUpstreamRepo + "/git/refs";
     nlohmann::json body;
     body["ref"] = "refs/heads/" + branch;
     body["sha"] = fromSha;
     auto r = post(url, body, /*withAuth=*/true);
-    // 201 = created ; 422 = already exists — treat as success.
-    if (r.contains("error")) {
-        auto st = r.value("status", 0);
-        return st == 422;
-    }
-    return true;
+    if (!r.contains("error")) return true;
+    // Un 422 dit aussi « point de départ inconnu » : seule une branche déjà là convient.
+    return r.value("status", 0) == 422 && r.value("body", std::string()).find("Reference already exists") != std::string::npos;
 }
 
 bool GitHubPublisher::commitFile(const std::string& branch,
@@ -231,8 +241,7 @@ bool GitHubPublisher::commitFile(const std::string& branch,
                                         std::optional<std::string> prevSha) {
     std::string login = storedLogin();
     if (login.empty()) return false;
-    std::string url = std::string("https://api.github.com/repos/")
-                    + login + "/" + kUpstreamRepo + "/contents/" + path;
+    std::string url = api() + "/repos/" + login + "/" + kUpstreamRepo + "/contents/" + inAddress(path);
     nlohmann::json body;
     body["message"] = message;
     body["content"] = secret::base64(content);
@@ -247,8 +256,7 @@ std::optional<std::string> GitHubPublisher::openPullRequest(
 {
     std::string login = storedLogin();
     if (login.empty()) return std::nullopt;
-    std::string url = std::string("https://api.github.com/repos/")
-                    + kUpstreamOwner + "/" + kUpstreamRepo + "/pulls";
+    std::string url = api() + "/repos/" + kUpstreamOwner + "/" + kUpstreamRepo + "/pulls";
     nlohmann::json body;
     body["title"] = title;
     body["head"]  = login + ":" + branch;

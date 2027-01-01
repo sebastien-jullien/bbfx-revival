@@ -1,7 +1,7 @@
 
 # BBFx Studio — User Manual
 
-> **Manual version:** v3.8.0
+> **Manual version:** v3.9.0
 > **Product:** `bbfx-studio.exe`, or `bbfx-studio` on Linux
 > **Audience:** end users (VJs, stage designers, creatives) — not developers
 > **Language:** English. The names are those of the English interface; the [complete documentation](documentation/index.md) has those of the French one
@@ -25,6 +25,20 @@ BBFx runs on Debian 13, Ubuntu 24.04 and later. Everything in this manual applie
 | **Performance Meter** shows the memory of the graphics card | It does not |
 
 On a Wayland desktop BBFx goes through XWayland, which lets it place an output on the right projector.
+
+---
+
+## What's new in v3.9.0 "Limelight"
+
+- **Stage lighting** ([chapter 28](#28-stage-lighting)): moving heads, washes, LED panels, tubes, bars, blinders and trusses, with their beams in the haze.
+- **The Lights panel** (**Connect → Lights**, **Ctrl+Shift+D**): a desk with looks, the rig and its addresses, the channels of each universe, the boxes of the network. **Ctrl+Shift+B** puts everything in blackout.
+- **The real lamps**, by Art-Net and sACN. Nothing goes to them until you say yes. A lighting desk can also drive BBFx, and what it sends can be recorded.
+- **A library of about 2,000 lamps**, and the files GDTF, MVR, QLC+ and Open Fixture Library.
+- One show, **Lumière**, fifteen scenes, fifteen effects and three templates.
+- `ArtnetOutputNode` and `ArtnetVideoMapperNode` no longer send by themselves: they wait for the same yes. In a new project they use the universes of the project; projects from before keep their address.
+- Nothing goes out by MIDI, OSC or Art-Net while a video is being exported.
+
+This version is a tribute to EREIMUL, a lighting maker in Rennes, and to its ELIDY and PIXELIDY panels.
 
 ---
 
@@ -77,7 +91,7 @@ v3.6.1 only corrects. What you may notice:
 
 ## What's new in v3.6.0 "Showtime"
 
-- **Gallery** (**Ctrl+Shift+H**, [chapter 20](#20-the-gallery-the-shows-and-your-music)): ten shows, thirty-five scenes, sixty-eight effects. It opens at startup.
+- **Gallery** (**Ctrl+Shift+H**, [chapter 20](#20-the-gallery-the-shows-and-your-music)): shows, scenes and effects ready to play. It opens at startup.
 - **Your music**: drop a track, BBFx finds its tempo and its parts and writes a show for it.
 - **Score, scenes and camera shots** on the bars of the music ([chapter 21](#21-the-score-scenes-and-camera-shots)).
 - **High dynamic range picture**, physical materials, surroundings, light rigs ([chapter 22](#22-the-picture-look-materials-and-light)).
@@ -161,6 +175,7 @@ BBFx Studio v3.5.1 filled the Studio with content. Counts and names below are th
 25. [Several PCs, one show](#25-several-pcs-one-show)
 26. [Speed](#26-speed)
 27. [The assistant](#27-the-assistant)
+28. [Stage lighting](#28-stage-lighting)
 
 **Appendices:**
 
@@ -255,7 +270,7 @@ bbfx-studio.exe lua/dbg_autotest.lua
 
 The Studio layout consists of three horizontal regions:
 
-1. **Menu bar** (top): File, Edit, View, Connect, Stage, Plugins, Help. **Assistant**, at the end, opens the assistant.
+1. **Menu bar** (top): File, Edit, View, Connect, Stage, Plugins, Help. **Assistant**, at the end, opens the assistant. When the project has lamps, **Lamps on**, **Lamps off** or **Blackout** shows after it: a click opens the light desk.
 2. **Main workspace** (dockspace): holds every resizable panel (Viewport, Node Editor, Inspector, Timeline, etc.).
 3. **Status bar** (bottom): real-time indicators (images per second, size of the graph, sound, outputs, network, plugins, MIDI).
 
@@ -280,7 +295,7 @@ Left to right:
 |---|---|
 | `60 FPS` | Images per second |
 | `12 nodes \| 11 links` | Size of the graph |
-| `Audio: ON` / `OFF` | The graph holds an `AudioCaptureNode`, or none. `ON` does not prove that sound comes in |
+| `Sound input: ON` / `OFF` | The graph holds an `AudioCaptureNode`, or none. `ON` does not prove that sound comes in |
 | `Out: 2` | Number of open outputs. Click: **Output Manager** |
 | `Studio` | This PC works alone. `Leads 2 PC`, `Follows <name>` or `Joining...` when several PCs share the show (chapter 25). Click: **Network** |
 | `[SPT]` `[NDI]` | Picture sharing. They stay off: these outputs are not included in the delivered BBFx |
@@ -289,7 +304,7 @@ Left to right:
 | `MIDI: 1 dev, 4 bind` | Devices connected and bindings. `MIDI: Off`: no device |
 | `[SCN]` | Blue when a chord has recalled a scene of projection zones |
 | `*` (yellow) | The project has unsaved changes |
-| `v3.8.0` | Version of BBFx |
+| `v3.9.0` | Version of BBFx |
 
 ### 2.4 Tooltips and contextual help
 
@@ -312,7 +327,7 @@ Seven menus. All entries are listed below in their on-screen order. Shortcuts ap
 | **Gallery...** | Ctrl+Shift+H | Shows, scenes and effects with their previews (chapter 20) |
 | **New** | Ctrl+N | New empty project. The clock `time` stays |
 | **Open...** | Ctrl+O | Chooses a `.bbfx-project` file |
-| **New from Template ▶** | — | Starts from one of the 20 templates ([Appendix D](#appendix-d--template-catalog)) |
+| **New from Template ▶** | — | Starts from one of the 23 templates ([Appendix D](#appendix-d--template-catalog)) |
 | **Open Show ▶** | — | Opens the project of a delivered show |
 | **Technical Examples ▶** | — | Ten small projects that each explain one part of BBFx |
 | **Save** | Ctrl+S | Saves the project; one never saved asks where |
@@ -370,10 +385,11 @@ What enters the show: the music, the picture settings and the devices.
 | **MIDI Activity** | — | Incoming MIDI messages (section 11.2) |
 | **MIDI Mapping** | — | Table of the MIDI bindings (section 11.3) |
 | **Effect Rack** | F9 | Turns the nodes on and off by MIDI, gamepad or keyboard (section 10.3) |
+| **Lights** | Ctrl+Shift+D | Lamps, light desk, addresses and boxes (chapter 28) |
 | **OSC Browser** | — | Incoming OSC addresses (section 11.4) |
-| **Load Mapping Preset ▶** | — | Loads a mapping. It replaces every MIDI binding; **Ctrl+Z** does not bring them back |
+| **Load Mapping Preset ▶** | — | Loads a mapping. It replaces every MIDI binding; **Ctrl+Z** brings them back |
 | **Save Mapping As...** | — | Keeps the current bindings in a file |
-| **Clear All Bindings** | — | Removes every MIDI binding, without asking. Those of the Learn Panel stay |
+| **Clear All Bindings** | — | Removes every MIDI binding; **Ctrl+Z** brings them back. Those of the Learn Panel stay |
 | **Gamepad...** | Ctrl+Shift+G | Gamepad panel (chapter 19) |
 
 ### 3.5 Stage (v3.4)
@@ -386,7 +402,7 @@ Dedicated to multi-output / live / projection mapping:
 | **Surface Editor** | Ctrl+Shift+S | Edits zones (parts of the render sent to each output) |
 | **Network** | Ctrl+Shift+N | One show on several PCs, commands from other PCs (chapter 25) |
 | **Master View** | Ctrl+Shift+M | Unified dashboard (outputs + scene) |
-| **PANIC ALL** | Ctrl+Shift+1 | Emergency: resets all warps, blends, DMX, Spout — no confirmation, undone with Ctrl+Z. |
+| **PANIC ALL** | Ctrl+Shift+1 | Emergency: resets all warps, blends, Spout, and puts the lamps in blackout — no confirmation, undone with Ctrl+Z. |
 
 > ⚠ **PANIC ALL** is an emergency live command. Use it if a calibration goes wrong during a show; it resets *all* warp/blend profiles in one click.
 
@@ -405,10 +421,10 @@ The last line is a reminder: drop a `.zip` on the window to install a plugin.
 
 | Entry | Shortcut | Action |
 |---|---|---|
-| **About BBFx Studio** | F1 | Shows the *About* dialog: version, subtitle, authors |
+| **About BBFx Studio** | — | Shows the *About* dialog: version, subtitle, authors |
 | **Keyboard Shortcuts** | — | Opens the table of shortcuts, detailed in [Appendix B](#appendix-b--all-keyboard-shortcuts) |
 | **Guided Tour** | — | Your first show in six steps, from the track to the video file |
-| **Documentation** | — | The complete documentation, in French, inside BBFx, with a search |
+| **Documentation** | F1 | The complete documentation, in French, inside BBFx, with a search |
 
 ### 3.8 Settings dialog
 
@@ -535,7 +551,7 @@ When an object is selected:
 | **Numpad 1** | Front view; **Ctrl+Numpad 1** = back view |
 | **Numpad 3** | Right view; **Ctrl+Numpad 3** = left view |
 | **Numpad 7** | Top view; **Ctrl+Numpad 7** = bottom view |
-| **F11** | Toggles output window fullscreen (if open) |
+| **F11** | Full screen: the output, or BBFx when no output is open |
 | **+ / -** | BPM +1 / -1 (**Ctrl+** for ±5) — works from anywhere in the Studio |
 | **Space** | Play/Pause animation |
 | **Escape** (outside keyboard mode) | Exits Performance Mode, otherwise clears the selection. Never closes the Studio |
@@ -659,7 +675,7 @@ The Inspector is the contextual properties panel: it shows the parameters of the
 
 ### 6.1 When nothing is selected
 
-The panel shows *"No node selected"*.
+The panel shows *"Click an object in the 3D view, or a node in the graph: its settings appear here."*
 
 With several nodes selected, it lists them. When they all have the same type, common sliders change all of them at once.
 
@@ -890,7 +906,7 @@ Panel to browse effects, scenes and presets. Title: **Presets**. Shortcut: **F6*
 
 | Group | Content |
 |---|---|
-| **Effects** | The 68 effects, by family |
+| **Effects** | The 83 effects, by family |
 | **Scenes** | The 20 delivered scenes, and yours |
 | **My Presets** | Those you saved (`Documents\BBFx\presets`) |
 | **Plugins** | Those of the active plugins |
@@ -1055,6 +1071,7 @@ At first the 16 pads are chords: Intro, Verse, Chorus… A new chord lights up b
 | **Load Preset ▶** | Adds a preset, and gives its main settings to the free faders |
 | **Go to Scene ▶** | Brings in a scene of the project, with its transition |
 | **Go to Section ▶** | Jumps to a section of the score, at the end of the bar |
+| **Lights ▶** | Calls a look back, or plays **Blackout**, **Freeze** or **Flash** (28.5) |
 | **Edit Macro ▶** | Chains several actions (10.2.8) |
 | **Capture Current as Snapshot** / **Clear Snapshot** | Keeps every value of the graph, or forgets it. Chord pads only |
 | **Capture Scene** / **Clear Scene** | Keeps the warp, the edges and the camera of each projection zone. Chord pads only |
@@ -1095,7 +1112,7 @@ It shows the presets added in the Preset Browser with **right-click → Add to W
 
 #### 10.2.6 PANIC button (bottom center of viewport)
 
-**PANIC** puts the scene back as it was before your moves: pads, faders, crossfader and presets played by the wheel. **PANIC ALL** (**Ctrl+Shift+1**) also resets the outputs and the DMX channels. **Ctrl+Z** undoes both.
+**PANIC** puts the scene back as it was before your moves: pads, faders, crossfader and presets played by the wheel. **PANIC ALL** (**Ctrl+Shift+1**) also resets the outputs and puts the lamps in blackout. **Ctrl+Z** undoes both.
 
 #### 10.2.7 MIDI in Performance Mode
 
@@ -1115,6 +1132,8 @@ A macro is a list of actions, played in order. **Right-click** an empty pad, **E
 | `set_param:cube.scale.x=2` | Gives a value |
 | `reset:cube.position.y` | Puts back the value from before your moves |
 | `compositor:Bloom` | Turns the image effect of the node `Bloom` on or off |
+| `look:Chorus`, `look:Chorus@8` | Calls a look of the light desk, in the usual fade time or in eight beats |
+| `blackout`, `freeze`, `flash:2`, `master:0.8` | Gestures of the light desk (28.5). `blackout:on` and `blackout:off` say which one |
 | `wait:4` | Waits four beats. Playback must be running |
 
 A single macro runs at a time.
@@ -1164,7 +1183,7 @@ To play a track and follow it, use the **Music** panel (section 20.4): it is sim
 
 1. In the **Node Editor** (**F7**), create an **AudioAnalyzerNode**. The capture is created and linked by itself.
 2. Link a band to what must move, through a **MapperNode** (tutorial 17.2).
-3. The status bar shows `Audio: ON`, and the **Timeline** shows the eight bands beside **BPM**.
+3. The status bar shows `Sound input: ON`, and the **Timeline** shows the eight bands beside **BPM**.
 
 While a **BeatDetectorNode** hears beats, it replaces the tempo you set: turn it off to keep yours. **Default BPM**, in the settings, is the tempo of a new project.
 
@@ -1195,13 +1214,13 @@ The table of the MIDI bindings.
 | **Min**, **Max** | Values at both ends of the control, for an input |
 | **X** | Removes the binding |
 
-**Clear All Bindings** removes them all, after asking.
+**Clear All Bindings** removes them all; **Ctrl+Z** brings them back.
 
 ### 11.4 OSC Browser (Connect → OSC Browser)
 
 The addresses received, as a tree. Unfold a branch and click an address: it is copied, ready to paste in **Address Filter** of an `OscInputNode`. **Clear** empties the tree.
 
-BBFx listens as soon as the graph holds an `OscInputNode` (port 9000 at first). Some addresses then act without any link: `/bbfx/play`, `/bbfx/stop`, `/bbfx/scene "nave"`, `/bbfx/section "Final"`, `/bbfx/bpm 128`, `/bbfx/set/<node>/<input> 12`, `/bbfx/preset/load/<name>`, `/bbfx/node/enable/<node>` and `/bbfx/node/disable/<node>`.
+BBFx listens as soon as the graph holds an `OscInputNode` (port 9000 at first). Some addresses then act without any link: `/bbfx/play`, `/bbfx/stop`, `/bbfx/scene "nave"`, `/bbfx/section "Final"`, `/bbfx/bpm 128`, `/bbfx/set/<node>/<input> 12`, `/bbfx/preset/load/<name>`, `/bbfx/node/enable/<node>` and `/bbfx/node/disable/<node>`. Those of the light desk start with `/bbfx/light/` (28.5).
 
 ### 11.5 MIDI Learn from the Node Editor
 
@@ -1477,7 +1496,7 @@ A node created by a command appears between two images: wait a moment before rea
 
 **PANIC:**
 
-`dbg.panic_all()` — same as **Stage → PANIC ALL**: puts the scene back, resets the outputs and the DMX channels.
+`dbg.panic_all()` — same as **Stage → PANIC ALL**: puts the scene back, resets the outputs, puts the lamps in blackout.
 
 **UI tests:**
 
@@ -1657,7 +1676,7 @@ Five step-by-step tutorials covering the most common use cases. Each starts from
 3. The mouse wheel chooses a preset on the **Preset Wheel**, a click plays it.
 4. **F5** or **Escape** comes back.
 
-**Emergency:** **PANIC** puts the scene back as it was before your moves. **Ctrl+Shift+1** also resets the outputs and the DMX. **Ctrl+Z** undoes both.
+**Emergency:** **PANIC** puts the scene back as it was before your moves. **Ctrl+Shift+1** also resets the outputs and puts the lamps in blackout. **Ctrl+Z** undoes both.
 
 ---
 
@@ -1825,9 +1844,9 @@ To turn a node on or off with a button, use **G** in the **Effect Rack** (sectio
 
 | Page | Content |
 |---|---|
-| **Shows** | Ten complete shows, written to the beat of their own music |
-| **Scenes** | Thirty-five worlds to play on any music |
-| **Effects** | Sixty-eight effects, by family, to drop into a project |
+| **Shows** | Eleven complete shows, written to the beat of their own music |
+| **Scenes** | Fifty worlds to play on any music |
+| **Effects** | Eighty-three effects, by family, to drop into a project |
 | **Technical examples** | Small projects that each explain one part of BBFx |
 | **Your music** | A show written for your track |
 
@@ -1843,7 +1862,7 @@ A preview moves while the mouse is on it. In **Effects**, **Search** finds an ef
 
 **Showcase** plays every show, one after the other, without end: a screen in a hall, a booth, a waiting room. **Left** and **Right** change show.
 
-### 20.2 The ten shows
+### 20.2 The eleven shows
 
 | Show | What it shows |
 |---|---|
@@ -1857,6 +1876,7 @@ A preview moves while the mouse is on it. In **Effects**, **Search** finds an ef
 | **Façade** | A building as a screen: its edges light up, its wall crumbles, every window plays a film |
 | **Vertige** | A fall down a tunnel of films, stairs with no up and no down, a canyon, then the way out |
 | **Encre** | A drop of ink on a white sheet becomes a face, posters, a cloud of points, then washes away |
+| **Lumière** | One stage, hung in the dark. The light uncovers it a floor at a time, then leaves as it came: by a filament |
 
 ### 20.3 Your music
 
@@ -1988,6 +2008,8 @@ The materials named `Matter/...` (Asset Browser, *Materials*) are made of metal,
 - A **LightRigNode** is a set of 1 to 16 lamps in a line, a circle or a grid. **fan**, **sweep**, **spread** and **speed** move them; **chase** makes the light run from lamp to lamp.
 - A **FogNode** makes beams visible in the whole scene.
 
+For lamps that exist, with their channels, see [Stage lighting](#28-stage-lighting).
+
 ### 22.5 Colors that go together
 
 A **PaletteNode** gives three colors (**main**, **accent**, **deep**) taken from four sets of your choice. **place** goes from one set to the next: every object linked to it changes together.
@@ -2051,7 +2073,7 @@ A take holds what you did, not the project: keep both.
 | **Picture** | 720p, 1080p, 1440p, 4K, or any width and height; 25, 30, 50 or 60 images per second |
 | **Where** | A dated name in `Documents\BBFx\exports` is suggested |
 
-BBFx computes every image with an exact time step: the video is smooth and at the right speed on any PC. The bars before the chosen part are played first, without being written, so that trails and particles are already there. **Stop Export** ends it. An existing file is never replaced.
+BBFx computes every image with an exact time step: the video is smooth and at the right speed on any PC. The bars before the chosen part are played first, without being written, so that trails and particles are already there. **Stop Export** ends it. An existing file is never replaced. Nothing goes to the lamps, nor out by MIDI or OSC, meanwhile.
 
 MP4 needs `ffmpeg` on this PC (`winget install ffmpeg`). Without it, BBFx writes the images and the sound.
 
@@ -2076,7 +2098,7 @@ bbfx-studio.exe --render ignition ignition.mp4 --bars 17-32 --loop
 2. On the first one, give a **Name of this PC**, then **Lead the show**. A code appears.
 3. On the others, choose it under **Or follow another PC:**, type the code and press **Follow**. If the list stays empty, type its address.
 
-The other PCs follow the tempo, the position, the section, the scene, the chords and **PANIC**. The leader can also share some faders. Up to four PCs follow one leader.
+The other PCs follow the tempo, the position, the section, the scene, the chords, the light desk and **PANIC**. Only the leader drives the real lamps. The leader can also share some faders. Up to four PCs follow one leader.
 
 A PC that has already paired joins without a code; **Forget them** cancels that. When the network drops, each PC goes on by itself, and joins again as soon as the network is back.
 
@@ -2158,13 +2180,252 @@ The model must be able to use tools. The key is encrypted by the system and neve
 
 ### 27.6 From another AI program
 
-**Let the AI programs of this PC use BBFx**, in the same tab, gives the same 45 tools to a program that speaks MCP, with the same cards. **Copy the MCP configuration** copies what it needs. No other computer can enter. **Stage → Network** shows what these programs asked for.
+**Let the AI programs of this PC use BBFx**, in the same tab, gives the same 52 tools to a program that speaks MCP, with the same cards. **Copy the MCP configuration** copies what it needs. No other computer can enter. **Stage → Network** shows what these programs asked for.
+
+---
+
+## 28. Stage lighting
+
+BBFx lights a stage in the picture: moving heads, washes, LED panels, tubes, bars, blinders and the trusses that hold them, with their beams in the haze. The same lamps can drive the real ones, by **Art-Net** or **sACN**, and a real lighting desk can drive those of the picture.
+
+Three words come back everywhere:
+
+| Word | Meaning |
+|---|---|
+| **Universe** | 512 channels on one DMX cable. A channel holds a value from 0 to 255 |
+| **Address** | The first channel of a lamp. `1.33` is channel 33 of universe 1 |
+| **Box** | The device that takes the network and gives DMX cables. Some lamps take the network themselves |
+
+> What BBFx sends was checked on the network of one computer, with a stand-in for the box. It has not been tried on a real lamp yet. Try it calmly, well before the show, with one lamp first.
+
+### 28.1 A first rig
+
+1. **File → New from Template ▶ Small Concert**: a club stage with fourteen lamps and three looks.
+2. Open **Connect → Lights** (**Ctrl+Shift+D**).
+3. Click **Verse**, **Chorus**, **Bridge**: the light goes from one to the next in a few beats.
+4. Press **Blackout**, then again.
+
+To start from nothing: in a new project, **Add lamps**, choose a model, **How many**, a **Layout**, then **Add 6 lamps**. They take their place in the scene, already lit.
+
+Beams need the picture in **High dynamic range** (section 22.1), as in every new project. A **FogNode** makes the haze thicker; the **Beam** of the lamps says how much they show in it.
+
+### 28.2 Fixtures
+
+A `FixtureNode` holds one to 128 identical lamps. Its settings are in the Inspector; those the model does not have are hidden.
+
+| Setting | Effect |
+|---|---|
+| **Fixture**, **Mode** | The model, and its channel mode: the same one as on the menu of the real lamp |
+| **Lamps**, **Layout** | How many, and how they stand: `line`, `circle`, `grid`, `arch`, `column`, `fan` or `wall` |
+| **Spacing**, **Row spacing** | In meters. At 0 the lamps touch. In the scene, one meter is 20 units |
+| **Facing**, **On end** | Where the lamps look when they do not move; bars and tubes upright |
+| **Lamp order** | From which side a pattern or a figure starts |
+| **Dimmer**, **Color**, **Strobe** | The light |
+| **Pan**, **Tilt**, **Fan**, **Twist per lamp** | Where the beams go. **Fan** opens them from the middle; **Twist per lamp** turns each lamp a little more than the one before |
+| **Figure**, **Figure size**, **Speed**, **Offset per lamp** | A movement: `sweep`, `circle`, `eight`, `wave`, `random`. The speed counts in turns per beat |
+| **Zoom**, **Focus**, **Gobo**, **Prism**, **Frost** | The shape of the beam |
+| **Beam** | How much the beam shows in the haze |
+| **Afterglow** | Seconds that a filament takes to die out |
+| **Shadows** | What stands in the beam cuts it |
+| **Source** | `show`: BBFx decides. `network`: a lighting desk does (28.9) |
+
+Link an object to **target**: every lamp aims at it, and follows it.
+
+A scene holds 500 lamps at most; those beyond stay dark. Those placed outside any scene count in each of them.
+
+### 28.3 Trusses
+
+A `TrussNode` draws what holds the lamps: `bridge`, `arch`, `circle`, `mast`, `grid` or `frame`, in aluminium or black. Its lengths are in meters. It carries nothing by itself: give the lamps the same position, a little lower.
+
+### 28.4 Patterns
+
+A pattern paints light on the lamps, point by point. Create a `LightPatternNode` and link its `light` output to the `light` input of the lamps.
+
+| Kind | Patterns |
+|---|---|
+| Runs | `run`, `wave`, `bounce`, `lighthouse`, `fill`, `river`, `drops` |
+| Listens | `spectrum`, `meter` |
+| Fills | `clouds`, `fire`, `sparkle`, `checks`, `discs`, `bars` |
+| Says | `morse` (in **Words**), `drawing` (an eye, a heart, a star…) |
+
+- **Driven by** chooses what moves it: `time`, `sound`, `hit` (kick, snare or hat), `notes` or `section`.
+- **Speed** counts in turns per beat: the pattern stays in time when the tempo changes.
+- **Grain** plays by point, by lamp, by row or by column. Seen from far away, a pattern drawn point by point melts into one light: choose the whole lamp, or wide stripes.
+- **Blend** says how it covers what is below: `multiply`, `replace`, `add`, `brightest`, `darkest` or `cut`.
+
+Several patterns can go to the same lamps: they pile up in the order of their links.
+
+Two more nodes link the same way:
+
+- A `PictureLightsNode` plays a picture on the lamps: a video, a text, a fluid, a camera, or the scene itself.
+- A `LightGroupNode` holds several groups of lamps in one hand: one **Dimmer**, one **Color**, one **Flash**.
+
+In Lua:
+
+```lua
+dbg.create("FixtureNode", "beams")
+dbg.set_param("beams", "profile", "bbfx/beam-head")
+dbg.set_param("beams", "count", "8")
+dbg.set("beams", "tilt", 30)
+dbg.create("LightPatternNode", "run")
+dbg.set_param("run", "pattern", "wave")
+dbg.link("run", "light", "beams", "light")
+```
+
+### 28.5 The desk
+
+The desk is at the top of the **Lights** panel, and in **Performance Mode** as soon as the project has a lamp. **Master**, **Blackout**, **Flash** and the looks act on the picture and on the real lamps alike; **Freeze**, on the real lamps only.
+
+| Control | Effect |
+|---|---|
+| **Master** | Every lamp at once. Right-click: back to full |
+| **Blackout** (**Ctrl+Shift+B**, everywhere) | Every light off. The motors stay where they are. A few modes have no channel that turns the lamp off: the Inspector says so. It is not an emergency stop: cut the power of a lamp before you work on it |
+| **Freeze** | The real lamps hold what they do now, while the picture goes on |
+| **Flash** | Every lamp as full as **Master** allows, while the button is held |
+| **Flash limit** | How many times per second the whole light may flash, on the real lamps: 4 at first |
+
+> Fast flashes can trigger epileptic seizures, even in people who never had one. Above four per second, warn the public at the entrance and on the posters. The limit works on the whole light sent to the lamps. In the picture, it holds only the **Strobe** of the lamps: a blinking dimmer, a video or an effect still flashes freely on a screen or a projector. It does not see two groups that take turns, nor the programs inside a lamp, nor what another desk sends.
+
+A **look** is what every lamp does at one moment.
+
+1. Set the lamps, then **Keep this look** and give it a name.
+2. Click its picture to call it back. **Fade time** says how many beats it takes.
+3. Right-click it to keep the present light in its place, to **Put it on a free pad**, to choose the **Way of its fade** (from left to right, from the center outwards…), to rename it or to delete it.
+
+A look keeps the settings of the lamps and of their patterns. It leaves alone what a link drives, and the rig itself: models, number, places and addresses.
+
+The same gestures exist elsewhere:
+
+| From | How |
+|---|---|
+| A pad | Right-click it, **Lights ▶**. **All on pads**, beside **Keep this look**, gives one to every look that has none |
+| The score | Right-click a section: under **Lights**, write the bar, then choose a look, the blackout or the freeze in **Add at this bar** |
+| A macro (10.2.8) | `look:Chorus`, `look:Chorus@8` (in eight beats), `blackout`, `freeze`, `flash:2`, `master:0.8` |
+| OSC (11.4) | `/bbfx/light/master 0.8`, `/bbfx/light/blackout`, `/bbfx/light/freeze`, `/bbfx/light/flash`, `/bbfx/light/look "Chorus"`. Without a value, the state changes; with 1 or 0, it is set |
+| Lua | `bbfx.light("look:Chorus@8")` |
+| A take (24.1) | It records the gestures of the desk with the others |
+
+**PANIC** does not touch the lamps. **PANIC ALL** puts them in blackout; **Ctrl+Z** undoes it.
+
+### 28.6 Addresses
+
+**Rig** lists the groups of lamps with their model, mode, universe, channel and addresses. Above it: the number of lamps and universes, their power and their weight.
+
+- An empty **Channel** shows `auto`: the lamps follow those before, in the alphabetical order of their names. A lamp is never cut between two universes.
+- Write a channel, and the group stays there. Two groups of the same scene on the same channels are shown in red.
+- Two scenes may use the same channels: they drive the same real lamps, one after the other.
+
+Once the real lamps are set, open **Number them ▶ Keep the addresses as they are now**: adding a lamp no longer moves the others. **In a row, from universe 1** numbers everything again, and **Automatic: each one after the others** goes back to the start.
+
+**Patch sheet** writes a table with one line per lamp, to print or to open in a spreadsheet.
+
+**Locate** lights one group in white, on the picture and for real. **One by one** goes from lamp to lamp and tells the address of each. A LED panel located alone keeps its first row and its first column full: their corner is its first LED, so you see which way it hangs. **Master** and **Blackout** still win. Press **Done** when you have finished.
+
+**DMX map** shows the 512 channels of a universe, as BBFx sends them or as they arrive. Point at a square to read its lamp, its role and its value.
+
+### 28.7 Boxes
+
+**Boxes** says where each universe goes. This PC keeps the list. The project carries only the name of each universe, its protocol and its number on the box, never the network address.
+
+1. Link the PC and the box by cable, with addresses of the same range: `192.168.1.10` and `192.168.1.20`, for instance.
+2. **Look for boxes** asks the network. **Use it** adds the box you choose. If yours does not answer, **Add a box** and write the address shown on its screen.
+3. Check **Universe** (in the project) and **Box universe** (on the box).
+
+| Column | Meaning |
+|---|---|
+| **Protocol** | **Art-Net**, or **sACN** (E1.31) |
+| **Address** | The address of one box; an address that reaches the whole network is refused. Empty in sACN: every box that wants this universe listens, on every network card of the PC |
+| **Box universe** | **Art-Net counts from 0, sACN from 1.** Universe 1 of the project usually goes to Art-Net universe 0. When a box shows Net, Subnet and Universe, write Net × 256 + Subnet × 16 + Universe |
+| **Priority** | sACN only. When two desks drive the same lamps, the highest wins; 100 is usual |
+| **Together** | Every universe of the box changes at the same instant. Leave it off if the lamps freeze |
+| **State** | How many times per second BBFx sends: up to 40 while the light changes, one or two when it does not. This shows what leaves the PC, not what the box receives. **other network**: the PC and the box have addresses that do not start alike. **twice**: two lines go to the same place |
+
+Two boxes can play the same universe: add one line for each, with the same **Universe**. **Add several universes** fills the list for a box that plays many.
+
+### 28.8 Sending to the real lamps
+
+**Nothing goes to a real lamp until you say so.**
+
+1. Check that nobody stands near a moving head, looks into a beam or works on the cables.
+2. Press **Send to the lamps**. The first time, BBFx asks, with the list of universes and addresses.
+3. **Lamps on** shows at the end of the menu bar as long as BBFx sends. A click there opens the desk.
+4. **Stop sending** turns the lamps dark, then sends nothing more.
+
+Your yes is kept for this project, on this PC. When the project opens again, BBFx still waits for your click; if the file was changed elsewhere, it asks again. Sending stops by itself when you change project or close BBFx.
+
+- Nothing goes to the lamps while a video is being exported, not even darkness: the box keeps the last light, or turns it off, as its own menu says. The same goes for a cable that comes out.
+- When several PCs share a show (chapter 25), the one that leads drives the lamps.
+- The assistant cannot press this button, choose a box, nor raise the flash limit.
+
+If a lamp stays dark, read the sentence beside **Send to the lamps**: it says what holds the light back. Then look at these in order: **Blackout** and **Master**; the channel mode and the address, on the menu of the lamp; **Box universe**; the network address of the box; then its cable.
+
+A dimmer at half does not always send 128. For most lamps BBFx sends about 55, so that half looks like half to the eye. If the menu of the lamp offers a dimmer curve, choose the linear one.
+
+Two nodes send other values: a `DmxOutputNode` puts a link on a channel (a haze machine, a motor), and an `ArtnetVideoMapperNode` turns a picture into LED pixels. Both use the universes of the project, and wait for the same yes.
+
+### 28.9 Receiving a lighting desk
+
+In **Boxes**, tick **Listen to what arrives**. Each source shows its name, its address and its universe; a click shows its channels in the **DMX map**. Windows may ask to open the network.
+
+- **To see the light of a desk in BBFx**, right-click the group in **Rig**, then **Follow the lighting desk**: this sets **Source** to `network`. The lamps follow the channels of their addresses. The line of their universe in **Boxes** says which universe of the network they listen to; without a line, universe 1 of the project listens to Art-Net universe 0 and to sACN universe 1. Give these lamps a universe of their own: BBFx then sends nothing on it. On a shared one, both would send, and the motors would hesitate.
+- **When the desk falls silent**, the lamps of the picture go dark where they are: after 2.5 seconds in sACN, 10 in Art-Net. When two desks play the same universe, the highest priority wins in sACN; otherwise the highest value wins, channel by channel.
+- **To drive anything else**, use a `DmxInputNode`: protocol, universe, first channel, and one output from 0 to 1 per channel. **When the source is lost** chooses between keeping the last values and going back to zero.
+- **When another program of the same PC** already listens to Art-Net, the panel tells you to send to `127.0.0.2` instead of `127.0.0.1` (Windows).
+
+**Record** keeps everything that arrives in `Documents\BBFx\recordings`. **Play it here** puts the recording in the scene, as a `DmxTapeNode`: the lamps set to `network` play the show again without the desk, and it goes into an exported video.
+
+### 28.10 ELIDY and PIXELIDY panels
+
+This version is a tribute to EREIMUL ("light" in French, read backwards), a maker from Rennes, and to its ELIDY and PIXELIDY panels. BBFx is not one of its products; its models of these panels follow the published documents.
+
+On these panels, each LED is a very narrow warm white spotlight: the drawing does not stay on the surface, it goes on through the haze. This is what BBFx shows.
+
+| Model | Points | Modes |
+|---|---|---|
+| **ELIDY S** | 5 × 5 | **Pixel Engine**: one channel per LED. **Animation Maker**: 8, 4 or 2 channels |
+| **ELIDY Big**, **ELIDY Wall** | 15 × 15 | **Pixel Engine**: 225 channels. **Animation Maker**: 14, 4 or 2 channels. Both linked |
+| **ELIDY Strip 5**, **ELIDY Strip 15** | 5 or 15 in a row | **Pixel Engine**. **Animation Maker**: 6 or 2 channels |
+| **PIXELIDY S** | — | **Pixelidy Drive**, 16 or 8 bits |
+
+In **Pixel Engine** mode, a power supply takes 225 channels, so a universe holds two of them: at 1 and at 226.
+
+To play the template **ELIDY Wall** on two real panels:
+
+1. On each power supply, choose the patch mode `1x Big/Wall`, set **Pixel Engine** to 225 channels and **Animation Maker** to off. If both ran, the highest value would win, and the animation would show through.
+2. In `Setup > Curve`, choose V1.x or V2.x, not off: BBFx counts on this curve.
+3. Give the address 1 to the panel on the left, seen from the audience, and 226 to the one on the right, both on Art-Net universe 0.
+4. Give this PC an address of the same network. A power supply set to `Auto` is in 2.x.x.x or 10.x.x.x, with the mask 255.0.0.0: 2.0.0.1, for instance.
+5. In **Boxes**, add one line for each power supply: **Universe** 1, **Box universe** 0, and its own address.
+6. Lower **Master**, then **Send to the lamps**, and raise it slowly. The manual warns that these LEDs are very powerful: never look straight into them.
+
+The names of these menus come from the maker's published manual.
+
+A few habits that suit these panels: warm light, thick haze, the panel behind the subject, and simple drawings. A checkerboard of single points melts into plain light a step away; whole panels and wide stripes carry to the back of the room.
+
+The effects **Elidy Wall** and **Elidy Floor**, and the scenes **Amber Columns**, **Backlit Diamonds**, **Lit Path**, **Dancer on Light**, **Trio in Haze** and **Strip Arcs** show what they can do.
+
+### 28.11 The library, and your files
+
+**Add lamps** opens the library: ten models written for BBFx, six EREIMUL models, and about 2,000 more from the Open Fixture Library and from QLC+. Search a maker or a model, or choose a kind. When a file does not give its beam or its brightness, BBFx estimates them from the kind of lamp, and says so.
+
+**Import a file**, or drop it on the window:
+
+| File | What it brings |
+|---|---|
+| `.gdtf` | A lamp, from its maker |
+| `.qxf` | A lamp, from QLC+ |
+| `.json` | A lamp, from the Open Fixture Library, or one written for BBFx (by the button only) |
+| `.mvr` | A whole rig, from another program: lamps, places and addresses. **Add this rig** puts it in the scene |
+
+Imported lamps go to `Documents\BBFx\fixtures`, and are marked **yours**. A project takes a copy of the models it uses: it opens on another PC. When a model is missing, a plain lamp stands for it, and the panel says which file to import.
+
+When a GDTF file holds the 3D shape of its lamp, BBFx draws it. Otherwise it draws a body of the same kind.
 
 ---
 
 # Appendix A — Complete node reference
 
-This appendix lists the **78 node types** of the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), by category. I = inputs, O = outputs.
+This appendix lists the **93 node types** of the Node Editor (**Right-click → Create Node → \<category\> → \<type\>**), by category. I = inputs, O = outputs.
 
 Every node also has an `enabled` input: at 0 the node stops and its effect goes away.
 
@@ -2216,7 +2477,7 @@ Capture, analysis and beat detection.
 | **AudioCaptureNode** | Captures the default audio input of Windows, or the track of the project. A microphone plugged in later is heard at once | O: `audio`, `samples_ready` — settings: `source` |
 | **AudioAnalyzerNode** | Splits the sound into eight frequency bands, with level and peak | I: `audio` — O: `audio`, `band_0` to `band_7`, `peak`, `rms` |
 | **BeatDetectorNode** | Finds the beats and the tempo | I: `audio`, `dt`, `sensitivity` — O: `beat`, `bpm` |
-| **BandSplitNode** | Groups the eight bands into low, mid and high | I: `band_0` to `band_7`, `entity`, `smoothing` — O: `high`, `low`, `mid` |
+| **BandSplitNode** | Groups the eight bands into low, mid and high | I: `band_0` to `band_7`, `dt`, `entity`, `smoothing` — O: `high`, `low`, `mid` |
 | **MusicNode** | Drums, level and place in the track of the project | I: `loop`, `play`, `seek`, `volume` — O: `energy`, `hat`, `high`, `kick`, `low`, `mid`, `playing`, `position`, `section`, `section_progress`, `snare` — settings: `track`, `kick_fall`, `snare_fall`, `hat_fall` |
 
 ## FX
@@ -2282,7 +2543,22 @@ Objects of the 3D scene, their textures and materials.
 | **TextureSetNode** | Set of synchronised textures (the 2006 *Fanions*) | I: `dt`, `goto_index`, `next`, `prev` — O: `current_index`, `factor`, `texture_a_ready`, `texture_b_ready`, `transition_progress` — settings: `presets`, `transition_time`, `current_index_param`, `current_texture_a`, `current_texture_b`, `current_factor` |
 | **MultiTextureBankNode** | Bank of textures: each `slot_` output gives the texture of its slot to the node linked | I: `dt`, `goto_index`, `next_preset`, `preset_index`, `prev_preset` — O: `current_preset_index`, `slot_0` to `slot_3` — settings: `presets`, `slot_count`, `mode`, `texture_out` |
 | **BillboardLayerNode** | Flat panel facing the camera, with a material or a video. Its rotation is in radians | I: `alpha`, `material_source`, `position.x/y/z`, `rotation.x/y/z`, `scale.x/y/z`, `visible` — O: `entity` — settings: `material`, `width`, `height`, `face_camera` |
+| **FixtureNode** | One to 128 lamps of one model, with their channels (28.2) | I: `afterglow`, `air`, `color.r/g/b`, `dimmer`, `fan`, `figure_size`, `focus`, `frost`, `gobo`, `gobo_turn`, `light`, `pan`, `phase`, `position.x/y/z`, `prism`, `prism_turn`, `rotation.x/y/z`, `row_spacing`, `spacing`, `speed`, `spread`, `strobe`, `target`, `tilt`, `twist`, `zoom` — O: `channels`, `level` — settings: `profile`, `mode`, `count`, `layout`, `facing`, `on_end`, `columns`, `order`, `figure`, `shadow`, `source`, `universe`, `channel` |
+| **TrussNode** | What holds the lamps (28.3) | I: `arc`, `bend`, `depth`, `height`, `length`, `position.x/y/z`, `roll`, `rotation.x/y/z`, `width` — O: `entity` — settings: `shape`, `section`, `inner`, `finish`, `plates`, `shadow` |
 | **FullscreenOverlayNode** | Full-screen picture, in front of or behind the scene, or at a distance from the camera | I: `alpha`, `distance`, `material_source`, `size`, `visible` — O: `entity` — settings: `material`, `mode` |
+
+## Light
+
+Patterns for the lamps, and DMX channels (chapter 28).
+
+| Node | Role | Inputs, outputs, settings |
+|---|---|---|
+| **LightPatternNode** | One of 17 patterns, painted on the lamps (28.4) | I: `amount`, `center.x/y/z`, `color.r/g/b`, `fall`, `from`, `gate`, `hit`, `iris`, `level`, `note`, `number`, `orbit`, `phase`, `second.r/g/b`, `size`, `speed`, `spin`, `spread`, `tail`, `turn`, `twist`, `variety` — O: `light` — settings: `pattern`, `drive`, `blend`, `grain`, `direction`, `plane`, `order`, `band`, `hit_by`, `colors`, `words`, `drawing`, `mirror`… |
+| **PictureLightsNode** | Plays a picture, or the scene, on the lamps (28.4) | I: `contrast`, `level`, `picture`, `saturation`, `scale`, `scroll.x/y`, `shift.x/y`, `soft`, `spin`, `turn` — O: `light` — settings: `reads`, `blend`, `projection`, `fit`, `beyond`, `takes` |
+| **LightGroupNode** | Several groups of lamps in one hand (28.4) | I: `amount`, `color.r/g/b`, `dimmer`, `flash` — O: `light` — settings: `blend` |
+| **DmxInputNode** | Reads channels from a lighting desk, by Art-Net or sACN (28.9) | O: `age`, `connected`, `ch1`… — settings: `protocol`, `universe`, `channel`, `count`, `when_lost` |
+| **DmxOutputNode** | Puts values on the channels of a universe of the project (28.8) | I: `ch1`… — settings: `universe`, `channel`, `count`, `in_dark` |
+| **DmxTapeNode** | Plays a recording of a lighting desk (28.9) | I: `offset`, `start` — O: `length`, `playing`, `position` — settings: `file`, `loop`, `about` |
 
 ## Animation
 
@@ -2303,7 +2579,7 @@ Objects of the 3D scene, their textures and materials.
 |---|---|---|
 | **MidiInputNode** | Receives the MIDI messages of a device | I: `dt` — O: `aftertouch`, `bank_lsb`, `bank_msb`, `cc1` to `cc8`, `cc_number`, `cc_value`, `clock_beat`, `clock_bpm`, `clock_pulse`, `gate`, `note`, `pitch_bend`, `program`, `transport`, `trig1` to `trig4`, `velocity` — settings: `channel`, `cc1_number` to `cc8_number`, `cc_mode`, `trig1_note` to `trig4_note` |
 | **OscInputNode** | Receives OSC messages on an address | I: `dt` — O: `trigger`, `value1` to `value8` — settings: `port`, `address` |
-| **ArtnetInputNode** | Receives DMX data over Art-Net (UDP 6454) | O: `ch1` to `ch8` — settings: `universe`, `channel_count` |
+| **ArtnetInputNode** | Receives DMX data over Art-Net (UDP 6454). `DmxInputNode` also reads sACN and starts at any channel | O: `age`, `ch1` to `ch8`, `connected` — settings: `universe`, `channel_count`, `when_lost` |
 | **GamepadNode** | SDL3 gamepad (sticks, buttons, gyro, touchpad, rumble, LED) | O: `accelX`, `accelY`, `accelZ`, `back`, `batteryPercent`, `buttonA`, `buttonB`, `buttonX`, `buttonY`, `dpadDown`, `dpadLeft`, `dpadRight`, `dpadUp`, `gyroX`, `gyroY`, `gyroZ`, `leftBumper`, `leftStickBtn`, `leftStickX`, `leftStickY`, `leftTrigger`, `rightBumper`, `rightStickBtn`, `rightStickX`, `rightStickY`, `rightTrigger`, `start`, `touchpad0Down`, `touchpad0X`, `touchpad0Y`, `touchpad1Down`, `touchpad1X`, `touchpad1Y` — settings: `gamepad_index` |
 | **JoystickRouterNode** | Turns a gamepad button into a toggle, a gate or a trigger | I: `axis`, `button`, `gamepad` — O: `gated_value`, `toggled`, `trigger` — settings: `button_index`, `axis_index`, `mode` |
 
@@ -2312,12 +2588,12 @@ Objects of the 3D scene, their textures and materials.
 | Node | Role | Inputs, outputs, settings |
 |---|---|---|
 | **OscOutputNode** | Sends OSC messages | I: `dt`, `send`, `value1` to `value8` — settings: `target_ip`, `target_port`, `address`, `max_rate` |
-| **MidiOutputNode** | Sends MIDI messages (CC, Note, Clock) | I: `bpm`, `cc_number`, `cc_value`, `dt`, `led_note`, `led_velocity`, `note`, `send_cc`, `send_note`, `velocity` — settings: `channel`, `mode`, `output_device` |
+| **MidiOutputNode** | Sends MIDI messages (CC, Note, Clock) | I: `bpm`, `cc_number`, `cc_value`, `dt`, `led_note`, `led_velocity`, `note`, `send_cc`, `send_note`, `velocity` — settings: `channel`, `mode`, `device`, `output_device` |
 | **NdiOutputNode** | NDI network stream of the picture | settings: `source_name`, `width`, `height`, `fps` |
 | **SpoutOutputNode** | Former name of TextureShareOutputNode | settings: `source_name`, `width`, `height` |
 | **TextureShareOutputNode** | Texture sharing with another program — not available in this version | settings: `source_name`, `width`, `height` — *off by default* |
-| **ArtnetOutputNode** | Sends DMX over Art-Net. Turned off, it sets its channels to zero | I: `ch1` to `ch3` — settings: `dest_ip`, `universe`, `channel_count` |
-| **ArtnetVideoMapperNode** | Turns a texture into Art-Net pixels (LED mapping) | I: `source_texture` — O: `packet_count` — settings: `target_ip`, `start_universe`, `pixel_layout`, `pixel_count_x`, `pixel_count_y`, `pixel_format`, `gamma`, `readback_rate_hz` |
+| **ArtnetOutputNode** | Sends DMX over Art-Net, once **Send to the lamps** is on. Without `dest_ip`, its universe is one of the project. Turned off, it sets its channels to zero | I: `ch1` to `ch3` — settings: `dest_ip`, `universe`, `channel_count` |
+| **ArtnetVideoMapperNode** | Turns a texture into LED pixels, once **Send to the lamps** is on. Without `target_ip`, it uses the universes of the project | I: `source_texture` — O: `packet_count` — settings: `target_ip`, `start_universe`, `start_channel`, `pixel_layout`, `pixel_count_x`, `pixel_count_y`, `pixel_format`, `white`, `gamma`, `readback_rate_hz` |
 
 ## Video
 
@@ -2372,8 +2648,8 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Space** | Timeline Play / Pause |
 | **+ / -** | BPM ±1 (**Ctrl + / -** = ±5) |
 | **Escape** | Close a window / leave the current mode / clear the selection. Never closes the Studio |
-| **F1** | *About* dialog |
-| **F11** | Toggle output window fullscreen |
+| **F1** | Documentation |
+| **F11** | Full screen: the output, or BBFx when no output is open |
 
 ## Panel toggles (F keys)
 
@@ -2390,6 +2666,13 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+Shift+A** | Asset Browser |
 | **Ctrl+Shift+L** | Learn Panel |
 | **Ctrl+Shift+G** | Gamepad panel |
+| **Ctrl+Shift+D** | Lights |
+
+## Stage lighting
+
+| Shortcut | Action |
+|---|---|
+| **Ctrl+Shift+B** | **Blackout**: every lamp off, in the picture and for real. Again: they come back |
 
 ## Stage (v3.4)
 
@@ -2399,7 +2682,7 @@ Exhaustive list of keyboard shortcuts, grouped by context. A live copy is availa
 | **Ctrl+Shift+S** | Surface Editor |
 | **Ctrl+Shift+N** | Network |
 | **Ctrl+Shift+M** | Master View |
-| **Ctrl+Shift+1** | **PANIC ALL** — puts the scene back, resets the outputs and the DMX |
+| **Ctrl+Shift+1** | **PANIC ALL** — puts the scene back, resets the outputs, puts the lamps in blackout |
 
 ## Plugins (v3.5)
 
@@ -2536,6 +2819,8 @@ Inside **Quick Add**: up/down arrows to navigate, **Enter** to confirm, **Escape
 | **.mp4 .mov .webm .ogv** | Video, on the selected object |
 | **.bbfx-scene** | Adds the scene |
 | **.bbfx-session** | Opens a take |
+| **.gdtf .qxf** | Adds a lamp to the library |
+| **.mvr** | Opens a lighting rig |
 | **.zip** | Installs a plugin |
 
 ---
@@ -2552,21 +2837,27 @@ Each preset adds its nodes, their links and their settings to the scene. Its fil
 
 ## The gallery
 
-The **35 scenes** and the **68 effects** of the gallery. They follow the music at once.
+The **50 scenes** and the **83 effects** of the gallery. They follow the music at once.
 
-### Scenes (35)
+### Scenes (50)
 
 | Name | File | Description |
 |---|---|---|
+| **Amber Columns** | `amber_columns` | Eight panels hang flat above a band: columns of amber light fall through the haze |
 | **Aurora Field** | `aurora_field` | Curtains of light wave over a black lake |
-| **Black Sun** | `black_sun` | A dark star that spikes with the drums, wrapped in ribbons of light |
+| **Backlit Diamonds** | `backlit_diamonds` | Diamonds of light face the crowd: raised hands cut their shadows in the haze |
+| **Beam Cathedral** | `beam_cathedral` | Sixty moving heads draw the pillars and the vaults of a cathedral that is not there |
 | **Black and White** | `black_and_white` | Huge black and white shapes that only exist against each other |
+| **Black Sun** | `black_sun` | A dark star that spikes with the drums, wrapped in ribbons of light |
 | **Clockwork** | `clockwork` | Copper wheels mesh and turn exactly on the beat |
+| **Crossing Corridor** | `crossing_corridor` | Twenty-four crosses of light in a row: a single one from the front, a whole corridor one step aside |
 | **Crossroads** | `crossroads` | A maze of galleries at night: at every crossroads, the music picks the way |
 | **Crowd in Dots** | `crowd_in_dots` | The room itself becomes a relief of points. Without a camera, a dancer takes its place |
 | **Crystal Cave** | `crystal_cave` | A corridor of glowing crystals that never ends |
+| **Dancer on Light** | `dancer_on_light` | A dancer turns on a floor of light, inside the column that rises around her |
 | **Deep Shoal** | `deep_shoal` | Three hundred thousand lights swim like a shoal |
 | **Dune Sea** | `dune_sea` | Dunes roll like waves under a wide evening sky |
+| **Festival Night** | `festival_night` | The big stage seen from the crowd: trusses, moving heads, washes and blinders |
 | **Film Descent** | `film_descent` | A film runs down the walls of a tunnel that keeps dividing |
 | **Fire Bull** | `fire_bull` | A bull's head forged in a storm of embers |
 | **Fractal Canyon** | `fractal_canyon` | A golden canyon that folds back on itself, down to the smallest stone |
@@ -2577,19 +2868,28 @@ The **35 scenes** and the **68 effects** of the gallery. They follow the music a
 | **Gold Rain** | `gold_rain` | A golden lion under a rain of cut stones and sparks |
 | **Ink on Paper** | `ink_on_paper` | Black and red ink bursts and curls across white paper |
 | **Laser Nave** | `laser_nave` | Thin beams sweep a nave of stone arches |
+| **Light Rose** | `light_rose` | Three crowns of bars behind a guitarist: the spectrum grows in rays, then the rose opens an eye |
 | **Liquid Chrome** | `liquid_chrome` | Drops of chrome melt into each other over a mirror |
+| **Lit Path** | `lit_path` | A man walks on a floor of light: only the tiles under his steps shine, and the wall spells a word as he goes by |
 | **Living Cube** | `living_cube` | A cube in the dark, with a room behind every face and something going on in each |
 | **Mandala Machine** | `mandala_machine` | A spinning jewel folded into a mandala |
 | **Marble Hall** | `marble_hall` | A stone queen among the pillars, wrung by the music |
+| **Nested Frames** | `nested_frames` | Five square frames of light, one inside the other, make a funnel, a plateau, then a pyramid, and turn red at the peak |
 | **Night City** | `night_city` | A city at night; every tower plays its own note |
 | **Oil and Light** | `oil_and_light` | A film of iridescent oil, seen from very close |
 | **Poster Machine** | `poster_machine` | One poster a bar: words, flat shapes, three colors |
+| **Rain Ceiling** | `rain_ceiling` | A ceiling of hanging tubes seen from below, where the light falls drop by drop |
 | **Smoke Dancer** | `smoke_dancer` | A dancer made of smoke moves in the dark. Turn the camera on and it is you |
 | **Stage Set** | `stage_set` | A backdrop of tall panels opens on the light behind, then closes again |
 | **Stairwell** | `stairwell` | Stairs with no up and no down, in morning light |
 | **Steel Ocean** | `steel_ocean` | Ten thousand steel columns roll like a sea and play the spectrum |
+| **Strip Arcs** | `strip_arcs` | Ninety bars of light on three curved trusses draw curtains that open and close |
 | **Television Wall** | `television_wall` | A curved wall of screens shares one video; a small set plays it too |
+| **The Cage** | `the_cage` | Forty bars of light around a dancer: the light turns, the bars lean, and the door opens |
+| **The Twist** | `the_twist` | Forty-eight bars on a single axle, each a few degrees further than the last: a helix that winds and unwinds |
+| **Trio in Haze** | `trio_in_haze` | Three musicians in the dark, and two warm panels behind them |
 | **Video Temple** | `video_temple` | A rose window made of video lights a nave |
+| **Warehouse** | `warehouse` | A long hall seen from the crowd: bars on the walls, pods under the roof, and light that races towards you |
 | **White Corridor** | `white_corridor` | A clean white corridor, cut by lines of colored light |
 | **Windy Flags** | `windy_flags` | Rows of flags share one picture and turn over with the music |
 | **Wormhole** | `wormhole` | An endless fall through a living tunnel |
@@ -2627,7 +2927,7 @@ The **35 scenes** and the **68 effects** of the gallery. They follow the music a
 | **Video Planet** | `video_sphere` | The video wraps a globe whose surface swells with the sound |
 | **Projected Statue** | `video_statue` | A projector throws the video onto a sculpture |
 
-### Light (6)
+### Light (21)
 
 | Name | File | Description |
 |---|---|---|
@@ -2637,6 +2937,21 @@ The **35 scenes** and the **68 effects** of the gallery. They follow the music a
 | **Laser Fan** | `laser_fan` | Thin beams that open and close like a fan, one lamp after the other |
 | **Searchlights** | `searchlights` | Strong beams rise from the ground, sweep the night and cross |
 | **Strobe Wall** | `strobe_wall` | A wall of lamps facing the audience: the snare lights it, the hi-hat runs along it |
+| **Beam Ballet** | `beam_ballet` | Two rows of moving heads, above and below, draw the same circles one after the other, like dancers in canon |
+| **Beam Fan** | `beam_fan` | Beams rise from the floor and open like a fan; every kick runs from the middle to the edges |
+| **Blinder Hit** | `blinder_hit` | An arch of audience blinders behind the subject: every kick runs down both sides, and the filaments die out in red |
+| **Chase Bars** | `chase_bars` | Two rows of beam bars, above and on the floor; sheets of light run right on top and left below, on the beat |
+| **Color Wash** | `color_wash` | Soft floods of light over the whole stage; one color slowly washes over the other, from side to side |
+| **Crossing Beams** | `crossing_beams` | Two towers of moving heads face each other; their beams meet in a knot that travels behind the subject |
+| **Elidy Floor** | `elidy_floor` | A floor of LED panels: a warm circle under the subject, and columns of light that rise from its tiles on every kick |
+| **Elidy Wall** | `elidy_wall` | A wall of LED panels behind the subject: a warm sun beats with the bass in the haze, every kick sends a ring out of it |
+| **Falling Drops** | `falling_drops` | Drops of light fall along hanging tubes, a shower for every kick, and splash at the bottom |
+| **Gobo Forest** | `gobo_forest` | Slanted shafts of light cut by leaves, like the sun through a forest: the wind sways them and their shadows run on the floor |
+| **Light Halo** | `light_halo` | A turning ring of moving heads above the subject: its beams close on it like a cage or open like a crown, and widen on the kick |
+| **Picture in the Haze** | `picture_in_the_haze` | A film, or your own video, played by LED panels: every point is a small beam, so the picture comes out into the haze |
+| **Spectrum Tubes** | `spectrum_tubes` | Tall tubes of light play the spectrum of the music: the lows in the middle, the highs at the edges |
+| **Strobe Bar** | `strobe_bar` | A bar of strobes low behind the subject: the snare lights them all, the hi-hat jumps from one to the next, and a drum roll keeps it lit instead of making it flicker |
+| **Tube Curtain** | `tube_curtain` | A curtain of light tubes with slow folds behind the subject: it opens in the middle and shivers on every kick |
 
 ### Sculpted Shapes (6)
 
@@ -2879,7 +3194,7 @@ Bigger setups that show how nodes work together.
 
 | Name | Description |
 |---|---|
-| **fanions_dans_la_plaine** | Fanions dans la plaine — reproduction stricte set 2006 : 10 paires gray/color + sweep masque + joystick gating fidele |
+| **fanions_dans_la_plaine** | The 2006 set: ten pairs of textures blended through a mask. Button A: next pair. B held: the stick makes them scroll |
 | **feedback_organic** | Organic feedback: procedural noise + frame N-1 echo trail |
 | **multibank_chamber** | Multi-bank texture chamber: 5 paired presets switchable via gamepad |
 | **spectrogram_displacement** | The spectrum of the microphone paints a sphere that swells with the sound |
@@ -2937,7 +3252,7 @@ The preset does not light itself: add a lamp to the scene. `lua/show.lua` gives 
 
 # Appendix D — Template catalog
 
-The **20 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene and a BPM suited to a musical style or a use case.
+The **23 templates** shipped with BBFx are complete starter projects stored in `lua/templates/*.lua`. Each one pre-configures a scene and a BPM suited to a musical style or a use case.
 
 To open one: **File → New from Template ▶**. The template replaces the current scene; BBFx asks first when there is unsaved work.
 
@@ -2982,6 +3297,16 @@ The volume, the zones and the points of view are in place for two projectors. Gi
 | `mapping_cube.lua` | **Mapping a Cube** | 120 | A cube seen by its edge, one projector for each side |
 | `mapping_facade.lua` | **Mapping a Building** | 120 | The front of a building, shared between two projectors whose pictures melt together |
 | `mapping_stage.lua` | **Mapping a Stage** | 126 | Seven panels and a DJ booth, lit by a projector on each side of the stage |
+
+## Stage lighting
+
+The lamps have their models and their addresses, and looks are ready in the light desk ([chapter 28](#28-stage-lighting)).
+
+| File | Name | BPM | Description |
+|---|---|---|---|
+| `light_small_concert.lua` | **Small Concert** | 120 | A club stage: six beams behind the band, four washes above it, four blinders for the choruses, on a single universe |
+| `light_elidy_wall.lua` | **ELIDY Wall** | 120 | Two LED panels behind a singer, on one universe: one power supply each, at 1.1 and 1.226 |
+| `light_tubes.lua` | **Tube Installation** | 120 | Twenty-five standing tubes in two arcs around a visitor: 32 colored cells each, five tubes per universe |
 
 ## Creating a template
 
@@ -3051,7 +3376,25 @@ Terms used in the interface and this manual.
 
 **Macro** — List of actions on a pad, played in order; `wait:N` waits N beats.
 
-**PANIC** — Puts the scene back as it was before your moves. *PANIC ALL* (Ctrl+Shift+1) also resets the outputs and the DMX channels.
+**PANIC** — Puts the scene back as it was before your moves. *PANIC ALL* (Ctrl+Shift+1) also resets the outputs and puts the lamps in blackout.
+
+## Stage lighting
+
+**DMX** — The language of stage lamps: 512 channels per cable, each from 0 to 255.
+
+**Universe** — The 512 channels of one cable.
+
+**Address** — First channel of a lamp: `1.33` is channel 33 of universe 1.
+
+**Patch** — Who holds which channels. The **Patch sheet** prints it.
+
+**Rig** — All the lamps of a project, with their places and addresses.
+
+**Box** — Device that takes the network and gives DMX cables (often called a node).
+
+**Look** — What every lamp does at one moment, kept under a name.
+
+**Wash**, **beam**, **blinder** — Soft and wide light; narrow and sharp light; lamp turned towards the audience.
 
 ## Rendering and outputs (v3.4)
 
@@ -3077,7 +3420,7 @@ Terms used in the interface and this manual.
 
 **OSC** (*Open Sound Control*) — Network control protocol (addresses like `/my/path/42`).
 
-**Art-Net** — DMX-over-IP protocol (stage lighting).
+**Art-Net**, **sACN** (E1.31) — The two ways to carry DMX over a network. Art-Net counts its universes from 0, sACN from 1.
 
 **Spout** / **NDI** — Sharing the picture with other applications: Spout on the same Windows PC, NDI over the network. The delivered program includes neither library, so these outputs send nothing.
 
@@ -3131,7 +3474,7 @@ This was corrected; no case is known since 3.6.1. If it happens, close the outpu
 
 ## Audio
 
-### Status bar shows *"Audio: OFF"*
+### Status bar shows *"Sound input: OFF"*
 
 - No `AudioCaptureNode` in the graph. Create one and link it to an `AudioAnalyzerNode`.
 - BBFx listens to the default audio input of Windows: check it in the sound settings.
@@ -3202,6 +3545,28 @@ An output fills its screen without distorting the picture: when the two shapes d
 - Update the driver of the graphics card: each output is a window drawn by OpenGL 3.3.
 - Join to the report the file left in `%APPDATA%\BBFx\crashes`.
 
+## Lights
+
+### A real lamp stays dark
+
+Look at these in order:
+
+1. The menu bar says **Lamps on**. Otherwise: **Connect → Lights**, then **Send to the lamps**.
+2. **Blackout** is off and **Master** is up.
+3. **Boxes** holds a line for the universe of the lamp, with the address of the box. **Box universe** is the one written on the box: Art-Net counts from 0.
+4. The lamp has the channel mode and the address shown in **Rig**.
+5. The PC and the box have addresses of the same range, and the firewall of Windows lets BBFx through.
+
+### The lamps of the picture are lit, but no beam shows
+
+- **Connect → Look → Image** must be on **High dynamic range**.
+- Raise **Beam** on the lamps, or add a **FogNode**.
+
+### Nothing arrives from my lighting desk
+
+- Tick **Boxes → Listen to what arrives**: the panel shows each source, or says what prevents it.
+- When the desk is a program of the same PC, send to the address the panel gives (`127.0.0.2` on Windows).
+
 ## Performance and FPS
 
 ### Very low FPS (< 30)
@@ -3243,7 +3608,7 @@ The theme is not user-configurable. If some elements are miscoloured, it is like
 
 ### The manual mentions a feature I cannot find
 
-- Check you are in version **3.8.0** (**Help → About**)
+- Check you are in version **3.9.0** (**Help → About**)
 - Some features are only available in specific modes (e.g. **Performance Mode** → triggers / faders)
 - Report through the project's channels
 

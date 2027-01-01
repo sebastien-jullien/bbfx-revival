@@ -73,8 +73,13 @@ public:
     const Ogre::String& getMovableType() const override { static const Ogre::String kType = "BbfxDrawable"; return kType; }
     const Ogre::AxisAlignedBox& getBoundingBox() const override { return mBox; }
     Ogre::Real getBoundingRadius() const override { return mRadius; }
+    /// Pendant le dessin des cartes d'ombre : seuls comptent ceux qui font une ombre (`setCastShadows`). OGRE ne le demande
+    /// que pour ses propres ombres ; sans cela, une foule sans ombre passerait tout entière dans chaque carte.
+    static inline bool sCastersOnly = false;
+    static inline int sCast = 0;                        ///< combien y sont entrés, toutes cartes comptées
     void _updateRenderQueue(Ogre::RenderQueue* queue) override {
-        if (!mMaterial) return;
+        if (!mMaterial || (sCastersOnly && !getCastShadows())) return;
+        if (sCastersOnly) ++sCast;
         for (const auto& part : mParts)
             if (part->operation.vertexData) queue->addRenderable(part.get(), mRenderQueueID, mRenderQueuePriority);
     }

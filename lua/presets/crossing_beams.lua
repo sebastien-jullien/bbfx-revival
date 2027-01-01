@@ -1,0 +1,17 @@
+-- Deux tours de lyres face à face : leurs faisceaux se croisent en un nœud qui voyage derrière le sujet.
+local fx = require("show").new("Crossing Beams", { about = "Two towers of moving heads face each other; their beams meet in a knot that travels behind the subject" })
+fx:knobs { { "Cross", 0.5 }, { "Travel", 0.5 }, { "Kick", 0.6 }, { "Color", 0 } }
+fx:add("MusicNode", "music", { kick_fall = 0.25 })
+fx:add("LFONode", "travel", { frequency = 0.0625, amplitude = 0.5, offset = 0.5, beat_sync = 1 })
+fx:add("LFONode", "return", { frequency = 0.0625, amplitude = 0.5, offset = 0.5, phase = 0.5, beat_sync = 1 })
+fx:add("TrussNode", "left tower", { shape = "mast", height = 4.7, finish = "black", position = { -104, -24, -62 } })
+fx:add("TrussNode", "right tower", { shape = "mast", height = 4.7, finish = "black", position = { 104, -24, -62 } })
+fx:add("LightPatternNode", "climb", { pattern = "run", drive = "hit", hit_by = "kick", direction = "height", speed = 0.9, size = 0.25, tail = 0.7 })
+fx:add("FixtureNode", "left", { profile = "bbfx/beam-head", count = 6, layout = "line", facing = "down", rotation = { 0, 0, 90 }, position = { -100, 26, -62 }, spacing = 0.62, zoom = 0, tilt = 6, air = 4 })
+fx:add("FixtureNode", "right", { profile = "bbfx/beam-head", count = 6, layout = "line", facing = "down", rotation = { 0, 0, -90 }, position = { 100, 26, -62 }, spacing = 0.62, zoom = 0, tilt = 6, air = 4 })
+fx:link("climb.light", "left.light", "right.light")
+fx:drive("controls.kick", "climb.level")
+fx:swell("controls.cross", "left.fan", -80, 0, "travel.out", "controls.travel", 50)
+fx:swell("controls.cross", "right.fan", -80, 0, "return.out", "controls.travel", 50)
+fx:colors({ "sunset", "violet", "ocean", "acid" }, { main = { "left.color" }, accent = { "right.color" } })
+return fx:pack("Light", { "light", "beams", "cross", "moving head", "tower" })

@@ -41,7 +41,7 @@
       "startBeat": 24.0
     }
   ],
-  "created": "2026-12-30T05:56:49Z",
+  "created": "2026-12-31T10:32:16Z",
   "extra": {
     "camera": {
       "centerX": 0.0,
@@ -66,7 +66,8 @@
     "nodeEditor": {
       "collapsed": [],
       "comments": {},
-      "groups": []
+      "groups": [],
+      "typed": []
     },
     "surfaceMap": {
       "backgroundImage": "",
@@ -186,7 +187,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.2596025764942169,
+          "rotation.y": 0.2702089548110962,
           "rotation.z": 0.0,
           "scale.x": 0.5,
           "scale.y": 0.5,
@@ -244,7 +245,7 @@
           "crane_speed": 0.6000000238418579,
           "damping": 0.009999999776482582,
           "dolly_speed": 4.0,
-          "dt": 0.023074500262737274,
+          "dt": 0.02582409977912903,
           "enabled": 1.0,
           "fly_speed": 10.0,
           "fov": 45.0,
@@ -336,7 +337,7 @@
           "operation": "multiply"
         },
         "ports": {
-          "a": 0.2596025764942169,
+          "a": 0.2702089548110962,
           "b": 180.0,
           "enabled": 1.0,
           "operation": 2.0,
@@ -358,11 +359,14 @@
           "saturation"
         ],
         "outputNames": [],
+        "params": {
+          "scope": "linked"
+        },
         "ports": {
           "brightness": 1.2000000476837158,
           "enabled": 1.0,
           "entity": 0.0,
-          "hue_shift": 46.72846221923828,
+          "hue_shift": 48.637611389160156,
           "saturation": 1.0
         },
         "position": {
@@ -417,7 +421,7 @@
           "position.z": -50.0,
           "projector": 0.0,
           "rotation.x": 0.0,
-          "rotation.y": 0.2596025764942169,
+          "rotation.y": 0.2702089548110962,
           "rotation.z": 0.0,
           "scale.x": 0.4446605443954468,
           "scale.y": 0.4446605443954468,
@@ -570,11 +574,13 @@
         "outputNames": [
           "mesh_dirty"
         ],
-        "params": {},
+        "params": {
+          "noise": "smooth"
+        },
         "ports": {
           "density": 6.0,
           "displacement": 0.3499999940395355,
-          "dt": 0.023074500262737274,
+          "dt": 0.02582409977912903,
           "enabled": 1.0,
           "entity": 0.0,
           "timeDensity": 1.3300000429153442
@@ -627,7 +633,7 @@
         "ports": {
           "amplitude": 8.0,
           "axis": 1.0,
-          "dt": 0.023074500262737274,
+          "dt": 0.02582409977912903,
           "enabled": 1.0,
           "entity": 0.0,
           "frequency": 0.11999999731779099,
@@ -646,7 +652,7 @@
     "videos": []
   },
   "midi_mappings": [],
-  "modified": "2026-12-30T05:56:49Z",
+  "modified": "2026-12-31T10:32:16Z",
   "outputs": [],
   "performance": {
     "chordSnapshots": {},
@@ -806,5 +812,5 @@
     "bpm": 110.0,
     "time_signature": "4/4"
   },
-  "version": "3.8.0"
+  "version": "3.9.0"
 }

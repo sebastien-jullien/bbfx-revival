@@ -1,6 +1,8 @@
 #include "SilhouetteNode.h"
+#include "../../core/Animator.h"
 #include "../../core/KeptGlState.h"
 #include "../../core/Language.h"
+#include "../../core/Meter.h"
 #include "../../core/Preload.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../fx/Picture.h"
@@ -57,7 +59,12 @@ SilhouetteNode::SilhouetteNode(const std::string& name) : AnimationNode(name) {
 SilhouetteNode::~SilhouetteNode() { cleanup(); }
 
 void SilhouetteNode::cleanup() {
-    for (auto* pair : {&mStage, &mShape}) for (auto& texture : *pair) texture.release();
+    for (auto& learned : mLearned) {
+        for (auto& stage : learned.stage) stage.release();
+        learned.known = false;
+        learned.taken = 0;
+    }
+    for (auto& shape : mShape) shape.release();
     mSmall.release();
     for (auto* program : {&mLearn, &mApart, &mClean, &mLook, &mCopy}) program->release();
     if (mReader) gl::DeleteBuffers(1, &mReader);
@@ -65,7 +72,14 @@ void SilhouetteNode::cleanup() {
     mAge = -1;
     mTexture.release();
     mWidth = mHeight = 0;
-    mKnown = false;
+}
+
+bool SilhouetteNode::filmShown() const {
+    for (const auto* source : Animator::instance()->getSourceNodes(mInputs.at("material_source"))) {
+        const auto& given = source->getOutputs();
+        if (const auto film = given.find("film_playing"); film != given.end() && film->second->getValue() >= 0.5f) return true;
+    }
+    return false;
 }
 
 int SilhouetteNode::pick(const char* name) const {
@@ -90,32 +104,33 @@ void SilhouetteNode::restartAt(double) {
 }
 
 void SilhouetteNode::learn(GLuint image, float dt) {
+    auto& learned = mLearned[mFilm];
     if (rises("forget", mForgot)) {
-        mKnown = false;
+        learned.known = false;
         mWait = mLearning = 0.0f;
     }
     if (rises("learn", mAsked)) {
         mWait = std::clamp(in("wait"), 0.0f, 60.0f);
         mLearning = kLearning;
-        mTaken = 0;
+        learned.taken = 0;
     }
-    if (!mKnown) {                      // rien d'appris : une scène noire
+    if (!learned.known) {                      // rien d'appris : une scène noire
         static constexpr float kNothing[4] = {};
         glDisable(GL_SCISSOR_TEST);
-        for (auto& stage : mStage) {
+        for (auto& stage : learned.stage) {
             gl::drawInto(stage);
             gl::ClearBufferfv(GL_COLOR, 0, kNothing);
         }
-        mKnown = true;
-        mTaken = 0;
+        learned.known = true;
+        learned.taken = 0;
     }
     if (mLearning <= 0.0f) return;
     if (mWait > 0.0f) { mWait -= dt; return; }
-    const auto& from = mStage[static_cast<std::size_t>(mStageNow)];
-    mStageNow = 1 - mStageNow;
-    gl::drawInto(mStage[static_cast<std::size_t>(mStageNow)]);
+    const auto& from = learned.stage[static_cast<std::size_t>(learned.now)];
+    learned.now = 1 - learned.now;
+    gl::drawInto(learned.stage[static_cast<std::size_t>(learned.now)]);
     if (mLearn.use()) {
-        mLearn.read("imageTex", image).read("stageTex", from.id()).set("share", 1.0f / static_cast<float>(++mTaken));
+        mLearn.read("imageTex", image).read("stageTex", from.id()).set("share", 1.0f / static_cast<float>(++learned.taken));
         gl::drawScreen();
     }
     mLearning -= dt;
@@ -124,10 +139,11 @@ void SilhouetteNode::learn(GLuint image, float dt) {
 void SilhouetteNode::separate(GLuint image) {
     const auto pass = [this] { mShapeNow = 1 - mShapeNow; gl::drawInto(mShape[static_cast<std::size_t>(mShapeNow)]); };
     const auto& shape = mShape[0];
+    const auto& learned = mLearned[mFilm];
     const auto ground = mGround->read();
     pass();
     if (!mApart.use()) return;
-    mApart.read("imageTex", image).read("stageTex", mStage[static_cast<std::size_t>(mStageNow)].id())
+    mApart.read("imageTex", image).read("stageTex", learned.stage[static_cast<std::size_t>(learned.now)].id())
         .set("size", static_cast<float>(shape.width()), static_cast<float>(shape.height()))
         .set("ground", Ogre::Vector4(ground.r, ground.g, ground.b, static_cast<float>(pick("method")))).set("limit", pick("method") < 2 ? std::clamp(in("threshold"), 0.0f, 1.0f) : 0.25f + 0.75f * std::clamp(in("threshold"), 0.0f, 1.0f));
     gl::drawScreen();
@@ -184,7 +200,7 @@ void SilhouetteNode::watch(GLuint image, float dt) {
         GLint alignment = 4;
         glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glReadPixels(0, 0, kWide, kHigh, GL_RG, GL_UNSIGNED_BYTE, nullptr);
+        Meter::instance().readBack(kWide, kHigh, GL_RG, GL_UNSIGNED_BYTE);
         glPixelStorei(GL_PACK_ALIGNMENT, alignment);
         gl::BindBuffer(GL_PIXEL_PACK_BUFFER, 0);
         mAge = 0;
@@ -235,16 +251,19 @@ void SilhouetteNode::update() {
         return;
     }
     const int width = static_cast<int>(picture->getWidth()), height = static_cast<int>(picture->getHeight());
+    const int wide = std::min(width, kWidest), high = std::max(1, wide * height / width);
+    const std::size_t film = filmShown() ? 1u : 0u;
+    if (std::exchange(mFilm, film) != film && mLearning > 0.0f) mLearned[film].taken = 0;       // l'apprentissage en cours recommence sur cette image
     if (width != mWidth || height != mHeight) {
         mTexture.ensure(mName, static_cast<unsigned>(width), static_cast<unsigned>(height));
         mWidth = width;
         mHeight = height;
-        const int wide = std::min(width, kWidest), high = std::max(1, wide * height / width);
-        for (auto& stage : mStage) mKnown = !stage.ensure(wide, high, GL_RGBA32F) && mKnown;    // un autre format d'image : le fond est à réapprendre
         for (auto& shape : mShape) shape.ensure(wide, high, GL_R16F);
         mSmall.ensure(kWide, kHigh, GL_RG8);
         mBefore.clear();
     }
+    // Un autre format d'image : le fond est à réapprendre. La seconde scène n'est faite que si le film joue.
+    for (auto& stage : mLearned[film].stage) if (stage.ensure(wide, high, GL_RGBA32F)) mLearned[film].known = false;
     const GLuint image = gl::idOf(picture);
     learn(image, dt);
     separate(image);
@@ -259,7 +278,7 @@ void SilhouetteNode::update() {
     give("presence", mPresence);
     mSpec.getParam("state")->stringVal = pick("method") != 0 ? tr("This method needs no learning")
         : learning ? (mWait > 0.0f ? trWith("Leave the picture: {} s", static_cast<int>(std::ceil(mWait))) : std::string(tr("The stage is being learned: stay out of the picture")))
-        : mTaken > 0 ? tr("The stage is learned") : tr("Nothing is learned: the stage counts as black");
+        : mLearned[film].taken > 0 ? tr("The stage is learned") : tr("Nothing is learned: the stage counts as black");
     if (time && time->getFixedStep() > 0.0f) glFlush();         // comme les fluides (REL-215)
 }
 

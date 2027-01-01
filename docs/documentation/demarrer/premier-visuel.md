@@ -68,7 +68,7 @@ Appuie sur **F5**. L'image prend presque tout l'écran, avec les pads, les fader
 
 ## 8. Enregistre
 
-**Fichier > Enregistrer** (Ctrl+S). La première fois, BBFx demande un nom et un dossier. Choisis-en un que tu retrouveras, par exemple `Documents\BBFx\projects`, ou `~/Documents/BBFx/projects` sous Linux (crée-le s'il n'existe pas encore).
+**Fichier > Enregistrer** (Ctrl+S). La première fois, BBFx demande un nom et propose le dossier `Documents\BBFx\projects`, ou `~/Documents/BBFx/projects` sous Linux.
 
 ## Et ensuite
 

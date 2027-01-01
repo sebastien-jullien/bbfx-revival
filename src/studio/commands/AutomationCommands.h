@@ -3,8 +3,10 @@
 #include "../../core/Language.h"
 #include "CommandManager.h"
 #include "../../core/AutomationData.h"
-#include <vector>
+#include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace bbfx {
 
@@ -14,8 +16,8 @@ class AddLaneCommand : public Command {
 public:
     AddLaneCommand(AutomationData* data, const AutomationLane& lane)
         : mData(data), mLane(lane) {}
-    void execute() override { mData->lanes.push_back(mLane); }
-    void undo() override { if (!mData->lanes.empty()) mData->lanes.pop_back(); }
+    void execute() override { mData->lanes.push_back(mLane); ++mData->edits; }
+    void undo() override { if (!mData->lanes.empty()) mData->lanes.pop_back(); ++mData->edits; }
     std::string description() const override { return tr("Add automation lane"); }
 private:
     AutomationData* mData;
@@ -29,9 +31,11 @@ public:
     void execute() override {
         mSaved = mData->lanes[mIdx];
         mData->lanes.erase(mData->lanes.begin() + mIdx);
+        ++mData->edits;
     }
     void undo() override {
         mData->lanes.insert(mData->lanes.begin() + mIdx, mSaved);
+        ++mData->edits;
     }
     std::string description() const override { return tr("Delete automation lane"); }
 private:
@@ -50,147 +54,150 @@ public:
           mNewMin(minVal), mNewMax(maxVal) {}
     void execute() override {
         auto& l = mData->lanes[mIdx];
-        mOldNode = l.nodeName; mOldPort = l.portName; mOldDisplay = l.displayName;
+        mOldId = l.id; mOldNode = l.nodeName; mOldPort = l.portName; mOldDisplay = l.displayName;
         mOldMin = l.minVal; mOldMax = l.maxVal;
         l.nodeName = mNewNode; l.portName = mNewPort; l.displayName = mNewDisplay;
         l.id = mNewNode + "." + mNewPort;
         l.minVal = mNewMin; l.maxVal = mNewMax;
+        for (const auto& kf : l.keyframes) l.include(kf.value);     // ses images clés restent dans le tracé
+        ++mData->edits;
     }
     void undo() override {
         auto& l = mData->lanes[mIdx];
         l.nodeName = mOldNode; l.portName = mOldPort; l.displayName = mOldDisplay;
-        l.id = mOldNode + "." + mOldPort;
+        l.id = mOldId;
         l.minVal = mOldMin; l.maxVal = mOldMax;
+        ++mData->edits;
     }
     std::string description() const override { return tr("Assign lane port"); }
 private:
     AutomationData* mData;
     int mIdx;
-    std::string mNewNode, mNewPort, mNewDisplay, mOldNode, mOldPort, mOldDisplay;
+    std::string mNewNode, mNewPort, mNewDisplay, mOldId, mOldNode, mOldPort, mOldDisplay;
     float mNewMin, mNewMax, mOldMin, mOldMax;
 };
 
-// ── Keyframe Commands ───────────────────────────────────────────────────────
+// ── Images clés ─────────────────────────────────────────────────────────────
 
-class AddKeyframeCommand : public Command {
+/// Un geste sur les images clés d'une piste : l'annulation rend la liste et la plage d'avant, telles quelles. Un geste qui
+/// en touche plusieurs se fait d'un seul `SetKeyframesCommand` : une clé déplacée seule changerait le rang des suivantes.
+class LaneCommand : public Command {
 public:
-    AddKeyframeCommand(AutomationData* data, int laneIdx, const Keyframe& kf)
-        : mData(data), mLaneIdx(laneIdx), mKf(kf) {}
-    void execute() override {
-        mInsertIdx = AutomationData::insertKeyframe(mData->lanes[mLaneIdx], mKf);
+    LaneCommand(AutomationData* data, int laneIdx) : mData(data), mLaneIdx(laneIdx) {}
+    void execute() final {
+        auto& lane = mData->lanes[mLaneIdx];
+        mBefore = lane.keyframes;
+        mMin = lane.minVal;
+        mMax = lane.maxVal;
+        change(lane);
+        ++mData->edits;
     }
-    void undo() override {
-        auto& kfs = mData->lanes[mLaneIdx].keyframes;
-        if (mInsertIdx >= 0 && mInsertIdx < static_cast<int>(kfs.size()))
-            kfs.erase(kfs.begin() + mInsertIdx);
+    void undo() final {
+        auto& lane = mData->lanes[mLaneIdx];
+        lane.keyframes = mBefore;
+        lane.minVal = mMin;
+        lane.maxVal = mMax;
+        ++mData->edits;
     }
-    std::string description() const override { return tr("Add keyframe"); }
+protected:
+    virtual void change(AutomationLane& lane) = 0;
+    static bool has(const AutomationLane& lane, int index) { return index >= 0 && index < static_cast<int>(lane.keyframes.size()); }
 private:
     AutomationData* mData;
     int mLaneIdx;
+    std::vector<Keyframe> mBefore;
+    float mMin = 0.0f, mMax = 1.0f;
+};
+
+class AddKeyframeCommand : public LaneCommand {
+public:
+    AddKeyframeCommand(AutomationData* data, int laneIdx, const Keyframe& kf) : LaneCommand(data, laneIdx), mKf(kf) {}
+    std::string description() const override { return tr("Add keyframe"); }
+protected:
+    void change(AutomationLane& lane) override { AutomationData::insertKeyframe(lane, mKf); }
+private:
     Keyframe mKf;
-    int mInsertIdx = -1;
 };
 
-class DeleteKeyframeCommand : public Command {
+class DeleteKeyframeCommand : public LaneCommand {
 public:
-    DeleteKeyframeCommand(AutomationData* data, int laneIdx, int kfIdx)
-        : mData(data), mLaneIdx(laneIdx), mKfIdx(kfIdx) {}
-    void execute() override {
-        auto& kfs = mData->lanes[mLaneIdx].keyframes;
-        mSaved = kfs[mKfIdx];
-        kfs.erase(kfs.begin() + mKfIdx);
-    }
-    void undo() override {
-        auto& kfs = mData->lanes[mLaneIdx].keyframes;
-        kfs.insert(kfs.begin() + mKfIdx, mSaved);
-    }
+    DeleteKeyframeCommand(AutomationData* data, int laneIdx, int kfIdx) : LaneCommand(data, laneIdx), mKfIdx(kfIdx) {}
     std::string description() const override { return tr("Delete keyframe"); }
+protected:
+    void change(AutomationLane& lane) override {
+        if (has(lane, mKfIdx)) lane.keyframes.erase(lane.keyframes.begin() + mKfIdx);
+    }
 private:
-    AutomationData* mData;
-    int mLaneIdx, mKfIdx;
-    Keyframe mSaved;
+    int mKfIdx;
 };
 
-class MoveKeyframeCommand : public Command {
+class MoveKeyframeCommand : public LaneCommand {
 public:
-    MoveKeyframeCommand(AutomationData* data, int laneIdx, int kfIdx,
-                        float oldBeat, float oldValue, float newBeat, float newValue)
-        : mData(data), mLaneIdx(laneIdx), mKfIdx(kfIdx),
-          mOldBeat(oldBeat), mOldValue(oldValue), mNewBeat(newBeat), mNewValue(newValue) {}
-    void execute() override {
-        auto& kf = mData->lanes[mLaneIdx].keyframes[mKfIdx];
-        kf.beat = mNewBeat;
-        kf.value = mNewValue;
-        mData->lanes[mLaneIdx].include(mNewValue);
-        // Re-sort
-        auto& kfs = mData->lanes[mLaneIdx].keyframes;
-        std::sort(kfs.begin(), kfs.end(),
-            [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; });
-    }
-    void undo() override {
-        auto& kfs = mData->lanes[mLaneIdx].keyframes;
-        // Find by new beat (approximate)
-        for (auto& kf : kfs) {
-            if (std::abs(kf.beat - mNewBeat) < 0.001f && std::abs(kf.value - mNewValue) < 0.001f) {
-                kf.beat = mOldBeat;
-                kf.value = mOldValue;
-                break;
-            }
-        }
-        std::sort(kfs.begin(), kfs.end(),
-            [](const Keyframe& a, const Keyframe& b) { return a.beat < b.beat; });
-    }
+    MoveKeyframeCommand(AutomationData* data, int laneIdx, int kfIdx, float newBeat, float newValue)
+        : LaneCommand(data, laneIdx), mKfIdx(kfIdx), mNewBeat(newBeat), mNewValue(newValue) {}
     std::string description() const override { return tr("Move keyframe"); }
+protected:
+    void change(AutomationLane& lane) override {
+        if (!has(lane, mKfIdx)) return;
+        auto& kfs = lane.keyframes;
+        kfs[mKfIdx].value = mNewValue;
+        lane.include(mNewValue);
+        if (kfs[mKfIdx].beat == mNewBeat) return;       // le même temps : elle garde son rang
+        Keyframe moved = kfs[mKfIdx];
+        moved.beat = mNewBeat;
+        kfs.erase(kfs.begin() + mKfIdx);
+        AutomationData::insertKeyframe(lane, moved);
+    }
 private:
-    AutomationData* mData;
-    int mLaneIdx, mKfIdx;
-    float mOldBeat, mOldValue, mNewBeat, mNewValue;
+    int mKfIdx;
+    float mNewBeat, mNewValue;
 };
 
-class SetInterpolationModeCommand : public Command {
+/// Toutes les images clés d'une piste, remplacées d'un coup.
+class SetKeyframesCommand : public LaneCommand {
 public:
-    SetInterpolationModeCommand(AutomationData* data, int laneIdx, int kfIdx,
-                                 InterpolationMode newMode)
-        : mData(data), mLaneIdx(laneIdx), mKfIdx(kfIdx), mNewMode(newMode) {}
-    void execute() override {
-        mOldMode = mData->lanes[mLaneIdx].keyframes[mKfIdx].mode;
-        mData->lanes[mLaneIdx].keyframes[mKfIdx].mode = mNewMode;
+    SetKeyframesCommand(AutomationData* data, int laneIdx, std::vector<Keyframe> keyframes, std::string title)
+        : LaneCommand(data, laneIdx), mKeyframes(std::move(keyframes)), mTitle(std::move(title)) {
+        AutomationData::sort(mKeyframes);
     }
-    void undo() override {
-        mData->lanes[mLaneIdx].keyframes[mKfIdx].mode = mOldMode;
+    std::string description() const override { return mTitle; }
+protected:
+    void change(AutomationLane& lane) override {
+        lane.keyframes = mKeyframes;
+        for (const auto& kf : mKeyframes) lane.include(kf.value);
     }
+private:
+    std::vector<Keyframe> mKeyframes;
+    std::string mTitle;
+};
+
+class SetInterpolationModeCommand : public LaneCommand {
+public:
+    SetInterpolationModeCommand(AutomationData* data, int laneIdx, int kfIdx, InterpolationMode newMode)
+        : LaneCommand(data, laneIdx), mKfIdx(kfIdx), mNewMode(newMode) {}
     std::string description() const override { return tr("Set interpolation mode"); }
+protected:
+    void change(AutomationLane& lane) override { if (has(lane, mKfIdx)) lane.keyframes[mKfIdx].mode = mNewMode; }
 private:
-    AutomationData* mData;
-    int mLaneIdx, mKfIdx;
-    InterpolationMode mOldMode, mNewMode;
+    int mKfIdx;
+    InterpolationMode mNewMode;
 };
 
-class SetTangentCommand : public Command {
+/// Les poignées d'une image clé de Bézier. Seule leur hauteur compte : leur largeur ne change pas la courbe.
+class SetTangentCommand : public LaneCommand {
 public:
-    SetTangentCommand(AutomationData* data, int laneIdx, int kfIdx,
-                      float newInB, float newInV, float newOutB, float newOutV)
-        : mData(data), mLaneIdx(laneIdx), mKfIdx(kfIdx),
-          mNewInB(newInB), mNewInV(newInV), mNewOutB(newOutB), mNewOutV(newOutV) {}
-    void execute() override {
-        auto& kf = mData->lanes[mLaneIdx].keyframes[mKfIdx];
-        mOldInB = kf.tangentInBeat; mOldInV = kf.tangentInValue;
-        mOldOutB = kf.tangentOutBeat; mOldOutV = kf.tangentOutValue;
-        kf.tangentInBeat = mNewInB; kf.tangentInValue = mNewInV;
-        kf.tangentOutBeat = mNewOutB; kf.tangentOutValue = mNewOutV;
-    }
-    void undo() override {
-        auto& kf = mData->lanes[mLaneIdx].keyframes[mKfIdx];
-        kf.tangentInBeat = mOldInB; kf.tangentInValue = mOldInV;
-        kf.tangentOutBeat = mOldOutB; kf.tangentOutValue = mOldOutV;
-    }
+    SetTangentCommand(AutomationData* data, int laneIdx, int kfIdx, float in, float out)
+        : LaneCommand(data, laneIdx), mKfIdx(kfIdx), mIn(in), mOut(out) {}
     std::string description() const override { return tr("Set tangent"); }
+protected:
+    void change(AutomationLane& lane) override {
+        if (!has(lane, mKfIdx)) return;
+        lane.keyframes[mKfIdx].tangentInValue = mIn;
+        lane.keyframes[mKfIdx].tangentOutValue = mOut;
+    }
 private:
-    AutomationData* mData;
-    int mLaneIdx, mKfIdx;
-    float mNewInB, mNewInV, mNewOutB, mNewOutV;
-    float mOldInB, mOldInV, mOldOutB, mOldOutV;
+    int mKfIdx;
+    float mIn, mOut;
 };
 
 // ── Cue Marker Commands ─────────────────────────────────────────────────────
@@ -205,9 +212,11 @@ public:
             [](const CueMarker& c, float b) { return c.beat < b; });
         mIdx = static_cast<int>(it - cues.begin());
         cues.insert(it, mCue);
+        ++mData->edits;
     }
     void undo() override {
         mData->cueMarkers.erase(mData->cueMarkers.begin() + mIdx);
+        ++mData->edits;
     }
     std::string description() const override { return tr("Add cue marker"); }
 private:
@@ -223,9 +232,11 @@ public:
     void execute() override {
         mSaved = mData->cueMarkers[mIdx];
         mData->cueMarkers.erase(mData->cueMarkers.begin() + mIdx);
+        ++mData->edits;
     }
     void undo() override {
         mData->cueMarkers.insert(mData->cueMarkers.begin() + mIdx, mSaved);
+        ++mData->edits;
     }
     std::string description() const override { return tr("Delete cue marker"); }
 private:

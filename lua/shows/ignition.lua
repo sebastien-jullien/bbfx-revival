@@ -27,7 +27,7 @@ field:add("EnvironmentNode", "ground", {
     surroundings = "studio_rim", strength = 0.35, ambient = { 0.004, 0.006, 0.01 },
     floor = "Black Mirror", floor_height = 0, floor_size = 700, floor_mirror = 0.8,
 })
-field:add("FogNode", "mist", { fog_type = "exp2", color = { 0.03, 0.055, 0.1 }, density = 0.0012, ground = 0.005, ground_height = 8, patches = 0.9, dust = 1 })
+field:add("FogNode", "mist", { fog_type = "exp", color = { 0.03, 0.055, 0.1 }, density = 0.0012, ground = 0.005, ground_height = 8, patches = 0.9, dust = 1 })
 
 field:add("SwarmNode", "columns", {
     mesh = "cube.mesh", layout = "grid", count = 10000, size = 330, copy_size = 2.35, copy_height = 0.6,
@@ -84,7 +84,7 @@ forge:add("EnvironmentNode", "anvil", {
     surroundings = "studio_rim", strength = 0.5, ambient = { 0.01, 0.004, 0.002 },
     floor = "Black Mirror", floor_height = -34, floor_size = 600, floor_mirror = 1,
 })
-forge:add("FogNode", "smoke", { fog_type = "exp2", color = { 0.08, 0.03, 0.012 }, density = 0.001, ground = 0.004, ground_height = 14, dust = 1.2 })
+forge:add("FogNode", "smoke", { fog_type = "exp", color = { 0.08, 0.03, 0.012 }, density = 0.001, ground = 0.004, ground_height = 14, dust = 1.2 })
 forge:add("SwarmNode", "letters", {
     mesh = "cube.mesh", layout = "cloud", second_layout = "text", words = "BBFX", count = 9000, size = 170, copy_size = 1.5, variety = 0.35,
     order = "columns", moves = "size", material = "Matter/Brushed Steel", color = { 1, 0.6, 0.16 }, second = { 1, 0.3, 0.05 }, gradient = "order", glow = 1,
@@ -126,11 +126,11 @@ show:section { "Braise", bars = 8, scene = "field", hue = 0.03, shots = { { "emb
 show:section { "Ignition", bars = 16, scene = "forge", hue = 0.09, transition = "flash", beats = 1,
     shots = { { "blast" }, { "name_low", bar = 5 }, { "name_turn", bar = 9 }, { "name_front", bar = 13 } } }
 
-show:group("The field", "The field: ten thousand columns that play the spectrum. Try 'sound' and 'order' on it.", { "columns", "monolith", "signal", "ground", "mist" })
+show:group("The field", "The field: ten thousand columns that play the spectrum. Try 'order' on it.", { "columns", "monolith", "signal", "ground", "mist" })
 show:group("Lights of the field", "Back light, rig and heat. Their power is written on the Timeline.", { "back", "rig", "core" })
 show:group("The forge", "The same columns become letters: change 'words' to write your own name.", { "letters", "sparks", "anvil", "smoke", "wings", "heat" })
 show:try("Write your own name in the words of the letters, and in those of the sparks.", "letters", "sparks")
 show:try("Set the order of the columns to columns or random: the same spectrum draws another landscape.", "columns")
-show:try("Choose crystal.mesh for the columns, with a copy height of 3: the field becomes a crystal plain.", "columns")
+show:try("Choose crystal.mesh for the columns, with a copy size of 3: the field becomes a crystal plain.", "columns")
 
 return show:document()

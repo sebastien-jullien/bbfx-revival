@@ -1,5 +1,6 @@
 #include "Engine.h"
 #include "AnyCaseFolder.h"
+#include "CrashDump.h"
 #include "Gl.h"
 #include "Meter.h"
 #include "ShaderCache.h"
@@ -9,9 +10,19 @@
 #include "Stage.h"
 #include "UserPaths.h"
 #include "../audio/AudioCapture.h"
+#include "../audio/Music.h"
+#include "../light/DmxReceiver.h"
+#include "../light/DmxSender.h"
+#include "../light/DmxUniverses.h"
+#include "../network/ArtnetInput.h"
+#include "../network/HttpClient.h"
+#include "../osc/OscBus.h"
+#include "../plugin/PluginManager.h"
+#include "../timing/TempoManager.h"
 #include "../video/TheoraClip.h"
 #include "../record/VideoExporter.h"
 #include "Transport.h"
+#include <algorithm>
 #include <OgreCompositorChain.h>
 #include <OgreCompositorManager.h>
 #include <OgreOverlaySystem.h>
@@ -22,7 +33,9 @@
 #include <OgreRTShaderSystem.h>
 #include <OgreShaderExHardwareSkinning.h>
 #include <OgreMaterialManager.h>
+#include <OgreGpuProgram.h>
 #include <OgreMath.h>
+#include <OgrePass.h>
 #include <OgreTechnique.h>
 #include <csignal>
 #include <vector>
@@ -70,6 +83,20 @@ public:
     }
 };
 
+/// Vrai si chaque technique a un programme que la carte refuse : la recompiler à chaque image n'y changerait rien.
+bool isRefused(const Ogre::Material& matter) {
+    const auto& techniques = matter.getTechniques();
+    return !techniques.empty() && std::ranges::all_of(techniques, [](const Ogre::Technique* technique) {
+        return std::ranges::any_of(technique->getPasses(), [](const Ogre::Pass* pass) {
+            for (int i = 0; i < Ogre::GPT_COUNT; ++i) {
+                const auto type = static_cast<Ogre::GpuProgramType>(i);
+                if (pass->hasGpuProgram(type) && pass->getGpuProgram(type)->hasCompileError()) return true;
+            }
+            return false;
+        });
+    });
+}
+
 /// Quand la brume ou les lampes changent, OGRE refait tous les programmes et vide au passage la liste des
 /// techniques de chaque matière. Une matière préparée mais pas encore chargée n'est jamais recompilée :
 /// son objet passerait en blanc, ou le dessin s'arrêterait net.
@@ -77,13 +104,13 @@ class MatterRepair : public Ogre::RenderQueue::RenderableListener {
 public:
     bool renderableQueued(Ogre::Renderable* rend, Ogre::uint8, Ogre::ushort, Ogre::Technique** technique, Ogre::RenderQueue*) override {
         const auto& matter = rend->getMaterial();
-        if (matter && matter->getSupportedTechniques().empty()) {
+        if (matter && matter->getSupportedTechniques().empty() && !isRefused(*matter)) {
             matter->compile();
             if (auto* repaired = rend->getTechnique()) *technique = repaired;
         }
         if (!*technique) {
             auto fallback = Ogre::MaterialManager::getSingleton().getDefaultMaterial(false);
-            fallback->compile();
+            if (fallback->getSupportedTechniques().empty()) fallback->compile();
             *technique = fallback->getBestTechnique();
         }
         return *technique != nullptr;
@@ -148,6 +175,7 @@ Engine::Engine(sol::state& lua, SDL_WindowFlags extraWindowFlags, bool deferOgre
         SDL_Quit();
         throw Exception("SDL_CreateWindow failed: " + why);
     }
+    watchSessionEnd(mWindow);
 
     if (!deferOgreInit) {
         initOGRE(false);
@@ -264,6 +292,9 @@ Engine::~Engine() {
         SDL_DestroyWindow(mWindow);
         mWindow = nullptr;
     }
+    // Le noir d'abord. SDL_Quit remet à zéro l'horloge de ces deux fils, qui dormiraient alors aussi longtemps qu'a duré la séance.
+    light::DmxSender::instance().stop();
+    light::DmxReceiver::instance().stop();
     SDL_Quit();
     sInstance = nullptr;
     cout << "Clean exit." << endl;
@@ -284,7 +315,21 @@ void Engine::loadOgrePlugins() {
     }
 }
 
+namespace {
+/// Un nom de contenu ne sort pas des dossiers de contenus ; OGRE, lui, suit « .. ». Un plugin sans droit lirait sinon
+/// une image quelconque du PC par une matière. Une image donnée par son chemin passe par `ImageLoader`.
+class InsideOnly : public Ogre::ResourceLoadingListener {
+    Ogre::DataStreamPtr resourceLoading(const Ogre::String& name, const Ogre::String& /*group*/, Ogre::Resource* /*resource*/) override {
+        for (const auto& part : std::filesystem::path(name))
+            if (part == "..") OGRE_EXCEPT(Ogre::Exception::ERR_FILE_NOT_FOUND, "'" + name + "' leaves the folders of contents", "InsideOnly");
+        return {};
+    }
+};
+}
+
 void Engine::loadResources() {
+    static InsideOnly insideOnly;
+    Ogre::ResourceGroupManager::getSingleton().setLoadingListener(&insideOnly);
     useAnyCaseFolders();
     auto exeDir = std::filesystem::current_path();
     auto projectRoot = UserPaths::sourceDir();
@@ -311,10 +356,8 @@ void Engine::loadResources() {
     }
 
     // v3.5.2 Sprint S7 Lot Y — register the AssetManifest cache as a recursive
-    // FileSystem ResourceLocation. The pipeline (`tools/asset_pipeline.py`)
-    // downloads each Heritage/VJ-loops asset to `~/.bbfx/cache/<hash[0..1]>/<hash>`
-    // (sharded git-objects layout). Recursive walk picks up the entire tree so
-    // OGRE TextureManager can resolve every cached file by its raw filename.
+    // FileSystem ResourceLocation, layout `<hash[0..1]>/<hash>`. Un fichier y porte
+    // son empreinte pour nom : par son vrai nom, il se charge avec `resolveAndLoad`.
     {
         std::string cacheRoot = bbfx::AssetManifest::getCacheRoot();
         if (!cacheRoot.empty() && std::filesystem::exists(cacheRoot)) {
@@ -419,6 +462,7 @@ void Engine::startRendering() {
                 mInputManager->handleSDLEvent(evt);
             }
             AudioCapture::noteEvent(evt);
+            Music::instance().getPlayer().noteEvent(evt);
 
             if (evt.type == SDL_EVENT_QUIT) {
                 mStopQueued = true;
@@ -446,23 +490,21 @@ void Engine::startRendering() {
             }
         }
 
+        PluginManager::instance().processPending();
         if (time) {
             Transport::instance().advance(*time);
+            TempoManager::instance().update();
         }
+        OscBus::instance().tick();
+        ArtnetInput::instance().tick();
+        if (HttpClient::isStarted()) HttpClient::instance().pumpMainThread();
+        light::DmxUniverses::instance().begin();
         if (animator) {
             animator->renderOneFrame();
         }
+        light::DmxUniverses::instance().end();
 
-        // Update stats overlay (use frame time from time node output port)
-        if (auto* stats = StatsOverlay::instance()) {
-            float dt = 0.016f;
-            if (time) {
-                auto& outputs = time->getOutputs();
-                auto it = outputs.find("dt");
-                if (it != outputs.end()) dt = it->second->getValue();
-            }
-            stats->update(dt);
-        }
+        if (auto* stats = StatsOverlay::instance()) stats->update();
 
         mRoot->renderOneFrame();
 

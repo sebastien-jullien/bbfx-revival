@@ -15,7 +15,7 @@ Le dossier `Documents\BBFx\plugins\mon-nom.essai` est créé. Allume le plugin d
 | Modèle | Fabrique |
 |---|---|
 | `node_fx` | Un nœud qui transforme une valeur. |
-| `node_generator` | Un nœud qui fabrique une valeur ou une forme. |
+| `node_generator` | Un nœud qui fabrique une valeur. |
 | `preset` | Un preset. |
 | `shader` | Un shader, avec son preset. |
 | `panel` | Un panneau dans l'interface. |
@@ -46,12 +46,12 @@ return {
 
 - Le nœud s'appelle `mon-nom.essai.my-fx`. Il est dans **En ligne > Fx**, au clic droit dans le vide du Graphe ; `Fx` vient de `category`.
 - `process` est appelée à chaque image : garde-la rapide.
-- `process` peut recevoir un troisième argument, `state` : une table gardée pour ce nœud seul.
+- `process` peut recevoir un troisième argument, `state` : une table gardée pour ce nœud seul, neuve au départ d'un export. Relié à plusieurs objets, le nœud est appelé pour chacun, avec une table par objet.
 - Écrire un **texte** dans une sortie en fait un nom de forme, de matière ou de texture. Le nom de la sortie compte : `meshName` pour une forme, à relier à `mesh_source` ; `material_out` pour une matière ou `texture_out` pour une texture, à relier à `material_source`.
 
 Une erreur n'arrête que cet appel. Après dix erreurs de suite, le nœud est mis en pause.
 
-Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié une matière, une image ou un shader, clique sur **...**, puis **Recharger**, dans la fenêtre Plugins installés. Ajoute ensuite de nouveau le nœud ou le preset qui s'en sert.
+Enregistre `init.lua` ou `manifest.json` : BBFx relit le plugin tout seul. Une faute l'arrête, avec ceux qui en dépendent ; corrigée, ils repartent. Elle est écrite dans **Plugins > Erreurs**. Après avoir modifié une matière, une image ou un shader, clique sur **...**, puis **Recharger**, dans la fenêtre Plugins installés. Ajoute ensuite de nouveau le nœud ou le preset qui s'en sert.
 
 ## La carte d'identité
 
@@ -74,7 +74,7 @@ Enregistre `init.lua` : BBFx relit le plugin tout seul. Après avoir modifié un
 |---|---|
 | `id` | Minuscules, chiffres et tirets, avec un seul point : `auteur.nom`. |
 | `version` | Trois nombres. |
-| `bbfx_version` | `>=3.5`, `^3.6`, `~3.8` ou `==3.8.0`. |
+| `bbfx_version` | `>=3.5`, `^3.6`, `~3.9` ou `==3.9.0`. |
 | `category` | Geometry, Color, PostProcess, Particle, Camera, Audio, Scene, Gamepad, Custom, OutputTemplate ou ScenePreset. |
 | `license` | MIT, Apache-2.0, GPL-3.0, BSD-3-Clause, CC0-1.0 ou Proprietary. |
 | `permissions` | Voir [les droits](securite.md#les-droits). |
@@ -90,10 +90,10 @@ Un plugin ne reçoit que [les fonctions permises](securite.md#les-droits). `self
 |---|---|
 | `registerNodeType(nom, table)` | Un nœud, décrit par la table montrée plus haut. |
 | `registerPreset(nom, table)` | Un preset. La table contient `category`, `nodes`, `links` et `primary`, écrits comme dans [un preset](ecrire-preset.md), mais sans `build`. |
-| `loadShader(fichier)` | Charge un shader et rend son nom. |
-| `loadTexture(fichier)` | Charge une image. |
-| `loadMaterial(fichier)` | Charge les matières d'un fichier, et les relit après une modification. |
-| `loadParticleTemplate(fichier)` | Charge des particules. |
+| `loadShader(fichier)` | Rend le nom complet d'un shader, `mon-nom.essai/fichier`, à donner à `vert_shader` ou `frag_shader`. |
+| `loadTexture(fichier)` | Charge une image et rend son nom complet, que tout nœud peut montrer. |
+| `loadMaterial(fichier)` | Charge les matières d'un fichier, et les relit après une modification. Rend le nom de la première. |
+| `loadParticleTemplate(fichier)` | Rend le nom des premières particules du fichier. |
 | `getId()`, `getVersion()`, `getDir()` | Son nom, sa version, son dossier. |
 
 Avec le droit `ui`, un plugin ouvre un panneau :
@@ -127,7 +127,7 @@ Un plugin peut donner ses textes dans plusieurs langues. Écris-le en anglais, p
 ```json
 {
   "nodes": {
-    "MonNoeud": {
+    "mon-nom.essai.fleur": {
       "name": "Fleur",
       "help": "Une fleur qui s'ouvre avec la musique.",
       "names": { "petals": "Pétales" },
@@ -136,6 +136,8 @@ Un plugin peut donner ses textes dans plusieurs langues. Écris-le en anglais, p
   }
 }
 ```
+
+Sous `nodes`, écris le nom donné à `registerNodeType`, ou le nom complet du nœud : l'`id` du plugin, un point, puis ce nom.
 
 C'est `lang/fr.json` pour le français. Sans ce dossier, les noms du plugin s'affichent tels quels.
 

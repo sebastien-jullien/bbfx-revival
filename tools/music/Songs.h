@@ -14,6 +14,7 @@ Song regie();
 Song facade();
 Song vertige();
 Song encre();
+Song lumiere();
 
 // ── Gestes communs ───────────────────────────────────────────────────────────
 /// Joue un accord entier avec un même instrument.

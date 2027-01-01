@@ -1,7 +1,7 @@
 -- Un canyon d'or qui se replie sur lui-même.
 local st, stage = require("show").stage("Fractal Canyon", { about = "A golden canyon that folds back on itself, down to the smallest stone", colors = { "gold", "sunset", "copper", "aurora" }, start = { speed = 0.4, light = 0.55, deform = 0.35 } })
 stage:add("EnvironmentNode", "evening", { surroundings = "venice_sunset", strength = 0.9, ambient = { 0.05, 0.04, 0.04 }, background = 0.35, background_blur = 0.7 })
-stage:add("FogNode", "haze", { fog_type = "exp2", density = 0.0011, dust = 0.8 })
+stage:add("FogNode", "haze", { fog_type = "exp", density = 0.0011, dust = 0.8 })
 stage:add("WorldNode", "canyon", { world = "canyon", position = { 0, 0, 200 }, size = 90, bend = 0.6, bend_length = 10, sight = 13, material = "Matter/Gold", color = { 1, 0.86, 0.66 }, mix = 0.35 })
 stage:add("LightNode", "sun", { light_type = "directional", direction = { 0.5, -0.55, -0.65 }, diffuse = { 1, 0.78, 0.5 }, reach = 900 })
 stage:add("ShotNode", "camera", { kind = "fixed", from = { 0, 0, 200 }, look = { 0, -4, 0 }, lens = 68, wobble = 0.2, punch_size = 0.07, shutter = 0.3 })

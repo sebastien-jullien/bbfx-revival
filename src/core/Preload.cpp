@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 
 namespace bbfx {
 
@@ -71,6 +72,12 @@ bool Preload::ready(const Ogre::MaterialPtr& material) {
                 for (unsigned frame = 0; frame < unit->getNumFrames(); ++frame)      // par le nom : demander la texture la chargerait
                     if (!ready(Ogre::TextureManager::getSingleton().getByName(unit->getFrameTextureName(frame), material->getGroup()))) all = false;
     return all;
+}
+
+bool Preload::exists(const std::string& name) const {
+    std::error_code ec;
+    return Ogre::TextureManager::getSingleton().getByName(name, Ogre::RGN_AUTODETECT) || Ogre::ResourceGroupManager::getSingleton().resourceExistsInAnyGroup(name)
+        || std::filesystem::is_regular_file(name, ec);
 }
 
 bool Preload::readyPicture(const std::string& name) {

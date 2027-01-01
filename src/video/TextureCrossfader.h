@@ -15,6 +15,8 @@ public:
     ~TextureCrossfader();
 
     void crossfade(float beta);
+    /// Change les deux images ; la matière reste la même, ce qui la montre la garde.
+    void show(const std::string& tex1, const std::string& tex2);
     float getBeta() const { return mBeta; }
 
 private:

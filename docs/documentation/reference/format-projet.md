@@ -4,13 +4,13 @@ Un fichier `.bbfx-project` est un texte JSON. Tu peux le lire et le comparer ave
 
 Il est le même dans toutes les langues : les nœuds, les entrées et les réglages y sont sous leur [nom technique](noeuds.md).
 
-BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds et les accords. Ailleurs (pistes, liens, pads, sorties, liaisons), elles sont perdues à l'enregistrement.
+BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds et les accords, sauf dans `render` et `media`, réécrites à chaque enregistrement. Ailleurs (pistes, liens, pads, sorties, liaisons), elles sont perdues à l'enregistrement.
 
 ## Les grandes parties
 
 | Clé | Contenu |
 |---|---|
-| `version` | Version de BBFx qui a enregistré : `"3.8.0"`. |
+| `version` | Version de BBFx qui a enregistré : `"3.9.0"`. |
 | `created` | Date de création du fichier (heure UTC). **Enregistrer sous...** vers un nouveau fichier en donne une nouvelle. |
 | `modified` | Date du dernier enregistrement (heure UTC). |
 | `graph` | Les nœuds et les liens. |
@@ -23,6 +23,7 @@ BBFx garde les clés qu'il ne connaît pas dans les grandes parties, les nœuds 
 | `performance` | Les pads, les faders et les valeurs retenues. |
 | `midi_mappings` | Les liaisons MIDI. |
 | `outputs` | Les sorties. |
+| `rig` | La lumière de scène : états lumineux, noms des univers, fiches d'appareils. Absente s'il n'y a rien à garder. |
 | `media` | Les fichiers cités par les nœuds : `videos` et `shaders`. Une liste pour t'y retrouver : BBFx lit les `params` des nœuds. |
 | `extra` | La caméra, le Rack d'effets, le panneau Liaisons, les groupes du graphe, les zones de projection et les matières. |
 
@@ -32,7 +33,7 @@ Un cube qui tourne d'un tour en quatre battements :
 
 ```json
 {
-  "version": "3.8.0",
+  "version": "3.9.0",
   "timeline": { "bpm": 120.0, "time_signature": "4/4" },
   "graph": {
     "nodes": [
@@ -78,6 +79,7 @@ Chaque élément de `nodes` :
 | `ports` | Valeurs des entrées. |
 | `inputNames`, `outputNames` | Noms des entrées et des sorties. |
 | `source` | Script d'un `LuaAnimationNode`. |
+| `scripted` | Vrai pour un `LuaAnimationNode` créé par un script. |
 | `offsets` | Déplacement d'un objet fait avec les poignées de la vue 3D. `px`, `py`, `pz` (position) et `rx`, `ry`, `rz` (rotation) s'ajoutent aux entrées ; `sx`, `sy`, `sz` multiplient l'échelle. Si `dagPriority` vaut `true`, une entrée reliée ignore son décalage. |
 | `visible`, `locked` | Présents seulement si le nœud est caché ou verrouillé. |
 | `scene` | La scène (`SceneNode`) où vit le nœud. Absent : le nœud est commun à tout le projet. |
@@ -133,7 +135,7 @@ Chaque élément de `links` : `from_node`, `from_port`, `to_node`, `to_port`.
 | `loopRegion` | La boucle : `active`, `startBeat`, `endBeat`. |
 | `triggerEvents` | Les actions lancées à un battement : `beat`, `action`. |
 
-Une image clé a `beat`, `value` et `mode`. En mode Bezier, `tangentIn` et `tangentOut` donnent ses poignées.
+Une image clé a `beat`, `value` et `mode` : `linear`, `step`, `smooth`, `ease_in`, `ease_out` ou `bezier`. Un mode inconnu devient `linear`, et le journal le dit. En mode `bezier`, `tangentIn` et `tangentOut` donnent ses poignées, deux nombres chacune. Les images clés peuvent être données dans le désordre ; deux au même battement font un saut, de la première à la seconde.
 
 ## performance
 
@@ -142,7 +144,7 @@ Une image clé a `beat`, `value` et `mode`. En mode Bezier, `tangentIn` et `tang
 | `triggerPages` | Les pages de pads. Un pad : `label`, `action`, `momentary`, `hue`, et `macroActions` pour une macro. |
 | `faders` | Les huit faders : `nodeName`, `portName`, `minVal`, `maxVal`. |
 | `chordSnapshots` | Les valeurs retenues par accord. |
-| `chordZoneSnapshots` | Les zones de projection retenues par accord. |
+| `chordZoneSnapshots` | Les zones de projection et la caméra retenues par accord. |
 | `compositorStack` | L'ordre des effets d'image. |
 | `wheel` | Les presets de la roue. Absent si elle est vide. |
 | `crossfader` | Le fondu : `active`, `position` et `sides`, ses deux côtés (`name`, `values`, et au besoin `zones` et `preset`). Absent s'il n'a rien. |
@@ -168,6 +170,21 @@ Les actions s'écrivent comme dans [les macros](../guide/performance.md#écrire-
 | `textureShareEnabled`, `textureShareSourceName` | Le partage avec un autre logiciel, pas encore inclus dans BBFx. |
 | `zoneId` | La zone de projection affichée. |
 
+## La lumière
+
+Les appareils et leurs motifs sont des nœuds comme les autres, dans `graph`. `rig` garde le reste :
+
+| Clé | Contenu |
+|---|---|
+| `looks` | Les états lumineux, dans l'ordre du pupitre : `name`, et `nodes`, qui donne pour chaque nœud ses réglages de lumière. `travel` dit d'où part le fondu : `right`, `left`, `center`, `edges`, `up` ou `down`. Absent : toute la scène change ensemble. |
+| `lookPictures` | La vignette de chaque état : une liste de points `[x, y, couleur]`. La place va de 0 à 100. |
+| `universes` | Le nom des univers : `universe`, `name`, `protocol` et `remote`, le numéro que lui donne le boîtier. |
+| `fade` | La durée du fondu, en battements. Absente : 2. |
+| `flashLimit` | La limite d'éclats, par seconde. Absente : 4. |
+| `profiles` | Les [fiches d'appareil](format-fiche.md) que ce projet emploie et que BBFx ne livre pas. |
+
+L'adresse des boîtiers et l'accord d'envoi ne sont jamais dans le projet. Ils restent [sur ce PC](reglages-fichiers.md#où-sont-mes-fichiers) : un projet reçu ne peut rien allumer chez toi.
+
 ## extra
 
 | Clé | Contenu |
@@ -176,7 +193,7 @@ Les actions s'écrivent comme dans [les macros](../guide/performance.md#écrire-
 | `effectRack` | Touches et boutons de manette. |
 | `learnBindings` | Liaisons du panneau Liaisons. |
 | `nodeEditor` | Nœuds repliés, commentaires et groupes. |
-| `surfaceMap` | `canvasWidth`, `canvasHeight`, `backgroundImage`, et `zones`, décrites ci-dessous. |
+| `surfaceMap` | `canvasWidth`, `canvasHeight`, `backgroundImage`, `origin`, et `zones`, décrites ci-dessous. `origin` vaut `top` : les zones se comptent depuis le haut. Sans cette clé, BBFx les croit comptées depuis le bas et les retourne. |
 | `materials` | Les matières créées ou changées dans l'Éditeur de matières : `name`, `created`, `from` (son point de départ) et ses réglages. Ceux d'une matière physique sont dans `physical`. |
 | `assetManifest` | Les fichiers partagés ajoutés avec [`bbfx.assets`](api-lua.md#assets). |
 | `clock` | Qui donne le tempo. |
@@ -196,13 +213,21 @@ Une zone de projection :
 
 ## Un projet d'une version plus ancienne
 
-BBFx 3.8.0 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
+BBFx 3.9.0 ouvre les projets depuis la 3.5.2 et les adapte à l'ouverture. Ils gardent le rendu d'avant, et donc leur image.
 
 Quelques corrections s'y voient pourtant :
 
 - les effets `MotionTrail`, `ASCII` et `DOF` font maintenant ce que dit leur nom : une traînée, des caractères, un flou selon la distance ;
 - un `TextureBlendNode` tient compte du masque avec `add`, `multiply` et `screen`, et de `mask_invert` ;
 - un `LFONode` calé sur le tempo, le `gate` d'un `TriggerNode`, la `phase` d'un `BeatTriggerNode` et le `time` d'un `ShaderFxNode` suivent leurs réglages : le mouvement peut changer.
+
+Un projet d'avant la 3.9.0 garde les réglages d'office de ses anciens nœuds Art-Net :
+
+- `target_ip` d'un `ArtnetVideoMapperNode` vaut `255.255.255.255`, et `dest_ip` d'un `ArtnetOutputNode` vaut `2.0.0.1` ;
+- leur premier univers est l'univers 0 du boîtier ;
+- `white` vaut `brightest` : la LED blanche s'ajoute aux trois couleurs.
+
+Mais plus rien ne part à l'ouverture : l'envoi attend ton [accord](../developpeurs/securite.md#les-vrais-appareils).
 
 Un projet d'avant la 3.6.1 garde l'ancien sens de quelques réglages :
 

@@ -1,4 +1,4 @@
-# BBFx v3.8.0 Plugin API reference
+# BBFx v3.9.0 Plugin API reference
 
 > **Audience** : plugin authors. Everything described here can be called from
 > a plugin's `init.lua` once the corresponding permission is granted. BBFx gives
@@ -103,7 +103,7 @@ Declare permissions in `manifest.json` :
 | `artnet`        | `bbfx.artnet.*`                                         |
 | `texture-share` | `bbfx.textureShare.*`                                   |
 | `network`       | `bbfx.http.*`, `bbfx.websocket.*`, `bbfx.assets.*`      |
-| `fs`            | `bbfx.fs.*`, `bbfx.frameBuffer.saveToFile`, `bbfx.gamepadMapping.saveFile` (confined to plugin dir) |
+| `fs`            | `bbfx.fs.*`, `bbfx.frameBuffer.saveToFile`, `bbfx.gamepadMapping.saveFile` (confined to plugin dir, except its `manifest.json`: a plugin does not grant itself permissions) |
 | `ui`            | `bbfx.ui.*`                                             |
 | `gamepad`       | `bbfx.gamepad.*`, `bbfx.gamepadMapping.*`, `bbfx.joystick.*` |
 | `models`        | `bbfx.models.*`                                         |
@@ -134,10 +134,10 @@ In-plugin authoring API (`ctx.plugin` inside `onEnable`).
 |----------------------------------|----------------------------------------|
 | `registerNodeType(id, spec)`     | Register a custom AnimationNode type.  |
 | `registerPreset(id, preset)`     | Register a preset for the browser.     |
-| `loadShader(relPath) → name`     | Load a shader from the plugin dir.     |
-| `loadTexture(relPath) → name`    | Load a texture from the plugin dir.    |
-| `loadMaterial(relPath) → name`   | Load an OGRE material.                 |
-| `loadParticleTemplate(relPath) → name` | Load an OGRE particle template.  |
+| `loadShader(relPath) → name`     | Full name of a shader of the plugin, `<plugin id>/<path>`, for `vert_shader` and `frag_shader`. |
+| `loadTexture(relPath) → name`    | Load a picture of the plugin, under its full name. Any node can show it. |
+| `loadMaterial(relPath) → name`   | Load an OGRE material file. Name of its first material, `nil` without one. |
+| `loadParticleTemplate(relPath) → name` | Name of the first particle system of the file, in alphabetical order, `nil` without one. |
 | `getId() → string`               | Plugin id.                             |
 | `getVersion() → string`          | Plugin version.                        |
 | `getDir() → string`              | Plugin directory absolute path.        |
@@ -159,7 +159,7 @@ ctx.plugin.registerNodeType("Wobble", {
     },
     process = function(self, ports, state)
         state.mesh = state.mesh or bbfx.geometry.createSphere(self:getName() .. "_ball", 1, 16, 16)
-        local beat = bbfx.tempo.getBeat() + bbfx.tempo.getBeatPhase()
+        local beat = bbfx.tempo.getBeat()
         ports.value = math.sin(beat * ports.speed) * ports.amount
         ports.meshName = state.mesh                -- text output
     end,
@@ -168,9 +168,17 @@ ctx.plugin.registerNodeType("Wobble", {
 
 The node type is called `<plugin id>.<name>`, here `my-org.my-plugin.Wobble`.
 
+- `self` : the node. `getName()`, `getErrorText()`, `getInputNames()`, `getOutputNames()`, `getInput(name)`,
+  `getOutput(name)`, `getTargetNodeName()`, `getTargetNodeNames()`, and the objects linked to its `entity` input:
+  `getTargetSceneNode()`, `getTargetSceneNodes()`. An object answers `getName`, `setPosition`, `getPosition`,
+  `setOrientation`, `getOrientation`, `setScale`, `getScale`, `translate`, `yaw`, `pitch`, `roll`, `lookAt` and
+  `setVisible`, nothing else of the engine (no parent, no children, no attached object). You may keep `self`, a port or
+  an object: once it is deleted, every call raises an error that says « no longer exists ».
 - `ports` : read the inputs, write the outputs, by name.
 - `state` : a table kept for this node alone. Two nodes of the same type never
-  share anything through it.
+  share anything through it. It is new at the start of an export, so that two exports
+  give the same pictures; the live show then finds its own again. A node linked to
+  several objects is called for each of them, with one `state` per object.
 - Writing a string to an output publishes it as a read-only setting of the node.
   Link a mesh name to the `mesh_source` input of a `SceneObjectNode` to show it,
   a texture name to `material_source`, `tex_a_source` or `tex_b_source`.
@@ -224,11 +232,20 @@ local last = bbfx.osc.get("/bbfx/cue")
 
 ```lua
 bbfx.artnet.listen()
-bbfx.artnet.send("127.0.0.1", universe, channel, value)
+local ok, why = bbfx.artnet.send("127.0.0.1", universe, channel, value)      -- value: 0..255
 bbfx.artnet.sendBulk("127.0.0.1", universe, start, { 100, 200, 50 })
+bbfx.artnet.release("127.0.0.1", universe)    -- its channels fall back to zero
 bbfx.artnet.onReceive(universe, function(u, ch) end)
 local ch = bbfx.artnet.getChannels(universe)  -- table of 512 numbers, 0..1
+local why = bbfx.artnet.problem()             -- why nothing arrives, or nil
 ```
+
+Real lamps may be at the other end. `send` and `sendBulk` return `false` and the reason until the
+user has clicked **Send to the lamps** in the panel **Lights** and accepted the question of BBFx. No
+function opens it for them: tell your users to do it, and do not send again and again meanwhile.
+BBFx holds each value until the next one, so one call is enough.
+
+The light desk (`bbfx.light`) and the library of lamps (`bbfx.fixtures`) are not given to plugins.
 
 ### bbfx.textureShare
 
@@ -284,7 +301,8 @@ Supported : `linear`, `easeIn{Quad,Cubic,Sine,Expo,Circ,Back,Elastic,Bounce}`
 ### bbfx.tempo
 
 ```lua
-bbfx.tempo.setSource("manual")   -- "audio" | "midi_clock" | "manual"
+bbfx.tempo.setSource("manual")   -- "manual" | "midi_clock"; "audio" is the same as "manual":
+                                 -- the tempo heard by a BeatDetectorNode of the scene is followed in both cases
 bbfx.tempo.setManualBPM(128)
 local bpm   = bbfx.tempo.getBPM()
 local beat  = bbfx.tempo.getBeat()
@@ -296,6 +314,9 @@ bbfx.tempo.off(h)
 ```
 
 `onNextBeat` and `onNextBar` call the function once; `onSubdivision` repeats until `off`.
+
+A function given to BBFx (tempo, OSC, Art-Net, web, MIDI learn) leaves with the plugin. When it fails, the error
+is in **Plugins > Errors**, with the name of the function it was given to.
 
 ### bbfx.music
 
@@ -325,6 +346,9 @@ t.update(dt)
 local v = t.getValue()
 ```
 
+The curve of a key leads **to** that key. Played again after its end, a timeline starts over; with a
+negative speed it runs backwards.
+
 ### bbfx.http
 
 ```lua
@@ -340,6 +364,8 @@ bbfx.http.download(url, "dest.bin", {
     onComplete = function(ok, path, err) end,
 })
 ```
+
+A missing page is a failure, and a failure leaves the file already in place as it was.
 
 ### bbfx.websocket
 
@@ -376,7 +402,10 @@ local entries = bbfx.fs.listDir("textures")
 ```
 
 All paths are resolved relative to your plugin's directory. Path
-traversal (`../..`) and absolute paths are refused.
+traversal (`../..`) and absolute paths are refused. For a file that does not exist, `readFile` gives
+`nil`, `readLines` an empty table and `bbfx.http.sha256File` an empty text; the `load…` functions of
+`bbfx.plugin` raise an error. `writeFile` returns true once the whole file is on the
+disk; otherwise the previous one is kept.
 
 ### bbfx.json
 
@@ -451,7 +480,8 @@ bbfx.geometry.updateVertices("my_custom", verts)
 ```
 
 Eight numbers per vertex: position, normal, texture coordinates. Three indices per triangle,
-from 0. Also `createPlane`, `createCylinder` and `createTorus`.
+from 0. Also `createPlane`, `createCylinder` and `createTorus`. A triangle that uses a missing point is
+refused: `createMesh` returns an empty text and the log names it.
 
 ### bbfx.sdf
 
@@ -460,7 +490,7 @@ local d = bbfx.sdf.sphere(x, y, z, cx, cy, cz, radius)
 local blend = bbfx.sdf.opSmoothUnion(d1, d2, 0.3)
 local meshName = bbfx.sdf.toMesh("my_blob",
     function(x,y,z) return bbfx.sdf.sphere(x,y,z, 0,0,0, 1) end,
-    -2, -2, -2, 2, 2, 2, 24)
+    -2, -2, -2, 2, 2, 2, 24)      -- resolution, up to 256
 ```
 
 ### bbfx.fractals
@@ -473,6 +503,8 @@ local j = bbfx.fractals.julia(1024, 1024, {
 ```
 
 Color schemes : `rainbow`, `fire`, `ocean`, `grayscale`.
+
+Each set of options has its own texture, here and with `bbfx.noise.generateTexture`; the last 32 are kept.
 
 ### bbfx.lsystem
 
@@ -490,9 +522,12 @@ local rt = bbfx.renderTexture.create("my_rt", 512, 512,
     { format="RGBA16F", msaa=0, depthBuffer=true })
 rt.setCamera("MainCamera")      -- the camera of the scene
 rt.update()
-local pixels = rt.readPixels()
+local pixels = rt.readPixels()  -- red, green, blue, opacity of each point, from the top left
 rt.release()
 ```
+
+The texture shows the scene alone, with its own proportions: no text overlay, no editor marks. With
+`depthBuffer=false` the last object drawn covers the others, even nearer ones.
 
 ### bbfx.frameBuffer
 
@@ -509,7 +544,7 @@ local w,h = bbfx.frameBuffer.getResolution()
 bbfx.compositor.enable("Bloom")
 bbfx.compositor.disable("Bloom")
 local all = bbfx.compositor.listAvailable()
-bbfx.compositor.registerCustom("MyChain", compositorScriptBody)
+bbfx.compositor.registerCustom("MyChain", compositorScriptBody)   -- true if the script defines "MyChain"
 ```
 
 ### bbfx.scene
@@ -608,14 +643,26 @@ valid is never put in place.
   [Translating a plugin](plugin-authoring-guide.md#translating-a-plugin).
 - 3.8.0 adds no function. A plugin cannot turn the camera on: `LiveCameraNode` films only after the
   agreement of the user, whoever creates it.
+- 3.9.0 adds `bbfx.artnet.release` and `bbfx.artnet.problem`. `send` and `sendBulk` now answer, and
+  send nothing until the user has turned the lamps on for the project.
+- 3.9.0 also corrects: `readPixels` gives red, green, blue, opacity (it gave blue, green, red); `bbfx.osc.send`
+  sends `42` as an integer and `42.0` as a decimal number; the curves of `bbfx.timeline` are followed; `depthBuffer=false`
+  is followed; `..` in a path stops at the folder of the plugin; two noises or fractals with different options no longer
+  share one texture; reading a missing file no longer stops the plugin; two plugins can have files of the same name;
+  `load` and `loadfile` follow the environment they are given.
+- 3.9.0 lets a plugin keep `self`, a port or a linked object: once deleted, they raise an error instead of being read. A
+  linked object has no `getParentSceneNode`, `createChildSceneNode`, `attachObject` nor `detachObject` any more.
+- 3.9.0 no longer lets a plugin write its own `manifest.json`. Enabling a plugin always reads its folder again, and a
+  refusal is written in **Plugins > Errors**. Installing a newer version of a running plugin stops it (`onDisable`, then
+  `onUnload`) and starts the new one, with the plugins that need it; removing it gives back the plugin delivered with BBFx.
 
 ## Best practices
 
 1. **Declare the minimum set of permissions** your plugin actually
    uses. Users notice over-permissioned plugins.
-2. **Use `onDisable` to release resources** (stop `onSubdivision` and OSC
-   callbacks, close videos, release textures). Not releasing leaks between
-   hot-reloads. Panels and node types leave with the plugin by themselves.
+2. **Use `onDisable` to release resources** (close videos, release
+   textures). Not releasing leaks between hot-reloads. Panels, node types
+   and the functions given to BBFx leave with the plugin by themselves.
 3. **Keep `process()` cheap.** Node process runs every frame for
    every enabled node. Cache computed meshes / textures keyed on
    input parameters.

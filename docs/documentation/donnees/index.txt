@@ -1,18 +1,30 @@
 # Terme | page#ancre | …  — les nœuds et les effets d'image sont ajoutés par references.py
 Accords | guide/timeline.md#les-accords
 Adresses bbfx:// | reference/ligne-de-commande.md#les-adresses-bbfx
+Adresses DMX | guide/dmx.md#univers-et-adresses
 Ambiances | guide/rendu.md#donner-un-ton-à-limage
 Annuler, rétablir | guide/projets.md#annuler
 API Lua | reference/api-lua.md
 Architecture | developpeurs/architecture.md
 Arrêt brutal | annexes/depannage.md | reference/reglages-fichiers.md#où-sont-mes-fichiers
 Art-Net | guide/dmx.md
+Boîtier Art-Net ou sACN | guide/dmx.md#choisir-le-boîtier
+Console de lumière | guide/dmx.md#recevoir-dune-console-de-lumière
+Éclats (limite d') | guide/regie-lumiere.md#la-limite-déclats
+ELIDY, PIXELIDY | guide/panneaux-elidy.md
+États lumineux | guide/lumiere-scene.md#garder-un-état-lumineux | guide/regie-lumiere.md#les-états-lumineux
+Feuille de patch | guide/regie-lumiere.md#la-feuille-de-patch
+Fiches d'appareils | guide/fiches-appareils.md | reference/format-fiche.md
+GDTF, MVR, QLC+ | guide/fiches-appareils.md#importer-une-fiche
+Noir (lumière) | guide/regie-lumiere.md#le-pupitre
+Pupitre de lumière | guide/regie-lumiere.md#le-pupitre
 Ressources | guide/objets-3d.md#ajouter-un-objet | reference/ressources.md
 Automation | guide/timeline.md#dessiner-un-mouvement
 Bandes de fréquences | guide/son-tempo.md#les-bandes-de-fréquences
 Boucle | guide/timeline.md#la-lecture
 Brume, brouillard | guide/rendu.md#la-brume
 Caméras | guide/cameras.md
+Caméra en direct | guide/camera-direct.md
 Capture du son | guide/son-tempo.md#choisir-la-source
 Code Lua d'un projet reçu | guide/projets.md#un-projet-reçu-de-quelquun-dautre
 Commandes à distance | guide/plusieurs-pc.md#commander-bbfx-depuis-un-autre-programme
@@ -38,9 +50,13 @@ Exporter une vidéo, des images | guide/export.md
 Faders | guide/performance.md#les-faders
 ffmpeg | guide/export.md#installer-ffmpeg
 Fichiers de l'utilisateur | reference/reglages-fichiers.md#où-sont-mes-fichiers
+Fluides | guide/fluides.md
 Fondu | guide/performance.md#le-fondu
+Formes plates | guide/formes-plates.md
 Format des projets | reference/format-projet.md
 Galerie | demarrer/galerie.md | reference/galerie.md
+sACN | guide/dmx.md#art-net-ou-sacn
+Univers DMX | guide/dmx.md#univers-et-adresses
 Warp à grille | guide/sorties-mapping.md#redresser-limage
 Groupes de nœuds | guide/graphe.md#le-menu-dun-nœud
 Halo | guide/rendu.md
@@ -53,7 +69,16 @@ Installer | demarrer/installer.md
 Interface | demarrer/tour-interface.md
 Journal | reference/reglages-fichiers.md#où-sont-mes-fichiers
 Kaléidoscope | guide/effets-image.md#animer-un-effet
-Lampes, projecteurs | guide/lumieres.md | guide/objets-3d.md#éclairer
+Lampes, projecteurs | guide/lumieres.md | guide/lumiere-scene.md | guide/objets-3d.md#éclairer
+Appareils de scène | guide/lumiere-scene.md | guide/regie-lumiere.md
+Faisceaux | guide/lumiere-scene.md#voir-le-faisceau | annexes/depannage.md#je-ne-vois-pas-les-faisceaux
+Gobos | guide/lumiere-scene.md#les-sortes-dappareils
+Groupe d'appareils | guide/lumiere-scene.md#régler-plusieurs-nœuds-ensemble
+Lyres | guide/lumiere-scene.md#les-sortes-dappareils
+Motifs de lumière | guide/lumiere-scene.md#dessiner-avec-un-motif
+Mur de panneaux | guide/lumiere-scene.md#un-mur-de-panneaux | guide/panneaux-elidy.md
+Ponts, structures | guide/lumiere-scene.md#une-rangée-sous-un-pont
+Vidéo sur des lampes | guide/lumiere-scene.md#une-image-sur-des-lampes
 Liaisons | guide/midi.md#aller-plus-loin-avec-le-panneau-liaisons
 LED | guide/dmx.md#un-mur-de-led
 Liens entre nœuds | guide/graphe.md#relier
@@ -68,8 +93,10 @@ Toutes les sorties | guide/sorties-mapping.md#surveiller
 Matières | guide/matieres-textures.md | reference/ressources.md#les-matières
 Menus | reference/menus.md
 MIDI | guide/midi.md
+Mondes sans fin | guide/mondes.md
 Modèles | guide/presets-modeles.md#partir-dun-modèle | reference/modeles.md
 Morceau de musique | guide/musique.md
+Nuages de points | guide/nuages-points.md
 NDI | guide/sorties-mapping.md#envoyer-limage-à-un-autre-logiciel
 Graphe | guide/graphe.md
 Nœuds | reference/noeuds.md
@@ -108,7 +135,7 @@ Séquenceur de pas | guide/scenes-partition.md#le-séquenceur-de-pas
 Set | guide/set-editor.md
 Shaders | guide/shaders.md | reference/shaders.md | developpeurs/ecrire-shader.md
 Showcase | demarrer/galerie.md
-Shows | demarrer/galerie.md#les-dix-shows | reference/galerie.md
+Shows | demarrer/galerie.md#les-onze-shows | reference/galerie.md
 Instantanés (snapshots) | guide/timeline.md#les-accords | guide/performance.md#donner-une-action-à-un-pad
 Sol | guide/rendu.md#un-sol
 Son, micro | guide/son-tempo.md | guide/musique.md#jouer-avec-un-micro
@@ -120,10 +147,12 @@ Textures | guide/matieres-textures.md
 Timeline | guide/timeline.md
 Titres en relief | guide/essaims-formes.md#un-titre-en-relief
 Transitions | guide/scenes-partition.md#les-transitions
+Tunnels | guide/tunnels.md
 Historique | guide/projets.md#annuler
 Vidéo | guide/video.md
 Visite guidée | demarrer/galerie.md#la-visite-guidée
 Vitesse de l'image | guide/vitesse.md
+Volumes, façades | guide/volumes.md
 Vue 3D | guide/vue-3d.md
 Warp | guide/sorties-mapping.md#redresser-limage
 Ta musique | demarrer/galerie.md#un-show-pour-ta-musique

@@ -1,8 +1,6 @@
 #pragma once
 #include "../../core/AnimationNode.h"
 #include "../../core/ParamSpec.h"
-#include "../BlendProfile.h"
-#include <optional>
 
 namespace bbfx {
 
@@ -17,12 +15,12 @@ public:
     void cleanup() override { giveBack(); }
     std::string getTypeName() const override { return "BlendNode"; }
 private:
-    /// Rend à la sortie le fondu qu'elle avait avant ce nœud.
+    /// Rend à la sortie le fondu réglé à la main, que ce nœud n'a jamais changé.
     void giveBack();
 
     ParamSpec mSpec;
     int mOutput = 0;                        // sortie conduite
-    std::optional<BlendProfile> mFound;     // ce qu'elle avait
+    bool mDrives = false;
 };
 
 } // namespace bbfx

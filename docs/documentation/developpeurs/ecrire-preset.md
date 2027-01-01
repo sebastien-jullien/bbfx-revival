@@ -20,7 +20,7 @@ return fx:pack("Swarms", { "cubes", "musique" })
 ![L'effet de l'exemple, pendant un morceau.](../images/mon_essaim.webp)
 *L'effet de l'exemple, pendant un morceau.*
 
-Il apparaît dans le panneau **Presets**, sous **Mes presets**. Ajouté à un projet, il a ses deux curseurs, `Energy` et `Color`. Lance un morceau : les cubes montent et s'allument à partir du centre.
+Il apparaît dans le panneau **Presets**, sous **Mes presets**. Ajouté à un projet, il a ses deux curseurs, **Énergie** et **Couleur** : `Energy` et `Color` dans le fichier. Lance un morceau : les cubes montent et s'allument à partir du centre.
 
 | Ligne | Ce qu'elle fait |
 |---|---|
@@ -28,7 +28,7 @@ Il apparaît dans le panneau **Presets**, sous **Mes presets**. Ajouté à un pr
 | `knobs { … }` | Ses curseurs, avec leur valeur de départ. Leur nom s'écrit ensuite en minuscules : `controls.energy`. |
 | `add(type, nom, réglages)` | Ajoute un nœud. Les réglages sont ceux de [la référence](../reference/noeuds.md). |
 | `link(sortie, entrée)` | Relie deux nœuds. |
-| `drive(sortie, entrée, gain, base)` | Relie en multipliant par `gain`, puis en ajoutant `base`. |
+| `drive(sortie, entrée, gain, base)` | Relie en multipliant par `gain`, puis en ajoutant `base`. Une seule fois par entrée ; un curseur s'arrête à ses bornes, 0 et 1. |
 | `hit(signal, curseur, entrée, gain, base)` | Un coup de la musique, dosé par un curseur. |
 | `swell(curseur, entrée, gain, base, signal, force, poussée)` | Un curseur que la musique pousse : l'entrée reçoit le curseur, plus le coup dosé par un second curseur. |
 | `colors(jeux, usages)` | Quatre jeux de couleurs pour le curseur `Color`, et ce que chaque couleur habille. |
@@ -68,6 +68,38 @@ return st:pack("Scenes", { "cristal", "tunnel" })
 *La scène de l'exemple.*
 
 Range-la aussi dans `Documents\BBFx\presets`. `camera(loin, près, haut, bas)` pose un plan qui tourne lentement. La commande `Camera` l'approche, et la grosse caisse le pousse : ne relie pas `camera.punch` une seconde fois.
+
+### Une scène de lumière
+
+Des [appareils de lumière](../guide/lumiere-scene.md), un motif qui court dessus et un peu de brume suffisent :
+
+```lua
+local st, stage = require("show").stage("Mes lyres", { about = "Huit lyres sur un pont, au-dessus d'une chanteuse", colors = { "ice", "violet", "gold", "blood" } })
+stage:add("EnvironmentNode", "salle", { surroundings = "studio_softbox", strength = 0.1, floor = "Matte Black", floor_height = 0, floor_mirror = 0.3 })
+stage:add("FogNode", "brume", { fog_type = "exp2", density = 0.001, color = { 0.002, 0.002, 0.003 }, dust = 1 })
+stage:add("SceneObjectNode", "chanteuse", { mesh_file = "stage_singer.mesh", scale = { 20, 20, 20 } })
+stage:add("TrussNode", "pont", { shape = "bridge", length = 7, finish = "black", position = { 0, 100, -40 } })
+stage:add("FixtureNode", "lyres", { profile = "bbfx/beam-head", count = 8, layout = "line", facing = "down", spacing = 0.8, position = { 0, 97, -40 }, tilt = 20, air = 6 })
+stage:add("LightPatternNode", "course", { pattern = "run", direction = "width", size = 0.4, tail = 0.8 })
+st:link("course.light", "lyres.light")
+stage:camera(260, 130, 10, -20, { look = { 0, 52, 0 } })
+st:drive("controls.light", "lyres.dimmer", 1)
+st:drive("controls.deform", "lyres.fan", 90)
+st:drive("controls.speed", "course.speed", 0.5)
+st:tint("colors.main", "lyres.color")
+return st:pack("Scenes", { "lyres", "concert" })
+```
+
+![La scène des lyres.](../images/mes_lyres.webp)
+*La scène des lyres.*
+
+- Un mètre vaut 20 unités : la chanteuse et les places sont multipliées par 20. Seuls `spacing` et la longueur du pont se donnent en mètres.
+- `profile` est le nom d'une [fiche d'appareil](../reference/format-fiche.md).
+- `FogNode` montre les faisceaux : sans brume, seul ce qu'ils touchent s'éclaire.
+- Un motif, une image ou un groupe se relie à l'entrée `light` des appareils avec `st:link`. Les couches s'appliquent dans l'ordre des liens.
+- Pour commander de vrais appareils, ajoute `universe` et `channel` au `FixtureNode`. L'envoi reste coupé tant que tu ne l'as pas [ouvert](securite.md#les-vrais-appareils).
+
+Des exemples plus complets : `lua/scenes/amber_columns.lua` (des panneaux ELIDY), `lua/presets/beam_fan.lua` (un effet), et `lua/templates/light_elidy_wall.lua` (un projet, avec ses états lumineux et ses pads).
 
 ## Un show
 

@@ -1,4 +1,4 @@
-#include "Tools.h"
+#include "Building.h"
 #include "../LearnBindingManager.h"
 #include "../NodeTypeRegistry.h"
 #include "../PresetLoader.h"
@@ -25,10 +25,12 @@
 #include "../../core/Stage.h"
 #include "../../fx/Look.h"
 #include "../../input/InputManager.h"
+#include "../../light/FixtureLibrary.h"
 #include "../../media/MeshImporter.h"
 #include "../../midi/MidiLearnManager.h"
 
 #include <OgreMaterialManager.h>
+#include <OgreResourceGroupManager.h>
 #include <OgreTextureManager.h>
 #include <sol/sol.hpp>
 
@@ -38,6 +40,8 @@
 #include <format>
 #include <map>
 #include <set>
+#include <tuple>
+#include <utility>
 
 namespace bbfx::assistant {
 
@@ -48,12 +52,16 @@ namespace {
 
 Animator& graph() { return *Animator::instance(); }
 
+} // namespace
+
 std::string sceneOf(const AnimationNode& node) { return node.getStage() ? node.getStage()->getName() : std::string(); }
 
 std::string shownScene() {
     const auto& shown = Stages::instance().getMix().to;
     return shown ? shown->getName() : std::string();
 }
+
+namespace {
 
 /// « crystal (Objet 3D) » pour un nœud qui n'existe pas encore.
 std::string shownNew(const std::string& name, const std::string& type) { return name + " (" + Language::instance().nodeName(type) + ")"; }
@@ -69,7 +77,8 @@ const json& valuesOf(const json& args) {
     return at == args.end() ? kNone : *at;
 }
 
-/// La valeur demandée, telle qu'on la lit sur une carte.
+} // namespace
+
 std::string readable(const json& value) {
     if (value.is_string()) return cut(value.get<std::string>());
     if (value.is_number()) return shortNumber(value.get<double>());
@@ -79,7 +88,6 @@ std::string readable(const json& value) {
     return out;
 }
 
-/// La réponse d'un changement, une fois le graphe calculé : une erreur d'un de ces nœuds se dit tout de suite.
 Outcome checked(std::vector<std::string> names, Reply reply) {
     return Later([names = std::move(names), reply = std::move(reply), frames = 0]() mutable -> std::optional<Reply> {
         if (++frames < 4) return std::nullopt;
@@ -92,6 +100,8 @@ Outcome checked(std::vector<std::string> names, Reply reply) {
         return reply;
     });
 }
+
+namespace {
 
 // ── Valeurs ──
 
@@ -133,11 +143,28 @@ void checkResource(ParamType type, const std::string& value, const std::string& 
     if (std::find(known->begin(), known->end(), value) == known->end()) throw std::invalid_argument(unknownName(what + ": nothing is called", value, *known));
 }
 
-/// Un réglage avec cette valeur. Lève une exception qui dit ce qui est attendu.
-ParamValueSnapshot withValue(const AnimationNode& node, const ParamDef& param, const json& value, std::vector<std::string>& notes) {
+/// Une fiche d'appareil et ses modes : leurs listes arrivent après le nœud, la bibliothèque répond tout de suite.
+/// `all` : les réglages demandés ensemble, où la fiche a pu changer elle aussi.
+void checkFixture(const AnimationNode& node, const std::string& setting, const std::string& value, const json& all, const std::string& what) {
+    auto& library = light::FixtureLibrary::instance();
+    const auto asked = all.find("profile");
+    const auto id = setting == "profile" ? value : asked != all.end() && asked->is_string() ? asked->get<std::string>() : node.getParamSpec()->getParam("profile")->stringVal;
+    const auto profile = library.get(id);
+    if (setting == "profile") {
+        if (!profile) throw std::invalid_argument(what + ": the library has no lamp \"" + value + "\". Search it with light_library, and use the exact id it gives.");
+        return;
+    }
+    if (value.empty() || !profile) return;
+    std::vector<std::string> modes;
+    for (const auto& one : profile->modes) modes.push_back(one.name);
+    if (std::find(modes.begin(), modes.end(), value) == modes.end()) throw std::invalid_argument(unknownName("\"" + id + "\" has no mode called", value, modes));
+}
+
+/// Un réglage avec cette valeur, prise parmi celles de `all`. Lève une exception qui dit ce qui est attendu.
+ParamValueSnapshot withValue(const AnimationNode& node, const ParamDef& param, const json& value, const json& all, std::vector<std::string>& notes) {
     const auto what = node.getName() + "." + param.name;
     const auto refuse = [&](const std::string& expected) { throw std::invalid_argument(what + ": " + expected + " is expected, not " + value.dump()); };
-    if (param.readOnly) throw std::invalid_argument(what + " is only shown: it cannot be set.");
+    if (param.readOnly && !param.creationOnly) throw std::invalid_argument(what + " is only shown: it cannot be set.");
     auto wanted = ParamValueSnapshot::of(param);
     const auto range = [&](double given) {
         if (given < param.minVal || given > param.maxVal) notes.push_back(what + " is outside its usual range, " + shortNumber(param.minVal) + " to " + shortNumber(param.maxVal));
@@ -170,6 +197,10 @@ ParamValueSnapshot withValue(const AnimationNode& node, const ParamDef& param, c
             }
             if (!value.is_string()) refuse("one of " + joined(param.choices));
             wanted.s = value.get<std::string>();
+            if (param.open) {
+                if (node.getTypeName() == "FixtureNode") checkFixture(node, param.name, wanted.s, all, what);
+                break;
+            }
             if (std::find(param.choices.begin(), param.choices.end(), wanted.s) == param.choices.end()) throw std::invalid_argument(unknownName(what + " has no choice called", wanted.s, param.choices));
             break;
         }
@@ -177,6 +208,9 @@ ParamValueSnapshot withValue(const AnimationNode& node, const ParamDef& param, c
             if (!value.is_string()) refuse("a text");
             wanted.s = value.get<std::string>();
             checkResource(param.type, wanted.s, what);
+            // Choisir un boîtier est le geste d'une personne : ses lampes s'allumeraient.
+            if (!wanted.s.empty() && (param.name == "dest_ip" || (param.name == "target_ip" && node.getTypeName() == "ArtnetVideoMapperNode")))
+                throw std::invalid_argument(what + ": only the user types the address of a box. Leave it empty: the node then plays a universe of the project, and the user says where it goes in the panel Lights, tab Boxes.");
             break;
     }
     return wanted;
@@ -187,7 +221,7 @@ std::vector<std::string> settable(const AnimationNode& node) {
     std::set<std::string> names;
     if (const auto* spec = node.getParamSpec())
         for (const auto& param : spec->getParams())
-            if (!param.readOnly && !param.hidden) names.insert(param.name);
+            if ((!param.readOnly || param.creationOnly) && !param.hidden) names.insert(param.name);
     for (const auto& [name, port] : node.getInputs())
         if (!port->isLinkOnly()) names.insert(name);
     return {names.begin(), names.end()};
@@ -200,7 +234,7 @@ struct Edit {
     std::vector<std::string> notes;
 };
 
-void addValue(Edit& edit, AnimationNode& node, const std::string& name, const json& given) {
+void addValue(Edit& edit, AnimationNode& node, const std::string& name, const json& given, const json& all) {
     const auto value = plainValue(given);
     const auto number = [&](const std::string& port, const json& one) {
         if (!one.is_number()) throw std::invalid_argument(node.getName() + "." + port + ": a number is expected, not " + given.dump());
@@ -218,7 +252,7 @@ void addValue(Edit& edit, AnimationNode& node, const std::string& name, const js
         return;
     }
     if (const auto* param = node.getParamSpec() ? node.getParamSpec()->getParam(name) : nullptr) {
-        const auto wanted = withValue(node, *param, value, edit.notes);
+        const auto wanted = withValue(node, *param, value, all, edit.notes);
         if (param->creationOnly) {
             edit.rebuilt[name] = value;
             return;
@@ -238,11 +272,12 @@ void addValue(Edit& edit, AnimationNode& node, const std::string& name, const js
     throw std::invalid_argument(unknownName("\"" + node.getName() + "\" (" + node.getTypeName() + ") has no input or setting called", name, settable(node)));
 }
 
-/// Fait ces changements ; tout est contrôlé d'abord.
+} // namespace
+
 Outcome applyValues(const Desk& desk, AnimationNode& node, const json& values, const std::string& title, Reply reply) {
     if (values.empty()) throw std::invalid_argument("values is empty: nothing to change.");
     Edit edit{std::make_unique<CompoundCommand>(title), json::object(), {}};
-    for (const auto& [name, value] : values.items()) addValue(edit, node, name, value);
+    for (const auto& [name, value] : values.items()) addValue(edit, node, name, value, values);
     const auto name = node.getName();
     if (!edit.steps->empty()) CommandManager::instance().execute(std::move(edit.steps));
     if (!edit.rebuilt.empty())
@@ -253,6 +288,8 @@ Outcome applyValues(const Desk& desk, AnimationNode& node, const json& values, c
     for (const auto& note : edit.notes) addLine(reply.text, "Note: " + note + ".");
     return checked({name}, std::move(reply));
 }
+
+namespace {
 
 // ── Liens ──
 
@@ -283,67 +320,62 @@ bool isLinked(const PortRef& from, const PortRef& to) {
     return std::any_of(links.begin(), links.end(), [&](const auto& l) { return l.fromNode == from.node && l.fromPort == from.port && l.toNode == to.node && l.toPort == to.port; });
 }
 
-/// Crée des nœuds et des liens d'un seul geste, ou rien.
-class Builder {
-public:
-    Builder(sol::state& lua, const std::string& title) : mLua(lua), mSteps(std::make_unique<CompoundCommand>(title)) {}
-    ~Builder() {
-        if (mSteps) mSteps->undo();
-    }
-    Builder(const Builder&) = delete;
-    Builder& operator=(const Builder&) = delete;
+} // namespace
 
-    /// `scene` vide : décor commun. Rend le nom reçu.
-    std::string node(const std::string& type, const std::string& name, const json& values, const std::string& scene) {
-        json settings = json::object();
-        for (const auto& [setting, value] : values.items())
-            if (setting != "enabled") settings[setting] = plainValue(value);
-        auto command = addNode(type, name, mLua, json{{"settings", settings}, {"scene", scene}});
-        command->execute();
-        const bool created = command->created();
-        const auto got = command->nodeName();
-        mSteps->add(std::move(command));
-        if (!created) throw std::invalid_argument("\"" + name + "\" (" + type + ") could not be created; the Console says why.");
-        mNames.push_back(got);
-        auto& node = *graph().getRegisteredNode(got);
-        for (const auto& [setting, value] : settings.items()) check(node, setting, value);
-        if (values.contains("enabled")) {
-            const auto on = plainValue(values["enabled"]);
-            run(std::make_unique<SetEnabledCommand>(got, node.isEnabled(), !on.is_number() || on.get<double>() >= 0.5));
-        }
-        return got;
-    }
-    void link(const PortRef& from, const PortRef& to) {
-        checkLink(from, to);
-        noteReplaced(from, to, mNotes);
-        run(std::make_unique<CreateLinkCommand>(from.node, from.port, to.node, to.port));
-    }
-    void run(std::unique_ptr<Command> command) {
-        command->execute();
-        mSteps->add(std::move(command));
-    }
-    /// Garde le tout dans l'historique.
-    void keep() { CommandManager::instance().keep(std::move(mSteps)); }
-    const std::vector<std::string>& names() const { return mNames; }
-    const std::vector<std::string>& notes() const { return mNotes; }
+// ── Un geste entier, ou rien ──
 
-private:
-    void check(AnimationNode& node, const std::string& setting, const json& value) {
-        if (const auto* param = node.getParamSpec() ? node.getParamSpec()->getParam(setting) : nullptr) {
-            withValue(node, *param, value, mNotes);
-            return;
-        }
-        const auto& inputs = node.getInputs();
-        const bool parts = inputs.contains(setting + ".x") || inputs.contains(setting + ".r");
-        if (!inputs.contains(setting) && !parts) throw std::invalid_argument(unknownName("\"" + node.getName() + "\" (" + node.getTypeName() + ") has no input or setting called", setting, settable(node)));
-        if (parts ? !value.is_array() || value.size() != 3 : !value.is_number())
-            throw std::invalid_argument(node.getName() + "." + setting + ": " + (parts ? "a list of 3 numbers" : "a number") + " is expected, not " + value.dump());
-    }
+Builder::Builder(sol::state& lua, const std::string& title) : mLua(lua), mSteps(std::make_unique<CompoundCommand>(title)) {}
 
-    sol::state& mLua;
-    std::unique_ptr<CompoundCommand> mSteps;
-    std::vector<std::string> mNames, mNotes;
-};
+Builder::~Builder() {
+    if (mSteps) mSteps->undo();
+}
+
+std::string Builder::node(const std::string& type, const std::string& name, const json& values, const std::string& scene) {
+    json settings = json::object();
+    for (const auto& [setting, value] : values.items())
+        if (setting != "enabled") settings[setting] = plainValue(value);
+    auto command = addNode(type, name, mLua, json{{"settings", settings}, {"scene", scene}});
+    command->execute();
+    const bool created = command->created();
+    const auto got = command->nodeName();
+    mSteps->add(std::move(command));
+    if (!created) throw std::invalid_argument("\"" + name + "\" (" + type + ") could not be created; the Console says why.");
+    mNames.push_back(got);
+    auto& node = *graph().getRegisteredNode(got);
+    for (const auto& [setting, value] : settings.items()) check(node, setting, value, settings);
+    if (values.contains("enabled")) {
+        const auto on = plainValue(values["enabled"]);
+        run(std::make_unique<SetEnabledCommand>(got, node.isEnabled(), !on.is_number() || on.get<double>() >= 0.5));
+    }
+    return got;
+}
+
+void Builder::link(const PortRef& from, const PortRef& to) {
+    checkLink(from, to);
+    noteReplaced(from, to, mNotes);
+    run(std::make_unique<CreateLinkCommand>(from.node, from.port, to.node, to.port));
+}
+
+void Builder::run(std::unique_ptr<Command> command) {
+    command->execute();
+    mSteps->add(std::move(command));
+}
+
+void Builder::keep() { CommandManager::instance().keep(std::move(mSteps)); }
+
+void Builder::check(AnimationNode& node, const std::string& setting, const json& value, const json& all) {
+    if (const auto* param = node.getParamSpec() ? node.getParamSpec()->getParam(setting) : nullptr) {
+        withValue(node, *param, value, all, mNotes);
+        return;
+    }
+    const auto& inputs = node.getInputs();
+    const bool parts = inputs.contains(setting + ".x") || inputs.contains(setting + ".r");
+    if (!inputs.contains(setting) && !parts) throw std::invalid_argument(unknownName("\"" + node.getName() + "\" (" + node.getTypeName() + ") has no input or setting called", setting, settable(node)));
+    if (parts ? !value.is_array() || value.size() != 3 : !value.is_number())
+        throw std::invalid_argument(node.getName() + "." + setting + ": " + (parts ? "a list of 3 numbers" : "a number") + " is expected, not " + value.dump());
+}
+
+namespace {
 
 // ── Construire ──
 
@@ -387,9 +419,10 @@ Outcome build(const Desk& desk, const json& args) {
 }
 
 Told tellBuild(const Desk&, const json& args) {
-    Told told{trCounted(static_cast<long long>(args.at("nodes").size()), "Create %d node", "Create %d nodes"), {}};
+    const auto count = static_cast<long long>(args.at("nodes").size()), made = static_cast<long long>(args.value("links", json::array()).size());
+    Told told{count ? trCounted(count, "Create %d node", "Create %d nodes") : trCounted(made, "Make %d link", "Make %d links"), {}};
     for (const auto& one : args.at("nodes")) told.lines.push_back(shownNew(one.value("name", ""), one.value("type", "")));
-    if (const auto links = args.value("links", json::array()); !links.empty()) told.lines.push_back(trCounted(static_cast<long long>(links.size()), "%d link", "%d links"));
+    if (count && made) told.lines.push_back(trCounted(made, "%d link", "%d links"));
     return told;
 }
 
@@ -652,7 +685,16 @@ Outcome look(const Desk& desk, const json& args) {
         if (name == "hdr") continue;
         if (name == "table") {
             if (!given.is_string()) throw std::invalid_argument("table: the name of a .cube or .png file is expected.");
-            wanted.table = given;
+            const std::string table = given;                    // vide : plus de table
+            if (auto& groups = Ogre::ResourceGroupManager::getSingleton(); !table.empty() && !groups.resourceExistsInAnyGroup(table)) {
+                std::vector<std::string> known;
+                for (const auto& group : groups.getResourceGroups()) {
+                    const auto files = groups.findResourceNames(group, "*.cube");
+                    known.insert(known.end(), files->begin(), files->end());
+                }
+                throw std::invalid_argument(unknownName("No colour table is called", table, known));
+            }
+            wanted.table = table;
             continue;
         }
         const auto* setting = findLookSetting(name);
@@ -729,7 +771,13 @@ Outcome imageEffects(const Desk& desk, const json& args) {
         const auto name = builder.node("PostProcessNode", graph().uniqueNodeName(base), settings, shownScene());
         builder.keep();
         if (args.contains("rank")) stack.move(name, args["rank"].get<int>() - 1);
-        return checked({name}, Reply::done("Added \"" + name + "\".\n" + chain(), trWith("added {}", effect)));
+        // La chaîne se range au calcul suivant : elle se lit quand la réponse part.
+        auto later = std::get<Later>(checked({name}, Reply::done("Added \"" + name + "\".", trWith("added {}", effect))).is);
+        return Later([later = std::move(later), chain]() mutable {
+            auto reply = later();
+            if (reply) reply->text += "\n" + chain();
+            return reply;
+        });
     }
     // Le nom du nœud, ou celui de l'effet s'il n'y en a qu'un.
     const auto names = stack.getStackOrder();
@@ -867,6 +915,10 @@ Outcome editScore(const Desk&, const json& args) {
         for (const auto& one : score.sections) known.push_back(one.name);
         throw std::invalid_argument(unknownName("No section is called", section, known));
     }
+    if ((action == "add" || action == "change" || action == "duplicate") && args.value("transition_bars", 0.0) > 0.0) {
+        const auto present = index >= 0 && action != "add" ? score.sections[static_cast<std::size_t>(index)].transition : ScoreSection().transition;
+        if (args.value("transition", present) == "cut") throw std::invalid_argument("transition_bars: a cut has no length. Give a transition too, one of " + joined(transitionNames()) + ".");
+    }
     int now = -1;
     if (action == "add") {
         ScoreTrack::edit(trWith("Add the section {}", section), [&](Score& all) {
@@ -892,16 +944,13 @@ Outcome editScore(const Desk&, const json& args) {
         if (!args.contains("bar")) throw std::invalid_argument("move: \"bar\" is missing.");
         // Retirée puis remise : celles qui la gênent sont repoussées.
         ScoreTrack::edit(trWith("Move the section {}", section), [&](Score& all) {
-            auto one = all.sections[static_cast<std::size_t>(index)];
-            all.erase(index);
-            one.bar = args["bar"].get<int>() - 1;
-            one.bars = args.value("bars", one.bars);
-            now = all.insert(one);
+            now = all.move(index, args["bar"].get<int>() - 1, args.value("bars", all.sections[static_cast<std::size_t>(index)].bars));
         });
     } else if (action == "duplicate") {
         ScoreTrack::edit(trWith("Duplicate the section {}", section), [&](Score& all) {
-            now = all.duplicate(index);
+            now = all.duplicate(index, args.contains("bar") ? args["bar"].get<int>() - 1 : -1, args.value("bars", 0));
             if (args.contains("name")) all.rename(now, all.freeName(args["name"], now));
+            dress(all.sections[static_cast<std::size_t>(now)]);
         });
     } else {
         ScoreTrack::edit(trWith("Remove the section {}", section), [&](Score& all) { all.erase(index); });
@@ -925,7 +974,11 @@ Told tellEditScore(const Desk&, const json& args) {
 
 Outcome undoAnswer(const Desk& desk, const json&) {
     switch (desk.tools.undoLast(desk.call)) {
-        case Tools::Undone::Yes:     return Reply::done("Everything done since the user's last message is undone. The user can redo it with Ctrl+Y.", tr("undid its changes"));
+        case Tools::Undone::Yes:
+            return Reply::done(desk.call.conversation.empty() ? "Your last change is undone, and only that one: call undo_answer again for the one before. The user can redo it with Ctrl+Y."
+                                                              : "Everything done since the user's last message is undone. The user can redo it with Ctrl+Y.", tr("undid its changes"));
+        case Tools::Undone::Part:
+            return Reply::done("Your latest changes are undone, but not the earlier ones: the user changed the project in between. Ask them to use the Undo History panel for the rest.", tr("undid its changes"));
         case Tools::Undone::Covered: return Reply::refused("invalid", "The user has changed the project since: undoing would touch their work. Ask them to use the Undo History panel.");
         default:                     return Reply::done("There is nothing to undo.");
     }
@@ -965,26 +1018,77 @@ Aim aimOf(const json& args) {
     return aim;
 }
 
-/// Pose une liaison, d'un geste annulable.
-void keepBinding(const std::string& shown, const std::function<void()>& change) {
-    auto& midi = MidiLearnManager::instance();
-    auto& learned = LearnBindingManager::instance();
-    const json midiBefore = midi.toJson(), learnedBefore = learned.toJson();
+// ── Une liaison, et ce qu'elle a remplacé ──
+
+using Learned = LearnBindingManager;
+
+bool same(const MidiBinding& a, const MidiBinding& b) {
+    return std::tie(a.deviceId, a.channel, a.midiType, a.number, a.target, a.min, a.max) == std::tie(b.deviceId, b.channel, b.midiType, b.number, b.target, b.min, b.max);
+}
+bool same(const Learned::Binding& a, const Learned::Binding& b) {
+    return std::tie(a.target, a.sourceType, a.sourceId, a.channel, a.deviceId, a.scale, a.offset, a.invert) == std::tie(b.target, b.sourceType, b.sourceId, b.channel, b.deviceId, b.scale, b.offset, b.invert);
+}
+
+/// Deux liaisons qui se gênent : la même cible, ou la même commande.
+bool clash(const MidiBinding& a, const MidiBinding& b) {
+    return a.target == b.target || (a.midiType == b.midiType && a.number == b.number && (a.channel == 0 || b.channel == 0 || a.channel == b.channel) && (a.deviceId < 0 || b.deviceId < 0 || a.deviceId == b.deviceId));
+}
+bool clash(const Learned::Binding& a, const Learned::Binding& b) {
+    return a.target == b.target || (a.sourceType == b.sourceType && a.sourceId == b.sourceId && (a.channel == 0 || b.channel == 0 || a.channel == b.channel) && (a.deviceId < 0 || b.deviceId < 0 || a.deviceId == b.deviceId));
+}
+
+/// Celles de `from` que `to` n'a pas.
+template <class Binding>
+std::vector<Binding> without(const std::vector<Binding>& from, const std::vector<Binding>& to) {
+    std::vector<Binding> out;
+    for (const auto& one : from)
+        if (std::none_of(to.begin(), to.end(), [&](const Binding& other) { return same(one, other); })) out.push_back(one);
+    return out;
+}
+
+/// Retire les unes et remet les autres. Ce que l'utilisateur a relié depuis reste, même à la place d'une ancienne.
+template <class Binding>
+void replaceIn(std::vector<Binding>& all, const std::vector<Binding>& gone, const std::vector<Binding>& back) {
+    std::erase_if(all, [&](const Binding& one) { return std::any_of(gone.begin(), gone.end(), [&](const Binding& other) { return same(one, other); }); });
+    const auto taken = all;
+    for (const auto& one : back)
+        if (std::none_of(taken.begin(), taken.end(), [&](const Binding& other) { return clash(one, other); })) all.push_back(one);
+}
+
+/// Pose une liaison, d'un geste annulable. Rend, pour le modèle, ce qui n'est plus conduit.
+std::string keepBinding(const Aim& aim, const std::function<void()>& change) {
+    const auto midiBefore = std::as_const(MidiLearnManager::instance()).getBindings();
+    const auto learnedBefore = std::as_const(Learned::instance()).getBindings();
     change();
-    const auto put = [&midi, &learned](json first, json second) { return [&midi, &learned, first = std::move(first), second = std::move(second)] { midi.fromJson(first); learned.fromJson(second); }; };
-    CommandManager::instance().keep(std::make_unique<LambdaCommand>(trWith("Bind {}", shown), put(midi.toJson(), learned.toJson()), put(midiBefore, learnedBefore)));
+    const auto& midiNow = std::as_const(MidiLearnManager::instance()).getBindings();
+    const auto& learnedNow = std::as_const(Learned::instance()).getBindings();
+    const auto midiOld = without(midiBefore, midiNow), midiNew = without(midiNow, midiBefore);
+    const auto learnedOld = without(learnedBefore, learnedNow), learnedNew = without(learnedNow, learnedBefore);
+    const auto put = [](const auto& midiGone, const auto& midiBack, const auto& learnedGone, const auto& learnedBack) {
+        return [=] {
+            replaceIn(MidiLearnManager::instance().getBindings(), midiGone, midiBack);
+            replaceIn(Learned::instance().getBindings(), learnedGone, learnedBack);
+        };
+    };
+    CommandManager::instance().keep(std::make_unique<LambdaCommand>(trWith("Bind {}", aim.shown), put(midiOld, midiNew, learnedOld, learnedNew), put(midiNew, midiOld, learnedNew, learnedOld)));
+    std::vector<std::string> lost;
+    for (const auto& one : midiOld)
+        if (one.target != aim.midi) lost.push_back(midiPlace(one.target));
+    for (const auto& one : learnedOld)
+        if (!(one.target == aim.port)) lost.push_back(one.target.label());
+    return lost.empty() ? std::string() : " It no longer moves " + joined(lost) + ", which it moved before: tell the user.";
 }
 
 /// Une cible n'a qu'une commande : ses liaisons d'avant s'en vont.
 void release(const Aim& aim) {
     MidiLearnManager::instance().removeBindings(aim.midi);
-    auto& learned = LearnBindingManager::instance();
+    auto& learned = Learned::instance();
     for (std::size_t i = learned.bindingCount(); i-- > 0;)
         if (learned.getBinding(i).target == aim.port) learned.removeBindingAt(i);
 }
 
-void bindMidi(const Aim& aim, bool control, int number, int channel, int device) {
-    keepBinding(aim.shown, [&] {
+std::string bindMidi(const Aim& aim, bool control, int number, int channel, int device) {
+    return keepBinding(aim, [&] {
         release(aim);
         MidiBinding one;
         one.deviceId = device, one.channel = channel, one.midiType = control ? "cc" : "note", one.number = number;
@@ -993,9 +1097,8 @@ void bindMidi(const Aim& aim, bool control, int number, int channel, int device)
     });
 }
 
-void bindGamepad(const Aim& aim, const GamepadControl& control) {
-    using Learned = LearnBindingManager;
-    keepBinding(aim.shown, [&] {
+std::string bindGamepad(const Aim& aim, const GamepadControl& control) {
+    return keepBinding(aim, [&] {
         release(aim);
         auto& all = Learned::instance();
         Learned::Binding one;
@@ -1031,13 +1134,13 @@ Outcome bindControl(const Desk&, const json& args) {
             for (const auto& one : gamepadControls()) known.push_back(one.name);
             throw std::invalid_argument(unknownName("No gamepad control is called", name, known));
         }
-        bindGamepad(aim, *found);
-        return Reply::done(boundText(std::string("gamepad ") + found->name, aim), trWith("bound {}", aim.shown));
+        const auto lost = bindGamepad(aim, *found);
+        return Reply::done(boundText(std::string("gamepad ") + found->name, aim) + lost, trWith("bound {}", aim.shown));
     }
     if (!control.contains("number")) throw std::invalid_argument("control: \"number\" is missing.");
     const int number = control["number"], channel = control.value("channel", 0);
-    bindMidi(aim, kind == "midi_cc", number, channel, -1);
-    return Reply::done(boundText(kind + " " + std::to_string(number), aim), trWith("bound {}", aim.shown));
+    const auto lost = bindMidi(aim, kind == "midi_cc", number, channel, -1);
+    return Reply::done(boundText(kind + " " + std::to_string(number), aim) + lost, trWith("bound {}", aim.shown));
 }
 
 Outcome learnControl(const Desk&, const json& args) {
@@ -1047,24 +1150,31 @@ Outcome learnControl(const Desk&, const json& args) {
     struct Waiting {
         std::optional<MidiMessage> heard;
         GamepadListener gamepad;
-        ~Waiting() { MidiLearnManager::instance().cancelLearn(); }          // personne n'attend plus : l'apprentissage s'arrête aussi
+        unsigned learning = 0;
+        std::string told;
+        ~Waiting() {                                            // personne n'attend plus : l'apprentissage et son message s'arrêtent aussi
+            MidiLearnManager::instance().cancelLearn(learning);
+            ToastSystem::instance().dismiss(told);
+        }
     };
     auto waiting = std::make_shared<Waiting>();
-    midi.startLearn(aim.midi, [weak = std::weak_ptr(waiting)](const MidiMessage& message) {
+    waiting->told = trWith("Move the control for {}", aim.shown);
+    waiting->learning = midi.startLearn(aim.midi, [weak = std::weak_ptr(waiting)](const MidiMessage& message) {
         if (const auto one = weak.lock()) one->heard = message;
     });
     if (auto* input = InputManager::instance()) waiting->gamepad.start(input->getJoystick());
-    ToastSystem::instance().toast(trWith("Move the control for {}", aim.shown), ToastSeverity::Info, 30.0f);
-    return Later([waiting, aim, since = Clock::now()]() -> std::optional<Reply> {
+    ToastSystem::instance().toast(waiting->told, ToastSeverity::Info, 30.0f);
+    return Later([waiting, args, since = Clock::now()]() -> std::optional<Reply> {
+        const auto aim = aimOf(args);                           // le nœud a pu partir ou être relié entre-temps : l'erreur le dit
         if (const auto& heard = waiting->heard) {
             const bool control = heard->type() == MidiMessage::ControlChange;
-            bindMidi(aim, control, heard->data1, heard->channel(), heard->deviceId);
-            return Reply::done(boundText(std::format("{} {} on channel {}", control ? "midi_cc" : "midi_note", heard->data1, heard->channel()), aim), trWith("bound {}", aim.shown));
+            const auto lost = bindMidi(aim, control, heard->data1, heard->channel(), heard->deviceId);
+            return Reply::done(boundText(std::format("{} {} on channel {}", control ? "midi_cc" : "midi_note", heard->data1, heard->channel()), aim) + lost, trWith("bound {}", aim.shown));
         }
         if (auto* input = InputManager::instance(); input && input->getJoystick().getCount() > 0)
             if (const auto* moved = waiting->gamepad.moved(input->getJoystick())) {
-                bindGamepad(aim, *moved);
-                return Reply::done(boundText(std::string("gamepad ") + moved->name, aim), trWith("bound {}", aim.shown));
+                const auto lost = bindGamepad(aim, *moved);
+                return Reply::done(boundText(std::string("gamepad ") + moved->name, aim) + lost, trWith("bound {}", aim.shown));
             }
         if (Clock::now() - since < std::chrono::seconds(30)) return std::nullopt;
         return Reply::refused("expired", "No control was moved in 30 seconds. controllers tells what is plugged in.");

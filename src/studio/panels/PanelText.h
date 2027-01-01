@@ -50,7 +50,18 @@ inline void quietText(const char* text) {
     ImGui::PopStyleColor();
 }
 
+/// Une question ou une fenêtre du programme s'ouvre quand aucune autre n'attend. Faux : son tour viendra, la redemander.
+inline bool openQuestion(const char* title) {
+    if (ImGui::IsPopupOpen(title)) return true;
+    if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return false;
+    // La touche qui vient de fermer la fenêtre d'avant répondrait aussi à celle-ci.
+    for (const auto key : {ImGuiKey_Escape, ImGuiKey_Enter, ImGuiKey_KeypadEnter}) if (ImGui::IsKeyPressed(key, false)) return false;
+    ImGui::OpenPopup(title);
+    return true;
+}
+
 inline bool containsText(std::string_view text, std::string_view wanted) {
+    if (wanted.empty()) return true;                                // rien de cherché : tout convient, même un texte vide
     const auto found = [](std::string_view in, std::string_view what) {
         return std::search(in.begin(), in.end(), what.begin(), what.end(), [](unsigned char a, unsigned char b) {
             return std::tolower(a) == std::tolower(b);

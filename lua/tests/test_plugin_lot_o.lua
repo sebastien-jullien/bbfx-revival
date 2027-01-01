@@ -190,12 +190,12 @@ local _ = bbfx.fs.readFile("../../hosts")
 return {}
 ]])
 
--- pen-o.fs-escape-abs : tries absolute Windows path → sandbox violation.
+-- pen-o.fs-escape-abs : tries an absolute path of this system → sandbox violation.
 mkPlugin("pen-o.fs-escape-abs", mkManifest("pen-o.fs-escape-abs", {"fs"}),
-[[
-local _ = bbfx.fs.readFile("C:/Windows/System32/drivers/etc/hosts")
+([[
+local _ = bbfx.fs.readFile("%s")
 return {}
-]])
+]]):format(package.config:sub(1, 1) == "/" and "/etc/hosts" or "C:/Windows/System32/drivers/etc/hosts"))
 
 bbfx.plugin.scan()
 

@@ -224,7 +224,7 @@ return T.parts({
         clean("CLP-042 l'incrustation", "video")
     end },
 
-    { "Quatre vidéos", function()
+    { "Quatre vidéos", timed = true, function()
         if FFMPEG == "" then return T.check("CLP-050 sans ffmpeg, partie passée", true) end
         stage()
         local made = {}
@@ -253,7 +253,7 @@ return T.parts({
         for _, video in ipairs(made) do os.remove(video) end
     end },
 
-    { "Import", function()
+    { "Import", timed = true, function()
         if FFMPEG == "" then
             T.check("CLP-060 sans ffmpeg, le message le dit", not pcall(dbg.video_import, "a.mp4") or dbg.toast_showing("ffmpeg"))
             return
@@ -332,7 +332,7 @@ return T.parts({
 
         dbg.new()
         T.wait(8)
-        add("GrayscaleNode", "gris", { source_texture = "Fanions1.jpg" })
+        add("GrayscaleNode", "gris", { source_texture = "Chrome.jpg" })
         add("NoiseTextureNode", "bruit")
         add("SceneObjectNode", "objet", { mesh_file = "cube_1m.mesh" }, { ["scale.x"] = 40, ["scale.y"] = 40, ["scale.z"] = 40 })
         dbg.link("gris", "texture_ready", "objet", "material_source")

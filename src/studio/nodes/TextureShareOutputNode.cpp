@@ -2,7 +2,7 @@
 #include "../../core/Language.h"
 #include "../../core/AnimationPort.h"
 #include "../StudioEngine.h"
-#include <iostream>
+#include <format>
 
 namespace bbfx {
 
@@ -33,47 +33,32 @@ TextureShareOutputNode::~TextureShareOutputNode() {
     if (mSender) mSender->release();
 }
 
+void TextureShareOutputNode::setEnabled(bool en) {
+    AnimationNode::setEnabled(en);
+    if (en || !mSender) return;             // le constructeur éteint le nœud avant d'avoir son émetteur
+    mSender->release();
+    mAsked.clear();
+}
+
 void TextureShareOutputNode::update() {
-    float enabled = 0.f;
-    auto& ins = getInputs();
-    auto it = ins.find("enabled");
-    if (it != ins.end()) enabled = static_cast<float>(it->second->getValue());
-
-    bool shouldEnable = enabled >= 0.5f;
-
-    // Sync name from ParamSpec
-    auto* pName = mSpec.getParam("source_name");
-    auto* pW    = mSpec.getParam("width");
-    auto* pH    = mSpec.getParam("height");
-    std::string srcName = pName ? pName->stringVal : "BBFx Output";
-    int w = pW ? pW->intVal : 1920;
-    int h = pH ? pH->intVal : 1080;
-
-    if (shouldEnable && !mWasEnabled) {
-        if (mSender) {
-            mSender->setName(srcName);
-            bool ok = mSender->init(w, h);
-            setErrorText(ok ? "" : tr("Texture sharing is not included in this version of BBFx: nothing is sent"));
-            mWasEnabled = ok;
-        }
-    } else if (!shouldEnable && mWasEnabled) {
-        if (mSender) mSender->release();
-        mWasEnabled = false;
+    if (!mSender) return;
+    const auto& name = mSpec.getParam("source_name")->stringVal;
+    const int w = mSpec.getParam("width")->intVal, h = mSpec.getParam("height")->intVal;
+    // Une demande par nom et par taille : un refus n'est pas redit à chaque image.
+    if (const auto asked = std::format("{}|{}x{}", name, w, h); asked != mAsked) {
+        mAsked = asked;
+        mSender->release();
+        mSender->setName(name);
+        setErrorText(mSender->init(w, h) ? "" : tr("Texture sharing is not included in this version of BBFx: nothing is sent"));
     }
-
-    // Send texture each frame when enabled
     const auto* engine = dynamic_cast<StudioEngine*>(Engine::instance());
-    if (shouldEnable && mSender && mSender->isInitialised() && engine) {
-        const auto texId = static_cast<unsigned int>(engine->getRenderTextureID());
-        if (texId && !mSender->sendTexture(texId, w, h)) {
-            std::cout << "[TextureShareOutputNode] sendTexture failed" << std::endl;
-        }
-    }
+    if (!engine || !mSender->isInitialised()) return;
+    if (const auto image = static_cast<unsigned int>(engine->getRenderTextureID())) mSender->sendTexture(image, w, h);
 }
 
 void TextureShareOutputNode::cleanup() {
     if (mSender) mSender->release();
-    mWasEnabled = false;
+    mAsked.clear();
 }
 
 } // namespace bbfx

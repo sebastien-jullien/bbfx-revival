@@ -27,6 +27,7 @@ public:
     ~SpectrogramTextureNode() override;
 
     void update() override;
+    void restartAt(double) override { mRestart = true; }
     void cleanup() override;
     std::string getTypeName() const override { return "SpectrogramTextureNode"; }
 
@@ -41,10 +42,12 @@ private:
     ParamSpec mSpec;
     OwnedTexture mTex;
     std::string mTexName;
-    gl::Texture mLevels;                ///< anneau des spectres : une colonne par image, une ligne par fréquence
+    gl::Texture mLevels;                ///< anneau des spectres : une colonne par soixantième de seconde, une ligne par fréquence
     gl::Program mProgram{"spectrogram.frag"};
     Colormap mColormap = Colormap::Grayscale;
     int mScrollOffset = 0;
+    double mOwed = 0.0;                 ///< temps pas encore écrit, en colonnes
+    bool mRestart = false;
 };
 
 } // namespace bbfx

@@ -16,7 +16,7 @@ Installe la même version de BBFx partout, sur le même réseau, et ouvre le mê
 
 Si rien n'apparaît, écris l'adresse du premier ordinateur dans **Adresse**, puis clique sur **Suivre cette adresse**. La première fois, Windows peut demander d'autoriser BBFx sur le réseau privé : accepte. Sous Linux, si un pare-feu est actif, ouvre les ports 33198 (TCP) et 33196 (UDP) sur l'ordinateur qui conduit.
 
-Un ordinateur déjà relié revient ensuite sans code. **Les oublier** annule cette confiance.
+Un ordinateur déjà relié revient ensuite sans code. **Les oublier** annule cette confiance. Un ordinateur renommé, ou dont les réglages viennent d'un autre, redonne le code une fois.
 
 ## Ce qui est partagé
 

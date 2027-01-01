@@ -71,7 +71,7 @@ nlohmann::json TrackMap::toJson() const {
     for (const auto& s : sections) parts.push_back({{"bar", s.bar}, {"bars", s.bars}, {"kind", s.kind}, {"energy", s.energy}});
     for (float e : energy) perBeat.push_back(std::round(e * 1000.0) / 1000.0);
     return {{"format", "bbfx-track-map"}, {"format_version", kFormat}, {"bpm", bpm}, {"first_beat_s", firstBeat}, {"duration_s", duration},
-            {"corrected", corrected}, {"kicks", list(kicks)}, {"snares", list(snares)}, {"hats", list(hats)}, {"energy", perBeat}, {"sections", parts},
+            {"corrected", corrected}, {"analysis", analysis}, {"kicks", list(kicks)}, {"snares", list(snares)}, {"hats", list(hats)}, {"energy", perBeat}, {"sections", parts},
             {"levels", {curve(levels[0]), curve(levels[1]), curve(levels[2])}}};
 }
 
@@ -84,6 +84,7 @@ TrackMap TrackMap::fromJson(const nlohmann::json& j) {
     map.firstBeat = j.at("first_beat_s").get<double>();
     map.duration = j.at("duration_s").get<double>();
     map.corrected = j.value("corrected", false);
+    map.analysis = j.value("analysis", 1);
     const auto list = [&](const char* name) {
         std::vector<TrackHit> hits;
         for (const auto& h : j.at(name)) hits.push_back({h.at(0).get<float>(), h.at(1).get<float>()});

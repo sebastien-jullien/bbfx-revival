@@ -17,15 +17,14 @@ ScriptPanelRegistry& ScriptPanelRegistry::instance() {
 
 void ScriptPanelRegistry::registerPanel(const std::string& pluginId,
                                               const std::string& title,
-                                              sol::function drawFn) {
+                                              sol::main_function drawFn) {
     if (title.empty() || !drawFn.valid()) return;
     std::lock_guard<std::mutex> lock(mMutex);
     // Upsert: if a panel with that title already exists, replace the
     // callback but keep the visible flag (so hot-reload doesn't flicker).
     for (auto& e : mPanels) {
-        if (e.title == title) {
+        if (e.pluginId == pluginId && e.title == title) {
             e.drawFn = std::move(drawFn);
-            e.pluginId = pluginId;
             return;
         }
     }
@@ -55,7 +54,8 @@ void ScriptPanelRegistry::drawAll() {
     for (auto& e : snapshot) {
         if (!e.visible || !e.drawFn.valid()) continue;
         bool open = true;
-        if (ImGui::Begin(e.title.c_str(), &open)) {
+        // Le titre seul ne suffit pas : deux plugins peuvent avoir pris le même.
+        if (ImGui::Begin((e.title + "###plugin/" + e.pluginId + "/" + e.title).c_str(), &open)) {
             const auto result = e.drawFn();
             std::string error;
             if (!result.valid()) error = result.get<sol::error>().what();
@@ -69,7 +69,7 @@ void ScriptPanelRegistry::drawAll() {
                     PluginErrorLog::instance().push(e.pluginId, PluginErrorLog::Severity::Error, e.title + ": " + error, "panel");
                 }
                 std::lock_guard<std::mutex> lock(mMutex);
-                for (auto& live : mPanels) if (live.title == e.title) live.lastError = error;
+                for (auto& live : mPanels) if (live.pluginId == e.pluginId && live.title == e.title) live.lastError = error;
             }
         }
         ImGui::End();
@@ -77,18 +77,23 @@ void ScriptPanelRegistry::drawAll() {
             // User clicked X on the window — propagate into the entry.
             std::lock_guard<std::mutex> lock(mMutex);
             for (auto& live : mPanels) {
-                if (live.title == e.title) { live.visible = false; break; }
+                if (live.pluginId == e.pluginId && live.title == e.title) { live.visible = false; break; }
             }
         }
     }
 }
 
-std::vector<std::string> ScriptPanelRegistry::titles() const {
+std::vector<ScriptPanelRegistry::Panel> ScriptPanelRegistry::panels() const {
     std::lock_guard<std::mutex> lock(mMutex);
-    std::vector<std::string> out;
-    out.reserve(mPanels.size());
-    for (auto& e : mPanels) out.push_back(e.title);
+    std::vector<Panel> out;
+    for (const auto& e : mPanels) out.push_back({e.pluginId, e.title, e.visible});
     return out;
+}
+
+void ScriptPanelRegistry::setVisible(const std::string& pluginId, const std::string& title, bool on) {
+    std::lock_guard<std::mutex> lock(mMutex);
+    for (auto& e : mPanels)
+        if (e.pluginId == pluginId && e.title == title) e.visible = on;
 }
 
 } // namespace bbfx

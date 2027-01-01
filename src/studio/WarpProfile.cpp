@@ -1,4 +1,5 @@
 #include "WarpProfile.h"
+#include "ReadNumber.h"
 
 namespace bbfx {
 
@@ -23,14 +24,14 @@ nlohmann::json WarpProfile::toJson() const {
 }
 
 void WarpProfile::fromJson(const nlohmann::json& j) {
-    corners[0] = j.value("tl_x", 0.f);
-    corners[1] = j.value("tl_y", 0.f);
-    corners[2] = j.value("tr_x", 1.f);
-    corners[3] = j.value("tr_y", 0.f);
-    corners[4] = j.value("bl_x", 0.f);
-    corners[5] = j.value("bl_y", 1.f);
-    corners[6] = j.value("br_x", 1.f);
-    corners[7] = j.value("br_y", 1.f);
+    corners[0] = numberIn(j, "tl_x", 0.f);
+    corners[1] = numberIn(j, "tl_y", 0.f);
+    corners[2] = numberIn(j, "tr_x", 1.f);
+    corners[3] = numberIn(j, "tr_y", 0.f);
+    corners[4] = numberIn(j, "bl_x", 0.f);
+    corners[5] = numberIn(j, "bl_y", 1.f);
+    corners[6] = numberIn(j, "br_x", 1.f);
+    corners[7] = numberIn(j, "br_y", 1.f);
     if (!j.contains("from")) *this = flipped();
 }
 

@@ -1,5 +1,6 @@
 #include "Takes.h"
 #include "../core/Language.h"
+#include "LightRig.h"
 #include "ShowCamera.h"
 #include "nodes/ShotNode.h"
 #include "panels/PerformanceModePanel.h"
@@ -13,6 +14,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <utility>
 
 namespace bbfx {
 
@@ -20,7 +22,7 @@ using Kind = Take::Kind;
 
 /// Nœuds dont les sorties viennent d'un appareil ou d'un autre logiciel : à la relecture, la prise les donne.
 static bool hearsOutside(const AnimationNode& node) {
-    static const std::set<std::string> kTypes{"MidiInputNode", "OscInputNode", "ArtnetInputNode", "GamepadNode",
+    static const std::set<std::string> kTypes{"MidiInputNode", "OscInputNode", "ArtnetInputNode", "DmxInputNode", "GamepadNode",
                                               "AudioCaptureNode", "AudioAnalyzerNode", "BeatDetectorNode"};
     return kTypes.contains(node.getTypeName());
 }
@@ -39,7 +41,7 @@ bool Takes::isAutomated(const PortRef& port) const {
 bool Takes::record(const std::string& file) {
     stop();
     auto* time = RootTimeNode::instance();
-    const auto stage = StageState::look(mStage, mTimeline);
+    const auto stage = StageState::look(mStage);
     Take start;
     start.file = file;
     start.beat = mBeat = time->getExactBeat();
@@ -48,6 +50,8 @@ bool Takes::record(const std::string& file) {
     start.faders = stage.faders;
     start.pads = stage.pads;
     start.chords = stage.chords;
+    start.lights = LightRig::instance().getWholeState();
+    mKnownLight = LightRig::instance().getMark();
     start.crossfading = stage.crossfading;
     start.crossfader = stage.crossfader;
     start.scene = stage.scene;
@@ -67,20 +71,25 @@ bool Takes::record(const std::string& file) {
     mClock = mNextSound = 0.0;
     if (!mWriter.open(start)) return mWriter.close(), false;
     mKnown.clear();
+    mKnownSound.clear();
     absorb();
     return true;
 }
 
-void Takes::finishRecording() {
-    if (!isRecording()) return;
+bool Takes::finishRecording() {
+    if (!isRecording()) return false;
     write({}, mBeat);
-    mWriter.close();
+    return isRecording() && mWriter.close();
 }
 
 void Takes::write(Take::Gesture gesture, double beat) {
+    if (!isRecording()) return;
     gesture.beat = beat;
     if (gesture.time == 0.0) gesture.time = mClock;
-    mWriter.write(gesture);
+    if (mWriter.write(gesture)) return;
+    // Disque plein ou débranché : la suite serait perdue sans que personne le sache.
+    mWriter.close();
+    if (mTimeline.isRecording()) mTimeline.stopRecording();
 }
 
 void Takes::notePanic(bool all) {
@@ -117,7 +126,7 @@ void Takes::listen(const std::optional<Transport::Step>& step, bool moved, doubl
 }
 
 void Takes::compare(double beat) {
-    const auto stage = StageState::look(mStage, mTimeline);
+    const auto stage = StageState::look(mStage);
     const auto say = [&](Kind kind, auto&& fill) {
         Take::Gesture gesture{kind};
         fill(gesture);
@@ -139,6 +148,7 @@ void Takes::compare(double beat) {
         if (stage.faders[i] != mKnownStage.faders[i]) say(Kind::Fader, [&](auto& g) { g.slot = i; g.value = stage.faders[i]; });
     if (stage.crossfading != mKnownStage.crossfading || stage.crossfader != mKnownStage.crossfader)
         say(Kind::Crossfader, [&](auto& g) { g.on = stage.crossfading; g.value = stage.crossfader; });
+    for (const auto& gesture : LightRig::instance().since(mKnownLight)) say(Kind::Light, [&](auto& g) { g.name = gesture; });
     if (stage.scene != mKnownStage.scene) say(Kind::Scene, [&](auto& g) { g.name = stage.scene; });
     if (const auto& camera = ShowCamera::instance(); camera.getLaunches() != mKnownShot && camera.getShown())
         say(Kind::Shot, [&](auto& g) { g.name = camera.getShown()->first; });
@@ -164,9 +174,10 @@ void Takes::compare(double beat) {
         if (hearsOutside(*node)) look(node->getOutputs(), Kind::Heard);
     }
     // Ce que le micro entend fait bouger tout ce qui écoute : trente fois par seconde suffisent.
-    if (const auto& sound = Sound::instance(); sound.isLive() && mClock >= mNextSound) {
+    // Un texte vide dit qu'il s'est tu : un morceau joue, ou l'écoute est coupée.
+    if (const auto& sound = Sound::instance(); sound.isLive() ? mClock >= mNextSound : !mKnownSound.empty()) {
         mNextSound = mClock + 1.0 / 30.0;
-        if (auto heard = sound.toText(); heard != mKnownSound) {
+        if (auto heard = sound.isLive() ? sound.toText() : std::string(); heard != mKnownSound) {
             say(Kind::Sound, [&](auto& g) { g.name = heard; });
             mKnownSound = std::move(heard);
         }
@@ -175,7 +186,7 @@ void Takes::compare(double beat) {
 
 void Takes::absorb() {
     if (!isRecording()) return;
-    mKnownStage = StageState::look(mStage, mTimeline);
+    mKnownStage = StageState::look(mStage);
     mKnownShot = ShowCamera::instance().getLaunches();
     mKnownTempo = RootTimeNode::instance()->getBPM();
     auto* animator = Animator::instance();
@@ -217,11 +228,19 @@ void Takes::stop() {
 }
 
 void Takes::release() {
-    auto* animator = Animator::instance();
-    for (const auto& name : mGiven)
-        if (auto* node = animator ? animator->getRegisteredNode(name) : nullptr) node->setGiven(false);
-    mGiven.clear();
+    // Par les nœuds, non par leurs noms : l'un d'eux a pu être renommé pendant la relecture.
+    if (auto* animator = Animator::instance())
+        for (const auto& name : animator->getRegisteredNodeNames())
+            if (auto* node = animator->getRegisteredNode(name); node && node->isGiven()) node->setGiven(false);
     Sound::instance().recall({});
+}
+
+void Takes::renameNode(const std::string& from, const std::string& to) {
+    for (auto i = mNext; mReplaying && i < mTake.gestures.size(); ++i) {
+        auto& g = mTake.gestures[i];
+        if (g.port.node == from) g.port.node = to;
+        if ((g.kind == Kind::Scene || g.kind == Kind::Shot) && g.name == from) g.name = to;
+    }
 }
 
 AnimationNode* Takes::give(const PortRef& output, float value) {
@@ -230,23 +249,24 @@ AnimationNode* Takes::give(const PortRef& output, float value) {
     const auto it = node->getOutputs().find(output.port);
     if (it == node->getOutputs().end()) return nullptr;
     node->setGiven(true);
-    mGiven.insert(output.node);
     it->second->setValue(value);
     return node;
 }
 
 void Takes::restage() {
     if (!mReplaying || !mAtStart || std::isnan(mTake.gestures.front().beat)) return;
-    const auto now = StageState::look(mStage, mTimeline);
+    const LightRig::Acting acting(LightRig::By::take);
+    const auto now = StageState::look(mStage);
     for (const auto& pad : now.pads)
         if (std::find(mTake.pads.begin(), mTake.pads.end(), pad) == mTake.pads.end()) StageState::setPad(mStage, pad.first, pad.second, false);
-    for (const auto& pad : mTake.pads) StageState::setPad(mStage, pad.first, pad.second, true);
     for (const auto& chord : now.chords)
         if (std::find(mTake.chords.begin(), mTake.chords.end(), chord) == mTake.chords.end()) StageState::setChord(mStage, chord, false);
+    for (const auto& pad : mTake.pads) StageState::setPad(mStage, pad.first, pad.second, true);     // une prise d'avant y garde ses pads d'accord
     for (const auto& chord : mTake.chords) StageState::setChord(mStage, chord, true);
     mStage.setCrossfader(mTake.crossfading, mTake.crossfader);
     for (int i = 0; i < 8; ++i)
         if (now.faders[i] != mTake.faders[i]) mStage.moveFader(i, mTake.faders[i]);
+    for (const auto& light : mTake.lights) LightRig::instance().play(light);       // les valeurs passent après : elles tiennent compte des retouches
     for (const auto& [port, value] : mTake.values) {
         if (auto* input = findInput(port)) input->setValue(value);
         else mMissing.insert(port.node);
@@ -282,6 +302,7 @@ void Takes::prepare() {
 
 void Takes::replay(const std::optional<Transport::Step>& step, double seconds) {
     if (!mReplaying) return;
+    const LightRig::Acting acting(LightRig::By::take);
     auto& transport = Transport::instance();
     auto* time = RootTimeNode::instance();
     mAtStart = false;
@@ -349,6 +370,7 @@ void Takes::apply(const Take::Gesture& g, double now) {
         case Kind::Panic: if (onPanic) onPanic(g.on); break;
         case Kind::Sound: Sound::instance().recall(g.name); break;
         case Kind::Key: if (g.on && onKey) onKey(g.page); break;
+        case Kind::Light: LightRig::instance().play(g.name, late); break;
         case Kind::End: break;
     }
 }
@@ -421,7 +443,8 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
     struct Run { double from, to; std::size_t first, last; };
     std::vector<Run> runs;
     double from = take.beat;
-    bool runsNow = take.playing, tempo = false, crossed = false, twice = false;
+    bool tempo = false, crossed = false, twice = false, microphone = false, keys = false;
+    std::set<std::string> devices, unmuted;
     std::size_t first = 0;
     const auto close = [&](double to, std::size_t last) {
         for (const auto& run : runs) twice |= run.from < to && from < run.to;
@@ -432,11 +455,13 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
         const auto& g = take.gestures[i];
         tempo |= g.kind == Kind::Tempo;
         crossed |= g.kind == Kind::Crossfader;
+        microphone |= g.kind == Kind::Sound && !g.name.empty();
+        keys |= g.kind == Kind::Key;
+        if (g.kind == Kind::Heard) devices.insert(g.port.node);
         if (g.kind == Kind::Jump) {
-            close(runsNow ? g.beat : from, i);
+            close(g.beat, i);       // en pause aussi : le passage joué avant elle va jusque-là
             from = g.land;
-        } else if (g.kind == Kind::Play) runsNow = g.on;
-        else if (g.kind == Kind::End) close(g.beat, i);
+        } else if (g.kind == Kind::End) close(g.beat, i);
     }
 
     const double rate = take.bpm / 60.0;
@@ -461,7 +486,7 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
             fresh.maxVal = range.second;
             tracks.lanes.push_back(std::move(fresh));
             lane = std::prev(tracks.lanes.end());
-        }
+        } else if (std::exchange(lane->muted, false)) unmuted.insert(port.label());        // sinon le geste ne se rejouerait pas
         const auto start = take.values.find(port);
         float value = start != take.values.end() ? start->second : findInput(port)->getValue();
         for (const auto& run : runs) {
@@ -493,9 +518,14 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
             else if (g.kind == Kind::Chord) action = (g.on ? "chord_on:" : "chord_off:") + g.name;
             else if (g.kind == Kind::Scene) action = "scene:" + g.name;
             else if (g.kind == Kind::Shot) action = "shot:" + g.name;
+            else if (g.kind == Kind::Light) action = g.name;
             else if (g.kind == Kind::Panic) action = g.on ? "panic:all" : "panic:";
             else continue;
-            tracks.events.push_back({static_cast<float>(std::clamp(g.beat, run.from, run.to)), action});
+            tracks.any = true;
+            const TriggerEvent added{static_cast<float>(std::clamp(g.beat, run.from, run.to)), action};
+            // Déjà posée par une première conversion de la même prise.
+            if (std::ranges::none_of(project.triggerEvents, [&](const TriggerEvent& p) { return p.beat == added.beat && p.action == added.action; }))
+                tracks.events.push_back(added);
         }
     }
     std::stable_sort(tracks.events.begin(), tracks.events.end(), [](const TriggerEvent& a, const TriggerEvent& b) { return a.beat < b.beat; });
@@ -503,7 +533,17 @@ Takes::Tracks Takes::toTracks(const Take& take, const AutomationData& project) {
     if (twice) tracks.notes.push_back(tr("The take plays some bars more than once: the last time is kept."));
     if (tempo) tracks.notes.push_back(tr("Tempo changes are left out: tracks follow the tempo of the project."));
     if (crossed) tracks.notes.push_back(tr("The A/B fader becomes the settings it moved."));
-    for (const auto& node : missing) tracks.notes.push_back(trWith("\"{}\" is not in this project.", node));
+    const auto listed = [](const std::set<std::string>& names) {
+        std::string all;
+        for (const auto& name : names) all += (all.empty() ? "" : ", ") + name;
+        return all;
+    };
+    if (!devices.empty()) tracks.notes.push_back(trWith("What {} received does not become a track.", listed(devices)));
+    if (microphone) tracks.notes.push_back(tr("What the microphone heard does not become a track."));
+    if (keys) tracks.notes.push_back(tr("Key presses do not become tracks."));
+    if (!unmuted.empty()) tracks.notes.push_back(trWith("{}: the track was muted, it plays again.", listed(unmuted)));
+    if (!missing.empty()) tracks.notes.push_back(trWith("\"{}\" is not in this project.", listed(missing)));
+    tracks.any |= !touched.empty();
     return tracks;
 }
 

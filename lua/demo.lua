@@ -121,9 +121,10 @@ local function setupCombined()
     currentFx = { type = "combined", wave = wave, colorshift = cs, param = 5.0, paramName = "amplitude", step = 0.5 }
     currentModeName = "combined"
 
-    anim:exportDOT("graph.dot")
+    local path = bbfx.userFile("exports", ".dot")
+    anim:exportDOT(path)
     print("[demo] mode: combined — Wave + ColorShift + rotation")
-    print("[demo] Graph exported to graph.dot")
+    print("[demo] Graph exported to " .. path)
 end
 
 -- ── Select initial mode ───────────────────────────────────────────────────
@@ -193,7 +194,7 @@ local rotNode = bbfx.LuaAnimationNode("rotate", function(self)
     -- ── Update active effects ─────────────────────────────────────────
     if currentFx then
         if currentFx.type == "perlin" and currentFx.shader then
-            -- Perlin is a FrameListener, auto-updates. Param not dynamically settable yet.
+            currentFx.shader:setDisplacement(currentFx.param)
         elseif currentFx.type == "wave" and currentFx.shader then
             currentFx.shader:getInput("amplitude"):setValue(currentFx.param)
             currentFx.shader:renderOneFrame(dt)

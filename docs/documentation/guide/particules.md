@@ -31,7 +31,7 @@ Relie la sortie **Objet** d'un objet à l'entrée **Objet** des particules : ell
 | **Couleur : rouge**, **Couleur : vert**, **Couleur : bleu**, **Couleur : opacité** | Couleur et opacité. |
 | **Place X**, **Place Y**, **Place Z** | Place dans la scène. Accrochées : décalage à partir de l'objet, multiplié par son échelle. |
 
-Une entrée à -1 laisse au modèle sa propre valeur : remets -1 pour la retrouver.
+Le débit, la durée de vie, la vitesse de départ, la taille et les quatre couleurs partent de -1 : le modèle garde alors sa propre valeur. Remets -1 pour la retrouver. **Vitesse** part de 1 ; à -1, les particules se figent.
 
 Deux choses à savoir :
 

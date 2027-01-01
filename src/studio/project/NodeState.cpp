@@ -2,12 +2,20 @@
 #include "../../core/Language.h"
 
 #include "../NodeTypeRegistry.h"
+#include "../nodes/ControlsNode.h"
+#include "../../fx/MeshFxNode.h"
+#include "../../fx/ShaderFxNode.h"
+#include "../nodes/Covering.h"
+#include "../nodes/FacesNode.h"
+#include "../nodes/MaterialBridgeNode.h"
 #include "../nodes/MissingNode.h"
 #include "../nodes/SceneObjectNode.h"
 #include "../../core/Animator.h"
+#include "../../core/ContentPlace.h"
 #include "../../core/PrimitiveNodes.h"
 #include "../../core/Stage.h"
 #include "../../media/MeshImporter.h"
+#include "../../core/LuaAnimationNode.h"
 
 #include <OgreMaterialManager.h>
 #include <OgreMesh.h>
@@ -62,7 +70,7 @@ std::vector<std::string> missingResources(const AnimationNode& node) {
                                                               || known(Ogre::TextureManager::getSingleton()); break;
             case ParamType::PARTICLE: what = trLater("particle template '{}' not found");
                                       found = Ogre::ParticleSystemManager::getSingleton().getTemplate(name) != nullptr; break;
-            case ParamType::SHADER:   what = trLater("shader '{}' not found");   found = groups.resourceExistsInAnyGroup(name); break;
+            case ParamType::SHADER:   what = trLater("shader '{}' not found");   found = contentExists(name); break;
             default: break;
         }
         if (!found) missing.push_back(trWith(what, name));
@@ -86,6 +94,7 @@ json captureNode(const AnimationNode& node) {
     n["inputNames"] = std::move(inputs);
     n["outputNames"] = std::move(outputs);
     if (const auto* spec = node.getParamSpec(); spec && !spec->empty()) n["params"] = spec->toJson();
+    if (const auto* own = MaterialBridgeNode::lentOver(node)) n["params"]["material"] = *own;       // une matière prêtée n'est pas celle du plan
     if (const auto* luaNode = dynamic_cast<const LuaAnimationNode*>(&node)) {
         if (!luaNode->getSource().empty()) n["source"] = luaNode->getSource();
         if (luaNode->isScripted()) n["scripted"] = true;
@@ -101,9 +110,11 @@ json captureNode(const AnimationNode& node) {
 void applyNodeState(AnimationNode& node, const json& saved) {
     if (const auto ports = saved.find("ports"); ports != saved.end() && ports->is_object()) {
         auto& inputs = node.getInputs();
+        auto* controls = dynamic_cast<ControlsNode*>(&node);
         for (const auto& [name, value] : ports->items()) {
-            const auto it = inputs.find(name);
-            if (it != inputs.end() && value.is_number()) it->second->setValue(value.get<float>());
+            if (!value.is_number()) continue;
+            if (const auto it = inputs.find(name); it != inputs.end()) it->second->setValue(value.get<float>());
+            else if (controls) controls->remember(name, value.get<float>());
         }
     }
     node.syncEnabledFromPort();
@@ -133,6 +144,7 @@ static json withSettings(json saved) {
     for (const auto& [name, value] : saved["settings"].items()) {
         saved["params"][name] = value;
         if (value.is_number()) saved["ports"][name] = value;
+        else if (value.is_boolean()) saved["ports"][name] = value.get<bool>() ? 1.0 : 0.0;
         if (!value.is_array() || value.size() < 3) continue;
         for (int i = 0; i < 3; ++i)
             for (const char* parts : {"xyz", "rgb"}) saved["ports"][name + '.' + parts[i]] = value[i];
@@ -216,13 +228,45 @@ bool restoreLink(const std::string& fromNode, const std::string& fromPort,
     auto* from = animator ? animator->getRegisteredNode(fromNode) : nullptr;
     auto* to = animator ? animator->getRegisteredNode(toNode) : nullptr;
     if (!from || !to) return false;
+    // Un bouton renommé ou retiré de la liste, qu'un lien tient encore.
+    if (auto* controls = dynamic_cast<ControlsNode*>(from)) controls->keep(fromPort);
+    if (auto* controls = dynamic_cast<ControlsNode*>(to)) controls->keep(toPort);
     const auto out = from->getOutputs().find(fromPort);
     const auto in = to->getInputs().find(toPort);
     if (out == from->getOutputs().end() || in == to->getInputs().end()) return false;
     if (fromPort == "entity" && toPort == "entity" && !canShareEntity(*from, *to)) return false;
     animator->link(out->second, in->second);
-    if (fromPort == "entity" && toPort == "entity") to->onLinkChanged();
+    if (fromPort == "entity" && toPort == "entity") {
+        try { to->onLinkChanged(); }
+        catch (const std::exception& e) { to->setErrorText(e.what()); }     // un nœud malade n'empêche pas d'ouvrir le projet
+    }
     return true;
+}
+
+std::vector<std::string> wornOver(const std::string& object, const std::string& node) {
+    auto* animator = Animator::instance();
+    std::vector<std::string> over;
+    if (!animator) return over;
+    bool passed = false;
+    for (const auto& l : animator->getLinks()) {
+        if (l.fromNode != object || l.fromPort != "entity" || l.toPort != "entity") continue;
+        const auto* one = animator->getRegisteredNode(l.toNode);
+        if (l.toNode == node) passed = true;
+        else if (passed && (dynamic_cast<const Covering*>(one) || dynamic_cast<const ShaderFxNode*>(one) || dynamic_cast<const FacesNode*>(one) || dynamic_cast<const MeshFxNode*>(one))) over.push_back(l.toNode);
+    }
+    return over;
+}
+
+void wearAgain(const std::string& object, const std::vector<std::string>& over) {
+    auto* animator = Animator::instance();
+    for (const auto& name : over) {
+        auto* from = animator ? animator->getRegisteredNode(object) : nullptr;
+        auto* to = animator ? animator->getRegisteredNode(name) : nullptr;
+        if (!from || !to || !from->getOutputs().count("entity") || !to->getInputs().count("entity")) continue;
+        animator->unlink(from->getOutputs().at("entity"), to->getInputs().at("entity"));
+        to->onLinkChanged();
+        restoreLink(object, "entity", name, "entity");
+    }
 }
 
 } // namespace bbfx

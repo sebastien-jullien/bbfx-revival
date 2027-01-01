@@ -112,7 +112,7 @@ if SOURCES:
     CACHES = set()                    # libellés écrits dans le code mais jamais montrés
     compter("lignes de menu", [l for l in libelles if l not in CACHES],
             lambda n: f"**{n}**" in pages["reference/menus.md"] or f"## {n}\n" in pages["reference/menus.md"])
-    TOUCHES = {"SPACE": "Espace", "DELETE": "Suppr", "ESCAPE": "Échap", "COMMA": "Ctrl+,", "LEFT": "←", "RIGHT": "→", "TAB": "Tab", "HOME": "Home",
+    TOUCHES = {"SPACE": "Espace", "DELETE": "Suppr", "ESCAPE": "Échap", "COMMA": "Ctrl+,", "LEFT": "←", "RIGHT": "→", "TAB": "Tab", "HOME": "Début",
                "PLUS": "+", "EQUALS": "+", "KP_PLUS": "+", "MINUS": "-", "KP_MINUS": "-", "KP_1": "1 / 3 / 7", "KP_3": "1 / 3 / 7", "KP_7": "1 / 3 / 7", "UP": "↑", "DOWN": "↓"}
     codes = set()
     for fonction in ("handleShortcut", "panelShortcut", "performanceShortcut", "editShortcut"):
@@ -157,12 +157,22 @@ if SOURCES:
                 if libelle in anglais and libelle not in admis: erreurs.append(f"{page} : libellé resté en anglais : {libelle}")
                 if libelle and libelle not in code and libelle not in admis and not re.match(r"\d+ \w", libelle): inconnus.setdefault(libelle, page)
         for terme in re.findall(r"`([^`\n]+)`", simple):
-            nu = re.sub(r"<[^>]*>|\([^)]*\)|\[[^\]]*\]|\w*[^\x00-\x7f]+\w*", " ", terme)
+            nu = re.sub(r"(?<!\S)-D(?=[A-Z])|<[^>]*>|\([^)]*\)|\[[^\]]*\]|\w*[^\x00-\x7f]+\w*", " ", terme)
             for mot in re.findall(r"[A-Za-z_]\w*", nu):
                 termes += 1
                 if sans_numero(mot) not in mots and mot not in admis: inconnus.setdefault(mot, page)
     bilan.append(f"libellés en gras : {gras}, mots en code : {termes}, absents du programme : {len(inconnus)}")
     erreurs.extend(f"{page} : absent du programme : {mot}" for mot, page in inconnus.items())
+
+# ── Tableau des modules Lua de l'architecture ────────────────────────────────
+if SOURCES:
+    fonctions, api = set(R["bbfx"]), (DOC / "donnees" / "api.txt").read_text(encoding="utf-8")
+    cites = []
+    for module, liste in re.findall(r"^\| `bbfx\.(\w+)` \| ([^|]+) \|$", (SOURCES / "docs" / "architecture.md").read_text(encoding="utf-8"), re.M):
+        directes, _, objet = liste.partition(" ; objet rendu : ")
+        cites += [(f"{module}.{nom}", f"{module}.{nom}" in fonctions) for nom in re.findall(r"\w+(?=/)|(?<=/)\w+", directes)]
+        cites += [(f"{module} : {nom}", re.search(rf"L'objet (rendu )?a : [^.;]*\b{nom}\b", api) is not None) for nom in re.findall(r"\w+(?=/)|(?<=/)\w+", objet)]
+    compter("fonctions Lua nommées par l'architecture", cites, lambda nom: nom[1])
 
 # ── Écriture ─────────────────────────────────────────────────────────────────
 # Claude Code et Codex se nomment comme programmes dont l'assistant se sert ; jamais comme auteurs.

@@ -4,7 +4,7 @@
 #include <cstdint>
 
 /// Garde les programmes graphiques assemblés d'un lancement à l'autre : le pilote n'a plus à les refaire.
-/// Le fichier vit dans le dossier de réglages ; il est oublié dès que le pilote, la version de BBFx ou un
+/// Le fichier, un par version d'OpenGL, vit dans le dossier de réglages ; il est oublié dès que le pilote, la version de BBFx ou un
 /// shader livré change. L'effacer ne perd rien.
 namespace bbfx::ShaderCache {
 

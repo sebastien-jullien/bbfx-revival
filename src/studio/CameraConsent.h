@@ -40,6 +40,7 @@ private:
     void press();
 
     Answer mAnswer = Answer::None;
+    std::string mPath;      // fichier du projet ouvert ; vide s'il n'a pas de nom
     bool mWanted = false;
     bool mShow = false, mOnScreen = false;      // la fenêtre est à ouvrir ; elle est ouverte
 };

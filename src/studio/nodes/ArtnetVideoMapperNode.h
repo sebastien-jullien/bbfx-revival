@@ -1,105 +1,54 @@
 #pragma once
 
-#include "../../core/AnimationNode.h"
-#include "../../core/ParamSpec.h"
-#include <chrono>
+#include "../../core/NodeSettings.h"
+#include "../../fx/SmallPicture.h"
+
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
 
-#ifdef _WIN32
-#  ifndef NOMINMAX
-#    define NOMINMAX
-#  endif
-#  include <winsock2.h>
-#  include <ws2tcpip.h>
-#endif
-
 namespace bbfx {
 
-/// ArtnetVideoMapperNode — pixel-mapping output. Takes a buffer of RGB pixels
-/// (downsampled viewport in production; provided directly via a setter in
-/// tests), applies pixel_layout reordering, pixel_format conversion (RGB →
-/// RGBW / BGR), gamma correction, then encodes Art-Net DMX packets across
-/// however many universes are needed (max 170 RGB LEDs / universe = 510 bytes).
-///
-/// MadMapper / Resolume Wire compatible.
+/// Vidéo vers LED : une image ramenée à une grille de LED, dans l'ordre du câble, puis répartie sur autant d'univers qu'il faut.
+/// Une LED ne se coupe pas entre deux univers : 170 LED RGB ou 128 LED RGBW par univers.
 class ArtnetVideoMapperNode : public AnimationNode {
 public:
-    enum class PixelLayout {
-        LinearHorizontal,     // row-major
-        LinearVertical,       // column-major
-        SerpentineHorizontal, // alternating row direction
-        SerpentineVertical,   // alternating column direction
-        Matrix                // alias of LinearHorizontal for now
-    };
-    enum class PixelFormat { RGB, RGBW, BGR };
-
     explicit ArtnetVideoMapperNode(const std::string& name);
-    ~ArtnetVideoMapperNode() override;
-
     void update() override;
     void cleanup() override;
-    /// Éteint, le nœud met ses LED à zéro : elles gardent sans fin la dernière valeur reçue.
-    void setEnabled(bool en) override;
+    void restartAt(double seconds) override;
     std::string getTypeName() const override { return "ArtnetVideoMapperNode"; }
 
-    int  getLastPacketCount() const { return mLastPacketCount; }
-    const std::vector<uint8_t>& getLastReorderedBuffer() const { return mLastReordered; }
-
-    /// Test-only: set the source pixel buffer (RGB triplets, row-major) so
-    /// dbg.test() can validate layout/format/gamma without a real RTT.
-    void _setSourcePixels(const std::vector<uint8_t>& rgb);
-
-    /// Process the current source pixels through layout/format/gamma and
-    /// return the resulting per-universe DMX byte arrays (also stored
-    /// internally). Does NOT send over UDP.
-    std::vector<std::vector<uint8_t>> processToUniverses();
+    int getLastPacketCount() const { return static_cast<int>(mUniverses.size()); }
+    /// Les octets du mur entier, dans l'ordre des LED.
+    const std::vector<std::uint8_t>& getLastReorderedBuffer() const { return mOrdered; }
+    /// Pour les essais : l'image, en rouge, vert, bleu, ligne par ligne, à la place d'une source reliée.
+    void _setSourcePixels(const std::vector<std::uint8_t>& rgb);
+    /// Range les points dans l'ordre du câble, une liste d'octets par univers. N'envoie rien.
+    std::vector<std::vector<std::uint8_t>> processToUniverses();
 
 private:
+    /// Tout ce dont dépendent les octets, l'image à part.
+    struct Wall {
+        int wide = 0, high = 0, layout = 0, format = 0, first = 1;
+        bool brightest = false;
+        float gamma = 0.0f;
+        bool operator==(const Wall&) const = default;
+    };
+    Wall wall() const;
+    int whole(const char* name, int low, int high) const;
+    int pick(const char* name) const;
+    bool look(const Wall& wall);
+
     ParamSpec mSpec;
-    std::string mTargetIp = "255.255.255.255";
-    int  mStartUniverse = 0;
-    PixelLayout mLayout = PixelLayout::LinearHorizontal;
-    PixelFormat mFormat = PixelFormat::RGB;
-    int  mPixelCountX = 16;
-    int  mPixelCountY = 1;
-    float mGamma = 2.2f;
-
-    std::vector<uint8_t> mSource;       // RGB source buffer
-    std::vector<uint8_t> mLastReordered;// after layout reorder + format conversion
-    int mLastPacketCount = 0;
-
-    // ── v3.5.2 final: UDP transmission ───────────────────────────────────
-    int  mReadbackRateHz = 30;
-    std::chrono::steady_clock::time_point mLastSendTime{};
-    std::chrono::steady_clock::time_point mLastReadbackTime{}; // C2 — rate-limit du readback RTT
-    uint8_t mSequence = 0;
-    /// Où sont allées les dernières valeurs, et combien d'octets par univers.
-    struct Lit {
-        std::string address;
-        int first = 0;
-        std::vector<std::size_t> sizes;
-        bool operator==(const Lit&) const = default;
-    } mLit;
-    void goDark();
-
-    // C2 — readback de la texture upstream (port `source_texture`) vers mSource,
-    // downsamplé à mPixelCountX × mPixelCountY. Remplace l'alimentation test-only.
-    void pullSourceFromUpstream();
-#ifdef _WIN32
-    SOCKET mSocket = INVALID_SOCKET;
-    static bool sWsaInit;
-    void ensureSocket();
-    void closeSocket();
-    void sendDmxPacket(int universe, const std::vector<uint8_t>& chunk);
-#else
-    void sendDmxPacket(int /*universe*/, const std::vector<uint8_t>& /*chunk*/) {}
-#endif
-
-    std::vector<uint8_t> applyLayout(const std::vector<uint8_t>& src) const;
-    std::vector<uint8_t> applyFormat (const std::vector<uint8_t>& src) const;
-    void                  applyGamma  (std::vector<uint8_t>& data) const;
+    SmallPicture mSmall;
+    std::string mShown;                                 // la texture lue ; l'ancienne reste tant que la neuve se charge
+    std::vector<std::uint8_t> mSource, mOrdered;
+    std::vector<std::vector<std::uint8_t>> mUniverses;
+    Wall mWall;
+    double mDue = 0.0;                                  // prochaine lecture
+    bool mTaught = false;                               // l'image vient de `_setSourcePixels`
 };
 
 } // namespace bbfx

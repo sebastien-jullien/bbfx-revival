@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace bbfx {
 
@@ -13,6 +14,10 @@ public:
     using OnLink = std::function<void(const std::string& url)>;
     /// Ce texte sans les caractères que la police n'a pas : le plus proche les remplace, ou rien.
     static std::string printable(const std::string& text);
+    /// Pour les essais : les bouts d'une ligne tels qu'ils seront dessinés, et les cases d'une ligne de tableau.
+    struct Piece { std::string text, url; bool italic; };
+    static std::vector<Piece> pieces(const std::string& line);
+    static std::vector<std::string> cellsOf(const std::string& line);
     static void draw(const std::string& markdown, const OnLink& onLink = {});
 };
 

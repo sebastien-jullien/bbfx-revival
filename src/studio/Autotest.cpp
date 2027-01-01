@@ -6,7 +6,7 @@
 #include "DagSnapshot.h"
 #include "Debugger.h"
 #include "LearnBindingManager.h"
-#include "nodes/ArtnetOutputNode.h"
+#include "../light/DmxSender.h"
 #include "nodes/ArtnetVideoMapperNode.h"
 #include "nodes/BillboardLayerNode.h"
 #include "nodes/CameraNode.h"
@@ -39,11 +39,13 @@
 #include "StudioApp.h"
 #include "SurfaceMap.h"
 #include "ZoneSnapshot.h"
+#include "../core/Preload.h"
 #include "../core/AnimationNode.h"
 #include "../core/AnimationPort.h"
 #include "../core/Animator.h"
 #include "../core/AssetManifest.h"
 #include "../core/Engine.h"
+#include "../core/PlainText.h"
 #include "../core/PrimitiveNodes.h"
 #include "../core/UserPaths.h"
 #include "../core/Version.h"
@@ -364,8 +366,8 @@ int runAutotest(sol::state& lua, StudioApp* app) {
         auto ccOk = lua.script("return bbfx.midi.getCC(1, 7) == 0");
         check("midi.getCC(fresh) = 0", ccOk.valid() && ccOk.get<bool>());
 
-        auto aOk = lua.script("return bbfx.artnet.send('127.0.0.1', 0, 1, 255)");
-        check("artnet.send returns true", aOk.valid() && aOk.get<bool>());
+        auto aOk = lua.script("local sent, why = bbfx.artnet.send('127.0.0.1', 0, 1, 255); return sent == false and type(why) == 'string'");
+        check("artnet.send attend l'accord, et le dit", aOk.valid() && aOk.get<bool>());
 
         auto oscOk = lua.script("return bbfx.osc.get('/never') == nil");
         check("osc.get(unseen) == nil", oscOk.valid() && oscOk.get<bool>());
@@ -2073,8 +2075,8 @@ int runAutotest(sol::state& lua, StudioApp* app) {
     {
         auto* animator = Animator::instance();
 
-        // VLB-001: load 3 clips (use the available bombe variants)
-        lua.script("dbg.video_library('test_vlb', {'resources/video/bombe.ogg','resources/video/bombe_reverse.ogg','resources/video/bombe_reverse_native.ogg'})");
+        // VLB-001: load 3 clips
+        lua.script("dbg.video_library('test_vlb', {'resources/video/bombe.ogg','resources/video/bombe_reverse.ogg','resources/pack/video/dancer.ogg'})");
         lua.script("_dbg_process_pending()");
         auto* vlb = dynamic_cast<VideoLibraryNode*>(
             animator ? animator->getRegisteredNode("test_vlb") : nullptr);
@@ -2485,9 +2487,17 @@ int runAutotest(sol::state& lua, StudioApp* app) {
         }
         check("MTB-003 random mode -> 60 next sans repetition consecutive", randomOk);
 
-        // MTB-004: integration with TextureBlend (inspect mirror values)
-        check("MTB-004 slot_0_texture mirror non vide",
-              mtb && !mtb->getParamSpec()->getParam("slot_0_texture")->stringVal.empty());
+        // MTB-004 : une image introuvable ne remplace rien, une vraie se montre et se nomme.
+        const auto shownFirst = [&] { return mtb ? mtb->getParamSpec()->getParam("slot_0_texture")->stringVal : std::string(); };
+        const std::string without = shownFirst();
+        if (mtb) {
+            const bool atOnce = Preload::instance().isAtOnce();
+            Preload::instance().setAtOnce(true);
+            mtb->getParamSpec()->getParam("presets")->stringVal = "Chrome.jpg|RustySteel.jpg";
+            mtb->update();
+            Preload::instance().setAtOnce(atOnce);
+        }
+        check("MTB-004 slot_0_texture mirror names the picture shown", without.empty() && shownFirst() == "Chrome.jpg");
 
         lua.script("dbg.delete('test_mtb')");
         lua.script("_dbg_process_pending()");
@@ -2726,7 +2736,7 @@ int runAutotest(sol::state& lua, StudioApp* app) {
         }
         check("AMP-002 serpentine_horizontal reorders 4x2 grid correctly", serpOk);
 
-        // AMP-003: RGBW conversion -> 4 bytes per pixel, W = max(R,G,B)
+        // AMP-003 : quatre octets par LED ; le blanc prend ce que les trois couleurs ont en commun.
         bool rgbwOk = false;
         if (amp) {
             amp->getParamSpec()->getParam("pixel_count_x")->intVal = 2;
@@ -2739,13 +2749,12 @@ int runAutotest(sol::state& lua, StudioApp* app) {
             amp->update();
             const auto& out = amp->getLastReorderedBuffer();
             // 2 pixels x 4 bytes = 8 bytes
-            // Pixel 0: R=100,G=50,B=200,W=max(100,50,200)=200
-            // Pixel 1: R=30,G=220,B=10,W=max(30,220,10)=220
-            rgbwOk = (out.size() == 8
-                   && out[0]==100 && out[1]==50 && out[2]==200 && out[3]==200
-                   && out[4]==30 && out[5]==220 && out[6]==10 && out[7]==220);
+            rgbwOk = out == std::vector<uint8_t>{50, 0, 150, 50, 20, 210, 0, 10};
+            amp->getParamSpec()->getParam("white")->stringVal = "brightest";
+            amp->update();
+            rgbwOk = rgbwOk && out == std::vector<uint8_t>{100, 50, 200, 200, 30, 220, 10, 220};
         }
-        check("AMP-003 RGBW conversion: W = max(R,G,B)", rgbwOk);
+        check("AMP-003 blanc des LED RGBW : partagé, ou ajouté comme avant la 3.9", rgbwOk);
 
         // AMP-004: matrix 16x16 RGB -> dispatches across multiple universes
         // 256 LEDs * 3 = 768 bytes = ceil(768/510) = 2 universes
@@ -4537,9 +4546,9 @@ int runAutotest(sol::state& lua, StudioApp* app) {
                 check("AW-N1-001 target_entity marqué read-only (mirror, pas un contrôle mort)", te->readOnly);
             else check("AW-N1-001 param target_entity présent", false);
 
-            // ── ArtnetOutput : keep-alive constant (M14) ──
-            check("AW-ARTOUT-001 constante keep-alive Art-Net définie (refresh périodique)",
-                  ArtnetOutputNode::ARTNET_KEEPALIVE_MS >= 500.0);
+            // ── Envoi DMX : un univers immobile est rappelé (Art-Net et sACN le demandent) ──
+            check("AW-ARTOUT-001 rappel d'un univers immobile entre 0,8 et 1 seconde",
+                  light::DmxSender::kReminder >= 0.8 && light::DmxSender::kReminder <= 1.0);
 
             // ── M11 : EditParamCommand undoable ──
             if (auto* bt = node("aw_bt")) {
@@ -4894,6 +4903,8 @@ int runAutotest(sol::state& lua, StudioApp* app) {
             lua.script("dbg.clear()", sol::script_pass_on_error);
         }
 
+        check("TXT-001 « ĳ » et « Ĳ » gardent leurs deux lettres", withoutAccents("\xC4\xB3s \xC4\xB2") == "ijs IJ");
+
         // ── v3.5.2 Lot AZ : AnimationStateNode (pipeline mesh animé) ──
         {
             lua.script("dbg.clear()", sol::script_pass_on_error);
@@ -4976,6 +4987,41 @@ int runAutotest(sol::state& lua, StudioApp* app) {
             }
             check("ANIM-010 le squelette se déforme dans le temps (os bouge entre t=0.20 et t=0.80)",
                   (boneA - boneB).squaredLength() > 1e-3f);
+
+            // 6quater) Plusieurs objets, puis un lien coupé et le nœud éteint : chacun reprend sa pose de repos.
+            const auto step = [&](const char* gesture) {
+                lua.script(gesture, sol::script_pass_on_error);
+                lua.script("_dbg_process_pending()", sol::script_pass_on_error);
+            };
+            step("dbg.create('SceneObjectNode', 'asn_mesh2')");
+            lua.script("dbg.set_param('asn_mesh2', 'mesh_file', 'ninja.mesh')", sol::script_pass_on_error);
+            auto* second = dynamic_cast<SceneObjectNode*>(animator->getRegisteredNode("asn_mesh2"));
+            if (second) second->update();
+            const auto walk = [](const SceneObjectNode* object) -> const Ogre::AnimationState* {
+                auto* entity = object ? object->getEntity() : nullptr;
+                auto* states = entity ? entity->getAllAnimationStates() : nullptr;
+                return states && states->hasAnimationState("Walk") ? states->getAnimationState("Walk") : nullptr;
+            };
+            const auto walks = [&](const SceneObjectNode* object) { return walk(object) && walk(object)->getEnabled(); };
+            step("dbg.link('asn_mesh2', 'entity', 'asn_player', 'entity')");
+            if (asn) asn->update();
+            check("ANIM-014 deux objets reliés : tous deux animés, à la même position imposée",
+                  walks(so) && walks(second) && std::abs(walk(so)->getTimePosition() - walk(second)->getTimePosition()) < 1e-3f);
+            if (asn) asn->getParamSpec()->getParam("animated_objects")->stringVal = "first";
+            if (asn) asn->update();
+            check("ANIM-015 « first » : un seul des deux, l'autre reprend sa pose", walks(so) != walks(second));
+            if (asn) asn->getParamSpec()->getParam("animated_objects")->stringVal = "all";
+            if (asn) asn->update();
+            step("dbg.unlink('asn_mesh', 'entity', 'asn_player', 'entity')");
+            if (asn) asn->update();
+            check("ANIM-011 lien coupé : l'objet reprend sa pose, l'autre reste animé", walk(so) && !walks(so) && walks(second));
+            if (asn) asn->setEnabled(false);
+            check("ANIM-013 nœud éteint : plus aucun objet animé", walk(second) && !walks(second));
+            if (asn) asn->setEnabled(true);
+            step("dbg.link('asn_mesh', 'entity', 'asn_player', 'entity')");
+            step("dbg.unlink('asn_mesh2', 'entity', 'asn_player', 'entity')");
+            if (asn) asn->update();
+            check("ANIM-012 lien passé d'un objet à l'autre : le premier éteint, le second animé", walks(so) && !walks(second));
 
             // 7) Mesh non-riggé (cube) → pas d'animation, pas de crash, liste vide.
             lua.script("dbg.create('SceneObjectNode', 'asn_cube')", sol::script_pass_on_error);

@@ -153,8 +153,10 @@ local function outside_values()
     local before = {}
     for i = 1, 3 do before[i] = dbg.get("total" .. i, "sum") end
     -- Une impulsion par image où un temps commence, même si cette image, trop longue, en contient deux.
-    local beat, beats = math.floor(dbg.get("time", "beat")), 0
-    for _ = 1, 90 do
+    -- Au moins quatre-vingt-dix images, et trois temps : ils prennent plus d'images quand le PC va vite.
+    local beat, beats, frames = math.floor(dbg.get("time", "beat")), 0, 0
+    while frames < 90 or (beats < 3 and frames < 3000) do
+        frames = frames + 1
         T.wait(1)
         local now = math.floor(dbg.get("time", "beat"))
         if now > beat then beats = beats + 1 end
@@ -180,30 +182,27 @@ local function pace()
     dbg.unlink("time", "total", "liee", "offset"); dbg.unlink("time", "beatFrac", "liee", "phase"); dbg.set("liee", "offset", 0); dbg.set("liee", "phase", 0)
     dbg.set("rampe", "rate", 1); dbg.set("rampe", "target", 1000)
     T.wait(3)
-    local seen = { onde = {}, liee = {} }
-    local last = {}
-    local elapsed, slow, ramp = 0, 0, dbg.get("rampe", "out")
-    local start = dbg.get("time", "total")
-    while elapsed < 20 do
-        T.wait(1)
-        elapsed = elapsed + dbg.get("time", "dt")
-        if dbg.get("time", "dt") > 0.0999 then slow = slow + 1 end
-        for name, crossings in pairs(seen) do
-            local v = dbg.get(name, "out")
-            if last[name] and last[name] < 0 and v >= 0 then table.insert(crossings, elapsed) end
-            last[name] = v
+    local seen, elapsed, ramp, start
+    local steady = T.sampled("GRA-042 vingt secondes d'animation durent vingt secondes", 0.0999, function()
+        local last, longest = {}, 0
+        seen, elapsed, ramp, start = { onde = {}, liee = {} }, 0, dbg.get("rampe", "out"), dbg.get("time", "total")
+        while elapsed < 20 do
+            T.wait(1)
+            elapsed, longest = elapsed + dbg.get("time", "dt"), math.max(longest, dbg.get("time", "dt"))
+            for name, crossings in pairs(seen) do
+                local v = dbg.get(name, "out")
+                if last[name] and last[name] < 0 and v >= 0 then table.insert(crossings, elapsed) end
+                last[name] = v
+            end
         end
-    end
+        return longest
+    end)
     for name, crossings in pairs(seen) do
         local hz = #crossings > 1 and (#crossings - 1) / (crossings[#crossings] - crossings[1]) or 0
         T.near("GRA-040 " .. name .. " à 1 Hz", hz, 1, 0.02)
     end
     T.near("GRA-041 une rampe d'une unité par seconde", (dbg.get("rampe", "out") - ramp) / elapsed, 1, 0.02)
-    if slow == 0 then
-        T.near("GRA-042 vingt secondes d'animation durent vingt secondes", dbg.get("time", "total") - start, elapsed, 0.2)
-    else
-        print("  note : " .. slow .. " images de plus de 100 ms, GRA-042 non mesuré")
-    end
+    if steady then T.near("GRA-042 vingt secondes d'animation durent vingt secondes", dbg.get("time", "total") - start, elapsed, 0.2) end
 end
 
 local function pause()
@@ -383,15 +382,14 @@ local function scene_mark()
     T.check("TML-033 et revient avec l'annulation", dbg.chord_has_scene("A") and not dbg.chord_has_scene("B"))
 end
 
-return function()
-    once_per_frame()
-    loops()
-    cost_and_order()
-    outside_values()
-    pace()
-    pause()
-    timeline()
-    by_hand()
-    scene_mark()
-    reset()
-end
+return T.parts({
+    { "Une fois par image", once_per_frame },
+    { "Boucles", loops },
+    { "Coût et ordre", cost_and_order },
+    { "Valeurs du dehors", outside_values },
+    { "Allure", timed = true, pace },         -- sur un PC chargé, GRA-042 ne se mesure pas
+    { "Pause", pause },
+    { "Timeline", timeline },
+    { "À la main", by_hand },
+    { "Repère de scène", function() scene_mark() reset() end },
+})

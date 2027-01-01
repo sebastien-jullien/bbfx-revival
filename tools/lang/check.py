@@ -71,6 +71,9 @@ def in_contents():
             keep(text, name)
     for manifest in sorted((ROOT / 'lua/plugins').glob('*/manifest.json')):
         keep(json.loads(manifest.read_text(encoding='utf-8')).get('description'), manifest.relative_to(ROOT).as_posix())
+    # D'où viennent les fiches des appareils livrés : l'aperçu de la bibliothèque le montre.
+    for fixture in sorted((ROOT / 'resources/fixtures').glob('*/*.json')):
+        keep(json.loads(fixture.read_text(encoding='utf-8')).get('source'), fixture.relative_to(ROOT).as_posix())
     # Rubriques du menu « ajouter un nœud ».
     for node in nodes():
         keep(node.get('category'), 'rubrique de ' + node['type'])
@@ -187,7 +190,7 @@ def glossary(own, say, code):
             never.append((re.compile(rf"(?<!\w){re.escape(word)}(?!\w)", re.I), instead))
         else:
             term, forms = [x.strip() for x in line.split('|')[:2]]
-            terms.append((re.compile(rf"(?<![\w'.]){re.escape(term)}s?(?![\w'])", re.I), [f.strip().replace('=', term.lower()) for f in forms.split('/')], term))
+            terms.append((re.compile(rf"(?<![\w'./]){re.escape(term)}s?(?![\w'])", re.I), [f.strip().replace('=', term.lower()) for f in forms.split('/')], term))
     for english, french in own['texts'].items():
         low = french.lower()
         for pattern, forms, term in terms:

@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cstring>
 #include <ctime>
+#include <memory>
 #include <string>
 
 #include <imgui.h>
@@ -12,6 +13,8 @@
 #include "../../plugin/PluginErrorLog.h"
 #include "../../plugin/PluginManager.h"
 #include "../ToastSystem.h"
+#include "../commands/CommandManager.h"
+#include "../commands/PluginCommands.h"
 
 namespace bbfx {
 
@@ -43,6 +46,7 @@ void PluginErrorsPanel::render(bool* open) {
         ImGui::End();
         return;
     }
+    if (ImGui::IsWindowAppearing()) PluginErrorLog::instance().acknowledgeAll();       // montrées, donc vues
 
     // Toolbar
     const char* kSeverityLabels[] = { trLabel("All"), trLabel("Warning+"), trLabel("Error only") };
@@ -68,16 +72,16 @@ void PluginErrorsPanel::render(bool* open) {
     if (mSeverityFilter == 1) minSev = PluginErrorLog::Severity::Warning;
     if (mSeverityFilter == 2) minSev = PluginErrorLog::Severity::Error;
 
-    auto entries = PluginErrorLog::instance().snapshot(mPluginIdFilter, minSev);
-    if (entries.empty()) {
-        ImGui::TextDisabled(tr("(no plugin errors logged)"));
-    }
+    auto entries = PluginErrorLog::instance().snapshot({}, PluginErrorLog::Severity::Info);
+    const bool none = entries.empty();
+    std::erase_if(entries, [&](const auto& e) { return static_cast<int>(e.severity) < static_cast<int>(minSev) || !containsText(e.pluginId, mPluginIdFilter); });
+    if (entries.empty()) ImGui::TextDisabled("%s", none ? tr("(no plugin errors logged)") : tr("(no error matches this filter)"));
 
     // Render newest first
     for (auto it = entries.rbegin(); it != entries.rend(); ++it) {
         ImGui::PushID(static_cast<int>(std::distance(entries.rbegin(), it)));
         ImGui::TextColored(severityColor(it->severity), "[%s]",
-                            PluginErrorLog::severityName(it->severity));
+                            tr(PluginErrorLog::severityName(it->severity)));
         ImGui::SameLine();
         ImGui::TextDisabled("%s", formatTime(it->timestamp).c_str());
         ImGui::SameLine();
@@ -92,21 +96,13 @@ void PluginErrorsPanel::render(bool* open) {
         if (pinfo && pinfo->state == PluginState::FAILED) {
             ImGui::SameLine();
             if (ImGui::SmallButton(trLabel("Re-enable"))) {
-                // Re-enable means retry load + enable. We clear the lastError
-                // so the next success is a clean state.
-                auto* mut = PluginManager::instance().getPluginMutable(it->pluginId);
-                if (mut) mut->lastError.clear();
-                // FAILED -> we need a path back. The public enable() accepts
-                // VALIDATED/UNLOADED/DISABLED as source states, so we cycle
-                // through unload first.
-                PluginManager::instance().unload(it->pluginId);
-                if (PluginManager::instance().enable(it->pluginId)) {
-                    ToastSystem::instance().toast(trWith("Re-enabled {}", it->pluginId),
-                                                    ToastSeverity::Info, 3.0f);
-                } else {
-                    ToastSystem::instance().toast(trWith("Re-enable failed for {}", it->pluginId),
-                                                    ToastSeverity::Error, 4.0f);
-                }
+                // La même chose que la case du gestionnaire : un plugin en erreur est relu depuis son dossier, et Ctrl+Z l'éteint.
+                CommandManager::instance().execute(std::make_unique<PluginEnableCommand>(it->pluginId));
+                const auto* now = PluginManager::instance().getPlugin(it->pluginId);
+                if (now && now->state == PluginState::ENABLED)
+                    ToastSystem::instance().toast(trWith("Re-enabled {}", it->pluginId), ToastSeverity::Info, 3.0f);
+                else
+                    ToastSystem::instance().toast(trWith("Re-enable failed for {}", it->pluginId) + (now ? ": " + now->lastError : std::string()), ToastSeverity::Error, 6.0f);
             }
         }
 

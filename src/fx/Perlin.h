@@ -35,8 +35,9 @@ inline constexpr std::array<int, 512> perlin_p = {{
     138,236,205,93,222,114,67,29,24,72,243,141,128,195,78,66,215,61,156,180
 }};
 
-inline constexpr float perlin_fade(float t) {
-    return t * t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
+/// `creased` : la courbe d'avant la 3.9, qui marquait un pli au bord de chaque case.
+inline constexpr float perlin_fade(float t, bool creased) {
+    return (creased ? t : 1.0f) * t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
 }
 
 inline constexpr float perlin_lerp(float t, float a, float b) {
@@ -50,16 +51,16 @@ inline float perlin_grad(int hash, float x, float y, float z) {
     return ((h & 1) == 0 ? u : -u) + ((h & 2) == 0 ? v : -v);
 }
 
-inline float softNoise(float x, float y, float z) {
+inline float softNoise(float x, float y, float z, bool creased = false) {
     int X = static_cast<int>(std::floor(x)) & 255;
     int Y = static_cast<int>(std::floor(y)) & 255;
     int Z = static_cast<int>(std::floor(z)) & 255;
     x -= std::floor(x);
     y -= std::floor(y);
     z -= std::floor(z);
-    float u = perlin_fade(x);
-    float v = perlin_fade(y);
-    float w = perlin_fade(z);
+    float u = perlin_fade(x, creased);
+    float v = perlin_fade(y, creased);
+    float w = perlin_fade(z, creased);
     int A  = perlin_p[X]   + Y, AA = perlin_p[A] + Z, AB = perlin_p[A+1] + Z;
     int B  = perlin_p[X+1] + Y, BA = perlin_p[B] + Z, BB = perlin_p[B+1] + Z;
     return perlin_lerp(w,

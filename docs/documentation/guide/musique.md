@@ -25,7 +25,7 @@ Sous **Grille**, quatre lampes battent avec la grille. La première, orange, mar
 | Ce que tu vois | Ce que tu fais |
 |---|---|
 | Elles battent deux fois trop lentement, ou trop vite | **x2** ou **/2**. |
-| Le tempo est faux | Tape la mesure sur **Tap**, en partant du premier temps d'une mesure. La grille suit à partir du quatrième coup. Ou écris le tempo dans **BPM**. |
+| Le tempo est faux | Lance la lecture et tape la mesure sur **Tap**, en partant du premier temps d'une mesure. La grille suit à partir du quatrième coup. Ou écris le tempo dans **BPM**. |
 | La lampe orange tombe sur le mauvais temps | **-1 battement** ou **+1 battement**. |
 | Elles sont un peu en avance ou en retard | **+10 ms** ou **-10 ms**. |
 | Le morceau commence par un passage sans rythme | Mets la lecture sur le vrai premier temps, puis clique sur **La première mesure commence ici**. |

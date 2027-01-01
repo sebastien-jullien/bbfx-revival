@@ -27,6 +27,7 @@ namespace bbfx {
 /// in a thread-safe ring buffer accessible from the main thread.
 class AudioCapture {
 public:
+    /// `bufferSize` est porté à la puissance de deux suivante, de 256 à 8192 : l'analyse du spectre en a besoin.
     AudioCapture(int sampleRate = 44100, int bufferSize = 2048);
     ~AudioCapture();
 
@@ -81,10 +82,10 @@ private:
 /// `samples_ready` (1 quand de nouveaux échantillons sont arrivés).
 class AudioCaptureNode : public AnimationNode {
 public:
-    /// Capture tenue par le nœud : elle vit aussi longtemps que lui.
+    /// Le micro commun, ouvert seulement tant que le nœud l'écoute.
+    explicit AudioCaptureNode(const string& name);
+    /// La capture vit au moins aussi longtemps que le nœud.
     AudioCaptureNode(const string& name, std::shared_ptr<AudioCapture> capture);
-    /// Capture tenue par l'appelant (API Lua), qui doit la garder vivante.
-    AudioCaptureNode(const string& name, AudioCapture* capture);
     ~AudioCaptureNode() override = default;
 
     void update() override;
@@ -97,7 +98,7 @@ public:
     uint64_t getSerial() const { return mSerial; }
     /// Vrai tant que des échantillons arrivent (faux sans micro, ou micro débranché).
     bool isReceiving() const;
-    int getSampleRate() const { return mCapture ? mCapture->getSampleRate() : 44100; }
+    int getSampleRate() const { return mRate; }
 
 private:
     std::shared_ptr<AudioCapture> mCapture;
@@ -108,7 +109,11 @@ private:
     uint64_t mLastDataTick = 0;
     ParamSpec mSpec;
     double mHeard = -1.0;        ///< dernier instant du morceau rendu
+    bool mShared = false;        ///< le micro commun, que le nœud prend et rend lui-même
+    bool mSilent = false;        ///< le silence d'un export a été rendu
+    int mRate = 44100;           ///< taux des derniers échantillons
     bool readMusic();
+    bool readMicrophone();
 };
 
 } // namespace bbfx

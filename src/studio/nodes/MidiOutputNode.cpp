@@ -2,10 +2,16 @@
 #include "../../midi/MidiDeviceManager.h"
 #include "../../midi/MidiMessage.h"
 #include "../../core/AnimationPort.h"
+#include "../../core/PrimitiveNodes.h"
 #include <algorithm>
+#include <cmath>
+#include <utility>
 #include <iostream>
 
 namespace bbfx {
+
+/// Une valeur MIDI, de 0 à 127 : au-delà, elle reste au bout au lieu de repartir de zéro.
+static uint8_t seven(float value) { return std::isfinite(value) ? static_cast<uint8_t>(std::clamp(value, 0.0f, 127.0f)) : uint8_t{0}; }
 
 MidiOutputNode::MidiOutputNode(const std::string& name) : AnimationNode(name) {
     addInput(new AnimationPort("note", 60.0f));
@@ -40,21 +46,72 @@ MidiOutputNode::MidiOutputNode(const std::string& name) : AnimationNode(name) {
         d.name = "output_device"; d.type = ParamType::INT;
         d.intVal = 0; d.minVal = 0; d.maxVal = 15;
         d.label = "Output Device";
+        d.tooltip = "Its number, when Device says By number";
+        mSpec.addParam(d);
+    }
+    {
+        // Un numéro change quand on branche un autre appareil ; un nom, non.
+        ParamDef d;
+        d.name = "device"; d.type = ParamType::ENUM;
+        d.stringVal = "by_number"; d.choices = {"by_number"};
+        d.label = "Device";
+        d.tooltip = "The MIDI output, by its name: it is found again wherever it is plugged";
+        d.open = true;
         mSpec.addParam(d);
     }
 
     setParamSpec(&mSpec);
 }
 
+/// La sortie choisie ; -1 si son appareil n'est pas là.
+int MidiOutputNode::chooseOutput() {
+    const auto* devices = MidiDeviceManager::instance();
+    auto* chosen = mSpec.getParam("device");
+    std::vector<std::string> choices{"by_number"};
+    for (const auto& name : devices->getOutputDeviceNames()) choices.push_back(name);
+    if (std::ranges::find(choices, chosen->stringVal) == choices.end()) choices.push_back(chosen->stringVal);
+    chosen->choices = std::move(choices);
+    return chosen->stringVal == "by_number" ? mSpec.getParam("output_device")->intVal : devices->getOutputDeviceId(chosen->stringVal);
+}
+
+void MidiOutputNode::releaseNote() {
+    if (!mHeld) return;
+    if (auto* devices = MidiDeviceManager::instance()) devices->sendMessage(mHeld->device, MidiMessage::NoteOff | mHeld->channel, mHeld->note, 0);
+    mHeld.reset();
+}
+
+void MidiOutputNode::putOut() {
+    if (!mLed) return;
+    if (auto* devices = MidiDeviceManager::instance()) devices->sendMessage(mLed->device, MidiMessage::NoteOn | mLed->channel, mLed->note, 0);
+    mLed.reset();
+}
+
+void MidiOutputNode::hush() {
+    releaseNote();
+    putOut();
+    mClock.stop();
+    mLastSendNote = mLastSendCC = 0.0f;
+}
+
+void MidiOutputNode::setEnabled(bool en) {
+    if (!en) hush();
+    AnimationNode::setEnabled(en);
+}
+
 void MidiOutputNode::update() {
     auto* mgr = MidiDeviceManager::instance();
     if (!mgr) return;
+    // Un export ou une partie rejouée à pas fixe ne joue pas les instruments de la salle.
+    if (const auto* time = RootTimeNode::instance(); time && time->getFixedStep() > 0.0f) return hush();
 
     auto& ins = getInputs();
 
-    const int device = mSpec.getParam("output_device")->intVal;
+    const int device = chooseOutput();
+    if (device != std::exchange(mDevice, device)) hush();       // l'ancienne sortie se tait avant de la quitter
     mClock.setOutput(device);
     if (mSpec.getParam("mode")->intVal == 1) {
+        releaseNote();
+        putOut();
         const float bpm = std::clamp(ins["bpm"]->getValue(), 20.0f, 300.0f);
         if (!mClock.isRunning()) mClock.start(bpm);
         else if (bpm != mClock.getBpm()) mClock.setBpm(bpm);
@@ -74,33 +131,32 @@ void MidiOutputNode::update() {
     // Note on/off detection
     if (sendNote > 0.5f && mLastSendNote <= 0.5f) {
         // Transition 0→1: send note-on
-        uint8_t note = static_cast<uint8_t>(ins["note"]->getValue()) & 0x7F;
-        uint8_t vel = static_cast<uint8_t>(ins["velocity"]->getValue()) & 0x7F;
+        uint8_t note = seven(ins["note"]->getValue());
+        uint8_t vel = seven(ins["velocity"]->getValue());
+        releaseNote();
         mgr->sendMessage(device, MidiMessage::NoteOn | chanByte, note, vel);
+        mHeld = {device, chanByte, note};
     }
     else if (sendNote <= 0.5f && mLastSendNote > 0.5f) {
-        // Transition 1→0: send note-off
-        uint8_t note = static_cast<uint8_t>(ins["note"]->getValue()) & 0x7F;
-        mgr->sendMessage(device, MidiMessage::NoteOff | chanByte, note, 0);
+        releaseNote();      // celle qui a été jouée, même si l'entrée en demande une autre
     }
     mLastSendNote = sendNote;
 
     // CC send
     if (sendCC > 0.5f && mLastSendCC <= 0.5f) {
-        uint8_t ccNum = static_cast<uint8_t>(ins["cc_number"]->getValue()) & 0x7F;
-        uint8_t ccVal = static_cast<uint8_t>(ins["cc_value"]->getValue() * 127.0f) & 0x7F;
+        uint8_t ccNum = seven(ins["cc_number"]->getValue());
+        uint8_t ccVal = seven(ins["cc_value"]->getValue() * 127.0f);
         mgr->sendMessage(device, MidiMessage::ControlChange | chanByte, ccNum, ccVal);
     }
     mLastSendCC = sendCC;
 
-    // LED feedback (for Launchpad, APC, etc.)
-    float ledNote = ins["led_note"]->getValue();
-    float ledVel = ins["led_velocity"]->getValue();
-    if (ledNote >= 0 && (ledNote != mLastLedNote || ledVel != mLastLedVel)) {
-        uint8_t note = static_cast<uint8_t>(ledNote) & 0x7F;
-        uint8_t vel = static_cast<uint8_t>(ledVel) & 0x7F;
-        mgr->sendMessage(device, MidiMessage::NoteOn | chanByte, note, vel);
-        mLastLedNote = ledNote;
+    // Voyants d'un contrôleur (Launchpad, APC…) : un seul à la fois, éteint avant le suivant.
+    const float ledNote = ins["led_note"]->getValue(), ledVel = ins["led_velocity"]->getValue();
+    const uint8_t led = seven(ledNote);
+    if (mLed && (ledNote < 0.0f || mLed->note != led || mLed->channel != chanByte)) putOut();
+    if (ledNote >= 0.0f && (!mLed || ledVel != mLastLedVel)) {
+        mgr->sendMessage(device, MidiMessage::NoteOn | chanByte, led, seven(ledVel));
+        mLed = {device, chanByte, led};
         mLastLedVel = ledVel;
     }
 }

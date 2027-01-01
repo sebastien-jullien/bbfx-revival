@@ -114,19 +114,30 @@ return T.parts({
         dbg.show_panel("Preset Browser", true)
         T.wait_until(function() return dbg.preset_groups() ~= nil end, 600)
         local groups = dbg.preset_groups() or {}
-        T.equal("MTX-001 soixante-huit effets", groups.Effects, 68)
-        T.equal("MTX-002 trente-cinq scènes", groups.Scenes, 35)
+        T.equal("MTX-001 quatre-vingt-trois effets", groups.Effects, 83)
+        T.equal("MTX-002 cinquante scènes", groups.Scenes, 50)
         T.check("MTX-003 les anciens presets sont tous là, à part", (groups.Classics or 0) >= 99, groups.Classics)
         dbg.preset_search("laser")
         T.wait(4)
         if SHOTS then dbg.window_shot(SHOTS .. "/navigateur_de_presets.png") T.wait(3) end
         dbg.preset_search("")
     end },
-    { "Effets", function()
-        local families = {}
-        for i, key in ipairs(contents().effects) do if asked(key) then
-            local about = dbg.gallery_describe("effect", key)
-            families[about.family] = (families[about.family] or 0) + 1
+    { "Familles", function()
+        local families, wanted = {}, { Tunnels = 4, Worlds = 3, Fluids = 4, ["Point Clouds"] = 3, ["Live Camera"] = 2, Graphic = 4, Light = 21 }
+        for _, family in ipairs({ "Swarms", "Particles", "Video", "Sculpted Shapes", "Ribbons and Text", "Deformations", "Picture" }) do wanted[family] = 6 end
+        for _, key in ipairs(contents().effects) do
+            local family = dbg.gallery_describe("effect", key).family
+            families[family] = (families[family] or 0) + 1
+        end
+        local count = 0
+        for family, effects in pairs(families) do
+            count = count + 1
+            T.equal("MTX-014 famille « " .. family .. " »", effects, wanted[family])
+        end
+        T.equal("MTX-015 quatorze familles", count, 14)
+    end },
+    { "Effets", shared = true, function()
+        for i, key in ipairs(contents().effects) do if asked(key) and T.mine() then
             open_stage(track_of(i))
             -- Une image ou une lumière agit sur ce qui est déjà là : trois objets l'attendent.
             for place, mesh in ipairs({ "horse_head.mesh", "torus_knot.mesh", "lion_head.mesh" }) do
@@ -153,18 +164,9 @@ return T.parts({
             local silent = replay(nil, 4, 12)
             T.check("MTX-013 " .. key .. " : réagit à la musique", widest(heard, silent) >= 6, widest(heard, silent))
         end end
-        if ONLY then return end
-        local wanted = { Tunnels = 4, Worlds = 3, Fluids = 4, ["Point Clouds"] = 3, ["Live Camera"] = 2, Graphic = 4 }
-        for _, family in ipairs({ "Swarms", "Particles", "Video", "Light", "Sculpted Shapes", "Ribbons and Text", "Deformations", "Picture" }) do wanted[family] = 6 end
-        local count = 0
-        for family, effects in pairs(families) do
-            count = count + 1
-            T.equal("MTX-014 famille « " .. family .. " »", effects, wanted[family])
-        end
-        T.equal("MTX-015 quatorze familles", count, 14)
     end },
-    { "Scènes", function()
-        for i, key in ipairs(contents().scenes) do if asked(key) then
+    { "Scènes", shared = true, function()
+        for i, key in ipairs(contents().scenes) do if asked(key) and T.mine() then
             open_stage(track_of(i))
             dbg.preset(key)
             T.wait(14)
@@ -207,8 +209,8 @@ return T.parts({
             end
         end end
     end },
-    { "Shows", function()
-        for _, key in ipairs(contents().shows) do
+    { "Shows", shared = true, function()
+        for _, key in ipairs(contents().shows) do if T.mine() then
             dbg.show_open(key, false)
             T.wait(20)
             T.wait_until(function() return dbg.music_info().ready end, 900)
@@ -229,7 +231,7 @@ return T.parts({
                 local wrong = node_errors()
                 if wrong ~= "" then T.check(string.format("MTX-033 %s, « %s » : sans erreur", key, section.name), false, wrong) end
             end
-        end
+        end end
         dbg.new()
         T.wait(6)
     end },

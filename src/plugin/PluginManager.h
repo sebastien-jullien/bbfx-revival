@@ -38,8 +38,9 @@ struct PluginInfo {
     std::string resourceGroupName;
     std::vector<std::string> registeredNodeTypes;
     std::vector<std::string> registeredPresets;
-    std::map<std::string, sol::table> presets;   // contenu, par nom complet
+    std::map<std::string, sol::main_table> presets;   // contenu, par nom complet
     std::string lastError;
+    bool ran = false;                                 // son init.lua a été lancé : une erreur vient de lui, pas de son dossier
 
     // Lifecycle state populated by PluginManager::load / enable / ...
     // The environment is the isolated sol::environment the plugin runs in;
@@ -49,9 +50,9 @@ struct PluginInfo {
     sol::protected_function onEnable;
     sol::protected_function onDisable;
     sol::protected_function onUnload;
+    sol::protected_function release;     // lâche les fonctions que le plugin a confiées à BBFx (tempo, OSC, réseau…)
 
     std::chrono::system_clock::time_point installedAt;
-    std::chrono::system_clock::time_point lastUsedAt;
 };
 
 class PluginManager {
@@ -60,7 +61,7 @@ public:
 
     // --- discovery (Lot A) -------------------------------------------------
     /// Relit les deux dossiers de plugins. Un plugin chargé dont le dossier est toujours là
-    /// garde son état ; un plugin dont le dossier a disparu est arrêté.
+    /// garde son état ; un plugin dont le dossier a disparu, ou change de version, est arrêté et rendu avec ses ressources.
     void scanDirectories();
     std::vector<std::string> listPlugins() const;
     const PluginInfo* getPlugin(const std::string& id) const;
@@ -78,7 +79,7 @@ public:
     void releaseLua();
 
     // Transitions VALIDATED -> LOADED (runs init.lua) -> ENABLED (calls
-    // onEnable if present). Returns true on success; on failure the plugin
+    // onEnable if present). A plugin in any other state is read and validated again first. Returns true on success; on failure the plugin
     // ends up in FAILED with `lastError` populated.
     bool load(const std::string& id);
     /// Chaque activation repart d'un bac à sable neuf et relit init.lua. Un plugin en erreur
@@ -90,7 +91,8 @@ public:
     /// liens (OBJ-353-604).
     bool disable(const std::string& id);
     bool unload(const std::string& id);
-    /// Relit le plugin depuis son dossier, et l'active s'il devait l'être.
+    /// Relit le plugin depuis son dossier, et l'active s'il devait l'être. Les plugins qui en ont besoin s'arrêtent
+    /// avec lui et repartent avec lui, même s'il lui a fallu plusieurs essais.
     /// `activate` : l'active même s'il ne l'était plus (dernier essai en erreur).
     bool reload(const std::string& id, bool activate = false);
 
@@ -116,7 +118,7 @@ public:
     void onSandboxViolation(const std::string& id, const std::string& detail);
 
     // Lot D: Walk `Settings.enabledPlugins` and call enable() on each id that
-    // is currently VALIDATED. Called once at startup, after the settings
+    // is not running yet. Called once at startup, after the settings
     // file has been loaded and plugins have been scanned. Non-fatal: a
     // plugin that fails to enable is logged and the loop continues.
     void autoEnableFromSettings();
@@ -130,7 +132,8 @@ public:
     // Lot D: uninstall removes a plugin from disk. It disables and unloads
     // first so resources are cleaned up. Builtin (bundled) plugins cannot
     // be uninstalled — returns false. Returns true iff the plugin was
-    // installed and successfully removed.
+    // installed and successfully removed; a file still open leaves the folder whole.
+    // The bundled plugin it replaced, if any, comes back.
     bool uninstall(const std::string& id);
 
     // Lot D: install a plugin from a local directory or a .zip.
@@ -172,6 +175,8 @@ private:
     std::map<std::string, PluginInfo> mPlugins;
     std::set<std::string> mStarting, mStopping;      ///< en cours : deux plugins peuvent avoir besoin l'un de l'autre
     std::vector<std::string> mPendingTearDown;
+    int mReloading = 0;                              ///< arrêt passager : les réglages ne changent pas
+    std::map<std::string, std::set<std::string>> mWaiting;      ///< arrêtés avec un plugin rechargé, à rallumer avec lui
     std::function<void(const std::string&)> mOnEnabled, mReleasePanels;
     sol::state* mLua = nullptr;
 };

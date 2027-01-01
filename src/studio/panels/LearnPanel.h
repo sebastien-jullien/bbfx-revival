@@ -8,6 +8,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -32,10 +33,6 @@ public:
 
     void render();
 
-    /// SDL key event → if a key-learn capture is pending, consume the event
-    /// and create the binding. Called from StudioApp before global shortcuts.
-    bool handleKeyEvent(const SDL_Event& evt);
-
     /// Une fois par image, panneau ouvert ou non : apprend, puis pousse sur chaque entrée reliée
     /// la commande qui vient de bouger.
     void update(const std::vector<MidiMessage>& messages);
@@ -50,12 +47,16 @@ public:
     void fromJson(const nlohmann::json& j);
 
     bool isVisible() const { return mVisible; }
-    void setVisible(bool v) { mVisible = v; }
-    void toggle() { mVisible = !mVisible; }
+    /// Fermer le panneau arrête l'apprentissage en cours.
+    void setVisible(bool v) { if (mVisible && !v) cancelLearn(); mVisible = v; }
+    void toggle() { setVisible(!mVisible); }
 
     bool isLearning() const { return !mLearning.empty(); }
     void startLearn(const PortRef& target);
     void cancelLearn();
+    /// Le nœud dont une entrée est attendue change de nom, ou disparaît.
+    void renameNode(const std::string& from, const std::string& to);
+    void forgetNode(const std::string& name);
 
 private:
     bool mVisible = false;
@@ -66,7 +67,7 @@ private:
     bool mAutoMapAll = false;                 ///< sequential capture across filtered ports
     size_t mAutoMapIndex = 0;
     std::vector<PortRef> mAutoMapList;        ///< snapshot of ports to walk
-    std::set<std::pair<LearnBindingManager::SourceType, int>> mAutoMapUsed;   ///< commandes déjà données pendant ce parcours
+    std::set<std::tuple<LearnBindingManager::SourceType, int, int, int>> mAutoMapUsed;   ///< commandes déjà données pendant ce parcours
     bool mPendingClearAll = false;            ///< triggers confirm modal
 
     // Filters
@@ -86,6 +87,8 @@ private:
     bool passesFilters(const PortRef& p) const;
     /// Pousse une commande du mode Performance ; `before` est sa valeur précédente.
     void playPerformance(const std::string& command, float value, float before) const;
+    /// Pousse la valeur d'une commande sur ce qu'elle vise. Seul un mouvement écrit : au repos, l'entrée reste réglable ailleurs.
+    void push(LearnBindingManager::Binding& binding, float value) const;
     static const char* sourceTypeLabel(LearnBindingManager::SourceType t);
     static std::string bindingLabel(const LearnBindingManager::Binding& b);
 
@@ -93,7 +96,7 @@ private:
     void capture(const std::vector<MidiMessage>& messages);
     /// Lie cette commande à l'entrée attendue. Faux si le parcours l'a déjà donnée à une autre : un seul geste de
     /// fader envoie des dizaines de messages.
-    bool completeLearn(LearnBindingManager::SourceType type, int sourceId);
+    bool completeLearn(LearnBindingManager::SourceType type, int sourceId, int channel = 0, int deviceId = -1);
     void advanceAutoMap();
 };
 

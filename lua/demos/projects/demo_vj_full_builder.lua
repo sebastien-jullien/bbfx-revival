@@ -68,7 +68,7 @@ return {
         dbg.set_param("cycle", "mode", "bpm_synced"); dbg.set_param("cycle","transition_time","0.33"); dbg.set_param("cycle","auto_advance_bpm","0.25")
         dbg.set_param("blend", "tex_a", "BumpyMetal.jpg"); dbg.set_param("blend","tex_b","Chrome.jpg")
         dbg.set_param("blend", "mask", "aureola.png"); dbg.set_param("blend","blend_mode","screen")
-        dbg.set("blend","scroll_u_a",0.04); dbg.set("blend","rotate_b",0.02)
+        dbg.set("blend","scroll_u_a_speed",0.04); dbg.set("blend","rotate_b_speed",0.02)
 
         dbg.set_param("router_toggle", "button_index", "0"); dbg.set_param("router_toggle","mode","toggle")
 
@@ -108,6 +108,7 @@ return {
         dbg.link("clip_bg","material_ready","backdrop","material_source")
 
         -- TextureCycle/Blend → knot (alternate material driven by the cycle).
+        dbg.link("cycle","texture_ready","blend","tex_a_source")
         dbg.link("blend","material_ready","bridge_knot","material_source")
         dbg.link("knot","entity","bridge_knot","entity")
 

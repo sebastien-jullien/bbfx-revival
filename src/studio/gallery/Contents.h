@@ -11,11 +11,13 @@ namespace bbfx {
 
 /// Un contenu livré, tel que la galerie le présente. Tout vient de son script.
 struct Content {
-    enum class Kind { Show, Scene, Effect, Example };
+    enum class Kind { Show, Scene, Effect, Example, Template };
     /// Une chose à essayer dans ce show, et les nœuds qu'elle montre.
     struct Try { std::string text; std::vector<std::string> nodes; };
     /// Un groupe de nœuds titré et commenté.
     struct Group { std::string title, comment; std::vector<std::string> nodes; };
+    /// Une consigne à suivre pas à pas, et ce qu'elle montre : des nœuds, ou un panneau et son onglet (`Lights/Boxes`).
+    struct Step { std::string title, text; std::vector<std::string> nodes; std::string panel; };
 
     Kind kind = Kind::Show;
     std::string key;            ///< nom du script, sans extension : `ignition`
@@ -30,9 +32,12 @@ struct Content {
     bool written = false;       ///< une scène de l'utilisateur (SceneCode)
     std::vector<Group> groups;
     std::vector<Try> tries;
+    std::vector<Step> guide;    ///< ce qu'il faut régler pour s'en servir, avant le reste
     std::string error;          ///< pourquoi son script ne se lit pas
     /// Répond à cette recherche, dans l'une ou l'autre langue.
     bool matches(const std::string& search) const;
+    /// Il a de quoi remplir le guide.
+    bool isExplained() const { return !(groups.empty() && tries.empty() && guide.empty()); }
 };
 
 /// Les contenus livrés et les scènes de l'utilisateur, lus un à un pour ne jamais retarder une image.
@@ -46,11 +51,15 @@ public:
     /// Ceux qui sont déjà lus, dans l'ordre d'affichage.
     std::vector<const Content*> of(Content::Kind kind) const;
     const Content* find(Content::Kind kind, const std::string& key) const;
+    /// Un modèle de projet, lu tout de suite : son tour n'est peut-être pas encore venu.
+    static Content readTemplate(sol::state& lua, const std::string& name);
 
 private:
+    static Content named(Content::Kind kind, const std::string& key, const std::string& file);
     void list();
     void listWritten();
     static void read(sol::state& lua, Content& content);
+    static void readGuide(sol::state& lua, const sol::table& found, Content& content);
 
     using Written = std::vector<std::pair<std::string, std::filesystem::file_time_type>>;
     static Written written();

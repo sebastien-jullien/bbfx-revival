@@ -1,12 +1,15 @@
 #include "GraphCommands.h"
 #include "../../core/Language.h"
 
+#include <sol/sol.hpp>
 #include <algorithm>
 #include <iostream>
 #include <set>
 
 #include "../../core/Animator.h"
+#include "../../core/PrimitiveNodes.h"
 #include "../NodeTypeRegistry.h"
+#include "../ToastSystem.h"
 #include "../../core/Stage.h"
 #include "../../core/Version.h"
 #include "../nodes/MissingNode.h"
@@ -47,8 +50,14 @@ json graphFromScript(json graph) {
         }
     std::vector<ProjectSerializer::NodePosition> ignored;
     ProjectSerializer::checkGraph(graph, ignored);
-    // L'horloge appartient au Studio : une scène s'y relie, elle ne la règle pas.
+    // L'horloge appartient au Studio : une scène s'y relie, sous le nom que BBFx lui donne, elle ne la règle pas.
     auto& nodes = graph["nodes"];
+    std::set<std::string> clocks;
+    for (const auto& n : nodes) if (n["type"] == "RootTimeNode") clocks.insert(n["id"].get<std::string>());
+    if (const auto* time = RootTimeNode::instance())
+        for (auto& link : graph["links"])
+            for (const char* end : {"from_node", "to_node"})
+                if (clocks.count(link[end].get<std::string>())) link[end] = time->getName();
     nodes.erase(std::remove_if(nodes.begin(), nodes.end(), [](const json& n) { return n["type"] == "RootTimeNode"; }), nodes.end());
     return graph;
 }
@@ -82,7 +91,7 @@ json captureScene(const std::set<std::string>* only) {
 }
 
 ApplyGraphCommand::ApplyGraphCommand(std::string title, json graph, bool add, sol::state& lua)
-    : mTitle(std::move(title)), mGraph(std::move(graph)), mAdd(add), mLua(lua) {}
+    : mTitle(std::move(title)), mGraph(std::move(graph)), mAdd(add), mLua(lua), mScene(SceneNode::shownName()) {}
 
 /// Construit un graphe et place ses nœuds ; ceux qui ne nomment pas de scène vont dans `stage`.
 /// Rend leurs noms.
@@ -107,47 +116,80 @@ static std::vector<std::string> buildInStage(const std::shared_ptr<Stage>& stage
     return created;
 }
 
+/// Retire ce qu'une construction interrompue a laissé : les nœuds qui n'étaient pas là avant elle.
+static void dropUnfinished(const std::set<std::string>& before) {
+    for (const auto& name : sceneNodes()) if (!before.count(name)) destroyNodeNow(name);
+}
 
 void ApplyGraphCommand::execute() {
     flushPendingDeletes();
+    mShownBefore = SceneNode::shownName();
     if (!mAdd) {
         mBefore = captureScene();
         for (const auto& name : sceneNodes()) destroyNodeNow(name);
     }
-    // Un graphe qui ne dit rien des scènes va dans celle qui est à l'image.
-    mCreated = buildInStage(Stages::instance().getMix().to, mTitle, mGraph, mLua, mProblems);
+    const auto known = sceneNodes();
+    // Un graphe qui ne dit rien des scènes va dans celle qui était à l'image quand le geste a été fait.
+    try { mCreated = buildInStage(Stages::instance().find(mScene), mTitle, mGraph, mLua, mProblems); }
+    catch (...) {
+        dropUnfinished(known);
+        if (!mAdd) buildInStage(Stage::common(), mTitle, mBefore, mLua, mProblems);
+        SceneNode::showAgain(mShownBefore);
+        throw;
+    }
+    SceneNode::showAgain(mShownAfter);
 }
 
 void ApplyGraphCommand::undo() {
     flushPendingDeletes();
+    mShownAfter = SceneNode::shownName();
     for (const auto& name : mCreated) destroyNodeNow(name);
     mCreated.clear();
     if (!mAdd) buildInStage(Stage::common(), mTitle, mBefore, mLua, mProblems);
+    SceneNode::showAgain(mShownBefore);
 }
 
 // ── Refaire des nœuds ────────────────────────────────────────────────────────
 
+void RebuildNodesCommand::tell(const std::vector<std::string>& problems) {
+    for (const auto& problem : problems) ToastSystem::instance().toast(problem, ToastSeverity::Warning, 8.0f);
+}
+
 void RebuildNodesCommand::execute() {
     flushPendingDeletes();
+    mShownBefore = SceneNode::shownName();
     mBefore = ProjectSerializer::captureGraph(editorPositions(), &mNames, true);
     json after = mBefore;
     mEdit(after);
     for (const auto& name : mNames) destroyNodeNow(name);
+    const auto known = sceneNodes();
     std::vector<std::string> problems;
-    const auto built = buildInStage(Stage::common(), mTitle, after, mLua, problems);
-    mBuilt = {built.begin(), built.end()};
+    try {
+        const auto built = buildInStage(Stage::common(), mTitle, after, mLua, problems);
+        mBuilt = {built.begin(), built.end()};
+    } catch (...) {
+        dropUnfinished(known);
+        buildInStage(Stage::common(), mTitle, mBefore, mLua, problems);
+        SceneNode::showAgain(mShownBefore);
+        throw;
+    }
+    SceneNode::showAgain(mShownAfter);
+    tell(problems);
 }
 
 void RebuildNodesCommand::undo() {
     flushPendingDeletes();
+    mShownAfter = SceneNode::shownName();
     for (const auto& name : mBuilt) destroyNodeNow(name);
     std::vector<std::string> problems;
     buildInStage(Stage::common(), mTitle, mBefore, mLua, problems);
+    SceneNode::showAgain(mShownBefore);
+    tell(problems);
 }
 
 // ── Scènes ───────────────────────────────────────────────────────────────────
 
-/// Ces nœuds et ceux qui partagent un objet 3D avec eux, de proche en proche.
+/// Ces nœuds et ceux qui partagent un objet 3D avec eux, de proche en proche, ainsi que les objets portés l'un par l'autre.
 static std::set<std::string> withTies(const std::vector<std::string>& names) {
     std::set<std::string> all;
     std::vector<std::string> waiting;
@@ -157,9 +199,18 @@ static std::set<std::string> withTies(const std::vector<std::string>& names) {
     };
     for (const auto& name : names) take(name);
     const auto links = Animator::instance()->getLinks();
+    const auto everyone = sceneNodes();
+    const auto carrierOf = [](const std::string& name) {
+        const auto* node = Animator::instance()->getRegisteredNode(name);
+        const auto* setting = node && node->getParamSpec() ? node->getParamSpec()->getParam("parent_node") : nullptr;
+        return setting ? setting->stringVal : std::string();
+    };
     while (!waiting.empty()) {
         const std::string name = std::move(waiting.back());
         waiting.pop_back();
+        // Un objet et ceux qu'il porte ne se séparent pas : ils se perdraient d'un décor à l'autre.
+        if (const auto carrier = carrierOf(name); !carrier.empty()) take(carrier);
+        for (const auto& other : everyone) if (carrierOf(other) == name) take(other);
         for (const auto& l : links) {
             if (l.fromPort != "entity" || l.toPort != "entity") continue;
             if (l.fromNode == name) take(l.toNode);
@@ -232,7 +283,23 @@ json captureSceneFile(const std::string& scene) {
     return {{"kind", "scene"}, {"version", BBFX_VERSION_STRING}, {"name", scene}, {"graph", captureScene(&names)}};
 }
 
-std::string addSceneFile(const json& document, sol::state& lua, std::vector<std::string>* problems) {
+SceneShown showAddedScene(std::function<std::string()> name) {
+    struct Memory { std::string before; bool shown = false; };
+    auto memory = std::make_shared<Memory>();
+    const std::string title = tr("Show the scene");
+    return {std::make_unique<LambdaCommand>(title,
+                [memory] { const auto& now = Stages::instance().getMix().to; memory->before = now ? now->getName() : std::string(); },
+                [memory] { if (std::exchange(memory->shown, false)) Stages::instance().show(memory->before); }),
+            std::make_unique<LambdaCommand>(title,
+                [name] { if (const auto* scene = SceneNode::find(name())) scene->show(); },
+                [memory, name] {        // joué avant que la scène ne parte
+                    const auto* scene = SceneNode::find(name());
+                    const auto* asked = Stages::instance().getAsked();
+                    memory->shown = scene && (scene->isShown() || (asked && *asked == scene->getName()));
+                })};
+}
+
+std::string addSceneFile(const json& document, sol::state& lua, std::vector<std::string>* problems, std::vector<std::string>* made) {
     if (!document.is_object() || document.value("kind", std::string()) != "scene" || !document.contains("graph"))
         throw std::runtime_error(tr("this is not a BBFx scene"));
     json graph = graphFromScript(document["graph"]);
@@ -240,13 +307,23 @@ std::string addSceneFile(const json& document, sol::state& lua, std::vector<std:
     const auto& nodes = graph["nodes"];
     if (std::none_of(nodes.begin(), nodes.end(), [&](const json& n) { return n["type"] == "SceneNode" && n["id"] == name; }))
         throw std::runtime_error(tr("this file has no scene in it"));
-    auto command = std::make_unique<ApplyGraphCommand>(trWith("Add scene '{}'", name), std::move(graph), true, lua);
+    const auto title = trWith("Add scene '{}'", name);
+    auto command = std::make_unique<ApplyGraphCommand>(title, std::move(graph), true, lua);
     auto* done = command.get();
-    CommandManager::instance().execute(std::move(command));
+    const auto added = [done]() -> std::string {
+        for (const auto& created : done->created())
+            if (SceneNode::find(created)) return created;
+        return {};
+    };
+    auto [before, after] = showAddedScene(added);
+    auto all = std::make_unique<CompoundCommand>(title);
+    all->add(std::move(before));
+    all->add(std::move(command));
+    all->add(std::move(after));
+    CommandManager::instance().execute(std::move(all));
     if (problems) *problems = done->problems();
-    for (const auto& created : done->created())
-        if (SceneNode::find(created)) return created;
-    return {};
+    if (made) *made = done->created();
+    return added();
 }
 
 int reviveMissingNodes(sol::state& lua) {

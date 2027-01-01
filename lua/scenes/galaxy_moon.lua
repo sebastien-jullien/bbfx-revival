@@ -1,5 +1,5 @@
 -- Une galaxie de poussière d'étoiles, une lune de braise au premier plan.
-local st, stage = require("show").stage("Galaxy Moon", { about = "A galaxy turns behind a moon of embers", colors = { "sunset", "ice", "violet", "gold" } })
+local st, stage = require("show").stage("Galaxy Moon", { about = "A galaxy turns behind a moon of embers", colors = { "sunset", "ice", "violet", "gold" }, start = { density = 0.78 } })
 stage:add("EnvironmentNode", "space", { surroundings = "studio_rim", strength = 0.25, ambient = { 0.001, 0.001, 0.003 } })
 stage:add("GpuParticleNode", "stars", { count = 400000, birth = "spiral", birth_size = 280, rotation = { 58, 0, 16 }, life = 14, speed = 0.4, flow_size = 60, drag = 0.4, grain = 0.3, look = "light", color_by = "chance", blow_force = 80 })
 stage:add("SceneObjectNode", "moon", { mesh_file = "sphere.mesh", position = { 66, -34, 70 }, scale = { 0.34, 0.34, 0.34 }, material = "Matter/Embers" })
@@ -8,7 +8,7 @@ stage:camera(250, 170, 40, 6, { angle = -9, turn = 18, after = "back and forth",
 st:turn("moon.rotation.y", 5.625)
 st:drive("controls.energy", "stars.sound", 1)
 st:drive("controls.speed", "stars.swirl", 9, 1)
-st:drive("controls.density", "stars.opacity", 1.4, 0.1)
+st:drive("controls.density", "stars.opacity", 0.9, 0.1)
 st:drive("controls.light", "sun.power", 6, 0.2)
 st:drive("controls.light", "stars.glow", 2.6, 0.6)
 st:drive("controls.deform", "stars.flow", 16, 5)

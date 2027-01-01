@@ -1,4 +1,5 @@
 #include "OutputManagerPanel.h"
+#include "PanelText.h"
 #include "../../core/Language.h"
 #include "../StudioApp.h"
 #include "../StudioEngine.h"
@@ -47,18 +48,18 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
 
     // ── Header ──────────────────────────────────────────────────────────────
     ImGui::Text(tr("Outputs: %d"), static_cast<int>(slots.size()));
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("Add Output"));
     if (ImGui::Button(trLabel("Add Output"))) {
         mgr->addOutput(1920, 1080);
         ToastSystem::instance().toast(tr("Output added"));
     }
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("PANIC Warp"));
     if (ImGui::Button(trLabel("PANIC Warp"))) {
         mgr->resetAllWarps();
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip(tr("Reset all warps to identity on all outputs"));
-    ImGui::SameLine();
+    sameLineIfFits(trLabel("Auto-Blend"));
     if (ImGui::Button(trLabel("Auto-Blend"))) {
         auto suggestions = mgr->detectAdjacentOutputs();
         for (auto& s : suggestions) {
@@ -124,13 +125,11 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
     // ── Preview strip (horizontal thumbnails) ───────────────────────────────
     if (!slots.empty()) {
         ImGui::TextDisabled(tr("Preview:"));
+        constexpr float thumbW = 160.0f, thumbH = thumbW * 9.0f / 16.0f;
         for (size_t i = 0; i < slots.size(); ++i) {
             const auto& slot = slots[i];
             ImTextureID tex = mgr->getTextureID(slot);
             if (tex) {
-                float thumbW = 160.0f;
-                float thumbH = thumbW * 9.0f / 16.0f;
-
                 // Zone-crop UV: show what the output actually displays
                 const auto part = mgr->shownPart(slot);
 
@@ -138,8 +137,8 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                 ImGui::Image(tex, {thumbW, thumbH}, part.from, part.to);
 
                 // Warp preview overlay on thumbnail
-                if (slot.warpEnabled && !slot.warpProfile.isIdentity()) {
-                    const float* c = slot.warpProfile.corners;
+                if (slot.warpEnabled && !slot.shownWarp().isIdentity()) {
+                    const float* c = slot.shownWarp().corners;
                     ImVec2 pts[4] = {
                         {thumbPos.x + c[0] * thumbW, thumbPos.y + c[1] * thumbH}, // TL
                         {thumbPos.x + c[2] * thumbW, thumbPos.y + c[3] * thumbH}, // TR
@@ -152,13 +151,14 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     dl->AddLine(pts[1], pts[2], lineCol, 1.5f);
                     dl->AddLine(pts[2], pts[3], lineCol, 1.5f);
                     dl->AddLine(pts[3], pts[0], lineCol, 1.5f);
+                    static constexpr int kDrawn[4] = {0, 1, 3, 2};       // le cadre passe par le bas droite avant le bas gauche
                     for (int k = 0; k < 4; ++k) {
-                        ImU32 col = ImGui::ColorConvertFloat4ToU32(kCornerColors[k]);
+                        ImU32 col = ImGui::ColorConvertFloat4ToU32(kCornerColors[kDrawn[k]]);
                         dl->AddCircleFilled(pts[k], 4.0f, col);
                     }
                 }
 
-                if (i + 1 < slots.size()) ImGui::SameLine();
+                if (i + 1 < slots.size()) sameLineIfFits(thumbW);
             }
         }
         ImGui::Separator();
@@ -200,10 +200,8 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                     char label[128];
                     snprintf(label, sizeof(label), "%d: %s (%dx%d)###mon%d_%d",
                              i + 1, name ? name : tr("Display"), bounds.w, bounds.h, slotId, i);
-                    if (ImGui::Button(label)) {
-                        mgr->setMonitor(slotId, i);
-                    }
-                    if (i + 1 < displayCount) ImGui::SameLine();
+                    if (i > 0) sameLineIfFits(label);
+                    if (ImGui::Button(label)) mgr->setMonitor(slotId, i);
                 }
                 SDL_free(displays);
             }
@@ -349,8 +347,9 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                         }
                         if (ImGui::IsItemActive() && ImGui::IsMouseDragging(0, 0.5f)) {
                             ImVec2 delta = ImGui::GetIO().MouseDelta;
-                            *cx = std::clamp(*cx + delta.x / canvasSize.x, 0.0f, 1.0f);
-                            *cy = std::clamp(*cy + delta.y / canvasSize.y, 0.0f, 1.0f);
+                            // Un coin déjà hors de l'image (celui d'une zone) y reste tant qu'on ne le ramène pas.
+                            *cx = std::clamp(*cx + delta.x / canvasSize.x, std::min(0.0f, *cx), std::max(1.0f, *cx));
+                            *cy = std::clamp(*cy + delta.y / canvasSize.y, std::min(0.0f, *cy), std::max(1.0f, *cy));
                         }
                         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
                             // Double-click: reset this corner to identity
@@ -376,10 +375,10 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
                             snprintf(xid, sizeof(xid), "X##c%d%d", slotId, k);
                             snprintf(yid, sizeof(yid), "Y##c%d%d", slotId, k);
                             ImGui::SetNextItemWidth(80.0f);
-                            ImGui::DragFloat(xid, cornerPtrs[k][0], 0.001f, 0.0f, 1.0f, "%.3f");
+                            ImGui::DragFloat(xid, cornerPtrs[k][0], 0.001f, -0.5f, 1.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                             ImGui::SameLine();
                             ImGui::SetNextItemWidth(80.0f);
-                            ImGui::DragFloat(yid, cornerPtrs[k][1], 0.001f, 0.0f, 1.0f, "%.3f");
+                            ImGui::DragFloat(yid, cornerPtrs[k][1], 0.001f, -0.5f, 1.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                         }
                         ImGui::TreePop();
                     }
@@ -400,15 +399,15 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
 
                 if (slot->blendEnabled || slot->blendProfile.isActive()) {
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat(trLabel("Left##bl"),   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Left##bl"),   &slot->blendProfile.left,   0.0f, 0.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat(trLabel("Right##br"),  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Right##br"),  &slot->blendProfile.right,  0.0f, 0.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat(trLabel("Top##bt"),    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Top##bt"),    &slot->blendProfile.top,    0.0f, 0.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat(trLabel("Bottom##bb"), &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f");
+                    ImGui::SliderFloat(trLabel("Bottom##bb"), &slot->blendProfile.bottom, 0.0f, 0.5f, "%.3f", ImGuiSliderFlags_AlwaysClamp);
                     ImGui::SetNextItemWidth(200.0f);
-                    ImGui::SliderFloat(trLabel("Gamma##bg"),  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f");
+                    ImGui::SliderFloat(trLabel("Gamma##bg"),  &slot->blendProfile.gamma,  1.0f, 3.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
                 } else {
                     ImGui::TextDisabled(tr("(Enable blend to configure edges)"));
                 }
@@ -557,6 +556,7 @@ void OutputManagerPanel::render(StudioEngine* engine, StudioApp* app) {
         }
     }
 
+    mgr->tellZones(mGesture.atStart());     // avant la fin du geste : l'annulation rend aussi la zone
     mGesture.end(*mgr);
     ImGui::End();
 }

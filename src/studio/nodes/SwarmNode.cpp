@@ -18,6 +18,7 @@
 #include <chrono>
 #include <cmath>
 #include <random>
+#include <utility>
 
 namespace bbfx {
 
@@ -48,10 +49,11 @@ SwarmNode::SwarmNode(const std::string& name, Ogre::SceneManager* scene) : Anima
         .place("rotation", Ogre::Vector3::ZERO)
         .number("scale", "Scale", 1.0f, 0.0f, 10.0f)
         .number("copy_size", "Copy size", 2.0f, 0.01f, 60.0f)
-        .number("copy_height", "Copy height", 0.0f, 0.0f, 200.0f, "Its height at rest. 0: the proportions of the model")
+        .number("copy_height", "Copy height", 0.0f, 0.0f, 400.0f, "Its height at rest. 0: the proportions of the model")
         .number("variety", "Variety", 0.0f, 0.0f, 1.0f, "How different the copies are in size")
         .place("copy_turn", Ogre::Vector3::ZERO, "Turn of every copy, in degrees")
         .number("spin", "Spin", 0.0f, -4.0f, 4.0f, "Turns per beat, every copy on itself")
+        .number("angle", "Angle", 0.0f, -100.0f, 100.0f, "Turns of every copy, added to Spin. A whole number: every copy is straight")
         .choice("spin_around", "Spin around", "height", {"height", "front"}, "The axis of its own height, or the one that comes out of its front")
         .number("spin_offset", "Spin offset", 0.0f, 0.0f, 4.0f, "Turns between the first copy and the last")
         .number("spin_sound", "Spin with the sound", 0.0f, 0.0f, 2.0f)
@@ -110,8 +112,8 @@ SwarmNode::~SwarmNode() {
 
 std::string SwarmNode::wanted(const std::string& layout, int count) const {
     const auto text = [this](const char* name) { return mSpec.getParam(name)->stringVal; };
-    std::string key = layout + '|' + std::to_string(count) + '|' + std::to_string(mSpec.getParam("columns")->intVal) + '|'
-        + std::to_string(valueOf(*this, "length") / std::max(valueOf(*this, "size"), 1e-3f));
+    std::string key = layout + '|' + std::to_string(count) + '|' + std::to_string(mSpec.getParam("columns")->intVal);
+    if (layout == "helix" || layout == "tunnel" || layout == "ring") key += '|' + std::to_string(valueOf(*this, "length") / std::max(valueOf(*this, "size"), 1e-3f));
     if (layout == "helix") key += '|' + std::to_string(valueOf(*this, "turns"));
     if (layout == "model") key += '|' + text("surface");
     if (layout == "text") key += '|' + text("words") + '|' + text("font");
@@ -205,9 +207,10 @@ void SwarmNode::place(int count) {
         }
         const auto made = mComing.get();
         mPlaced = std::exchange(mPlacing, {});
-        setErrorText(made.error);
+        mPlaceError = made.error;
         mColumns = made.columns;
         mRows = made.rows;
+        mFarthest = made.farthest;
         mPlacedCount = static_cast<int>(made.copies.size());
         mCopies = Ogre::HardwareBufferManager::getSingleton().createVertexBuffer(sizeof(Copy), made.copies.size(), Ogre::HBU_GPU_ONLY);
         mCopies->writeData(0, mCopies->getSizeInBytes(), made.copies.data(), true);
@@ -252,6 +255,8 @@ SwarmNode::Placed SwarmNode::placed(const ShapeRecipe& first, const ShapeRecipe&
         turn(copy.turnB, to[i].up);
         put(copy.cell, {from[i].cell.x, from[i].cell.y, from[i].at.length() / farthest}, any(chance));
     }
+    for (const auto* shape : {&from, &to})
+        for (const auto& p : *shape) out.farthest = std::max(out.farthest, p.at.length());
     return out;
 }
 
@@ -285,12 +290,13 @@ void SwarmNode::takeMesh(const std::string& name) {
     if (name == mMeshName) return;
     mMeshName = name;
     mDrawn = 0;         // les copies changent de corps
+    mSurfaces.clear();
     auto& meshes = Ogre::MeshManager::getSingleton();
     try {
         mMesh = meshes.load(name, Ogre::RGN_AUTODETECT);
-        setErrorText("");
+        mMeshError.clear();
     } catch (const std::exception&) {
-        setErrorText(trWith("cannot open the model \"{}\"", name));
+        mMeshError = trWith("cannot open the model \"{}\"", name);
         if (!mMesh) mMesh = meshes.load("cube.mesh", Ogre::RGN_AUTODETECT);
     }
     ensureTexCoords(*mMesh);
@@ -319,6 +325,7 @@ void SwarmNode::update() {
     takeMesh(mSpec.getParam("mesh")->stringVal);
     const int asked = std::clamp(mSpec.getParam("count")->intVal, 1, kMostCopies);
     place(static_cast<int>(std::min<std::size_t>(asked, std::max<std::size_t>(kMostTriangles / std::max<std::size_t>(mTriangles, 1), 1))));
+    setErrorText(mMeshError.empty() || mPlaceError.empty() ? mMeshError + mPlaceError : mMeshError + ' ' + mPlaceError);
 
     const auto v = [this](const char* name) { return valueOf(*this, name); };
     const auto pick = [this](const char* name) {
@@ -333,8 +340,14 @@ void SwarmNode::update() {
     const auto* time = RootTimeNode::instance();
     const double beat = time ? time->getExactBeat() : 0.0;
     const float seconds = time ? time->getTotalTime() : 0.0f;
-    // Tourner sur soi garde sa règle : ramené à 0, chaque copie est droite.
-    const auto cycle = [&](float speed) { return static_cast<float>(std::fmod(beat * speed, 1.0)); };
+    // Une vitesse qui change ne fait pas sauter les copies ; ramenée à 0, chacune finit son tour et se pose droite.
+    if (beat < mSpunAt || beat > mSpunAt + 4.0) mRest = 0.0;
+    const double spin = v("spin"), spun = mSpin.at(beat, spin, true), past = std::clamp(beat - std::exchange(mSpunAt, beat), 0.0, 1.0);
+    const double most = 0.5 * past * (spin == 0.0 ? 1.0 : std::abs(spin));
+    double left = (spin == 0.0 ? -spun : 0.0) - mRest;
+    left -= std::round(left);
+    mRest += std::clamp(left, -most, most);
+    const double turns = spun + mRest + v("angle");
     const auto q = turned(placeAt(*this, "copy_turn"));
     const float width = v("copy_size") / size;
     // La hauteur demandée est celle de la copie, pas celle de son plus grand côté.
@@ -345,26 +358,30 @@ void SwarmNode::update() {
     shape("copyTurn", Ogre::Vector4(q.x, q.y, q.z, q.w));
     shape("stage", Ogre::Vector4(std::clamp(v("passage"), 0.0f, 1.0f), v("appeared"), v("burst") / size, pick("order")));
     shape("sway", Ogre::Vector4(v("sound"), v("wave"), v("noise"), pick("moves")));
-    shape("wave", Ogre::Vector4(v("wave_repeats"), static_cast<float>(std::fmod(mWaves.at(beat, v("wave_speed"), true), 1.0)), v("noise_size") / size, std::fmod(static_cast<float>(mNoise.at(seconds, v("noise_speed"))), 1000.0f)));
-    shape("spinning", Ogre::Vector4(cycle(v("spin")), v("spin_offset"), v("spin_sound"), mSpec.getParam("spin_around")->stringVal == "front" ? 1.0f : 0.0f));
+    // Un aller et retour : le bruit n'a pas de tour où retomber juste.
+    const double gone = mNoise.at(seconds, v("noise_speed")), folded = gone - 2000.0 * std::floor(gone / 2000.0);
+    shape("wave", Ogre::Vector4(v("wave_repeats"), static_cast<float>(std::fmod(mWaves.at(beat, v("wave_speed"), true), 1.0)), v("noise_size") / size, static_cast<float>(1000.0 - std::abs(folded - 1000.0))));
+    shape("spinning", Ogre::Vector4(static_cast<float>(turns - std::floor(turns)), v("spin_offset"), v("spin_sound"), mSpec.getParam("spin_around")->stringVal == "front" ? 1.0f : 0.0f));
     const auto first = mColor->read(), second = mSecond->read();
     shape("tintA", Ogre::Vector4(first.r, first.g, first.b, pick("gradient")));
     shape("tintB", Ogre::Vector4(second.r, second.g, second.b, v("glow_moves")));
-    shape("extent", Ogre::Vector4(1.0f, std::max(v("glow"), 0.0f), pick("glow_place"), 0.0f));
+    shape("extent", Ogre::Vector4(1.0f, std::max(v("glow"), 0.0f), pick("glow_place"), mHalfHeight));
 
     mMatter->wear(mSpec.getParam("material")->stringVal, linkedPicture(*this, "material_source"), std::max(v("screen"), 0.0f), linkedSeeThrough(*this, "material_source"));
     // Un morceau de l'image par copie : à l'endroit, dans quelque sens que le modèle porte les siennes.
     if (pick("picture_place") > 0.5f) {
         if (const auto of = std::format("{} {:.1f} {:.1f} {:.1f} {:.1f}", mMeshName, q.w * 100.0f, q.x * 100.0f, q.y * 100.0f, q.z * 100.0f); of != mTurnOf) {
             mTurnOf = of;
-            mPictureTurn = pictureTurn(*mMesh, q);
+            if (mSurfaces.empty()) mSurfaces = surfacesOf(*mMesh);
+            mPictureTurn = pictureTurn(mSurfaces, q);
         }
     }
     matter::set(*mMatter->get(), "mosaic", Ogre::Vector4(static_cast<float>(mColumns), static_cast<float>(mRows), pick("picture_place"), static_cast<float>(mPictureTurn)));
 
     // Ce que les copies peuvent atteindre, pour ne pas les croire hors du champ.
-    const float reach = 0.87f + valueOf(*this, "length") / size + (v("burst") * 1.4f + (std::max(width, height) * (1.0f + v("sound") + v("wave") + v("noise"))) * size) / size
-        + (v("sound") + v("wave") + v("noise")) * 0.1f;
+    // Une copie va jusqu'à 1,6 fois sa taille (`variety`) et peut pousser depuis son pied.
+    const float moves = v("sound") + v("wave") + v("noise");
+    const float reach = mFarthest + 1.4f * v("burst") / size + 2.0f * std::max(width, height) * (1.0f + moves) + 0.1f * moves;
     for (auto* one : {mBody.get(), mFront.get()}) one->setBounds(Ogre::AxisAlignedBox(-reach, -reach, -reach, reach, reach, reach));
     mBody->setCastShadows(mSpec.getParam("shadow")->boolVal);
     if (mMatter->get()->getNumTechniques() > 1)

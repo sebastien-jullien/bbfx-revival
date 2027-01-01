@@ -1,4 +1,5 @@
 #include "AssistantHooks.h"
+#include "MarkdownRenderer.h"
 #include "SettingsManager.h"
 #include "StudioApp.h"
 #include "assistant/Assistant.h"
@@ -90,15 +91,28 @@ void installAssistantHooks(sol::table& dbg, StudioApp* app) {
     to["check"] = [app](const std::string& provider, sol::optional<sol::table> with) {
         AssistantChoice choice;
         std::string address;
+        std::optional<std::string> key;
         if (with) {
+            if (const auto given = with->get<sol::optional<std::string>>("key")) key = *given;
             choice.program = with->get_or("program", std::string());
             choice.model = with->get_or("model", std::string());
             choice.effort = with->get_or("effort", std::string());
             address = with->get_or("address", std::string());
         }
-        app->getAssistant().check(provider, choice, address);
+        app->getAssistant().check(provider, choice, address, key);
     };
+    to["find"] = [](const std::string& provider) { return assistant::findProgram(provider, {}).string(); };      // cherche, ne lance rien
     to["forget_check"] = [app] { app->getAssistant().forgetCheck(); };
+    // Ce que la mise en forme fait d'une ligne : « texte », « texte<adresse> » ou « _texte_ » pour chaque bout ; puis les cases d'un tableau.
+    to["pieces"] = [](const std::string& line) {
+        std::vector<std::string> out;
+        for (const auto& one : MarkdownRenderer::pieces(line)) {
+            const std::string text = one.italic ? "_" + one.text + "_" : one.text;
+            out.push_back(one.url.empty() ? text : text + "<" + one.url + ">");
+        }
+        return sol::as_table(out);
+    };
+    to["cells"] = [](const std::string& line) { return sol::as_table(MarkdownRenderer::cellsOf(line)); };
     to["show"] = [app](bool on) { app->showAssistant(on); };
     to["is_shown"] = [app] { return app->isAssistantShown(); };
     to["show_list"] = [app](bool on) { app->getAssistantPanel().showList(on); };

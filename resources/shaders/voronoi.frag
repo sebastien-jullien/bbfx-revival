@@ -1,5 +1,6 @@
 #version 330 core
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform float scale; // def 3.0
 uniform float speed; // def 1.5
 uniform float edge_width; // def 0.05
@@ -18,7 +19,7 @@ void main() {
     for (int x = -1; x <= 1; x++) {
         vec2 neighbor = vec2(float(x), float(y));
         vec2 point = hash2(ip + neighbor);
-        point = 0.5 + 0.5 * sin(time * speed + 6.2831 * point);
+        point = 0.5 + 0.5 * sin(time_speed + 6.2831 * point);
         float d = length(neighbor + point - fp);
         minDist = min(minDist, d);
     }

@@ -1,7 +1,12 @@
 #include "FileDialogs.h"
 #include "../core/Language.h"
 
+#include <algorithm>
+#include <cctype>
 #include <cstring>
+#include <sstream>
+
+#include <SDL3/SDL.h>
 
 #ifdef _WIN32
 #  ifndef NOMINMAX
@@ -11,7 +16,6 @@
 #  include <commdlg.h>
 #else
 #  include "../core/UserPaths.h"
-#  include <SDL3/SDL.h>
 #  include <atomic>
 #  include <filesystem>
 #  include <iostream>
@@ -19,6 +23,19 @@
 #endif
 
 namespace bbfx {
+
+std::string namedAs(const std::string& path, const std::string& masks) {
+    const auto dot = path.find_last_of('.'), folder = path.find_last_of("/\\");
+    const auto lower = [](std::string text) {
+        std::ranges::transform(text, text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return text;
+    };
+    const std::string end = dot == std::string::npos || (folder != std::string::npos && dot < folder) ? "" : lower(path.substr(dot + 1));
+    std::string first;
+    for (std::istringstream list(masks); std::getline(list, first, ';');) if (!end.empty() && lower(first) == end) return path;
+    first = masks.substr(0, masks.find(';'));
+    return path.empty() || first.empty() || first == "*" ? path : path + "." + first;
+}
 
 #ifdef _WIN32
 namespace {
@@ -34,14 +51,20 @@ std::string shownFilter(const char* pairs) {
     }
     return out + '\0';
 }
+
+/// La fenêtre qui attend la réponse : celle des fichiers reste devant et la bloque.
+HWND ownerOf(SDL_Window* window) {
+    void* own = window ? SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr) : nullptr;
+    return own ? static_cast<HWND>(own) : GetActiveWindow();
+}
 } // namespace
 
-std::string openFileDialog(SDL_Window*, const char* filter, const char* title) {
+std::string openFileDialog(SDL_Window* owner, const char* filter, const char* title) {
     char filename[MAX_PATH] = {};
     const std::string filters = shownFilter(filter);
     OPENFILENAMEA ofn = {};
     ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = nullptr; // modal to desktop
+    ofn.hwndOwner = ownerOf(owner);
     ofn.lpstrFilter = filters.c_str();
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
@@ -51,13 +74,13 @@ std::string openFileDialog(SDL_Window*, const char* filter, const char* title) {
     return {};
 }
 
-std::string saveFileDialog(SDL_Window*, const char* filter, const char* title, const char* defaultName) {
+std::string saveFileDialog(SDL_Window* owner, const char* filter, const char* title, const char* defaultName) {
     char filename[MAX_PATH] = {};
     if (defaultName) std::strncpy(filename, defaultName, MAX_PATH - 1);
     const std::string filters = shownFilter(filter);
     OPENFILENAMEA ofn = {};
     ofn.lStructSize = sizeof(ofn);
-    ofn.hwndOwner = nullptr;
+    ofn.hwndOwner = ownerOf(owner);
     ofn.lpstrFilter = filters.c_str();
     ofn.lpstrFile = filename;
     ofn.nMaxFile = MAX_PATH;
@@ -67,7 +90,10 @@ std::string saveFileDialog(SDL_Window*, const char* filter, const char* title, c
     ofn.lpstrDefExt = extension.size() > 2 ? extension.c_str() + 2 : nullptr;
     ofn.Flags = OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR;
     if (GetSaveFileNameA(&ofn)) return std::string(filename);
-    return {};
+    // Un nom proposé que Windows refuse ne doit pas empêcher la fenêtre de s'ouvrir.
+    if (CommDlgExtendedError() == 0) return {};
+    filename[0] = 0;
+    return GetSaveFileNameA(&ofn) ? std::string(filename) : std::string();
 }
 #else
 namespace {
@@ -89,18 +115,19 @@ void SDLCALL noted(void* user, const char* const* files, int) {
 struct Filters {
     std::vector<std::string> texts;
     std::vector<SDL_DialogFileFilter> list;
-    std::string extension;          ///< la première, avec son point
+    std::string masks;              ///< toutes les extensions proposées, « a;b », sans « * »
 
     explicit Filters(const char* pairs) {
         for (const char* at = pairs; at && *at;) {
             const std::string name = at;
             at += name.size() + 1;
-            std::string masks = at;
-            at += masks.size() + 1;
-            for (std::size_t star; (star = masks.find("*.")) != std::string::npos;) masks.erase(star, 2);
-            if (extension.empty() && masks != "*") extension = "." + masks.substr(0, masks.find(';'));
+            std::string mine = at;
+            at += mine.size() + 1;
+            for (std::size_t star; (star = mine.find("*.")) != std::string::npos;) mine.erase(star, 2);
+            const bool all = mine.find('*') != std::string::npos;
+            if (!all) masks += (masks.empty() ? "" : ";") + mine;
             texts.push_back(tr(name));
-            texts.push_back(masks.find('*') == std::string::npos ? masks : "*");
+            texts.push_back(all ? "*" : mine);
         }
         for (std::size_t i = 0; i + 1 < texts.size(); i += 2) list.push_back({texts[i].c_str(), texts[i + 1].c_str()});
     }
@@ -159,11 +186,10 @@ std::string saveFileDialog(SDL_Window* owner, const char* filter, const char* ti
     std::string proposed = defaultName ? defaultName : "";
     for (;;) {
         auto path = ask(SDL_FILEDIALOG_SAVEFILE, owner, filters, title, proposed);
-        if (path.empty() || path.find('.', path.find_last_of('/') + 1) != std::string::npos) return path;
         // Extension ajoutée d'office : celle du filtre. Le bureau n'a pas pu voir que ce fichier-là existe.
-        path += filters.extension;
-        if (!std::filesystem::exists(path) || mayReplace(owner, path)) return path;
-        proposed = path;
+        const auto full = namedAs(path, filters.masks);
+        if (full == path || !std::filesystem::exists(full) || mayReplace(owner, full)) return full;
+        proposed = full;
     }
 }
 #endif

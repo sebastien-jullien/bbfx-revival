@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../core/NodeSettings.h"
+#include "../../core/Pace.h"
 #include "../render/Drawable.h"
 #include "../render/Shapes.h"
 #include "../../core/Gl.h"
@@ -27,7 +28,13 @@ public:
     GpuParticleNode(const std::string& name, Ogre::SceneManager* scene);
     ~GpuParticleNode() override;
     void update() override;
-    void restartAt(double) override { mFresh = true; mLastBlow = 0.0f; }
+    void restartAt(double) override {
+        mFresh = true;
+        mLastBlow = mPushed = 0.0f;
+        mReading = false;       // les places relevées sont celles d'avant
+        mLeaders.clear();
+        mFlowing.restart();
+    }
     void cleanup() override;
     void setEnabled(bool en) override;
     void setUserVisible(bool v) override;
@@ -78,6 +85,8 @@ private:
     bool mFresh = true;                     // rien n'est encore placé
     bool mOnCard = true;
     float mLastBlow = 0.0f;
+    float mPushed = 0.0f;                   // part de la montée en cours déjà donnée
+    Pace mFlowing;                          // le courant
     gl::Program mProgram{"particles_step.frag"};
     GLuint mFramebuffer = 0, mReader = 0;
     int mFollowed = 0;

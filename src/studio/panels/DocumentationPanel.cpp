@@ -9,6 +9,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cctype>
 #include <fstream>
 #include <utility>
@@ -59,6 +60,10 @@ bool DocumentationPanel::read(const std::string& page, const std::string& sectio
             mParts.push_back({line.substr(marks + 1), {}});
         mParts.back().text += line + '\n';
     }
+    if (!mWanted.empty() && std::none_of(mParts.begin(), mParts.end(), [this](const auto& part) { return anchorOf(part.title) == mWanted; })) {
+        mWanted.clear();        // cette partie n'existe pas : le haut de la page
+        mTop = true;
+    }
     return true;
 }
 
@@ -66,6 +71,7 @@ bool DocumentationPanel::show(const std::string& page, const std::string& sectio
     const auto before = mPage;
     if (!read(page, section)) return false;
     if (!before.empty() && before != mPage) mBefore.push_back(before);
+    mSearch[0] = 0;             // la page prend la place des résultats
     return true;
 }
 
@@ -102,7 +108,6 @@ void DocumentationPanel::render(bool* open) {
     ImGui::SameLine();
     if (ImGui::Button(trLabel("Contents"))) {
         show("index");
-        mSearch[0] = 0;
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1.0f);
@@ -117,7 +122,6 @@ void DocumentationPanel::render(bool* open) {
             MarkdownRenderer::draw(mFound.empty() ? tr("Nothing found. The documentation is written in French.") : mFound, [this](const std::string& link) {
                 const auto mark = link.find('#');
                 show(link.substr(0, mark), mark == std::string::npos ? std::string() : link.substr(mark + 1));
-                mSearch[0] = 0;
             });
         } else {
             if (std::exchange(mTop, false)) ImGui::SetScrollY(0.0f);

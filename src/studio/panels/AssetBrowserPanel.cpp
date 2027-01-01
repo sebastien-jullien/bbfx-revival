@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cstring>
 #include <map>
+#include <utility>
 
 namespace bbfx {
 
@@ -57,9 +58,9 @@ void AssetBrowserPanel::loadFavorites() {
 }
 
 void AssetBrowserPanel::saveFavorites() {
-    std::ofstream f(mFavoritesPath);
-    if (!f.is_open()) return;
-    for (auto& key : mFavorites) f << key << "\n";
+    std::string all;
+    for (const auto& key : mFavorites) all += key + "\n";
+    UserPaths::writeWhole(mFavoritesPath, all);
 }
 
 // ── Asset discovery ──────────────────────────────────────────────────────
@@ -214,7 +215,7 @@ void AssetBrowserPanel::applyFilters() {
         // Search filter (name, description, tags)
         if (!search.empty()) {
             const auto& language = Language::instance();
-            const bool match = containsText(language.searchable({a.name, a.description, a.type}), search)
+            const bool match = containsText(language.searchable({a.name, a.label(), a.description, a.type}), search)
                 || std::any_of(a.tags.begin(), a.tags.end(), [&](const std::string& tag) { return containsText(language.searchable({tag}), search); });
             if (!match) continue;
         }
@@ -248,6 +249,8 @@ void AssetBrowserPanel::applyFilters() {
 // ── Main render ──────────────────────────────────────────────────────────
 
 void AssetBrowserPanel::render() {
+    // Un plugin, un preset ou une matière ajoutés ou retirés : la liste suit.
+    if (const int version = ResourceEnumerator::version(); std::exchange(mSeenVersion, version) != version) mNeedsRefresh = true;
     if (mNeedsRefresh) refreshAssets();
     else if (mNeedsFilter) applyFilters();
     mNeedsFilter = false;
@@ -258,8 +261,7 @@ void AssetBrowserPanel::render() {
         return;
     }
 
-    // Layout: sidebar left (200px) + main area right
-    float sidebarWidth = 200.0f;
+    const float sidebarWidth = ImGui::GetFontSize() * 14.0f;        // la colonne suit la taille du texte
 
     // Sidebar
     ImGui::BeginChild("##ABSidebar", {sidebarWidth, 0}, ImGuiChildFlags_Borders);
@@ -349,11 +351,10 @@ void AssetBrowserPanel::renderSidebar() {
 // MaterialBridgeNode resolving the texture via `bbfx::AssetManifest::resolveAndLoad`.
 void AssetBrowserPanel::renderHeritageSection() {
     auto& mf = AssetManifest::instance();
-    size_t total = mf.entryCount();
 
     // Le catalogue nomme aussi des images à télécharger : seules celles qui sont là se posent.
-    if (total != mHeritageGrouped || mHeritageGroupedBy != mHeritageCategoryFilter) {
-        mHeritageGrouped = total;
+    if (mf.getChanges() != mHeritageGrouped || mHeritageGroupedBy != mHeritageCategoryFilter) {
+        mHeritageGrouped = mf.getChanges();
         mHeritageGroupedBy = mHeritageCategoryFilter;
         mHeritageGroups.clear();
         mHeritageHere = 0;
@@ -381,10 +382,10 @@ void AssetBrowserPanel::renderHeritageSection() {
     // Filter combo
     static const char* kCats[] = {"all", "organic", "cosmic", "geometric", "mask", "gray_pair", "video"};
     assistant::nameItem("##heritage_cat", {mHeritageCategoryFilter});
-    if (ImGui::BeginCombo("##heritage_cat", mHeritageCategoryFilter)) {
+    if (ImGui::BeginCombo("##heritage_cat", tr(mHeritageCategoryFilter))) {
         for (auto* c : kCats) {
             bool sel = std::strcmp(c, mHeritageCategoryFilter) == 0;
-            if (ImGui::Selectable(c, sel)) {
+            if (ImGui::Selectable(trLabel(c), sel)) {
                 std::strncpy(mHeritageCategoryFilter, c, sizeof(mHeritageCategoryFilter) - 1);
                 mHeritageCategoryFilter[sizeof(mHeritageCategoryFilter) - 1] = '\0';
             }
@@ -395,7 +396,7 @@ void AssetBrowserPanel::renderHeritageSection() {
     size_t rendered = 0;
     for (const auto& [cat, names] : mHeritageGroups) {
         char treeLabel[128];
-        std::snprintf(treeLabel, sizeof(treeLabel), "%s (%zu)", cat.c_str(), names.size());
+        std::snprintf(treeLabel, sizeof(treeLabel), "%s (%zu)###%s", tr(cat.c_str()), names.size(), cat.c_str());
         if (ImGui::TreeNode(treeLabel)) {
             for (const auto& name : names) {
                 const auto found = mf.getEntries().find(name);
@@ -428,8 +429,7 @@ void AssetBrowserPanel::renderHeritageSection() {
                                             (double)e->size_bytes / 1024.0);
                     }
                     if (mThumbCache && !e->filename.empty()) {
-                        // Best-effort thumbnail — skip silently if not yet loaded.
-                        std::string fn = mf.resolveAndLoad(e->name);
+                        const std::string fn = mf.resolve(e->name);
                         if (!fn.empty()) {
                             ImTextureID tid = mThumbCache->getThumbnail(fn);
                             if (tid) {
@@ -596,6 +596,7 @@ void AssetBrowserPanel::renderList() {
                       tr(a->type.c_str()), a->label().c_str(), tr(a->description.c_str()),
                       fav ? " *" : "");
 
+        ImGui::PushID(a->name.c_str());          // deux vidéos du même nom dans deux dossiers restent distinctes
         ImGui::Selectable(rowText, false, ImGuiSelectableFlags_AllowDoubleClick);
 
         // Double-click → create node
@@ -614,6 +615,7 @@ void AssetBrowserPanel::renderList() {
             renderContextMenu(*a);
             ImGui::EndPopup();
         }
+        ImGui::PopID();
     });
 
     ImGui::EndChild();
@@ -676,7 +678,7 @@ void AssetBrowserPanel::beginDragDrop(const AssetInfo& a) {
         if (a.type == "Effect")   payloadType = "COMPOSITOR_NAME";
         if (a.type == "Template") payloadType = "TEMPLATE_NAME";
         ImGui::SetDragDropPayload(payloadType, a.name.c_str(), a.name.size() + 1);
-        ImGui::Text("%s: %s", a.type.c_str(), a.name.c_str());
+        ImGui::Text("%s: %s", tr(a.type.c_str()), a.label().c_str());
         ImGui::EndDragDropSource();
     }
 }

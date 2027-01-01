@@ -74,7 +74,16 @@ guide/midi | Aller plus loin avec le panneau Liaisons | vu | panneau et cases
 guide/osc | * | essais livrés | `controllers`, par le réseau local de l'ordinateur
 guide/manettes | * | non vérifié | aucune manette réelle : manette simulée ; ni vibration, ni lumière, ni gyroscope
 guide/manettes | Jouer tout de suite | comparé | tableau relu contre les fichiers de `resources/mappings`
+guide/regie-lumiere | * | rejoué | le petit concert et des projets neufs, envoi vers un faux boîtier à 127.0.0.3
+guide/regie-lumiere | La limite d'éclats | exécuté | 8 éclats demandés par seconde, 3,4 reçus ; deux groupes qui alternent : aucun frein
+guide/regie-lumiere | Jouer en Performance | non vérifié | le clic droit sur une vignette ou un pad : lu dans le code et couvert par l'essai `ui`
+guide/regie-lumiere | Avec plusieurs ordinateurs | lu | `SharedShow.cpp` ; couvert par l'essai de liaison, non rejoué ici
 guide/dmx | * | non vérifié | aucun boîtier : canaux envoyés et reçus sur le même ordinateur
+guide/dmx | * | rejoué | accord, noir, coupure, fermeture, réouverture, recherche et consoles, à 127.0.0.1 et 127.0.0.3
+guide/dmx | Quand rien ne s'allume | lu | conseils de réseau : aucun vrai boîtier
+guide/panneaux-elidy | * | comparé | la notice publiée, V3.1 ; canaux relus un par un dans ce que reçoit le faux boîtier
+guide/panneaux-elidy | * | non vérifié | aucun panneau, aucune alimentation PSX9
+guide/fiches-appareils | * | rejoué | GDTF, QLC+, Open Fixture Library, fiches de la page, installation MVR de dix appareils
 guide/plugins | * | essais livrés | `plugins`
 guide/plugins | Installer | exécuté | un `.zip` installé, listé puis retiré par les options de lancement
 guide/plugins | Installer | non vérifié | le Community Browser en ligne : vu sans connexion
@@ -98,6 +107,8 @@ reference/noeuds-logique | * | comparé | entrées, sorties, valeurs, plages et 
 reference/noeuds-temps | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
 reference/noeuds-entrees | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
 reference/noeuds-envois | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-lumiere | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
+reference/noeuds-lumiere | * | essais livrés | `fixture`, `layers`, `dmx` et `tape` : ce que fait chaque nœud, image et canaux
 reference/noeuds-sorties | * | comparé | entrées, sorties, valeurs, plages et choix sortis du programme ; rôles relus dans le code
 reference/noeuds-envois | * | lu | les envois Spout, NDI et de texture ne sont pas inclus : seul leur message a été vu
 reference/galerie | * | comparé | noms, familles, réglages et sections lus dans le code de chaque contenu
@@ -122,6 +133,11 @@ reference/reglages-fichiers | * | vu | fenêtre Settings
 reference/reglages-fichiers | Où sont mes fichiers | rejoué | dossiers de la page « Installer »
 reference/format-projet | * | exécuté | le projet écrit à la main s'ouvre, par `exemples.lua`
 reference/format-projet | Un projet d'une version plus ancienne | essais livrés | `projects`, et `repaired` pour les dix anciens exemples
+reference/format-fiche | * | comparé | clés, bornes, mots et messages relus un par un dans la lecture des fiches (`FixtureProfile.cpp`)
+reference/format-fiche | Une fiche complète | exécuté | les deux fiches de la page lues par le programme (`exemples.lua`)
+reference/format-fiche | Les canaux | essais livrés | `library` : canaux fins, cellules, plages, alimentation commune (LUM-201, 221, 1040, 1043)
+reference/format-fiche | Contrôler une fiche | essais livrés | `library` : chaque faute donne une phrase et sa place (LUM-222)
+reference/format-fiche | Quelle fiche est prise | essais livrés | `library` : la tienne, puis celle de BBFx si elle est abîmée (LUM-1051)
 reference/osc | * | pas à pas | adresses reçues et envoyées sur le même ordinateur
 reference/ligne-de-commande | * | exécuté | chaque option lancée, sauf `--build` et `--export-plugin` ; `--render` avec `--size`, `--fps`, `--seconds`, `--bars`, `--section` et `--loop`, durées mesurées
 reference/ligne-de-commande | Le raccourci bbfx-studio | lu | `bbfx-studio.ps1` ; il ne lance pas la copie d'essai
@@ -158,6 +174,7 @@ guide/assistant | Lui parler | gestes | `ui` : question tapée, lien suivi, avec
 guide/assistant | Lui parler | essais livrés | `answers` : contexte joint, attente d'une seconde question, arrêt (ANS-011, 012, 020)
 guide/assistant | Revenir en arrière | essais livrés | `answers` : une réponse, une ligne d'historique ; les gestes de l'utilisateur restent (ANS-030 à 032)
 guide/assistant | Quand il demande ton accord | essais livrés | `assistant` : chaque carte du tableau, acceptée, refusée ou laissée passer (AST-144 à 149, AST-160 à 186)
+guide/assistant | Avec la lumière de scène | essais livrés | `tools` : chercher, poser, viser, adresses, motif, image, état et pupitre ; l'envoi, les boîtiers et la limite d'éclats hors de sa portée (LUM-700 à 799)
 guide/assistant | Ce qui sort de ton ordinateur | essais livrés | `answers` : outils du programme coupés, clés retirées de son environnement (ANS-201 à 204, ANS-212)
 guide/assistant | Les conversations | essais livrés | `answers` : reprise après une fermeture, renommer, épingler, enregistrer, supprimer (ANS-070 à 079)
 guide/assistant | Les limites | essais livrés | `answers` : durée, nombre d'outils, passage à l'autre programme (ANS-050, 051, 090, 091)
@@ -187,3 +204,12 @@ guide/camera-direct | * | essais livrés | `camera`, avec une caméra d'essai
 guide/camera-direct | Allumer la caméra | non vérifié | aucune vraie caméra n'a été allumée
 guide/volumes | * | essais livrés | `volumes`
 guide/volumes | Préparer ton propre support | essais livrés | `volumes` : un fichier de l'utilisateur prend la place du support
+
+guide/lumiere-scene | * | rejoué | chaque section, en français, dans le programme (`relecture_neuf.lua`)
+guide/lumiere-scene | Ajouter depuis la bibliothèque | gestes | six lyres posées par de vrais clics
+guide/lumiere-scene | Garder un état lumineux | gestes | deux états enregistrés et rappelés par de vrais clics ; le menu du clic droit est lu dans le code
+guide/lumiere-scene | Les sortes d'appareils | vu | chaque sorte photographiée allumée, et sa description relue sur l'image
+guide/lumiere-scene | Pour aller plus loin | comparé | des liens
+guide/lumieres | Choisir sa lumière | exécuté | les trois nœuds côte à côte, dans le rendu des nouveaux projets et dans l'ancien
+annexes/depannage | La lumière de scène | exécuté | pannes provoquées et mesurées : intensité à 0, rendu d'avant, matière sans lumière, vitesse des moteurs, stroboscope, modèle inconnu, plus de 500 appareils
+annexes/glossaire | * | comparé | les mots de la lumière, avec ceux du programme

@@ -1,16 +1,18 @@
 #include "FullscreenOverlayNode.h"
 #include "../../fx/Picture.h"
 #include "../../core/Meter.h"
-#include "MaterialOpacity.h"
-#include "../../core/NodeSettings.h"
+#include "../render/Drawable.h"
 #include "../../core/Animator.h"
+#include "../../core/Language.h"
+#include "../../core/NodeSettings.h"
+#include "../../core/Preload.h"
 #include <OgreCamera.h>
 #include <OgreMaterialManager.h>
 #include <OgreTechnique.h>
 #include <OgrePass.h>
-#include <OgreRoot.h>
+#include <algorithm>
 #include <cmath>
-#include <iostream>
+#include <utility>
 
 namespace bbfx {
 
@@ -18,11 +20,21 @@ int FullscreenOverlayNode::sCounter = 0;
 
 namespace {
 
+/// Une image tenue devant l'œil se place devant chaque vue. Celle d'une lampe n'est pas un œil : l'image y mettrait à
+/// l'ombre tout ce que la lampe éclaire.
+class ScreenPicture : public Ogre::Rectangle2D {
+public:
+    ScreenPicture() : Ogre::Rectangle2D(true) {}
+    void _updateRenderQueue(Ogre::RenderQueue* queue) override {
+        if (!Drawable::sCastersOnly) Ogre::Rectangle2D::_updateRenderQueue(queue);
+    }
+};
+
 /// Un rectangle tenu devant l'œil à une distance donnée, aux bonnes dimensions pour la vue qui le
 /// dessine : il suit la caméra à l'image près, mouvement et focale compris.
-class LockedPicture : public Ogre::Rectangle2D {
+class LockedPicture : public ScreenPicture {
 public:
-    LockedPicture() : Ogre::Rectangle2D(true) { setUseIdentityProjection(false); }
+    LockedPicture() { setUseIdentityProjection(false); }
     void place(float distance, float size) { mDistance = distance; mSize = size; }
     void _notifyCurrentCamera(Ogre::Camera* camera) override {
         Ogre::Rectangle2D::_notifyCurrentCamera(camera);
@@ -88,12 +100,12 @@ FullscreenOverlayNode::~FullscreenOverlayNode() {
 
 void FullscreenOverlayNode::setEnabled(bool en) {
     AnimationNode::setEnabled(en);
-    if (mScreenQuad)   mScreenQuad->setVisible(en && mUserVisible);
+    if (mScreenQuad && !en) mScreenQuad->setVisible(false);         // rallumé, update() le remontre s'il a de quoi
 }
 
 void FullscreenOverlayNode::setUserVisible(bool v) {
     AnimationNode::setUserVisible(v);
-    if (mScreenQuad)   mScreenQuad->setVisible(v && mEnabled);
+    if (mScreenQuad && !v) mScreenQuad->setVisible(false);
 }
 
 void FullscreenOverlayNode::update() {
@@ -106,17 +118,18 @@ void FullscreenOverlayNode::update() {
     //   2) ParamSpec `material` STRING (default "BaseWhite")
     // The Pattern 3 consumer probes well-known producer mirror names and
     // auto-wraps a texture name into a single-TUS material if needed.
-    bool requestedLive = false;
-    std::string requestedMat = resolveMaterialFromSource(requestedLive);
-    if (requestedMat.empty()) {
-        auto* matParam = mSpec.getParam("material");
-        requestedMat = (matParam && !matParam->stringVal.empty())
-                     ? matParam->stringVal : std::string("BaseWhite");
-        requestedLive = false;
-    }
-    if (requestedMat != mCurrentMaterialName || !mClonedMaterial) {
-        applyMaterial(requestedMat, requestedLive);
-    }
+    bool live = false, linked = false;
+    std::string wanted = resolveMaterialFromSource(live, linked);
+    const auto& own = mSpec.getParam("material")->stringVal;
+    // Une source reliée qui n'a rien à montrer ne montre rien : le blanc d'office ne prend pas sa place.
+    const bool nothing = wanted.empty() && linked && (own.empty() || own == "BaseWhite");
+    if (wanted.empty()) wanted = own.empty() ? "BaseWhite" : own;
+    const auto base = Ogre::MaterialManager::getSingleton().getByName(wanted);
+    // Jusqu'à ce que la nouvelle matière soit prête, l'ancienne reste.
+    if (!nothing && base && (wanted != mCurrentMaterialName || !mClonedMaterial || base->getHandle() != mSourceHandle) && Preload::instance().ready(wanted))
+        applyMaterial(base, live || isMovingMixture(base));         // aussi quand un MaterialBridge l'a posée
+    const bool missing = !nothing && !base;
+    setErrorText(missing ? trWith("Material not found: {}", wanted) : "");
 
     // Apply alpha each frame via the clone — I-1740
     float alpha = 1.0f;
@@ -126,18 +139,15 @@ void FullscreenOverlayNode::update() {
     if (const bool open = mOwnsClone && linkedSeeThrough(*this, "material_source"); mClonedMaterial && open != mOpenGround) {
         setOpenGround(*mClonedMaterial, open);
         mOpenGround = open;
-        mPrevAlpha = -1.0f;
+        mFade.forget();
     }
-    if (mClonedMaterial && alpha != mPrevAlpha) {
-        setUnlitOpacity(*mClonedMaterial, alpha);
-        mPrevAlpha = alpha;
-    }
+    if (mClonedMaterial) mFade.put(*mClonedMaterial, alpha);
 
     // Visible port (DAG): combine with mEnabled / mUserVisible — I-1740
     bool visiblePortOk = true;
     auto itVis = in.find("visible");
-    if (itVis != in.end()) visiblePortOk = (itVis->second->getValue() > 0.5f);
-    bool finalVisible = mEnabled && mUserVisible && visiblePortOk;
+    if (itVis != in.end()) visiblePortOk = (itVis->second->getValue() >= 0.5f);
+    const bool finalVisible = mEnabled && mUserVisible && visiblePortOk && !nothing && !missing && mClonedMaterial;
     const bool locked = mSpec.getParam("mode")->stringVal == "camera_locked";
     if (!mScreenQuad || locked != mLocked) rebuildScreenQuad();
     if (!mScreenQuad) return;
@@ -160,6 +170,7 @@ void FullscreenOverlayNode::cleanup() {
         mClonedMaterialName.clear();
         mOwnsClone = false;
     }
+    for (const auto& name : std::exchange(mWraps, {})) Ogre::MaterialManager::getSingleton().remove(name, Ogre::RGN_DEFAULT);
 }
 
 void FullscreenOverlayNode::rebuildScreenQuad() {
@@ -169,27 +180,17 @@ void FullscreenOverlayNode::rebuildScreenQuad() {
     const std::string uid = "fso_quad_" + std::to_string(sCounter) + "_" + getName();
 
     mLocked = mSpec.getParam("mode")->stringVal == "camera_locked";
-    mScreenQuad = mLocked ? new LockedPicture() : new Ogre::Rectangle2D(true);
+    mScreenQuad = mLocked ? new LockedPicture() : new ScreenPicture();
     mScreenQuad->setCorners(-1.0f, 1.0f, 1.0f, -1.0f); // NDC fullscreen
     mScreenQuad->setBoundingBox(Ogre::AxisAlignedBox::BOX_INFINITE);
     mScreenQuad->setRenderQueueGroup(static_cast<Ogre::uint8>(mLocked ? Ogre::RENDER_QUEUE_MAIN : Ogre::RENDER_QUEUE_OVERLAY));
 
-    if (mClonedMaterial) {
-        mScreenQuad->setMaterial(mClonedMaterial);
-    } else {
-        auto* matParam = mSpec.getParam("material");
-        const std::string& matName = (matParam && !matParam->stringVal.empty())
-                                   ? matParam->stringVal : std::string("BaseWhite");
-        auto matPtr = Ogre::MaterialManager::getSingleton().getByName(matName);
-        if (matPtr) mScreenQuad->setMaterial(matPtr);
-        mCurrentMaterialName = matName;
-    }
+    if (mClonedMaterial) mScreenQuad->setMaterial(mClonedMaterial);
 
     mScreenQuadNode = mScene->getRootSceneNode()->createChildSceneNode(uid + "_node");
     Meter::own(*mScreenQuadNode, *this);
     mScreenQuadNode->attachObject(mScreenQuad);
-
-    mScreenQuad->setVisible(mEnabled && mUserVisible);
+    mScreenQuad->setVisible(false);         // update() le montre, s'il a une matière
 }
 
 void FullscreenOverlayNode::destroyScreenQuad() {
@@ -207,7 +208,7 @@ void FullscreenOverlayNode::destroyScreenQuad() {
     }
 }
 
-std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
+std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive, bool& linked) {
     // v3.5.2 Sprint S8 Lot AC — Pattern 3 (entity-link consumer pulling a
     // ParamSpec mirror). Probe upstream nodes on the `material_source` port
     // for well-known producer mirrors. If the value resolves to a texture
@@ -217,7 +218,7 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
     // mutates per-frame (TUS texture name swaps, scrolls, …) — only the
     // `material_out` mirror is treated as live. The auto-wrap path stays
     // clone-able (the wrap material is static once created).
-    outLive = false;
+    outLive = linked = false;
     auto* animator = Animator::instance();
     if (!animator) return std::string();
 
@@ -226,14 +227,16 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
     if (it == inputs.end()) return std::string();
 
     for (const auto* output : animator->getSourcePorts(it->second)) {
+        linked = true;
+        if (!output->getNode()->isEnabled()) continue;          // éteint, il retire son effet
         auto* spec = output->getNode()->getParamSpec();
         if (!spec) continue;
-        // Live producers expose `material_out` (Pattern 2). Their material
-        // mutates each frame and MUST be bound directly, not cloned.
         if (auto* p = spec->getParam("material_out"); p && !p->stringVal.empty()) {
             auto& mm = Ogre::MaterialManager::getSingleton();
-            if (mm.getByName(p->stringVal).get()) {
-                outLive = true;
+            if (const auto made = mm.getByName(p->stringVal)) {
+                // Un mélange fait bouger ses couches : il se montre tel quel. Une seule couche garde sa texture : le
+                // nœud en prend une copie, et son opacité reste à lui.
+                outLive = made->getTechnique(0)->getPass(0)->getNumTextureUnitStates() > 1;
                 return p->stringVal;
             }
             // material_out points to a not-yet-created material → fall through to
@@ -251,6 +254,7 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
                 auto* pass = wrapped->getTechnique(0)->getPass(0);
                 pass->createTextureUnitState(v);
                 pass->setLightingEnabled(false);
+                mWraps.push_back(matName);
             }
             return matName;
         }
@@ -258,9 +262,7 @@ std::string FullscreenOverlayNode::resolveMaterialFromSource(bool& outLive) {
     return std::string();
 }
 
-void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
-    if (name == mCurrentMaterialName && mClonedMaterial) return;
-
+void FullscreenOverlayNode::applyMaterial(const Ogre::MaterialPtr& base, bool live) {
     // Drop previous clone if WE owned it. Live aliases must not be removed —
     // they belong to the upstream producer.
     if (mClonedMaterial) {
@@ -272,17 +274,8 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
         mOwnsClone = false;
     }
 
-    if (name.empty()) {
-        mCurrentMaterialName = name;
-        return;
-    }
-
-    auto base = Ogre::MaterialManager::getSingleton().getByName(name);
-    if (!base) {
-        mCurrentMaterialName = name; // accept reference even if not loaded yet
-        return;
-    }
-
+    mCurrentMaterialName = base->getName();
+    mSourceHandle = base->getHandle();
     if (live) {
         // v3.5.2 Lot AU.25 — Producer-owned, mutating material (TextureBlend,
         // TheoraClip, VideoCrossfade, …). Bind the live pointer DIRECTLY so
@@ -296,9 +289,6 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
         // place — acceptable because an FX producer expects an overlay-style
         // consumer (single sink) and the alpha is the overlay's prerogative.
         mClonedMaterial = base;
-        mClonedMaterialName.clear();        // no clone of our own
-        mOwnsClone = false;
-        mCurrentMaterialName = name;
     } else {
         mClonedMaterialName = "FullscreenOverlay/" + std::to_string(sCounter) + "/"
                             + getName() + "_mat";
@@ -306,7 +296,6 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
         // folders, and its pictures would not load.
         mClonedMaterial = copyMaterial(base, mClonedMaterialName);
         mOwnsClone = true;
-        mCurrentMaterialName = name;
     }
 
     // A fullscreen overlay is rendered in screen space — there is no lighting there.
@@ -324,7 +313,7 @@ void FullscreenOverlayNode::applyMaterial(const std::string& name, bool live) {
     // A brand-new clone hasn't had the alpha/scene-blend setup applied yet — force the
     // alpha pass to re-run next update() (otherwise a clone that arrives while alpha is
     // unchanged stays fully opaque, with the source material's default scene_blend).
-    mPrevAlpha = -1.0f;
+    mFade.forget();
     mOpenGround = false;
 }
 

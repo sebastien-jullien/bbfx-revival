@@ -40,7 +40,7 @@ void main() {
     vec3 added = vec3(0.0);
 
     // Mist: more of it with distance, and in patches along the ground.
-    float mist = uAir.w * max(far - uAirMore.x, 0.0);
+    float mist = mistBefore(far);
     if (uGround.x > 0.0) {
         float reach = min(far, 600.0), sum = 0.0;
         const int N = 10;

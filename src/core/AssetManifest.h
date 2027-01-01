@@ -1,6 +1,8 @@
 #pragma once
 
+#include <sol/forward.hpp>
 #include <nlohmann/json.hpp>
+#include <functional>
 #include <map>
 #include <string>
 
@@ -16,7 +18,7 @@ namespace bbfx {
 ///     Cryptographically secure, suitable for content-addressed caches
 ///     and downloaded-asset verification.
 ///   - Cache root: ~/.bbfx/cache/<hash[0..1]>/<hash>  (git-objects style).
-///   - HTTPS download via `cpr` (already in vcpkg from v3.5) — see
+///   - HTTPS download through HttpClient — see `fetch()` and
 ///     `downloadToCache()` for the verified-download path.
 class AssetManifest {
 public:
@@ -46,41 +48,42 @@ public:
     /// User home cache root: <home>/.bbfx/cache/  (created lazily on first use).
     static std::string getCacheRoot();
 
-    /// Path inside the cache for a given hash: <root>/<hash[0..1]>/<hash>.
+    /// Path inside the cache for a given hash: <root>/<hash[0..1]>/<hash>. Vide si ce n'est pas une empreinte
+    /// (64 chiffres hexadécimaux). Ne crée rien sur le disque.
     static std::string getCachePath(const std::string& hash);
 
     /// True if a file matching the hash already exists in the local cache.
     static bool isCached(const std::string& hash);
 
     /// Download the URL into the local cache and verify SHA-256 against the
-    /// expected hash. Refuses non-HTTPS URLs (RFC strict). Returns the local
-    /// cache path on success, empty string on failure (network, hash mismatch,
-    /// 500 MB size cap exceeded).
-    /// Synchronous (blocks). For async / progress-bar download, wrap in a
-    /// std::async at the call site.
+    /// expected hash. Refuses non-HTTPS URLs (RFC strict) and anything over
+    /// 500 MB. Rend la main tout de suite ; `done` reçoit entre deux images le
+    /// chemin dans le cache, ou un chemin vide et la raison.
+    static void fetch(const std::string& url, const std::string& expectedHash,
+                      std::function<void(const std::string& path, const std::string& error)> done);
+    /// La même chose en attendant la réponse, `patience` secondes au plus : l'image s'arrête pendant ce temps.
     static std::string downloadToCache(const std::string& url,
                                        const std::string& expectedHash,
-                                       std::string& outError);
+                                       std::string& outError,
+                                       int patience = 125);
 
-    /// Resolve a logical asset name to its OGRE-friendly filename (the
-    /// `filename` field of the manifest entry). The Engine registers the
-    /// AssetCache directory as a recursive FileSystem ResourceLocation, so
-    /// OGRE TextureManager / MaterialManager can resolve this name directly.
-    ///
-    /// Returns empty string if name unknown in the loaded manifest.
+    /// Nom de fichier d'un contenu du catalogue (champ `filename`) ; vide s'il
+    /// n'y est pas. OGRE ne connaît ce nom qu'après `resolveAndLoad` : dans le
+    /// cache, le fichier porte son empreinte pour nom.
     std::string resolve(const std::string& name) const;
 
-    /// Resolves the logical name AND ensures the texture is loaded into
-    /// OGRE's TextureManager (under group "AssetCache"). Use when you need
-    /// the asset to be immediately ready for `TextureUnitState::setTexture`.
-    /// Returns empty string if the name is unknown; returns the filename
-    /// even if the load fails (graceful — OGRE will report a clear error).
+    /// Resolves the logical name AND loads the picture into OGRE's
+    /// TextureManager under that filename: from the cache, sinon des dossiers
+    /// connus d'OGRE. Returns empty string if the name is unknown; returns the
+    /// filename even if the load fails.
     std::string resolveAndLoad(const std::string& name) const;
 
     // CRUD
     void addEntry(const Entry& e);
     const Entry* getEntry(const std::string& name) const;
     size_t entryCount() const { return mEntries.size(); }
+    /// Avance quand le catalogue change, même pour un autre du même nombre d'images.
+    unsigned getChanges() const { return mChanges; }
     void clearAll();
 
     /// v3.5.2 Sprint S7 Lot Z — read-only access to all entries (for UI iteration).
@@ -111,6 +114,7 @@ public:
 
 private:
     std::map<std::string, Entry> mEntries;
+    unsigned mChanges = 0;
 };
 
 } // namespace bbfx

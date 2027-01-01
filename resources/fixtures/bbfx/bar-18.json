@@ -1,0 +1,103 @@
+{
+  "id": "bbfx/bar-18",
+  "maker": "BBFx",
+  "model": "Beam Bar 18",
+  "kind": "bar",
+  "source": "Made for BBFx (MIT). A generic fixture: its channels follow common practice, no real model.",
+  "size": [1.02, 0.173, 0.1],
+  "weight": 18.1,
+  "watts": 750,
+  "beam": {"angle": [4, 45], "softness": 0.35, "lens": 0.024, "lumens": 10500, "temperature": 6500},
+  "cells": {"columns": 18, "rows": 1, "step": [0.0545, 0], "colored": true},
+  "moves": {"pan": 0, "tilt": 205, "pan_seconds": 1, "tilt_seconds": 1.2},
+  "body": {
+    "base": "stage_bar_18_base.mesh",
+    "yoke": "stage_bar_18_yoke.mesh",
+    "head": "stage_bar_18_head.mesh",
+    "yoke_drop": 0.04,
+    "head_drop": 0.085,
+    "lens_drop": 0.058
+  },
+  "modes": [
+    {
+      "name": "16 channels",
+      "channels": [
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "red",
+        "green",
+        "blue",
+        "white",
+        {"does": "temperature", "ranges": [{"dmx": [0, 255], "is": "value", "value": [6500, 2700]}]},
+        "zoom",
+        {"does": "effect", "label": "Pattern"},
+        {"does": "effect", "label": "Pattern speed"},
+        {"does": "effect", "label": "Pattern fade"},
+        {"does": "fixed", "label": "Lamp, fans, reset"}
+      ]
+    },
+    {
+      "name": "Pixels, 80 channels",
+      "channels": [
+        "tilt 16",
+        {"does": "speed", "label": "Pan and tilt speed", "ranges": [{"dmx": [0, 255], "is": "value", "value": [1, 0]}]},
+        "dimmer 16",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "zoom",
+        {"does": "fixed", "label": "Lamp, fans, reset"},
+        {"each_cell": ["red", "green", "blue", "white"]}
+      ]
+    },
+    {
+      "name": "8 channels",
+      "channels": [
+        "tilt",
+        "dimmer",
+        {
+          "does": "strobe",
+          "ranges": [
+            {"dmx": [0, 7], "is": "closed"},
+            {"dmx": [8, 15], "is": "open"},
+            {"dmx": [16, 131], "is": "flashes", "value": [1, 20]},
+            {"dmx": [132, 139], "is": "open"},
+            {"dmx": [140, 181], "is": "pulses", "value": [0.5, 5]},
+            {"dmx": [182, 189], "is": "open"},
+            {"dmx": [190, 247], "is": "random", "value": [1, 20]},
+            {"dmx": [248, 255], "is": "open"}
+          ]
+        },
+        "red",
+        "green",
+        "blue",
+        "white",
+        "zoom"
+      ]
+    }
+  ]
+}

@@ -26,6 +26,7 @@ struct HttpDownloadRequest {
     std::string destPath;
     std::string expectedSha256;    // optional; empty = no check
     int timeoutSeconds = 60;
+    std::uint64_t maxBytes = 0;    // le transfert s'arrête au-delà ; 0 : sans limite
     std::function<void(size_t downloaded, size_t total)> onProgress;   // may be null
     std::function<void(bool success, std::string path, std::string error)> onComplete;
 };
@@ -44,11 +45,14 @@ struct HttpDownloadRequest {
 class HttpClient {
 public:
     static HttpClient& instance();
+    /// Vrai si quelqu'un s'en est servi : `instance()` démarre curl et son fil.
+    static bool isStarted() { return sStarted; }
 
     HttpClient(const HttpClient&) = delete;
     HttpClient& operator=(const HttpClient&) = delete;
 
-    // Async variants — callback runs on the main thread after pumpMainThread().
+    // Async variants — callback runs on the main thread after pumpMainThread(). La fonction donnée peut tenir du Lua :
+    // elle n'est ni copiée ni détruite hors du fil principal.
     void get (const std::string& url,
               std::function<void(HttpResponse)> cb,
               int timeoutSeconds = 30);
@@ -57,11 +61,12 @@ public:
               const std::map<std::string, std::string>& headers,
               std::function<void(HttpResponse)> cb,
               int timeoutSeconds = 30);
+    /// Un fichier déjà là n'est remplacé qu'une fois le nouveau complet et vérifié ; une page d'erreur est un échec.
     void download(HttpDownloadRequest req);
 
     // Synchronous; blocks the caller until the request completes or times
     // out. Use sparingly — never from the render thread.
-    HttpResponse getSync(const std::string& url, int timeoutSeconds = 30);
+    HttpResponse getSync(const std::string& url, int timeoutSeconds = 30, const std::map<std::string, std::string>& headers = {});
 
     // v3.5 Lot V — Synchronous POST/PUT for the GitHub publishing flow.
     // Convenience wrappers around the async api + waitIdle; they let
@@ -78,6 +83,9 @@ public:
     // Called by the engine every frame. Runs queued main-thread callbacks.
     // Safe to call when nothing is in flight (no-op).
     void pumpMainThread();
+
+    /// Appelle `action` au prochain `pumpMainThread()`, comme la réponse d'un échange.
+    void later(std::function<void()> action);
 
     // Hash a file using SHA-256. Returns the lowercase hex digest, or an
     // empty string on error (file missing, IO error).
@@ -99,11 +107,15 @@ private:
     ~HttpClient();
 
     void workerLoop();
+    void queue(std::function<void()> run);
+    void queueExchange(const std::string& method, const std::string& url, const std::string& body,
+                       const std::map<std::string, std::string>& headers, std::function<void(HttpResponse)> cb, int timeoutSeconds);
 
     struct WorkItem {
         std::function<void()> run;   // the curl call itself, on the worker
     };
 
+    static bool sStarted;
     std::thread mWorker;
     std::atomic<bool> mRunning{false};
     std::atomic<int> mInFlight{0};   // items queued or being executed

@@ -13,7 +13,7 @@ Règle depuis le graphe les bords fondus d'une sortie, pour raccorder deux proje
 | Entrée | Nom technique | Valeur d'office | Plage proposée | Rôle |
 |---|---|---|---|---|
 | Bas | `bottom` | `0` | `0` à `1` | Largeur du fondu en bas, de 0 à 0,5. |
-| Gamma | `gamma` | `2.2` | `0` à `4.4` | Correction de luminosité du raccord. |
+| Gamma | `gamma` | `2.2` | `0` à `4.4` | Correction de luminosité du raccord, de 1 à 3. |
 | Gauche | `left` | `0` | `0` à `1` | Largeur du fondu à gauche, de 0 à 0,5. |
 | Numéro de sortie | `output_id` | `0` | `0` à `7` | Numéro de la sortie pilotée, tel qu'il est écrit dans la fenêtre Sorties. |
 | Droite | `right` | `0` | `0` à `1` | Largeur du fondu à droite, de 0 à 0,5. |

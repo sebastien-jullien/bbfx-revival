@@ -5,6 +5,7 @@ in vec2 uv0;
 uniform mat4 worldViewProj;
 uniform mat4 world;
 uniform float time;
+uniform float time_speed;            // time x speed, kept smooth when the speed changes
 uniform float displacement; // def 5.0
 uniform float density; // def 30.0
 uniform float speed; // def 3.0
@@ -29,7 +30,7 @@ float snoise(vec3 v) {
     return dot(w, vec4(dot(x0, x0.yzx), dot(x1, x1.yzx), dot(x2, x2.yzx), dot(x3, x3.yzx))) * 32.0;
 }
 void main() {
-    float n = snoise(vertex.xyz / density + time * speed);
+    float n = snoise(vertex.xyz / max(abs(density), 0.01) + time_speed);
     vec3 displaced = vertex.xyz + normal * n * displacement;
     gl_Position = worldViewProj * vec4(displaced, 1.0);
     oUv0 = uv0;

@@ -1,9 +1,12 @@
 #include "InputRecorder.h"
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <sstream>
 
 namespace bbfx {
+
+std::set<InputRecorder*> InputRecorder::sRecording;
 
 InputRecorder::~InputRecorder() {
     stop();
@@ -17,19 +20,22 @@ void InputRecorder::start(const std::string& filename) {
         return;
     }
     mTime = 0.0f;
+    mAxes.clear();
     mRecording.store(true);
+    sRecording.insert(this);
     std::cout << "[InputRecorder] Recording to " << filename << std::endl;
 }
 
 void InputRecorder::stop() {
     if (!mRecording.load()) return;
     mRecording.store(false);
+    sRecording.erase(this);
     mFile.close();
     std::cout << "[InputRecorder] Stopped" << std::endl;
 }
 
 void InputRecorder::recordKey(int code, const std::string& state) {
-    if (!mRecording.load()) return;
+    if (!mRecording.load() || mIgnored.contains(code)) return;
     std::ostringstream ss;
     ss << std::fixed << std::setprecision(4);
     ss << R"({"t":)" << mTime << R"(,"type":"key","code":)" << code
@@ -38,8 +44,21 @@ void InputRecorder::recordKey(int code, const std::string& state) {
     mFile.flush();
 }
 
+void InputRecorder::recordButton(int button, const std::string& state) {
+    if (!mRecording.load()) return;
+    std::ostringstream ss;
+    ss << std::fixed << std::setprecision(4);
+    ss << R"({"t":)" << mTime << R"(,"type":"button","code":)" << button
+       << R"(,"state":")" << state << R"("})";
+    mFile << ss.str() << "\n";
+    mFile.flush();
+}
+
 void InputRecorder::recordAxis(int axis, float value) {
     if (!mRecording.load()) return;
+    float& last = mAxes.try_emplace(axis, 0.0f).first->second;
+    if (std::abs(value - last) < 0.01f && !(value == 0.0f && last != 0.0f)) return;
+    last = value;
     std::ostringstream ss;
     ss << std::fixed << std::setprecision(4);
     ss << R"({"t":)" << mTime << R"(,"type":"axis","axis":)" << axis

@@ -1,14 +1,7 @@
 #include "TextureShareSender.h"
 #include "../core/Language.h"
 #include <iostream>
-
-// Include concrete backends based on compile flags.
-#ifdef BBFX_HAS_SPOUT
-#  include "SpoutTextureSender.h"
-#endif
-#ifdef BBFX_HAS_DMABUF
-#  include "DmaBufTextureSender.h"
-#endif
+#include <utility>
 
 namespace bbfx {
 
@@ -19,7 +12,8 @@ public:
     void setName(const std::string& name) override { mName = name; }
 
     bool init(int /*width*/, int /*height*/) override {
-        std::cout << "[TextureShare] No backend available - texture sharing disabled." << std::endl;
+        static bool sTold = false;      // redemandé à chaque image : dit une fois
+        if (!std::exchange(sTold, true)) std::cout << "[TextureShare] No backend available - texture sharing disabled." << std::endl;
         return false;
     }
 
@@ -39,32 +33,12 @@ private:
 
 // ── Factory ─────────────────────────────────────────────────────────────────
 
-std::unique_ptr<TextureShareSender> createTextureSender() {
-#if defined(BBFX_HAS_SPOUT)
-    return std::make_unique<SpoutTextureSender>();
-#elif defined(BBFX_HAS_DMABUF)
-    return std::make_unique<DmaBufTextureSender>();
-#else
-    return std::make_unique<NullTextureSender>();
-#endif
-}
+// Spout et DMA-BUF sont préparés (SpoutTextureSender, DmaBufTextureSender), mais leur envoi n'est pas écrit : rien n'est
+// envoyé, même compilé avec leur option, et l'interface le dit partout.
+std::unique_ptr<TextureShareSender> createTextureSender() { return std::make_unique<NullTextureSender>(); }
 
-const char* getTextureShareLabel() {
-#if defined(BBFX_HAS_SPOUT)
-    return "Spout";
-#elif defined(BBFX_HAS_DMABUF)
-    return "DMA-BUF";
-#else
-    return tr("Texture sharing");
-#endif
-}
+const char* getTextureShareLabel() { return tr("Texture sharing"); }
 
-bool isTextureShareAvailable() {
-#if defined(BBFX_HAS_SPOUT) || defined(BBFX_HAS_DMABUF)
-    return true;
-#else
-    return false;
-#endif
-}
+bool isTextureShareAvailable() { return false; }
 
 } // namespace bbfx

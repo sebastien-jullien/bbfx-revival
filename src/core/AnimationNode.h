@@ -59,8 +59,13 @@ public:
     virtual void rebuildFromParams() {}
 
     /// Une partie rejouée (export) part de cet instant : ce qui avance tout seul s'y recale, et deux exports de la même
-    /// partie donnent les mêmes images. Un choix fait à la main ou un compte ne change pas.
+    /// partie donnent les mêmes images.
     virtual void restartAt(double /*seconds*/) {}
+    /// Juste avant : un compte (image atteinte, mots passés à la main) est gardé, puis repart de zéro. Appelée deux fois de
+    /// suite, elle garde le premier.
+    virtual void holdCount() {}
+    /// Retour au direct : il retrouve le compte gardé.
+    virtual void giveCountBack() {}
 
     /// Enable/disable the node. Disabled nodes skip update() and appear grayed out in the editor.
     bool isEnabled() const { return mEnabled; }
@@ -96,6 +101,7 @@ public:
     virtual bool restsWhenStill() const { return false; }
 
     /// Les sorties sont données par la relecture d'une prise : le nœud ne se calcule plus.
+    bool isGiven() const { return mGiven; }
     void setGiven(bool given) {
         mGiven = given;
         mTouched = true;
@@ -177,6 +183,7 @@ private:
     string mErrorText;      // posée par le nœud lui-même
     string mUpdateError;    // dernière exception de update()
     string mRefused;        // dernier nombre impossible reçu
+    bool mRefusedNow = false;       // reçu depuis le dernier passage : il se dit encore à cette image
     std::set<string> mReported;     // ports dont le journal a déjà parlé
     bool mTouched = true;           // une entrée a changé depuis le dernier calcul
     std::size_t mStill = 0;         // empreinte des réglages au dernier calcul

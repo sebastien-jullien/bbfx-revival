@@ -14,7 +14,7 @@ Un nœud **Plan de caméra** est un plan de cinéma. Enchaînés sur les mesures
 2. Crée un nœud **Plan de caméra** et choisis-le.
 3. Choisis son mouvement avec **Sorte**.
 4. Clique sur **Prendre cette vue** : le plan part de l'endroit où tu es.
-5. Déplace-toi, puis clique sur **Finir ici** : le plan finit là.
+5. Déplace-toi, puis clique sur **Finir ici** : le plan finit là. **Fixe** et **Vu du dessus** n'ont pas de fin : passe cette étape. Pour **Trajet**, **Ajouter cette vue** remplace les étapes 4 et 5.
 6. Clique sur **Jouer** pour le voir, même en pause.
 
 ![Les réglages d'un plan.](../images/inspector_plan.webp)
@@ -49,9 +49,11 @@ Pour viser un objet, relie-le à l'entrée **Cible** du plan.
 | **Objectif d'arrivée** | Angle à la fin du mouvement, pour un zoom. À 0, il ne change pas. |
 | **Ouverture** | Rend flou ce qui est loin du point regardé. |
 | **Mise au point** | Déplace la zone nette, devant ou derrière. |
-| **Flou de bougé** | Laisse une traînée derrière ce qui bouge. |
+| **Flou de bougé** | Rend l'image floue quand la caméra bouge. |
 | **Roulis** | Penche l'horizon. |
 | **Caméra à l'épaule** | Fait bouger la caméra comme à la main. |
+
+**Ouverture** et **Flou de bougé** ne se voient qu'avec le [rendu à grande dynamique](rendu.md#choisir-le-rendu).
 
 ### Frapper avec la musique
 
@@ -66,7 +68,7 @@ Si aucun plan n'est lancé, une scène montre le premier des siens.
 
 ## Qui tient la caméra
 
-Quand le projet contient des plans, la vue 3D affiche un bouton :
+Quand le projet contient des plans, un bouton en haut de la vue 3D dit qui tient la caméra. Il apparaît dès que tu lances la lecture, passes en mode Performance ou lances un plan :
 
 - **Plan :** suivi d'un nom : le show tient la caméra, avec ce plan ;
 - **Caméra libre** : c'est toi. Clique dessus pour voir ce que le show voit.
@@ -91,7 +93,7 @@ Le réglage **Mode** propose :
 | **Vol** | Traverse la scène en ligne droite. | **Vol : vitesse**, **Vol : axe** (0 = X, 1 = Y, 2 = Z) |
 | **Secousse** | Tremble. D'office, le tremblement est à 0 : monte **Secousse**. | **Secousse**, et ceux de **Orbite** |
 | **Travelling et zoom inverse** | Avance et recule en gardant l'objet à la même taille : c'est le décor qui se déforme, comme dans « Vertigo ». | **Travelling : vitesse**, **Distance de la cible** |
-| **Suivi** | Suit un objet de la scène. | **Suivi : distance**, **Amorti** |
+| **Suivi** | Suit le premier objet visible de la scène. | **Suivi : distance**, **Amorti** |
 | **Grue** | Tourne en montant et en descendant. | **Grue : rayon**, **Grue : amplitude**, **Grue : vitesse** |
 
 ![Les réglages du nœud Caméra.](../images/inspector_camera.webp)
@@ -103,4 +105,4 @@ Le réglage **Mode** propose :
 
 > Une caméra animée semble ne rien faire ? Vérifie **Caméra de l'éditeur** en premier. Le projet ne retient pas ce choix : la case est cochée à chaque lancement de BBFx.
 
-La catégorie **Caméra** des presets donne des mouvements prêts : `orbit_slow`, `fly_through`, `shake_beat`, `dolly_zoom`, `auto_track`. Si la scène a déjà un nœud **Caméra**, éteins-le : un seul peut conduire l'image.
+Dans le panneau **Presets**, ouvre **Classiques**, puis **Caméra** : tu y trouves des mouvements prêts, `orbit_slow`, `fly_through`, `shake_beat`, `dolly_zoom`, `auto_track`. Si la scène a déjà un nœud **Caméra**, éteins-le : un seul peut conduire l'image.

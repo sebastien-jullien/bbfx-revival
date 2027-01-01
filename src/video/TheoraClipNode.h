@@ -7,6 +7,7 @@
 #include "PictureLook.h"
 #include "TheoraClip.h"
 
+#include <future>
 #include <memory>
 #include <string>
 
@@ -31,6 +32,9 @@ public:
     void play() { if (mClip) mClip->play(); }
     void pause() { if (mClip) mClip->pause(); }
     void stop() { if (mClip) mClip->stop(); }
+
+    /// Un découpeur place cette vidéo : elle ne suit ni le tempo ni le départ d'une partie. À redire à chaque image.
+    void setSliced() { mSliced = true; }
 
     /// Nul tant que la première vidéo s'ouvre, ou si elle n'a pas pu l'être : getErrorText() dit pourquoi.
     TheoraClip* getClip() { return mClip.get(); }
@@ -59,7 +63,9 @@ private:
     PictureLook::Setting        mLooked;
     std::unique_ptr<ColorSetting> mKeyColor;
     bool                        mLastPlay = false;
+    bool                        mSliced = false;
     std::string                 mLoadedReverseFile;
+    std::future<TheoraClip::Opened> mTwin;      // fichier inversé en route
     float                       mLastTimeControl = -1.0f;
 
     Gesture mJump, mRepeat, mTurn;
@@ -67,6 +73,7 @@ private:
     double mBeatBefore = 0.0, mPace = 0.0;
     double mRepeatBeat = 0.0, mRepeatTime = 0.0;
     bool mBackwards = false, mRepeating = false, mWasLocked = false;
+    bool mOver = false, mLastLoop = true;       // calée et sans boucle : arrivée au bout ; dernier état de « loop »
 };
 
 } // namespace bbfx

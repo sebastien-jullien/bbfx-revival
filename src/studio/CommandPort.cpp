@@ -30,6 +30,7 @@ bool CommandPort::apply(const Access& wanted) {
     mServer = std::make_unique<TcpServer>(port(), access.remote ? kRemoteClients : kClients,
                                           access.remote ? TcpServer::ALL_INTERFACES : TcpServer::LOCAL_ONLY);
     mServer->reportVisits(true);
+    mServer->waitAnswers(true);
     if (access.remote)
         mDoor = std::make_unique<Door>("commands", BBFX_VERSION_STRING, "-", *access.lock,
                                        [lock = *access.lock](const std::string& who) { return who == "password" ? std::optional(lock) : std::nullopt; });
@@ -107,7 +108,7 @@ void CommandPort::poll() {
             if (!mDoor) continue;
             const auto reading = message.kind == TcpServer::Kind::Arrived ? mDoor->arrive(client, message.address) : mDoor->read(client, text);
             if (!reading.answer.empty()) mServer->send(client, reading.answer);
-            if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, reading.why));
+            if (!reading.why.empty()) news(trWith("{} was refused: {}", message.address, spokenRefusal(reading.why)));
             if (reading.entered) news(trWith("{} can send commands", message.address));
             if (reading.close) mServer->disconnect(client);
             if (!reading.text) continue;

@@ -60,7 +60,7 @@ monochrome_fade | Toute l'image passe lentement au noir et blanc, puis revient e
 motion_trail | Boule en acier rouillé, floue comme si elle bougeait. La direction du flou tourne lentement.
 multibank_chamber | Deux textures mélangées en plein écran. Le bouton A de la manette passe au couple suivant.
 neon_geometry | Un tore déformé et un nœud, peints en magenta vif, avec une caméra en orbite.
-neon_trail | Traits verts lumineux qui montent.
+neon_trail | Traits verts lumineux qui filent vers le fond.
 oil_painting | Image peinte à l'huile.
 old_film | Image tordue et tachée, comme sur une vieille télévision.
 orbit_slow | Caméra qui tourne lentement autour du sujet.

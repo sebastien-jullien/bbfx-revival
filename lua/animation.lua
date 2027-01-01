@@ -27,6 +27,7 @@ function Animation:new()
         _rim        = Animation.RIM_LINEAR,
         _loop       = false,
         _time       = 0.0,
+        _speed      = 1.0,
         _playing    = false,
         _dac_node   = nil,  -- internal LuaAnimationNode driving the animation
         _targets    = {},   -- bound SceneNodes
@@ -102,6 +103,21 @@ local function lerp_vec3(a, b, t)
     )
 end
 
+--- Mélange de deux rotations, par le chemin le plus court.
+local function slerp(a, b, t)
+    local dot = a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z
+    local side = dot < 0.0 and -1.0 or 1.0
+    dot = math.min(1.0, dot * side)
+    local keep, take = 1.0 - t, side * t
+    if dot < 0.9995 then
+        local angle = math.acos(dot)
+        keep, take = math.sin(keep * angle) / math.sin(angle), side * math.sin(t * angle) / math.sin(angle)
+    end
+    local q = Ogre.Quaternion(a.w * keep + b.w * take, a.x * keep + b.x * take, a.y * keep + b.y * take, a.z * keep + b.z * take)
+    q:normalise()
+    return q
+end
+
 local function spline_vec3(frames, idx, frac)
     local n = #frames
     local function get_translate(i)
@@ -156,7 +172,7 @@ function Animation:_sample(node)
     if f_cur.translate then
         local next_t = f_next.translate or f_cur.translate
         local pos
-        if self._interp == Animation.IM_SPLINE and n >= 3 then
+        if self._interp == Animation.IM_SPLINE and n >= 3 and seg_idx < n then      -- la dernière position est tenue
             pos = spline_vec3(self._frames, seg_idx, frac)
         else
             pos = lerp_vec3(f_cur.translate, next_t, frac)
@@ -174,8 +190,7 @@ function Animation:_sample(node)
     -- Apply rotation (slerp)
     if f_cur.rotate then
         local next_r = f_next.rotate or f_cur.rotate
-        local r = Ogre.Quaternion.Slerp(frac, f_cur.rotate, next_r, true)
-        node:setOrientation(r)
+        node:setOrientation(slerp(f_cur.rotate, next_r, frac))
     end
 end
 
@@ -212,7 +227,7 @@ function Animation:bind(...)
         local dt = dtPort:getValue()
 
         -- Advance time
-        anim_ref._time = anim_ref._time + dt
+        anim_ref._time = anim_ref._time + dt * anim_ref._speed
 
         -- Loop or clamp
         if anim_ref._total_len > 0 then
@@ -256,6 +271,13 @@ function Animation:stop()
     self._playing = false
     return self
 end
+
+--- Ce qu'une note demande (Note:fromAnimation) : partir du début à cette vitesse, puis s'arrêter.
+function Animation:enable(speed)
+    self._speed = speed or 1.0
+    return self:play()
+end
+function Animation:disable() return self:stop() end
 
 function Animation:resume()
     self._playing = true

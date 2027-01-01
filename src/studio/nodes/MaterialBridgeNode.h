@@ -24,6 +24,8 @@ class MaterialBridgeNode : public Covering {
 public:
     MaterialBridgeNode(const std::string& name);
     std::string getTypeName() const override { return "MaterialBridgeNode"; }
+    /// Le réglage `material` d'un plan à qui un pont prête sa matière ; nul s'il montre la sienne.
+    static const std::string* lentOver(const AnimationNode& plan);
 
 private:
     void takeSettings() override;

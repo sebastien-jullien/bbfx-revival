@@ -11,6 +11,8 @@
 #include <ctime>
 #include <fstream>
 #include <iostream>
+#include <set>
+#include <utility>
 
 namespace bbfx::assistant {
 
@@ -64,6 +66,7 @@ static json written(const Message& message) {
     if (!message.model.empty()) out["model"] = message.model;
     if (!message.trouble.empty()) out["trouble"] = message.trouble;
     if (message.quota) out["quota"] = true;
+    if (!message.group.empty()) out["group"] = message.group;
     if (message.sent || message.received) out["tokens"] = {message.sent, message.received};
     return out;
 }
@@ -76,6 +79,7 @@ static Message readMessage(const json& from) {
     message.model = from.value("model", "");
     message.trouble = from.value("trouble", "");
     message.quota = from.value("quota", false);
+    message.group = from.value("group", "");
     if (const auto tokens = from.value("tokens", json::array()); tokens.size() == 2) message.sent = tokens[0], message.received = tokens[1];
     for (const auto& one : from.value("pieces", json::array())) {
         const auto kind = one.value("kind", "text");
@@ -85,12 +89,12 @@ static Message readMessage(const json& from) {
     return message;
 }
 
-void Conversations::save(Conversation& conversation) const {
+void Conversations::save(Conversation& conversation, bool dated) const {
     const auto file = fileOf(conversation.id);
     if (file.empty()) return;
     // Au millième : deux conversations de la même seconde gardent leur ordre.
     const auto thousandths = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count() % 1000;
-    conversation.changed = now("%Y-%m-%d %H:%M:%S.") + std::to_string(1000 + thousandths).substr(1);
+    if (dated || conversation.changed.empty()) conversation.changed = now("%Y-%m-%d %H:%M:%S.") + std::to_string(1000 + thousandths).substr(1);
     json messages = json::array();
     for (const auto& one : conversation.messages) messages.push_back(written(one));
     const json all{{"id", conversation.id}, {"title", conversation.title}, {"changed", conversation.changed}, {"pinned", conversation.pinned},
@@ -129,16 +133,26 @@ void Conversations::remove(const std::string& id) const {
 
 std::vector<Conversations::Line> Conversations::list(const std::string& asked) const {
     std::vector<Line> lines;
+    std::set<std::string> here;
     const auto wanted = plain(asked);
     std::error_code ec;
     for (const auto& entry : fs::directory_iterator(mFolder, ec)) {
         if (entry.path().extension() != ".json") continue;
-        const auto one = read(entry.path().stem().string());
-        if (!one) continue;
-        const bool found = wanted.empty() || plain(one->title).find(wanted) != std::string::npos
-            || std::any_of(one->messages.begin(), one->messages.end(), [&](const Message& message) { return plain(message.text()).find(wanted) != std::string::npos; });
-        if (found) lines.push_back({one->id, one->title, one->changed, one->pinned});
+        const auto id = entry.path().stem().string();
+        std::error_code unread;
+        const auto at = entry.last_write_time(unread);
+        auto known = mKnown.find(id);
+        if (known == mKnown.end() || known->second.at != at) {
+            const auto one = read(id);
+            if (!one) continue;
+            auto words = plain(one->title);
+            for (const auto& message : one->messages) words += '\n' + plain(message.text());
+            known = mKnown.insert_or_assign(id, Known{at, {one->id, one->title, one->changed, one->pinned}, std::move(words)}).first;
+        }
+        here.insert(id);
+        if (known->second.words.find(wanted) != std::string::npos) lines.push_back(known->second.line);
     }
+    std::erase_if(mKnown, [&](const auto& one) { return !here.contains(one.first); });
     std::sort(lines.begin(), lines.end(), [](const Line& a, const Line& b) { return a.pinned != b.pinned ? a.pinned : a.changed != b.changed ? a.changed > b.changed : a.id < b.id; });
     return lines;
 }

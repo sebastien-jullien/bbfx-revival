@@ -38,8 +38,9 @@ public:
 
     /// Register a callback for messages whose address globs `pattern`.
     /// Returns an opaque handle usable with `off(handle)` to remove it.
-    /// Pattern supports `*` (any non-slash chars) and exact matches.
-    int  on(const std::string& pattern, sol::function cb);
+    /// Pattern supports `*` (any non-slash chars) and `?` (one of them).
+    /// The callback gets the address, then every value of the message.
+    int  on(const std::string& pattern, sol::main_function cb);
     void off(int handle);
 
     /// Last value seen at `address`. Empty optional if never observed.
@@ -62,7 +63,7 @@ private:
     struct Subscription {
         int handle;
         std::string pattern;
-        sol::function cb;
+        sol::main_function cb;
     };
 
     int mCurrentPort = 0;

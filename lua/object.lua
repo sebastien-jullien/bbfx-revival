@@ -23,10 +23,14 @@ function Object:new()
     return o
 end
 
+--- Retire l'objet du décor et rend ce qu'il a créé. La caméra de `fromCamera` est seulement détachée. Un nœud d'effet
+--- relié au modèle se retire avant l'objet.
 function Object:delete()
-    if self.name then
-        Object.map[self.name] = nil
-    end
+    if not self.node then return end
+    Object.map[self.name] = nil
+    if self.borrowed then self.animNode:detachObject(self.movable) end
+    Ogre.destroyNode(self.node)
+    self.node, self.animNode, self.movable = nil, nil, nil
 end
 
 function Object:cleanup()
@@ -90,6 +94,7 @@ end
 function Object:fromCamera(camera)
     local o = Object:new()
     o.movable = camera
+    o.borrowed = true
     o.animNode:attachObject(camera)
     return o
 end
@@ -98,9 +103,7 @@ end
 function Object:fromFloorPlane(material)
     local o = Object:new()
     local planeName = UID("plane/")
-    local plane = Ogre.Plane(Ogre.Vector3(0, 1, 0), 0)
-    local meshMgr = Ogre.MeshManager.getSingleton()
-    meshMgr:createPlane(planeName, "General", plane, 1000, 1000, 10, 10, true)
+    bbfx.geometry.createPlane(planeName, 1000, 1000, 10, 10)
     local entity = scene:createEntity(UID("entity/"), planeName)
     if material then
         entity:setMaterialName(material)

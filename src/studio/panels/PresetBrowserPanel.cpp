@@ -53,7 +53,8 @@ void PresetBrowserPanel::sort() {
         Read read{Group::Classics, trLater("Other"), {name, name, "", ""}};
         std::string words;
         std::string why;
-        if (const auto opened = SceneCode::open(mLua, file, why)) {
+        if (file.ends_with(".bbfx-scene")) read.family = trLater("Scenes");
+        else if (const auto opened = SceneCode::open(mLua, file, why)) {
             const sol::table& found = *opened;
             read.family = found.get_or<std::string>("category", read.family);
             read.preset.about = found.get_or<std::string>("description", "");
@@ -66,7 +67,7 @@ void PresetBrowserPanel::sort() {
                 for (const auto& [index, tag] : found.get<sol::table>("tags"))
                     if (tag.get_type() == sol::type::string) words += ' ' + tag.as<std::string>();
         }
-        if (file.starts_with(saved) || SceneCode::isWritten(file)) read.group = Group::Mine;
+        if (file.starts_with(saved) || file.ends_with(".bbfx-scene") || SceneCode::isWritten(file)) read.group = Group::Mine;
         read.preset.words = name + ' ' + read.preset.title + ' ' + read.family + ' ' + read.preset.about + words;
         mRead.emplace(name, std::move(read));
     }
@@ -74,6 +75,7 @@ void PresetBrowserPanel::sort() {
     mListed = names;
     mPlugged = plugged;
     mTree.clear();
+    mFoundFor.clear();
     mSorted = true;
     for (const auto& name : names) {
         const auto known = mRead.find(name);
@@ -93,9 +95,19 @@ void PresetBrowserPanel::sort() {
             std::sort(presets.begin(), presets.end(), [](const Preset& a, const Preset& b) { return a.title < b.title; });
 }
 
-bool PresetBrowserPanel::matches(const std::string& family, const Preset& one) const {
-    return mSearch.empty() || containsText(Language::instance().searchable({one.words, one.about, family}), mSearch);
+void PresetBrowserPanel::find() {
+    const unsigned language = Language::instance().version();
+    if (mSearch.empty() || (mFoundFor == mSearch && mFoundLanguage == language)) return;
+    mFoundFor = mSearch;
+    mFoundLanguage = language;
+    mFound.clear();
+    for (const auto& [group, families] : mTree)
+        for (const auto& [family, presets] : families)
+            for (const auto& one : presets)
+                if (containsText(Language::instance().searchable({one.words, one.about, family}), mSearch)) mFound.emplace(family, one.key);
 }
+
+bool PresetBrowserPanel::matches(const std::string& family, const Preset& one) const { return mSearch.empty() || mFound.contains({family, one.key}); }
 
 void PresetBrowserPanel::render() {
     if (ImGui::Begin(trLabel("Presets"))) {
@@ -106,6 +118,7 @@ void PresetBrowserPanel::render() {
         }
         ImGui::SetNextItemWidth(-1);
         ImGui::InputTextWithHint("##search", tr("Search presets..."), &mSearch);
+        find();
         ImGui::BeginChild("list");
         bool any = false;
         for (const auto& [group, families] : mTree) {
